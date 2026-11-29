@@ -534,6 +534,28 @@ try {
     await tp.context().close()
   }
 
+  // ---- A4: the map follows a device-pixel-ratio change (browser zoom, another screen) and stays sharp
+  {
+    const dp = await (await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 })).newPage()
+    dp.on('pageerror', e => errors.push(e.message))
+    await dp.goto(BASE)
+    await dp.waitForFunction(() => window.__zb?.ready())
+    await dp.waitForTimeout(300)
+    const backing = () => dp.evaluate(() => { const c = document.querySelector('#canvas'); return { k: c.width / c.clientWidth, kh: c.height / c.clientHeight, dpr: devicePixelRatio } })
+    const b1 = await backing()
+    const cdp = await dp.context().newCDPSession(dp)
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false })
+    await dp.waitForTimeout(500)
+    const b2 = await backing()
+    check('A4 the backing store follows the new pixel ratio', b1.k === 1 && b2.dpr === 2 && b2.k === 2 && b2.kh === 2, JSON.stringify([b1, b2]))
+    await dp.screenshot({ path: `${SHOTS}/a4-dpr2.png` })
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1.5, mobile: false })
+    await dp.waitForTimeout(500)
+    const b3 = await backing()
+    check('A4 and follows it again on the next change', Math.abs(b3.k - 1.5) < 0.01, JSON.stringify(b3))
+    await dp.context().close()
+  }
+
   // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())

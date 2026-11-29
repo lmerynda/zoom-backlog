@@ -105,6 +105,12 @@ class App implements Ctx {
     let last = performance.now()
     const frame = (now: number) => {
       const dt = Math.min(64, now - last); last = now
+      // Browser zoom or a move to another screen changes the device pixel ratio: draw at the new density so the
+      // map stays sharp. Checked each frame, as not every such change fires a resize or a media-query event.
+      if (this.app.renderer.resolution !== devicePixelRatio) {
+        this.app.renderer.resize(this.stageEl.clientWidth, this.stageEl.clientHeight, devicePixelRatio)
+        this.dirty = true
+      }
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.dirty = this.renderer.draw(now)
