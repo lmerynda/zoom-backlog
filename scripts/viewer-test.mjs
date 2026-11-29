@@ -426,6 +426,16 @@ try {
     await rm.context().close()
   }
 
+  // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
+  await searchTo('merge edits')
+  const deep = await page.evaluate(() => window.__zb.view())
+  await page.locator('#crumbs .crumb').first().click()
+  await settle()
+  check('E22 the Portfolio crumb shows everything with nothing selected', (await here()).length === 1 && (await sel()) === null, (await here()).join())
+  await page.locator('#btn-back').click()
+  await settle()
+  check('E22 Back returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

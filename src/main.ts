@@ -402,7 +402,7 @@ class App implements Ctx {
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...r.here.flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
-        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.select(null, true) : this.fly(r.data[i].id)) }, i === 0 ? 'Portfolio' : r.data[i].title),
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id)) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
