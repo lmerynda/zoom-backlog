@@ -297,6 +297,32 @@ try {
   check('B8 a press outside closes the search', await page.locator('#search').isHidden())
   await shot('b8-search')
 
+  // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go
+  const undoLabels = await page.locator('#log [data-act="undo"]').evaluateAll(bs => bs.map(b => `${b.textContent}|${b.getAttribute('aria-label')}`))
+  check('B9 every Undo is named by its change', undoLabels.length > 3 && undoLabels.every(l => /^(Undo|Redo)\|(Undo|Redo) #\d+: ./.test(l)) && new Set(undoLabels).size === undoLabels.length, undoLabels.slice(0, 3).join(' ; '))
+  check('B9 undoing an undo is labelled Redo', undoLabels.some(l => l.startsWith('Redo|Redo #')), undoLabels.filter(l => l.startsWith('Redo')).join(' ; '))
+  {
+    const cold = await page.context().newPage()
+    await cold.goto(BASE)
+    await cold.waitForFunction(() => window.__zb?.ready())
+    await cold.waitForFunction(() => window.__zb.settled())
+    await cold.waitForTimeout(300)
+    const dis = async () => cold.evaluate(() => [document.querySelector('#btn-back').disabled, document.querySelector('#btn-forward').disabled].join())
+    check('B9 on a cold load Back and Forward are disabled', (await dis()) === 'true,true', await dis())
+    const r = await cold.evaluate(() => window.__zb.cardRect('p:harbor')), box = await cold.locator('#canvas').boundingBox()
+    await cold.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
+    await cold.waitForFunction(() => window.__zb.settled()); await cold.waitForTimeout(300)
+    check('B9 after going somewhere Back is enabled, Forward not', (await dis()) === 'false,true', await dis())
+    await cold.locator('#btn-back').click()
+    await cold.waitForFunction(() => window.__zb.settled()); await cold.waitForTimeout(300)
+    check('B9 after Back, Forward is enabled and Back is not', (await dis()) === 'true,false', await dis())
+    await cold.locator('#btn-forward').click()
+    await cold.waitForFunction(() => window.__zb.settled()); await cold.waitForTimeout(300)
+    check('B9 Forward returns and is disabled again', (await dis()) === 'false,true' && (await cold.evaluate(() => window.__zb.selected())) === 'p:harbor', await dis())
+    await cold.screenshot({ path: `${SHOTS}/b9-back-forward.png` })
+    await cold.close()
+  }
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

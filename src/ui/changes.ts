@@ -30,6 +30,26 @@ export function describeOp(op: Op, st: ProductState): string[] {
   }
 }
 
+/**
+ * What undoing a change does, in words: a change that undoes an undo redoes the first one, so its button
+ * says Redo; the label names the change it acts on ("Undo #9: Moved …", "Redo #9: Moved …").
+ */
+export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'; label: string } {
+  let root = c, depth = 0
+  for (let x = c; x.undoes != null; depth++) {
+    const prev = changes.find(y => y.seq === x.undoes)
+    if (!prev) break
+    root = x = prev
+  }
+  const word = depth % 2 ? 'Redo' : 'Undo'
+  return { word, label: `${word} #${root.seq}: ${root.reason}` }
+}
+
+function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState) {
+  const { word, label } = undoWords(c, state.changes)
+  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq) }, word)
+}
+
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
 
 export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
@@ -46,6 +66,6 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(l => h('li', null, l))),
       h('div', { class: 'change-foot' },
         c.undoes != null ? h('span', { class: 'muted' }, `Undoes #${c.undoes}`) : null,
-        undone ? h('span', { class: 'muted' }, `Undone by #${c.undoneBy}`) : h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', onclick: () => void ctx.undo(productId, c.seq) }, 'Undo')))
+        undone ? h('span', { class: 'muted' }, `Undone by #${c.undoneBy}`) : undoButton(ctx, productId, c, state)))
   })))
 }

@@ -340,7 +340,11 @@ class App implements Ctx {
   private refreshBar() {
     const pid = this.contextProduct()
     $<HTMLButtonElement>('btn-material').disabled = !pid && this.backlog.products.length !== 1
-    this.places && ($<HTMLButtonElement>('btn-back').disabled = false)
+    // Back steps back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
+    if (this.places) {
+      $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.renderer.here.length <= 1
+      $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
+    }
   }
 
   private afterDraw() {
@@ -356,7 +360,7 @@ class App implements Ctx {
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }
-    if (this.cam.settled) this.places.update(this.view())
+    if (this.cam.settled) { this.places.update(this.view()); this.refreshBar() }
   }
 
   /** The map's name and live line: the place it is in and the selected card, in words. */
