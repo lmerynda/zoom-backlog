@@ -46,7 +46,7 @@ export type Op =
   | { op: 'source.add'; source: Source }
   | { op: 'item.create'; item: Item }
   | { op: 'item.update'; id: ItemId; before: Partial<ItemFields>; after: Partial<ItemFields> }
-  | { op: 'plan.set'; before: HorizonPlan | null; after: HorizonPlan }
+  | { op: 'plan.set'; before: HorizonPlan | null; after: HorizonPlan | null }   // never both null; null after = the plan this undoes was the first
   | { op: 'source.groomed'; sourceIds: SourceId[] }
 
 export interface Change {
