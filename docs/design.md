@@ -98,7 +98,10 @@ standing automation and waits for the user's go.
 
 ## Zoom levels
 1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
-2. Product: the week, month and later horizons side by side, each with its goal on top; the product's sources in a strip.
+2. Product: the week, month and later horizons as full-height columns across it, each with its goal in its band, and
+   Done as a slim fourth column; a column stacks up to five cards one wide and opens earlier than other containers, so
+   its work reads at the product's fit (at 1440 x 900 with the dock, a column of four or more stays closed until a
+   short zoom in). The product's sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items; `blockedBy` drawn as edges, as at every depth. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon

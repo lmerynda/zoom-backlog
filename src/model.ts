@@ -56,7 +56,15 @@ export const horizonNodeId = (pid: ProductId, h: Horizon | 'done') => (h === 'do
 /** An epic's copy in a horizon other than its own; its home card keeps `i:<epicId>`. */
 export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/**
+ * A product lays its horizons out as full-height columns across it, and Done as a slimmer fourth, in the local
+ * units of a 240 x 150 card: sized so the four columns fill the product's content box and its horizons' work
+ * reads at the product's fit. A column's header band stays as tall as a closed horizon card's.
+ */
+const COLUMN: [number, number] = [240, 430], DONE_COLUMN: [number, number] = [100, 430]
+const COLUMN_BAND = 45, DONE_BAND = 30
+
+const plural =(n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** "1 Dec - 7 Dec" from two ISO dates. */
 export function windowText(from: string, to: string): string {
@@ -116,7 +124,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const own = open.filter(i => i.horizon === h && !inEpic(i)).sort(byRank)
       // Epics from other horizons with open items here, after the horizon's own work.
       const visiting = open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank)
-      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: 0.3, cell: [col, 0] }, {
+      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / COLUMN[1], cell: [col, 0], size: COLUMN }, {
         ...blank, title: HORIZON_NAME[h], productId: pid, tone: h, horizon: h,
         goal: plan?.goal ?? (h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : '',
@@ -136,7 +144,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       }
     })
     if (done.length) {
-      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: 0.16, cell: [0, 1] }, {
+      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / DONE_COLUMN[1], cell: [HORIZONS.length, 0], size: DONE_COLUMN }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
       })
       for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))

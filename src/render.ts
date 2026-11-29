@@ -20,6 +20,8 @@ export { COLORS, mix } from './palette.ts'
 export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif'
 
 const OPEN_A = 105, OPEN_B = 165
+/** A product's horizon column (a card with a size of its own) opens earlier, so its work is drawn at the product's fit. */
+const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 125
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
@@ -129,7 +131,8 @@ export class Renderer {
   open(i: number): number {
     if (i === 0) return 1
     if (this.openStamp[i] === this.frameNo) return this.openMemo[i]
-    const v = this.tree.children[i].length ? smooth(OPEN_A, OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z) : 0
+    const column = !!this.tree.nodes[i].size
+    const v = this.tree.children[i].length ? smooth(column ? COLUMN_OPEN_A : OPEN_A, column ? COLUMN_OPEN_B : OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z) : 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -425,7 +428,7 @@ export class Renderer {
     if (open < FACE_OUT) this.face(i, d, tone, { ...o, alpha: alpha * (1 - smooth(INNER_FROM, FACE_OUT, open)) })
     const inner = this.inner(i)
     if (inner > 0.02) {
-      this.header(i, d, tone, { ...o, alpha: alpha * smooth(HEAD_IN, HEAD_FULL, open) }, w, alpha * inner * (dimmed ? 0.5 : 1))
+      this.header(i, d, tone, { ...o, alpha: alpha * smooth(HEAD_IN, HEAD_FULL, open) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
     }
   }
@@ -508,8 +511,8 @@ export class Renderer {
    * The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar.
    * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
    */
-  private header(i: number, d: NodeData, tone: number, o: Box, w: number, band: number) {
-    const hh = this.tree.nodes[i].header * CARD_H
+  private header(i: number, d: NodeData, tone: number, o: Box, w: number, h: number, band: number) {
+    const hh = (this.tree.nodes[i].header * h) / o.k
     const g = this.bodies
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.

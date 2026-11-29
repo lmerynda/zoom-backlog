@@ -50,6 +50,8 @@ try {
     return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, w: r[2], h: r[3], r }
   }
   const dive = async id => { const c = await centre(id); await page.mouse.dblclick(c.x, c.y); await settle() }
+  /** An open container's header band: a product's horizon columns are open at the product's fit, so their centre is a card. */
+  const diveBand = async id => { const c = await centre(id); await page.mouse.dblclick(c.x, c.y - c.h / 2 + Math.min(12, c.h * 0.03)); await settle() }
 
   await page.goto(BASE)
   await page.waitForFunction(() => window.__zb?.ready())
@@ -73,7 +75,7 @@ try {
   await shot('02-product')
   check('product level: three horizons open', (await page.evaluate(() => window.__zb.open('p:harbor'))) > 0.9)
 
-  await dive('h:harbor:week')
+  await diveBand('h:harbor:week')
   check('horizon level: This week is here', (await here()).includes('h:harbor:week'), (await here()).join())
   await shot('03-horizon')
 
