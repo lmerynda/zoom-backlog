@@ -88,7 +88,7 @@ and re-reads instead of overwriting the user's edit).
 `products.json`, and per product `<id>/log.jsonl` (one Change per line, appended with fsync).
 
 ## The groomer
-A Claude Code skill (`skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
+A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
 `state <product>`, `sources <product> --ungroomed`, `apply <product> <change.json>`. A pass reads new material and the
 current backlog, then writes one change per decision (create, reword, merge, move between horizons, set the week and
 month goals), each with evidence and a reason, and finally marks the sources groomed. Triggering it on a schedule is

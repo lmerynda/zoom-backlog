@@ -1,0 +1,16 @@
+# Zoom Backlog
+
+A zoomable backlog for several products. Meeting transcripts and notes go in; a Claude Code groomer on this PC keeps
+each product's items crisp and its plan for the next week and month clear. Zoom from all products to a product's
+This week / This month / Later, into epics and items, and down to the transcript lines each one came from. Every
+change, the groomer's or yours, is in the change log with one-click Undo.
+
+- Run: `npm install`, `npx vite build`, `node server/main.ts` (port 5190, data in `<data folder>`,
+  outside the repo because transcripts are private).
+- Develop: the server as above plus `npx vite` (port 5191, proxies /api).
+- Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
+  (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.
+- Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
+  the fake server in `scripts/fake-server.mjs`).
+
+Design and the reasons behind it: [docs/design.md](docs/design.md). Terms: [GLOSSARY.md](GLOSSARY.md).
