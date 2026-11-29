@@ -12,8 +12,9 @@ import { EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, GUTTER, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
-import type { NodeData } from './model.ts'
-import { bandFill, cardFill, COLORS, metaColor, mix, trackEdge } from './palette.ts'
+import type { Evidence, ProductId } from './core/types.ts'
+import { citeText, type NodeData } from './model.ts'
+import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
 
@@ -35,6 +36,10 @@ const DIM = 0.35
  * the face fades out by FACE_OUT; the header's words arrive between HEAD_IN and HEAD_FULL, once the face is gone.
  */
 const INNER_FROM = 0.3, FACE_OUT = 0.45, HEAD_IN = 0.5, HEAD_FULL = 0.7
+/** An item wider than this on screen (CSS px) opens into its summary and quotes; it is fully open at ITEM_OPEN_B. */
+const ITEM_OPEN_A = 400, ITEM_OPEN_B = 500
+/** An open item's text stops growing at this scale of the base card's units: zooming further adds room, not bigger type. */
+const ITEM_TEXT_K = 1.25
 /** Icon size and the gap after it, in multiples of the title's font size. */
 const ICON = 1.05, ICON_GAP = 0.4
 /** Where a closed card's progress bar sits, in local units: just above the foot line. */
@@ -77,6 +82,8 @@ export class Renderer {
   /** Changed cards by id, with when they changed; and this frame's glow per drawn card. */
   private flashes = new Map<string, number>()
   private glow = new Map<number, number>()
+  /** This frame's quote cards inside open items, in screen coordinates, for pickQuote. */
+  private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
@@ -165,6 +172,21 @@ export class Renderer {
     this.repMemo[i] = cur
     this.repStamp[i] = this.frameNo
     return cur
+  }
+
+  /**
+   * The evidence quote card under a screen point, inside an open item (the zoom's last level), as last drawn; null
+   * when there is none. A double-click on one opens the reader at its lines.
+   */
+  pickQuote(sx: number, sy: number): { node: string; productId: ProductId; evidence: Evidence } | null {
+    const q = this.quoteCards.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)
+    return q ? { node: this.data[q.node].id, productId: q.productId, evidence: q.evidence } : null
+  }
+
+  /** Screen rects of the quote cards drawn inside a node, for tests. */
+  quoteRects(id: string): [number, number, number, number][] {
+    const i = this.tree.byId.get(id)
+    return this.quoteCards.filter(c => c.node === i).map(c => [c.x, c.y, c.w, c.h])
   }
 
   /** Deepest drawn node under a screen point: a card on screen with its name is one you can click. */
@@ -331,6 +353,7 @@ export class Renderer {
     this.now = now
     for (const t of this.shown) t.visible = false
     this.shown = []
+    this.quoteCards = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     this.relate()
@@ -425,12 +448,56 @@ export class Renderer {
     const o = { k, x, y, alpha, dim: dimmed }
     // The face and the header band cross-fade: the face is drawn at the container's scale, so a faint copy over
     // the header's own title would read as a second, ghost title.
-    if (open < FACE_OUT) this.face(i, d, tone, { ...o, alpha: alpha * (1 - smooth(INNER_FROM, FACE_OUT, open)) })
+    // The last level: past ITEM_OPEN_A on screen an item opens into its summary and quotes; its closed face
+    // fades out first, so its two titles never show together.
+    const deep = container ? 0 : smooth(ITEM_OPEN_A, ITEM_OPEN_B, w)
+    if (open < FACE_OUT && deep < 0.45) this.face(i, d, tone, { ...o, alpha: alpha * (1 - smooth(INNER_FROM, FACE_OUT, open)) * (1 - smooth(0, 0.4, deep)) })
+    if (deep > 0.5) this.openFace(i, d, tone, { ...o, alpha: alpha * smooth(0.5, 1, deep) }, w, h)
     const inner = this.inner(i)
     if (inner > 0.02) {
       this.header(i, d, tone, { ...o, alpha: alpha * smooth(HEAD_IN, HEAD_FULL, open) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
     }
+  }
+
+  /**
+   * An item at the zoom's last level: its name, what blocks it, its summary, and its evidence as violet-edged quote
+   * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, so zooming further
+   * gives the quotes room instead of making the type bigger. Quotes that do not fit are counted at the foot.
+   */
+  private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number) {
+    // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
+    const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
+    const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
+    if (w < 120 || h < 80) return
+    const o = { ...card, x: x0, y: y0 }
+    const kk = Math.min(o.k, ITEM_TEXT_K), W = w / kk, H = h / kk, pad = 22
+    const b = { ...o, k: kk }, wrap = W - 2 * pad
+    let y = 18
+    const size = 24, lead = size * (ICON + ICON_GAP)
+    this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8
+    const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
+    if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14 * 1.2 + 8 }
+    y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: 6 }) * 16 * 1.2 + 16
+    if (!d.quotes.length) return
+    this.text(i, 'oquotes', d.quotes.length === 1 ? 'Where this comes from' : `Where this comes from: ${d.quotes.length} quotes`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y, bold: true })
+    y += 13 * 1.2 + 8
+    const gap = 14, cols = wrap >= 2 * 250 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols, qh = 14 * 1.2 * 3 + 12 * 1.2 + 26
+    const fit = Math.max(0, Math.floor((H - pad - 18 - y + gap) / (qh + gap))) * cols
+    const shown = d.quotes.length > fit ? Math.max(0, fit - 1) : d.quotes.length
+    const g = this.bodies
+    for (let n = 0; n < shown; n++) {
+      const q = d.quotes[n], lx = pad + (n % cols) * (qw + gap), ly = y + Math.floor(n / cols) * (qh + gap)
+      const sx = o.x + lx * kk, sy = o.y + ly * kk, sw = qw * kk, sh = qh * kk, r = 6 * kk
+      g.roundRect(sx, sy, sw, sh, r).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
+      g.rect(sx, sy + r, 3 * kk, sh - 2 * r).fill({ color: COLORS.quote, alpha: o.alpha })
+      this.text(i, `q${n}`, `“${q.evidence.quote}”`, { ...b, lx: lx + 14, ly: ly + 10, wrap: qw - 24, size: 14, color: COLORS.body, maxLines: 3 })
+      this.text(i, `qc${n}`, citeText(q), { ...b, lx: lx + 14, ly: ly + qh - 12 - 14, wrap: qw - 24, size: 12, color: metaColor(COLORS.quote), bold: true })
+      if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
+    }
+    const more = d.quotes.length - shown
+    if (more > 0) this.text(i, 'omore', `${more} more ${more === 1 ? 'quote' : 'quotes'} in the details panel`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y + Math.ceil(shown / cols) * (qh + gap) })
   }
 
   /** A bar of finished work: a dark track with a light outline (3:1 against the card), the done share in green. In local units of the card. */

@@ -183,6 +183,50 @@ try {
   check('second Escape goes up a level', (await here()).length <= 1, (await here()).join())
   await shot('10-portfolio-again')
 
+  // ==== canvas: horizons per item, product columns, the item's open face (council C10-D18) ====
+  {
+    const inside = (a, b) => !!a && !!b && a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[0] + a[2] <= b[0] + b[2] + 1 && a[1] + a[3] <= b[1] + b[3] + 1
+    const rect = id => page.evaluate(i => window.__zb.cardRect(i), id)
+    /** Pixels of the map canvas (not the DOM panels) within a few steps of a colour, read from a screenshot. */
+    const pixels = async rgb => {
+      const png = (await page.locator('#canvas').screenshot()).toString('base64')
+      return page.evaluate(async ([src, [r, g, b]]) => {
+        const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+        const d = x.getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - r) < 12 && Math.abs(d[k + 1] - g) < 12 && Math.abs(d[k + 2] - b) < 12) n++
+        return n
+      }, [png, rgb])
+    }
+    const open = async q => { await page.goto(`${BASE}/?${q}`); await page.waitForFunction(() => window.__zb?.ready()); await settle() }
+
+    await open('in=p:ledgerly')
+    check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
+    check('product level: horizons are full-height columns', await page.evaluate(() => { const r = window.__zb.cardRect('h:ledgerly:week'); return r[3] > r[2] * 1.4 }))
+    await shot('11-product-columns')
+
+    await open('in=h:harbor:month')
+    const copy = await rect('i:e-sync@month')
+    check('an epic with an item in another horizon is drawn there too', inside(copy, await rect('h:harbor:month')), JSON.stringify(copy))
+    check('the month item sits in the epic\'s month card', inside(await rect('i:sync-merge'), copy))
+    check('the epic\'s home card stays in its own horizon', inside(await rect('i:e-sync'), await rect('h:harbor:week')))
+    await shot('12-epic-copy')
+
+    const VIOLET = [167, 139, 250]
+    await open('in=i:sync-queue')
+    const before = await pixels(VIOLET)
+    const c = await centre('i:sync-queue')
+    await page.mouse.move(c.x, c.y)
+    for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
+    await settle()
+    const after = await pixels(VIOLET)
+    check('past the last level an item opens into violet quote cards', before < 50 && after > 2000, `${before} -> ${after} violet pixels`)
+    await shot('13-item-open')
+  }
+  // ==== end canvas block ====
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

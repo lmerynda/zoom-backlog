@@ -107,7 +107,11 @@ standing automation and waits for the user's go.
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
-5. Item: summary, status and its evidence quotes.
+5. Item: past about 400 px on screen an item opens: its name, what blocks it, its summary, and its evidence quotes as
+   violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times a card's base size, so
+   zooming further gives the quotes room instead of bigger type; the open face is laid out in the part of the card on
+   screen. Quotes that do not fit are counted and left to the details panel. A double-click on a quote card opens the
+   reader at its lines (`Renderer.pickQuote`).
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
