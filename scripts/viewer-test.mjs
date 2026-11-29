@@ -498,6 +498,42 @@ try {
     await ad.context().close()
   }
 
+  // ---- A3: two fingers pinch about their midpoint and select nothing; a double tap dives
+  {
+    const tp = await (await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, deviceScaleFactor: 2 })).newPage()
+    tp.on('pageerror', e => errors.push(e.message))
+    await tp.goto(BASE)
+    await tp.waitForFunction(() => window.__zb?.ready())
+    const still = async () => { await tp.waitForFunction(() => window.__zb.settled()); await tp.waitForTimeout(300) }
+    await still()
+    const cdp = await tp.context().newCDPSession(tp)
+    const box = await tp.locator('#canvas').boundingBox()
+    const r0 = await tp.evaluate(() => window.__zb.cardRect('p:harbor'))
+    const cx = box.x + r0[0] + r0[2] / 2, cy = box.y + r0[1] + r0[3] / 2
+    const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - half, y: cy, id: 1 }, { x: cx + half, y: cy, id: 2 }] })
+    await touch('touchStart', 10)
+    for (let h = 15; h <= 40; h += 5) { await touch('touchMove', h); await tp.waitForTimeout(16) }
+    await touch('touchEnd', 40)
+    await tp.waitForTimeout(200)
+    const r1 = await tp.evaluate(() => window.__zb.cardRect('p:harbor'))
+    const k = r1[2] / r0[2], mid = [box.x + r1[0] + r1[2] / 2, box.y + r1[1] + r1[3] / 2]
+    check('A3 a pinch zooms by the fingers\' spread', Math.abs(k - 4) < 0.15, `x${k.toFixed(2)}`)
+    check('A3 the point under the fingers stays under them', Math.hypot(mid[0] - cx, mid[1] - cy) < 3, `${mid.map(Math.round)} vs ${Math.round(cx)},${Math.round(cy)}`)
+    check('A3 lifting the fingers selects nothing', (await tp.evaluate(() => window.__zb.selected())) === null)
+    await tp.screenshot({ path: `${SHOTS}/a3-pinched.png` })
+    await tp.locator('#zoom-fit').click()
+    await still()
+    const r2 = await tp.evaluate(() => window.__zb.cardRect('p:ledgerly'))
+    const lx = box.x + r2[0] + r2[2] / 2, ly = box.y + r2[1] + r2[3] / 2
+    await tp.touchscreen.tap(lx, ly)
+    await tp.waitForTimeout(120)
+    await tp.touchscreen.tap(lx, ly)
+    await still()
+    check('A3 a double tap dives into the card', (await tp.evaluate(() => window.__zb.here())).includes('p:ledgerly') && (await tp.evaluate(() => window.__zb.selected())) === 'p:ledgerly', (await tp.evaluate(() => window.__zb.here())).join())
+    await tp.screenshot({ path: `${SHOTS}/a3-double-tap.png` })
+    await tp.context().close()
+  }
+
   // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())

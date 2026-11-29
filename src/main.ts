@@ -522,16 +522,47 @@ class App implements Ctx {
       const r = canvas.getBoundingClientRect()
       this.zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0017)), e.clientX - r.left, e.clientY - r.top)
     }, { passive: false })
+    // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
+    // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
+    const pts = new Map<number, { x: number; y: number }>()
+    let pinch: { d0: number; z0: number; wx: number; wy: number } | null = null
+    /** A pinch happened since the first finger came down: lifting the last one selects nothing. */
+    let pinched = false
+    let lastTap = { t: -Infinity, x: 0, y: 0 }
+    let lastType = 'mouse'
+    const local = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+    const pair = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) } }
+    const startPinch = () => {
+      const { mx, my, d } = pair()
+      const [wx, wy] = this.cam.toWorld(mx, my)
+      pinch = { d0: d, z0: this.cam.z, wx, wy }
+      pinched = true
+      down = null
+    }
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0) return
+      lastType = e.pointerType
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
+      pts.set(e.pointerId, local(e))
+      if (pts.size === 2) { startPinch(); return }
+      if (pts.size > 2) return
+      pinched = false
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY }
       this.moved = 0; vx = vy = 0
     })
     canvas.addEventListener('pointermove', e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, local(e))
+      if (pinch && pts.size >= 2) {
+        const { mx, my, d } = pair()
+        const z = Math.min(Math.max(pinch.z0 * (d / pinch.d0), this.fitZoom() * 0.6), Math.max(this.zoomCeiling(mx, my), this.fitZoom()))
+        this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
+        this.dirty = true
+        return
+      }
       const r = canvas.getBoundingClientRect()
       if (!down) {
+        if (pinched) return
         const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true; canvas.style.cursor = next > 0 ? 'pointer' : 'grab' }
@@ -545,24 +576,35 @@ class App implements Ctx {
       vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
     })
     const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId)
+      if (pinch) {
+        if (pts.size >= 2) startPinch()
+        else pinch = null
+        return
+      }
       if (!down) return
-      const r = canvas.getBoundingClientRect()
-      if (this.moved <= 4) this.clickAt(e.clientX - r.left, e.clientY - r.top)
-      else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+      const { x, y } = local(e)
+      if (this.moved <= 4 && !pinched) {
+        // A second tap close in time and place dives into the card, as a double-click does.
+        if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
+        else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }
+      } else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
       down = null
       canvas.style.cursor = 'grab'
     }
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
     canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
-    canvas.addEventListener('dblclick', e => {
-      const r = canvas.getBoundingClientRect()
-      // A quote card inside an open item opens its source at the cited line.
-      const q = this.renderer.pickQuote?.(e.clientX - r.left, e.clientY - r.top)
-      if (q) { void this.openReader(q.productId, q.evidence); return }
-      const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
-      if (i > 0) this.select(this.backlog.data[i].id, true)
-    })
+    // A touch double tap is handled above; the browser's own dblclick after it would dive twice.
+    canvas.addEventListener('dblclick', e => { if (lastType === 'mouse') { const { x, y } = local(e); this.dive(x, y) } })
+  }
+
+  /** Into the card at a screen point: a quote card inside an open item opens its source at the cited line; any other card is selected and flown to. */
+  private dive(sx: number, sy: number) {
+    const q = this.renderer.pickQuote?.(sx, sy)
+    if (q) { void this.openReader(q.productId, q.evidence); return }
+    const i = this.renderer.pick(sx, sy)
+    if (i > 0) this.select(this.backlog.data[i].id, true)
   }
 
   private clickAt(sx: number, sy: number) {
