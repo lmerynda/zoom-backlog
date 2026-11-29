@@ -6,7 +6,9 @@ const WELCOMED = 'zb.welcomed'
 const stored = (): string | null => { try { return localStorage.getItem(WELCOMED) } catch { return null } }
 
 const welcome = document.getElementById('welcome') as HTMLElement
-if (!stored()) {
+// A deep link (?at= or ?in=) opens on a place whose top band the line would cover: no welcome there.
+const deepLink = /[?&](at|in)=/.test(location.search)
+if (!stored() && !deepLink) {
   // On a touch screen the line speaks of fingers; the keys are no use there, the ? button still explains the colours.
   if (matchMedia('(pointer: coarse)').matches) welcome.textContent = 'Pinch to zoom in, drag to move, double-tap a card to go into it. The ? button explains the colours.'
   welcome.hidden = false

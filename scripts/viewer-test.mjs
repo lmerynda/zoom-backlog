@@ -676,7 +676,7 @@ try {
 
     const small = await sized({ width: 320, height: 568 }, true)
     check('phone 320: nothing runs off screen', await noOverflow(small))
-    const targets = await small.evaluate(() => ['#btn-search', '#btn-help', '#btn-more', '#sheet-grip', '#zoom-in', '#zoom-out', '#zoom-fit'].map(s => document.querySelector(s).getBoundingClientRect().height))
+    const targets = await small.evaluate(() => ['#btn-search', '#btn-help', '#btn-more', '#sheet-grip', '#zoom-fit'].map(s => document.querySelector(s).getBoundingClientRect().height))
     check('phone 320: bar, grip and zoom targets are at least 44 px', targets.every(h => h >= 44), targets.join())
     await small.context().close()
 
@@ -693,6 +693,71 @@ try {
     check('200% zoom: nothing runs off screen', await noOverflow(short))
     await short.context().close()
   }
+
+  // ======== Round two page: Help at 320, touch zoom controls, deep-link welcome, focused title, Rename column
+  {
+    const mk = async (viewport, touch, path = '/') => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const small = await mk({ width: 320, height: 568 }, true)
+    await small.evaluate(() => document.getElementById('dlg-help').showModal())
+    const help = await small.evaluate(() => {
+      const d = document.getElementById('dlg-help'), vis = e => e.offsetWidth > 0
+      return { clipped: d.scrollWidth > d.clientWidth, wide: [...d.querySelectorAll('dt, dd')].filter(vis).some(e => e.getBoundingClientRect().right > d.getBoundingClientRect().right),
+        touch: [...d.querySelectorAll('dt.t')].every(vis), keys: [...d.querySelectorAll('dt.k')].some(vis), cols: getComputedStyle(d.querySelector('.keys')).gridTemplateColumns.split(' ').length }
+    })
+    check('Help at 320: one column, nothing clipped', !help.clipped && !help.wide && help.cols === 1, JSON.stringify(help))
+    check('Help on a touch screen leads with touch gestures and drops the keyboard rows', help.touch && !help.keys)
+    await small.screenshot({ path: `${SHOTS}/r2-help-320.png` })
+    await small.evaluate(() => document.getElementById('dlg-help').close())
+    const zc = await small.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].map(i => { const e = document.getElementById(i); return [e.offsetWidth > 0, e.getBoundingClientRect().height] }))
+    check('touch below 700: + and − are hidden, Fit stays and is 44 px tall', !zc[0][0] && !zc[1][0] && zc[2][0] && zc[2][1] >= 44, JSON.stringify(zc))
+    await small.goto(`${BASE}/?at=i:sync-queue`)
+    await small.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:sync-queue')
+    await small.locator('#sheet-grip').tap()
+    const sel = await small.evaluate(() => { const s = document.querySelector('#details select'); return s ? s.getBoundingClientRect().height : -1 })
+    check('the horizon select in the sheet is 44 px tall', sel >= 44, String(sel))
+    const col = await small.evaluate(() => {
+      const t = document.querySelector('#details .title'), r = document.querySelector('#details [data-act="edit-title"]')
+      const tr = document.createRange(); tr.selectNodeContents(t); const rr = document.createRange(); rr.selectNodeContents(r)
+      return [tr.getBoundingClientRect().left, rr.getBoundingClientRect().left, r.getBoundingClientRect().height]
+    })
+    check('Rename starts on the text column of the title and is 44 px tall', Math.abs(col[0] - col[1]) <= 1 && col[2] >= 44, col.join())
+    await small.evaluate(() => document.querySelector('#details .title').focus())
+    const fo = await small.evaluate(() => { const s = getComputedStyle(document.querySelector('#details .title')); return { outline: s.outlineStyle, shadow: s.boxShadow } })
+    check('the focused Details title shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
+    check('a deep link (?at=) opens with no welcome line', await small.locator('#welcome').isHidden())
+    await small.screenshot({ path: `${SHOTS}/r2-deep-320.png` })
+    await small.context().close()
+
+    const ph = await mk({ width: 390, height: 844 }, true, '/?in=p:ledgerly')
+    check('a deep link (?in=) opens with no welcome line at 390', await ph.locator('#welcome').isHidden())
+    await ph.screenshot({ path: `${SHOTS}/r2-deep-390.png` })
+    await ph.context().close()
+    const plain = await mk({ width: 390, height: 844 }, true)
+    check('a plain first visit still shows the welcome', await plain.locator('#welcome').isVisible())
+    await plain.context().close()
+
+    const short = await mk({ width: 720, height: 450 }, false)
+    await short.keyboard.press('?')
+    check('720x450: Help shows keyboard rows, not touch rows', await short.evaluate(() => { const d = document.getElementById('dlg-help'); return d.scrollWidth <= d.clientWidth && [...d.querySelectorAll('dt.k')].every(e => e.offsetWidth) && ![...d.querySelectorAll('dt.t')].some(e => e.offsetWidth) }))
+    await short.screenshot({ path: `${SHOTS}/r2-help-720.png` })
+    await short.context().close()
+
+    const big = await mk({ width: 1440, height: 900 }, false)
+    check('1440: + − Fit all show', await big.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].every(i => document.getElementById(i).offsetWidth > 0)))
+    await big.keyboard.press('?')
+    await big.screenshot({ path: `${SHOTS}/r2-help-1440.png` })
+    await big.context().close()
+  }
+  // ======== end round two page
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

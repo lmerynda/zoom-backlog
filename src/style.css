@@ -63,6 +63,9 @@ main { flex: 1; display: flex; min-height: 0; }
 #dock { width: 390px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; min-height: 0; }
 .panel { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .panel h3 { margin: 0 0 10px; font-size: 13px; color: var(--title); }
+/* the focused heading shows a 2 px bar at its left, not a box that reads as an input */
+#details .title { padding-left: 8px; margin-left: -8px; }
+#details .title:focus, #details .title:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--focus); }
 .title { font-size: 20px; line-height: 1.25; margin: 6px 0 6px; font-weight: 700; color: var(--title); }
 .title-input { width: 100%; font: inherit; font-weight: 700; padding: 4px 6px; border: 1px solid var(--focus); border-radius: 6px; background: var(--solid); color: var(--title); }
 .summary { margin: 6px 0 10px; max-width: 62ch; }
@@ -177,6 +180,14 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .keys dt { color: var(--title); white-space: nowrap; }
 .keys dd { margin: 0; }
 .keys kbd { color: var(--text); }
+/* Touch rows on a touch screen, keyboard and mouse rows otherwise (the Drag row serves both). */
+.keys .t { display: none; }
+@media (pointer: coarse) { .keys .t { display: revert; } .keys .k { display: none; } }
+@media (max-width: 699px) {
+  .keys { grid-template-columns: 1fr; gap: 0; }
+  .keys dt { white-space: normal; margin-top: 8px; }
+  .keys dd { overflow-wrap: anywhere; }
+}
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .legend li { display: flex; gap: 10px; align-items: baseline; }
 .legend b { color: var(--title); font-weight: 600; }
@@ -241,8 +252,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock p button.link { min-height: 0; }
   #dock ul.plain li button.link { text-align: left; }
   button.small { padding: 2px 14px; }
-  button.ghost { padding: 0 4px; }
-  #zoomctl { right: 10px; bottom: 10px; }
+  /* Rename sits on the text column; its 44 px target extends to the right, not left */
+  button.ghost { padding: 0 12px 0 0; }
+  #dock select, #dock input { min-height: 44px; }
+  #zoomctl { left: 10px; right: auto; bottom: 10px; }
   #zoomctl button { width: 44px; height: 44px; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
@@ -251,4 +264,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #search { top: 8px; width: calc(100vw - 16px); }
   #notice { bottom: 60px; }
 }
+/* A touch screen pinches: only Fit stays, in the corner away from the selected card */
+@media (max-width: 699px) and (pointer: coarse) { #zoom-in, #zoom-out { display: none; } #zoomctl button { width: auto; min-width: 44px; padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
