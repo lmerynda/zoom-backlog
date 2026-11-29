@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { EdgeRouter } from './zoom/edges.ts'
+import { dashSegments, EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, GUTTER, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -102,6 +102,8 @@ export class Renderer {
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
   private resting = true
+  /** The links drawn last frame: a blocker arrow, or the dashed line between an epic's home card and its copy. */
+  private edgesDrawn: { s: number; t: number; kind: 'blocks' | 'continues' }[] = []
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
 
@@ -123,7 +125,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText() })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -670,6 +672,7 @@ export class Renderer {
     const edges = aggregateEdges(this.tree, i => this.rep(i))
     const g = this.lines
     const focus = this.selected
+    this.edgesDrawn = []
     const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
     for (const e of edges) {
       const pts = this.router.route(e.s, e.t)
@@ -687,6 +690,16 @@ export class Renderer {
       const sp: number[] = []
       for (let k = 0; k < pts.length; k += 2) { const [sx, sy] = this.cam.toScreen(pts[k], pts[k + 1]); sp.push(sx, sy) }
       const n = sp.length
+      // Both ends lifted onto one epic (its home card and its copy in another horizon): the work blocks work inside
+      // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
+      const ds = this.data[e.s], dt = this.data[e.t]
+      if (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) {
+        dashes(g, sp, Math.max(4, gut * 0.12), Math.max(3, gut * 0.08))
+        g.stroke({ width: Math.max(1.2, width * 0.8), color: COLORS.edge, alpha: 0.8 * a, cap: 'round' })
+        this.edgesDrawn.push({ s: e.s, t: e.t, kind: 'continues' })
+        continue
+      }
+      this.edgesDrawn.push({ s: e.s, t: e.t, kind: 'blocks' })
       const head = Math.min(16, Math.max(6, gut * 0.2))
       // The line stops at the arrowhead's base so the head is a clean triangle.
       const dx = sp[n - 2] - sp[n - 4], dy = sp[n - 1] - sp[n - 3], len = Math.hypot(dx, dy) || 1
@@ -723,4 +736,8 @@ export class Renderer {
       }
     }
   }
+}
+
+function dashes(g: Graphics, sp: number[], on: number, off: number) {
+  for (const [x0, y0, x1, y1] of dashSegments(sp, on, off)) g.moveTo(x0, y0).lineTo(x1, y1)
 }

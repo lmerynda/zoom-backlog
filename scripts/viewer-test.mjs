@@ -662,6 +662,14 @@ try {
     check('R7 1440: no horizon, epic or item rests without its name on the way in', nameless.length === 0 && sizes.at(-1) > 500, `${nameless.slice(0, 3).join(' | ')}; item widths ${sizes.join(',')}`)
     await desk.context().close()
 
+    // R11: Retry and Merge wait on Queue; at the product's fit those links lift onto the epic's home card and its month
+    // copy, drawn as one dashed "continues" line, never as an arrow of the epic blocking itself.
+    const prod = await at({ width: 1440, height: 900 }, 'in=p:harbor')
+    const edges = await prod.evaluate(() => window.__zbEdges())
+    check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
+      edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
+    await prod.context().close()
+
     // R1: the item's open face shows a quote at the default dive on desktop, and at the zoom ceiling on a phone and at 200%.
     for (const [name, viewport, extra] of [['1440', { width: 1440, height: 900 }, {}], ['phone 390', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ['200% (720 x 450)', { width: 720, height: 450 }, {}]]) {
       const p = await at(viewport, 'at=i:sync-queue', extra)

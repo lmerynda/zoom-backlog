@@ -138,3 +138,23 @@ export class EdgeRouter {
     return out
   }
 }
+
+/** The dashes of a screen polyline (x, y pairs) as segments [x0, y0, x1, y1]: `on` px drawn, `off` px gap, carried over corners. */
+export function dashSegments(sp: number[], on: number, off: number): number[][] {
+  const out: number[][] = []
+  let draw = true, left = on
+  for (let k = 0; k + 3 < sp.length; k += 2) {
+    let x = sp[k], y = sp[k + 1]
+    const x1 = sp[k + 2], y1 = sp[k + 3]
+    let len = Math.hypot(x1 - x, y1 - y)
+    const ux = (x1 - x) / (len || 1), uy = (y1 - y) / (len || 1)
+    while (len > 1e-9) {
+      const step = Math.min(left, len)
+      const nx = x + ux * step, ny = y + uy * step
+      if (draw) out.push([x, y, nx, ny])
+      x = nx; y = ny; len -= step; left -= step
+      if (left <= 1e-9) { draw = !draw; left = draw ? on : off }
+    }
+  }
+  return out
+}
