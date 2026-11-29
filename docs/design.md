@@ -116,6 +116,10 @@ standing automation and waits for the user's go.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
 
+Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
+map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
+line says where you are and what is selected.
+
 ## Look (the user, 2026-11-29)
 The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
 - A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.

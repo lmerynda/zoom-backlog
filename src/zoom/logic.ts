@@ -54,3 +54,46 @@ export function match(query: string, text: string): number {
   const f = fuzzy(query, text)
   return f < 0 ? -1 : Math.min(19, f / 3)
 }
+
+/** A card's rectangle among its siblings, for moving between them with the arrow keys. */
+export interface Slot { i: number; x: number; y: number; w: number; h: number }
+export type Dir = 'left' | 'right' | 'up' | 'down'
+
+/** Siblings in reading order: rows top to bottom (cards whose centres lie within the row's first card's half height), left to right. */
+export function readingOrder(slots: Slot[]): Slot[] {
+  const rest = [...slots].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x)
+  const out: Slot[] = []
+  while (rest.length) {
+    const top = rest[0], cy = top.y + top.h / 2
+    const row = rest.filter(s => Math.abs(s.y + s.h / 2 - cy) < top.h / 2).sort((a, b) => a.x - b.x)
+    out.push(...row)
+    for (const s of row) rest.splice(rest.indexOf(s), 1)
+  }
+  return out
+}
+
+/**
+ * The sibling an arrow key moves to from card `from`: the nearest one lying that way, past the edge of
+ * the card it leaves and, for left and right, in its row (the sideways offset counts twice); with none that way, the next (right, down) or
+ * previous (left, up) card in reading order. -1 at either end, or when `from` is not among them.
+ */
+export function neighbour(slots: Slot[], from: number, dir: Dir): number {
+  const a = slots.find(s => s.i === from)
+  if (!a) return -1
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2
+  const horizontal = dir === 'left' || dir === 'right', sign = dir === 'right' || dir === 'down' ? 1 : -1
+  let best = -1, bestScore = Infinity
+  for (const s of slots) {
+    if (s.i === from) continue
+    const dx = s.x + s.w / 2 - ax, dy = s.y + s.h / 2 - ay
+    const along = (horizontal ? dx : dy) * sign, across = Math.abs(horizontal ? dy : dx)
+    if (along <= (horizontal ? a.w : a.h) / 2) continue
+    // Left and right stay in the row: the card must overlap this one's height.
+    if (horizontal && (s.y >= a.y + a.h || s.y + s.h <= a.y)) continue
+    const score = along + 2 * across
+    if (score < bestScore) { bestScore = score; best = s.i }
+  }
+  if (best >= 0) return best
+  const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
+  return order[k + sign]?.i ?? -1
+}

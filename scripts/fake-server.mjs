@@ -177,7 +177,7 @@ function fold(log) {
     for (const op of c.ops) {
       if (op.op === 'item.create') items.set(op.item.id, clone(op.item))
       else if (op.op === 'item.update') Object.assign(items.get(op.id), clone(op.after))
-      else if (op.op === 'plan.set') plans[op.after.horizon] = clone(op.after)
+      else if (op.op === 'plan.set') { if (op.after) plans[op.after.horizon] = clone(op.after); else plans[op.before.horizon] = null }
       else if (op.op === 'plan.clear') plans[op.horizon] = null
       else if (op.op === 'source.add') srcs.set(op.source.id, clone(op.source))
       else if (op.op === 'source.groomed') op.sourceIds.forEach(s => groomed.add(s))
@@ -239,7 +239,7 @@ function inverse(log, target) {
   for (const op of [...target.ops].reverse()) {
     if (op.op === 'item.update') ops.push({ op: 'item.update', id: op.id, before: op.after, after: op.before })
     else if (op.op === 'item.create') ops.push({ op: 'item.update', id: op.item.id, before: { status: op.item.status }, after: { status: 'dropped' } })
-    else if (op.op === 'plan.set' && op.before) ops.push({ op: 'plan.set', before: op.after, after: op.before })
+    else if (op.op === 'plan.set') ops.push({ op: 'plan.set', before: op.after, after: op.before })
     else if (op.op === 'product.update') ops.push({ op: 'product.update', before: op.after, after: op.before })
   }
   return ops
@@ -338,7 +338,10 @@ const server = createServer(async (req, res) => {
       const target = log.changes.find(c => c.seq === seq)
       if (!target) throw new Refused(404, `no change ${seq}`)
       if (log.changes.some(c => c.undoes === seq)) throw new Refused(409, `change ${seq} is already undone`)
-      return send(res, 200, append(log, { actor: 'user', runId: null, reason: `Undid #${seq}: ${target.reason}`, ops: inverse(log, target) }, seq))
+      // As server/app.ts: a change that only adds or grooms sources has nothing to undo.
+      const ops = inverse(log, target)
+      if (!ops.length) throw new Refused(422, `change ${seq} only adds or grooms sources; that cannot be undone`)
+      return send(res, 200, append(log, { actor: 'user', runId: null, reason: `Undid #${seq}: ${target.reason}`, ops }, seq))
     }
     send(res, 404, { error: 'not found' })
   } catch (e) {

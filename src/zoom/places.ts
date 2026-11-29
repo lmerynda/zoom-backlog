@@ -13,7 +13,8 @@ export function placeUrl(search: string, w: PlaceWords): string {
   return `?${q.toString().replace(/%2F/g, '/')}`
 }
 
-interface Entry extends View { k: number }
+/** A history entry: the view, its place in the visit (k) and the furthest place the visit reached (top), for Forward. */
+interface Entry extends View { k: number; top: number }
 
 /**
  * Places are the browser's history: every place you leave is an entry, so the browser's Back and
@@ -30,7 +31,13 @@ export class Places {
 
   constructor(words: (v: View) => PlaceWords, viewportW: () => number) {
     this.words = words; this.viewportW = viewportW
-    addEventListener('popstate', e => { const s = e.state as Entry | null; if (s && typeof s.z === 'number') this.onGo(s) })
+    this.top = Math.max(this.k, (history.state as Entry | null)?.top ?? 0)
+    addEventListener('popstate', e => {
+      const s = e.state as Entry | null
+      if (!s || typeof s.z !== 'number') return
+      this.top = Math.max(this.top, s.top ?? s.k)
+      this.onGo(s)
+    })
   }
 
   private get k() { return (history.state as Entry | null)?.k ?? 0 }
@@ -39,7 +46,7 @@ export class Places {
   update(v: View) {
     this.moved(v)
     const url = placeUrl(location.search, this.words(v))
-    history.replaceState({ ...v, k: this.k } satisfies Entry, '', url)
+    history.replaceState({ ...v, k: this.k, top: this.top } satisfies Entry, '', url)
   }
 
   /** Where the current entry started, while nothing has moved since: leaving it again adds nothing. */
@@ -52,8 +59,9 @@ export class Places {
   record(from: View, to: View = from) {
     if (this.fresh && same(this.fresh, from, this.viewportW())) return
     const k = this.k
-    history.replaceState({ ...from, k } satisfies Entry, '', placeUrl(location.search, this.words(from)))
-    history.pushState({ ...to, k: k + 1 } satisfies Entry, '', placeUrl(location.search, this.words(to)))
+    this.top = k + 1
+    history.replaceState({ ...from, k, top: this.top } satisfies Entry, '', placeUrl(location.search, this.words(from)))
+    history.pushState({ ...to, k: k + 1, top: this.top } satisfies Entry, '', placeUrl(location.search, this.words(to)))
     this.fresh = to === from ? from : null
   }
 
@@ -67,5 +75,10 @@ export class Places {
     return true
   }
 
-  forward() { history.forward() }
+  forward() { if (this.canForward) history.forward() }
+
+  /** The furthest entry of this visit: going Back leaves it ahead, a new place cuts it to the new one. */
+  private top = 0
+  get canBack() { return this.k > 0 }
+  get canForward() { return this.k < this.top }
 }

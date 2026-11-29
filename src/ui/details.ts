@@ -1,6 +1,6 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
 import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
-import { HORIZONS, HORIZON_NAME, windowText, type NodeData } from '../model.ts'
+import { HORIZONS, HORIZON_NAME, itemId, windowText, type NodeData } from '../model.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
@@ -17,30 +17,74 @@ function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
 
 function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
 
+const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
+
+/** What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). */
+export function cardWords(d: NodeData): string {
+  const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? HORIZON_NAME[d.horizon] : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
+  return [KIND_WORD[d.kind], where, d.foot, d.alert].filter(Boolean).join(', ')
+}
+
+/**
+ * The cards inside a container, one button each, in the order the map ranks them (the tree's children):
+ * the way to browse the map from the keyboard or a screen reader. A button selects the card and flies to it.
+ */
+function inside(ctx: Ctx, d: NodeData) {
+  const bl = ctx.backlog
+  const i = bl.tree.byId.get(d.id)
+  const kids = i == null ? [] : bl.tree.children[i]
+  if (!kids.length) return null
+  return field('Inside', h('ul', { class: 'plain inside' }, ...kids.map(c => {
+    const k = bl.data[c]
+    return h('li', null, h('button', { class: 'link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) }, k.title),
+      h('span', { class: 'muted' }, ` ${cardWords(k)}`),
+      (k.kind === 'product' || k.kind === 'horizon') && k.goal ? h('p', { class: 'muted' }, k.goal) : null)
+  })))
+}
+
 function itemLink(ctx: Ctx, st: ProductState, id: string) {
   const it = st.items.find(i => i.id === id)
   if (!it) return h('span', { class: 'muted' }, id)
   const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.select(`i:${id}`, true) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
-function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
+/** A rename in progress: the item, the title it started from, the draft and its selection. */
+interface Editing { itemId: string; from: string; draft: string; start: number; end: number; /** The title being saved: once the item carries it, the rename is done. */ saving?: string }
+let editing: Editing | null = null
+
+function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
-  const epicHolds = !!parent && parent.kind === 'epic' && parent.status === 'open'
+  const inEpic = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
-  const title = h('h2', { class: 'title' }, it.title)
-  const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => {
-    const input = h('input', { class: 'title-input', type: 'text', value: it.title, 'aria-label': 'Title' })
+  const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
+  const note = h('p', { class: 'muted', role: 'status' })
+  const openEditor = (ed: Editing, focus: boolean) => {
+    editing = ed
+    const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
+    const keep = () => { ed.draft = input.value; ed.start = input.selectionStart ?? 0; ed.end = input.selectionEnd ?? 0 }
+    for (const ev of ['input', 'select', 'keyup', 'pointerup']) input.addEventListener(ev, keep)
+    // Whoever focuses the rebuilt editor (this panel, or the app giving focus back) finds the caret where it was.
+    input.addEventListener('focus', () => input.setSelectionRange(ed.start, ed.end), { once: true })
     const save = async () => {
       const next = input.value.trim()
-      if (!next || next === it.title) { title.replaceChildren(it.title); return }
-      await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
+      if (!next || next === it.title) { cancel(); return }
+      // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
+      ed.saving = next
+      if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
     }
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); title.replaceChildren(it.title) } })
+    // Leaving the editor gives focus back to Rename, not to the page.
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); edit.focus() }
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
-    input.focus(); input.select()
-  } }, 'Rename')
+    if (ed.from !== it.title) note.textContent = `Renamed to "${it.title}" while you were typing. Your draft is kept: Enter saves it over that, Escape keeps the new name.`
+    if (focus) input.focus()
+  }
+  const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => openEditor({ itemId: it.id, from: it.title, draft: it.title, start: 0, end: it.title.length }, true) }, 'Rename')
+  // A rename in progress survives the panel being rebuilt (a live change, a refresh): same editor, same draft.
+  if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
+  else editing = null
 
   const actions = h('div', { class: 'actions' })
   if (it.status === 'open') {
@@ -55,8 +99,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
   const move = h('select', { 'aria-label': 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
     const to = (e.target as HTMLSelectElement).value as Horizon
     if (to === it.horizon) return
+    const why = `Moved "${it.title}" to ${HORIZON_NAME[to]}`
+    // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
+    // Once moved, the view flies to the card in its new place, where it glows; focus stays on this control.
+    const follow = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(`Moved "${it.title}" to ${HORIZON_NAME[to]}`, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank })
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
   } }, ...HORIZONS.map(hz => h('option', { value: hz, selected: hz === it.horizon }, HORIZON_NAME[hz])))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
@@ -65,12 +114,12 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
       h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
+    note,
     h('div', { class: 'row' }, edit),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
+    inside(ctx, d),
     actions,
-    it.status === 'open' && field('Horizon', epicHolds
-      ? h('p', { class: 'muted' }, 'Part of ', itemLink(ctx, st, parent!.id), ': move the epic to change its horizon.')
-      : move),
+    it.status === 'open' && field('Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
     blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
@@ -79,16 +128,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
 }
 
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
-    root.append(h('h2', { class: 'title' }, 'Portfolio'),
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'),
       h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
-      ...bl.products.map(p => {
-        const st = bl.states.get(p.id)
-        return h('div', { class: 'field' }, h('button', { class: 'link strong', type: 'button', onclick: () => ctx.select(`p:${p.id}`, true) }, p.name),
-          h('p', { class: 'muted' }, st?.plans.week?.goal ?? p.vision))
-      }))
+      ...nodes([inside(ctx, bl.data[0])]))
     if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
     return
   }
@@ -96,33 +142,33 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (!st) return
   if (d.kind === 'item' || d.kind === 'epic') {
     const it = st.items.find(i => i.id === d.itemId)
-    if (it) root.append(...nodes(itemPanel(ctx, st, it)))
+    if (it) root.append(...nodes(itemPanel(ctx, st, it, d)))
     return
   }
   if (d.kind === 'horizon' && d.horizon && d.horizon !== 'later') {
     const plan = st.plans[d.horizon]
     root.append(
       ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
-      h('h2', { class: 'title' }, d.title),
+      h('h2', { class: 'title', tabindex: -1 }, d.title),
       plan ? h('p', { class: 'muted' }, windowText(plan.from, plan.to)) : null,
       h('p', { class: 'summary' }, d.goal),
+      inside(ctx, d),
       field('Where this comes from', plan ? quotes(ctx, st, plan.evidence) : h('p', { class: 'muted' }, 'No plan yet.'))]),
     )
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title' }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot))
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
     return
   }
   // Product
   const pr = st.product
   root.append(
     h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
-    h('h2', { class: 'title' }, pr.name),
+    h('h2', { class: 'title', tabindex: -1 }, pr.name),
     h('p', { class: 'summary' }, pr.vision),
     h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
-    field('This week', h('p', null, st.plans.week?.goal ?? 'No goal yet.')),
-    field('This month', h('p', null, st.plans.month?.goal ?? 'No goal yet.')),
+    ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
       h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
         h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),

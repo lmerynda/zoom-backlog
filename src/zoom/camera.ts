@@ -1,4 +1,4 @@
-// Copied from zoom-in-architecture (spike, MIT): the camera, wheel zoom anchored under the cursor, inertia and van Wijk-Nuij flights. Unchanged.
+// Copied from zoom-in-architecture (spike, MIT): the camera, wheel zoom anchored under the cursor, inertia and van Wijk-Nuij flights. Changed: flyTo returns where it lands.
 /**
  * Camera in float64: (x, y) is the world point at the screen centre, z is screen px per world
  * unit. All drawing happens in screen space from these, so deep zoom never hits float32 limits.
@@ -158,9 +158,10 @@ export class Camera {
 
   /**
    * Fits a world rect along the van Wijk–Nuij optimal path: far jumps pull back, glide and dive
-   * in; near ones are a plain zoom. Duration follows the path length.
+   * in; near ones are a plain zoom. Duration follows the path length. Returns where it lands (centre
+   * and zoom), the same whether it flies or, with no time to fly (reduced motion), is placed there at once.
    */
-  flyTo(x: number, y: number, w: number, h: number, now: number, fill = 0.85, dur?: number) {
+  flyTo(x: number, y: number, w: number, h: number, now: number, fill = 0.85, dur?: number): [number, number, number] {
     const z1 = Math.min((this.w * fill) / w, (this.h * fill) / h)
     this.hand()
     this.anchor = null
@@ -168,8 +169,10 @@ export class Camera {
     const f = flight(this.x, this.y, this.w / this.z, x + w / 2, y + h / 2, this.w / z1)
     const ms = Math.min(this.maxFlightMs, dur ?? Math.max(350, 300 + f.S * 120))
     const end = f.at(f.S)
-    if (ms <= 0) { this.place(end[0], end[1], this.w / end[2]); return }
+    const lands: [number, number, number] = [end[0], end[1], this.w / end[2]]
+    if (ms <= 0) { this.place(...lands); return lands }
     this.fly = { ...f, t0: now, dur: ms, end, to: end, e: 0, bend: [0, 0, 0, 0, 0, 0] }
+    return lands
   }
 
   /** Ends a flight or a glide where it is now. */

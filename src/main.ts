@@ -7,10 +7,10 @@ import { Camera } from './zoom/camera.ts'
 import { layoutJobs, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { same, type View } from './zoom/logic.ts'
+import { neighbour, readingOrder, same, type Dir, type Slot, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
-import { renderLog, type LogEntry } from './ui/changes.ts'
-import { renderDetails } from './ui/details.ts'
+import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
+import { cardWords, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
@@ -21,6 +21,9 @@ function changedCards(before: NodeData[], after: NodeData[]): string[] {
   const was = new Map(before.map(d => [d.id, JSON.stringify(d)]))
   return after.filter(d => d.id && was.get(d.id) !== JSON.stringify(d)).map(d => d.id)
 }
+
+/** How long a live change's log row glows, in ms. */
+const ROW_GLOW_MS = 3000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -40,12 +43,23 @@ class App implements Ctx {
   private building: Promise<void> | null = null
   private rebuildAgain = false
   private noticeTimer = 0
+  /** The view was at rest on the last frame, and the address and history were brought up to it. */
+  private placed = false
+  /** Cards the changes just fetched touched, to light when their layout is swapped in. */
+  private pendingFlash: string[] = []
+  /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
+  private freshRows = new Map<string, number>()
   private moved = 0
 
   readonly stageEl = $('stage')
   readonly details = $('details')
   readonly log = $('log')
   readonly reader = $('reader')
+  readonly dock = $('dock')
+  readonly canvas = $<HTMLCanvasElement>('canvas')
+  /** Says where the map is and what is selected, for a screen reader; hidden from sight by its own style. */
+  readonly status = h('p', { id: 'map-status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap' })
+  private said = ''
 
   async start() {
     const canvas = $<HTMLCanvasElement>('canvas')
@@ -57,14 +71,29 @@ class App implements Ctx {
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     this.places = new Places(v => ({ at: v.selected, in: v.here }), () => this.cam.w)
     this.places.onGo = v => this.goView(v)
-    this.search = new SearchBox(() => this.backlog, id => this.select(id, true))
+    this.search = new SearchBox(() => this.backlog, id => this.fly(id))
+    // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
+    Object.assign(canvas, { tabIndex: 0 })
+    canvas.setAttribute('role', 'application')
+    canvas.setAttribute('aria-roledescription', 'backlog map')
+    canvas.setAttribute('aria-describedby', 'map-status')
+    this.stageEl.append(this.status)
     this.wireCanvas(canvas)
     this.wireControls()
     new ResizeObserver(() => {
       const w = this.stageEl.clientWidth, hh = this.stageEl.clientHeight
       if (w === this.cam.w && hh === this.cam.h) return
-      this.app.renderer.resize(w, hh)
+      this.app.renderer.resize(w, hh, devicePixelRatio)
+      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }
       this.cam.resize(w, hh)
+      // Only the height changed (a phone's bottom sheet opening or closing): keep the zoom, and keep the
+      // selected card, else the card the view is in, in the middle of what is left.
+      if (w === was.w && !this.cam.flying && this.world) {
+        const r = this.renderer, i = r.selected > 0 ? r.selected : r.here[r.here.length - 1]
+        const rect = this.world.rect
+        if (i > 0) this.cam.set(rect[i * 4] + rect[i * 4 + 2] / 2, rect[i * 4 + 1] + rect[i * 4 + 3] / 2, was.z)
+        else this.cam.set(was.x, was.y, was.z)
+      }
       this.dirty = true
     }).observe(this.stageEl)
     await this.loadAll(true)
@@ -72,13 +101,21 @@ class App implements Ctx {
     let last = performance.now()
     const frame = (now: number) => {
       const dt = Math.min(64, now - last); last = now
+      // Browser zoom or a move to another screen changes the device pixel ratio: draw at the new density so the
+      // map stays sharp. Checked each frame, as not every such change fires a resize or a media-query event.
+      if (this.app.renderer.resolution !== devicePixelRatio) {
+        this.app.renderer.resize(this.stageEl.clientWidth, this.stageEl.clientHeight, devicePixelRatio)
+        this.dirty = true
+      }
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
         this.afterDraw()
-      }
+      } else if (!this.placed) this.afterDraw()
+      // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
+      this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -98,10 +135,16 @@ class App implements Ctx {
   }
 
   async refreshProduct(id: ProductId, seq?: number) {
-    if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) return
+    // Already fetched (the live event beat the reply): wait for that fetch's layout, so the caller sees the change drawn.
+    if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) { await this.building; return }
     if (!this.backlog.states.has(id)) { await this.loadAll(); return }
     const st = await api.product(id)
+    const seen = this.lastSeq.get(id) ?? 0
     this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
+    // What the new changes touched glows on the map, and their rows in the log light up.
+    const fresh = st.changes.filter(c => c.seq > seen)
+    for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
+    this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.backlog.states).set(id, st)
     const products = this.backlog.products.map(p => (p.id === id ? st.product : p))
     this.backlog = buildBacklog(products, states)
@@ -128,7 +171,8 @@ class App implements Ctx {
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.renderer.here, data: this.renderer.data, selected: this.renderer.selected } : null
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
-    if (old) this.renderer.flash(changedCards(old.data, bl.data), performance.now())
+    if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
+    this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
     this.minimap.onPick = (x, y) => this.cam.flyTo(x - this.cam.w / this.cam.z / 4, y - this.cam.h / this.cam.z / 4, this.cam.w / this.cam.z / 2, this.cam.h / this.cam.z / 2, performance.now(), 1, 250)
@@ -188,7 +232,11 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
-  fly(nodeId: string) { this.select(nodeId, true) }
+  /** Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the page. */
+  fly(nodeId: string) {
+    this.select(nodeId, true)
+    this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+  }
 
   async openReader(productId: ProductId, ev: Evidence) { await this.showSource(productId, ev.sourceId, [ev]) }
   async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, []) }
@@ -199,12 +247,25 @@ class App implements Ctx {
     try {
       if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
     } catch { this.notice('Could not load that source.'); return }
+    const opener = document.activeElement as HTMLElement | null
+    if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, sourceId }
     renderReader(this.reader, src, cited, () => this.closeReader())
     this.reader.hidden = false
     document.body.classList.add('reading')
+    this.reader.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
   }
 
-  closeReader() { this.reader.hidden = true; document.body.classList.remove('reading') }
+  /** The control that opened the reader, to give focus back to; it may have been rebuilt meanwhile, so its source too. */
+  private readerOpener: { el: HTMLElement | null; sourceId: string } | null = null
+
+  closeReader() {
+    this.reader.hidden = true
+    document.body.classList.remove('reading')
+    const o = this.readerOpener
+    this.readerOpener = null
+    const back = o?.el?.isConnected ? o.el : o ? this.dock.querySelector<HTMLElement>(`[data-source="${CSS.escape(o.sourceId)}"]`) ?? this.details.querySelector<HTMLElement>('.title') : null
+    back?.focus({ preventScroll: true })
+  }
 
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
     try {
@@ -224,6 +285,9 @@ class App implements Ctx {
     try {
       const c = await api.undo(productId, seq)
       await this.refreshProduct(productId, c.seq)
+      // Focus moves to the new row, on its own Undo (which redoes), so the change just made is where the keyboard is.
+      const row = this.log.querySelector<HTMLElement>(`li[data-seq="${c.seq}"]`)
+      ;(row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row)?.focus({ preventScroll: false })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.notice(`Change #${seq} is already undone. The log is refreshed.`)
@@ -258,9 +322,35 @@ class App implements Ctx {
 
   refreshPanels() {
     const r = this.renderer
+    const kept = this.focusKey()
     renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : r.here.length > 1 ? r.data[r.here[r.here.length - 1]] : null)
     this.refreshLog()
     this.refreshBar()
+    this.announce()
+    this.restoreFocus(kept)
+  }
+
+  /** Where focus is in the dock, as a selector that finds the same control after the panels are rebuilt; null when focus is elsewhere. */
+  private focusKey(): string | null {
+    const a = document.activeElement as HTMLElement | null
+    if (!a || !this.dock.contains(a)) return null
+    const row = a.closest<HTMLElement>('li[data-seq]')
+    const own = a.dataset.act ? `[data-act="${a.dataset.act}"]` : a.dataset.node ? `[data-node="${CSS.escape(a.dataset.node)}"]` : a.dataset.source ? `[data-source="${CSS.escape(a.dataset.source)}"]` : a.classList.contains('title') ? '.title' : ''
+    return `${row ? `li[data-seq="${row.dataset.seq}"] ` : ''}${own || '.title'}`
+  }
+
+  /**
+   * Puts focus back on the control it was on before a rebuild, or on the one that replaced it (Mark done
+   * becomes Reopen), or on the Details heading: never on the page itself.
+   */
+  private restoreFocus(key: string | null) {
+    if (!key) return
+    const a = document.activeElement
+    if (a && a !== document.body && a.isConnected) return
+    const swap: Record<string, string> = { done: 'reopen', drop: 'reopen', reopen: 'done' }
+    const act = /\[data-act="([^"]+)"\]$/.exec(key)?.[1]
+    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(`[data-act="${swap[act]}"]`) : null) ?? this.details.querySelector<HTMLElement>('.title')
+    el?.focus({ preventScroll: true })
   }
 
   private refreshLog() {
@@ -274,13 +364,40 @@ class App implements Ctx {
     }
     entries.sort((a, b) => b.change.at.localeCompare(a.change.at) || b.change.seq - a.change.seq)
     $('log-title').textContent = pid ? `Changes in ${bl.products.find(p => p.id === pid)?.name ?? ''}` : 'Recent changes'
+    const kept = this.focusKey()
     renderLog(this.log, this, entries.slice(0, 60), !pid)
+    this.restoreFocus(kept)
+    this.lightRows()
+  }
+
+  /**
+   * A row a live change just added is marked `fresh` and glows amber, fading over three seconds; a rebuilt
+   * log picks the fade up where it was. Under reduced motion the row is only marked, for the fade's length.
+   */
+  private lightRows() {
+    const now = performance.now(), motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const [key, t] of this.freshRows) {
+      if (now - t > ROW_GLOW_MS) { this.freshRows.delete(key); continue }
+      const [pid, seq] = key.split('/')
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-seq="${seq}"]`)
+      if (!row) continue
+      row.classList.add('fresh')
+      window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))
+      if (!motion) continue
+      const lit = { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0.9)', backgroundColor: 'rgba(251,191,36,0.22)' }
+      const glow = row.animate([lit, { ...lit, offset: 0.5 }, { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0)', backgroundColor: 'rgba(251,191,36,0)' }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
+      glow.currentTime = now - t
+    }
   }
 
   private refreshBar() {
     const pid = this.contextProduct()
     $<HTMLButtonElement>('btn-material').disabled = !pid && this.backlog.products.length !== 1
-    this.places && ($<HTMLButtonElement>('btn-back').disabled = false)
+    // Back steps back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
+    if (this.places) {
+      $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.renderer.here.length <= 1
+      $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
+    }
   }
 
   private afterDraw() {
@@ -291,12 +408,42 @@ class App implements Ctx {
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...r.here.flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
-        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => this.select(r.data[i].id || null, true) }, i === 0 ? 'Portfolio' : r.data[i].title),
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id)) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       if (r.selected <= 0) this.refreshPanels()
-      else this.refreshLog()
+      else { this.refreshLog(); this.announce() }
     }
-    if (this.cam.settled) this.places.update(this.view())
+    if (this.cam.settled) { this.places.update(this.view()); this.refreshBar() }
+  }
+
+  /** The map's name and live line: the place it is in and the selected card, in words. */
+  private announce() {
+    const r = this.renderer
+    if (!r.tree) return
+    const place = r.here.map(i => (i === 0 ? 'Portfolio' : r.data[i].title)).join(', ')
+    const sel = r.selected > 0 ? r.data[r.selected] : null
+    const text = `In ${place}. ${sel ? `Selected: ${sel.title}, ${cardWords(sel)}.` : 'Nothing selected.'}`
+    this.canvas.setAttribute('aria-label', `Backlog map, in ${place}. Arrow keys move between cards, Enter goes in, Escape goes out.`)
+    if (text !== this.said) { this.said = text; this.status.textContent = text }
+  }
+
+  /**
+   * An arrow key on the map: with a card selected, its sibling that way; with nothing selected, or the
+   * selected card being the place the view is in, the first card inside it. The view follows a card that is off screen.
+   */
+  private arrow(dir: Dir) {
+    const r = this.renderer, tree = this.backlog.tree, rect = this.world.rect
+    const place = r.here[r.here.length - 1]
+    const into = r.selected <= 0 ? place : r.selected === place && tree.children[place].length ? place : -1
+    const slots = (ids: number[]): Slot[] => ids.map(i => ({ i, x: rect[i * 4], y: rect[i * 4 + 1], w: rect[i * 4 + 2], h: rect[i * 4 + 3] }))
+    const next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : neighbour(slots(tree.children[tree.parent[r.selected]]), r.selected, dir)
+    if (next <= 0) return
+    this.select(this.backlog.data[next].id)
+    const [x, y, w, hh] = r.screenRect(next)
+    if (x < 0 || y < 0 || x + w > this.cam.w || y + hh > this.cam.h) {
+      const vw = this.cam.w / this.cam.z, vh = this.cam.h / this.cam.z
+      this.cam.flyTo(rect[next * 4] + rect[next * 4 + 2] / 2 - vw / 2, rect[next * 4 + 1] + rect[next * 4 + 3] / 2 - vh / 2, vw, vh, performance.now(), 1)
+    }
   }
 
   // ----- camera -----
@@ -306,12 +453,21 @@ class App implements Ctx {
     return { x: this.cam.x, y: this.cam.y, z: this.cam.z, selected: r.selected > 0 ? r.data[r.selected].id : null, here: r.here.length > 1 ? r.data[r.here[r.here.length - 1]].id : null }
   }
 
-  private fitAll(instant: boolean) {
-    const [, , w, h2] = this.world.rect
-    void w; void h2
+  /** Shows the whole portfolio: at once on the first load, else as a flight; returns where the view ends. */
+  private fitAll(instant: boolean): [number, number, number] {
     const rw = this.world.rect[2], rh = this.world.rect[3]
-    if (instant) this.cam.set(rw / 2, rh / 2, Math.min((this.cam.w * 0.92) / rw, (this.cam.h * 0.92) / rh))
-    else this.cam.flyTo(0, 0, rw, rh, performance.now(), 0.92)
+    if (!instant) return this.cam.flyTo(0, 0, rw, rh, performance.now(), 0.92)
+    const z = Math.min((this.cam.w * 0.92) / rw, (this.cam.h * 0.92) / rh)
+    this.cam.set(rw / 2, rh / 2, z)
+    return [rw / 2, rh / 2, z]
+  }
+
+  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
+  private home() {
+    const from = this.view()
+    const [x, y, z] = this.fitAll(false)
+    this.select(null)
+    this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Flies to a card; a leaf card fills less of the view than a container, which should open. */
@@ -319,9 +475,9 @@ class App implements Ctx {
     const r = this.world.rect
     const leaf = !this.backlog.tree.children[i].length
     const from = this.view()
-    this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
-    const dest = this.cam.destination
-    if (record && dest) this.places.record(from, { x: dest[0], y: dest[1], z: dest[2], selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
+    // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
+    const [x, y, z] = this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
+    if (record) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
     this.dirty = true
   }
 
@@ -348,7 +504,7 @@ class App implements Ctx {
   /** Whether wheel zoom may go on: a card with nothing inside it stops growing once it fills the view. */
   private zoomCeiling(sx: number, sy: number): number {
     const i = this.renderer.pick(sx, sy)
-    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 1.1) / this.world.rect[i * 4 + 2]
+    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 0.95) / this.world.rect[i * 4 + 2]
     return Infinity
   }
 
@@ -368,16 +524,47 @@ class App implements Ctx {
       const r = canvas.getBoundingClientRect()
       this.zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0017)), e.clientX - r.left, e.clientY - r.top)
     }, { passive: false })
+    // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
+    // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
+    const pts = new Map<number, { x: number; y: number }>()
+    let pinch: { d0: number; z0: number; wx: number; wy: number } | null = null
+    /** A pinch happened since the first finger came down: lifting the last one selects nothing. */
+    let pinched = false
+    let lastTap = { t: -Infinity, x: 0, y: 0 }
+    let lastType = 'mouse'
+    const local = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+    const pair = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) } }
+    const startPinch = () => {
+      const { mx, my, d } = pair()
+      const [wx, wy] = this.cam.toWorld(mx, my)
+      pinch = { d0: d, z0: this.cam.z, wx, wy }
+      pinched = true
+      down = null
+    }
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0) return
+      lastType = e.pointerType
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
+      pts.set(e.pointerId, local(e))
+      if (pts.size === 2) { startPinch(); return }
+      if (pts.size > 2) return
+      pinched = false
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY }
       this.moved = 0; vx = vy = 0
     })
     canvas.addEventListener('pointermove', e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, local(e))
+      if (pinch && pts.size >= 2) {
+        const { mx, my, d } = pair()
+        const z = Math.min(Math.max(pinch.z0 * (d / pinch.d0), this.fitZoom() * 0.6), Math.max(this.zoomCeiling(mx, my), this.fitZoom()))
+        this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
+        this.dirty = true
+        return
+      }
       const r = canvas.getBoundingClientRect()
       if (!down) {
+        if (pinched) return
         const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true; canvas.style.cursor = next > 0 ? 'pointer' : 'grab' }
@@ -391,21 +578,35 @@ class App implements Ctx {
       vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
     })
     const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId)
+      if (pinch) {
+        if (pts.size >= 2) startPinch()
+        else pinch = null
+        return
+      }
       if (!down) return
-      const r = canvas.getBoundingClientRect()
-      if (this.moved <= 4) this.clickAt(e.clientX - r.left, e.clientY - r.top)
-      else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+      const { x, y } = local(e)
+      if (this.moved <= 4 && !pinched) {
+        // A second tap close in time and place dives into the card, as a double-click does.
+        if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
+        else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }
+      } else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
       down = null
       canvas.style.cursor = 'grab'
     }
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
     canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
-    canvas.addEventListener('dblclick', e => {
-      const r = canvas.getBoundingClientRect()
-      const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
-      if (i > 0) this.select(this.backlog.data[i].id, true)
-    })
+    // A touch double tap is handled above; the browser's own dblclick after it would dive twice.
+    canvas.addEventListener('dblclick', e => { if (lastType === 'mouse') { const { x, y } = local(e); this.dive(x, y) } })
+  }
+
+  /** Into the card at a screen point: a quote card inside an open item opens its source at the cited line; any other card is selected and flown to. */
+  private dive(sx: number, sy: number) {
+    const q = this.renderer.pickQuote(sx, sy)
+    if (q) { void this.openReader(q.productId, q.evidence); return }
+    const i = this.renderer.pick(sx, sy)
+    if (i > 0) this.select(this.backlog.data[i].id, true)
   }
 
   private clickAt(sx: number, sy: number) {
@@ -415,16 +616,19 @@ class App implements Ctx {
 
   private openSearch() { this.search.open() }
 
+  private goBack() { if (!this.places.back()) this.goUp() }
+
   private goUp() {
     const here = this.renderer.here
     if (here.length <= 1) return
     const up = here.length >= 3 ? here[here.length - 2] : 0
-    if (up === 0) { const from = this.view(); this.fitAll(false); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) } else this.flyToNode(up, true)
+    if (up === 0) this.home()
+    else this.flyToNode(up, true)
   }
 
   private wireControls() {
     $('btn-search').addEventListener('click', () => this.openSearch())
-    $('btn-back').addEventListener('click', () => { if (!this.places.back()) this.goUp() })
+    $('btn-back').addEventListener('click', () => this.goBack())
     $('btn-forward').addEventListener('click', () => this.places.forward())
     $('btn-product').addEventListener('click', () => newProductDialog(async id => { await this.loadAll(); this.select(`p:${id}`, true) }))
     $('btn-material').addEventListener('click', () => {
@@ -434,7 +638,7 @@ class App implements Ctx {
     })
     $('zoom-in').addEventListener('click', () => this.zoomBy(1.5))
     $('zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.5))
-    $('zoom-fit').addEventListener('click', () => { const from = this.view(); this.fitAll(false); this.select(null); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) })
+    $('zoom-fit').addEventListener('click', () => this.home())
     addEventListener('keydown', e => this.onKey(e))
   }
 
@@ -442,6 +646,9 @@ class App implements Ctx {
     const t = e.target as HTMLElement | null
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
     const inDialog = !!document.querySelector('dialog[open]')
+    // A control's own keys stay its own: Enter, Space and the arrows on a button, a link or a quote work it,
+    // and the map's keys apply only while focus is on the map or on something that is not a control.
+    const onControl = !!t && t !== this.canvas && !!t.closest('button, a[href], input, select, textarea, summary, [role="option"], [contenteditable], #reader')
     if (e.key === 'Escape') {
       if (inDialog) return
       if (this.search.isOpen) this.search.close()
@@ -455,9 +662,12 @@ class App implements Ctx {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
     if (typing || inDialog) return
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
-    else if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); if (!this.places.back()) this.goUp() }
+    else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
+    else if (onControl) return
+    else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
     else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.flyToNode(this.renderer.selected, true) } }
+    else if (e.key.startsWith('Arrow') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.arrow(e.key.slice(5).toLowerCase() as Dir) }
     else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
     else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
   }
@@ -475,6 +685,12 @@ Object.assign(window, {
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
+    /** Cards lit by a change in the last `ms` milliseconds. */
+    lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
+    zoom: () => app.cam.z,
+    view: () => app.view(),
+    quoteRects: (id: string) => app.renderer.quoteRects(id),
+    children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },
 })

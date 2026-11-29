@@ -120,6 +120,9 @@ export class Renderer {
   }
 
   /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
+  /** Cards glowing now, with when their change landed. */
+  flashing(): [string, number][] { return [...this.flashes] }
+
   flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now) }
 
   // ----- geometry -----
@@ -661,6 +664,12 @@ export class Renderer {
       const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
       g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width, color: COLORS.focus, alpha })
       if (i === this.selected) g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
+      // A selected card that just changed glows outside its ring, where the ring cannot cover the halo.
+      const f = i === this.selected ? Math.pow(this.glow.get(i) ?? 0, 0.6) : 0
+      if (f > 0.02) {
+        const tone = mix(COLORS[this.data[i].tone], 0xffffff, 0.3)
+        for (let s = 1; s <= 4; s++) g.roundRect(x - 8 - 5 * s, y - 8 - 5 * s, w + 16 + 10 * s, h + 16 + 10 * s, r + 8 + 5 * s).stroke({ width: 5, color: tone, alpha: 0.32 * f * (1 - s / 5) })
+      }
     }
   }
 }
