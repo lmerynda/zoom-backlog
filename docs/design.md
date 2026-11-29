@@ -11,6 +11,8 @@ the item came from.
 - The groomer edits the backlog directly. Every change is logged with its source, and any change can be undone in one click.
 - Material comes in by paste or upload in the app.
 - It runs on this PC behind Tailscale Serve, for one user. No accounts.
+- An item keeps its own horizon (2026-11-29, after the UX council). An epic is drawn in every horizon where it has
+  open items, named with how many of its items sit there, and each item moves on its own.
 
 ## Data shape
 State is a fold over an append-only log of changes, one log per product. The log is the only thing written; items,
