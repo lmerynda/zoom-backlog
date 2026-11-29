@@ -182,6 +182,86 @@ try {
   await shot('10-portfolio-again')
 
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
+
+  // ======== Page layout: phones, short screens, first visit and Help (style.css, src/ui/layout.ts, src/ui/help.ts)
+  {
+    check('desktop: the dock shows Details and Changes together, no tabs, the minimap is up', await page.evaluate(() =>
+      getComputedStyle(document.getElementById('dock-tabs')).display === 'none' && !!document.getElementById('panel-log').offsetHeight && !!document.getElementById('minimap').offsetHeight))
+    await page.keyboard.press('?')
+    check('? opens Help with the keys and the colour key', await page.evaluate(() => {
+      const d = document.getElementById('dlg-help')
+      return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Violet')
+    }))
+    await page.keyboard.press('Escape')
+    check('Escape closes Help', !(await page.evaluate(() => document.getElementById('dlg-help').open)))
+
+    const sized = async (viewport, touch) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(BASE)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const noOverflow = p => p.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth && [...document.querySelectorAll('#bar button')].filter(b => b.offsetWidth).every(b => b.getBoundingClientRect().right <= innerWidth))
+    const box = (p, sel) => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }, sel)
+
+    const phone = await sized({ width: 390, height: 844 }, true)
+    check('first visit: the welcome line is over the stage', await phone.locator('#welcome').isVisible())
+    check('phone 390: nothing runs off screen', await noOverflow(phone))
+    const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
+    check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
+    check('phone: the grip names the place', (await phone.locator('#grip-name').innerText()) === 'Portfolio')
+    await phone.locator('#sheet-grip').tap()
+    check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
+    check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
+    const zoom = await box(phone, '#zoomctl')
+    check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
+    await phone.locator('#details button.link', { hasText: 'Harbor Notes' }).tap()
+    await phone.waitForFunction(() => window.__zb.selected() === 'p:harbor')
+    check('phone: a product opens from the sheet and the grip names it', (await phone.locator('#grip-name').innerText()) === 'Harbor Notes')
+    await phone.locator('#btn-more').tap()
+    check('More holds Back, Forward, Add material and New product', (await phone.locator('#more-menu button').evaluateAll(bs => bs.map(b => b.id))).join() === 'btn-back,btn-forward,btn-material,btn-product')
+    await phone.locator('#btn-material').tap()
+    check('Add material opens from More', await phone.locator('#dlg-material').isVisible())
+    await phone.keyboard.press('Escape')
+    await phone.locator('#tab-log').tap()
+    check('the Changes tab shows the log in place of Details', await phone.locator('#panel-log').isVisible() && await phone.locator('#panel-details').isHidden())
+    await phone.locator('#tab-details').tap()
+    await phone.locator('#btn-search').tap()
+    await phone.locator('#search input').fill('persist the unsent')
+    await phone.keyboard.press('Enter')
+    await phone.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+    await phone.locator('#details .quote').first().tap()
+    await phone.waitForSelector('#reader:not([hidden]) li.cited')
+    const reader = await box(phone, '#reader'), close = await box(phone, '[data-act="close-reader"]')
+    check('phone: the reader fills the screen and its Close is on screen and 44 px tall', reader.w === 390 && reader.h === 844 && close.y >= 0 && close.h >= 44, JSON.stringify(close))
+    await phone.locator('[data-act="close-reader"]').tap()
+    await phone.reload()
+    await phone.waitForFunction(() => window.__zb?.ready())
+    check('the welcome does not come back', await phone.locator('#welcome').isHidden())
+    await phone.context().close()
+
+    const small = await sized({ width: 320, height: 568 }, true)
+    check('phone 320: nothing runs off screen', await noOverflow(small))
+    const targets = await small.evaluate(() => ['#btn-search', '#btn-help', '#btn-more', '#sheet-grip', '#zoom-in', '#zoom-out', '#zoom-fit'].map(s => document.querySelector(s).getBoundingClientRect().height))
+    check('phone 320: bar, grip and zoom targets are at least 44 px', targets.every(h => h >= 44), targets.join())
+    await small.context().close()
+
+    const short = await sized({ width: 720, height: 450 }, false)
+    await short.keyboard.press('/')
+    await short.locator('#search input').fill('persist the unsent')
+    await short.keyboard.press('Enter')
+    await short.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+    await short.waitForFunction(() => window.__zb.settled())
+    const crumbs = await short.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => [b.textContent, b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth]))
+    check('200% zoom: the last two crumbs are whole, the rest fold', crumbs.length === 2 && crumbs.every(c => c[1]), JSON.stringify(crumbs))
+    check('200% zoom: no minimap; Details gets the dock, Changes behind its tab', await short.evaluate(() =>
+      !document.getElementById('minimap').offsetHeight && !document.getElementById('panel-log').offsetHeight && document.getElementById('panel-details').offsetHeight > 250))
+    check('200% zoom: nothing runs off screen', await noOverflow(short))
+    await short.context().close()
+  }
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

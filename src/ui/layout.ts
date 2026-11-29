@@ -1,0 +1,72 @@
+// The page's narrow and short layouts (style.css "Narrow and short screens"): the dock's Details and Changes tabs,
+// the phone's bottom sheet with its grip, and the phone's More menu that holds Back, Forward, Add material and
+// New product. The buttons keep their ids and listeners; only their place in the page changes.
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement
+
+/** The phone layout: the map full width, the dock a bottom sheet, the bar in two rows. Matches style.css. */
+export const PHONE = '(max-width: 699px)'
+
+const dock = $('dock'), grip = $('sheet-grip'), gripName = $('grip-name')
+const tabs = [$('tab-details'), $('tab-log')]
+const more = $('btn-more'), menu = $('more-menu'), tools = document.querySelector<HTMLElement>('#bar .tools')!
+const moved = ['btn-back', 'btn-forward', 'btn-material', 'btn-product'].map($)
+
+function showTab(tab: HTMLElement) {
+  for (const t of tabs) t.setAttribute('aria-selected', String(t === tab))
+  dock.dataset.tab = tab === tabs[0] ? 'details' : 'log'
+}
+for (const t of tabs) t.addEventListener('click', () => showTab(t))
+dock.querySelector('[role=tablist]')!.addEventListener('keydown', e => {
+  const k = (e as KeyboardEvent).key
+  if (k !== 'ArrowLeft' && k !== 'ArrowRight') return
+  const next = tabs[(tabs.findIndex(t => t.getAttribute('aria-selected') === 'true') + 1) % 2]
+  showTab(next); next.focus(); e.preventDefault()
+})
+
+function setSheet(open: boolean) {
+  grip.setAttribute('aria-expanded', String(open))
+  dock.classList.toggle('open', open)
+}
+grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
+
+// The grip names what Details shows: the selected card, or the portfolio.
+const details = $('details')
+const name = () => {
+  const t = details.querySelector('.title')
+  const input = t?.querySelector('input')
+  gripName.textContent = (input ? input.value : t?.textContent)?.trim() || 'Portfolio'
+}
+new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true })
+name()
+
+function setMenu(open: boolean) {
+  menu.hidden = !open
+  more.setAttribute('aria-expanded', String(open))
+}
+more.addEventListener('click', () => {
+  setMenu(!!menu.hidden)
+  if (!menu.hidden) (menu.querySelector('button:not(:disabled)') as HTMLElement | null)?.focus()
+})
+// A pick runs the button's own listener, then the menu closes.
+menu.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) setMenu(false) })
+menu.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  e.stopPropagation(); setMenu(false); more.focus()
+})
+document.addEventListener('pointerdown', e => {
+  if (!menu.hidden && !(e.target as HTMLElement).closest('.more')) setMenu(false)
+})
+
+const phone = matchMedia(PHONE)
+function place() {
+  if (phone.matches) menu.append(...moved)
+  else {
+    const search = $('btn-search'), help = $('btn-help')
+    tools.insertBefore(moved[0], search); tools.insertBefore(moved[1], search)
+    tools.insertBefore(moved[2], help); tools.insertBefore(moved[3], help)
+    setMenu(false)
+  }
+}
+phone.addEventListener('change', place)
+place()

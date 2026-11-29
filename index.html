@@ -17,6 +17,11 @@
       <button id="btn-search" class="tool" type="button" title="Search (/ or Ctrl+K)">Search <kbd>Ctrl K</kbd></button>
       <button id="btn-material" class="tool" type="button">Add material</button>
       <button id="btn-product" class="tool primary" type="button">New product</button>
+      <button id="btn-help" class="tool" type="button" title="Keys and colours (?)" aria-label="Help: keys and colours" aria-haspopup="dialog">?</button>
+      <div class="more">
+        <button id="btn-more" class="tool" type="button" aria-expanded="false" aria-controls="more-menu">More</button>
+        <div id="more-menu" class="more-menu" hidden></div>
+      </div>
       <span id="live" data-state="off" title="Connecting" role="img" aria-label="Live updates"></span>
     </div>
   </header>
@@ -29,16 +34,22 @@
         <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
         <button id="zoom-fit" type="button" aria-label="Show everything">Fit</button>
       </div>
+      <p id="welcome" hidden>Scroll or pinch to zoom in, drag to move, double-click a card to go into it. <kbd>?</kbd> lists the keys and colours.</p>
       <div id="empty" hidden>
         <h2>No products yet</h2>
         <p>Create a product, then add the meeting transcripts and notes the groomer should read.</p>
       </div>
     </section>
-    <aside id="dock">
-      <section class="panel" aria-label="Details">
+    <aside id="dock" data-tab="details">
+      <button id="sheet-grip" class="grip" type="button" aria-expanded="false" aria-controls="dock-tabs panel-details panel-log"><b id="grip-name">Portfolio</b><i></i></button>
+      <div id="dock-tabs" class="tabs" role="tablist" aria-label="Panels">
+        <button id="tab-details" role="tab" type="button" aria-selected="true" aria-controls="panel-details">Details</button>
+        <button id="tab-log" role="tab" type="button" aria-selected="false" aria-controls="panel-log">Changes</button>
+      </div>
+      <section id="panel-details" class="panel" aria-label="Details" role="tabpanel">
         <div id="details"></div>
       </section>
-      <section class="panel" aria-label="Change log">
+      <section id="panel-log" class="panel" aria-label="Change log" role="tabpanel">
         <h3 id="log-title">Recent changes</h3>
         <div id="log"></div>
       </section>
@@ -46,6 +57,38 @@
   </main>
   <aside id="reader" hidden aria-label="Source reader"></aside>
   <div id="notice" role="status" hidden></div>
+  <dialog id="dlg-help" aria-labelledby="help-title">
+    <div class="help-head"><h2 id="help-title" class="title">Keys and colours</h2><button type="button" class="quiet" data-act="close-help">Close</button></div>
+    <h3>Moving around</h3>
+    <dl class="keys">
+      <dt>Scroll, or pinch</dt><dd>Zoom in or out where you point</dd>
+      <dt>Drag</dt><dd>Move the map</dd>
+      <dt>Click a card</dt><dd>Select it and read it in Details</dd>
+      <dt>Double-click a card</dt><dd>Go into it</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Go into the selected card</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close, deselect, then step out a level</dd>
+      <dt><kbd>Backspace</kbd> or <kbd>Alt</kbd> <kbd>&larr;</kbd></dt><dd>Back to where you were</dd>
+      <dt><kbd>Alt</kbd> <kbd>&rarr;</kbd></dt><dd>Forward</dd>
+      <dt><kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search</dd>
+      <dt><kbd>+</kbd> and <kbd>&minus;</kbd></dt><dd>Zoom in or out at the centre</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+    <h3>Colours and icons</h3>
+    <ul class="legend">
+      <li><span class="sw" style="--c: var(--week)"></span><span><b>Teal, a lightning bolt</b>: this week</span></li>
+      <li><span class="sw" style="--c: var(--month)"></span><span><b>Indigo, a calendar</b>: this month</span></li>
+      <li><span class="sw" style="--c: var(--later)"></span><span><b>Slate, an hourglass</b>: later</span></li>
+      <li><span class="sw" style="--c: var(--done)"></span><span><b>Green, a tick in a circle</b>: finished</span></li>
+      <li><span class="sw" style="--c: var(--product)"></span><span><b>Blue, a frame holding blocks</b>: a product</span></li>
+      <li><span class="sw ring" style="--c: var(--text)"></span><span><b>Stacked layers</b>: an epic. <b>A diamond</b>: an item</span></li>
+      <li><span class="sw" style="--c: var(--warn)"></span><span><b>Amber, a padlock</b>: blocked. Amber also marks new material and the arrows to what the selection blocks (goes out)</span></li>
+      <li><span class="sw" style="--c: var(--in)"></span><span><b>Cyan</b>: the arrows from what blocks the selection (comes in)</span></li>
+      <li><span class="sw" style="--c: var(--quote)"></span><span><b>Violet</b>: a quote and the transcript lines it cites</span></li>
+      <li><span class="sw" style="--c: var(--focus)"></span><span><b>White</b>: focus, the selection, the action to take</span></li>
+    </ul>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/ui/layout.ts"></script>
+  <script type="module" src="/src/ui/help.ts"></script>
 </body>
 </html>
