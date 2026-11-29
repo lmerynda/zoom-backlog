@@ -323,6 +323,32 @@ try {
     await cold.close()
   }
 
+  // ---- E19: a live change never discards a rename in progress
+  const groom = (reason, ops) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r-e19', reason, ops }) })
+  await searchTo('unsent edit queue')
+  await page.locator('#details [data-act="edit-title"]').click()
+  await page.locator('#details .title-input').fill('My unfinished merge title')
+  await page.keyboard.press('ArrowLeft')
+  const q = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
+  await groom('E19: summary while typing', [{ op: 'item.update', id: 'sync-queue', before: { summary: q.summary }, after: { summary: `${q.summary} Now with a journal.` } }])
+  await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('E19: summary while typing'))
+  await page.waitForTimeout(200)
+  const draft = await page.evaluate(() => { const i = document.querySelector('#details .title-input'); return i ? { v: i.value, focused: document.activeElement === i, caret: i.selectionStart } : null })
+  check('E19 a live summary change keeps the editor, its draft, focus and caret', draft?.v === 'My unfinished merge title' && draft.focused && draft.caret === 'My unfinished merge title'.length - 1, JSON.stringify(draft))
+  check('E19 the panel around the editor did refresh', (await page.locator('#details .summary').innerText()).includes('Now with a journal.'))
+  await groom('E19: title while typing', [{ op: 'item.update', id: 'sync-queue', before: { title: q.title }, after: { title: 'Groomer title for the queue' } }])
+  await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('E19: title while typing'))
+  await page.waitForTimeout(200)
+  const draft2 = await page.evaluate(() => ({ v: document.querySelector('#details .title-input')?.value, note: document.querySelector('#details [role=status]')?.textContent }))
+  check('E19 a live rename of that title keeps the draft and says so', draft2.v === 'My unfinished merge title' && draft2.note.includes('Groomer title for the queue'), JSON.stringify(draft2))
+  await shot('e19-draft-kept')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'My unfinished merge title')
+  check('E19 Enter then saves the draft over the new name', (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').title === 'My unfinished merge title')
+  await groom('E19: restore', [{ op: 'item.update', id: 'sync-queue', before: { title: 'My unfinished merge title' }, after: { title: q.title } }])
+  await page.waitForFunction(t => document.querySelector('#details .title')?.textContent === t, q.title)
+  check('E19 no editor is left open after saving', (await page.locator('#details .title-input').count()) === 0)
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

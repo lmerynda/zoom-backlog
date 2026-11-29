@@ -49,25 +49,42 @@ function itemLink(ctx: Ctx, st: ProductState, id: string) {
   return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
+/** A rename in progress: the item, the title it started from, the draft and its selection. */
+interface Editing { itemId: string; from: string; draft: string; start: number; end: number; /** The title being saved: once the item carries it, the rename is done. */ saving?: string }
+let editing: Editing | null = null
+
 function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
   const epicHolds = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
-  const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => {
-    const input = h('input', { class: 'title-input', type: 'text', value: it.title, 'aria-label': 'Title' })
+  const note = h('p', { class: 'muted', role: 'status' })
+  const openEditor = (ed: Editing, focus: boolean) => {
+    editing = ed
+    const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
+    const keep = () => { ed.draft = input.value; ed.start = input.selectionStart ?? 0; ed.end = input.selectionEnd ?? 0 }
+    for (const ev of ['input', 'select', 'keyup', 'pointerup']) input.addEventListener(ev, keep)
+    // Whoever focuses the rebuilt editor (this panel, or the app giving focus back) finds the caret where it was.
+    input.addEventListener('focus', () => input.setSelectionRange(ed.start, ed.end), { once: true })
     const save = async () => {
       const next = input.value.trim()
       if (!next || next === it.title) { cancel(); return }
-      await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
+      // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
+      ed.saving = next
+      if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { title.replaceChildren(it.title); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
-    input.focus(); input.select()
-  } }, 'Rename')
+    if (ed.from !== it.title) note.textContent = `Renamed to "${it.title}" while you were typing. Your draft is kept: Enter saves it over that, Escape keeps the new name.`
+    if (focus) input.focus()
+  }
+  const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => openEditor({ itemId: it.id, from: it.title, draft: it.title, start: 0, end: it.title.length }, true) }, 'Rename')
+  // A rename in progress survives the panel being rebuilt (a live change, a refresh): same editor, same draft.
+  if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
+  else editing = null
 
   const actions = h('div', { class: 'actions' })
   if (it.status === 'open') {
@@ -92,6 +109,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
+    note,
     h('div', { class: 'row' }, edit),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
@@ -107,6 +125,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 }
 
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
