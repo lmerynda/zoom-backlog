@@ -107,3 +107,43 @@ device-pixel-ratio changes.
 - Partly: D18. Horizon columns open at product fit, but a column of four or more cards stays closed at 1440 until a
   short zoom in, and on a phone the product's four columns need one pinch before they open.
 - Not checked: a real screen reader, a physical phone over Tailscale, Firefox and Safari.
+
+# Round two, 2026-11-29: the fixed build (bc16652)
+
+The same three seats, independent again, on fresh fake stacks at the same sizes. Reports and screenshots are in
+`<council folder>/round2\`.
+
+## Verdict
+All three: it holds up and still feels like zoom-in-architecture's night map. Fable finds it more game-like than the
+reference, and none finds it busier on desktop, except the product view at 1440. Phones went from unusable to usable.
+Round one's items: the chair counts 22 fixed and the rest partly, Fable 21 fixed, Codex 16 fixed and 10 partly; no
+item is unfixed. What is left is where the three streams met: the last zoom level is rarely reached at its default
+size, small maps land on closed cards, and a few focus and keyboard paths still slip.
+
+## Ranked backlog, round two
+Seats: C chair, F Fable, A Astra (Codex).
+- **R1. The item's open face is rarely reached** (C F A, P0-P1, S). A double-click at 1440 shows "2 more quotes in the
+  details panel" and no quote card; phones and 200% stop below the 400 px threshold. Fit a leaf larger, open the face
+  from a share of the map's width, never give up a quote row for the "more" line.
+- **R2. Escape cannot leave a product at 1920; the place names a horizon while the whole product is in view**
+  (C F, P0, S). Full-height columns pass "here"'s half-the-view test.
+- **R3. A live refresh can move focus onto another product's Undo; a quote's return focus picks the wrong line**
+  (A, P0, S).
+- **R4. With the phone reader open, `/` types into a hidden search and moves the map** (A, P0, S).
+- **R5. Tiny card text rests faded below AA** (A, P0, S): text fades between 5 and 8 px and can settle there.
+- **R6. Search on a phone sends focus to hidden Details; Details keeps the previous card's scroll** (A F, P0-P1, S).
+- **R7. A container half open has no name; a selected item can rest as a blank card** (C A, P1, S).
+- **R8. On small maps going into a product lands on a closed card, and the arrows then select cards nobody can see**
+  (F, P1, M).
+- **R9. Help is clipped at 320 px** (F, P1, S).
+- **R10. An epic's copy hides its lock, and its Details edit the epic's home without saying so** (A F, P1, M).
+- **R11. An arrow from an epic to its own copy reads as the epic blocking itself** (C F, P2, S).
+- **R12. The product view at 1440: 9 px titles, Later closed beside open columns, Done an empty slab**
+  (C F, P1, M).
+- **R13. A move snaps the camera instead of showing where the item went** (A F, P1, M).
+- **R14. A shared link with both a place and a selection drops the place** (A, P1, S).
+- **R15. Keyboard search can highlight a result scrolled out of view** (A, P1, S).
+- **R16. Phone leftovers**: zoom buttons over the cards, the portfolio's landscape grid, no refit on turning the
+  phone, a 28 px horizon select (C F, P2, S).
+- **R17. Small things**: the welcome covers a deep link's band; no hint at the zoom ceiling; "Selected: Done, Done";
+  the focused Details title looks like an input; the Rename link's indent on a phone (C F A, P2, S).
