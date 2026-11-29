@@ -459,6 +459,45 @@ try {
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
 
+  // ---- E25: the address follows the view; the browser's Back goes there; a link opens there
+  {
+    const ad = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+    ad.on('pageerror', e => errors.push(e.message))
+    await ad.goto(BASE)
+    await ad.waitForFunction(() => window.__zb?.ready())
+    const still = async () => { await ad.waitForFunction(() => window.__zb.settled()); await ad.waitForTimeout(300) }
+    await still()
+    const search = () => ad.evaluate(() => decodeURIComponent(location.search))
+    const r = await ad.evaluate(() => window.__zb.cardRect('p:harbor')), box = await ad.locator('#canvas').boundingBox()
+    await ad.mouse.move(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
+    for (let k = 0; k < 40 && !(await ad.evaluate(() => window.__zb.here())).includes('p:harbor'); k++) { await ad.mouse.wheel(0, -200); await ad.waitForTimeout(100) }
+    await ad.waitForFunction(() => window.__zb.settled()); await ad.waitForTimeout(600)
+    check('E25 a wheel zoom alone updates the address once it settles', (await search()).includes('in=p:harbor'), await search())
+    await ad.locator('#zoom-fit').click()
+    await still()
+    await ad.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
+    await still()
+    check('E25 going into a product names it in the address', (await search()).includes('at=p:harbor'), await search())
+    await ad.locator('#btn-search').click(); await ad.locator('#search input').fill('export'); await ad.keyboard.press('Enter')
+    await still()
+    check('E25 a search result names the card in the address', (await search()).includes('at=i:export-menu'), await search())
+    await ad.mouse.move(box.x + 300, box.y + 300)
+    await ad.mouse.wheel(0, 120)
+    await ad.locator('#canvas').focus(); await ad.keyboard.press('Escape')
+    await still()
+    check('E25 a deselect by hand updates the address in place: no card, still in the product', !(await search()).includes('at=') && (await search()).includes('in='), await search())
+    await ad.goBack()
+    await still()
+    check('E25 the browser Back button goes to the place before the search', (await ad.evaluate(() => window.__zb.selected())) === 'p:harbor', await search())
+    const link = `${BASE}/?in=p:harbor&at=i:export-menu`
+    const ln = await ad.context().newPage()
+    await ln.goto(link)
+    await ln.waitForFunction(() => window.__zb?.ready())
+    await ln.waitForTimeout(500)
+    check('E25 the address opens at its card', (await ln.evaluate(() => window.__zb.selected())) === 'i:export-menu', link)
+    await ad.context().close()
+  }
+
   // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())

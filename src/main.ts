@@ -47,6 +47,8 @@ class App implements Ctx {
   private building: Promise<void> | null = null
   private rebuildAgain = false
   private noticeTimer = 0
+  /** The view was at rest on the last frame, and the address and history were brought up to it. */
+  private placed = false
   /** Cards the changes just fetched touched, to light when their layout is swapped in. */
   private pendingFlash: string[] = []
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
@@ -109,7 +111,9 @@ class App implements Ctx {
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
         this.afterDraw()
-      }
+      } else if (!this.placed) this.afterDraw()
+      // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
+      this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
