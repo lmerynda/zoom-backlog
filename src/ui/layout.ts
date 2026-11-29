@@ -24,6 +24,16 @@ dock.querySelector('[role=tablist]')!.addEventListener('keydown', e => {
   showTab(next); next.focus(); e.preventDefault()
 })
 
+/** The phone sheet's state: open or folded to its grip, and the tab it shows. */
+export const sheetState = () => ({ open: dock.classList.contains('open'), tab: dock.dataset.tab as 'details' | 'log' })
+/** Open the phone sheet, on the given tab (default: keep the current one). */
+export function openSheet(tab?: 'details' | 'log') {
+  if (tab) showTab(tab === 'details' ? tabs[0] : tabs[1])
+  setSheet(true)
+}
+/** Focus the sheet's grip (the folded sheet's only control). */
+export const focusGrip = () => grip.focus()
+
 function setSheet(open: boolean) {
   grip.setAttribute('aria-expanded', String(open))
   dock.classList.toggle('open', open)
