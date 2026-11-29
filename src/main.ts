@@ -9,7 +9,7 @@ import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { neighbour, readingOrder, same, type Dir, type Slot, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
-import { renderLog, type LogEntry } from './ui/changes.ts'
+import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
@@ -21,6 +21,9 @@ function changedCards(before: NodeData[], after: NodeData[]): string[] {
   const was = new Map(before.map(d => [d.id, JSON.stringify(d)]))
   return after.filter(d => d.id && was.get(d.id) !== JSON.stringify(d)).map(d => d.id)
 }
+
+/** How long a live change's log row glows, in ms. */
+const ROW_GLOW_MS = 3000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -40,6 +43,10 @@ class App implements Ctx {
   private building: Promise<void> | null = null
   private rebuildAgain = false
   private noticeTimer = 0
+  /** Cards the changes just fetched touched, to light when their layout is swapped in. */
+  private pendingFlash: string[] = []
+  /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
+  private freshRows = new Map<string, number>()
   private moved = 0
 
   readonly stageEl = $('stage')
@@ -113,7 +120,12 @@ class App implements Ctx {
     if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) { await this.building; return }
     if (!this.backlog.states.has(id)) { await this.loadAll(); return }
     const st = await api.product(id)
+    const seen = this.lastSeq.get(id) ?? 0
     this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
+    // What the new changes touched glows on the map, and their rows in the log light up.
+    const fresh = st.changes.filter(c => c.seq > seen)
+    for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
+    this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.backlog.states).set(id, st)
     const products = this.backlog.products.map(p => (p.id === id ? st.product : p))
     this.backlog = buildBacklog(products, states)
@@ -140,7 +152,8 @@ class App implements Ctx {
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.renderer.here, data: this.renderer.data, selected: this.renderer.selected } : null
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
-    if (old) this.renderer.flash(changedCards(old.data, bl.data), performance.now())
+    if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
+    this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
     this.minimap.onPick = (x, y) => this.cam.flyTo(x - this.cam.w / this.cam.z / 4, y - this.cam.h / this.cam.z / 4, this.cam.w / this.cam.z / 2, this.cam.h / this.cam.z / 2, performance.now(), 1, 250)
@@ -335,6 +348,27 @@ class App implements Ctx {
     const kept = this.focusKey()
     renderLog(this.log, this, entries.slice(0, 60), !pid)
     this.restoreFocus(kept)
+    this.lightRows()
+  }
+
+  /**
+   * A row a live change just added is marked `fresh` and glows amber, fading over three seconds; a rebuilt
+   * log picks the fade up where it was. Under reduced motion the row is only marked, for the fade's length.
+   */
+  private lightRows() {
+    const now = performance.now(), motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const [key, t] of this.freshRows) {
+      if (now - t > ROW_GLOW_MS) { this.freshRows.delete(key); continue }
+      const [pid, seq] = key.split('/')
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-seq="${seq}"]`)
+      if (!row) continue
+      row.classList.add('fresh')
+      window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))
+      if (!motion) continue
+      const lit = { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0.9)', backgroundColor: 'rgba(251,191,36,0.22)' }
+      const glow = row.animate([lit, { ...lit, offset: 0.5 }, { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0)', backgroundColor: 'rgba(251,191,36,0)' }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
+      glow.currentTime = now - t
+    }
   }
 
   private refreshBar() {
@@ -577,6 +611,8 @@ Object.assign(window, {
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
+    /** Cards lit by a change in the last `ms` milliseconds. */
+    lit: (ms = 3200) => [...app.renderer['flashes']].filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },

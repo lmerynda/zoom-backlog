@@ -349,6 +349,27 @@ try {
   await page.waitForFunction(t => document.querySelector('#details .title')?.textContent === t, q.title)
   check('E19 no editor is left open after saving', (await page.locator('#details .title-input').count()) === 0)
 
+  // ---- E20: a summary-only change lights its card and its log row; the log shows the changed part of a long text
+  await page.waitForTimeout(3300)
+  const q2 = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
+  const longer = `${q2.summary} Then the journal is compacted.`
+  const e20 = await groom('E20: summary only', [{ op: 'item.update', id: 'sync-queue', before: { summary: q2.summary }, after: { summary: longer } }])
+  await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('E20: summary only'))
+  await page.waitForTimeout(150)
+  const lit = await page.evaluate(() => window.__zb.lit())
+  check('E20 a summary-only change lights the card it touched', lit.includes('i:sync-queue'), lit.join())
+  const rowLit = await page.evaluate(s => { const r = document.querySelector(`#log li[data-seq="${s}"]`); return { fresh: r.classList.contains('fresh'), anims: r.getAnimations().length } }, e20.seq)
+  check('E20 the new log row lights up', rowLit.fresh && rowLit.anims === 1, JSON.stringify(rowLit))
+  // Held still for the capture: an element screenshot takes longer than the glow lasts.
+  await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).getAnimations().forEach(a => a.pause()), e20.seq)
+  await page.locator(`#log li[data-seq="${e20.seq}"]`).screenshot({ path: `${SHOTS}/e20-row-glow.png` })
+  await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).getAnimations().forEach(a => a.play()), e20.seq)
+  await shot('e20-summary-glow')
+  const diffLine = await page.locator(`#log li[data-seq="${e20.seq}"] .diff li`).innerText()
+  check('E20 the log diff shows the part that changed', diffLine.includes('compacted') && /summary "….*" to "….*compacted\."/.test(diffLine), diffLine)
+  await page.waitForTimeout(3200)
+  check('E20 the row stops glowing after a few seconds', !(await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).classList.contains('fresh'), e20.seq)))
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
