@@ -214,7 +214,7 @@ try {
     check('the epic\'s home card stays in its own horizon', inside(await rect('i:e-sync'), await rect('h:harbor:week')))
     await shot('12-epic-copy')
 
-    const VIOLET = [167, 139, 250]
+    const VIOLET = [196, 181, 253]
     await open('in=i:sync-queue')
     const before = await pixels(VIOLET)
     const c = await centre('i:sync-queue')
