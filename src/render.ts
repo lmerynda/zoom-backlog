@@ -277,7 +277,9 @@ export class Renderer {
       if (d.kind === 'epic') g.roundRect(x + 3 * k, y + 3 * k, w - 6 * k, h - 6 * k, r - 2 * k).stroke({ width: Math.max(1, 1 * k), color: tone, alpha: 0.5 * alpha })
     }
     const o = { k, x, y, alpha }
-    if (open < 1) this.face(i, d, { ...o, alpha: alpha * (1 - open) })
+    // The face is drawn at the container's scale, so even a faint copy over open children reads as large ghost
+    // text; it is gone by the time the children are 40% open.
+    if (open < 0.4) this.face(i, d, { ...o, alpha: alpha * (1 - smooth(0, 0.4, open)) })
     if (open > 0.02) {
       this.header(i, d, tone, { ...o, alpha: alpha * Math.max(open, 0.001) }, w, h)
       this.drawChildren(i, alpha * open)
