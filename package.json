@@ -1,0 +1,17 @@
+{
+  "name": "zoom-backlog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "server": "node server/main.ts",
+    "dev": "vite --port 5191 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
