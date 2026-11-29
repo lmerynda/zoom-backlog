@@ -612,6 +612,30 @@ try {
   }
   // ==== end canvas block ====
 
+  // ==== round two canvas: the item's open face, here, tiny text, half-open names, epic links, the product view (council R1, R2, R5, R7, R11, R12) ====
+  {
+    const at = async (viewport, q, extra = {}) => {
+      const p = await (await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })).newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/?${q}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.evaluate(() => { const w = document.getElementById('welcome'); if (w) w.hidden = true })
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(250); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const settled = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(250); await p.waitForFunction(() => window.__zb.settled()) }
+
+    // R2: with the whole product in view at 1920 the product is here, not a column, and Escape reaches the portfolio.
+    const wide = await at({ width: 1920, height: 1080 }, 'in=p:harbor')
+    check('R2 1920: the whole product in view is here, not one of its columns', (await wide.evaluate(() => window.__zb.here())).at(-1) === 'p:harbor', (await wide.evaluate(() => window.__zb.here())).join())
+    await wide.locator('#canvas').focus()
+    await wide.keyboard.press('Escape')
+    await settled(wide)
+    check('R2 1920: Escape from the product reaches the portfolio', (await wide.evaluate(() => window.__zb.here())).join() === '', (await wide.evaluate(() => window.__zb.here())).join())
+    await wide.context().close()
+  }
+  // ==== end round two canvas block ====
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 
   // ======== Page layout: phones, short screens, first visit and Help (style.css, src/ui/layout.ts, src/ui/help.ts)

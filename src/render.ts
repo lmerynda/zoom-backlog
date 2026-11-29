@@ -207,16 +207,22 @@ export class Renderer {
     }
   }
 
-  /** The deepest card that fills the view, and those holding it. */
+  /**
+   * The deepest card that fills the view, and those holding it. A child is "here" when it covers the view's centre,
+   * spans half the view on one axis, and its container does not fit in the view: while the whole product is in
+   * view the product is here, even though its full-height columns are each over half the view tall.
+   */
   private findHere(): number[] {
     const out = [0]
     let cur = 0
+    const W = this.cam.w, H = this.cam.h, cx = W / 2, cy = H / 2
     for (;;) {
       if (this.open(cur) <= 0.3) break
+      const [px, py, pw, ph] = this.screenRect(cur)
+      if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
       const next = this.tree.children[cur].find(c => {
         const [x, y, w, h] = this.screenRect(c)
-        const cx = this.cam.w / 2, cy = this.cam.h / 2
-        return cx >= x && cy >= y && cx <= x + w && cy <= y + h && (w >= this.cam.w * 0.5 || h >= this.cam.h * 0.5)
+        return cx >= x && cy >= y && cx <= x + w && cy <= y + h && (w >= W * 0.5 || h >= H * 0.5)
       })
       if (next == null) break
       out.push(next); cur = next
