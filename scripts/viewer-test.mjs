@@ -391,6 +391,41 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForTimeout(300)
 
+  // ---- E21: with reduced motion, instant flights are still steps Back returns from (search, Fit, Up)
+  {
+    const rm = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage()
+    rm.on('pageerror', e => errors.push(e.message))
+    await rm.goto(BASE)
+    await rm.waitForFunction(() => window.__zb?.ready())
+    await rm.waitForTimeout(300)
+    const v = () => rm.evaluate(() => window.__zb.view())
+    const sameView = (a, b) => a.selected === b.selected && Math.abs(Math.log(a.z / b.z)) < 1e-6 && Math.hypot(a.x - b.x, a.y - b.y) * a.z < 1
+    const step = async () => { await rm.waitForTimeout(250) }
+    const r = await rm.evaluate(() => window.__zb.cardRect('p:harbor')), box = await rm.locator('#canvas').boundingBox()
+    await rm.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
+    await step()
+    const atHarbor = await v()
+    await rm.keyboard.press('/'); await rm.locator('#search input').fill('export'); await rm.keyboard.press('Enter')
+    await step()
+    check('E21 setup: reduced motion, the search lands at once', (await v()).selected === 'i:export-menu', (await v()).selected)
+    await rm.keyboard.press('Backspace')
+    await step()
+    check('E21 Back after a search returns to the prior view and selection', sameView(await v(), atHarbor), JSON.stringify([await v(), atHarbor]))
+    await rm.locator('#zoom-fit').click()
+    await step()
+    await rm.locator('#btn-back').click()
+    await step()
+    check('E21 Back after Fit returns', sameView(await v(), atHarbor), JSON.stringify(await v()))
+    await rm.locator('#canvas').focus()
+    await rm.keyboard.press('Escape'); await step()
+    await rm.keyboard.press('Escape'); await step()
+    check('E21 setup: Up from the product goes home', (await rm.evaluate(() => window.__zb.here())).length === 1)
+    await rm.keyboard.press('Backspace'); await step()
+    const back = await v()
+    check('E21 Back after Up returns to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
+    await rm.context().close()
+  }
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

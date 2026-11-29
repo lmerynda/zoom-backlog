@@ -447,12 +447,21 @@ class App implements Ctx {
     return { x: this.cam.x, y: this.cam.y, z: this.cam.z, selected: r.selected > 0 ? r.data[r.selected].id : null, here: r.here.length > 1 ? r.data[r.here[r.here.length - 1]].id : null }
   }
 
-  private fitAll(instant: boolean) {
-    const [, , w, h2] = this.world.rect
-    void w; void h2
+  /** Shows the whole portfolio: at once on the first load, else as a flight; returns where the view ends. */
+  private fitAll(instant: boolean): [number, number, number] {
     const rw = this.world.rect[2], rh = this.world.rect[3]
-    if (instant) this.cam.set(rw / 2, rh / 2, Math.min((this.cam.w * 0.92) / rw, (this.cam.h * 0.92) / rh))
-    else this.cam.flyTo(0, 0, rw, rh, performance.now(), 0.92)
+    if (!instant) return this.cam.flyTo(0, 0, rw, rh, performance.now(), 0.92)
+    const z = Math.min((this.cam.w * 0.92) / rw, (this.cam.h * 0.92) / rh)
+    this.cam.set(rw / 2, rh / 2, z)
+    return [rw / 2, rh / 2, z]
+  }
+
+  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
+  private home() {
+    const from = this.view()
+    const [x, y, z] = this.fitAll(false)
+    this.select(null)
+    this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Flies to a card; a leaf card fills less of the view than a container, which should open. */
@@ -460,9 +469,9 @@ class App implements Ctx {
     const r = this.world.rect
     const leaf = !this.backlog.tree.children[i].length
     const from = this.view()
-    this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
-    const dest = this.cam.destination
-    if (record && dest) this.places.record(from, { x: dest[0], y: dest[1], z: dest[2], selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
+    // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
+    const [x, y, z] = this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
+    if (record) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
     this.dirty = true
   }
 
@@ -565,7 +574,8 @@ class App implements Ctx {
     const here = this.renderer.here
     if (here.length <= 1) return
     const up = here.length >= 3 ? here[here.length - 2] : 0
-    if (up === 0) { const from = this.view(); this.fitAll(false); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) } else this.flyToNode(up, true)
+    if (up === 0) this.home()
+    else this.flyToNode(up, true)
   }
 
   private wireControls() {
@@ -580,7 +590,7 @@ class App implements Ctx {
     })
     $('zoom-in').addEventListener('click', () => this.zoomBy(1.5))
     $('zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.5))
-    $('zoom-fit').addEventListener('click', () => { const from = this.view(); this.fitAll(false); this.select(null); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) })
+    $('zoom-fit').addEventListener('click', () => this.home())
     addEventListener('keydown', e => this.onKey(e))
   }
 
@@ -630,6 +640,7 @@ Object.assign(window, {
     /** Cards lit by a change in the last `ms` milliseconds. */
     lit: (ms = 3200) => [...app.renderer['flashes']].filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     zoom: () => app.cam.z,
+    view: () => app.view(),
     quoteRects: (id: string) => app.renderer.quoteRects?.(id) ?? [],
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
