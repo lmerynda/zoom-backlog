@@ -59,10 +59,14 @@ export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 /**
  * A product lays its horizons out as full-height columns across it, and Done as a slimmer fourth, in the local
  * units of a 240 x 150 card: sized so the four columns fill the product's content box and its horizons' work
- * reads at the product's fit. A column's header band stays as tall as a closed horizon card's.
+ * reads at the product's fit. A column's header band stays as tall as a closed horizon card's. Every column of a
+ * product is as tall as its fullest column needs (COLUMN_H for its card count, up to the stack's five), so a
+ * product with little work does not show tall empty trays.
  */
-const COLUMN: [number, number] = [240, 430], DONE_COLUMN: [number, number] = [100, 430]
+const COLUMN_W = 240, DONE_W = 200
 const COLUMN_BAND = 45, DONE_BAND = 30
+/** A product's column height for the most cards any of its columns holds. */
+export const columnHeight = (cards: number) => Math.min(430, Math.max(170, 45 + 131 * Math.min(cards, 5)))
 
 const plural =(n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -119,12 +123,16 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const kidsOf = (epic: string) => st.items.filter(c => c.parentId === epic && c.status !== 'dropped')
     const openKids = (epic: string, h: Horizon) => open.filter(c => c.parentId === epic && c.horizon === h).sort(byRank)
 
+    const work = HORIZONS.map(h => ({
+      own: open.filter(i => i.horizon === h && !inEpic(i)).sort(byRank),
+      // Epics from other horizons with open items here, after the horizon's own work.
+      visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
+    }))
+    const colH = columnHeight(Math.max(done.length, ...work.map(w => w.own.length + w.visiting.length)))
     HORIZONS.forEach((h, col) => {
       const plan = h === 'later' ? null : st.plans[h]
-      const own = open.filter(i => i.horizon === h && !inEpic(i)).sort(byRank)
-      // Epics from other horizons with open items here, after the horizon's own work.
-      const visiting = open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank)
-      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / COLUMN[1], cell: [col, 0], size: COLUMN }, {
+      const { own, visiting } = work[col]
+      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / colH, cell: [col, 0], size: [COLUMN_W, colH] }, {
         ...blank, title: HORIZON_NAME[h], productId: pid, tone: h, horizon: h,
         goal: plan?.goal ?? (h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : '',
@@ -144,7 +152,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       }
     })
     if (done.length) {
-      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / DONE_COLUMN[1], cell: [HORIZONS.length, 0], size: DONE_COLUMN }, {
+      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / colH, cell: [HORIZONS.length, 0], size: [DONE_W, colH] }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
       })
       for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))

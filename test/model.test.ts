@@ -1,7 +1,8 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, columnHeight, type NodeData } from '../src/model.ts'
+import { cardSize, ROW_H, stacked } from '../src/zoom/layout.ts'
 
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -140,5 +141,28 @@ describe('progress and foot count the same population', () => {
     expect(x.foot).toBe('2 quotes')
     expect(x.blockers).toBe(1)
     expect(x.quotes.map(citeText)).toEqual(['Planning call, 24 Nov · line 3', 'Planning call, 24 Nov · lines 12 to 14'])
+  })
+})
+
+describe('a product\'s columns (council R12)', () => {
+  const many = (n: number, h: 'week' | 'month' | 'later' = 'week') => Array.from({ length: n }, (_, k) => item(`${h}${k}`, { horizon: h, rank: k }))
+
+  it('are all as tall as the fullest column needs, Done included, from 170 up to 430 units', () => {
+    const { bl, node } = build([...many(2), ...many(1, 'later'), item('d', { status: 'done' })])
+    const sizes = ['h:p:week', 'h:p:month', 'h:p:later', 'd:p'].map(id => bl.tree.nodes[node(id).i].size)
+    expect(sizes).toEqual([[240, 307], [240, 307], [240, 307], [200, 307]])
+    expect(columnHeight(0)).toBe(170)
+    expect(columnHeight(1)).toBe(176)
+    expect(columnHeight(3)).toBe(430)
+    expect(columnHeight(12)).toBe(430)
+  })
+
+  it('stacks up to five cards one wide as row cards, and packs more as base cards', () => {
+    const { bl, node } = build([...many(5), ...many(6, 'later')])
+    expect(stacked(bl.tree, node('h:p:week').i)).toBe(true)
+    expect(cardSize(bl.tree, node('i:week0').i)).toEqual([240, ROW_H])
+    expect(stacked(bl.tree, node('h:p:later').i)).toBe(false)
+    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, 150])
+    expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)
   })
 })

@@ -386,6 +386,9 @@ try {
   check('moving it sends its horizon alone and keeps its rank in the epic', merge1.horizon === 'week' && merge1.rank === merge0.rank && (await api('/api/products/harbor')).changes.at(-1).ops[0].after.rank === undefined, JSON.stringify(merge1.horizon))
   await page.locator('#details [data-act="move"]').selectOption(merge0.horizon)
   await page.waitForFunction(h => (document.querySelector('#details [data-act="move"]')?.value === h), merge0.horizon)
+  // The map is rebuilt once the move lands: wait for Merge in its epic's card there, so the resize below meets a still view.
+  await page.waitForFunction(h => window.__zb.children(`i:e-sync@${h}`).some(c => c.id === 'i:sync-merge'), merge0.horizon)
+  await page.waitForFunction(() => window.__zb.settled())
 
   // ---- The phone's bottom sheet changes only the stage's height: the zoom stays, the selection stays in view
   await page.waitForTimeout(800)
@@ -589,7 +592,8 @@ try {
 
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
-    check('product level: horizons are full-height columns', await page.evaluate(() => { const r = window.__zb.cardRect('h:ledgerly:week'); return r[3] > r[2] * 1.4 }))
+    // Round two (R12): the columns are as tall as the fullest one needs, all one height, side by side.
+    check('product level: horizons are columns of one height, taller than wide', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every(c => Math.abs(c[3] - r[0][3]) < 0.5 && c[3] > c[2] && c[1] === r[0][1]) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -665,6 +669,21 @@ try {
     // R11: Retry and Merge wait on Queue; at the product's fit those links lift onto the epic's home card and its month
     // copy, drawn as one dashed "continues" line, never as an arrow of the epic blocking itself.
     const prod = await at({ width: 1440, height: 900 }, 'in=p:harbor')
+    // R12: at 1440 with the dock every column, Later's four cards and Done included, is open at the product's fit,
+    // its cards' titles read at 11 px or more (round one's were about 9), and Done says how many items it holds.
+    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].map(id => window.__zb.open(id)))
+    check('R12 1440: every column of the product is open at its fit, Later and Done included', opens.every(v => v > 0.99), opens.map(v => v.toFixed(2)).join())
+    // Each card's title by the size its column draws it; a column of five (the stack's most) draws them at about 8.8 px.
+    const titles = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].flatMap(col => {
+      const kids = window.__zb.children(col), shown = window.__zbText()
+      return kids.map(k => {
+        const px = Math.max(0, ...shown.filter(s => s.text.replace(/\n/g, ' ').startsWith(k.title.slice(0, 12))).map(s => s.px))
+        return { col, n: kids.length, title: k.title.slice(0, 16), px: Math.round(px * 10) / 10 }
+      })
+    }))
+    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
+      titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
+    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 finished item')))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))

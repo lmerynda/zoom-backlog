@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { dashSegments, EdgeRouter } from './zoom/edges.ts'
-import { CARD_H, CARD_W, GUTTER, PLACE, openScale, type World } from './zoom/layout.ts'
+import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
@@ -21,8 +21,12 @@ export { COLORS, mix } from './palette.ts'
 export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif'
 
 const OPEN_A = 105, OPEN_B = 165
-/** A product's horizon column (a card with a size of its own) opens earlier, so its work is drawn at the product's fit. */
-const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 125
+/**
+ * A product's horizon column (a card with a size of its own) opens by its own width on screen, scaled to a 240-unit
+ * column, so every column of a product (Done included) opens at the same zoom whatever it holds: at the product's
+ * fit at 1440 x 900 with the dock all are open.
+ */
+const COLUMN_OPEN_A = 120, COLUMN_OPEN_B = 170
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
@@ -57,8 +61,6 @@ export const LEGIBLE_PX = 7.5
 const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
 const ICON = 1.05, ICON_GAP = 0.4
-/** Where a closed card's progress bar sits, in local units: just above the foot line. */
-const BAR_Y = CARD_H - 35
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -162,8 +164,10 @@ export class Renderer {
   open(i: number): number {
     if (i === 0) return 1
     if (this.openStamp[i] === this.frameNo) return this.openMemo[i]
-    const column = !!this.tree.nodes[i].size
-    const v = this.tree.children[i].length ? smooth(column ? COLUMN_OPEN_A : OPEN_A, column ? COLUMN_OPEN_B : OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z) : 0
+    const size = this.tree.nodes[i].size
+    const v = !this.tree.children[i].length ? 0
+      : size ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / size[0])
+      : smooth(OPEN_A, OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z)
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -466,7 +470,9 @@ export class Renderer {
       g.roundRect(x, y, Math.max(w, 2), Math.max(h, 2), Math.min(4, w / 4)).fill({ color: mix(tone, COLORS.base, kids ? 0.45 : 0.25), alpha: a })
       return
     }
-    const k = Math.min(w / CARD_W, h / CARD_H), r = Math.min(10 * k, 22)
+    // Local units: a base card is 240 x 150, a stacked column's row card 240 x 110, a column its own size.
+    const [lw, lh] = cardSize(this.tree, i)
+    const k = Math.min(w / lw, h / lh), r = Math.min(10 * k, 22)
     const open = kids ? this.open(i) : 0
     const container = d.kind === 'product' || d.kind === 'horizon' || d.kind === 'done' || kids
     const hot = i === this.hover, sel = i === this.selected
@@ -499,7 +505,7 @@ export class Renderer {
     // is never a blank card.
     const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * deep }, w, h)
     const faceA = (1 - head) * (opened ? 1 - deep : 1)
-    if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA })
+    if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA }, lw, lh)
     const inner = this.inner(i)
     if (inner > 0.02) {
       this.header(i, d, tone, { ...o, alpha: alpha * head }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
@@ -571,8 +577,9 @@ export class Renderer {
   private titleColor(o: Box) { return o.dim ? COLORS.body : COLORS.title }
 
   /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
-  private face(i: number, d: NodeData, tone: number, o: Box) {
-    const pad = 16, W = CARD_W - 2 * pad
+  private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number) {
+    // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
+    const pad = 16, W = lw - 2 * pad, fh = Math.min(lh, CARD_H), BAR_Y = fh - 35
     const base = { ...o, lx: pad, wrap: W }
     const light = mix(tone, 0xffffff, 0.45)
     // Title with its icon beside the first line.
@@ -584,9 +591,9 @@ export class Renderer {
     switch (d.kind) {
       case 'item':
       case 'epic':
-        titled(23, 14, 3, this.titleColor(o))
+        titled(23, 14, Math.max(1, Math.floor((BAR_Y - 18) / (23 * 1.2))), this.titleColor(o))
         if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, tone, base)
+        this.foot(i, d, tone, base, fh, lw)
         break
       case 'product': {
         // The goal's two lines are reserved first; the name takes one line, shrinking to fit before it is cut short.
@@ -598,18 +605,18 @@ export class Renderer {
         const gy = 12 + 36 + 6
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
         this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, tone, base)
+        this.foot(i, d, tone, base, fh, lw)
         break
       }
       case 'horizon':
         titled(26, 10, 1, light)
         if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: metaColor(tone), ly: 44 })
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
-        this.foot(i, d, tone, base)
+        this.foot(i, d, tone, base, fh, lw)
         break
       case 'done':
         titled(26, 10, 1, light)
-        this.foot(i, d, tone, base)
+        this.foot(i, d, tone, base, fh, lw)
         break
     }
   }
@@ -618,8 +625,8 @@ export class Renderer {
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
-  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }) {
-    const ly = CARD_H - 26, size = 14
+  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, fh: number, lw: number) {
+    const ly = fh - 26, size = 14
     let lx = base.lx
     if (d.blockers) {
       const s = `blocked by ${d.blockers}`
@@ -627,7 +634,7 @@ export class Renderer {
       lx += (this.width(`${s}  ·  `, true) * size) / FONT_PX
     }
     if (d.foot) this.text(i, 'foot', d.blockers ? `·  ${d.foot}` : d.foot, { ...base, lx: lx - (d.blockers ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx), size, color: metaColor(tone), ly })
-    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly, right: true, lx: CARD_W - 16, bold: true })
+    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly, right: true, lx: lw - 16, bold: true })
   }
 
   /**
@@ -635,7 +642,7 @@ export class Renderer {
    * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
    */
   private header(i: number, d: NodeData, tone: number, o: Box, w: number, h: number, band: number) {
-    const hh = (this.tree.nodes[i].header * h) / o.k
+    const hh = (headerShare(this.tree, i) * h) / o.k, LW = w / o.k
     const g = this.bodies
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
@@ -643,7 +650,7 @@ export class Renderer {
     g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
       .fill({ color: bandFill(tone), alpha: band })
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
-    const base = { ...o, wrap: CARD_W - 16, lx: 9 }
+    const base = { ...o, wrap: LW - 16, lx: 9 }
     const titled = (size: number, ly: number, wrap: number) => {
       const lead = size * (ICON + ICON_GAP)
       this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
@@ -652,19 +659,24 @@ export class Renderer {
     switch (d.kind) {
       case 'product':
         titled(13, 8, 140)
-        this.text(i, 'hfoot', d.foot, { ...base, size: 8.5, color: COLORS.body, ly: d.alert ? 6 : 12, right: true, lx: CARD_W - 9, wrap: 96 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: CARD_W - 9, wrap: 96, bold: true })
-        this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: CARD_W, th: 1.6 })
+        this.text(i, 'hfoot', d.foot, { ...base, size: 8.5, color: COLORS.body, ly: d.alert ? 6 : 12, right: true, lx: LW - 9, wrap: 96 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: LW - 9, wrap: 96, bold: true })
+        this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
         break
       case 'horizon':
         titled(11.5, 5, 120)
-        this.text(i, 'hsub', d.sub, { ...base, size: 8.5, color: meta, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: 9, color: COLORS.body, ly: 21, maxLines: 2 })
+        this.text(i, 'hsub', d.sub, { ...base, size: 10, color: meta, ly: 6, right: true, lx: LW - 9, wrap: 100 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: 10, color: COLORS.body, ly: 20, maxLines: 2 })
+        break
+      case 'done':
+        // Done's band says what it holds on a line of its own: "3 finished items".
+        titled(10.5, 5.5, LW - 18)
+        this.text(i, 'hfoot', d.foot, { ...base, size: 10, color: meta, ly: 17.5 })
         break
       default:
         titled(10.5, 5.5, 130)
-        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: 8, color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100, bold: !!d.blockers })
-        if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: CARD_W, th: 1.2 })
+        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: 8, color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
+        if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: LW, th: 1.2 })
     }
   }
 
