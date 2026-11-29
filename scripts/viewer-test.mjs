@@ -607,7 +607,8 @@ try {
     for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
     await settle()
     const after = await pixels(VIOLET)
-    check('past the last level an item opens into violet quote cards', before < 50 && after > 2000, `${before} -> ${after} violet pixels`)
+    // Round two (R1): the default dive already lands on the open face, and zooming further gives the quotes room.
+    check('an item opens into violet quote cards at its default dive, and keeps them zooming further', before > 2000 && after >= before * 0.8, `${before} -> ${after} violet pixels`)
     await shot('13-item-open')
   }
   // ==== end canvas block ====
@@ -644,14 +645,40 @@ try {
     const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
     const box = await desk.locator('#canvas').boundingBox()
     await desk.mouse.move(box.x + c[0] + c[2] / 2, box.y + c[1] + c[3] / 2)
-    const seen = []
-    for (let k = 0; k < 14; k++) {
-      await desk.mouse.wheel(0, -200)
+    const seen = [], nameless = [], sizes = []
+    for (let k = 0; k < 26; k++) {
+      await desk.mouse.wheel(0, -100)
       await settled(desk)
       seen.push(...await faint(desk))
+      // R7: every container and item on the way, on screen with room for a legible title, rests with its name drawn.
+      nameless.push(...await desk.evaluate(() => [['h:harbor:week', 'This week'], ['i:e-sync', 'Sync you'], ['i:sync-queue', 'Persist the']].flatMap(([id, name]) => {
+        const r = window.__zb.cardRect(id), W = document.getElementById('canvas').clientWidth, H = document.getElementById('canvas').clientHeight
+        if (r[2] < 200 || r[0] < 0 || r[1] < 0 || r[0] > W - 150 || r[1] > H - 60) return []
+        return window.__zbText().some(t => t.text.replace(/\n/g, ' ').startsWith(name) && t.alpha > 0.99) ? [] : [`${id} at ${Math.round(r[2])} px wide`]
+      })))
+      sizes.push(Math.round((await desk.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]))
     }
     check('R5 1440: zooming into an item in steps, every rest draws its words whole or not at all', seen.length === 0, seen.slice(0, 3).join(' | '))
+    check('R7 1440: no horizon, epic or item rests without its name on the way in', nameless.length === 0 && sizes.at(-1) > 500, `${nameless.slice(0, 3).join(' | ')}; item widths ${sizes.join(',')}`)
     await desk.context().close()
+
+    // R1: the item's open face shows a quote at the default dive on desktop, and at the zoom ceiling on a phone and at 200%.
+    for (const [name, viewport, extra] of [['1440', { width: 1440, height: 900 }, {}], ['phone 390', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ['200% (720 x 450)', { width: 720, height: 450 }, {}]]) {
+      const p = await at(viewport, 'at=i:sync-queue', extra)
+      if (name !== '1440') {
+        const b = await p.locator('#canvas').boundingBox()
+        await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+        for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
+        await settled(p)
+      }
+      const q = await p.evaluate(() => [window.__zb.quoteRects('i:sync-queue').length, Math.round(window.__zb.cardRect('i:sync-queue')[2])])
+      check(`R1 ${name}: the open item shows at least one quote card`, q[0] >= 1, `${q[0]} quotes at ${q[1]} px wide`)
+      if (name === '1440') {
+        const words = await p.evaluate(() => window.__zbText().map(t => t.text.replace(/\n/g, ' ')))
+        check('R1 1440: the rest is counted on its own line, not in a quote\'s place', words.some(w => w === '1 more quote in the details panel'), words.filter(w => w.includes('quote')).join(' | '))
+      }
+      await p.context().close()
+    }
   }
   // ==== end round two canvas block ====
 

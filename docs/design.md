@@ -107,10 +107,13 @@ standing automation and waits for the user's go.
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
-5. Item: past about 400 px on screen an item opens: its name, what blocks it, its summary, and its evidence quotes as
-   violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times a card's base size, so
-   zooming further gives the quotes room instead of bigger type; the open face is laid out in the part of the card on
-   screen. Quotes that do not fit are counted and left to the details panel. A double-click on a quote card opens the
+5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
+   ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
+   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times
+   a card's base size, and is never larger than leaves a face 460 x 300 units, so zooming further gives the quotes room
+   and a small open card is not crowded; the open face is laid out in the part of the card on screen. Room for one
+   quote, and a line counting the rest, is kept before the summary takes its lines; when none fits, a line says how
+   many quotes are in the details panel. A double-click on a quote card opens the
    reader at its lines (`Renderer.pickQuote`).
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
@@ -129,6 +132,9 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   outward from where the zoom is aimed.
 - One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
   quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
+- Words on the map are drawn whole or not at all once the view rests: card text under 7.5 px is not drawn, and a fade
+  is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
+  its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
 - The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
   watched landing on the map; products and epics carry a progress bar of their finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in

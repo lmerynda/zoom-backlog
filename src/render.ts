@@ -31,15 +31,23 @@ const FLASH_MS = 3200
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
 /**
- * A container opens in phases, so a view that comes to rest part way never shows two titles at once: below
- * INNER_FROM it is a closed card (a whole face, nothing inside); from there its band and children come in while
- * the face fades out by FACE_OUT; the header's words arrive between HEAD_IN and HEAD_FULL, once the face is gone.
+ * A container opens in phases: below INNER_FROM it is a closed card (a whole face, nothing inside); from there its
+ * band and children come in, whole by INNER_FULL. Its name hands over from the face to the header between HAND_A and
+ * HAND_B, the one's words fading as the other's arrive; at rest the handoff snaps to one side, so a container
+ * always shows exactly one name at full strength.
  */
-const INNER_FROM = 0.3, FACE_OUT = 0.45, HEAD_IN = 0.5, HEAD_FULL = 0.7
-/** An item wider than this on screen (CSS px) opens into its summary and quotes; it is fully open at ITEM_OPEN_B. */
-const ITEM_OPEN_A = 400, ITEM_OPEN_B = 500
+const INNER_FROM = 0.3, INNER_FULL = 0.6, HAND_A = 0.38, HAND_B = 0.46
+/**
+ * Where an item opens into its summary and quotes, by its width on screen (CSS px) in a stage this wide: from
+ * 400 px, or 0.7 of a narrower stage, fully open at 500 px or 0.8 of the stage. A phone or a 200% window reaches
+ * the open face below the zoom ceiling (0.95 of the stage). A leaf fitted to at least the second value (0.8 of a
+ * narrow stage) lands open.
+ */
+export const itemOpenAt = (stageW: number): [number, number] => [Math.min(400, 0.7 * stageW), Math.min(500, 0.8 * stageW)]
 /** An open item's text stops growing at this scale of the base card's units: zooming further adds room, not bigger type. */
 const ITEM_TEXT_K = 1.25
+/** An open item's text is never larger than leaves a face this many units wide and tall: room for a quote. */
+const OPEN_FACE: [number, number] = [460, 300]
 /**
  * Card text under this many CSS px high is not drawn; at or above it, it is drawn at full strength once the view
  * rests (a fade is only ever seen in motion), so no settled frame shows faint, sub-AA text.
@@ -161,7 +169,7 @@ export class Renderer {
 
   /** How strongly container i's inside (its band, children and the arrows between them) is drawn: none until INNER_FROM open. */
   inner(i: number): number {
-    return Math.min(1, Math.max(0, (this.open(i) - INNER_FROM) / (1 - INNER_FROM)))
+    return Math.min(1, Math.max(0, (this.open(i) - INNER_FROM) / (INNER_FULL - INNER_FROM)))
   }
 
   /**
@@ -479,58 +487,71 @@ export class Renderer {
     g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
     const o = { k, x, y, alpha, dim: dimmed }
-    // The face and the header band cross-fade: the face is drawn at the container's scale, so a faint copy over
-    // the header's own title would read as a second, ghost title.
-    // The last level: past ITEM_OPEN_A on screen an item opens into its summary and quotes; its closed face
-    // fades out first, so its two titles never show together.
-    const deep = container ? 0 : smooth(ITEM_OPEN_A, ITEM_OPEN_B, w)
-    if (open < FACE_OUT && deep < 0.45) this.face(i, d, tone, { ...o, alpha: alpha * (1 - smooth(INNER_FROM, FACE_OUT, open)) * (1 - smooth(0, 0.4, deep)) })
-    if (deep > 0.5) this.openFace(i, d, tone, { ...o, alpha: alpha * smooth(0.5, 1, deep) }, w, h)
+    // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
+    // its open face (summary and quotes). Each handoff is complementary, so the words in view always add up to one name; at rest it snaps to one side.
+    const snap = (v: number) => (this.resting ? (v >= 0.5 ? 1 : 0) : v)
+    const head = snap(smooth(HAND_A, HAND_B, open))
+    const [oa, ob] = itemOpenAt(this.cam.w)
+    const deep = container ? 0 : snap(smooth(oa, ob, w))
+    // The open face takes over only where it can be laid out; otherwise the closed face stays, so a selected item
+    // is never a blank card.
+    const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * deep }, w, h)
+    const faceA = (1 - head) * (opened ? 1 - deep : 1)
+    if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA })
     const inner = this.inner(i)
     if (inner > 0.02) {
-      this.header(i, d, tone, { ...o, alpha: alpha * smooth(HEAD_IN, HEAD_FULL, open) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
+      this.header(i, d, tone, { ...o, alpha: alpha * head }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
     }
   }
 
   /**
    * An item at the zoom's last level: its name, what blocks it, its summary, and its evidence as violet-edged quote
-   * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, so zooming further
-   * gives the quotes room instead of making the type bigger. Quotes that do not fit are counted at the foot.
+   * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, and never larger
+   * than leaves a face of OPEN_FACE units, so a small open card is not crowded. Room for one quote (and the line
+   * counting the rest) is kept before the summary takes its lines; quotes that do not fit are counted at the foot.
+   * Returns false when the card is too small on screen to lay out, so its closed face stays.
    */
-  private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number) {
+  private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number): boolean {
     // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
     const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
     const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
-    if (w < 120 || h < 80) return
+    if (w < 120 || h < 80) return false
     const o = { ...card, x: x0, y: y0 }
-    const kk = Math.min(o.k, ITEM_TEXT_K), W = w / kk, H = h / kk, pad = 22
-    const b = { ...o, k: kk }, wrap = W - 2 * pad
+    const kk = Math.min(o.k, ITEM_TEXT_K, w / OPEN_FACE[0], h / OPEN_FACE[1]), W = w / kk, H = h / kk, pad = 22
+    const b = { ...o, k: kk }, wrap = W - 2 * pad, bottom = H - pad
     let y = 18
     const size = 24, lead = size * (ICON + ICON_GAP)
     this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8
     const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
     if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14 * 1.2 + 8 }
-    y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: 6 }) * 16 * 1.2 + 16
-    if (!d.quotes.length) return
-    this.text(i, 'oquotes', d.quotes.length === 1 ? 'Where this comes from' : `Where this comes from: ${d.quotes.length} quotes`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y, bold: true })
-    y += 13 * 1.2 + 8
+    const n = d.quotes.length
     const gap = 14, cols = wrap >= 2 * 250 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols, qh = 14 * 1.2 * 3 + 12 * 1.2 + 26
-    const fit = Math.max(0, Math.floor((H - pad - 18 - y + gap) / (qh + gap))) * cols
-    const shown = d.quotes.length > fit ? Math.max(0, fit - 1) : d.quotes.length
+    const head = 13 * 1.2 + 8, moreH = 13 * 1.2 + 6, line = 16 * 1.2
+    // The quotes' heading, one row of quotes and, when there are more, the line that counts them come first.
+    const reserve = n ? 16 + head + qh + (n > cols ? moreH : 0) : 0
+    const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
+    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16
+    if (!n) return true
+    this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y, bold: true })
+    y += head
+    const rows = (room: number) => Math.max(0, Math.floor((room + gap) / (qh + gap)))
+    const shown = rows(bottom - y) * cols >= n ? n : Math.min(n, rows(bottom - y - moreH) * cols)
     const g = this.bodies
-    for (let n = 0; n < shown; n++) {
-      const q = d.quotes[n], lx = pad + (n % cols) * (qw + gap), ly = y + Math.floor(n / cols) * (qh + gap)
+    for (let k = 0; k < shown; k++) {
+      const q = d.quotes[k], lx = pad + (k % cols) * (qw + gap), ly = y + Math.floor(k / cols) * (qh + gap)
       const sx = o.x + lx * kk, sy = o.y + ly * kk, sw = qw * kk, sh = qh * kk, r = 6 * kk
       g.roundRect(sx, sy, sw, sh, r).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
       g.rect(sx, sy + r, 3 * kk, sh - 2 * r).fill({ color: COLORS.quote, alpha: o.alpha })
-      this.text(i, `q${n}`, `“${q.evidence.quote}”`, { ...b, lx: lx + 14, ly: ly + 10, wrap: qw - 24, size: 14, color: COLORS.body, maxLines: 3 })
-      this.text(i, `qc${n}`, citeText(q), { ...b, lx: lx + 14, ly: ly + qh - 12 - 14, wrap: qw - 24, size: 12, color: metaColor(COLORS.quote), bold: true })
+      this.text(i, `q${k}`, `“${q.evidence.quote}”`, { ...b, lx: lx + 14, ly: ly + 10, wrap: qw - 24, size: 14, color: COLORS.body, maxLines: 3 })
+      this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: ly + qh - 12 - 14, wrap: qw - 24, size: 12, color: metaColor(COLORS.quote), bold: true })
       if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
     }
-    const more = d.quotes.length - shown
-    if (more > 0) this.text(i, 'omore', `${more} more ${more === 1 ? 'quote' : 'quotes'} in the details panel`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y + Math.ceil(shown / cols) * (qh + gap) })
+    const rest = n - shown
+    const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y + Math.ceil(shown / cols) * (qh + gap) })
+    return true
   }
 
   /** A bar of finished work: a dark track with a light outline (3:1 against the card), the done share in green. In local units of the card. */
