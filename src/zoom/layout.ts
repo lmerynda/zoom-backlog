@@ -95,7 +95,27 @@ export function toLocal(w: World, i: number, v: number, x: boolean) {
 }
 
 /** Up to this many cards, a tall column stacks them; more are packed by ELK. */
-const STACK_MAX = 5
+export const STACK_MAX = 5
+/** A stacked column's cards are row cards: as wide as a base card and this tall, so more of them fit at the column's width. */
+export const ROW_H = 110
+
+/** Whether container i stacks its cards one wide: a product's column (the one card with a size of its own) with up to STACK_MAX cards. */
+export function stacked(tree: Tree, i: number): boolean {
+  const own = tree.nodes[i]?.size
+  return !!own && tree.children[i].length > 0 && tree.children[i].length <= STACK_MAX
+}
+
+/** A card's size in its container's local units: its own when it has a cell and a size, a row card in a stack, else the base card. */
+export function cardSize(tree: Tree, i: number): [number, number] {
+  const n = tree.nodes[i]
+  if (n.cell && n.size) return n.size
+  return i > 0 && stacked(tree, tree.parent[i]) ? [CARD_W, ROW_H] : [CARD_W, CARD_H]
+}
+
+/** A card's header band as a share of its height: a row card keeps the band as tall, in units, as a base card's. */
+export function headerShare(tree: Tree, i: number): number {
+  return (tree.nodes[i].header * CARD_H) / (i > 0 && !tree.nodes[i].size ? cardSize(tree, i)[1] : CARD_H)
+}
 
 export function layoutJobs(tree: Tree): LayoutJob[] {
   const edges = tree.siblingEdges()
@@ -110,12 +130,12 @@ export function layoutJobs(tree: Tree): LayoutJob[] {
       if (p) p.count += e.count
       else pairs.set(key, { ...e })
     }
-    const own = tree.nodes[i].size ?? [CARD_W, CARD_H]
-    // A tall column with a few cards stacks them in rank order, one wide, so each card gets the column's width.
-    const stack = own[1] > own[0] && c.length <= STACK_MAX
+    const own = i === 0 ? [CARD_W, CARD_H] : cardSize(tree, i)
+    // A tall column with a few cards stacks them in rank order, one wide, as row cards, so each gets the column's width.
+    const stack = stacked(tree, i)
     const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [0, r]) : undefined
-    const sizes = c.map(k => (tree.nodes[k].cell && tree.nodes[k].size) || [CARD_W, CARD_H] as [number, number])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect: contentAspect(tree.nodes[i].header, own[0], own[1]) })
+    const sizes = c.map(k => cardSize(tree, k))
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect: contentAspect(headerShare(tree, i), own[0], own[1]) })
   }
   return jobs
 }
@@ -139,10 +159,11 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
     })
     if (i === 0) content.set([x0, y0, 1, x0, y0, x1, y1, 1, 1, 1], 0)
     else {
-      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], tree.nodes[i].header)
+      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
       // The margin is half a gutter of the layout as it fits, or of a 2 x 2 grid's when it is smaller.
-      // A tall box (a product's horizon column) measures against a 1 x 3 grid instead, so its cards fill its width.
-      const [gc, gr] = b.w >= b.h ? [2, 2] : [1, 3]
+      // A tall box (a product's horizon column) measures against a 1 x 3 grid instead, so its cards fill its width; a
+      // wide, low one (an epic drawn as a stacked column's row card) against a 2 x 1 grid, so its items are not shrunk.
+      const [gc, gr] = b.w >= b.h * 2.5 ? [2, 1] : b.w >= b.h ? [2, 2] : [1, 3]
       const grid = Math.min(b.w / (gc * CARD_W + (gc + 1) * GUTTER), b.h / (gr * CARD_H + (gr + 1) * GUTTER))
       const s = Math.min(b.w / L.w, b.h / L.h, grid)
       const m = 0.5 * GUTTER * s, cw = x1 - x0, ch = y1 - y0
@@ -150,8 +171,10 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       // Leaves, and a lone child, keep to a 2 x 2 grid's card: a part with one or two items does not blow them up.
       const keep = L.children.length === 1 || L.children.some(c => !tree.children[c].length)
       const top = keep ? grid : Infinity
-      const sx = Math.min(aw / cw, u * 1.4, top), sy = Math.min(ah / ch, u * 1.4, top)
-      content.set([b.x + (b.w - cw * sx) / 2, b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
+      // A stack's row cards take the column's width, unstretched, from the top of the column down.
+      const stack = stacked(tree, i)
+      const sx = stack ? u : Math.min(aw / cw, u * 1.4, top), sy = stack ? u : Math.min(ah / ch, u * 1.4, top)
+      content.set([b.x + (b.w - cw * sx) / 2, stack ? b.y + m : b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
     }
     const sx = content[i * PLACE + SX], sy = content[i * PLACE + SY]
     L.children.forEach((c, k) => {

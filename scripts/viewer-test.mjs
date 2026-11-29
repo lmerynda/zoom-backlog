@@ -386,6 +386,9 @@ try {
   check('moving it sends its horizon alone and keeps its rank in the epic', merge1.horizon === 'week' && merge1.rank === merge0.rank && (await api('/api/products/harbor')).changes.at(-1).ops[0].after.rank === undefined, JSON.stringify(merge1.horizon))
   await page.locator('#details [data-act="move"]').selectOption(merge0.horizon)
   await page.waitForFunction(h => (document.querySelector('#details [data-act="move"]')?.value === h), merge0.horizon)
+  // The map is rebuilt once the move lands: wait for Merge in its epic's card there, so the resize below meets a still view.
+  await page.waitForFunction(h => window.__zb.children(`i:e-sync@${h}`).some(c => c.id === 'i:sync-merge'), merge0.horizon)
+  await page.waitForFunction(() => window.__zb.settled())
 
   // ---- The phone's bottom sheet changes only the stage's height: the zoom stays, the selection stays in view
   // The move flies to the item once it is saved: wait for that flight to land.
@@ -590,7 +593,8 @@ try {
 
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
-    check('product level: horizons are full-height columns', await page.evaluate(() => { const r = window.__zb.cardRect('h:ledgerly:week'); return r[3] > r[2] * 1.4 }))
+    // Round two (R12): the columns are as tall as the fullest one needs, all one height, side by side.
+    check('product level: horizons are columns of one height, taller than wide', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every(c => Math.abs(c[3] - r[0][3]) < 0.5 && c[3] > c[2] && c[1] === r[0][1]) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -609,10 +613,103 @@ try {
     for (let k = 0; k < 8; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
     await settle()
     const after = await pixels(VIOLET)
-    check('past the last level an item opens into violet quote cards', before < 50 && after > 2000, `${before} -> ${after} violet pixels`)
+    // Round two (R1): the default dive already lands on the open face, and zooming further gives the quotes room.
+    check('an item opens into violet quote cards at its default dive, and keeps them zooming further', before > 2000 && after >= before * 0.8, `${before} -> ${after} violet pixels`)
     await shot('13-item-open')
   }
   // ==== end canvas block ====
+
+  // ==== round two canvas: the item's open face, here, tiny text, half-open names, epic links, the product view (council R1, R2, R5, R7, R11, R12) ====
+  {
+    const at = async (viewport, q, extra = {}) => {
+      const p = await (await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })).newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/?${q}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.evaluate(() => { const w = document.getElementById('welcome'); if (w) w.hidden = true })
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(250); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const settled = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(250); await p.waitForFunction(() => window.__zb.settled()) }
+
+    // R2: with the whole product in view at 1920 the product is here, not a column, and Escape reaches the portfolio.
+    const wide = await at({ width: 1920, height: 1080 }, 'in=p:harbor')
+    check('R2 1920: the whole product in view is here, not one of its columns', (await wide.evaluate(() => window.__zb.here())).at(-1) === 'p:harbor', (await wide.evaluate(() => window.__zb.here())).join())
+    await wide.locator('#canvas').focus()
+    await wide.keyboard.press('Escape')
+    await settled(wide)
+    check('R2 1920: Escape from the product reaches the portfolio', (await wide.evaluate(() => window.__zb.here())).join() === '', (await wide.evaluate(() => window.__zb.here())).join())
+    await wide.context().close()
+
+    // R5: at rest no card text is drawn below a legible size or at part strength, on a phone's cold portfolio or
+    // anywhere on the way into an item.
+    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < 7.5 || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
+    const phone = await at({ width: 320, height: 568 }, '', { hasTouch: true, isMobile: true })
+    check('R5 phone 320 at rest: no card text under 7.5 px or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
+    await phone.context().close()
+    const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
+    const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    const box = await desk.locator('#canvas').boundingBox()
+    await desk.mouse.move(box.x + c[0] + c[2] / 2, box.y + c[1] + c[3] / 2)
+    const seen = [], nameless = [], sizes = []
+    for (let k = 0; k < 26; k++) {
+      await desk.mouse.wheel(0, -100)
+      await settled(desk)
+      seen.push(...await faint(desk))
+      // R7: every container and item on the way, on screen with room for a legible title, rests with its name drawn.
+      nameless.push(...await desk.evaluate(() => [['h:harbor:week', 'This week'], ['i:e-sync', 'Sync you'], ['i:sync-queue', 'Persist the']].flatMap(([id, name]) => {
+        const r = window.__zb.cardRect(id), W = document.getElementById('canvas').clientWidth, H = document.getElementById('canvas').clientHeight
+        if (r[2] < 200 || r[0] < 0 || r[1] < 0 || r[0] > W - 150 || r[1] > H - 60) return []
+        return window.__zbText().some(t => t.text.replace(/\n/g, ' ').startsWith(name) && t.alpha > 0.99) ? [] : [`${id} at ${Math.round(r[2])} px wide`]
+      })))
+      sizes.push(Math.round((await desk.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]))
+    }
+    check('R5 1440: zooming into an item in steps, every rest draws its words whole or not at all', seen.length === 0, seen.slice(0, 3).join(' | '))
+    check('R7 1440: no horizon, epic or item rests without its name on the way in', nameless.length === 0 && sizes.at(-1) > 500, `${nameless.slice(0, 3).join(' | ')}; item widths ${sizes.join(',')}`)
+    await desk.context().close()
+
+    // R11: Retry and Merge wait on Queue; at the product's fit those links lift onto the epic's home card and its month
+    // copy, drawn as one dashed "continues" line, never as an arrow of the epic blocking itself.
+    const prod = await at({ width: 1440, height: 900 }, 'in=p:harbor')
+    // R12: at 1440 with the dock every column, Later's four cards and Done included, is open at the product's fit,
+    // its cards' titles read at 11 px or more (round one's were about 9), and Done says how many items it holds.
+    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].map(id => window.__zb.open(id)))
+    check('R12 1440: every column of the product is open at its fit, Later and Done included', opens.every(v => v > 0.99), opens.map(v => v.toFixed(2)).join())
+    // Each card's title by the size its column draws it; a column of five (the stack's most) draws them at about 8.8 px.
+    const titles = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].flatMap(col => {
+      const kids = window.__zb.children(col), shown = window.__zbText()
+      return kids.map(k => {
+        const px = Math.max(0, ...shown.filter(s => s.text.replace(/\n/g, ' ').startsWith(k.title.slice(0, 12))).map(s => s.px))
+        return { col, n: kids.length, title: k.title.slice(0, 16), px: Math.round(px * 10) / 10 }
+      })
+    }))
+    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
+      titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
+    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 finished item')))
+    const edges = await prod.evaluate(() => window.__zbEdges())
+    check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
+      edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
+    await prod.context().close()
+
+    // R1: the item's open face shows a quote at the default dive on desktop, and at the zoom ceiling on a phone and at 200%.
+    for (const [name, viewport, extra] of [['1440', { width: 1440, height: 900 }, {}], ['phone 390', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ['200% (720 x 450)', { width: 720, height: 450 }, {}]]) {
+      const p = await at(viewport, 'at=i:sync-queue', extra)
+      if (name !== '1440') {
+        const b = await p.locator('#canvas').boundingBox()
+        await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+        for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
+        await settled(p)
+      }
+      const q = await p.evaluate(() => [window.__zb.quoteRects('i:sync-queue').length, Math.round(window.__zb.cardRect('i:sync-queue')[2])])
+      check(`R1 ${name}: the open item shows at least one quote card`, q[0] >= 1, `${q[0]} quotes at ${q[1]} px wide`)
+      if (name === '1440') {
+        const words = await p.evaluate(() => window.__zbText().map(t => t.text.replace(/\n/g, ' ')))
+        check('R1 1440: the rest is counted on its own line, not in a quote\'s place', words.some(w => w === '1 more quote in the details panel'), words.filter(w => w.includes('quote')).join(' | '))
+      }
+      await p.context().close()
+    }
+  }
+  // ==== end round two canvas block ====
 
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 
