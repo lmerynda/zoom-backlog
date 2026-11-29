@@ -181,6 +181,23 @@ try {
   check('second Escape goes up a level', (await here()).length <= 1, (await here()).join())
   await shot('10-portfolio-again')
 
+  // ======== interaction stream: keyboard, focus, history, live safety, touch (UX council B5-B9, E19-E25, A3, A4)
+  const active = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.id ? `#${a.id}` : ''}${a.dataset?.act ? `[${a.dataset.act}]` : ''}${a.classList?.contains('title') ? '.title' : ''}` : 'none' })
+  const searchTo = async q => { await page.keyboard.press('/'); await page.locator('#search input').fill(q); await page.keyboard.press('Enter'); await settle() }
+
+  // ---- B6: Enter works the focused control while a card is selected
+  await searchTo('unsent edit queue')
+  check('B6 setup: a card is selected', (await sel()) === 'i:sync-queue')
+  await page.locator('#details [data-act="edit-title"]').focus()
+  await page.keyboard.press('Enter')
+  check('B6 Enter on Rename opens the title editor', (await page.locator('#details .title-input').count()) === 1)
+  await page.keyboard.press('Escape')
+  await page.locator('#details .quote').first().focus()
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('#reader:not([hidden])', { timeout: 3000 }).catch(() => {})
+  check('B6 Enter on a quote opens the reader', await page.locator('#reader').isVisible())
+  await page.keyboard.press('Escape')
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

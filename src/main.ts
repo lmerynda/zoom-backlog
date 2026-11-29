@@ -46,6 +46,7 @@ class App implements Ctx {
   readonly details = $('details')
   readonly log = $('log')
   readonly reader = $('reader')
+  readonly canvas = $<HTMLCanvasElement>('canvas')
 
   async start() {
     const canvas = $<HTMLCanvasElement>('canvas')
@@ -415,6 +416,8 @@ class App implements Ctx {
 
   private openSearch() { this.search.open() }
 
+  private goBack() { if (!this.places.back()) this.goUp() }
+
   private goUp() {
     const here = this.renderer.here
     if (here.length <= 1) return
@@ -424,7 +427,7 @@ class App implements Ctx {
 
   private wireControls() {
     $('btn-search').addEventListener('click', () => this.openSearch())
-    $('btn-back').addEventListener('click', () => { if (!this.places.back()) this.goUp() })
+    $('btn-back').addEventListener('click', () => this.goBack())
     $('btn-forward').addEventListener('click', () => this.places.forward())
     $('btn-product').addEventListener('click', () => newProductDialog(async id => { await this.loadAll(); this.select(`p:${id}`, true) }))
     $('btn-material').addEventListener('click', () => {
@@ -442,6 +445,9 @@ class App implements Ctx {
     const t = e.target as HTMLElement | null
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
     const inDialog = !!document.querySelector('dialog[open]')
+    // A control's own keys stay its own: Enter, Space and the arrows on a button, a link or a quote work it,
+    // and the map's keys apply only while focus is on the map or on something that is not a control.
+    const onControl = !!t && t !== this.canvas && !!t.closest('button, a[href], input, select, textarea, summary, [role="option"], [contenteditable], #reader')
     if (e.key === 'Escape') {
       if (inDialog) return
       if (this.search.isOpen) this.search.close()
@@ -455,8 +461,10 @@ class App implements Ctx {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
     if (typing || inDialog) return
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
-    else if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); if (!this.places.back()) this.goUp() }
+    else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
+    else if (onControl) return
+    else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
     else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.flyToNode(this.renderer.selected, true) } }
     else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
     else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
