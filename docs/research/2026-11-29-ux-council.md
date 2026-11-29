@@ -97,3 +97,13 @@ one-click Undo; the opaque bar and working breadcrumbs; reduced motion making fl
 3. Narrow screens (A1 to A4).
 4. Horizons per item (D13).
 5. The item's open face and the product layout (D17, D18); first visit (F26).
+
+## Status, 2026-11-29 (after the build)
+Built the same day in three parallel streams (canvas, interaction, page), merged and checked together: 110 unit
+tests (contrast of every card text against every fill it can sit on, the model's horizons per item, keyboard
+neighbours, camera history, log diffs) and the browser suite driving real keyboard, mouse, touch, reduced motion and
+device-pixel-ratio changes.
+- Done: A1 to A4, B5 to B9, C10 to C12, D13 to D17, E19 to E25, F26.
+- Partly: D18. Horizon columns open at product fit, but a column of four or more cards stays closed at 1440 until a
+  short zoom in, and on a phone the product's four columns need one pinch before they open.
+- Not checked: a real screen reader, a physical phone over Tailscale, Firefox and Safari.
