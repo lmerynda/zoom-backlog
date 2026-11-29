@@ -31,7 +31,11 @@ class App implements Ctx {
   backlog: Backlog = buildBacklog([], new Map())
   world!: World
   readonly cam = new Camera()
-  renderer!: Renderer
+  /** The canvas stream's renderer adds quote cards inside an open item; optional until that branch is merged here. */
+  renderer!: Renderer & {
+    pickQuote?: (sx: number, sy: number) => { node: string; productId: ProductId; evidence: Evidence } | null
+    quoteRects?: (id: string) => [number, number, number, number][]
+  }
   private app!: Application
   private minimap!: Minimap
   private places!: Places
@@ -81,8 +85,17 @@ class App implements Ctx {
     new ResizeObserver(() => {
       const w = this.stageEl.clientWidth, hh = this.stageEl.clientHeight
       if (w === this.cam.w && hh === this.cam.h) return
-      this.app.renderer.resize(w, hh)
+      this.app.renderer.resize(w, hh, devicePixelRatio)
+      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }
       this.cam.resize(w, hh)
+      // Only the height changed (a phone's bottom sheet opening or closing): keep the zoom, and keep the
+      // selected card, else the card the view is in, in the middle of what is left.
+      if (w === was.w && !this.cam.flying && this.world) {
+        const r = this.renderer, i = r.selected > 0 ? r.selected : r.here[r.here.length - 1]
+        const rect = this.world.rect
+        if (i > 0) this.cam.set(rect[i * 4] + rect[i * 4 + 2] / 2, rect[i * 4 + 1] + rect[i * 4 + 3] / 2, was.z)
+        else this.cam.set(was.x, was.y, was.z)
+      }
       this.dirty = true
     }).observe(this.stageEl)
     await this.loadAll(true)
@@ -476,7 +489,7 @@ class App implements Ctx {
   /** Whether wheel zoom may go on: a card with nothing inside it stops growing once it fills the view. */
   private zoomCeiling(sx: number, sy: number): number {
     const i = this.renderer.pick(sx, sy)
-    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 1.1) / this.world.rect[i * 4 + 2]
+    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 0.95) / this.world.rect[i * 4 + 2]
     return Infinity
   }
 
@@ -531,6 +544,9 @@ class App implements Ctx {
     canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
     canvas.addEventListener('dblclick', e => {
       const r = canvas.getBoundingClientRect()
+      // A quote card inside an open item opens its source at the cited line.
+      const q = this.renderer.pickQuote?.(e.clientX - r.left, e.clientY - r.top)
+      if (q) { void this.openReader(q.productId, q.evidence); return }
       const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
       if (i > 0) this.select(this.backlog.data[i].id, true)
     })
@@ -613,6 +629,8 @@ Object.assign(window, {
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
     /** Cards lit by a change in the last `ms` milliseconds. */
     lit: (ms = 3200) => [...app.renderer['flashes']].filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
+    zoom: () => app.cam.z,
+    quoteRects: (id: string) => app.renderer.quoteRects?.(id) ?? [],
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },

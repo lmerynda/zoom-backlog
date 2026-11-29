@@ -12,7 +12,8 @@ export function search(bl: Backlog, query: string, limit = 12): Hit[] {
   if (!q) return []
   const out: Hit[] = []
   bl.data.forEach((d, i) => {
-    if (!i) return
+    // An epic drawn in several horizons is listed once, by its home card.
+    if (!i || (d as { copyOf?: string | null }).copyOf) return
     let s = Math.max(match(q, d.title), d.goal ? match(q, d.goal) - 30 : -1)
     if (s < 0 && d.itemId && q.length >= 3) {
       const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)

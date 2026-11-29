@@ -370,6 +370,27 @@ try {
   await page.waitForTimeout(3200)
   check('E20 the row stops glowing after a few seconds', !(await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).classList.contains('fresh'), e20.seq)))
 
+  // ---- An item keeps its own horizon (the owner, 2026-11-29): one in an epic has its own Horizon control
+  await searchTo('merge edits')
+  const merge0 = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-merge')
+  check('an item in an epic has its own Horizon control', (await page.locator('#details [data-act="move"]').count()) === 1 && !(await page.locator('#details').innerText()).includes('move the epic'))
+  await page.locator('#details [data-act="move"]').selectOption('week')
+  await page.waitForFunction(() => document.querySelector('#details .chip')?.textContent === 'This week')
+  const merge1 = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-merge')
+  check('moving it sends its horizon alone and keeps its rank in the epic', merge1.horizon === 'week' && merge1.rank === merge0.rank && (await api('/api/products/harbor')).changes.at(-1).ops[0].after.rank === undefined, JSON.stringify(merge1.horizon))
+  await page.locator('#details [data-act="move"]').selectOption(merge0.horizon)
+  await page.waitForFunction(h => (document.querySelector('#details [data-act="move"]')?.value === h), merge0.horizon)
+
+  // ---- The phone's bottom sheet changes only the stage's height: the zoom stays, the selection stays in view
+  await page.waitForTimeout(800)
+  const z0 = await page.evaluate(() => window.__zb.zoom())
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await page.waitForTimeout(300)
+  const z1 = await page.evaluate(() => window.__zb.zoom()), mr = await page.evaluate(() => window.__zb.cardRect('i:sync-merge')), sh = await page.evaluate(() => document.querySelector('#canvas').clientHeight)
+  check('a height-only resize keeps the zoom and centres the selection', Math.abs(z1 / z0 - 1) < 1e-6 && Math.abs(mr[1] + mr[3] / 2 - sh / 2) < 2, `${z0} ${z1} ${mr[1] + mr[3] / 2} ${sh / 2}`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.waitForTimeout(300)
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

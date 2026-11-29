@@ -56,7 +56,7 @@ let editing: Editing | null = null
 function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
-  const epicHolds = !!parent && parent.kind === 'epic' && parent.status === 'open'
+  const inEpic = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
@@ -99,8 +99,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const move = h('select', { 'aria-label': 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
     const to = (e.target as HTMLSelectElement).value as Horizon
     if (to === it.horizon) return
+    const why = `Moved "${it.title}" to ${HORIZON_NAME[to]}`
+    // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(`Moved "${it.title}" to ${HORIZON_NAME[to]}`, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank })
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank })
   } }, ...HORIZONS.map(hz => h('option', { value: hz, selected: hz === it.horizon }, HORIZON_NAME[hz])))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
@@ -114,9 +117,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
     actions,
-    it.status === 'open' && field('Horizon', epicHolds
-      ? h('p', { class: 'muted' }, 'Part of ', itemLink(ctx, st, parent!.id), ': move the epic to change its horizon.')
-      : move),
+    it.status === 'open' && field('Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
     blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
