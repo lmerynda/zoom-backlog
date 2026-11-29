@@ -601,9 +601,12 @@ export class Renderer {
         const fits = (s: number) => (this.width(d.title, true) * s) / FONT_PX <= W - lead(s)
         let size = 30
         while (size > 24 && !fits(size)) size -= 1
-        titled(size, 12 + (30 - size) * 0.6, 1, this.titleColor(o))
-        const gy = 12 + 36 + 6
-        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
+        // A name that still does not fit takes two lines and the goal one: cut to one line, products that share a
+        // prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
+        const two = !fits(size)
+        titled(size, two ? 10 : 12 + (30 - size) * 0.6, two ? 2 : 1, this.titleColor(o))
+        const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
+        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
         this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
         this.foot(i, d, tone, base, fh, lw)
         break
@@ -663,15 +666,17 @@ export class Renderer {
         if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: LW - 9, wrap: 96, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
         break
+      // A product's columns have a 45-unit band: type sized to it, so their names read at the product's fit (a
+      // 1440 screen draws a column at about two thirds of its units) and are not dropped as too small to read.
       case 'horizon':
-        titled(11.5, 5, 120)
-        this.text(i, 'hsub', d.sub, { ...base, size: 10, color: meta, ly: 6, right: true, lx: LW - 9, wrap: 100 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: 10, color: COLORS.body, ly: 20, maxLines: 2 })
+        titled(15, 4, Math.max(120, LW * 0.55))
+        this.text(i, 'hsub', d.sub, { ...base, size: 12, color: meta, ly: 6.5, right: true, lx: LW - 9, wrap: 110 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: 12, color: COLORS.body, ly: 25, maxLines: 1 })
         break
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
-        titled(10.5, 5.5, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: 10, color: meta, ly: 17.5 })
+        titled(15, 4, LW - 18)
+        this.text(i, 'hfoot', d.foot, { ...base, size: 12, color: meta, ly: 25 })
         break
       default:
         titled(10.5, 5.5, 130)

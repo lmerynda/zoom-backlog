@@ -1,8 +1,8 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnHeight, type NodeData } from '../src/model.ts'
-import { cardSize, ROW_H, stacked } from '../src/zoom/layout.ts'
+import { buildBacklog, citeText, columnHeight, columnLanes, type NodeData } from '../src/model.ts'
+import { cardSize, layoutJobs, ROW_H, stacked } from '../src/zoom/layout.ts'
 
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -157,12 +157,21 @@ describe('a product\'s columns (council R12)', () => {
     expect(columnHeight(12)).toBe(430)
   })
 
-  it('stacks up to five cards one wide as row cards, and packs more as base cards', () => {
-    const { bl, node } = build([...many(5), ...many(6, 'later')])
+  it('stacks up to five cards one lane wide, widens into lanes up to fifteen, and packs more as base cards', () => {
+    const { bl, node } = build([...many(5), ...many(6, 'later'), ...many(16, 'month')])
     expect(stacked(bl.tree, node('h:p:week').i)).toBe(true)
     expect(cardSize(bl.tree, node('i:week0').i)).toEqual([240, ROW_H])
-    expect(stacked(bl.tree, node('h:p:later').i)).toBe(false)
-    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, 150])
+    expect(bl.tree.nodes[node('h:p:week').i].size![0]).toBe(240)
+    // Six cards: two lanes, filled row by row in rank order, each card still a row card.
+    const later = node('h:p:later').i
+    expect(stacked(bl.tree, later)).toBe(true)
+    expect(bl.tree.nodes[later].size![0]).toBe(480)
+    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, ROW_H])
+    const job = layoutJobs(bl.tree).find(j => j.id === later)!
+    expect(job.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
+    // Sixteen: past three lanes, packed as base cards.
     expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)
+    expect(cardSize(bl.tree, node('i:month0').i)).toEqual([240, 150])
+    expect(columnLanes(5)).toBe(1); expect(columnLanes(6)).toBe(2); expect(columnLanes(10)).toBe(2); expect(columnLanes(11)).toBe(3)
   })
 })

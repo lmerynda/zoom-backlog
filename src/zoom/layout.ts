@@ -94,8 +94,8 @@ export function toLocal(w: World, i: number, v: number, x: boolean) {
   return v < w0 ? l0 + (v - w0) / p : v > w1 ? l1 + (v - w1) / p : l0 + (v - w0) / s
 }
 
-/** Up to this many cards, a tall column stacks them; more are packed by ELK. */
-export const STACK_MAX = 5
+/** Up to this many cards, a column stacks them in lanes as wide as a card (model.ts columnLanes); more are packed by ELK. */
+export const STACK_MAX = 15
 /** A stacked column's cards are row cards: as wide as a base card and this tall, so more of them fit at the column's width. */
 export const ROW_H = 110
 
@@ -133,7 +133,9 @@ export function layoutJobs(tree: Tree): LayoutJob[] {
     const own = i === 0 ? [CARD_W, CARD_H] : cardSize(tree, i)
     // A tall column with a few cards stacks them in rank order, one wide, as row cards, so each gets the column's width.
     const stack = stacked(tree, i)
-    const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [0, r]) : undefined
+    // Its lanes are as many as the column is card-widths wide, filled row by row in rank order.
+    const lanes = Math.max(1, Math.round(own[0] / CARD_W))
+    const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
     jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect: contentAspect(headerShare(tree, i), own[0], own[1]) })
   }
