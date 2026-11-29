@@ -1131,6 +1131,19 @@ try {
   }
   // ======== end round two interaction
 
+  // ======== Stress program findings: Escape pressed faster than the flights still climbs a level per press
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    const p = await ctx.newPage()
+    await p.goto(`${BASE}/?at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
+    for (let k = 0; k < 6; k++) { await p.keyboard.press('Escape'); await p.waitForTimeout(120) }
+    await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 15000 }); await p.waitForTimeout(300)
+    const h = await p.evaluate(() => window.__zb.here())
+    check('Escape hammered every 120 ms from an item reaches the portfolio', h.length === 1, h.join(' > '))
+    await ctx.close()
+  }
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

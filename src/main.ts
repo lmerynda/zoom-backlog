@@ -490,6 +490,7 @@ class App implements Ctx {
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
   private home() {
+    this.upTo = 0
     const from = this.view()
     const [x, y, z] = this.fitAll(false)
     this.select(null)
@@ -524,6 +525,7 @@ class App implements Ctx {
 
   /** Flies into a card: see diveTarget. */
   private flyToNode(i: number, record: boolean) {
+    this.upTo = null
     const from = this.view()
     // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
     const [x, y, z] = this.flyToView(this.diveTarget(i))
@@ -688,16 +690,28 @@ class App implements Ctx {
 
   private goBack() { if (!this.places.back()) this.goUp() }
 
+  /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
+  private upTo: number | null = null
+
   private goUp() {
-    const here = this.renderer.here
+    // Escape pressed again before the last step up has landed steps on from where that step is going, so
+    // hammering it climbs a level per press instead of re-deciding from wherever the camera is mid-flight.
+    const here = this.cam.flying && this.upTo != null ? this.chain(this.upTo) : this.renderer.here
     if (here.length <= 1) return
     // A level whose view is the one already shown (a product's full-height column passes for "here") is stepped over.
     const now = this.view()
     for (let k = here.length - 2; k > 0; k--) {
       const [x, y, z] = this.diveTarget(here[k])
-      if (!same(now, { x, y, z, selected: now.selected }, this.cam.w)) { this.flyToNode(here[k], true); return }
+      if (!same(now, { x, y, z, selected: now.selected }, this.cam.w)) { this.flyToNode(here[k], true); this.upTo = here[k]; return }
     }
     this.home()
+  }
+
+  /** Node i and the cards holding it, root first. */
+  private chain(i: number): number[] {
+    const out: number[] = []
+    for (let a = i; a >= 0; a = this.backlog.tree.parent[a]) out.unshift(a)
+    return out
   }
 
   private wireControls() {
