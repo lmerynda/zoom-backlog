@@ -4,10 +4,10 @@ import { api, ApiError } from './api.ts'
 import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { layoutJobs, placeWorld, type World } from './zoom/layout.ts'
+import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { neighbour, readingOrder, same, type Dir, type Slot, type View } from './zoom/logic.ts'
+import { COLUMN_READ_PX, diveView, LEAF_OPEN_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Slot, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -15,6 +15,7 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
+import { focusGrip, openSheet, PHONE, sheetState } from './ui/layout.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -91,8 +92,16 @@ class App implements Ctx {
       if (w === was.w && !this.cam.flying && this.world) {
         const r = this.renderer, i = r.selected > 0 ? r.selected : r.here[r.here.length - 1]
         const rect = this.world.rect
-        if (i > 0) this.cam.set(rect[i * 4] + rect[i * 4 + 2] / 2, rect[i * 4 + 1] + rect[i * 4 + 3] / 2, was.z)
+        // At the same zoom: a card larger than what is left keeps its top left (its header, its first cards) in view.
+        if (i > 0) this.cam.set(...diveView([rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3]], w, hh, 1, was.z, was.z))
         else this.cam.set(was.x, was.y, was.z)
+      } else if (w !== was.w && !this.cam.flying && this.world) {
+        // The width changed (a phone turned, a window resized): the place is fitted again, as going into it would.
+        // The place is the card the view is in, or the selected card holding it (a product gone into shows its first column).
+        const r = this.renderer, t = this.backlog.tree, place = r.here[r.here.length - 1]
+        const i = r.selected > 0 && (r.selected === place || t.isAncestor(r.selected, place)) ? r.selected : place
+        if (i > 0) this.cam.set(...this.diveTarget(i))
+        else this.fitAll(true)
       }
       this.dirty = true
     }).observe(this.stageEl)
@@ -181,11 +190,13 @@ class App implements Ctx {
       this.fitAll(true)
       this.fromAddress()
     } else if (old) {
-      // Keep the view on the same card: find the deepest card it was in that still exists, and map old onto new.
-      const idOf = (i: number) => old.tree.nodes[i].id
+      // Keep the view on the same card: find the deepest card it was in that stayed put (it and every card holding
+      // it are the same), and map old onto new. A card that moved is not followed: a move holds the view, and a
+      // user's move then flies to where the card went (details.ts), so the move is seen.
+      const chain = (t: typeof bl.tree, i: number) => { const ids: string[] = []; for (let a = i; a > 0; a = t.parent[a]) ids.push(t.nodes[a].id); return ids.join('\n') }
       for (let k = old.here.length - 1; k >= 0; k--) {
-        const id = idOf(old.here[k]), ni = bl.tree.byId.get(id)
-        if (ni == null || old.here[k] === 0) continue
+        const id = old.tree.nodes[old.here[k]].id, ni = bl.tree.byId.get(id)
+        if (ni == null || old.here[k] === 0 || chain(old.tree, old.here[k]) !== chain(bl.tree, ni)) continue
         const [ox, oy, ow] = [old.world.rect[old.here[k] * 4], old.world.rect[old.here[k] * 4 + 1], old.world.rect[old.here[k] * 4 + 2]]
         const r = world.rect
         this.cam.remap(ox, oy, r[ni * 4], r[ni * 4 + 1], r[ni * 4 + 2] / ow)
@@ -235,6 +246,10 @@ class App implements Ctx {
   /** Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the page. */
   fly(nodeId: string) {
     this.select(nodeId, true)
+    // On a phone with the sheet folded, Details is out of sight: focus goes to the grip that names the card and opens it.
+    if (matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
+    // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
+    if (sheetState().tab === 'log') openSheet('details')
     this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
   }
 
@@ -248,22 +263,22 @@ class App implements Ctx {
       if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
     } catch { this.notice('Could not load that source.'); return }
     const opener = document.activeElement as HTMLElement | null
-    if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, sourceId }
+    if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
     renderReader(this.reader, src, cited, () => this.closeReader())
     this.reader.hidden = false
     document.body.classList.add('reading')
     this.reader.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
   }
 
-  /** The control that opened the reader, to give focus back to; it may have been rebuilt meanwhile, so its source too. */
-  private readerOpener: { el: HTMLElement | null; sourceId: string } | null = null
+  /** The control that opened the reader, to give focus back to; it may have been rebuilt meanwhile, so the key that finds its successor too. */
+  private readerOpener: { el: HTMLElement | null; key: string | null } | null = null
 
   closeReader() {
     this.reader.hidden = true
     document.body.classList.remove('reading')
     const o = this.readerOpener
     this.readerOpener = null
-    const back = o?.el?.isConnected ? o.el : o ? this.dock.querySelector<HTMLElement>(`[data-source="${CSS.escape(o.sourceId)}"]`) ?? this.details.querySelector<HTMLElement>('.title') : null
+    const back = o?.el?.isConnected ? o.el : o ? (o.key ? this.dock.querySelector<HTMLElement>(o.key) : null) ?? this.details.querySelector<HTMLElement>('.title') : null
     back?.focus({ preventScroll: true })
   }
 
@@ -286,7 +301,7 @@ class App implements Ctx {
       const c = await api.undo(productId, seq)
       await this.refreshProduct(productId, c.seq)
       // Focus moves to the new row, on its own Undo (which redoes), so the change just made is where the keyboard is.
-      const row = this.log.querySelector<HTMLElement>(`li[data-seq="${c.seq}"]`)
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-seq="${c.seq}"]`)
       ;(row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row)?.focus({ preventScroll: false })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -334,9 +349,12 @@ class App implements Ctx {
   private focusKey(): string | null {
     const a = document.activeElement as HTMLElement | null
     if (!a || !this.dock.contains(a)) return null
+    // A log row is one product's change: its number alone would find another product's row with the same number.
     const row = a.closest<HTMLElement>('li[data-seq]')
-    const own = a.dataset.act ? `[data-act="${a.dataset.act}"]` : a.dataset.node ? `[data-node="${CSS.escape(a.dataset.node)}"]` : a.dataset.source ? `[data-source="${CSS.escape(a.dataset.source)}"]` : a.classList.contains('title') ? '.title' : ''
-    return `${row ? `li[data-seq="${row.dataset.seq}"] ` : ''}${own || '.title'}`
+    const attr = (k: string) => (a.dataset[k] != null ? `[data-${k}="${CSS.escape(a.dataset[k]!)}"]` : '')
+    // A quote is its product, source and lines: two quotes from one source are told apart.
+    const own = a.dataset.act ? attr('act') : a.dataset.node ? attr('node') : a.dataset.source ? `${attr('product')}${attr('source')}${attr('lines')}` : a.classList.contains('title') ? '.title' : ''
+    return `${row ? `li[data-product="${CSS.escape(row.dataset.product ?? '')}"][data-seq="${row.dataset.seq}"] ` : ''}${own || '.title'}`
   }
 
   /**
@@ -436,9 +454,17 @@ class App implements Ctx {
     const place = r.here[r.here.length - 1]
     const into = r.selected <= 0 ? place : r.selected === place && tree.children[place].length ? place : -1
     const slots = (ids: number[]): Slot[] => ids.map(i => ({ i, x: rect[i * 4], y: rect[i * 4 + 1], w: rect[i * 4 + 2], h: rect[i * 4 + 3] }))
-    const next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : neighbour(slots(tree.children[tree.parent[r.selected]]), r.selected, dir)
+    // Only cards that are drawn can be selected: a card inside one too closed to show it stands for its drawn holder.
+    const drawn = (i: number) => r.inner(tree.parent[i]) > 0.5
+    let from = r.selected
+    if (into < 0) while (from > 0 && !drawn(from)) from = tree.parent[from]
+    // A selection out of sight: the first arrow selects the drawn card holding it, so the ring is seen before moving on.
+    if (into < 0 && from !== r.selected) { if (from > 0) this.select(this.backlog.data[from].id); return }
+    const next =into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? neighbour(slots(tree.children[tree.parent[from]]), from, dir) : -1
     if (next <= 0) return
     this.select(this.backlog.data[next].id)
+    // Arrowing into a place too closed to show its cards goes in, where they can be read.
+    if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
     const [x, y, w, hh] = r.screenRect(next)
     if (x < 0 || y < 0 || x + w > this.cam.w || y + hh > this.cam.h) {
       const vw = this.cam.w / this.cam.z, vh = this.cam.h / this.cam.z
@@ -470,13 +496,33 @@ class App implements Ctx {
     this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
-  /** Flies to a card; a leaf card fills less of the view than a container, which should open. */
+  /**
+   * Where going into card i lands (centre and zoom). An item lands at most of the view and at least wide
+   * enough for its open face (its summary and quotes), even where that is wider than a small map.
+   */
+  private diveTarget(i: number): [number, number, number] {
+    const r = this.world.rect, card: [number, number, number, number] = [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]]
+    if (!this.backlog.tree.children[i].length) return diveView(card, this.cam.w, this.cam.h, 0.8, LEAF_OPEN_PX / card[2], this.leafCeiling(i))
+    // A container lands open enough to read its cards; a product, its first horizon's cards too.
+    const t = this.backlog.tree, first = t.children[i][0]
+    const minZ = Math.max(this.readZ(i), first != null && t.nodes[first].size && t.children[first].length ? this.readZ(first) : 0)
+    return diveView(card, this.cam.w, this.cam.h, 0.9, minZ)
+  }
+
+  /** The zoom at which container i's cards can be read (see READ_PX). */
+  private readZ(i: number): number { return (this.backlog.tree.nodes[i].size ? COLUMN_READ_PX : READ_PX) / (CARD_W * openScale(this.world, i)) }
+
+  /** Flies to a view given as its centre and zoom; returns where it lands. */
+  private flyToView([cx, cy, z]: [number, number, number]): [number, number, number] {
+    const vw = this.cam.w / z, vh = this.cam.h / z
+    return this.cam.flyTo(cx - vw / 2, cy - vh / 2, vw, vh, performance.now(), 1)
+  }
+
+  /** Flies into a card: see diveTarget. */
   private flyToNode(i: number, record: boolean) {
-    const r = this.world.rect
-    const leaf = !this.backlog.tree.children[i].length
     const from = this.view()
     // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
-    const [x, y, z] = this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
+    const [x, y, z] = this.flyToView(this.diveTarget(i))
     if (record) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
     this.dirty = true
   }
@@ -489,28 +535,46 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
-  /** A link's `at` and `in` words open the view there, with no flight. */
+  /** A link's `in` and `at` words open the view there, with no flight: fitted to the place `in` names (else to the `at` card), with the `at` card selected. */
   private fromAddress() {
     const q = new URLSearchParams(location.search)
-    const at = q.get('at'), inn = q.get('in')
-    const target = at ?? inn
-    const i = target ? this.backlog.tree.byId.get(target) : undefined
-    if (i == null || i <= 0) return
-    const r = this.world.rect, leaf = !this.backlog.tree.children[i].length, fill = leaf ? 0.55 : 0.9
-    this.cam.set(r[i * 4] + r[i * 4 + 2] / 2, r[i * 4 + 1] + r[i * 4 + 3] / 2, Math.min((this.cam.w * fill) / r[i * 4 + 2], (this.cam.h * fill) / r[i * 4 + 3]))
-    if (at) this.renderer.selected = i
+    const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
+    const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
+    if (place > 0) this.cam.set(...this.diveTarget(place))
+    if (at > 0) this.renderer.selected = at
   }
 
-  /** Whether wheel zoom may go on: a card with nothing inside it stops growing once it fills the view. */
+  /**
+   * The zoom an item stops growing at: once it fills the view, or once its open face is whole where that is
+   * wider than the view (a phone, 200% zoom), so the last level is always reachable.
+   */
+  private leafCeiling(i: number): number { return Math.max(this.cam.w * 0.95, LEAF_OPEN_PX) / this.world.rect[i * 4 + 2] }
+
+  /** Whether wheel zoom may go on: a card with nothing inside it stops growing at its ceiling. */
   private zoomCeiling(sx: number, sy: number): number {
     const i = this.renderer.pick(sx, sy)
-    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 0.95) / this.world.rect[i * 4 + 2]
+    if (i > 0 && !this.backlog.tree.children[i].length) return this.leafCeiling(i)
     return Infinity
   }
 
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
-    this.cam.zoomAt(sx, sy, f, this.zoomCeiling(sx, sy), this.fitZoom() * 0.6)
+    const ceiling = this.zoomCeiling(sx, sy)
+    this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
+    this.cam.zoomAt(sx, sy, f, ceiling, this.fitZoom() * 0.6)
     this.dirty = true
+  }
+
+  /** The item the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
+  private stoppedAt = -1
+
+  /** Zooming into an item past its ceiling says once that there is nothing further, and how to step out. */
+  private ceilingHint(f: number, wanted: number, ceiling: number, out: string) {
+    if (f < 1) { this.stoppedAt = -1; return }
+    if (f === 1 || ceiling === Infinity || wanted <= ceiling * 1.001) return
+    const i = this.renderer.selected > 0 ? this.renderer.selected : this.renderer.here[this.renderer.here.length - 1]
+    if (this.stoppedAt === i) return
+    this.stoppedAt = i
+    this.notice(`Nothing further in here; ${out}.`)
   }
 
   private fitZoom() { return Math.min(this.cam.w / this.world.rect[2], this.cam.h / this.world.rect[3]) }
@@ -557,7 +621,9 @@ class App implements Ctx {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, local(e))
       if (pinch && pts.size >= 2) {
         const { mx, my, d } = pair()
-        const z = Math.min(Math.max(pinch.z0 * (d / pinch.d0), this.fitZoom() * 0.6), Math.max(this.zoomCeiling(mx, my), this.fitZoom()))
+        const want = pinch.z0 * (d / pinch.d0), ceiling = Math.max(this.zoomCeiling(mx, my), this.fitZoom())
+        this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
+        const z = Math.min(Math.max(want, this.fitZoom() * 0.6), ceiling)
         this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
         this.dirty = true
         return
@@ -621,9 +687,13 @@ class App implements Ctx {
   private goUp() {
     const here = this.renderer.here
     if (here.length <= 1) return
-    const up = here.length >= 3 ? here[here.length - 2] : 0
-    if (up === 0) this.home()
-    else this.flyToNode(up, true)
+    // A level whose view is the one already shown (a product's full-height column passes for "here") is stepped over.
+    const now = this.view()
+    for (let k = here.length - 2; k > 0; k--) {
+      const [x, y, z] = this.diveTarget(here[k])
+      if (!same(now, { x, y, z, selected: now.selected }, this.cam.w)) { this.flyToNode(here[k], true); return }
+    }
+    this.home()
   }
 
   private wireControls() {
@@ -645,12 +715,13 @@ class App implements Ctx {
   private onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement | null
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-    const inDialog = !!document.querySelector('dialog[open]')
+    // A dialog or the reader holds the keyboard: nothing behind it (search, history, the map) acts.
+    const inDialog = !!document.querySelector('dialog[open]') || !this.reader.hidden
     // A control's own keys stay its own: Enter, Space and the arrows on a button, a link or a quote work it,
     // and the map's keys apply only while focus is on the map or on something that is not a control.
     const onControl = !!t && t !== this.canvas && !!t.closest('button, a[href], input, select, textarea, summary, [role="option"], [contenteditable], #reader')
     if (e.key === 'Escape') {
-      if (inDialog) return
+      if (document.querySelector('dialog[open]')) return
       if (this.search.isOpen) this.search.close()
       else if (!this.reader.hidden) this.closeReader()
       else if (typing) (t as HTMLElement).blur()
@@ -659,8 +730,9 @@ class App implements Ctx {
       e.preventDefault()
       return
     }
+    if (inDialog) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
-    if (typing || inDialog) return
+    if (typing) return
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
@@ -682,9 +754,12 @@ Object.assign(window, {
     here: () => app.renderer.here.map(i => app.renderer.data[i].id),
     selected: () => (app.renderer.selected > 0 ? app.renderer.data[app.renderer.selected].id : null),
     settled: () => app.cam.settled && !app.cam.flying,
+    flying: () => app.cam.flying,
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
+    /** Whether a card is drawn as itself: the card holding it is open enough to show it. */
+    drawn: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i != null && i > 0 && app.renderer.inner(t.parent[i]) > 0.5 },
     /** Cards lit by a change in the last `ms` milliseconds. */
     lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     zoom: () => app.cam.z,

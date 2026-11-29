@@ -9,7 +9,7 @@ function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
   if (!list.length) return h('p', { class: 'muted' }, 'No quotes cite this yet.')
   return h('ul', { class: 'quotes' }, ...list.map(ev => {
     const src = st.sources.find(s => s.id === ev.sourceId)
-    return h('li', null, h('button', { class: 'quote', type: 'button', 'data-source': ev.sourceId, onclick: () => ctx.openReader(st.product.id, ev) },
+    return h('li', null, h('button', { class: 'quote', type: 'button', 'data-product': st.product.id, 'data-source': ev.sourceId, 'data-lines': `${ev.from}-${ev.to}`, onclick: () => ctx.openReader(st.product.id, ev) },
       h('span', { class: 'quote-text' }, ev.quote),
       h('span', { class: 'quote-where' }, `${src?.title ?? ev.sourceId}, ${ev.from === ev.to ? `line ${ev.from}` : `lines ${ev.from} to ${ev.to}`}`)))
   }))
@@ -19,10 +19,14 @@ function field(label: string, ...kids: (Node | string)[]) { return h('div', { cl
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
-/** What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). */
+/**
+ * What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). A kind
+ * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item".
+ */
 export function cardWords(d: NodeData): string {
   const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? HORIZON_NAME[d.horizon] : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
-  return [KIND_WORD[d.kind], where, d.foot, d.alert].filter(Boolean).join(', ')
+  const kind = KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
+  return [kind, where, d.foot, d.alert].filter(Boolean).join(', ')
 }
 
 /**
@@ -96,7 +100,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }) }, 'Reopen'))
   }
 
-  const move = h('select', { 'aria-label': 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
+  // An epic drawn in another horizon (a copy) is that horizon's part of it; its Horizon control still moves the epic's home.
+  const copy = d.copyOf && d.horizon ? { here: d.horizon, count: ctx.backlog.tree.children[ctx.backlog.tree.byId.get(d.id) ?? 0]?.length ?? 0, total: st.items.filter(c => c.parentId === it.id && c.status !== 'dropped').length } : null
+  const move = h('select', { 'aria-label': copy ? 'Move epic home to horizon' : 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
     const to = (e.target as HTMLSelectElement).value as Horizon
     if (to === it.horizon) return
     const why = `Moved "${it.title}" to ${HORIZON_NAME[to]}`
@@ -111,15 +117,16 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
   return [
     h('div', { class: 'chips' },
-      h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
+      copy ? h('span', { class: `chip tone-${copy.here}` }, HORIZON_NAME[copy.here]) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
     h('div', { class: 'row' }, edit),
+    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${HORIZON_NAME[copy.here]} · Epic home: ${HORIZON_NAME[it.horizon]}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
     actions,
-    it.status === 'open' && field('Horizon', move),
+    it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
     blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
@@ -127,8 +134,17 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   ]
 }
 
+/** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
+let shownId: string | null = null
+
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
+  const id = d?.id ?? ''
+  if (id !== shownId) {
+    shownId = id
+    const scroller = root.closest<HTMLElement>('.panel') ?? root
+    scroller.scrollTop = 0
+  }
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {

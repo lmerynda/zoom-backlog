@@ -60,6 +60,9 @@ export class Camera {
 
   get flying() { return this.fly != null }
 
+  /** The zoom a wheel zoom is easing toward (the zoom itself when at rest). */
+  get targetZ() { return Math.exp(this.targetLogZ) }
+
   /** Nothing in motion or about to move: no flight, no zoom easing toward a wheel's target, no glide. */
   get settled() { return !this.fly && Math.abs(this.targetLogZ - Math.log(this.z)) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vy) <= 0.02 }
 

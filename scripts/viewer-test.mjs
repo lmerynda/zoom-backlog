@@ -388,7 +388,8 @@ try {
   await page.waitForFunction(h => (document.querySelector('#details [data-act="move"]')?.value === h), merge0.horizon)
 
   // ---- The phone's bottom sheet changes only the stage's height: the zoom stays, the selection stays in view
-  await page.waitForTimeout(800)
+  // The move flies to the item once it is saved: wait for that flight to land.
+  await page.waitForFunction(() => window.__zb.flying(), null, { timeout: 2000 }).catch(() => {}); await settle()
   const z0 = await page.evaluate(() => window.__zb.zoom())
   await page.setViewportSize({ width: 1440, height: 700 })
   await page.waitForTimeout(300)
@@ -600,11 +601,12 @@ try {
     await shot('12-epic-copy')
 
     const VIOLET = [196, 181, 253]
-    await open('in=i:sync-queue')
+    // From the epic (going into the item itself now lands with its face open, round two R1), the wheel opens the item.
+    await open('in=i:e-sync')
     const before = await pixels(VIOLET)
     const c = await centre('i:sync-queue')
     await page.mouse.move(c.x, c.y)
-    for (let k = 0; k < 3; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
+    for (let k = 0; k < 8; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
     await settle()
     const after = await pixels(VIOLET)
     check('past the last level an item opens into violet quote cards', before < 50 && after > 2000, `${before} -> ${after} violet pixels`)
@@ -757,6 +759,279 @@ try {
     await big.context().close()
   }
   // ======== end round two page
+
+  // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
+  // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
+  {
+    const mk = async (viewport, { touch = false, reduce = false, path = '/' } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch, reducedMotion: reduce ? 'reduce' : 'no-preference' })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await still(p)
+      return p
+    }
+    const still = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(250); await p.waitForFunction(() => window.__zb.settled()) }
+    const at = async (p, id) => { const r = await p.evaluate(i => window.__zb.cardRect(i), id), b = await p.locator('#canvas').boundingBox(); return { x: b.x + r[0] + r[2] / 2, y: b.y + r[1] + r[3] / 2, r } }
+    const zb = (p, fn, arg) => p.evaluate(([f, a]) => window.__zb[f](a), [fn, arg])
+    const act = p => p.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.id ? `#${a.id}` : ''}${a.className ? `.${String(a.className).split(' ')[0]}` : ''}` : '' })
+    const groom = (pid, reason, ops) => api(`/api/products/${pid}/changes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r2-int', reason, ops }) })
+    const item = async id => (await api('/api/products/harbor')).items.find(i => i.id === id)
+    const SHOT = (p, name) => p.screenshot({ path: `${SHOTS}/r2i-${name}.png` })
+
+    // R1: going into an item lands where its open face is whole; the wheel's ceiling lets it get there on any map.
+    {
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:e-sync' })
+      const c = await at(p, 'i:sync-queue')
+      await p.mouse.dblclick(c.x, c.y)
+      await still(p)
+      const w = (await zb(p, 'cardRect', 'i:sync-queue'))[2], q = (await zb(p, 'quoteRects', 'i:sync-queue')).length
+      check('R1 1440: a double-click on an item opens its face with its quote cards', w >= 520 && q >= 1, `width ${Math.round(w)}, ${q} quote cards`)
+      await SHOT(p, 'r1-dblclick-1440')
+      await p.context().close()
+    }
+    for (const [vw, vh, touch] of [[390, 844, true], [320, 568, true], [720, 450, false]]) {
+      const p = await mk({ width: vw, height: vh }, { touch, path: '/?at=i:e-sync' })
+      const c = await at(p, 'i:sync-queue')
+      if (touch) { await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120); await p.touchscreen.tap(c.x, c.y) } else { await p.locator('#canvas').focus(); await p.mouse.click(c.x, c.y); await p.keyboard.press('Enter') }
+      await still(p)
+      const w = (await zb(p, 'cardRect', 'i:sync-queue'))[2]
+      check(`R1 ${vw}x${vh}: ${touch ? 'a double tap' : 'Enter'} on an item lands past the open threshold (500 px)`, (await zb(p, 'selected')) === 'i:sync-queue' && w >= 500, `width ${Math.round(w)}`)
+      await SHOT(p, `r1-dive-${vw}`)
+      // The ceiling: zooming further stops once the face is whole, and says so once.
+      const box = await p.locator('#canvas').boundingBox()
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
+      await still(p)
+      const w2 = (await zb(p, 'cardRect', 'i:sync-queue'))[2]
+      check(`R1 ${vw}x${vh}: the zoom ceiling is at least the open width, so the last level is reachable`, w2 >= 500 && w2 <= Math.max(vw * 0.95, 520) + 2, `width ${Math.round(w2)}`)
+      if (vw === 720) {
+        const n = await p.locator('#notice').innerText()
+        check('R17 the zoom ceiling says once that there is nothing further, and how to step out', await p.locator('#notice').isVisible() && n === 'Nothing further in here; Escape steps out.', n)
+        await p.evaluate(() => { document.getElementById('notice').hidden = true })
+        for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
+        check('R17 the hint is said once per stop, not on every wheel turn', await p.locator('#notice').isHidden())
+        await SHOT(p, 'r17-ceiling-720')
+      }
+      await p.context().close()
+    }
+
+    // R2: Escape steps out of a product to the portfolio at 1920x1080, though its full-height columns fill the view.
+    {
+      const p = await mk({ width: 1920, height: 1080 })
+      const c = await at(p, 'p:harbor')
+      await p.mouse.dblclick(c.x, c.y)
+      await still(p)
+      await p.locator('#canvas').focus()
+      await p.keyboard.press('Escape')
+      await p.keyboard.press('Escape')
+      await still(p)
+      check('R2 1920: Escape, Escape from a product reaches the portfolio', (await zb(p, 'here')).length === 1 && (await zb(p, 'selected')) === null, (await zb(p, 'here')).join())
+      await SHOT(p, 'r2-escape-1920')
+      await p.context().close()
+    }
+
+    // R8: going into a product on a small map lands where its cards can be read; arrows select only drawn cards.
+    for (const [vw, vh] of [[390, 844], [320, 568]]) {
+      const p = await mk({ width: vw, height: vh }, { touch: true })
+      const c = await at(p, 'p:harbor')
+      await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120); await p.touchscreen.tap(c.x, c.y)
+      await still(p)
+      const o = [await zb(p, 'open', 'p:harbor'), await zb(p, 'open', 'h:harbor:week')]
+      const wk = await zb(p, 'cardRect', 'h:harbor:week')
+      check(`R8 ${vw}: a double tap on a product opens it and its first horizon's cards`, o[0] > 0.9 && o[1] > 0.6 && wk[0] >= 0 && wk[0] < vw, `${o.map(v => v.toFixed(2))} week at x ${Math.round(wk[0])}`)
+      await SHOT(p, `r8-product-${vw}`)
+      await p.context().close()
+    }
+    {
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:sync-queue' })
+      await p.locator('#canvas').focus()
+      for (let k = 0; k < 7; k++) { await p.keyboard.press('-'); await p.waitForTimeout(40) }
+      await still(p)
+      const hid = !(await zb(p, 'drawn', 'i:sync-queue'))
+      await p.keyboard.press('ArrowRight')
+      await still(p)
+      const s = await zb(p, 'selected')
+      check('R8 with the selection zoomed out of sight, an arrow selects a card that is drawn', hid && !!s && (await zb(p, 'drawn', s)), `${hid} ${s}`)
+      await p.locator('#zoom-fit').click()
+      await still(p)
+      await p.locator('#canvas').focus()
+      await p.keyboard.press('ArrowRight')
+      await p.keyboard.press('Enter')
+      await still(p)
+      await p.keyboard.press('ArrowDown')
+      await still(p)
+      const s2 = await zb(p, 'selected')
+      check('R8 Enter then an arrow selects a drawn card inside', !!s2 && (await zb(p, 'drawn', s2)), String(s2))
+      await p.context().close()
+    }
+
+    // R14: a link with both a place and a selection fits the place and selects the card.
+    {
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
+      const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && wk[3] >= cv[1] * 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      const q = new URLSearchParams(await p.evaluate(() => location.search))
+      check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
+      await SHOT(p, 'r14-link')
+      await p.context().close()
+    }
+
+    // R15: the active search option stays in sight.
+    {
+      const p = await mk({ width: 320, height: 568 }, { touch: true })
+      await p.locator('#btn-search').tap()
+      await p.locator('#search input').fill('e')
+      const n = await p.locator('#search li[role=option]').count()
+      for (let k = 0; k < n - 1; k++) await p.keyboard.press('ArrowDown')
+      const vis = await p.evaluate(() => { const l = document.querySelector('#search .results').getBoundingClientRect(), o = document.querySelector('#search li.on').getBoundingClientRect(); return o.top >= l.top - 1 && o.bottom <= l.bottom + 1 })
+      check('R15 the last active search option is scrolled into view', n >= 8 && vis, `${n} results`)
+      await SHOT(p, 'r15-search-320')
+      await p.context().close()
+    }
+
+    // R4: with the reader open, the global keys do not act behind it.
+    {
+      const p = await mk({ width: 320, height: 568 }, { touch: true, path: '/?at=i:sync-queue' })
+      await p.locator('#sheet-grip').tap()
+      await p.locator('#details .quote').first().tap()
+      await p.waitForSelector('#reader:not([hidden])')
+      const v0 = await zb(p, 'view')
+      for (const k of ['/', 'Control+k', 'Backspace', 'Alt+ArrowLeft', '+', '-']) await p.keyboard.press(k)
+      await p.waitForTimeout(300)
+      const v1 = await zb(p, 'view')
+      check('R4 with the reader open, / Ctrl+K Backspace Alt+Left + - do nothing behind it', await p.locator('#search').isHidden() && v1.z === v0.z && v1.x === v0.x && v1.selected === v0.selected && await p.locator('#reader').isVisible(), JSON.stringify([v0.z, v1.z]))
+      await p.keyboard.press('Escape')
+      check('R4 Escape still closes the reader', await p.locator('#reader').isHidden())
+      await p.context().close()
+    }
+
+    // R6: a search pick on a phone puts focus where it can be seen; Details starts at the top for a new card.
+    {
+      const p = await mk({ width: 390, height: 844 }, { touch: true })
+      await p.locator('#btn-search').tap()
+      await p.locator('#search input').fill('persist the unsent')
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+      check('R6 folded sheet: a search pick focuses the grip, not hidden Details', (await act(p)) === 'button#sheet-grip.grip', await act(p))
+      await p.locator('#sheet-grip').tap()
+      await p.locator('#tab-log').tap()
+      await p.locator('#btn-search').tap()
+      await p.locator('#search input').fill('stop the white')
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:dark-flash')
+      check('R6 sheet open on Changes: a search pick shows Details and focuses its heading', await p.locator('#panel-details').isVisible() && (await act(p)) === 'h2.title', await act(p))
+      await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 200 })
+      const scrolled = await p.evaluate(() => document.getElementById('panel-details').scrollTop)
+      await p.locator('#btn-search').tap()
+      await p.locator('#search input').fill('persist the unsent')
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+      check('R6 Details starts at the top for another card', scrolled > 0 && (await p.evaluate(() => document.getElementById('panel-details').scrollTop)) === 0, String(scrolled))
+      await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 150 })
+      const sq = await item('sync-queue')
+      await groom('harbor', 'R6: a live re-render of the same card', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }])
+      await p.waitForFunction(() => document.querySelector('#log')?.textContent.includes('R6: a live re-render'))
+      check('R6 a live re-render of the same card keeps its scroll', (await p.evaluate(() => document.getElementById('panel-details').scrollTop)) > 100, String(await p.evaluate(() => document.getElementById('panel-details').scrollTop)))
+      await SHOT(p, 'r6-details-390')
+      await p.context().close()
+    }
+
+    // R3: a live refresh never moves focus to another product's row; a quote's return focus is its own line.
+    {
+      const p = await mk({ width: 1440, height: 900 })
+      const led = (await api('/api/products/ledgerly')).changes.length
+      const undoSel = `#log li[data-product="ledgerly"][data-seq="2"] [data-act="undo"]`
+      await p.locator(undoSel).focus()
+      const sq = await item('sync-queue')
+      await groom('harbor', 'R3: a change in another product', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: sq.summary.trimEnd() } }])
+      await p.waitForFunction(() => document.querySelector('#log')?.textContent.includes('R3: a change in another product'))
+      const f = await p.evaluate(() => { const r = document.activeElement?.closest('li[data-seq]'); return r ? `${r.dataset.product}/${r.dataset.seq}/${document.activeElement.dataset.act}` : document.activeElement?.tagName })
+      check('R3 a live refresh keeps focus on the same product\'s row', f === 'ledgerly/2/undo', `${f} (ledgerly has ${led} changes)`)
+      await p.goto(`${BASE}/?at=i:sync-queue`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await still(p)
+      await p.locator('#details .quote[data-lines="6-6"]').focus()
+      await p.keyboard.press('Enter')
+      await p.waitForSelector('#reader:not([hidden])')
+      const sq2 = await item('sync-queue')
+      await groom('harbor', 'R3: a refresh while reading', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq2.summary }, after: { summary: `${sq2.summary}.` } }])
+      await p.waitForFunction(() => document.querySelector('#log')?.textContent.includes('R3: a refresh while reading'))
+      await p.keyboard.press('Escape')
+      check('R3 closing the reader after a refresh gives focus back to the quote of the same line', await p.evaluate(() => document.activeElement?.dataset.lines === '6-6'), await p.evaluate(() => document.activeElement?.dataset.lines ?? document.activeElement?.tagName))
+      await p.context().close()
+    }
+
+    // R10 and R17: an epic's copy says it is that horizon's part, and its control says it moves the epic's home; the live line says Done once.
+    {
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:e-sync@month' })
+      const sel = await zb(p, 'selected')
+      const txt = await p.locator('#details').innerText()
+      const label = await p.locator('#details [data-act="move"]').getAttribute('aria-label')
+      check('R10 an epic copy\'s Details say it is that horizon\'s part and where its home is', /\d+ of \d+ items? in This month · Epic home: This week/.test(txt), `${sel}: ${txt.split('\n').slice(0, 6).join(' | ')}`)
+      check('R10 its Horizon control is labelled as moving the epic\'s home', label === 'Move epic home to horizon' && txt.includes('Move epic home'), String(label))
+      await SHOT(p, 'r10-copy')
+      await p.goto(`${BASE}/?at=d:harbor`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await still(p)
+      const live = await p.locator('#map-status').innerText()
+      check('R17 the live line says the Done column once', /Selected: Done, \d+ finished items?\./.test(live) && !live.includes('Done, Done'), live)
+      await p.context().close()
+    }
+
+    // R13: a user's move flies to where the item went; a groomer's move holds the view.
+    {
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:dark-flash' })
+      const it = await item('dark-flash')
+      const to = it.horizon === 'later' ? 'month' : 'later'
+      const before = await zb(p, 'cardRect', 'i:dark-flash')
+      const frames = []
+      // Each frame: where the item is drawn, and whether the camera is in flight. Headless frames are slow (about
+      // 300 ms), so the flight shows few frames; what tells it from a cut is a frame in flight with the item on its way.
+      const watch = p.evaluate(() => new Promise(res => { const out = []; const t0 = performance.now(); const tick = () => { const r = window.__zb.cardRect('i:dark-flash'); out.push([Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2), window.__zb.flying()]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else res(out) }; tick() }))
+      await p.locator('#details [data-act="move"]').selectOption(to)
+      frames.push(...await watch)
+      await still(p)
+      const end = frames.at(-1), flew = frames.some(f => f[2] && Math.hypot(f[0] - end[0], f[1] - end[1]) > 20)
+      const after = await zb(p, 'cardRect', 'i:dark-flash'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
+      check('R13 a user move flies to the item, not a cut', flew, frames.map(f => f.join(':')).join(' '))
+      check('R13 and lands on the item in its new place, selected', (await zb(p, 'here')).includes(`h:harbor:${to}`) && (await zb(p, 'selected')) === 'i:dark-flash' && after[0] >= 0 && after[0] + after[2] <= cv[0], `${(await zb(p, 'here')).join()} ${before.map(Math.round)} -> ${after.map(Math.round)}`)
+      await SHOT(p, 'r13-user-move')
+      // A groomer moves an item out of the column the view is in: the column stays where it was.
+      await p.goto(`${BASE}/?in=h:harbor:week`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await still(p)
+      const st = await api('/api/products/harbor')
+      const mover = st.items.find(i => i.horizon === 'week' && i.status === 'open' && i.kind === 'item')
+      const col0 = await zb(p, 'cardRect', 'h:harbor:week')
+      await groom('harbor', 'R13: groomer moves an item', [{ op: 'item.update', id: mover.id, before: { horizon: 'week' }, after: { horizon: 'month' } }])
+      await p.waitForFunction(() => document.querySelector('#log')?.textContent.includes('R13: groomer moves'))
+      await still(p)
+      const col1 = await zb(p, 'cardRect', 'h:harbor:week')
+      check('R13 a groomer move holds the view', col0.every((v, k) => Math.abs(v - col1[k]) < 2), `${col0.map(Math.round)} -> ${col1.map(Math.round)} (${mover.id})`)
+      await SHOT(p, 'r13-groomer-move')
+      await p.context().close()
+    }
+
+    // R16: turning a phone refits the place, and turning it back returns to the same fit.
+    {
+      const p = await mk({ width: 390, height: 844 }, { touch: true, path: '/?at=p:harbor' })
+      const r0 = await zb(p, 'cardRect', 'p:harbor')
+      await p.setViewportSize({ width: 844, height: 390 })
+      await p.waitForTimeout(400); await still(p)
+      const r1 = await zb(p, 'cardRect', 'p:harbor'), o1 = await zb(p, 'open', 'p:harbor')
+      await SHOT(p, 'r16-landscape')
+      check('R16 landscape: the product is fitted again, open, its top left in view', o1 > 0.9 && r1[0] >= 0 && r1[1] >= 0 && r1[0] < 60, `${r1.map(Math.round)} open ${o1.toFixed(2)}`)
+      await p.setViewportSize({ width: 390, height: 844 })
+      await p.waitForTimeout(400); await still(p)
+      const r2 = await zb(p, 'cardRect', 'p:harbor')
+      check('R16 back to portrait: the same fit as before turning', r0.every((v, k) => Math.abs(v - r2[k]) < 2), `${r0.map(Math.round)} vs ${r2.map(Math.round)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round two interaction
 
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

@@ -97,3 +97,34 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
   const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
   return order[k + sign]?.i ?? -1
 }
+
+/**
+ * How wide (CSS px) an item's card must be for its open face (summary and quotes) to be whole: just past render.ts's
+ * ITEM_OPEN_B. Going into an item lands at least this wide, and the wheel's ceiling lets it get there, so the
+ * last level is reachable on any map (a phone, 200% zoom) even where that is wider than the view.
+ */
+export const LEAF_OPEN_PX = 520
+/**
+ * The on-screen width of a child card at which a container's children can be read: a card's own inside is
+ * then about nine tenths open (render.ts OPEN_A..OPEN_B, 105..165), a horizon column's about three quarters,
+ * its header whole (COLUMN_OPEN_A..B, 80..125).
+ */
+export const READ_PX = 155
+export const COLUMN_READ_PX = 112
+
+/** A world rectangle: x, y, width, height. */
+export type Rect = [number, number, number, number]
+
+/**
+ * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the view, zoomed
+ * in further when that is short of `minZ` (where the card is open enough to read), and never past `maxZ`.
+ * A card larger than the view is anchored at its top left (its header, its first cards) with a small margin.
+ */
+export function diveView(card: Rect, viewW: number, viewH: number, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
+  const [x, y, w, h] = card
+  const z = Math.min(maxZ, Math.max(Math.min((viewW * fill) / w, (viewH * fill) / h), minZ))
+  const m = Math.min(24, viewW * 0.04) / z, vw = viewW / z, vh = viewH / z
+  const cx = w <= vw ? x + w / 2 : x - m + vw / 2
+  const cy = h <= vh ? y + h / 2 : y - m + vh / 2
+  return [cx, cy, z]
+}

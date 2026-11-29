@@ -120,6 +120,18 @@ Every level works from the keyboard: Details lists what is Inside the card in vi
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
 line says where you are and what is selected.
 
+Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
+lands where the card can be read. An item fits 0.8 of the map and is at least 520 px wide, so its open face is whole
+even on a phone or at 200%, where the item is then wider than the map (`diveView` in `src/zoom/logic.ts`); the
+wheel's ceiling for an item is the larger of 0.95 of the map and that width, and reaching it says once "Nothing
+further in here". A container lands where its cards are about nine tenths open (a product, where its first horizon's
+cards are too), anchored at its top left when that is larger than the map. Escape steps over a level whose view is the
+one already shown. Arrows select only cards that are drawn. A link's `in` is the place fitted and its `at` the card
+selected. Turning a phone refits the place. A move holds the view on the nearest card that stayed put; a move the
+user makes then flies to where the item went, a groomer's does not. While the reader or a dialog is open, no global
+key acts behind it. On a phone, a search pick with the sheet folded focuses its grip; with the sheet on Changes it
+brings Details forward first.
+
 ## Look (the user, 2026-11-29)
 The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
 - A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.
