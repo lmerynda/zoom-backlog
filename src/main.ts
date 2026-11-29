@@ -1,7 +1,7 @@
 import { Application } from 'pixi.js'
 import type { Evidence, ProductId, ProductState, Source } from './core/types.ts'
 import { api, ApiError } from './api.ts'
-import { buildBacklog, type Backlog } from './model.ts'
+import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
 import { layoutJobs, placeWorld, type World } from './zoom/layout.ts'
@@ -15,6 +15,12 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
+
+/** Cards whose content differs from before, or that are new: a live change lights them up. */
+function changedCards(before: NodeData[], after: NodeData[]): string[] {
+  const was = new Map(before.map(d => [d.id, JSON.stringify(d)]))
+  return after.filter(d => d.id && was.get(d.id) !== JSON.stringify(d)).map(d => d.id)
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -44,7 +50,7 @@ class App implements Ctx {
   async start() {
     const canvas = $<HTMLCanvasElement>('canvas')
     this.app = new Application()
-    await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.paper })
+    await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.stage })
     this.app.ticker.stop()
     this.renderer = new Renderer(this.app, this.cam)
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
@@ -68,8 +74,7 @@ class App implements Ctx {
       const dt = Math.min(64, now - last); last = now
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
-        this.dirty = false
-        this.renderer.draw()
+        this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
         this.afterDraw()
@@ -123,6 +128,7 @@ class App implements Ctx {
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.renderer.here, data: this.renderer.data, selected: this.renderer.selected } : null
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    if (old) this.renderer.flash(changedCards(old.data, bl.data), performance.now())
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
     this.minimap.onPick = (x, y) => this.cam.flyTo(x - this.cam.w / this.cam.z / 4, y - this.cam.h / this.cam.z / 4, this.cam.w / this.cam.z / 2, this.cam.h / this.cam.z / 2, performance.now(), 1, 250)

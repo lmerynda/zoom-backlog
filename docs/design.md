@@ -103,3 +103,17 @@ standing automation and waits for the user's go.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
+
+## Look (the user, 2026-11-29)
+The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
+- A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.
+- Cards tinted from their colour into the dark with a lighter edge, a soft shadow, and an icon for what they are
+  (bolt for this week, calendar for this month, hourglass for later, a check for done, layers for an epic, a quest
+  marker for an item, a lock for a blocked one). An open container has a header band; its children arrive as a wave
+  outward from where the zoom is aimed.
+- One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
+  quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
+- The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
+  watched landing on the map; products and epics carry a progress bar of their finished work.
+- The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
+  the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.

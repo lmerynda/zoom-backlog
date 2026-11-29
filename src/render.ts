@@ -1,31 +1,56 @@
-// The canvas: a lean PixiJS renderer for the backlog tree. The drawing loop follows zoom-in-architecture's
-// spike (render.ts): a container opens as its child cards grow legible (a smooth step between two on-screen
-// sizes), recursion goes only into open containers, cards under a few pixels are dots, and an edge ends at
-// the deepest ancestor that is drawn. Everything else (pooled sprites, lenses, trace marks) is not carried over.
-import { BitmapFont, BitmapText, Graphics, Container, type Application } from 'pixi.js'
+// The canvas: a lean PixiJS renderer for the backlog tree, drawn as zoom-in-architecture's spike draws its map
+// (render.ts there): a night stage, cards tinted from their kind's colour into the dark with a lighter edge, a
+// soft shadow under each, a header band on an open container, and routed arrows that light up for the
+// selection. A container opens as its child cards grow legible (a smooth step between two on-screen sizes),
+// its children arriving as a wave outward from where the zoom is aimed; recursion goes only into open
+// containers, cards under a few pixels are dots, and an edge ends at the deepest ancestor that is drawn.
+// The backlog's own game moments: a card the log just changed glows for a few seconds, and products and
+// epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
+import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, GUTTER, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
+import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { NodeData } from './model.ts'
 
 export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif'
 
-/** The palette, as numbers for the canvas; the page's CSS carries the same values as custom properties. */
+/**
+ * The palette, as numbers for the canvas; the page's CSS carries the same values as custom properties.
+ * One colour per place work sits (week, month, later, done) and one for products. Amber says out (what the
+ * selection blocks) and wait (blocked, new material); cyan says in (what blocks the selection); white is focus.
+ */
 export const COLORS = {
-  paper: 0xe9edf0, card: 0xffffff, line: 0xb9c4cd, ink: 0x1b2733, muted: 0x566676,
-  week: 0x0e7c86, month: 0x4a55b8, later: 0x667383, done: 0x3f7f5b, product: 0x22313f, root: 0x22313f,
-  warn: 0xb45309, accent: 0xe4572e, edge: 0x2b3a48,
+  stage: 0x04060c, base: 0x0b0f17, title: 0xf1f5f9, body: 0xcbd5e1, dim: 0x8a99b0, grid: 0x8193bd,
+  week: 0x2dd4bf, month: 0x818cf8, later: 0x94a3b8, done: 0x4ade80, product: 0x60a5fa, root: 0x60a5fa,
+  edge: 0x8193bd, out: 0xfbbf24, in: 0x22d3ee, warn: 0xfbbf24, focus: 0xffffff,
 } as const
 
 const OPEN_A = 105, OPEN_B = 165
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
+/** How long a changed card glows, in ms. */
+const FLASH_MS = 3200
+/** An unrelated card's strength while something is selected. */
+const DIM = 0.35
+/** Icon size and the gap after it, in multiples of the title's font size. */
+const ICON = 1.05, ICON_GAP = 0.4
+/** Where a closed card's progress bar sits, in local units: just above the foot line. */
+const BAR_Y = CARD_H - 35
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
+export function mix(a: number, b: number, t: number) {
+  const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t
+  const g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t
+  const bl = (a & 255) * (1 - t) + (b & 255) * t
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl)
+}
+
 interface Label { t: BitmapText; sig: string; lines: number }
+type Box = { k: number; x: number; y: number; alpha: number }
 
 export class Renderer {
   tree!: Tree
@@ -37,17 +62,28 @@ export class Renderer {
   /** The card that fills the view and the cards holding it, root first. */
   here: number[] = [0]
 
+  private grid = new Graphics()
   private bodies = new Graphics()
+  private icons = new Container()
   private lines = new Graphics()
   private marks = new Graphics()
   private texts = new Container()
   private labels = new Map<string, Label>()
-  private shown: BitmapText[] = []
+  private shown: (BitmapText | Sprite)[] = []
+  private glyphTex = new Map<Glyph, Texture>()
+  private iconSprites = new Map<string, Sprite>()
   private frameNo = 0
   private openMemo = new Float32Array(0)
   private openStamp = new Int32Array(0)
   private repMemo = new Int32Array(0)
   private repStamp = new Int32Array(0)
+  /** Cards tied to the selection (it, what holds it, what it holds, what it blocks or waits on); the rest dim. */
+  private related: Uint8Array | null = null
+  private relatedFor = -2
+  /** Changed cards by id, with when they changed; and this frame's glow per drawn card. */
+  private flashes = new Map<string, number>()
+  private glow = new Map<number, number>()
+  private now = 0
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
 
@@ -65,7 +101,9 @@ export class Renderer {
         padding: 4,
       })
     }
-    app.stage.addChild(this.bodies, this.lines, this.marks, this.texts)
+    const frame = new Rectangle(0, 0, 64, 64)
+    for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
+    app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -75,9 +113,13 @@ export class Renderer {
     this.openMemo = new Float32Array(n); this.openStamp = new Int32Array(n).fill(-1)
     this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1)
     for (const l of this.labels.values()) l.t.destroy()
-    this.labels.clear(); this.shown = []
-    this.selected = -1; this.hover = -1; this.here = [0]
+    for (const s of this.iconSprites.values()) s.destroy()
+    this.labels.clear(); this.iconSprites.clear(); this.shown = []
+    this.selected = -1; this.hover = -1; this.here = [0]; this.relatedFor = -2
   }
+
+  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
+  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now) }
 
   // ----- geometry -----
 
@@ -157,6 +199,24 @@ export class Renderer {
     return out
   }
 
+  /** Marks what the selection is tied to: it, its ancestors and descendants, and both ends of its links with theirs. */
+  private relate() {
+    if (this.relatedFor === this.selected) return
+    this.relatedFor = this.selected
+    if (this.selected <= 0) { this.related = null; return }
+    const t = this.tree, sel = this.selected
+    const mark = new Uint8Array(t.size)
+    const up = (i: number) => { for (let a = i; a >= 0; a = t.parent[a]) mark[a] = 1 }
+    const inside = (i: number) => i === sel || t.isAncestor(sel, i) || t.isAncestor(i, sel)
+    for (let i = 1; i < t.size; i++) if (i === sel || t.isAncestor(sel, i)) mark[i] = 1
+    up(sel)
+    for (let k = 0; k < t.rels.length; k += 2) {
+      const s = t.rels[k], e = t.rels[k + 1]
+      if (inside(s) || inside(e)) { up(s); up(e) }
+    }
+    this.related = mark
+  }
+
   // ----- text -----
 
   private width(text: string, bold: boolean): number {
@@ -199,7 +259,7 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label that would be under 5 px high is not drawn.
    */
-  private text(i: number, role: string, str: string, o: { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; alpha: number; k: number; x: number; y: number }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean }): number {
     if (!str) return 0
     const key = `${i}|${role}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
@@ -232,126 +292,229 @@ export class Renderer {
     return l.lines
   }
 
+  /** Draws a glyph `size` local units square at (lx, ly) of a card. */
+  private icon(i: number, role: string, glyph: Glyph, color: number, o: Box & { lx: number; ly: number; size: number }) {
+    const px = o.size * o.k
+    if (px < 6) return
+    const key = `${i}|${role}`
+    let s = this.iconSprites.get(key)
+    if (!s) { s = new Sprite(this.glyphTex.get(glyph)); this.icons.addChild(s); this.iconSprites.set(key, s) }
+    s.texture = this.glyphTex.get(glyph)!
+    s.position.set(o.x + o.lx * o.k, o.y + o.ly * o.k)
+    s.width = s.height = px
+    s.tint = color
+    s.alpha = o.alpha * smooth(6, 10, px)
+    s.visible = true
+    this.shown.push(s)
+  }
+
   // ----- drawing -----
 
   private tone(d: NodeData): number { return COLORS[d.tone] }
 
-  /** Renders one frame. `now` is only for the caller's clock; nothing animates by itself. */
-  draw() {
+  private glyph(d: NodeData): Glyph {
+    switch (d.kind) {
+      case 'product': case 'root': return 'product'
+      case 'horizon': return d.horizon ?? 'later'
+      case 'done': return 'done'
+      case 'epic': return d.sub === 'done' ? 'done' : 'epic'
+      case 'item': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'item'
+    }
+  }
+
+  /** Renders one frame at time `now`. Returns whether something is still animating (a glow fading). */
+  draw(now: number): boolean {
     this.frameNo++
+    this.now = now
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
+    this.relate()
+    this.drawGrid()
+    // Each changed card glows where it is drawn: itself, or the card that holds it at this zoom.
+    this.glow.clear()
+    for (const [id, t0] of this.flashes) {
+      const f = 1 - (now - t0) / FLASH_MS
+      const i = this.tree.byId.get(id)
+      if (f <= 0 || i == null) { this.flashes.delete(id); continue }
+      const at = this.rep(i)
+      if (at > 0) this.glow.set(at, Math.max(this.glow.get(at) ?? 0, f))
+    }
     this.drawChildren(0, 1)
     this.drawEdges()
     this.drawMarks()
+    return this.flashes.size > 0
+  }
+
+  /**
+   * The world grid: dots anchored to the map, so a pan or a zoom reads as moving over ground. Two grids a
+   * factor of four apart; the finer fades in as it grows into the coarser, so the ground never jumps. The
+   * dots keep one size on screen at every zoom.
+   */
+  private drawGrid() {
+    const g = this.grid
+    g.clear()
+    const z = this.cam.z, lv = Math.log(z) / Math.log(4), f = lv - Math.floor(lv)
+    const s = 40 * Math.pow(4, f)
+    const ox = this.cam.w / 2 - this.cam.x * z, oy = this.cam.h / 2 - this.cam.y * z
+    for (const [sp, a, d] of [[s, 0.22 * f, 1.5], [s * 4, 0.42, 2.2]] as const) {
+      if (a < 0.02) continue
+      const x0 = ((ox % sp) + sp) % sp, y0 = ((oy % sp) + sp) % sp
+      for (let y = y0; y < this.cam.h; y += sp) for (let x = x0; x < this.cam.w; x += sp) g.rect(x - d / 2, y - d / 2, d, d)
+      g.fill({ color: COLORS.grid, alpha: a })
+    }
   }
 
   private drawChildren(parent: number, alpha: number) {
-    for (const c of this.tree.children[parent]) if (this.onScreen(c, 4)) this.drawCard(c, alpha)
+    const t = parent === 0 ? 1 : this.open(parent)
+    const diag = Math.hypot(this.cam.w, this.cam.h)
+    for (const c of this.tree.children[parent]) {
+      if (!this.onScreen(c, 4)) continue
+      // An opening container's children arrive as a wave outward from where the zoom is aimed.
+      let r = t
+      if (t < 1) {
+        const [x, y, w, h] = this.screenRect(c)
+        const d = Math.hypot(x + w / 2 - this.cam.focusX, y + h / 2 - this.cam.focusY) / diag
+        r = Math.min(1, Math.max(0, t * 1.8 - d * 0.8))
+      }
+      this.drawCard(c, alpha * r)
+    }
   }
 
   private drawCard(i: number, alpha: number) {
+    if (alpha <= 0.01) return
     const [x, y, w, h] = this.screenRect(i)
     const d = this.data[i], tone = this.tone(d)
     const g = this.bodies
     if (w < 2) return
+    const dim = this.related && !this.related[i] ? DIM : 1
+    const a = alpha * dim
+    const kids = this.tree.children[i].length > 0
     if (w < DOT) {
-      g.roundRect(x, y, Math.max(w, 2), Math.max(h, 2), Math.min(4, w / 4)).fill({ color: tone, alpha: 0.85 * alpha })
+      g.roundRect(x, y, Math.max(w, 2), Math.max(h, 2), Math.min(4, w / 4)).fill({ color: mix(tone, COLORS.base, kids ? 0.45 : 0.25), alpha: a })
       return
     }
-    const k = Math.min(w / CARD_W, h / CARD_H), r = 9 * k
-    const kids = this.tree.children[i].length > 0
+    const k = Math.min(w / CARD_W, h / CARD_H), r = Math.min(10 * k, 22)
     const open = kids ? this.open(i) : 0
     const container = d.kind === 'product' || d.kind === 'horizon' || d.kind === 'done' || kids
-    const isProduct = d.kind === 'product'
-    // Body: containers are lightly tinted so a level reads as a tray, leaves are plain cards.
-    g.roundRect(x, y, w, h, r).fill({ color: COLORS.card, alpha })
-    if (container) g.roundRect(x, y, w, h, r).fill({ color: tone, alpha: (isProduct ? 0.07 : 0.09) * alpha })
-    if (!container && d.kind === 'epic') g.roundRect(x, y, w, h, r).fill({ color: tone, alpha: 0.1 * alpha })
-    g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, (container ? 1.6 : 1.2) * k), color: container ? tone : COLORS.line, alpha: (container ? 0.75 : 1) * alpha })
-    if (!container) {
-      // The stripe on the left edge carries the horizon, as the tray's colour does.
-      g.roundRect(x, y, Math.max(3, 7 * k), h, r).fill({ color: tone, alpha })
-      if (d.kind === 'epic') g.roundRect(x + 3 * k, y + 3 * k, w - 6 * k, h - 6 * k, r - 2 * k).stroke({ width: Math.max(1, 1 * k), color: tone, alpha: 0.5 * alpha })
+    const hot = i === this.hover, sel = i === this.selected
+    // A live change: the card lands lit (a halo in its own colour, its edge flared to white and its body
+    // brightened) and holds most of that for the first second before it fades.
+    const flash = Math.pow(this.glow.get(i) ?? 0, 0.6)
+    if (flash > 0.02) {
+      const sp = Math.min(34, Math.max(12, w * 0.08)) * (0.6 + 0.4 * flash)
+      for (let s = 4; s >= 1; s--) g.roundRect(x - sp * s / 4, y - sp * s / 4, w + sp * s / 2, h + sp * s / 2, r + sp * s / 4).fill({ color: mix(tone, 0xffffff, 0.3), alpha: 0.3 * flash * alpha })
     }
-    const o = { k, x, y, alpha }
+    if (w > 60) {
+      // The soft shadow that lifts a card off the stage.
+      const sp = Math.min(18, w * 0.06)
+      for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
+    }
+    const fill = mix(container ? mix(tone, COLORS.base, 0.86 - 0.04 * open) : mix(tone, COLORS.base, hot || sel ? 0.5 : 0.66), tone, 0.25 * flash)
+    g.roundRect(x, y, w, h, r).fill({ color: fill, alpha: a })
+    // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
+    const edge = sel ? COLORS.focus : hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
+    g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
+    if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
+    const o = { k, x, y, alpha: a }
     // The face is drawn at the container's scale, so even a faint copy over open children reads as large ghost
     // text; it is gone by the time the children are 40% open.
-    if (open < 0.4) this.face(i, d, { ...o, alpha: alpha * (1 - smooth(0, 0.4, open)) })
+    if (open < 0.4) this.face(i, d, tone, { ...o, alpha: a * (1 - smooth(0, 0.4, open)) })
     if (open > 0.02) {
-      this.header(i, d, tone, { ...o, alpha: alpha * Math.max(open, 0.001) }, w, h)
+      this.header(i, d, tone, { ...o, alpha: a * Math.max(open, 0.001) }, w)
       this.drawChildren(i, alpha * open)
     }
   }
 
-  /** What a closed card says: its name, then what it holds, in sizes that read once the card is ~105 px wide. */
-  private face(i: number, d: NodeData, o: { k: number; x: number; y: number; alpha: number }) {
-    const pad = 16, W = CARD_W - 2 * pad - (d.kind === 'item' || d.kind === 'epic' ? 6 : 0)
-    const lx = pad + (d.kind === 'item' || d.kind === 'epic' ? 6 : 0)
-    const base = { ...o, lx, wrap: W }
+  /** A bar of finished work: a dark track, the done share in green. In local units of the card. */
+  private progress(d: NodeData, o: Box & { lx: number; ly: number; len: number; th: number }) {
+    if (!d.progress || d.progress[1] === 0) return
+    const [done, total] = d.progress
+    const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k, w = o.len * o.k, h = Math.max(2, o.th * o.k)
+    if (w < 24) return
+    const g = this.bodies
+    g.roundRect(x, y, w, h, h / 2).fill({ color: 0x000000, alpha: 0.45 * o.alpha })
+    if (done > 0) g.roundRect(x, y, Math.max(h, (w * done) / total), h, h / 2).fill({ color: COLORS.done, alpha: o.alpha })
+  }
+
+  /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
+  private face(i: number, d: NodeData, tone: number, o: Box) {
+    const pad = 16, W = CARD_W - 2 * pad
+    const base = { ...o, lx: pad, wrap: W }
+    const light = mix(tone, 0xffffff, 0.45)
+    // Title with its icon beside the first line.
+    const titled = (size: number, ly: number, maxLines: number, color: number) => {
+      const lead = size * (ICON + ICON_GAP)
+      this.icon(i, 'icon', this.glyph(d), d.kind === 'item' && d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      return this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true })
+    }
     switch (d.kind) {
       case 'item':
-      case 'epic': {
-        const n = this.text(i, 'title', d.title, { ...base, size: 24, color: COLORS.ink, ly: 14, maxLines: 3, bold: true })
-        void n
+      case 'epic':
+        titled(23, 14, 3, COLORS.title)
+        if (d.progress) this.progress(d, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
         this.foot(i, d, base)
         break
-      }
       case 'product': {
-        const n = this.text(i, 'title', d.title, { ...base, size: 30, color: COLORS.product, ly: 12, maxLines: 2, bold: true })
-        this.text(i, 'goal', d.goal, { ...base, size: 17, color: COLORS.ink, ly: 12 + n * 36 + 8, maxLines: 3 })
+        const n = titled(30, 12, 2, COLORS.title)
+        // The goal takes the lines that fit between the title and the progress bar.
+        const gy = 12 + n * 36 + 6, room = Math.floor((BAR_Y - 6 - gy) / (16 * 1.2))
+        if (room > 0) this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: Math.min(3, room) })
+        this.progress(d, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
         this.foot(i, d, base)
         break
       }
-      case 'horizon': {
-        this.text(i, 'title', d.title, { ...base, size: 27, color: this.tone(d), ly: 10, bold: true })
-        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: COLORS.muted, ly: 44 })
-        this.text(i, 'goal', d.goal, { ...base, size: 17, color: COLORS.ink, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
+      case 'horizon':
+        titled(26, 10, 1, light)
+        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: COLORS.dim, ly: 44 })
+        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
         this.foot(i, d, base)
         break
-      }
-      case 'done': {
-        this.text(i, 'title', d.title, { ...base, size: 27, color: this.tone(d), ly: 10, bold: true })
+      case 'done':
+        titled(26, 10, 1, light)
         this.foot(i, d, base)
         break
-      }
     }
   }
 
-  private foot(i: number, d: NodeData, base: { k: number; x: number; y: number; alpha: number; lx: number; wrap: number }) {
-    const color = d.blockers ? COLORS.warn : COLORS.muted
-    if (d.foot) this.text(i, 'foot', d.foot, { ...base, size: 14, color, ly: CARD_H - 26, bold: !!d.blockers })
+  private foot(i: number, d: NodeData, base: Box & { lx: number; wrap: number }) {
+    if (d.foot) this.text(i, 'foot', d.foot, { ...base, size: 14, color: d.blockers ? COLORS.warn : COLORS.dim, ly: CARD_H - 26, bold: !!d.blockers })
     if (d.alert) this.text(i, 'alert', d.alert, { ...base, size: 14, color: COLORS.warn, ly: CARD_H - 26, right: true, lx: CARD_W - 16, bold: true })
   }
 
-  /** The header band of an open container: its name, and the goal and window for a horizon. */
-  private header(i: number, d: NodeData, tone: number, o: { k: number; x: number; y: number; alpha: number }, w: number, h: number) {
+  /** The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar. */
+  private header(i: number, d: NodeData, tone: number, o: Box, w: number) {
     const hh = this.tree.nodes[i].header * CARD_H
     const g = this.bodies
-    const band = d.kind === 'product'
-    const r = 9 * o.k
+    const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k
     g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
-      .fill({ color: tone, alpha: (band ? 1 : 0.16) * o.alpha })
-    void h
+      .fill({ color: mix(tone, COLORS.base, 0.62), alpha: o.alpha })
+    const light = mix(tone, 0xffffff, 0.45)
     const base = { ...o, wrap: CARD_W - 16, lx: 9 }
-    const ink = band ? 0xffffff : COLORS.ink
+    const titled = (size: number, ly: number, wrap: number) => {
+      const lead = size * (ICON + ICON_GAP)
+      this.icon(i, 'hicon', this.glyph(d), light, { ...o, lx: 9, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size, color: COLORS.title, ly, bold: true })
+    }
     switch (d.kind) {
       case 'product':
-        this.text(i, 'htitle', d.title, { ...base, size: 13, color: ink, ly: 8, bold: true, wrap: 130 })
-        this.text(i, 'hfoot', [d.foot, d.alert].filter(Boolean).join(' / '), { ...base, size: 8.5, color: 0xdbe6ee, ly: 12, right: true, lx: CARD_W - 9, wrap: 96 })
+        titled(13, 8, 140)
+        this.text(i, 'hfoot', d.foot, { ...base, size: 8.5, color: COLORS.body, ly: d.alert ? 6 : 12, right: true, lx: CARD_W - 9, wrap: 96 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: CARD_W - 9, wrap: 96, bold: true })
+        this.progress(d, { ...o, lx: 0, ly: hh - 1.6, len: CARD_W, th: 1.6 })
         break
       case 'horizon':
-        this.text(i, 'htitle', d.title, { ...base, size: 11.5, color: tone, ly: 5, bold: true, wrap: 110 })
-        this.text(i, 'hsub', d.sub, { ...base, size: 8.5, color: COLORS.muted, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: 9, color: COLORS.ink, ly: 21, maxLines: 2 })
+        titled(11.5, 5, 120)
+        this.text(i, 'hsub', d.sub, { ...base, size: 8.5, color: COLORS.dim, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: 9, color: COLORS.body, ly: 21, maxLines: 2 })
         break
       default:
-        this.text(i, 'htitle', d.title, { ...base, size: 10.5, color: d.kind === 'done' ? tone : COLORS.ink, ly: 5.5, bold: true, wrap: 150 })
-        this.text(i, 'hfoot', d.foot, { ...base, size: 8, color: COLORS.muted, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 70 })
+        titled(10.5, 5.5, 160)
+        this.text(i, 'hfoot', d.foot, { ...base, size: 8, color: COLORS.dim, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 70 })
+        if (d.progress) this.progress(d, { ...o, lx: 0, ly: hh - 1.2, len: CARD_W, th: 1.2 })
     }
   }
 
@@ -359,16 +522,19 @@ export class Renderer {
     const edges = aggregateEdges(this.tree, i => this.rep(i))
     const g = this.lines
     const focus = this.selected
+    const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
     for (const e of edges) {
       const pts = this.router.route(e.s, e.t)
       if (!pts || pts.length < 4) continue
       const lca = this.tree.lca(e.s, e.t)
       const gut = GUTTER * this.world.content[lca * PLACE + 7] * this.cam.z
-      const lit = focus > 0 && (e.s === focus || e.t === focus || this.tree.isAncestor(focus, e.s) || this.tree.isAncestor(focus, e.t) || this.tree.isAncestor(e.s, focus) || this.tree.isAncestor(e.t, focus))
-      const a = Math.min(1, this.open(lca) * 1.5 + (lca === 0 ? 1 : 0))
+      // A link runs from a blocker to what it blocks: amber leaves the selection, cyan comes into it.
+      const out = on(e.s), into = on(e.t)
+      const lit = out || into
+      const a = Math.min(1, this.open(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit ? DIM : 1)
       if (a <= 0.02 || gut < 3) continue
       const width = Math.min(3, Math.max(1.2, gut * 0.04)) * (lit ? 1.5 : 1)
-      const color = lit ? COLORS.accent : COLORS.edge
+      const color = out ? COLORS.out : into ? COLORS.in : COLORS.edge
       const sp: number[] = []
       for (let k = 0; k < pts.length; k += 2) { const [sx, sy] = this.cam.toScreen(pts[k], pts[k + 1]); sp.push(sx, sy) }
       const n = sp.length
@@ -377,25 +543,29 @@ export class Renderer {
       const dx = sp[n - 2] - sp[n - 4], dy = sp[n - 1] - sp[n - 3], len = Math.hypot(dx, dy) || 1
       const ux = dx / len, uy = dy / len
       const bx = sp[n - 2] - ux * head, by = sp[n - 1] - uy * head
-      g.moveTo(sp[0], sp[1])
-      for (let k = 2; k < n - 2; k += 2) g.lineTo(sp[k], sp[k + 1])
-      g.lineTo(bx, by)
-      g.stroke({ width, color, alpha: (lit ? 1 : 0.85) * a, cap: 'round', join: 'round' })
-      g.poly([sp[n - 2], sp[n - 1], bx - uy * head * 0.45, by + ux * head * 0.45, bx + uy * head * 0.45, by - ux * head * 0.45]).fill({ color, alpha: (lit ? 1 : 0.9) * a })
+      const path = () => { g.moveTo(sp[0], sp[1]); for (let k = 2; k < n - 2; k += 2) g.lineTo(sp[k], sp[k + 1]); g.lineTo(bx, by) }
+      // A lit arrow carries a faint wide glow under its line.
+      if (lit) { path(); g.stroke({ width: width * 4, color, alpha: 0.14 * a, cap: 'round', join: 'round' }) }
+      path()
+      g.stroke({ width, color, alpha: (lit ? 1 : 0.8) * a, cap: 'round', join: 'round' })
+      g.poly([sp[n - 2], sp[n - 1], bx - uy * head * 0.45, by + ux * head * 0.45, bx + uy * head * 0.45, by - ux * head * 0.45]).fill({ color, alpha: a })
       if (e.both) {
         const ex = sp[2] - sp[0], ey = sp[3] - sp[1], el = Math.hypot(ex, ey) || 1
         const vx = ex / el, vy = ey / el, cx = sp[0] + vx * head, cy = sp[1] + vy * head
-        g.poly([sp[0], sp[1], cx - vy * head * 0.45, cy + vx * head * 0.45, cx + vy * head * 0.45, cy - vx * head * 0.45]).fill({ color, alpha: 0.9 * a })
+        g.poly([sp[0], sp[1], cx - vy * head * 0.45, cy + vx * head * 0.45, cx + vy * head * 0.45, cy - vx * head * 0.45]).fill({ color, alpha: a })
       }
     }
   }
 
+  /** The selection's ring, with a faint outer one, and the hover's thin ring. */
   private drawMarks() {
     const g = this.marks
-    for (const [i, color, width] of [[this.hover, COLORS.accent, 1.5], [this.selected, COLORS.accent, 3]] as const) {
+    for (const [i, width, alpha] of [[this.hover, 1.5, 0.7], [this.selected, 2.5, 1]] as const) {
       if (i <= 0 || (i === this.hover && i === this.selected)) continue
       const [x, y, w, h] = this.screenRect(i)
-      g.roundRect(x - 2, y - 2, w + 4, h + 4, 11 * Math.min(w / CARD_W, h / CARD_H)).stroke({ width, color, alpha: 0.9 })
+      const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
+      g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width, color: COLORS.focus, alpha })
+      if (i === this.selected) g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
     }
   }
 }

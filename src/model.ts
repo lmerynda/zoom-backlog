@@ -25,6 +25,8 @@ export interface NodeData {
   alert: string
   /** Open items this item waits on. */
   blockers: number
+  /** Finished and all work, for a product (its items) and an epic (its children); dropped work counts in neither. Null elsewhere. */
+  progress: [done: number, total: number] | null
 }
 
 export interface Backlog {
@@ -49,17 +51,23 @@ export function windowText(from: string, to: string): string {
   return `${f(from)} to ${f(to)}`
 }
 
+/** Done against all of a set of items; dropped items are neither. */
+function tally(items: Item[]): [number, number] {
+  const kept = items.filter(i => i.status !== 'dropped')
+  return [kept.filter(i => i.status === 'done').length, kept.length]
+}
+
 const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 
 export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>): Backlog {
   const nodes: TreeNode[] = []
-  const data: NodeData[] = [{ id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root', horizon: null, itemId: null, goal: '', sub: '', foot: '', alert: '', blockers: 0 }]
+  const data: NodeData[] = [{ id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root', horizon: null, itemId: null, goal: '', sub: '', foot: '', alert: '', blockers: 0, progress: null }]
   const links: [string, string][] = []
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
     nodes.push(n)
     data.push({ id: n.id, kind: n.kind as NodeKind, ...d })
   }
-  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null }
+  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null }
 
   for (const product of products) {
     const st = states.get(product.id)
@@ -72,6 +80,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       goal: st.plans.week?.goal ?? product.vision,
       foot: plural(open.length, 'open item'),
       alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
+      progress: tally(st.items.filter(i => i.kind === 'item')),
     })
     const done = st.items.filter(i => i.status === 'done').sort(byRank)
     const openById = new Map(open.map(i => [i.id, i]))
@@ -106,7 +115,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const foot = it.kind === 'epic'
         ? plural(kids, 'item')
         : [blockers ? `blocked by ${blockers}` : '', q ? plural(q, 'quote') : ''].filter(Boolean).join(' / ')
-      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : it.horizon, horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers }
+      const progress = it.kind === 'epic' ? tally(st!.items.filter(c => c.parentId === it.id)) : null
+      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : it.horizon, horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress }
     }
     function addItem(it: Item, kids: number, parent = horizonNodeId(pid, it.horizon)) {
       add({ id: itemId(it.id), parent, kind: it.kind, header: 0.16 }, itemData(it, kids))
