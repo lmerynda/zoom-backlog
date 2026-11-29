@@ -23,13 +23,27 @@ export function search(bl: Backlog, query: string, limit = 12): Hit[] {
   return out.sort((a, b) => b.score - a.score).slice(0, limit)
 }
 
-/** The overlay: type to filter, arrows to move, Enter to go, Escape to close. */
+/** Where a card sits, its holders from the product down ("Harbor Notes › This week"), so same-named cards tell apart. */
+export function wherePath(bl: Backlog, id: string): string {
+  const t = bl.tree, out: string[] = []
+  const i = t.byId.get(id)
+  if (i == null) return ''
+  for (let a = t.parent[i]; a > 0; a = t.parent[a]) out.unshift(bl.data[a].title)
+  return out.join(' › ')
+}
+
+/**
+ * The overlay, a combobox: type to filter, arrows to move the active option, Enter to go, Escape or Tab to
+ * close with focus back where it was; a press outside closes it too.
+ */
 export class SearchBox {
   private el = h('div', { id: 'search', role: 'dialog', 'aria-label': 'Search', hidden: true })
-  private input = h('input', { type: 'text', placeholder: 'Search products, horizons, epics, items', 'aria-label': 'Search' })
-  private list = h('ul', { class: 'results', role: 'listbox' })
+  private list = h('ul', { class: 'results', role: 'listbox', id: 'search-results', 'aria-label': 'Results' })
+  private input = h('input', { type: 'text', placeholder: 'Search products, horizons, epics, items', 'aria-label': 'Search', role: 'combobox', 'aria-controls': 'search-results', 'aria-expanded': false, 'aria-autocomplete': 'list' })
   private hits: Hit[] = []
   private at = 0
+  /** What had focus before the search opened; cancelling gives it back. */
+  private opener: HTMLElement | null = null
 
   private bl: () => Backlog
   private onPick: (id: string) => void
@@ -43,12 +57,15 @@ export class SearchBox {
       if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
       else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
       else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) this.pick(hit.id); e.preventDefault() }
+      else if (e.key === 'Tab') { e.preventDefault(); this.close() }
     })
+    document.addEventListener('pointerdown', e => { if (this.isOpen && !this.el.contains(e.target as Node)) this.close(false) }, true)
   }
 
   get isOpen() { return !this.el.hidden }
 
   open() {
+    if (!this.isOpen) { const a = document.activeElement as HTMLElement | null; this.opener = a && a !== document.body ? a : null }
     this.el.hidden = false
     this.input.value = ''
     this.hits = []
@@ -56,19 +73,30 @@ export class SearchBox {
     this.input.focus()
   }
 
-  close() { this.el.hidden = true }
+  /** Closes the search; with `restore`, focus goes back to what opened it. */
+  close(restore = true) {
+    this.el.hidden = true
+    this.input.setAttribute('aria-expanded', 'false')
+    this.input.removeAttribute('aria-activedescendant')
+    const o = this.opener
+    this.opener = null
+    if (restore && o?.isConnected) o.focus({ preventScroll: true })
+  }
 
-  private pick(id: string) { this.close(); this.onPick(id) }
+  private pick(id: string) { this.opener = null; this.close(false); this.onPick(id) }
 
   private render() {
     clear(this.list)
     const bl = this.bl()
-    if (this.input.value.trim() && !this.hits.length) this.list.append(h('li', { class: 'muted empty' }, 'Nothing matches.'))
+    if (this.input.value.trim() && !this.hits.length) this.list.append(h('li', { class: 'muted empty', role: 'presentation' }, 'Nothing matches.'))
     this.hits.forEach((hit, k) => {
       const d = bl.data[bl.tree.byId.get(hit.id)!]
-      const where = d.productId ? bl.products.find(p => p.id === d.productId)?.name : ''
-      this.list.append(h('li', { role: 'option', class: k === this.at ? 'on' : '', 'aria-selected': k === this.at, onclick: () => this.pick(hit.id) },
-        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'muted' }, [KIND_WORD[d.kind], d.kind !== 'product' ? where : ''].filter(Boolean).join(', '))))
+      const where = [KIND_WORD[d.kind], wherePath(bl, hit.id)].filter(Boolean).join(', ')
+      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: k === this.at ? 'on' : '', 'aria-selected': k === this.at, 'aria-label': `${d.title}, ${where}`, onclick: () => this.pick(hit.id) },
+        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'muted' }, where)))
     })
+    this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
+    if (this.hits.length) this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
+    else this.input.removeAttribute('aria-activedescendant')
   }
 }

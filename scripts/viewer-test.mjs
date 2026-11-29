@@ -274,6 +274,29 @@ try {
   await page.waitForTimeout(200)
   check('B7 Reopen hands focus to Mark done', (await active()) === 'button[done]', await active())
 
+  // ---- B8: search is a combobox with an active option, closes on Tab and outside presses, gives focus back
+  await page.locator('#btn-search').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('#search input').fill('this week')
+  await page.keyboard.press('ArrowDown')
+  const combo = await page.evaluate(() => {
+    const i = document.querySelector('#search input'), opts = [...document.querySelectorAll('#search [role=option]')]
+    return { role: i.getAttribute('role'), controls: i.getAttribute('aria-controls'), listId: document.querySelector('#search [role=listbox]').id, expanded: i.getAttribute('aria-expanded'), active: i.getAttribute('aria-activedescendant'), sel: opts.map(o => `${o.id}=${o.getAttribute('aria-selected')}`), labels: opts.map(o => o.innerText.replace(/\s+/g, ' ')) }
+  })
+  check('B8 the search input is a combobox wired to its list', combo.role === 'combobox' && combo.controls === combo.listId && combo.expanded === 'true', JSON.stringify(combo))
+  check('B8 the active option is the descendant and the only one selected="true"', combo.active === 'search-opt-1' && combo.sel.filter(s => s.endsWith('=true')).join() === 'search-opt-1=true' && combo.sel.filter(s => s.endsWith('=false')).length === combo.sel.length - 1, combo.sel.join(' '))
+  const weeks = combo.labels.filter(l => l.startsWith('This week'))
+  check('B8 same-named results say which product they are in', weeks.length >= 2 && new Set(weeks).size === weeks.length && weeks.some(l => l.includes('Harbor Notes')), weeks.join(' | '))
+  await page.keyboard.press('Tab')
+  check('B8 Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
+  await page.locator('#btn-search').click()
+  await page.keyboard.press('Escape')
+  check('B8 Escape gives focus back to the opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
+  await page.locator('#btn-search').click()
+  await page.mouse.click(300, 600)
+  check('B8 a press outside closes the search', await page.locator('#search').isHidden())
+  await shot('b8-search')
+
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

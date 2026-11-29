@@ -7,6 +7,8 @@ type Kid = Node | string | null | false | undefined
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, unknown> | null, ...kids: Kid[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag)
   for (const [k, v] of Object.entries(props ?? {})) {
+    // ARIA states are words: true and false are written out ("true", "false"), never dropped or left empty.
+    if (k.startsWith('aria-') && typeof v === 'boolean') { el.setAttribute(k, String(v)); continue }
     if (v == null || v === false) continue
     if (k === 'class') el.className = String(v)
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener)
