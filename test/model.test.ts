@@ -99,7 +99,8 @@ describe('an item keeps its own horizon', () => {
     for (let k = 0; k < bl.tree.rels.length; k += 2) pairs.push(`${bl.data[bl.tree.rels[k]].id}>${bl.data[bl.tree.rels[k + 1]].id}`)
     expect(pairs.sort()).toEqual(['i:accounts>i:e-sync', 'i:queue>i:merge', 'i:queue>i:retry'])
     expect(node('i:e-sync').d.blockers).toBe(1)
-    expect(node('i:e-sync@month').d.blockers).toBe(0)
+    // A copy carries its epic's lock and count: the epic waits on the same work wherever it is drawn.
+    expect(node('i:e-sync@month').d.blockers).toBe(1)
   })
 
   it('stands an open epic\'s items loose once the epic is done', () => {

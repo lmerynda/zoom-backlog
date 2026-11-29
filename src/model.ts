@@ -138,7 +138,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16 }, {
           ...itemData(e), title: `${e.title} · ${kids.length} of ${kidsOf(e.id).length}`, tone: h, horizon: h,
-          foot: `Epic in ${HORIZON_NAME[e.horizon]}`, progress: null, blockers: 0, copyOf: itemId(e.id),
+          foot: `Epic in ${HORIZON_NAME[e.horizon]}`, progress: null, copyOf: itemId(e.id),
         })
         for (const k of kids) addItem(k, itemId(k.id), id)
       }
