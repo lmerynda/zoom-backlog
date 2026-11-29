@@ -35,7 +35,7 @@ addEventListener('keydown', e => {
   if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target as HTMLElement | null
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
-  if (document.querySelector('dialog[open]')) return
+  if (document.querySelector('dialog[open]') || !document.getElementById('reader')!.hidden) return
   e.preventDefault()
   open()
 })

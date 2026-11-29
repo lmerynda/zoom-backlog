@@ -50,6 +50,8 @@ export class Minimap {
     const [wx0, wy0] = cam.toWorld(0, 0), [wx1, wy1] = cam.toWorld(cam.w, cam.h)
     const vx = this.ox + wx0 * this.scale, vy = this.oy + wy0 * this.scale
     const vw = (wx1 - wx0) * this.scale, vh = (wy1 - wy0) * this.scale
+    // With the whole map in view there is nothing to locate: no frame (it would only be two lines at its sides).
+    if (wx0 <= 0 && wy0 <= 0 && wx1 >= r[2] && wy1 >= r[3]) return
     // The view's box is clipped to the minimap: zoomed far out it is the minimap's own edge, not a line off it.
     g.save()
     g.beginPath(); g.rect(1, 1, W - 2, H - 2); g.clip()
