@@ -1,6 +1,6 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
 import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
-import { HORIZONS, HORIZON_NAME, windowText, type NodeData } from '../model.ts'
+import { HORIZONS, HORIZON_NAME, itemId, windowText, type NodeData } from '../model.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
@@ -101,9 +101,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     if (to === it.horizon) return
     const why = `Moved "${it.title}" to ${HORIZON_NAME[to]}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
-    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }); return }
+    // Once moved, the view flies to the card in its new place, where it glows; focus stays on this control.
+    const follow = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank })
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
   } }, ...HORIZONS.map(hz => h('option', { value: hz, selected: hz === it.horizon }, HORIZON_NAME[hz])))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')

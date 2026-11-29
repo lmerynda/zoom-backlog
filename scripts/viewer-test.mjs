@@ -141,7 +141,11 @@ try {
 
   // ---- back
   const sel = () => page.evaluate(() => window.__zb.selected())
-  await page.mouse.move(700, 400)
+  // The move flew to the card in its new place (a step of its own), so Back goes to it as it was first, then to before the search.
+  await page.locator('#canvas').focus()
+  await page.keyboard.press('Backspace')
+  await settle()
+  check('Back returns to the moved card as it was before the move', (await sel()) === 'i:dark-flash', String(await sel()))
   await page.keyboard.press('Backspace')
   await settle()
   check('Back leaves the searched card', (await sel()) !== 'i:dark-flash', String(await sel()))
@@ -183,7 +187,7 @@ try {
 
   // ======== interaction stream: keyboard, focus, history, live safety, touch (UX council B5-B9, E19-E25, A3, A4)
   const active = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.id ? `#${a.id}` : ''}${a.dataset?.act ? `[${a.dataset.act}]` : ''}${a.classList?.contains('title') ? '.title' : ''}` : 'none' })
-  const searchTo = async q => { await page.keyboard.press('/'); await page.locator('#search input').fill(q); await page.keyboard.press('Enter'); await settle() }
+  const searchTo = async q => { await page.locator('#btn-search').click(); await page.locator('#search input').fill(q); await page.keyboard.press('Enter'); await settle() }
 
   // ---- B6: Enter works the focused control while a card is selected
   await searchTo('unsent edit queue')
@@ -436,6 +440,24 @@ try {
     const res = await fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${srcOnly.seq}/undo`, { method: 'POST' })
     check('E23 the fake server refuses to undo it with 422, as server/app.ts does', res.status === 422, String(res.status))
   }
+
+  // ---- E24: a moved item is flown to in its new place, where it glows
+  await searchTo('dark theme')
+  const dark0 = (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash').horizon
+  const dest = dark0 === 'later' ? 'week' : 'later'
+  await page.locator('#details [data-act="move"]').focus()
+  await page.locator('#details [data-act="move"]').selectOption(dest)
+  await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dest, { timeout: 5000 }).catch(() => {})
+  await page.waitForTimeout(150)
+  const litMove = await page.evaluate(() => window.__zb.lit())
+  await settle()
+  const dr = await page.evaluate(() => window.__zb.cardRect('i:dark-flash')), cv = await page.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
+  check('E24 the view flies to the moved item in its new horizon', (await here()).includes(`h:harbor:${dest}`) && dr[0] >= 0 && dr[1] >= 0 && dr[0] + dr[2] <= cv[0] && dr[1] + dr[3] <= cv[1], `${(await here()).join()} ${dr.map(Math.round)}`)
+  check('E24 it glows there and stays selected', litMove.includes('i:dark-flash') && (await sel()) === 'i:dark-flash', litMove.join())
+  check('E24 focus stays on the Horizon control', (await active()) === 'select[move]', await active())
+  await shot('e24-moved')
+  await page.locator('#details [data-act="move"]').selectOption(dark0)
+  await settle()
 
   // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
   await searchTo('merge edits')
