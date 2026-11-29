@@ -1,0 +1,130 @@
+// The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
+import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
+import { HORIZONS, HORIZON_NAME, windowText, type NodeData } from '../model.ts'
+import { clear, h, nodes, type Ctx } from './dom.ts'
+
+const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
+
+function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
+  if (!list.length) return h('p', { class: 'muted' }, 'No quotes cite this yet.')
+  return h('ul', { class: 'quotes' }, ...list.map(ev => {
+    const src = st.sources.find(s => s.id === ev.sourceId)
+    return h('li', null, h('button', { class: 'quote', type: 'button', 'data-source': ev.sourceId, onclick: () => ctx.openReader(st.product.id, ev) },
+      h('span', { class: 'quote-text' }, ev.quote),
+      h('span', { class: 'quote-where' }, `${src?.title ?? ev.sourceId}, ${ev.from === ev.to ? `line ${ev.from}` : `lines ${ev.from} to ${ev.to}`}`)))
+  }))
+}
+
+function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
+
+function itemLink(ctx: Ctx, st: ProductState, id: string) {
+  const it = st.items.find(i => i.id === id)
+  if (!it) return h('span', { class: 'muted' }, id)
+  const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
+  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.select(`i:${id}`, true) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+}
+
+function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
+  const pid = st.product.id
+  const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
+  const epicHolds = !!parent && parent.kind === 'epic' && parent.status === 'open'
+  const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
+  const title = h('h2', { class: 'title' }, it.title)
+  const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => {
+    const input = h('input', { class: 'title-input', type: 'text', value: it.title, 'aria-label': 'Title' })
+    const save = async () => {
+      const next = input.value.trim()
+      if (!next || next === it.title) { title.replaceChildren(it.title); return }
+      await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
+    }
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); title.replaceChildren(it.title) } })
+    title.replaceChildren(input)
+    input.focus(); input.select()
+  } }, 'Rename')
+
+  const actions = h('div', { class: 'actions' })
+  if (it.status === 'open') {
+    actions.append(
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }) }, 'Mark done'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }) }, 'Drop'),
+    )
+  } else {
+    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }) }, 'Reopen'))
+  }
+
+  const move = h('select', { 'aria-label': 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
+    const to = (e.target as HTMLSelectElement).value as Horizon
+    if (to === it.horizon) return
+    const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
+    void send(`Moved "${it.title}" to ${HORIZON_NAME[to]}`, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank })
+  } }, ...HORIZONS.map(hz => h('option', { value: hz, selected: hz === it.horizon }, HORIZON_NAME[hz])))
+
+  const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
+  return [
+    h('div', { class: 'chips' },
+      h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
+      h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
+    title,
+    h('div', { class: 'row' }, edit),
+    h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
+    actions,
+    it.status === 'open' && field('Horizon', epicHolds
+      ? h('p', { class: 'muted' }, 'Part of ', itemLink(ctx, st, parent!.id), ': move the epic to change its horizon.')
+      : move),
+    parent && field('Epic', itemLink(ctx, st, parent.id)),
+    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
+    field('Where this comes from', quotes(ctx, st, it.evidence)),
+  ]
+}
+
+export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  clear(root)
+  const bl = ctx.backlog
+  if (!d || d.kind === 'root') {
+    root.append(h('h2', { class: 'title' }, 'Portfolio'),
+      h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
+      ...bl.products.map(p => {
+        const st = bl.states.get(p.id)
+        return h('div', { class: 'field' }, h('button', { class: 'link strong', type: 'button', onclick: () => ctx.select(`p:${p.id}`, true) }, p.name),
+          h('p', { class: 'muted' }, st?.plans.week?.goal ?? p.vision))
+      }))
+    if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
+    return
+  }
+  const st = d.productId ? bl.states.get(d.productId) : undefined
+  if (!st) return
+  if (d.kind === 'item' || d.kind === 'epic') {
+    const it = st.items.find(i => i.id === d.itemId)
+    if (it) root.append(...nodes(itemPanel(ctx, st, it)))
+    return
+  }
+  if (d.kind === 'horizon' && d.horizon && d.horizon !== 'later') {
+    const plan = st.plans[d.horizon]
+    root.append(
+      ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
+      h('h2', { class: 'title' }, d.title),
+      plan ? h('p', { class: 'muted' }, windowText(plan.from, plan.to)) : null,
+      h('p', { class: 'summary' }, d.goal),
+      field('Where this comes from', plan ? quotes(ctx, st, plan.evidence) : h('p', { class: 'muted' }, 'No plan yet.'))]),
+    )
+    return
+  }
+  if (d.kind === 'horizon' || d.kind === 'done') {
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title' }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot))
+    return
+  }
+  // Product
+  const pr = st.product
+  root.append(
+    h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
+    h('h2', { class: 'title' }, pr.name),
+    h('p', { class: 'summary' }, pr.vision),
+    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
+    field('This week', h('p', null, st.plans.week?.goal ?? 'No goal yet.')),
+    field('This month', h('p', null, st.plans.month?.goal ?? 'No goal yet.')),
+    field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
+      h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
+        h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
+  )
+}

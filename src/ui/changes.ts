@@ -1,0 +1,49 @@
+// The change log panel: newest first, who and why, a short readable diff per op, Undo.
+import type { Change, Op, ProductState } from '../core/types.ts'
+import { HORIZON_NAME } from '../model.ts'
+import { clear, h, when, type Ctx } from './dom.ts'
+
+const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+const nice = (k: string, v: unknown): string => {
+  if (v == null) return 'none'
+  if (k === 'horizon' && typeof v === 'string') return HORIZON_NAME[v as keyof typeof HORIZON_NAME] ?? v
+  if (Array.isArray(v)) return v.length ? `${v.length} linked` : 'none'
+  if (typeof v === 'string') return `"${clip(v)}"`
+  return String(v)
+}
+
+/** One short line per thing an op changed. */
+export function describeOp(op: Op, st: ProductState): string[] {
+  const title = (id: string) => st.items.find(i => i.id === id)?.title ?? id
+  switch (op.op) {
+    case 'item.create': return [`added ${op.item.kind} "${clip(op.item.title)}" to ${HORIZON_NAME[op.item.horizon]}`]
+    case 'item.update': {
+      const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
+      return keys.map(k => `${clip(title(op.id), 36)}: ${k} ${nice(k, (op.before as Record<string, unknown>)[k])} to ${nice(k, (op.after as Record<string, unknown>)[k])}`)
+    }
+    case 'plan.set': return [`${op.after.horizon} goal: ${op.before ? `${nice('goal', op.before.goal)} to ` : ''}${nice('goal', op.after.goal)}`]
+    case 'source.add': return [`added ${op.source.kind} "${clip(op.source.title)}"`]
+    case 'source.groomed': return [`read ${op.sourceIds.length} ${op.sourceIds.length === 1 ? 'source' : 'sources'}`]
+    case 'product.update': return Object.keys(op.after).map(k => `${k}: ${nice(k, (op.before as Record<string, unknown>)[k])} to ${nice(k, (op.after as Record<string, unknown>)[k])}`)
+  }
+}
+
+export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
+
+export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
+  clear(root)
+  if (!entries.length) { root.append(h('p', { class: 'muted' }, 'No changes yet. Edits by you and by the groomer are listed here.')); return }
+  root.append(h('ol', { class: 'log' }, ...entries.map(({ productId, productName, change: c, state }) => {
+    const undone = c.undoneBy != null
+    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq },
+      h('div', { class: 'change-head' },
+        h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
+        h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
+        showProduct && h('span', { class: 'chip' }, productName)),
+      h('p', { class: 'reason' }, c.reason),
+      h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(l => h('li', null, l))),
+      h('div', { class: 'change-foot' },
+        c.undoes != null ? h('span', { class: 'muted' }, `Undoes #${c.undoes}`) : null,
+        undone ? h('span', { class: 'muted' }, `Undone by #${c.undoneBy}`) : h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', onclick: () => void ctx.undo(productId, c.seq) }, 'Undo')))
+  })))
+}

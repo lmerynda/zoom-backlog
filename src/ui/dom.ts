@@ -1,0 +1,48 @@
+import type { ChangeRequest, Evidence, ProductId } from '../core/types.ts'
+import type { Backlog } from '../model.ts'
+
+type Kid = Node | string | null | false | undefined
+
+/** Builds an element: `class`, `on…` handlers and attributes from props, then children. */
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, unknown> | null, ...kids: Kid[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag)
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue
+    if (k === 'class') el.className = String(v)
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener)
+    else if (v === true) el.setAttribute(k, '')
+    else el.setAttribute(k, String(v))
+  }
+  for (const kid of kids) if (kid != null && kid !== false) el.append(kid)
+  return el
+}
+
+/** Drops the empty slots of a conditional child list. */
+export const nodes = (list: Kid[]): (Node | string)[] => list.filter((x): x is Node | string => !!x)
+
+export const clear = (el: Element) => { el.replaceChildren() }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "28 Nov, 14:05" from an ISO timestamp. */
+export function when(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** What the panels need from the app; the app implements it. */
+export interface Ctx {
+  backlog: Backlog
+  /** Select a card by node id (and fly to it when `fly`). */
+  select(nodeId: string | null, fly?: boolean): void
+  fly(nodeId: string): void
+  openReader(productId: ProductId, ev: Evidence): void
+  openSource(productId: ProductId, sourceId: string): void
+  /** Sends a user change; resolves true when applied. A 409 or 422 shows a one-line notice. */
+  send(productId: ProductId, req: ChangeRequest): Promise<boolean>
+  undo(productId: ProductId, seq: number): Promise<void>
+  addMaterial(productId: ProductId): void
+  notice(text: string): void
+}
