@@ -147,3 +147,16 @@ Seats: C chair, F Fable, A Astra (Codex).
   phone, a 28 px horizon select (C F, P2, S).
 - **R17. Small things**: the welcome covers a deep link's band; no hint at the zoom ceiling; "Selected: Done, Done";
   the focused Details title looks like an input; the Rename link's indent on a phone (C F A, P2, S).
+
+## Status, round two (after the build)
+Built in three parallel streams again and merged: 127 unit tests and the browser suite (desktop, 200%, both phones,
+reduced motion) pass on the combined build, and the live app shows it on the owner's backlog.
+- Done: R1 to R11, R13 to R17. Going into an item lands with its quote cards on every screen size (520 px wide at
+  least, the zoom ceiling agreeing); Escape leaves a product at 1920; focus keys on product and change; dialogs hold
+  the keys; phone search focuses the sheet; containers land open; an epic's copy carries its lock and says what it
+  is; the epic-to-copy link is a dashed "continues" line; moves fly or hold; links keep place and selection; Help
+  fits 320 px; + and − give way to pinch on phones.
+- Partly: R12. Columns open together and share one height, Done shows its finished items, titles read at 11 to 14
+  px at 1440; a column of five cards draws titles near 9 px, and there is no "+N more" (cards stay on the map).
+- An empty horizon stays a closed "Not planned yet" card beside open columns: kept on purpose, it says there is
+  nothing there.
