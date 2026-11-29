@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     port: 5191,
     strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:5190', changeOrigin: false } },
+    proxy: { '/api': { target: process.env.BACKLOG_API ?? 'http://127.0.0.1:5190', changeOrigin: false } },
   },
   worker: { format: 'es' },
   build: { outDir: 'dist', target: 'es2022' },

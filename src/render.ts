@@ -330,8 +330,10 @@ export class Renderer {
     const g = this.bodies
     const band = d.kind === 'product'
     const r = 9 * o.k
-    g.roundRect(o.x, o.y, w, hh * o.k, r).fill({ color: tone, alpha: (band ? 1 : 0.16) * o.alpha })
-    if (!band) g.rect(o.x, o.y + (hh * o.k) / 2, w, (hh * o.k) / 2).fill({ color: tone, alpha: 0.16 * o.alpha })
+    // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
+    const bh = hh * o.k
+    g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
+      .fill({ color: tone, alpha: (band ? 1 : 0.16) * o.alpha })
     void h
     const base = { ...o, wrap: CARD_W - 16, lx: 9 }
     const ink = band ? 0xffffff : COLORS.ink

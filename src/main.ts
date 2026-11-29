@@ -373,7 +373,7 @@ class App implements Ctx {
       const r = canvas.getBoundingClientRect()
       if (!down) {
         const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
-        const next = i > 0 ? i : -1
+        const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true; canvas.style.cursor = next > 0 ? 'pointer' : 'grab' }
         return
       }
