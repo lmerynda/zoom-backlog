@@ -1,7 +1,7 @@
 // Drives the viewer in a real browser (Playwright, chromium) against Vite and the fake server:
 // zoom from the portfolio into a product, horizon, epic and item; read an evidence quote; undo a change;
 // add pasted material; edit an item; search and Back. Screenshots (deviceScaleFactor 2) go outside the repo.
-// Run: node scripts/viewer-test.mjs   (starts its own fake server on 5192 and Vite on 5193, so a dev setup on 5190/5191 can stay up)
+// Run: node scripts/viewer-test.mjs   (starts its own fake server on 5192 and Vite on 5193, or VIEWER_TEST_PORTS, so a dev setup on 5190/5191 can stay up)
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,7 +10,8 @@ import { chromium } from 'playwright'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SHOTS = process.env.SHOTS ?? 'shots'
-const API = 5192, WEB = 5193
+// Ports from the environment so parallel worktrees can each run the suite: VIEWER_TEST_PORTS=5292,5293.
+const [API, WEB] = (process.env.VIEWER_TEST_PORTS ?? '5192,5193').split(',').map(Number)
 const BASE = `http://localhost:${WEB}`
 mkdirSync(SHOTS, { recursive: true })
 
