@@ -21,6 +21,8 @@ export interface LayoutJob {
   edges: { s: number; t: number; count: number }[]
   /** Fixed grid cell per child (column, row), or none to let ELK pack the level. */
   cells?: [number, number][]
+  /** Each child's size in local units, in `children` order: the base card unless it has a cell and a size of its own. */
+  sizes: [number, number][]
   /** Width over height the level aims for: its parent's content box. */
   aspect: number
 }
@@ -43,6 +45,8 @@ export interface LocalLayout {
   children: number[]
   /** x, y per child, in `children` order. */
   pos: number[]
+  /** w, h per child, in `children` order. */
+  size: number[]
   routes: SiblingRoute[]
 }
 
@@ -62,7 +66,7 @@ export function contentBox(x: number, y: number, w: number, h: number, header: n
 }
 
 /** Width over height of a container's content area, for ELK to aim at. */
-export const contentAspect = (header: number) => { const b = contentBox(0, 0, CARD_W, CARD_H, header); return b.w / b.h }
+export const contentAspect = (header: number, w = CARD_W, h = CARD_H) => { const b = contentBox(0, 0, w, h, header); return b.w / b.h }
 
 /**
  * Numbers per node in World.content: the world point of the children's top-left corner, the
@@ -90,6 +94,9 @@ export function toLocal(w: World, i: number, v: number, x: boolean) {
   return v < w0 ? l0 + (v - w0) / p : v > w1 ? l1 + (v - w1) / p : l0 + (v - w0) / s
 }
 
+/** Up to this many cards, a tall column stacks them; more are packed by ELK. */
+const STACK_MAX = 5
+
 export function layoutJobs(tree: Tree): LayoutJob[] {
   const edges = tree.siblingEdges()
   const jobs: LayoutJob[] = []
@@ -103,8 +110,12 @@ export function layoutJobs(tree: Tree): LayoutJob[] {
       if (p) p.count += e.count
       else pairs.set(key, { ...e })
     }
-    const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : undefined
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, aspect: contentAspect(tree.nodes[i].header) })
+    const own = tree.nodes[i].size ?? [CARD_W, CARD_H]
+    // A tall column with a few cards stacks them in rank order, one wide, so each card gets the column's width.
+    const stack = own[1] > own[0] && c.length <= STACK_MAX
+    const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [0, r]) : undefined
+    const sizes = c.map(k => (tree.nodes[k].cell && tree.nodes[k].size) || [CARD_W, CARD_H] as [number, number])
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect: contentAspect(tree.nodes[i].header, own[0], own[1]) })
   }
   return jobs
 }
@@ -124,13 +135,15 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     L.children.forEach((_, k) => {
       x0 = Math.min(x0, L.pos[k * 2]); y0 = Math.min(y0, L.pos[k * 2 + 1])
-      x1 = Math.max(x1, L.pos[k * 2] + CARD_W); y1 = Math.max(y1, L.pos[k * 2 + 1] + CARD_H)
+      x1 = Math.max(x1, L.pos[k * 2] + L.size[k * 2]); y1 = Math.max(y1, L.pos[k * 2 + 1] + L.size[k * 2 + 1])
     })
     if (i === 0) content.set([x0, y0, 1, x0, y0, x1, y1, 1, 1, 1], 0)
     else {
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], tree.nodes[i].header)
       // The margin is half a gutter of the layout as it fits, or of a 2 x 2 grid's when it is smaller.
-      const grid = Math.min(b.w / (2 * CARD_W + 3 * GUTTER), b.h / (2 * CARD_H + 3 * GUTTER))
+      // A tall box (a product's horizon column) measures against a 1 x 3 grid instead, so its cards fill its width.
+      const [gc, gr] = b.w >= b.h ? [2, 2] : [1, 3]
+      const grid = Math.min(b.w / (gc * CARD_W + (gc + 1) * GUTTER), b.h / (gr * CARD_H + (gr + 1) * GUTTER))
       const s = Math.min(b.w / L.w, b.h / L.h, grid)
       const m = 0.5 * GUTTER * s, cw = x1 - x0, ch = y1 - y0
       const aw = b.w - 2 * m, ah = b.h - 2 * m, u = Math.min(aw / cw, ah / ch)
@@ -142,7 +155,7 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
     }
     const sx = content[i * PLACE + SX], sy = content[i * PLACE + SY]
     L.children.forEach((c, k) => {
-      rect.set([toWorldX(world, i, L.pos[k * 2]), toWorldY(world, i, L.pos[k * 2 + 1]), CARD_W * sx, CARD_H * sy], c * 4)
+      rect.set([toWorldX(world, i, L.pos[k * 2]), toWorldY(world, i, L.pos[k * 2 + 1]), L.size[k * 2] * sx, L.size[k * 2 + 1] * sy], c * 4)
     })
   }
   return world

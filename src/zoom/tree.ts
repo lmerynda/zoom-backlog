@@ -9,6 +9,8 @@ export interface TreeNode {
   header: number
   /** Where a container's layout puts this child, in grid cells, instead of letting ELK pack it. */
   cell?: [number, number]
+  /** The card's size in its container's local units when it has a cell (a product's full-height horizon columns); the base card's otherwise. */
+  size?: [number, number]
 }
 
 /** Node 0 is a virtual root holding the top-level nodes, so the whole landscape is one more container. */

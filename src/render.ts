@@ -12,29 +12,34 @@ import { EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, GUTTER, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
-import type { NodeData } from './model.ts'
+import type { Evidence, ProductId } from './core/types.ts'
+import { citeText, type NodeData } from './model.ts'
+import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, trackEdge } from './palette.ts'
+
+export { COLORS, mix } from './palette.ts'
 
 export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif'
 
-/**
- * The palette, as numbers for the canvas; the page's CSS carries the same values as custom properties.
- * One colour per place work sits (week, month, later, done) and one for products. Amber says out (what the
- * selection blocks) and wait (blocked, new material); cyan says in (what blocks the selection); white is focus.
- */
-export const COLORS = {
-  stage: 0x04060c, base: 0x0b0f17, title: 0xf1f5f9, body: 0xcbd5e1, dim: 0x8a99b0, grid: 0x8193bd,
-  week: 0x2dd4bf, month: 0x818cf8, later: 0x94a3b8, done: 0x4ade80, product: 0x60a5fa, root: 0x60a5fa,
-  edge: 0x8193bd, out: 0xfbbf24, in: 0x22d3ee, warn: 0xfbbf24, focus: 0xffffff,
-} as const
-
 const OPEN_A = 105, OPEN_B = 165
+/** A product's horizon column (a card with a size of its own) opens earlier, so its work is drawn at the product's fit. */
+const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 125
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
 /** How long a changed card glows, in ms. */
 const FLASH_MS = 3200
-/** An unrelated card's strength while something is selected. */
+/** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
+/**
+ * A container opens in phases, so a view that comes to rest part way never shows two titles at once: below
+ * INNER_FROM it is a closed card (a whole face, nothing inside); from there its band and children come in while
+ * the face fades out by FACE_OUT; the header's words arrive between HEAD_IN and HEAD_FULL, once the face is gone.
+ */
+const INNER_FROM = 0.3, FACE_OUT = 0.45, HEAD_IN = 0.5, HEAD_FULL = 0.7
+/** An item wider than this on screen (CSS px) opens into its summary and quotes; it is fully open at ITEM_OPEN_B. */
+const ITEM_OPEN_A = 400, ITEM_OPEN_B = 500
+/** An open item's text stops growing at this scale of the base card's units: zooming further adds room, not bigger type. */
+const ITEM_TEXT_K = 1.25
 /** Icon size and the gap after it, in multiples of the title's font size. */
 const ICON = 1.05, ICON_GAP = 0.4
 /** Where a closed card's progress bar sits, in local units: just above the foot line. */
@@ -42,15 +47,9 @@ const BAR_Y = CARD_H - 35
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-export function mix(a: number, b: number, t: number) {
-  const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t
-  const g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t
-  const bl = (a & 255) * (1 - t) + (b & 255) * t
-  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl)
-}
-
 interface Label { t: BitmapText; sig: string; lines: number }
-type Box = { k: number; x: number; y: number; alpha: number }
+/** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection. */
+type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean }
 
 export class Renderer {
   tree!: Tree
@@ -83,6 +82,8 @@ export class Renderer {
   /** Changed cards by id, with when they changed; and this frame's glow per drawn card. */
   private flashes = new Map<string, number>()
   private glow = new Map<number, number>()
+  /** This frame's quote cards inside open items, in screen coordinates, for pickQuote. */
+  private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
@@ -137,10 +138,16 @@ export class Renderer {
   open(i: number): number {
     if (i === 0) return 1
     if (this.openStamp[i] === this.frameNo) return this.openMemo[i]
-    const v = this.tree.children[i].length ? smooth(OPEN_A, OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z) : 0
+    const column = !!this.tree.nodes[i].size
+    const v = this.tree.children[i].length ? smooth(column ? COLUMN_OPEN_A : OPEN_A, column ? COLUMN_OPEN_B : OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z) : 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
+  }
+
+  /** How strongly container i's inside (its band, children and the arrows between them) is drawn: none until INNER_FROM open. */
+  inner(i: number): number {
+    return Math.min(1, Math.max(0, (this.open(i) - INNER_FROM) / (1 - INNER_FROM)))
   }
 
   /**
@@ -156,9 +163,9 @@ export class Renderer {
     let cur = 0
     for (let k = chain.length - 1; k >= 0; k--) {
       const node = chain[k], parent = this.tree.parent[node]
-      const o = this.open(parent)
+      const o = this.inner(parent)
       const onFocus = (focus > 0 && (parent === 0 || node === focus || this.tree.isAncestor(parent, focus))) || this.here.includes(parent)
-      if (o <= 0 || (o < 0.5 && !onFocus)) break
+      if (o <= 0 || (o < 0.3 && !onFocus)) break
       cur = node
       if (!this.onScreen(node)) break
     }
@@ -167,11 +174,26 @@ export class Renderer {
     return cur
   }
 
+  /**
+   * The evidence quote card under a screen point, inside an open item (the zoom's last level), as last drawn; null
+   * when there is none. A double-click on one opens the reader at its lines.
+   */
+  pickQuote(sx: number, sy: number): { node: string; productId: ProductId; evidence: Evidence } | null {
+    const q = this.quoteCards.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)
+    return q ? { node: this.data[q.node].id, productId: q.productId, evidence: q.evidence } : null
+  }
+
+  /** Screen rects of the quote cards drawn inside a node, for tests. */
+  quoteRects(id: string): [number, number, number, number][] {
+    const i = this.tree.byId.get(id)
+    return this.quoteCards.filter(c => c.node === i).map(c => [c.x, c.y, c.w, c.h])
+  }
+
   /** Deepest drawn node under a screen point: a card on screen with its name is one you can click. */
   pick(sx: number, sy: number): number {
     let cur = 0
     for (;;) {
-      if (this.open(cur) <= 0) return cur
+      if (this.inner(cur) <= 0) return cur
       let next = -1
       for (const c of this.tree.children[cur]) {
         const [x, y, w, h] = this.screenRect(c)
@@ -208,8 +230,11 @@ export class Renderer {
     const mark = new Uint8Array(t.size)
     const up = (i: number) => { for (let a = i; a >= 0; a = t.parent[a]) mark[a] = 1 }
     const inside = (i: number) => i === sel || t.isAncestor(sel, i) || t.isAncestor(i, sel)
-    for (let i = 1; i < t.size; i++) if (i === sel || t.isAncestor(sel, i)) mark[i] = 1
-    up(sel)
+    // An epic drawn in several horizons is one epic: selecting one of its cards keeps the others lit.
+    const twin = this.data[sel].kind === 'epic' ? this.data[sel].itemId : null
+    const twins = twin ? this.data.flatMap((d, i) => (d.kind === 'epic' && d.itemId === twin ? [i] : [])) : [sel]
+    for (let i = 1; i < t.size; i++) if (twins.some(w => i === w || t.isAncestor(w, i))) mark[i] = 1
+    for (const w of twins) up(w)
     for (let k = 0; k < t.rels.length; k += 2) {
       const s = t.rels[k], e = t.rels[k + 1]
       if (inside(s) || inside(e)) { up(s); up(e) }
@@ -303,7 +328,7 @@ export class Renderer {
     s.position.set(o.x + o.lx * o.k, o.y + o.ly * o.k)
     s.width = s.height = px
     s.tint = color
-    s.alpha = o.alpha * smooth(6, 10, px)
+    s.alpha = o.alpha * smooth(6, 10, px) * (o.dim ? 0.6 : 1)
     s.visible = true
     this.shown.push(s)
   }
@@ -317,7 +342,7 @@ export class Renderer {
       case 'product': case 'root': return 'product'
       case 'horizon': return d.horizon ?? 'later'
       case 'done': return 'done'
-      case 'epic': return d.sub === 'done' ? 'done' : 'epic'
+      case 'epic': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'epic'
       case 'item': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'item'
     }
   }
@@ -328,6 +353,7 @@ export class Renderer {
     this.now = now
     for (const t of this.shown) t.visible = false
     this.shown = []
+    this.quoteCards = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     this.relate()
@@ -367,7 +393,7 @@ export class Renderer {
   }
 
   private drawChildren(parent: number, alpha: number) {
-    const t = parent === 0 ? 1 : this.open(parent)
+    const t = parent === 0 ? 1 : this.inner(parent)
     const diag = Math.hypot(this.cam.w, this.cam.h)
     for (const c of this.tree.children[parent]) {
       if (!this.onScreen(c, 4)) continue
@@ -388,7 +414,9 @@ export class Renderer {
     const d = this.data[i], tone = this.tone(d)
     const g = this.bodies
     if (w < 2) return
-    const dim = this.related && !this.related[i] ? DIM : 1
+    // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
+    const dimmed = !!this.related && !this.related[i]
+    const dim = dimmed ? DIM : 1
     const a = alpha * dim
     const kids = this.tree.children[i].length > 0
     if (w < DOT) {
@@ -411,32 +439,80 @@ export class Renderer {
       const sp = Math.min(18, w * 0.06)
       for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
     }
-    const fill = mix(container ? mix(tone, COLORS.base, 0.86 - 0.04 * open) : mix(tone, COLORS.base, hot || sel ? 0.5 : 0.66), tone, 0.25 * flash)
-    g.roundRect(x, y, w, h, r).fill({ color: fill, alpha: a })
+    // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
+    g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     const edge = sel ? COLORS.focus : hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
     g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
-    const o = { k, x, y, alpha: a }
-    // The face is drawn at the container's scale, so even a faint copy over open children reads as large ghost
-    // text; it is gone by the time the children are 40% open.
-    if (open < 0.4) this.face(i, d, tone, { ...o, alpha: a * (1 - smooth(0, 0.4, open)) })
-    if (open > 0.02) {
-      this.header(i, d, tone, { ...o, alpha: a * Math.max(open, 0.001) }, w)
-      this.drawChildren(i, alpha * open)
+    const o = { k, x, y, alpha, dim: dimmed }
+    // The face and the header band cross-fade: the face is drawn at the container's scale, so a faint copy over
+    // the header's own title would read as a second, ghost title.
+    // The last level: past ITEM_OPEN_A on screen an item opens into its summary and quotes; its closed face
+    // fades out first, so its two titles never show together.
+    const deep = container ? 0 : smooth(ITEM_OPEN_A, ITEM_OPEN_B, w)
+    if (open < FACE_OUT && deep < 0.45) this.face(i, d, tone, { ...o, alpha: alpha * (1 - smooth(INNER_FROM, FACE_OUT, open)) * (1 - smooth(0, 0.4, deep)) })
+    if (deep > 0.5) this.openFace(i, d, tone, { ...o, alpha: alpha * smooth(0.5, 1, deep) }, w, h)
+    const inner = this.inner(i)
+    if (inner > 0.02) {
+      this.header(i, d, tone, { ...o, alpha: alpha * smooth(HEAD_IN, HEAD_FULL, open) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
+      this.drawChildren(i, alpha * inner)
     }
   }
 
-  /** A bar of finished work: a dark track, the done share in green. In local units of the card. */
-  private progress(d: NodeData, o: Box & { lx: number; ly: number; len: number; th: number }) {
+  /**
+   * An item at the zoom's last level: its name, what blocks it, its summary, and its evidence as violet-edged quote
+   * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, so zooming further
+   * gives the quotes room instead of making the type bigger. Quotes that do not fit are counted at the foot.
+   */
+  private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number) {
+    // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
+    const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
+    const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
+    if (w < 120 || h < 80) return
+    const o = { ...card, x: x0, y: y0 }
+    const kk = Math.min(o.k, ITEM_TEXT_K), W = w / kk, H = h / kk, pad = 22
+    const b = { ...o, k: kk }, wrap = W - 2 * pad
+    let y = 18
+    const size = 24, lead = size * (ICON + ICON_GAP)
+    this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8
+    const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
+    if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14 * 1.2 + 8 }
+    y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: 6 }) * 16 * 1.2 + 16
+    if (!d.quotes.length) return
+    this.text(i, 'oquotes', d.quotes.length === 1 ? 'Where this comes from' : `Where this comes from: ${d.quotes.length} quotes`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y, bold: true })
+    y += 13 * 1.2 + 8
+    const gap = 14, cols = wrap >= 2 * 250 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols, qh = 14 * 1.2 * 3 + 12 * 1.2 + 26
+    const fit = Math.max(0, Math.floor((H - pad - 18 - y + gap) / (qh + gap))) * cols
+    const shown = d.quotes.length > fit ? Math.max(0, fit - 1) : d.quotes.length
+    const g = this.bodies
+    for (let n = 0; n < shown; n++) {
+      const q = d.quotes[n], lx = pad + (n % cols) * (qw + gap), ly = y + Math.floor(n / cols) * (qh + gap)
+      const sx = o.x + lx * kk, sy = o.y + ly * kk, sw = qw * kk, sh = qh * kk, r = 6 * kk
+      g.roundRect(sx, sy, sw, sh, r).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
+      g.rect(sx, sy + r, 3 * kk, sh - 2 * r).fill({ color: COLORS.quote, alpha: o.alpha })
+      this.text(i, `q${n}`, `“${q.evidence.quote}”`, { ...b, lx: lx + 14, ly: ly + 10, wrap: qw - 24, size: 14, color: COLORS.body, maxLines: 3 })
+      this.text(i, `qc${n}`, citeText(q), { ...b, lx: lx + 14, ly: ly + qh - 12 - 14, wrap: qw - 24, size: 12, color: metaColor(COLORS.quote), bold: true })
+      if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
+    }
+    const more = d.quotes.length - shown
+    if (more > 0) this.text(i, 'omore', `${more} more ${more === 1 ? 'quote' : 'quotes'} in the details panel`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y + Math.ceil(shown / cols) * (qh + gap) })
+  }
+
+  /** A bar of finished work: a dark track with a light outline (3:1 against the card), the done share in green. In local units of the card. */
+  private progress(d: NodeData, tone: number, o: Box & { lx: number; ly: number; len: number; th: number }) {
     if (!d.progress || d.progress[1] === 0) return
     const [done, total] = d.progress
-    const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k, w = o.len * o.k, h = Math.max(2, o.th * o.k)
+    const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k, w = o.len * o.k, h = Math.max(3, o.th * o.k)
     if (w < 24) return
     const g = this.bodies
-    g.roundRect(x, y, w, h, h / 2).fill({ color: 0x000000, alpha: 0.45 * o.alpha })
+    g.roundRect(x, y, w, h, h / 2).fill({ color: 0x000000, alpha: 0.5 * o.alpha }).stroke({ width: 1, color: trackEdge(tone), alpha: o.alpha, alignment: 1 })
     if (done > 0) g.roundRect(x, y, Math.max(h, (w * done) / total), h, h / 2).fill({ color: COLORS.done, alpha: o.alpha })
   }
+
+  /** The title colour: a dimmed card's title steps down to the body colour, still above 4.5:1 on its fill. */
+  private titleColor(o: Box) { return o.dim ? COLORS.body : COLORS.title }
 
   /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
   private face(i: number, d: NodeData, tone: number, o: Box) {
@@ -446,75 +522,93 @@ export class Renderer {
     // Title with its icon beside the first line.
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      this.icon(i, 'icon', this.glyph(d), d.kind === 'item' && d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
       return this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true })
     }
     switch (d.kind) {
       case 'item':
       case 'epic':
-        titled(23, 14, 3, COLORS.title)
-        if (d.progress) this.progress(d, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, base)
+        titled(23, 14, 3, this.titleColor(o))
+        if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
+        this.foot(i, d, tone, base)
         break
       case 'product': {
-        const n = titled(30, 12, 2, COLORS.title)
-        // The goal takes the lines that fit between the title and the progress bar.
-        const gy = 12 + n * 36 + 6, room = Math.floor((BAR_Y - 6 - gy) / (16 * 1.2))
-        if (room > 0) this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: Math.min(3, room) })
-        this.progress(d, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, base)
+        // The goal's two lines are reserved first; the name takes one line, shrinking to fit before it is cut short.
+        const lead = (s: number) => s * (ICON + ICON_GAP)
+        const fits = (s: number) => (this.width(d.title, true) * s) / FONT_PX <= W - lead(s)
+        let size = 30
+        while (size > 24 && !fits(size)) size -= 1
+        titled(size, 12 + (30 - size) * 0.6, 1, this.titleColor(o))
+        const gy = 12 + 36 + 6
+        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
+        this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
+        this.foot(i, d, tone, base)
         break
       }
       case 'horizon':
         titled(26, 10, 1, light)
-        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: COLORS.dim, ly: 44 })
+        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: metaColor(tone), ly: 44 })
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
-        this.foot(i, d, base)
+        this.foot(i, d, tone, base)
         break
       case 'done':
         titled(26, 10, 1, light)
-        this.foot(i, d, base)
+        this.foot(i, d, tone, base)
         break
     }
   }
 
-  private foot(i: number, d: NodeData, base: Box & { lx: number; wrap: number }) {
-    if (d.foot) this.text(i, 'foot', d.foot, { ...base, size: 14, color: d.blockers ? COLORS.warn : COLORS.dim, ly: CARD_H - 26, bold: !!d.blockers })
-    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size: 14, color: COLORS.warn, ly: CARD_H - 26, right: true, lx: CARD_W - 16, bold: true })
+  /**
+   * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
+   * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
+   */
+  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }) {
+    const ly = CARD_H - 26, size = 14
+    let lx = base.lx
+    if (d.blockers) {
+      const s = `blocked by ${d.blockers}`
+      this.text(i, 'block', s, { ...base, size, color: COLORS.warn, ly, bold: true })
+      lx += (this.width(`${s}  ·  `, true) * size) / FONT_PX
+    }
+    if (d.foot) this.text(i, 'foot', d.blockers ? `·  ${d.foot}` : d.foot, { ...base, lx: lx - (d.blockers ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx), size, color: metaColor(tone), ly })
+    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly, right: true, lx: CARD_W - 16, bold: true })
   }
 
-  /** The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar. */
-  private header(i: number, d: NodeData, tone: number, o: Box, w: number) {
-    const hh = this.tree.nodes[i].header * CARD_H
+  /**
+   * The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar.
+   * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
+   */
+  private header(i: number, d: NodeData, tone: number, o: Box, w: number, h: number, band: number) {
+    const hh = (this.tree.nodes[i].header * h) / o.k
     const g = this.bodies
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k
     g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
-      .fill({ color: mix(tone, COLORS.base, 0.62), alpha: o.alpha })
-    const light = mix(tone, 0xffffff, 0.45)
+      .fill({ color: bandFill(tone), alpha: band })
+    const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     const base = { ...o, wrap: CARD_W - 16, lx: 9 }
     const titled = (size: number, ly: number, wrap: number) => {
       const lead = size * (ICON + ICON_GAP)
-      this.icon(i, 'hicon', this.glyph(d), light, { ...o, lx: 9, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size, color: COLORS.title, ly, bold: true })
+      this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly, bold: true })
     }
     switch (d.kind) {
       case 'product':
         titled(13, 8, 140)
         this.text(i, 'hfoot', d.foot, { ...base, size: 8.5, color: COLORS.body, ly: d.alert ? 6 : 12, right: true, lx: CARD_W - 9, wrap: 96 })
         if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: CARD_W - 9, wrap: 96, bold: true })
-        this.progress(d, { ...o, lx: 0, ly: hh - 1.6, len: CARD_W, th: 1.6 })
+        this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: CARD_W, th: 1.6 })
         break
       case 'horizon':
         titled(11.5, 5, 120)
-        this.text(i, 'hsub', d.sub, { ...base, size: 8.5, color: COLORS.dim, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100 })
+        this.text(i, 'hsub', d.sub, { ...base, size: 8.5, color: meta, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100 })
         this.text(i, 'hgoal', d.goal, { ...base, size: 9, color: COLORS.body, ly: 21, maxLines: 2 })
         break
       default:
-        titled(10.5, 5.5, 160)
-        this.text(i, 'hfoot', d.foot, { ...base, size: 8, color: COLORS.dim, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 70 })
-        if (d.progress) this.progress(d, { ...o, lx: 0, ly: hh - 1.2, len: CARD_W, th: 1.2 })
+        titled(10.5, 5.5, 130)
+        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: 8, color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: CARD_W - 9, wrap: 100, bold: !!d.blockers })
+        if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: CARD_W, th: 1.2 })
     }
   }
 
@@ -528,10 +622,11 @@ export class Renderer {
       if (!pts || pts.length < 4) continue
       const lca = this.tree.lca(e.s, e.t)
       const gut = GUTTER * this.world.content[lca * PLACE + 7] * this.cam.z
-      // A link runs from a blocker to what it blocks: amber leaves the selection, cyan comes into it.
-      const out = on(e.s), into = on(e.t)
+      // A link runs from a blocker to what it blocks: amber leaves the selection, cyan comes into it. A link with
+      // both ends inside a selected container neither leaves nor enters it: it stays neutral, and undimmed.
+      const out = on(e.s) && !on(e.t), into = on(e.t) && !on(e.s)
       const lit = out || into
-      const a = Math.min(1, this.open(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit ? DIM : 1)
+      const a = Math.min(1, this.inner(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit && !(on(e.s) && on(e.t)) ? DIM : 1)
       if (a <= 0.02 || gut < 3) continue
       const width = Math.min(3, Math.max(1.2, gut * 0.04)) * (lit ? 1.5 : 1)
       const color = out ? COLORS.out : into ? COLORS.in : COLORS.edge

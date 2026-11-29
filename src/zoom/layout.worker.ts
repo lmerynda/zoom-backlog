@@ -34,9 +34,12 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
   return jobs.map(job => {
     let pos: number[], w: number, h: number
     if (job.cells) {
-      pos = job.cells.flatMap(([c, r]) => [GUTTER + c * (CARD_W + GUTTER), GUTTER + r * (CARD_H + GUTTER)])
-      w = GUTTER + (Math.max(...job.cells.map(c => c[0])) + 1) * (CARD_W + GUTTER)
-      h = GUTTER + (Math.max(...job.cells.map(c => c[1])) + 1) * (CARD_H + GUTTER)
+      // Each column is as wide as its widest card, each row as tall as its tallest.
+      const cols: number[] = [], rows: number[] = []
+      job.cells.forEach(([c, r], k) => { cols[c] = Math.max(cols[c] ?? 0, job.sizes[k][0]); rows[r] = Math.max(rows[r] ?? 0, job.sizes[k][1]) })
+      const at = (span: number[], n: number) => { let v = GUTTER; for (let q = 0; q < n; q++) v += (span[q] ?? 0) + GUTTER; return v }
+      pos = job.cells.flatMap(([c, r]) => [at(cols, c), at(rows, r)])
+      w = at(cols, cols.length); h = at(rows, rows.length)
     } else {
       const c = elkOf.get(job.id)!
       const at = new Map(c.children!.map(k => [k.id, k]))
@@ -48,7 +51,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
       w = c.width!; h = c.height!
     }
     const index = new Map(job.children.map((ch, k) => [ch, k]))
-    const rect = (ch: number) => { const k = index.get(ch)!; return { x: pos[k * 2], y: pos[k * 2 + 1], w: CARD_W, h: CARD_H, header: job.headed[k] } }
+    const rect = (ch: number) => { const k = index.get(ch)!; return { x: pos[k * 2], y: pos[k * 2 + 1], w: job.sizes[k][0], h: job.sizes[k][1], header: job.headed[k] } }
     const grid = new ChannelGrid(job.children.map(rect), GUTTER / 2)
     // Heavy edges first, so lighter ones join their trunks. A level of few arrows keeps them apart instead.
     const used = new Set<number>()
@@ -63,7 +66,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
       return r ? [{ s: e.s, t: e.t, ...r }] : []
     })
     if (few) separate(routes)
-    return { id: job.id, w, h, children: job.children, pos, routes }
+    return { id: job.id, w, h, children: job.children, pos, size: job.sizes.flat(), routes }
   })
 }
 
