@@ -12,5 +12,9 @@ change, the groomer's or yours, is in the change log with one-click Undo.
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.
 - Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
   the fake server in `scripts/fake-server.mjs`).
+- Stress: a two-year program of 12 teams (about 670 items) through the real API, into a folder of its own:
+  `PORT=5290 BACKLOG_DATA=<stress data folder> node server/main.ts`, then
+  `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs` on the empty folder. What it found:
+  [docs/research/2026-11-29-stress-12-teams.md](docs/research/2026-11-29-stress-12-teams.md).
 
 Design and the reasons behind it: [docs/design.md](docs/design.md). Terms: [GLOSSARY.md](GLOSSARY.md).
