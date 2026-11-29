@@ -1,5 +1,6 @@
 // The change log panel: newest first, who and why, a short readable diff per op, Undo.
 import type { Change, Op, ProductState } from '../core/types.ts'
+import { invert } from '../core/undo.ts'
 import { HORIZON_NAME, horizonNodeId, itemId, productNodeId } from '../model.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
 
@@ -90,6 +91,8 @@ export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'
 }
 
 function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState) {
+  // Material added or read stays: a change of nothing else has nothing to undo, and the server refuses it.
+  if (!invert(c).length) return h('span', { class: 'muted', 'data-act': 'kept' }, 'Material is kept')
   const { word, label } = undoWords(c, state.changes)
   return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq) }, word)
 }

@@ -426,6 +426,17 @@ try {
     await rm.context().close()
   }
 
+  // ---- E23: no Undo on a change that only adds material; the fake server refuses it as the real one does
+  {
+    const st = await api('/api/products/harbor')
+    const srcOnly = st.changes.find(c => c.ops.length && c.ops.every(o => o.op === 'source.add' || o.op === 'source.groomed'))
+    await searchTo('harbor notes')
+    const row = page.locator(`#log li.change[data-seq="${srcOnly.seq}"]`)
+    check('E23 a source-only change offers no Undo and says the material is kept', (await row.locator('[data-act="undo"]').count()) === 0 && (await row.innerText()).includes('Material is kept'), await row.innerText())
+    const res = await fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${srcOnly.seq}/undo`, { method: 'POST' })
+    check('E23 the fake server refuses to undo it with 422, as server/app.ts does', res.status === 422, String(res.status))
+  }
+
   // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())
