@@ -100,7 +100,10 @@ standing automation and waits for the user's go.
 1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
 2. Product: the week, month and later horizons side by side, each with its goal on top; the product's sources in a strip.
 3. Horizon: its epics and loose items in rank order.
-4. Epic: its items; `blockedBy` drawn as edges, as at every depth.
+4. Epic: its items; `blockedBy` drawn as edges, as at every depth. An item keeps its own horizon (the owner,
+   2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
+   where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
+   items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
 5. Item: summary, status and its evidence quotes.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 

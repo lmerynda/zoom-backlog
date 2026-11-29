@@ -1,11 +1,16 @@
 // Turns the products' states into the tree the viewer zooms through (docs/design.md, zoom levels):
-// portfolio -> product -> three horizons (and a Done box) -> epics and loose items -> an epic's items.
-import type { Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
+// portfolio -> product -> three horizons (and a Done box) -> epics and loose items -> an epic's items -> an
+// item's summary and quotes (drawn by the renderer from NodeData). An item keeps its own horizon: an epic is
+// drawn in every horizon where it has open items, each copy holding only the items that sit there.
+import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
 
-/** What a card says; index-aligned with the Tree's nodes. Long text is not here: the details panel reads the state. */
+/** An evidence quote as an item's open face draws it: the quote and the title of the source it comes from. */
+export interface Quote { evidence: Evidence; source: string }
+
+/** What a card says; index-aligned with the Tree's nodes. */
 export interface NodeData {
   id: string
   kind: NodeKind
@@ -19,7 +24,7 @@ export interface NodeData {
   goal: string
   /** A horizon's window, or an item's status line. */
   sub: string
-  /** The line at the foot of the card. */
+  /** The neutral line at the foot of the card; a blocked card's "blocked by N" is drawn apart from it, from `blockers`. */
   foot: string
   /** A second, warning-coloured foot note (sources the groomer has not read). */
   alert: string
@@ -27,6 +32,12 @@ export interface NodeData {
   blockers: number
   /** Finished and all work, for a product (its items) and an epic (its children); dropped work counts in neither. Null elsewhere. */
   progress: [done: number, total: number] | null
+  /** For an epic drawn in a horizon other than its own: the id of its home card (`i:<epicId>`). Null elsewhere. */
+  copyOf: string | null
+  /** An item's or epic's summary, drawn when the item opens past the last zoom level. */
+  summary: string
+  /** An item's or epic's evidence, drawn as quote cards inside its open face. */
+  quotes: Quote[]
 }
 
 export interface Backlog {
@@ -42,6 +53,8 @@ export const HORIZON_NAME: Record<Horizon, string> = { week: 'This week', month:
 export const itemId = (id: string) => `i:${id}`
 export const productNodeId = (id: ProductId) => `p:${id}`
 export const horizonNodeId = (pid: ProductId, h: Horizon | 'done') => (h === 'done' ? `d:${pid}` : `h:${pid}:${h}`)
+/** An epic's copy in a horizon other than its own; its home card keeps `i:<epicId>`. */
+export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -57,17 +70,23 @@ function tally(items: Item[]): [number, number] {
   return [kept.filter(i => i.status === 'done').length, kept.length]
 }
 
+/** What a progress bar's tally says in words: the same count the bar draws. */
+export const tallyText = ([done, total]: [number, number], none: string) => (total ? `${done} of ${total} done` : none)
+
+/** "Planning call, 24 Nov · line 23", or "· lines 3 to 5". */
+export const citeText = (q: Quote) => `${q.source} · ${q.evidence.from === q.evidence.to ? `line ${q.evidence.from}` : `lines ${q.evidence.from} to ${q.evidence.to}`}`
+
 const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 
 export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>): Backlog {
   const nodes: TreeNode[] = []
-  const data: NodeData[] = [{ id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root', horizon: null, itemId: null, goal: '', sub: '', foot: '', alert: '', blockers: 0, progress: null }]
+  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
+  const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
   const links: [string, string][] = []
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
     nodes.push(n)
     data.push({ id: n.id, kind: n.kind as NodeKind, ...d })
   }
-  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null }
 
   for (const product of products) {
     const st = states.get(product.id)
@@ -75,51 +94,71 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const pid = product.id
     const open = st.items.filter(i => i.status === 'open')
     const ungroomed = st.sources.filter(s => !s.groomed).length
+    const sourceTitle = new Map(st.sources.map(s => [s.id, s.title]))
+    // A product's bar and its foot count one population: its items (not epics), dropped ones in neither.
+    const productTally = tally(st.items.filter(i => i.kind === 'item'))
     add({ id: productNodeId(pid), parent: null, kind: 'product', header: 0.2 }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,
-      foot: plural(open.length, 'open item'),
+      foot: tallyText(productTally, 'No items yet'),
       alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
-      progress: tally(st.items.filter(i => i.kind === 'item')),
+      progress: productTally,
     })
     const done = st.items.filter(i => i.status === 'done').sort(byRank)
     const openById = new Map(open.map(i => [i.id, i]))
-    // An item sits in its epic while that epic is open; otherwise it stands loose in its own horizon.
-    const epicOf = (i: Item) => (i.parentId && openById.get(i.parentId)?.kind === 'epic' ? i.parentId : null)
+    // An item sits in its epic while that epic is open: in the epic's card for the item's own horizon.
+    const inEpic = (i: Item) => !!i.parentId && openById.get(i.parentId)?.kind === 'epic'
+    const kidsOf = (epic: string) => st.items.filter(c => c.parentId === epic && c.status !== 'dropped')
+    const openKids = (epic: string, h: Horizon) => open.filter(c => c.parentId === epic && c.horizon === h).sort(byRank)
 
     HORIZONS.forEach((h, col) => {
       const plan = h === 'later' ? null : st.plans[h]
-      const here = open.filter(i => i.horizon === h && !epicOf(i)).sort(byRank)
+      const own = open.filter(i => i.horizon === h && !inEpic(i)).sort(byRank)
+      // Epics from other horizons with open items here, after the horizon's own work.
+      const visiting = open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank)
       add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: 0.3, cell: [col, 0] }, {
         ...blank, title: HORIZON_NAME[h], productId: pid, tone: h, horizon: h,
         goal: plan?.goal ?? (h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : '',
-        foot: plural(here.length, 'epic or item', 'epics and items'),
+        foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
-      for (const it of here) {
-        const kids = it.kind === 'epic' ? open.filter(c => c.parentId === it.id).sort(byRank) : []
-        addItem(it, kids.length)
-        for (const k of kids) addItem(k, 0, itemId(it.id))
+      for (const it of own) {
+        addItem(it, itemId(it.id), horizonNodeId(pid, h))
+        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id))
+      }
+      for (const e of visiting) {
+        const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
+        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16 }, {
+          ...itemData(e), title: `${e.title} · ${kids.length} of ${kidsOf(e.id).length}`, tone: h, horizon: h,
+          foot: `Epic in ${HORIZON_NAME[e.horizon]}`, progress: null, blockers: 0, copyOf: itemId(e.id),
+        })
+        for (const k of kids) addItem(k, itemId(k.id), id)
       }
     })
     if (done.length) {
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: 0.16, cell: [0, 1] }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
       })
-      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it, 0))
+      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))
     }
 
-    function itemData(it: Item, kids: number): Omit<NodeData, 'id' | 'kind'> {
+    function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {
       const blockers = it.status === 'open' ? it.blockedBy.filter(b => openById.has(b)).length : 0
       const q = it.evidence.length
-      const foot = it.kind === 'epic'
-        ? plural(kids, 'item')
-        : [blockers ? `blocked by ${blockers}` : '', q ? plural(q, 'quote') : ''].filter(Boolean).join(' / ')
-      const progress = it.kind === 'epic' ? tally(st!.items.filter(c => c.parentId === it.id)) : null
-      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : it.horizon, horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress }
+      let foot = q ? plural(q, 'quote') : ''
+      let progress: [number, number] | null = null
+      if (it.kind === 'epic') {
+        // An epic's bar and foot count all its items; the foot says how many sit in other horizons.
+        const kids = kidsOf(it.id)
+        progress = tally(kids)
+        const away = it.status === 'open' ? kids.filter(c => c.status === 'open' && c.horizon !== it.horizon).length : 0
+        foot = [tallyText(progress, 'No items yet'), away ? `${away} elsewhere` : ''].filter(Boolean).join(' · ')
+      }
+      const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
+      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : it.horizon, horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, summary: it.summary, quotes }
     }
-    function addItem(it: Item, kids: number, parent = horizonNodeId(pid, it.horizon)) {
-      add({ id: itemId(it.id), parent, kind: it.kind, header: 0.16 }, itemData(it, kids))
+    function addItem(it: Item, id: string, parent: string) {
+      add({ id, parent, kind: it.kind, header: 0.16 }, itemData(it))
       for (const b of it.blockedBy) if (openById.has(b) && it.status === 'open') links.push([itemId(b), itemId(it.id)])
     }
   }
