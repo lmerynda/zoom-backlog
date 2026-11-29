@@ -1,0 +1,83 @@
+// Add material and New product: two small dialogs.
+import type { Product, ProductId, SourceKind } from '../core/types.ts'
+import { api, ApiError } from '../api.ts'
+import { h } from './dom.ts'
+
+const today = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+
+function dialog(id: string, title: string, form: HTMLFormElement) {
+  const dlg = h('dialog', { id, 'aria-label': title }, h('h2', { class: 'title' }, title), form)
+  dlg.addEventListener('close', () => dlg.remove())
+  document.body.append(dlg)
+  dlg.showModal()
+  return dlg
+}
+
+export function addMaterialDialog(product: Product, done: () => void, notice: (t: string) => void) {
+  const kind = h('select', { name: 'kind' },
+    h('option', { value: 'transcript' }, 'Meeting transcript'), h('option', { value: 'notes' }, 'Notes'), h('option', { value: 'document' }, 'Document'))
+  const title = h('input', { name: 'title', type: 'text', required: true, placeholder: 'Planning call' })
+  const date = h('input', { name: 'occurredOn', type: 'date', required: true, value: today() })
+  const text = h('textarea', { name: 'text', rows: 9, placeholder: 'Paste the text here, or choose a file below.' })
+  const file = h('input', { name: 'file', type: 'file', accept: '.txt,.md,.vtt,.srt' })
+  const err = h('p', { class: 'form-error', role: 'alert' })
+  file.addEventListener('change', () => {
+    const f = file.files?.[0]
+    if (!f) return
+    if (!title.value) title.value = f.name.replace(/\.[^.]+$/, '')
+    text.disabled = true
+    text.placeholder = `${f.name} will be uploaded.`
+  })
+  const submit = h('button', { type: 'submit', 'data-act': 'save-material' }, 'Add material')
+  const form = h('form', { method: 'dialog', class: 'form' },
+    h('p', { class: 'muted' }, `For ${product.name}. The groomer reads it on its next pass.`),
+    h('label', null, 'Kind', kind), h('label', null, 'Title', title), h('label', null, 'Date of the meeting or document', date),
+    h('label', null, 'Text', text), h('label', null, 'Or a file (.txt, .md, .vtt, .srt)', file), err,
+    h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Cancel')))
+  const dlg = dialog('dlg-material', 'Add material', form)
+  form.addEventListener('submit', async e => {
+    e.preventDefault()
+    err.textContent = ''
+    const meta = { kind: kind.value as SourceKind, title: title.value.trim(), occurredOn: date.value }
+    const f = file.files?.[0]
+    if (!meta.title) { err.textContent = 'Give the material a title.'; return }
+    if (!f && !text.value.trim()) { err.textContent = 'Paste some text or choose a file.'; return }
+    submit.disabled = true
+    try {
+      if (f) await api.uploadSource(product.id, f, meta)
+      else await api.addSource(product.id, { ...meta, text: text.value })
+      dlg.close()
+      notice(`Added "${meta.title}" to ${product.name}.`)
+      done()
+    } catch (x) {
+      err.textContent = x instanceof ApiError ? x.message : 'Could not reach the server.'
+      submit.disabled = false
+    }
+  })
+  title.focus()
+}
+
+export function newProductDialog(done: (id: ProductId) => void) {
+  const name = h('input', { name: 'name', type: 'text', required: true, placeholder: 'Harbor Notes' })
+  const vision = h('textarea', { name: 'vision', rows: 3, placeholder: 'One or two sentences on what this product is for.' })
+  const err = h('p', { class: 'form-error', role: 'alert' })
+  const submit = h('button', { type: 'submit', 'data-act': 'save-product' }, 'Create product')
+  const form = h('form', { method: 'dialog', class: 'form' },
+    h('label', null, 'Name', name), h('label', null, 'Vision', vision), err,
+    h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Cancel')))
+  const dlg = dialog('dlg-product', 'New product', form)
+  form.addEventListener('submit', async e => {
+    e.preventDefault()
+    if (!name.value.trim()) { err.textContent = 'Give the product a name.'; return }
+    submit.disabled = true
+    try {
+      const p = await api.createProduct(name.value.trim(), vision.value.trim())
+      dlg.close()
+      done(p.id)
+    } catch (x) {
+      err.textContent = x instanceof ApiError ? x.message : 'Could not reach the server.'
+      submit.disabled = false
+    }
+  })
+  name.focus()
+}

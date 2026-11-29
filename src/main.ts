@@ -1,0 +1,474 @@
+import { Application } from 'pixi.js'
+import type { Evidence, ProductId, ProductState, Source } from './core/types.ts'
+import { api, ApiError } from './api.ts'
+import { buildBacklog, type Backlog } from './model.ts'
+import { COLORS, Renderer } from './render.ts'
+import { Camera } from './zoom/camera.ts'
+import { layoutJobs, placeWorld, type World } from './zoom/layout.ts'
+import { runLayout } from './zoom/layoutPool.ts'
+import { Minimap } from './zoom/minimap.ts'
+import { same, type View } from './zoom/logic.ts'
+import { Places } from './zoom/places.ts'
+import { renderLog, type LogEntry } from './ui/changes.ts'
+import { renderDetails } from './ui/details.ts'
+import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
+import { h, type Ctx } from './ui/dom.ts'
+import { renderReader } from './ui/reader.ts'
+import { SearchBox } from './ui/search.ts'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+
+class App implements Ctx {
+  backlog: Backlog = buildBacklog([], new Map())
+  world!: World
+  readonly cam = new Camera()
+  renderer!: Renderer
+  private app!: Application
+  private minimap!: Minimap
+  private places!: Places
+  private search!: SearchBox
+  private dirty = true
+  private lastSeq = new Map<ProductId, number>()
+  private sources = new Map<string, Source>()
+  private herePath = ''
+  private building: Promise<void> | null = null
+  private rebuildAgain = false
+  private noticeTimer = 0
+  private moved = 0
+
+  readonly stageEl = $('stage')
+  readonly details = $('details')
+  readonly log = $('log')
+  readonly reader = $('reader')
+
+  async start() {
+    const canvas = $<HTMLCanvasElement>('canvas')
+    this.app = new Application()
+    await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.paper })
+    this.app.ticker.stop()
+    this.renderer = new Renderer(this.app, this.cam)
+    this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
+    this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
+    this.places = new Places(v => ({ at: v.selected, in: v.here }), () => this.cam.w)
+    this.places.onGo = v => this.goView(v)
+    this.search = new SearchBox(() => this.backlog, id => this.select(id, true))
+    this.wireCanvas(canvas)
+    this.wireControls()
+    new ResizeObserver(() => {
+      const w = this.stageEl.clientWidth, hh = this.stageEl.clientHeight
+      if (w === this.cam.w && hh === this.cam.h) return
+      this.app.renderer.resize(w, hh)
+      this.cam.resize(w, hh)
+      this.dirty = true
+    }).observe(this.stageEl)
+    await this.loadAll(true)
+    this.live()
+    let last = performance.now()
+    const frame = (now: number) => {
+      const dt = Math.min(64, now - last); last = now
+      const moving = this.cam.step(now, dt)
+      if (moving || this.dirty || !this.cam.settled) {
+        this.dirty = false
+        this.renderer.draw()
+        this.app.renderer.render({ container: this.app.stage })
+        this.minimap?.draw(this.cam)
+        this.afterDraw()
+      }
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+
+  // ----- data -----
+
+  /** Reads the product list and every product's state, then lays the tree out. */
+  async loadAll(first = false) {
+    const list = await api.products()
+    const states = await Promise.all(list.map(s => api.product(s.product.id)))
+    const map = new Map<ProductId, ProductState>()
+    states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
+    this.backlog = buildBacklog(list.map(s => s.product), map)
+    await this.relayout(first)
+    this.$empty()
+  }
+
+  async refreshProduct(id: ProductId, seq?: number) {
+    if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) return
+    if (!this.backlog.states.has(id)) { await this.loadAll(); return }
+    const st = await api.product(id)
+    this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
+    const states = new Map(this.backlog.states).set(id, st)
+    const products = this.backlog.products.map(p => (p.id === id ? st.product : p))
+    this.backlog = buildBacklog(products, states)
+    await this.relayout(false)
+  }
+
+  /** Lays the current backlog out and swaps it in, keeping the camera on what it was looking at. */
+  private relayout(first: boolean): Promise<void> {
+    if (this.building) { this.rebuildAgain = true; return this.building }
+    this.building = (async () => {
+      do {
+        this.rebuildAgain = false
+        const bl = this.backlog
+        const local = await runLayout(layoutJobs(bl.tree))
+        if (bl !== this.backlog) continue
+        this.swap(bl, placeWorld(bl.tree, local), first)
+        first = false
+      } while (this.rebuildAgain)
+    })().finally(() => { this.building = null })
+    return this.building
+  }
+
+  private swap(bl: Backlog, world: World, first: boolean) {
+    const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.renderer.here, data: this.renderer.data, selected: this.renderer.selected } : null
+    this.world = world
+    this.renderer.setWorld(bl.tree, bl.data, world)
+    this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
+    this.minimap.tree = bl.tree; this.minimap.world = world
+    this.minimap.onPick = (x, y) => this.cam.flyTo(x - this.cam.w / this.cam.z / 4, y - this.cam.h / this.cam.z / 4, this.cam.w / this.cam.z / 2, this.cam.h / this.cam.z / 2, performance.now(), 1, 250)
+    this.minimap.onDrag = (x, y) => this.cam.set(x, y, this.cam.z)
+    if (first) {
+      this.fitAll(true)
+      this.fromAddress()
+    } else if (old) {
+      // Keep the view on the same card: find the deepest card it was in that still exists, and map old onto new.
+      const idOf = (i: number) => old.tree.nodes[i].id
+      for (let k = old.here.length - 1; k >= 0; k--) {
+        const id = idOf(old.here[k]), ni = bl.tree.byId.get(id)
+        if (ni == null || old.here[k] === 0) continue
+        const [ox, oy, ow] = [old.world.rect[old.here[k] * 4], old.world.rect[old.here[k] * 4 + 1], old.world.rect[old.here[k] * 4 + 2]]
+        const r = world.rect
+        this.cam.remap(ox, oy, r[ni * 4], r[ni * 4 + 1], r[ni * 4 + 2] / ow)
+        break
+      }
+      if (old.selected > 0) {
+        const id = old.tree.nodes[old.selected].id
+        this.renderer.selected = bl.tree.byId.get(id) ?? -1
+      }
+    }
+    this.herePath = ''
+    this.dirty = true
+    this.refreshPanels()
+  }
+
+  private $empty() {
+    const empty = $('empty')
+    empty.hidden = this.backlog.products.length > 0
+  }
+
+  /** Server-sent events: refetch the product that changed; the camera stays where it is. */
+  private live() {
+    const dot = $('live')
+    const es = new EventSource('/api/events')
+    const timers = new Map<string, number>()
+    es.onopen = () => { dot.dataset.state = 'on'; dot.title = 'Live: changes appear as they are made' }
+    es.onerror = () => { dot.dataset.state = 'off'; dot.title = 'Offline: reconnecting' }
+    es.onmessage = ev => {
+      try {
+        const { productId, seq } = JSON.parse(ev.data) as { productId: string; seq: number }
+        clearTimeout(timers.get(productId))
+        timers.set(productId, window.setTimeout(() => void this.refreshProduct(productId, seq).catch(() => {}), 120))
+      } catch { /* not a change event */ }
+    }
+  }
+
+  // ----- Ctx -----
+
+  select(nodeId: string | null, fly = false) {
+    const i = nodeId ? this.backlog.tree.byId.get(nodeId) ?? -1 : -1
+    if (fly && i > 0) this.flyToNode(i, true)
+    this.renderer.selected = i > 0 ? i : -1
+    this.dirty = true
+    this.refreshPanels()
+  }
+
+  fly(nodeId: string) { this.select(nodeId, true) }
+
+  async openReader(productId: ProductId, ev: Evidence) { await this.showSource(productId, ev.sourceId, [ev]) }
+  async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, []) }
+
+  private async showSource(productId: ProductId, sourceId: string, cited: Evidence[]) {
+    const key = `${productId}/${sourceId}`
+    let src = this.sources.get(key)
+    try {
+      if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
+    } catch { this.notice('Could not load that source.'); return }
+    renderReader(this.reader, src, cited, () => this.closeReader())
+    this.reader.hidden = false
+    document.body.classList.add('reading')
+  }
+
+  closeReader() { this.reader.hidden = true; document.body.classList.remove('reading') }
+
+  async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
+    try {
+      const c = await api.change(productId, req)
+      await this.refreshProduct(productId, c.seq)
+      return true
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        this.notice('That changed while you were looking. It is refreshed: check it and try again.')
+        await this.refreshProduct(productId).catch(() => {})
+      } else this.notice(e instanceof ApiError ? `Not saved: ${e.message}` : 'Could not reach the server.')
+      return false
+    }
+  }
+
+  async undo(productId: ProductId, seq: number) {
+    try {
+      const c = await api.undo(productId, seq)
+      await this.refreshProduct(productId, c.seq)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        this.notice(`Change #${seq} is already undone. The log is refreshed.`)
+        await this.refreshProduct(productId).catch(() => {})
+      } else this.notice(e instanceof ApiError ? `Not undone: ${e.message}` : 'Could not reach the server.')
+    }
+  }
+
+  addMaterial(productId: ProductId) {
+    const p = this.backlog.products.find(x => x.id === productId)
+    if (p) addMaterialDialog(p, () => void this.refreshProduct(productId), t => this.notice(t))
+  }
+
+  notice(text: string) {
+    const el = $('notice')
+    el.textContent = text
+    el.hidden = false
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = window.setTimeout(() => { el.hidden = true }, 7000)
+  }
+
+  // ----- panels -----
+
+  /** The product the log and "Add material" are about: the selection's, else the one the view is inside. */
+  contextProduct(): ProductId | null {
+    const r = this.renderer
+    const d = r.data
+    if (r.selected > 0 && d[r.selected].productId) return d[r.selected].productId
+    for (let k = r.here.length - 1; k >= 0; k--) if (d[r.here[k]].productId) return d[r.here[k]].productId
+    return null
+  }
+
+  refreshPanels() {
+    const r = this.renderer
+    renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : r.here.length > 1 ? r.data[r.here[r.here.length - 1]] : null)
+    this.refreshLog()
+    this.refreshBar()
+  }
+
+  private refreshLog() {
+    const pid = this.contextProduct()
+    const bl = this.backlog
+    const entries: LogEntry[] = []
+    for (const p of bl.products) {
+      if (pid && p.id !== pid) continue
+      const st = bl.states.get(p.id)
+      if (st) for (const change of st.changes) entries.push({ productId: p.id, productName: p.name, change, state: st })
+    }
+    entries.sort((a, b) => b.change.at.localeCompare(a.change.at) || b.change.seq - a.change.seq)
+    $('log-title').textContent = pid ? `Changes in ${bl.products.find(p => p.id === pid)?.name ?? ''}` : 'Recent changes'
+    renderLog(this.log, this, entries.slice(0, 60), !pid)
+  }
+
+  private refreshBar() {
+    const pid = this.contextProduct()
+    $<HTMLButtonElement>('btn-material').disabled = !pid && this.backlog.products.length !== 1
+    this.places && ($<HTMLButtonElement>('btn-back').disabled = false)
+  }
+
+  private afterDraw() {
+    const r = this.renderer
+    const path = r.here.join(',')
+    if (path !== this.herePath) {
+      this.herePath = path
+      const crumbs = $('crumbs')
+      crumbs.replaceChildren(...r.here.flatMap((i, k) => [
+        k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => this.select(r.data[i].id || null, true) }, i === 0 ? 'Portfolio' : r.data[i].title),
+      ]).filter((x): x is HTMLElement => !!x))
+      if (r.selected <= 0) this.refreshPanels()
+      else this.refreshLog()
+    }
+    if (this.cam.settled) this.places.update(this.view())
+  }
+
+  // ----- camera -----
+
+  view(): View {
+    const r = this.renderer
+    return { x: this.cam.x, y: this.cam.y, z: this.cam.z, selected: r.selected > 0 ? r.data[r.selected].id : null, here: r.here.length > 1 ? r.data[r.here[r.here.length - 1]].id : null }
+  }
+
+  private fitAll(instant: boolean) {
+    const [, , w, h2] = this.world.rect
+    void w; void h2
+    const rw = this.world.rect[2], rh = this.world.rect[3]
+    if (instant) this.cam.set(rw / 2, rh / 2, Math.min((this.cam.w * 0.92) / rw, (this.cam.h * 0.92) / rh))
+    else this.cam.flyTo(0, 0, rw, rh, performance.now(), 0.92)
+  }
+
+  /** Flies to a card; a leaf card fills less of the view than a container, which should open. */
+  private flyToNode(i: number, record: boolean) {
+    const r = this.world.rect
+    const leaf = !this.backlog.tree.children[i].length
+    const from = this.view()
+    this.cam.flyTo(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], performance.now(), leaf ? 0.55 : 0.9)
+    const dest = this.cam.destination
+    if (record && dest) this.places.record(from, { x: dest[0], y: dest[1], z: dest[2], selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
+    this.dirty = true
+  }
+
+  private goView(v: View) {
+    const i = v.selected ? this.backlog.tree.byId.get(v.selected) ?? -1 : -1
+    this.renderer.selected = i > 0 ? i : -1
+    this.cam.flyTo(v.x - this.cam.w / (2 * v.z), v.y - this.cam.h / (2 * v.z), this.cam.w / v.z, this.cam.h / v.z, performance.now(), 1)
+    this.dirty = true
+    this.refreshPanels()
+  }
+
+  /** A link's `at` and `in` words open the view there, with no flight. */
+  private fromAddress() {
+    const q = new URLSearchParams(location.search)
+    const at = q.get('at'), inn = q.get('in')
+    const target = at ?? inn
+    const i = target ? this.backlog.tree.byId.get(target) : undefined
+    if (i == null || i <= 0) return
+    const r = this.world.rect, leaf = !this.backlog.tree.children[i].length, fill = leaf ? 0.55 : 0.9
+    this.cam.set(r[i * 4] + r[i * 4 + 2] / 2, r[i * 4 + 1] + r[i * 4 + 3] / 2, Math.min((this.cam.w * fill) / r[i * 4 + 2], (this.cam.h * fill) / r[i * 4 + 3]))
+    if (at) this.renderer.selected = i
+  }
+
+  /** Whether wheel zoom may go on: a card with nothing inside it stops growing once it fills the view. */
+  private zoomCeiling(sx: number, sy: number): number {
+    const i = this.renderer.pick(sx, sy)
+    if (i > 0 && !this.backlog.tree.children[i].length) return (this.cam.w * 1.1) / this.world.rect[i * 4 + 2]
+    return Infinity
+  }
+
+  private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
+    this.cam.zoomAt(sx, sy, f, this.zoomCeiling(sx, sy), this.fitZoom() * 0.6)
+    this.dirty = true
+  }
+
+  private fitZoom() { return Math.min(this.cam.w / this.world.rect[2], this.cam.h / this.world.rect[3]) }
+
+  private wireCanvas(canvas: HTMLCanvasElement) {
+    let down: { x: number; y: number; t: number; px: number; py: number } | null = null
+    let vx = 0, vy = 0, lastMove = 0
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault()
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      const r = canvas.getBoundingClientRect()
+      this.zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0017)), e.clientX - r.left, e.clientY - r.top)
+    }, { passive: false })
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return
+      canvas.setPointerCapture(e.pointerId)
+      this.cam.stop()
+      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY }
+      this.moved = 0; vx = vy = 0
+    })
+    canvas.addEventListener('pointermove', e => {
+      const r = canvas.getBoundingClientRect()
+      if (!down) {
+        const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
+        const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
+        if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true; canvas.style.cursor = next > 0 ? 'pointer' : 'grab' }
+        return
+      }
+      const dx = e.clientX - down.px, dy = e.clientY - down.py
+      this.moved += Math.abs(dx) + Math.abs(dy)
+      down.px = e.clientX; down.py = e.clientY
+      if (this.moved > 4) { this.cam.panBy(dx, dy); canvas.style.cursor = 'grabbing'; this.dirty = true }
+      const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp
+      vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
+    })
+    const up = (e: PointerEvent) => {
+      if (!down) return
+      const r = canvas.getBoundingClientRect()
+      if (this.moved <= 4) this.clickAt(e.clientX - r.left, e.clientY - r.top)
+      else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+      down = null
+      canvas.style.cursor = 'grab'
+    }
+    canvas.addEventListener('pointerup', up)
+    canvas.addEventListener('pointercancel', up)
+    canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
+    canvas.addEventListener('dblclick', e => {
+      const r = canvas.getBoundingClientRect()
+      const i = this.renderer.pick(e.clientX - r.left, e.clientY - r.top)
+      if (i > 0) this.select(this.backlog.data[i].id, true)
+    })
+  }
+
+  private clickAt(sx: number, sy: number) {
+    const i = this.renderer.pick(sx, sy)
+    this.select(i > 0 ? this.backlog.data[i].id : null)
+  }
+
+  private openSearch() { this.search.open() }
+
+  private goUp() {
+    const here = this.renderer.here
+    if (here.length <= 1) return
+    const up = here.length >= 3 ? here[here.length - 2] : 0
+    if (up === 0) { const from = this.view(); this.fitAll(false); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) } else this.flyToNode(up, true)
+  }
+
+  private wireControls() {
+    $('btn-search').addEventListener('click', () => this.openSearch())
+    $('btn-back').addEventListener('click', () => { if (!this.places.back()) this.goUp() })
+    $('btn-forward').addEventListener('click', () => this.places.forward())
+    $('btn-product').addEventListener('click', () => newProductDialog(async id => { await this.loadAll(); this.select(`p:${id}`, true) }))
+    $('btn-material').addEventListener('click', () => {
+      const pid = this.contextProduct() ?? (this.backlog.products.length === 1 ? this.backlog.products[0].id : null)
+      if (pid) this.addMaterial(pid)
+      else this.notice('Zoom into a product first, or select one.')
+    })
+    $('zoom-in').addEventListener('click', () => this.zoomBy(1.5))
+    $('zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.5))
+    $('zoom-fit').addEventListener('click', () => { const from = this.view(); this.fitAll(false); this.select(null); const d = this.cam.destination; if (d) this.places.record(from, { x: d[0], y: d[1], z: d[2], selected: null, here: null }) })
+    addEventListener('keydown', e => this.onKey(e))
+  }
+
+  private onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement | null
+    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+    const inDialog = !!document.querySelector('dialog[open]')
+    if (e.key === 'Escape') {
+      if (inDialog) return
+      if (this.search.isOpen) this.search.close()
+      else if (!this.reader.hidden) this.closeReader()
+      else if (typing) (t as HTMLElement).blur()
+      else if (this.renderer.selected > 0) this.select(null)
+      else this.goUp()
+      e.preventDefault()
+      return
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
+    if (typing || inDialog) return
+    if (e.key === '/') { e.preventDefault(); this.openSearch() }
+    else if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); if (!this.places.back()) this.goUp() }
+    else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
+    else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.flyToNode(this.renderer.selected, true) } }
+    else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
+    else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
+  }
+}
+
+const app = new App()
+void app.start()
+
+// A small read-only window for the browser test: where the view is and where cards stand on screen.
+Object.assign(window, {
+  __zb: {
+    here: () => app.renderer.here.map(i => app.renderer.data[i].id),
+    selected: () => (app.renderer.selected > 0 ? app.renderer.data[app.renderer.selected].id : null),
+    settled: () => app.cam.settled && !app.cam.flying,
+    ready: () => !!app.world && app.backlog.products.length > 0,
+    cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
+    open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
+    same,
+  },
+})
