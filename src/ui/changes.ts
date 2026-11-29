@@ -21,7 +21,9 @@ export function describeOp(op: Op, st: ProductState): string[] {
       const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
       return keys.map(k => `${clip(title(op.id), 36)}: ${k} ${nice(k, (op.before as Record<string, unknown>)[k])} to ${nice(k, (op.after as Record<string, unknown>)[k])}`)
     }
-    case 'plan.set': return [`${op.after.horizon} goal: ${op.before ? `${nice('goal', op.before.goal)} to ` : ''}${nice('goal', op.after.goal)}`]
+    case 'plan.set':
+      if (!op.after) return [`${op.before!.horizon} goal removed: ${nice('goal', op.before!.goal)}`]
+      return [`${op.after.horizon} goal: ${op.before ? `${nice('goal', op.before.goal)} to ` : ''}${nice('goal', op.after.goal)}`]
     case 'source.add': return [`added ${op.source.kind} "${clip(op.source.title)}"`]
     case 'source.groomed': return [`read ${op.sourceIds.length} ${op.sourceIds.length === 1 ? 'source' : 'sources'}`]
     case 'product.update': return Object.keys(op.after).map(k => `${k}: ${nice(k, (op.before as Record<string, unknown>)[k])} to ${nice(k, (op.after as Record<string, unknown>)[k])}`)

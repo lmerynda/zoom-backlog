@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // The server (server/main.ts) listens on 5190 and serves dist/ in production; in development this
 // server proxies /api to it, the SSE stream included.
@@ -11,4 +11,6 @@ export default defineConfig({
   },
   worker: { format: 'es' },
   build: { outDir: 'dist', target: 'es2022' },
+  // Stream worktrees under .claude/ hold copies of test/; without this each suite runs once per copy.
+  test: { include: ['test/**/*.test.ts'] },
 })
