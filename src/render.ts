@@ -40,6 +40,13 @@ const INNER_FROM = 0.3, FACE_OUT = 0.45, HEAD_IN = 0.5, HEAD_FULL = 0.7
 const ITEM_OPEN_A = 400, ITEM_OPEN_B = 500
 /** An open item's text stops growing at this scale of the base card's units: zooming further adds room, not bigger type. */
 const ITEM_TEXT_K = 1.25
+/**
+ * Card text under this many CSS px high is not drawn; at or above it, it is drawn at full strength once the view
+ * rests (a fade is only ever seen in motion), so no settled frame shows faint, sub-AA text.
+ */
+export const LEGIBLE_PX = 7.5
+/** A glyph under this many px is not drawn. */
+const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
 const ICON = 1.05, ICON_GAP = 0.4
 /** Where a closed card's progress bar sits, in local units: just above the foot line. */
@@ -85,6 +92,8 @@ export class Renderer {
   /** This frame's quote cards inside open items, in screen coordinates, for pickQuote. */
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
+  /** Whether this frame is drawn with the view at rest. */
+  private resting = true
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
 
@@ -105,6 +114,8 @@ export class Renderer {
     const frame = new Rectangle(0, 0, 64, 64)
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
+    // Read-only, for the browser test: the words the last frame drew, with their size and strength.
+    Object.assign(window, { __zbText: () => this.shownText() })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -291,7 +302,7 @@ export class Renderer {
 
   /**
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
-   * Returns the lines it used. A label that would be under 5 px high is not drawn.
+   * Returns the lines it used. A label under LEGIBLE_PX high is not drawn; at rest one is drawn whole or not at all.
    */
   private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean }): number {
     if (!str) return 0
@@ -312,8 +323,8 @@ export class Renderer {
       l.sig = sig; l.lines = lines.length
     }
     const px = o.size * o.k
-    if (px < 5) return l.lines
-    const a = o.alpha * smooth(5, 8, px)
+    if (px < LEGIBLE_PX) return l.lines
+    const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
     const t = l.t
     t.tint = o.color
@@ -329,7 +340,8 @@ export class Renderer {
   /** Draws a glyph `size` local units square at (lx, ly) of a card. */
   private icon(i: number, role: string, glyph: Glyph, color: number, o: Box & { lx: number; ly: number; size: number }) {
     const px = o.size * o.k
-    if (px < 6) return
+    const a = this.settle(o.alpha)
+    if (px < ICON_PX || a <= 0.01) return
     const key = `${i}|${role}`
     let s = this.iconSprites.get(key)
     if (!s) { s = new Sprite(this.glyphTex.get(glyph)); this.icons.addChild(s); this.iconSprites.set(key, s) }
@@ -337,9 +349,17 @@ export class Renderer {
     s.position.set(o.x + o.lx * o.k, o.y + o.ly * o.k)
     s.width = s.height = px
     s.tint = color
-    s.alpha = o.alpha * smooth(6, 10, px) * (o.dim ? 0.6 : 1)
+    s.alpha = a * (o.dim ? 0.6 : 1)
     s.visible = true
     this.shown.push(s)
+  }
+
+  /** A strength for words: as given while the view moves; at rest, full or nothing, so no text settles faint. */
+  private settle(a: number) { return this.resting ? (a >= 0.5 ? 1 : 0) : a }
+
+  /** Labels drawn this frame with their on-screen size and strength, for tests. */
+  shownText(): { text: string; px: number; alpha: number }[] {
+    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => ({ text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha }))
   }
 
   // ----- drawing -----
@@ -356,10 +376,14 @@ export class Renderer {
     }
   }
 
-  /** Renders one frame at time `now`. Returns whether something is still animating (a glow fading). */
+  /**
+   * Renders one frame at time `now`. Returns whether another frame is needed: a glow is fading, or this frame was
+   * drawn in motion, so the frame where the view comes to rest is drawn too (its words full or absent).
+   */
   draw(now: number): boolean {
     this.frameNo++
     this.now = now
+    this.resting = this.cam.settled
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.quoteCards = []
@@ -379,7 +403,7 @@ export class Renderer {
     this.drawChildren(0, 1)
     this.drawEdges()
     this.drawMarks()
-    return this.flashes.size > 0
+    return this.flashes.size > 0 || !this.resting
   }
 
   /**

@@ -633,6 +633,25 @@ try {
     await settled(wide)
     check('R2 1920: Escape from the product reaches the portfolio', (await wide.evaluate(() => window.__zb.here())).join() === '', (await wide.evaluate(() => window.__zb.here())).join())
     await wide.context().close()
+
+    // R5: at rest no card text is drawn below a legible size or at part strength, on a phone's cold portfolio or
+    // anywhere on the way into an item.
+    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < 7.5 || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
+    const phone = await at({ width: 320, height: 568 }, '', { hasTouch: true, isMobile: true })
+    check('R5 phone 320 at rest: no card text under 7.5 px or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
+    await phone.context().close()
+    const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
+    const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    const box = await desk.locator('#canvas').boundingBox()
+    await desk.mouse.move(box.x + c[0] + c[2] / 2, box.y + c[1] + c[3] / 2)
+    const seen = []
+    for (let k = 0; k < 14; k++) {
+      await desk.mouse.wheel(0, -200)
+      await settled(desk)
+      seen.push(...await faint(desk))
+    }
+    check('R5 1440: zooming into an item in steps, every rest draws its words whole or not at all', seen.length === 0, seen.slice(0, 3).join(' | '))
+    await desk.context().close()
   }
   // ==== end round two canvas block ====
 
