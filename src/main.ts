@@ -7,10 +7,10 @@ import { Camera } from './zoom/camera.ts'
 import { layoutJobs, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { same, type View } from './zoom/logic.ts'
+import { neighbour, readingOrder, same, type Dir, type Slot, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { renderLog, type LogEntry } from './ui/changes.ts'
-import { renderDetails } from './ui/details.ts'
+import { cardWords, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
@@ -47,6 +47,9 @@ class App implements Ctx {
   readonly log = $('log')
   readonly reader = $('reader')
   readonly canvas = $<HTMLCanvasElement>('canvas')
+  /** Says where the map is and what is selected, for a screen reader; hidden from sight by its own style. */
+  readonly status = h('p', { id: 'map-status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap' })
+  private said = ''
 
   async start() {
     const canvas = $<HTMLCanvasElement>('canvas')
@@ -58,7 +61,13 @@ class App implements Ctx {
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     this.places = new Places(v => ({ at: v.selected, in: v.here }), () => this.cam.w)
     this.places.onGo = v => this.goView(v)
-    this.search = new SearchBox(() => this.backlog, id => this.select(id, true))
+    this.search = new SearchBox(() => this.backlog, id => this.fly(id))
+    // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
+    Object.assign(canvas, { tabIndex: 0 })
+    canvas.setAttribute('role', 'application')
+    canvas.setAttribute('aria-roledescription', 'backlog map')
+    canvas.setAttribute('aria-describedby', 'map-status')
+    this.stageEl.append(this.status)
     this.wireCanvas(canvas)
     this.wireControls()
     new ResizeObserver(() => {
@@ -189,7 +198,11 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
-  fly(nodeId: string) { this.select(nodeId, true) }
+  /** Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the page. */
+  fly(nodeId: string) {
+    this.select(nodeId, true)
+    this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+  }
 
   async openReader(productId: ProductId, ev: Evidence) { await this.showSource(productId, ev.sourceId, [ev]) }
   async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, []) }
@@ -262,6 +275,7 @@ class App implements Ctx {
     renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : r.here.length > 1 ? r.data[r.here[r.here.length - 1]] : null)
     this.refreshLog()
     this.refreshBar()
+    this.announce()
   }
 
   private refreshLog() {
@@ -295,9 +309,39 @@ class App implements Ctx {
         h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => this.select(r.data[i].id || null, true) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       if (r.selected <= 0) this.refreshPanels()
-      else this.refreshLog()
+      else { this.refreshLog(); this.announce() }
     }
     if (this.cam.settled) this.places.update(this.view())
+  }
+
+  /** The map's name and live line: the place it is in and the selected card, in words. */
+  private announce() {
+    const r = this.renderer
+    if (!r.tree) return
+    const place = r.here.map(i => (i === 0 ? 'Portfolio' : r.data[i].title)).join(', ')
+    const sel = r.selected > 0 ? r.data[r.selected] : null
+    const text = `In ${place}. ${sel ? `Selected: ${sel.title}, ${cardWords(sel)}.` : 'Nothing selected.'}`
+    this.canvas.setAttribute('aria-label', `Backlog map, in ${place}. Arrow keys move between cards, Enter goes in, Escape goes out.`)
+    if (text !== this.said) { this.said = text; this.status.textContent = text }
+  }
+
+  /**
+   * An arrow key on the map: with a card selected, its sibling that way; with nothing selected, or the
+   * selected card being the place the view is in, the first card inside it. The view follows a card that is off screen.
+   */
+  private arrow(dir: Dir) {
+    const r = this.renderer, tree = this.backlog.tree, rect = this.world.rect
+    const place = r.here[r.here.length - 1]
+    const into = r.selected <= 0 ? place : r.selected === place && tree.children[place].length ? place : -1
+    const slots = (ids: number[]): Slot[] => ids.map(i => ({ i, x: rect[i * 4], y: rect[i * 4 + 1], w: rect[i * 4 + 2], h: rect[i * 4 + 3] }))
+    const next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : neighbour(slots(tree.children[tree.parent[r.selected]]), r.selected, dir)
+    if (next <= 0) return
+    this.select(this.backlog.data[next].id)
+    const [x, y, w, hh] = r.screenRect(next)
+    if (x < 0 || y < 0 || x + w > this.cam.w || y + hh > this.cam.h) {
+      const vw = this.cam.w / this.cam.z, vh = this.cam.h / this.cam.z
+      this.cam.flyTo(rect[next * 4] + rect[next * 4 + 2] / 2 - vw / 2, rect[next * 4 + 1] + rect[next * 4 + 3] / 2 - vh / 2, vw, vh, performance.now(), 1)
+    }
   }
 
   // ----- camera -----
@@ -466,6 +510,7 @@ class App implements Ctx {
     else if (onControl) return
     else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
     else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.flyToNode(this.renderer.selected, true) } }
+    else if (e.key.startsWith('Arrow') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.arrow(e.key.slice(5).toLowerCase() as Dir) }
     else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
     else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
   }
@@ -483,6 +528,7 @@ Object.assign(window, {
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
+    children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },
 })

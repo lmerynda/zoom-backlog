@@ -17,19 +17,44 @@ function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
 
 function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
 
+const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
+
+/** What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). */
+export function cardWords(d: NodeData): string {
+  const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? HORIZON_NAME[d.horizon] : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
+  return [KIND_WORD[d.kind], where, d.foot, d.alert].filter(Boolean).join(', ')
+}
+
+/**
+ * The cards inside a container, one button each, in the order the map ranks them (the tree's children):
+ * the way to browse the map from the keyboard or a screen reader. A button selects the card and flies to it.
+ */
+function inside(ctx: Ctx, d: NodeData) {
+  const bl = ctx.backlog
+  const i = bl.tree.byId.get(d.id)
+  const kids = i == null ? [] : bl.tree.children[i]
+  if (!kids.length) return null
+  return field('Inside', h('ul', { class: 'plain inside' }, ...kids.map(c => {
+    const k = bl.data[c]
+    return h('li', null, h('button', { class: 'link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) }, k.title),
+      h('span', { class: 'muted' }, ` ${cardWords(k)}`),
+      (k.kind === 'product' || k.kind === 'horizon') && k.goal ? h('p', { class: 'muted' }, k.goal) : null)
+  })))
+}
+
 function itemLink(ctx: Ctx, st: ProductState, id: string) {
   const it = st.items.find(i => i.id === id)
   if (!it) return h('span', { class: 'muted' }, id)
   const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.select(`i:${id}`, true) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
-function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
+function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
   const epicHolds = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
-  const title = h('h2', { class: 'title' }, it.title)
+  const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => {
     const input = h('input', { class: 'title-input', type: 'text', value: it.title, 'aria-label': 'Title' })
     const save = async () => {
@@ -67,6 +92,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item) {
     title,
     h('div', { class: 'row' }, edit),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
+    inside(ctx, d),
     actions,
     it.status === 'open' && field('Horizon', epicHolds
       ? h('p', { class: 'muted' }, 'Part of ', itemLink(ctx, st, parent!.id), ': move the epic to change its horizon.')
@@ -82,13 +108,9 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
-    root.append(h('h2', { class: 'title' }, 'Portfolio'),
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'),
       h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
-      ...bl.products.map(p => {
-        const st = bl.states.get(p.id)
-        return h('div', { class: 'field' }, h('button', { class: 'link strong', type: 'button', onclick: () => ctx.select(`p:${p.id}`, true) }, p.name),
-          h('p', { class: 'muted' }, st?.plans.week?.goal ?? p.vision))
-      }))
+      ...nodes([inside(ctx, bl.data[0])]))
     if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
     return
   }
@@ -96,33 +118,33 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (!st) return
   if (d.kind === 'item' || d.kind === 'epic') {
     const it = st.items.find(i => i.id === d.itemId)
-    if (it) root.append(...nodes(itemPanel(ctx, st, it)))
+    if (it) root.append(...nodes(itemPanel(ctx, st, it, d)))
     return
   }
   if (d.kind === 'horizon' && d.horizon && d.horizon !== 'later') {
     const plan = st.plans[d.horizon]
     root.append(
       ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
-      h('h2', { class: 'title' }, d.title),
+      h('h2', { class: 'title', tabindex: -1 }, d.title),
       plan ? h('p', { class: 'muted' }, windowText(plan.from, plan.to)) : null,
       h('p', { class: 'summary' }, d.goal),
+      inside(ctx, d),
       field('Where this comes from', plan ? quotes(ctx, st, plan.evidence) : h('p', { class: 'muted' }, 'No plan yet.'))]),
     )
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title' }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot))
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
     return
   }
   // Product
   const pr = st.product
   root.append(
     h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
-    h('h2', { class: 'title' }, pr.name),
+    h('h2', { class: 'title', tabindex: -1 }, pr.name),
     h('p', { class: 'summary' }, pr.vision),
     h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
-    field('This week', h('p', null, st.plans.week?.goal ?? 'No goal yet.')),
-    field('This month', h('p', null, st.plans.month?.goal ?? 'No goal yet.')),
+    ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
       h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
         h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
