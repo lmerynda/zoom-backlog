@@ -510,7 +510,11 @@ class App implements Ctx {
   }
 
   /** The zoom at which container i's cards can be read (see READ_PX). */
-  private readZ(i: number): number { return (this.backlog.tree.nodes[i].size ? COLUMN_READ_PX : READ_PX) / (CARD_W * openScale(this.world, i)) }
+  private readZ(i: number): number {
+    const size = this.backlog.tree.nodes[i].size
+    // A column opens by its own width scaled to its local width (render.ts open()); other containers by a child card's width.
+    return size ? (COLUMN_READ_PX * size[0]) / (this.world.rect[i * 4 + 2] * CARD_W) : READ_PX / (CARD_W * openScale(this.world, i))
+  }
 
   /** Flies to a view given as its centre and zoom; returns where it lands. */
   private flyToView([cx, cy, z]: [number, number, number]): [number, number, number] {

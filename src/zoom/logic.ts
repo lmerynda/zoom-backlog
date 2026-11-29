@@ -106,11 +106,11 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
 export const LEAF_OPEN_PX = 520
 /**
  * The on-screen width of a child card at which a container's children can be read: a card's own inside is
- * then about nine tenths open (render.ts OPEN_A..OPEN_B, 105..165), a horizon column's about three quarters,
- * its header whole (COLUMN_OPEN_A..B, 80..125).
+ * then about nine tenths open (render.ts OPEN_A..OPEN_B, 105..165). A horizon column is measured by its own width
+ * scaled to 240 local units (render.ts COLUMN_OPEN_A..B, 120..170); at 160 it is about nine tenths open.
  */
 export const READ_PX = 155
-export const COLUMN_READ_PX = 112
+export const COLUMN_READ_PX = 160
 
 /** A world rectangle: x, y, width, height. */
 export type Rect = [number, number, number, number]

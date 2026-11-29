@@ -605,8 +605,8 @@ try {
     await shot('12-epic-copy')
 
     const VIOLET = [196, 181, 253]
-    // From the epic (going into the item itself now lands with its face open, round two R1), the wheel opens the item.
-    await open('in=i:e-sync')
+    // Going into the item lands with its face open (round two R1); the wheel then gives the quotes more room.
+    await open('in=i:sync-queue')
     const before = await pixels(VIOLET)
     const c = await centre('i:sync-queue')
     await page.mouse.move(c.x, c.y)
@@ -704,7 +704,8 @@ try {
       check(`R1 ${name}: the open item shows at least one quote card`, q[0] >= 1, `${q[0]} quotes at ${q[1]} px wide`)
       if (name === '1440') {
         const words = await p.evaluate(() => window.__zbText().map(t => t.text.replace(/\n/g, ' ')))
-        check('R1 1440: the rest is counted on its own line, not in a quote\'s place', words.some(w => w === '1 more quote in the details panel'), words.filter(w => w.includes('quote')).join(' | '))
+        // Both quotes fit at the merged dive (840 px); a card too small for both counts the rest on its own line.
+        check('R1 1440: every quote is shown, or the rest is counted on its own line, not in a quote\'s place', q[0] === 2 || words.some(w => w === '1 more quote in the details panel'), `${q[0]} quote cards; ${words.filter(w => w.includes('quote')).join(' | ')}`)
       }
       await p.context().close()
     }
