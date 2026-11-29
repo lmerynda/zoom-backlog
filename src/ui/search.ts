@@ -97,7 +97,11 @@ export class SearchBox {
         h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'muted' }, where)))
     })
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
-    if (this.hits.length) this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
+    if (this.hits.length) {
+      this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
+      // The active option is always in sight: the list scrolls the least it can to show it.
+      this.list.querySelector<HTMLElement>('li.on')?.scrollIntoView({ block: 'nearest' })
+    }
     else this.input.removeAttribute('aria-activedescendant')
   }
 }
