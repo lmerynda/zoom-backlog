@@ -37,7 +37,7 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
   if (!entries.length) { root.append(h('p', { class: 'muted' }, 'No changes yet. Edits by you and by the groomer are listed here.')); return }
   root.append(h('ol', { class: 'log' }, ...entries.map(({ productId, productName, change: c, state }) => {
     const undone = c.undoneBy != null
-    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq },
+    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, tabindex: -1 },
       h('div', { class: 'change-head' },
         h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
         h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),

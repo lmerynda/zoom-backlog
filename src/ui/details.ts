@@ -59,10 +59,12 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     const input = h('input', { class: 'title-input', type: 'text', value: it.title, 'aria-label': 'Title' })
     const save = async () => {
       const next = input.value.trim()
-      if (!next || next === it.title) { title.replaceChildren(it.title); return }
+      if (!next || next === it.title) { cancel(); return }
       await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
     }
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); title.replaceChildren(it.title) } })
+    // Leaving the editor gives focus back to Rename, not to the page.
+    const cancel = () => { title.replaceChildren(it.title); edit.focus() }
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
     input.focus(); input.select()
   } }, 'Rename')

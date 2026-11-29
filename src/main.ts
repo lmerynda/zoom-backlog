@@ -46,6 +46,7 @@ class App implements Ctx {
   readonly details = $('details')
   readonly log = $('log')
   readonly reader = $('reader')
+  readonly dock = $('dock')
   readonly canvas = $<HTMLCanvasElement>('canvas')
   /** Says where the map is and what is selected, for a screen reader; hidden from sight by its own style. */
   readonly status = h('p', { id: 'map-status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap' })
@@ -108,7 +109,8 @@ class App implements Ctx {
   }
 
   async refreshProduct(id: ProductId, seq?: number) {
-    if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) return
+    // Already fetched (the live event beat the reply): wait for that fetch's layout, so the caller sees the change drawn.
+    if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) { await this.building; return }
     if (!this.backlog.states.has(id)) { await this.loadAll(); return }
     const st = await api.product(id)
     this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
@@ -213,12 +215,25 @@ class App implements Ctx {
     try {
       if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
     } catch { this.notice('Could not load that source.'); return }
+    const opener = document.activeElement as HTMLElement | null
+    if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, sourceId }
     renderReader(this.reader, src, cited, () => this.closeReader())
     this.reader.hidden = false
     document.body.classList.add('reading')
+    this.reader.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
   }
 
-  closeReader() { this.reader.hidden = true; document.body.classList.remove('reading') }
+  /** The control that opened the reader, to give focus back to; it may have been rebuilt meanwhile, so its source too. */
+  private readerOpener: { el: HTMLElement | null; sourceId: string } | null = null
+
+  closeReader() {
+    this.reader.hidden = true
+    document.body.classList.remove('reading')
+    const o = this.readerOpener
+    this.readerOpener = null
+    const back = o?.el?.isConnected ? o.el : o ? this.dock.querySelector<HTMLElement>(`[data-source="${CSS.escape(o.sourceId)}"]`) ?? this.details.querySelector<HTMLElement>('.title') : null
+    back?.focus({ preventScroll: true })
+  }
 
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
     try {
@@ -238,6 +253,9 @@ class App implements Ctx {
     try {
       const c = await api.undo(productId, seq)
       await this.refreshProduct(productId, c.seq)
+      // Focus moves to the new row, on its own Undo (which redoes), so the change just made is where the keyboard is.
+      const row = this.log.querySelector<HTMLElement>(`li[data-seq="${c.seq}"]`)
+      ;(row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row)?.focus({ preventScroll: false })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.notice(`Change #${seq} is already undone. The log is refreshed.`)
@@ -272,10 +290,35 @@ class App implements Ctx {
 
   refreshPanels() {
     const r = this.renderer
+    const kept = this.focusKey()
     renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : r.here.length > 1 ? r.data[r.here[r.here.length - 1]] : null)
     this.refreshLog()
     this.refreshBar()
     this.announce()
+    this.restoreFocus(kept)
+  }
+
+  /** Where focus is in the dock, as a selector that finds the same control after the panels are rebuilt; null when focus is elsewhere. */
+  private focusKey(): string | null {
+    const a = document.activeElement as HTMLElement | null
+    if (!a || !this.dock.contains(a)) return null
+    const row = a.closest<HTMLElement>('li[data-seq]')
+    const own = a.dataset.act ? `[data-act="${a.dataset.act}"]` : a.dataset.node ? `[data-node="${CSS.escape(a.dataset.node)}"]` : a.dataset.source ? `[data-source="${CSS.escape(a.dataset.source)}"]` : a.classList.contains('title') ? '.title' : ''
+    return `${row ? `li[data-seq="${row.dataset.seq}"] ` : ''}${own || '.title'}`
+  }
+
+  /**
+   * Puts focus back on the control it was on before a rebuild, or on the one that replaced it (Mark done
+   * becomes Reopen), or on the Details heading: never on the page itself.
+   */
+  private restoreFocus(key: string | null) {
+    if (!key) return
+    const a = document.activeElement
+    if (a && a !== document.body && a.isConnected) return
+    const swap: Record<string, string> = { done: 'reopen', drop: 'reopen', reopen: 'done' }
+    const act = /\[data-act="([^"]+)"\]$/.exec(key)?.[1]
+    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(`[data-act="${swap[act]}"]`) : null) ?? this.details.querySelector<HTMLElement>('.title')
+    el?.focus({ preventScroll: true })
   }
 
   private refreshLog() {
@@ -289,7 +332,9 @@ class App implements Ctx {
     }
     entries.sort((a, b) => b.change.at.localeCompare(a.change.at) || b.change.seq - a.change.seq)
     $('log-title').textContent = pid ? `Changes in ${bl.products.find(p => p.id === pid)?.name ?? ''}` : 'Recent changes'
+    const kept = this.focusKey()
     renderLog(this.log, this, entries.slice(0, 60), !pid)
+    this.restoreFocus(kept)
   }
 
   private refreshBar() {
@@ -306,7 +351,7 @@ class App implements Ctx {
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...r.here.flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
-        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => this.select(r.data[i].id || null, true) }, i === 0 ? 'Portfolio' : r.data[i].title),
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.select(null, true) : this.fly(r.data[i].id)) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
