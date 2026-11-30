@@ -1144,6 +1144,30 @@ try {
     await ctx.close()
   }
 
+  // ======== Roadmap quarters: a quarter is a column between This month and Later, and an item can move into one
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    const p = await ctx.newPage()
+    const d = new Date(), qi = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3)
+    const qid = n => `${Math.floor((qi + n) / 4)}-Q${((qi + n) % 4) + 1}`, qname = n => `Q${((qi + n) % 4) + 1} ${Math.floor((qi + n) / 4)}`
+    await p.goto(`${BASE}/?in=p:trailhead`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300)
+    const cols = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
+    check('quarters: Trailhead\'s columns run week, month, next quarter, Later', cols.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:later`, cols.join(','))
+    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= 7.5 && t.alpha > 0.99), qname(1)), qname(1))
+    const rects = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), cols)
+    check('quarters: the columns sit left to right in time order', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0]))
+    await p.goto(`${BASE}/?at=i:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
+    const options = await p.locator('#details select[data-act=move] option').allTextContents()
+    check('quarters: Move offers week, month, eight quarters from this one, Later', options.length === 11 && options[2] === qname(0) && options[9] === qname(7) && options[10] === 'Later', options.join(' | '))
+    await p.locator('#details select[data-act=move]').selectOption(qid(3))
+    await p.waitForFunction(id => window.__zb.children('p:trailhead').some(c => c.id === id), `h:trailhead:${qid(3)}`, { timeout: 10000 }).catch(() => {})
+    const after = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
+    check('quarters: moving an item into a later quarter adds that column in its place', after.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:${qid(3)},h:trailhead:later`, after.join(','))
+    check('quarters: the change log says where it went', (await p.locator('#log li.change').first().textContent()).includes(qname(3)))
+    await ctx.close()
+  }
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

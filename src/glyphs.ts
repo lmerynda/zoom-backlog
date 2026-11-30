@@ -2,7 +2,7 @@
 // The product's frame-and-blocks glyph is zoom-in-architecture's "system"; the rest are the backlog's own.
 import { Graphics } from 'pixi.js'
 
-export const GLYPHS = ['product', 'week', 'month', 'later', 'done', 'epic', 'item', 'blocked'] as const
+export const GLYPHS = ['product', 'week', 'month', 'quarter', 'later', 'done', 'epic', 'item', 'blocked'] as const
 export type Glyph = (typeof GLYPHS)[number]
 
 export function drawGlyph(name: Glyph): Graphics {
@@ -21,6 +21,11 @@ export function drawGlyph(name: Glyph): Graphics {
       g.moveTo(7, 25).lineTo(57, 25).moveTo(21, 6).lineTo(21, 16).moveTo(43, 6).lineTo(43, 16).stroke(line)
       for (const [x, y] of [[19, 35], [32, 35], [45, 35], [19, 47], [32, 47]]) g.rect(x - 3.5, y - 3.5, 7, 7)
       g.fill(0xffffff)
+      break
+    case 'quarter': // a milestone flag on a roadmap
+      g.moveTo(16, 6).lineTo(16, 58).stroke(line)
+      g.poly([19, 8, 52, 18, 19, 32]).fill(0xffffff)
+      g.moveTo(8, 58).lineTo(28, 58).stroke(line)
       break
     case 'later': // an hourglass
       g.moveTo(14, 7).lineTo(50, 7).lineTo(32, 32).lineTo(50, 57).lineTo(14, 57).lineTo(32, 32).closePath().stroke(line)

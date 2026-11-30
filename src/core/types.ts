@@ -4,7 +4,9 @@ export type ProductId = string
 export type SourceId = string
 export type ItemId = string
 
-export type Horizon = 'week' | 'month' | 'later'
+/** A calendar quarter of a roadmap, such as '2027-Q3'. */
+export type Quarter = `${number}-Q${1 | 2 | 3 | 4}`
+export type Horizon = 'week' | 'month' | Quarter | 'later'
 export type Status = 'open' | 'done' | 'dropped'
 export type SourceKind = 'transcript' | 'notes' | 'document'
 export type Actor = 'groomer' | 'user'

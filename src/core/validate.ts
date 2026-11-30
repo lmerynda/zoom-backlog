@@ -1,6 +1,7 @@
 import type {
   ChangeRequest, Evidence, HorizonPlan, Item, ItemFields, Op, Product, ProductState, Source, SourceId,
 } from './types.ts'
+import { isHorizon } from './horizon.ts'
 
 export interface Refusal { status: 409 | 422; reason: string }
 export type Result<T> = { ok: true; value: T } | ({ ok: false } & Refusal)
@@ -21,7 +22,6 @@ function guarded<T>(fn: () => T): Result<T> {
   }
 }
 
-const HORIZONS = ['week', 'month', 'later']
 const STATUSES = ['open', 'done', 'dropped']
 const ACTORS = ['groomer', 'user']
 const ITEM_KINDS = ['epic', 'item']
@@ -81,7 +81,7 @@ function parseField(key: keyof ItemFields, v: unknown, what: string): unknown {
     case 'kind': return oneOf(v, ITEM_KINDS, `${what}.kind`)
     case 'title': return text(v, `${what}.title`)
     case 'summary': return typeof v === 'string' ? v : bad(`${what}.summary must be a string`)
-    case 'horizon': return oneOf(v, HORIZONS, `${what}.horizon`)
+    case 'horizon': return typeof v === 'string' && isHorizon(v) ? v : bad(`${what}.horizon must be week, month, a quarter such as 2027-Q3, or later`)
     case 'status': return oneOf(v, STATUSES, `${what}.status`)
     case 'rank': return typeof v === 'number' && Number.isFinite(v) ? v : bad(`${what}.rank must be a finite number`)
     case 'blockedBy': return idList(v, `${what}.blockedBy`)

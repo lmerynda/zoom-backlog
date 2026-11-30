@@ -10,7 +10,7 @@
   /* a form field's edge: 3:1 on the field and around it (WCAG 1.4.11) */
   --edge: rgba(148, 163, 184, 0.6);
   --text: #cbd5e1; --title: #f1f5f9; --dim: #8a99b0; --sel: rgba(148, 163, 184, 0.14);
-  --week: #2dd4bf; --month: #818cf8; --later: #94a3b8; --done: #4ade80; --product: #60a5fa;
+  --week: #2dd4bf; --month: #818cf8; --quarter: #f472b6; --later: #94a3b8; --done: #4ade80; --product: #60a5fa;
   --warn: #fbbf24; --in: #22d3ee; --quote: #c4b5fd; --bad: #fca5a5;
   --focus: #f8fafc; --act: #e2e8f0; --act-ink: #0b0f17;
   --font: Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -74,6 +74,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .chip.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.1); margin-left: 6px; }
 .tone-week { color: #99f6e4; background: rgba(45, 212, 191, 0.14); border-color: rgba(45, 212, 191, 0.5); }
 .tone-month { color: #c7d2fe; background: rgba(129, 140, 248, 0.16); border-color: rgba(129, 140, 248, 0.55); }
+.tone-quarter { color: #fbcfe8; background: rgba(244, 114, 182, 0.14); border-color: rgba(244, 114, 182, 0.5); }
 .tone-later { color: #e2e8f0; background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.5); }
 .tone-done { color: #bbf7d0; background: rgba(74, 222, 128, 0.14); border-color: rgba(74, 222, 128, 0.5); }
 .field { margin: 16px 0; }
@@ -143,7 +144,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .results .r-title { font-weight: 600; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .results .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .results .dot.tone-week { background: var(--week); } .results .dot.tone-month { background: var(--month); }
-.results .dot.tone-later { background: var(--later); } .results .dot.tone-done { background: var(--done); }
+.results .dot.tone-quarter { background: var(--quarter); } .results .dot.tone-later { background: var(--later); } .results .dot.tone-done { background: var(--done); }
 .results .dot.tone-product, .results .dot.tone-root { background: var(--product); }
 .results .muted { margin-left: auto; font-size: 12px; white-space: nowrap; }
 #notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--panel); color: var(--title); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 9px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }

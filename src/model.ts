@@ -1,9 +1,11 @@
 // Turns the products' states into the tree the viewer zooms through (docs/design.md, zoom levels):
-// portfolio -> product -> three horizons (and a Done box) -> epics and loose items -> an epic's items -> an
+// portfolio -> product -> its horizons (and a Done box) -> epics and loose items -> an epic's items -> an
 // item's summary and quotes (drawn by the renderer from NodeData). An item keeps its own horizon: an epic is
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
+import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
+import type { Tone } from './palette.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
 
@@ -17,7 +19,7 @@ export interface NodeData {
   title: string
   productId: ProductId | null
   /** Colour family: the horizon an item sits in, or 'done'. */
-  tone: Horizon | 'done' | 'product' | 'root'
+  tone: Tone
   horizon: Horizon | null
   itemId: string | null
   /** A product's or horizon's goal, shown on its card. */
@@ -47,8 +49,11 @@ export interface Backlog {
   products: Product[]
 }
 
-export const HORIZONS: Horizon[] = ['week', 'month', 'later']
-export const HORIZON_NAME: Record<Horizon, string> = { week: 'This week', month: 'This month', later: 'Later' }
+/** A horizon's colour family: every quarter shares one. */
+export const horizonTone = (h: Horizon): Tone => (isQuarter(h) ? 'quarter' : h)
+/** The columns a product draws: week, month, each quarter holding open work in time order, Later. */
+export const horizonsOf = (open: Item[]): Horizon[] =>
+  [...new Set<Horizon>(['week', 'month', 'later', ...open.map(i => i.horizon)])].sort(horizonOrder)
 
 export const itemId = (id: string) => `i:${id}`
 export const productNodeId = (id: ProductId) => `p:${id}`
@@ -57,8 +62,8 @@ export const horizonNodeId = (pid: ProductId, h: Horizon | 'done') => (h === 'do
 export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 
 /**
- * A product lays its horizons out as full-height columns across it, and Done as a slimmer fourth, in the local
- * units of a 240 x 150 card: sized so the four columns fill the product's content box and its horizons' work
+ * A product lays its horizons out as full-height columns across it, and Done as a slimmer last one, in the local
+ * units of a 240 x 150 card: sized so the columns fill the product's content box and its horizons' work
  * reads at the product's fit. A column's header band stays as tall as a closed horizon card's. Every column of a
  * product is as tall as its fullest column needs (COLUMN_H for its rows of cards, up to five), so a product with
  * little work does not show tall empty trays. A column with more than five cards widens into lanes instead of
@@ -73,7 +78,13 @@ export const columnLanes = (cards: number) => (cards <= 5 ? 1 : cards <= 10 ? 2 
 /** A product's column height for the most rows of cards any of its columns holds. */
 export const columnHeight = (cards: number) => Math.min(430, Math.max(170, 45 + 131 * Math.min(cards, 5)))
 
-const plural =(n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/**
+ * Where a product's k-th column sits: one row for up to six columns, else rows of even length read like text, so a
+ * roadmap of many quarters keeps the product's shape instead of a thin strip.
+ */
+export const columnCell = (n: number) => { const per = n <= 6 ? n : Math.ceil(n / Math.ceil(n / 6)); return (k: number): [number, number] => [k % per, Math.floor(k / per)] }
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** "1 Dec - 7 Dec" from two ISO dates. */
 export function windowText(from: string, to: string): string {
@@ -95,7 +106,9 @@ export const citeText = (q: Quote) => `${q.source} · ${q.evidence.from === q.ev
 
 const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 
-export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>): Backlog {
+/** `today` (an ISO date) marks a quarter that has ended as past. */
+export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string): Backlog {
+  const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
   const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
@@ -128,20 +141,24 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const kidsOf = (epic: string) => st.items.filter(c => c.parentId === epic && c.status !== 'dropped')
     const openKids = (epic: string, h: Horizon) => open.filter(c => c.parentId === epic && c.horizon === h).sort(byRank)
 
-    const work = HORIZONS.map(h => ({
+    const horizons = horizonsOf(open)
+    const work = horizons.map(h => ({
       own: open.filter(i => i.horizon === h && !inEpic(i)).sort(byRank),
       // Epics from other horizons with open items here, after the horizon's own work.
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
+    const cell = columnCell(horizons.length + (done.length ? 1 : 0))
     const colH = columnHeight(Math.max(done.length, ...counts.map(n => Math.ceil(n / columnLanes(n)))))
-    HORIZONS.forEach((h, col) => {
-      const plan = h === 'later' ? null : st.plans[h]
+    horizons.forEach((h, col) => {
+      const plan = h === 'week' || h === 'month' ? st.plans[h] : null
+      const quarter = isQuarter(h)
       const { own, visiting } = work[col]
-      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / colH, cell: [col, 0], size: [COLUMN_W * columnLanes(counts[col]), colH] }, {
-        ...blank, title: HORIZON_NAME[h], productId: pid, tone: h, horizon: h,
-        goal: plan?.goal ?? (h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
-        sub: plan ? windowText(plan.from, plan.to) : '',
+      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / colH, cell: cell(col), size: [COLUMN_W * columnLanes(counts[col]), colH] }, {
+        ...blank, title: horizonName(h), productId: pid, tone: horizonTone(h), horizon: h,
+        // A quarter has no plan of its own: its epics say what it is for.
+        goal: plan?.goal ?? (quarter ? own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title).join(', ') || plural(own.length, 'item') : h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
+        sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
       for (const it of own) {
@@ -151,14 +168,14 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       for (const e of visiting) {
         const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16 }, {
-          ...itemData(e), title: `${e.title} · ${kids.length} of ${kidsOf(e.id).length}`, tone: h, horizon: h,
-          foot: `Epic in ${HORIZON_NAME[e.horizon]}`, progress: null, copyOf: itemId(e.id),
+          ...itemData(e), title: `${e.title} · ${kids.length} of ${kidsOf(e.id).length}`, tone: horizonTone(h), horizon: h,
+          foot: `Epic in ${horizonName(e.horizon)}`, progress: null, copyOf: itemId(e.id),
         })
         for (const k of kids) addItem(k, itemId(k.id), id)
       }
     })
     if (done.length) {
-      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / colH, cell: [HORIZONS.length, 0], size: [DONE_W, colH] }, {
+      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / colH, cell: cell(horizons.length), size: [DONE_W, colH] }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
       })
       for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))
@@ -177,7 +194,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot = [tallyText(progress, 'No items yet'), away ? `${away} elsewhere` : ''].filter(Boolean).join(' · ')
       }
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
-      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : it.horizon, horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, summary: it.summary, quotes }
+      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, summary: it.summary, quotes }
     }
     function addItem(it: Item, id: string, parent: string) {
       add({ id, parent, kind: it.kind, header: 0.16 }, itemData(it))

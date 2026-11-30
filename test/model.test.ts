@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnHeight, columnLanes, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, columnCell, columnHeight, columnLanes, type NodeData } from '../src/model.ts'
 import { cardSize, layoutJobs, ROW_H, stacked } from '../src/zoom/layout.ts'
 
 const item = (id: string, f: Partial<Item> = {}): Item => ({
@@ -20,7 +20,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]))
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29')
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)
@@ -173,5 +173,45 @@ describe('a product\'s columns (council R12)', () => {
     expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)
     expect(cardSize(bl.tree, node('i:month0').i)).toEqual([240, 150])
     expect(columnLanes(5)).toBe(1); expect(columnLanes(6)).toBe(2); expect(columnLanes(10)).toBe(2); expect(columnLanes(11)).toBe(3)
+  })
+})
+
+describe('roadmap quarters', () => {
+  it('draw a column per quarter with open work, in time order between This month and Later, then Done', () => {
+    const { bl, node, has } = build([
+      item('w'), item('l', { horizon: 'later' }),
+      item('e', { kind: 'epic', title: 'Ledger cut-over', horizon: '2027-Q2' }),
+      item('e1', { parentId: 'e', horizon: '2027-Q2' }), item('e2', { parentId: 'e', horizon: '2027-Q1' }),
+      item('old', { horizon: '2026-Q3' }), item('now', { horizon: '2026-Q4' }),
+      item('gone', { horizon: '2028-Q1', status: 'done' }),
+      item('d', { status: 'done' }),
+    ])
+    const cols = node('p:p').kids
+    expect(cols).toEqual(['h:p:week', 'h:p:month', 'h:p:2026-Q3', 'h:p:2026-Q4', 'h:p:2027-Q1', 'h:p:2027-Q2', 'h:p:later', 'd:p'])
+    // Eight columns wrap into two rows of four, read like text.
+    expect(cols.map(id => bl.tree.nodes[node(id).i].cell)).toEqual([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]])
+    // A quarter with only finished work draws no column.
+    expect(has('h:p:2028-Q1')).toBe(false)
+    const q2 = node('h:p:2027-Q2').d
+    expect([q2.title, q2.tone, q2.sub, q2.goal]).toEqual(['Q2 2027', 'quarter', 'Apr to Jun', 'Ledger cut-over'])
+    expect(node('h:p:2026-Q3').d.sub).toBe('Past, Jul to Sep')
+    expect(node('h:p:2026-Q4').d.sub).toBe('Now, Oct to Dec')
+    expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
+    // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
+    expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
+    expect(node('i:e@2027-Q1').d.foot).toBe('Epic in Q2 2027')
+    expect(node('i:e2').d.tone).toBe('quarter')
+  })
+
+  it('keep up to six columns in one row and wrap more into even rows', () => {
+    expect([0, 1, 2, 3, 4, 5].map(columnCell(6))).toEqual([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]])
+    expect([0, 3, 4, 6].map(columnCell(7))).toEqual([[0, 0], [3, 0], [0, 1], [2, 1]])
+    expect([5, 6, 10].map(columnCell(11))).toEqual([[5, 0], [0, 1], [4, 1]])
+    expect(columnCell(13)(12)).toEqual([2, 2])
+    expect(columnCell(1)(0)).toEqual([0, 0])
+  })
+
+  it('leave a product with no quarters as week, month, Later', () => {
+    expect(build([item('w')]).node('p:p').kids).toEqual(['h:p:week', 'h:p:month', 'h:p:later'])
   })
 })

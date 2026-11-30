@@ -68,6 +68,7 @@ const T0 = Date.parse('2026-11-26T09:00:00Z')
 const at = n => new Date(T0 + n * 3600e3).toISOString()
 const W = { from: '2026-11-30', to: '2026-12-06' }
 const M = { from: '2026-11-30', to: '2026-12-30' }
+const NEXT_QUARTER = (() => { const d = new Date(), i = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3) + 1; return `${Math.floor(i / 4)}-Q${(i % 4) + 1}` })()
 
 const sources = {
   harbor: [
@@ -152,6 +153,8 @@ function seedTrailhead() {
     it(p, 'save-route', { title: 'Save a route and reopen it', summary: 'A drawn route is stored and listed on the home screen.', horizon: 'week', rank: 1, evidence: [cite(p, 's1', 'saving a route')] }),
     it(p, 'elev', { title: 'Elevation profile under the route', summary: 'The route screen shows a gain and loss chart.', horizon: 'month', rank: 1, evidence: [cite(p, 's1', 'Elevation profile')] }),
     it(p, 'weather', { title: 'Weather at the trailhead', summary: 'Only if a free data source exists.', horizon: 'later', rank: 1, evidence: [cite(p, 's1', 'free source')] }),
+    // On the roadmap for next quarter (worked out from today, so the fixture never ages into a past quarter).
+    it(p, 'offline-maps', { title: 'Offline maps for saved routes', summary: 'A saved route carries its map tiles, so it opens with no signal.', horizon: NEXT_QUARTER, rank: 1, evidence: [cite(p, 's1', 'saving a route')] }),
   ]
   const changes = [
     { actor: 'user', runId: null, reason: 'Added the founders sync notes', ops: [{ op: 'source.add', source: { id: 's1', productId: p, kind: 'notes', title: sources.trailhead[0].title, occurredOn: '2026-11-26', addedAt: at(8), lines: trailLines } }], at: at(8) },
@@ -222,7 +225,7 @@ function validate(log, req) {
       const cur = f.items.find(i => i.id === op.id)
       if (!cur) throw new Refused(422, `no item ${op.id}`)
       for (const k of Object.keys(op.before)) if (!same(cur[k], op.before[k])) throw new Refused(409, `${op.id}.${k} is now ${JSON.stringify(cur[k])}`)
-      if (op.after.horizon && !['week', 'month', 'later'].includes(op.after.horizon)) throw new Refused(422, 'unknown horizon')
+      if (op.after.horizon && !['week', 'month', 'later'].includes(op.after.horizon) && !/^\d{4}-Q[1-4]$/.test(op.after.horizon)) throw new Refused(422, 'unknown horizon')
       if (op.after.status && !['open', 'done', 'dropped'].includes(op.after.status)) throw new Refused(422, 'unknown status')
     } else if (op.op === 'item.create') {
       if (f.items.some(i => i.id === op.item.id)) throw new Refused(422, `item ${op.item.id} exists`)

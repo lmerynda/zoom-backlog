@@ -13,13 +13,19 @@ the item came from.
 - It runs on this PC behind Tailscale Serve, for one user. No accounts.
 - An item keeps its own horizon (2026-11-29, after the UX council). An epic is drawn in every horizon where it has
   open items, named with how many of its items sit there, and each item moves on its own.
+- A roadmap is planned in calendar quarters (2026-11-29, after the 12-team stress test): a horizon may be a quarter
+  (`2027-Q3`, read "Q3 2027") between This month and Later, so a two-year program keeps its shape instead of
+  flattening into Later. Quarters are absolute, not rolling: an item planned for Q3 2027 stays there as time passes,
+  and a quarter that has ended with open work in it says "Past" until the groomer moves that work. A quarter has no
+  plan of its own; its epics say what it is for. Later is what is wanted but not scheduled.
 
 ## Data shape
 State is a fold over an append-only log of changes, one log per product. The log is the only thing written; items,
 goals and the change history are all read from it. A change without a log entry cannot exist, and undo is a new entry.
 
 ```ts
-type Horizon = 'week' | 'month' | 'later'          // where open work sits
+type Quarter = `${number}-Q${1 | 2 | 3 | 4}`      // a roadmap quarter, '2027-Q3'
+type Horizon = 'week' | 'month' | Quarter | 'later' // where open work sits, in that time order
 type Status  = 'open' | 'done' | 'dropped'          // done/dropped leave the horizons but stay readable
 
 interface Product { id: ProductId; name: string; vision: string }   // vision: one or two sentences
@@ -98,8 +104,8 @@ standing automation and waits for the user's go.
 
 ## Zoom levels
 1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
-2. Product: the week, month and later horizons as columns across it, each with its goal in its band, and Done as a
-   slimmer fourth column whose band counts its finished items. Every column of a product is as tall as its fullest
+2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
+   each with its goal in its band (a quarter's band names its epics), and Done as a slimmer last column whose band counts its finished items. Every column of a product is as tall as its fullest
    column needs (up to five cards), so little work leaves no tall empty trays. A column stacks up to five cards one
    wide as row cards (240 x 110 units) from its top, as wide as the column allows, and packs more as base cards. Every
    column opens by its own width on screen, so all of a product's columns open together: at 1440 x 900 with the dock

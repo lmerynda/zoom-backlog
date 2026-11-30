@@ -1,13 +1,14 @@
 // The change log panel: newest first, who and why, a short readable diff per op, Undo.
 import type { Change, Op, ProductState } from '../core/types.ts'
 import { invert } from '../core/undo.ts'
-import { HORIZON_NAME, horizonNodeId, itemId, productNodeId } from '../model.ts'
+import { horizonNodeId, itemId, productNodeId } from '../model.ts'
+import { horizonName, isHorizon } from '../core/horizon.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
 
 const clip = (s: string, n = 60) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s }
 const nice = (k: string, v: unknown): string => {
   if (v == null) return 'none'
-  if (k === 'horizon' && typeof v === 'string') return HORIZON_NAME[v as keyof typeof HORIZON_NAME] ?? v
+  if (k === 'horizon' && typeof v === 'string') return isHorizon(v) ? horizonName(v) : v
   if (Array.isArray(v)) return v.length ? `${v.length} linked` : 'none'
   if (typeof v === 'string') return `"${clip(v)}"`
   return String(v)
@@ -61,7 +62,7 @@ export function cardsTouched(productId: string, changes: Change[]): string[] {
 export function describeOp(op: Op, st: ProductState): string[] {
   const title = (id: string) => st.items.find(i => i.id === id)?.title ?? id
   switch (op.op) {
-    case 'item.create': return [`added ${op.item.kind} "${clip(op.item.title)}" to ${HORIZON_NAME[op.item.horizon]}`]
+    case 'item.create': return [`added ${op.item.kind} "${clip(op.item.title)}" to ${horizonName(op.item.horizon)}`]
     case 'item.update': {
       const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
       return keys.map(k => `${clip(title(op.id), 36)}: ${k} ${pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])}`)

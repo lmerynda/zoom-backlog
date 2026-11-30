@@ -1,0 +1,50 @@
+// Where open work sits, in time order: the rolling week and month the plans cover, then calendar quarters for a
+// roadmap ("2027-Q3", read "Q3 2027"), then Later for what is wanted but not scheduled. See docs/design.md.
+import type { Horizon, Quarter } from './types.ts'
+
+const QUARTER = /^(\d{4})-Q([1-4])$/
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export const isQuarter = (h: string): h is Quarter => QUARTER.test(h)
+export const isHorizon = (h: string): h is Horizon => h === 'week' || h === 'month' || h === 'later' || isQuarter(h)
+
+const parts = (q: Quarter): [number, number] => { const m = QUARTER.exec(q)!; return [Number(m[1]), Number(m[2])] }
+
+/** The quarter an ISO date (or the start of one) falls in. */
+export function quarterOf(date: string): Quarter {
+  const [y, m] = date.split('-').map(Number)
+  return `${y}-Q${Math.floor((m - 1) / 3) + 1}` as Quarter
+}
+
+/** The quarter `n` after `q` (before it when negative). */
+export function addQuarters(q: Quarter, n: number): Quarter {
+  const [y, k] = parts(q)
+  const i = y * 4 + (k - 1) + n
+  return `${Math.floor(i / 4)}-Q${(i % 4) + 1}` as Quarter
+}
+
+/** "Q3 2027". */
+export const quarterName = (q: Quarter) => { const [y, k] = parts(q); return `Q${k} ${y}` }
+/** "Jul to Sep". */
+export const quarterMonths = (q: Quarter) => { const k = parts(q)[1]; return `${MONTH[(k - 1) * 3]} to ${MONTH[(k - 1) * 3 + 2]}` }
+
+export const horizonName = (h: Horizon) => (h === 'week' ? 'This week' : h === 'month' ? 'This month' : h === 'later' ? 'Later' : quarterName(h))
+
+/** Week, month, the quarters in time order, Later. */
+export function horizonOrder(a: Horizon, b: Horizon): number {
+  const at = (h: Horizon) => (h === 'week' ? -2 : h === 'month' ? -1 : h === 'later' ? Infinity : parts(h)[0] * 4 + parts(h)[1])
+  return at(a) - at(b)
+}
+
+/** Today's local date as an ISO date. */
+export function today(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+}
+
+/** Where an item can be moved: week, month, the next eight quarters (two years), any quarter already in use, Later. */
+export function moveTargets(inUse: Horizon[], date: string): Horizon[] {
+  const now = quarterOf(date)
+  const ahead = Array.from({ length: 8 }, (_, k) => addQuarters(now, k))
+  return [...new Set<Horizon>(['week', 'month', ...ahead, ...inUse, 'later'])].sort(horizonOrder)
+}

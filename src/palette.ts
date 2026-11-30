@@ -3,17 +3,17 @@
 
 /**
  * The palette, as numbers for the canvas; the page's CSS carries the same values as custom properties.
- * One colour per place work sits (week, month, later, done) and one for products. Amber says out (what the
+ * One colour per place work sits (week, month, a roadmap quarter, later, done) and one for products. Amber says out (what the
  * selection blocks) and wait (blocked, new material); cyan says in (what blocks the selection); violet is a
  * quote; white is focus.
  */
 export const COLORS = {
   stage: 0x04060c, base: 0x0b0f17, title: 0xf1f5f9, body: 0xcbd5e1, dim: 0x8a99b0, grid: 0x8193bd,
-  week: 0x2dd4bf, month: 0x818cf8, later: 0x94a3b8, done: 0x4ade80, product: 0x60a5fa, root: 0x60a5fa,
+  week: 0x2dd4bf, month: 0x818cf8, quarter: 0xf472b6, later: 0x94a3b8, done: 0x4ade80, product: 0x60a5fa, root: 0x60a5fa,
   edge: 0x8193bd, out: 0xfbbf24, in: 0x22d3ee, warn: 0xfbbf24, focus: 0xffffff, quote: 0xc4b5fd,
 } as const
 
-export type Tone = 'week' | 'month' | 'later' | 'done' | 'product' | 'root'
+export type Tone = 'week' | 'month' | 'quarter' | 'later' | 'done' | 'product' | 'root'
 
 export function mix(a: number, b: number, t: number) {
   const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t

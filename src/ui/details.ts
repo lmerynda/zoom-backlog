@@ -1,6 +1,7 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
 import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
-import { HORIZONS, HORIZON_NAME, itemId, windowText, type NodeData } from '../model.ts'
+import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
+import { horizonName, isQuarter, moveTargets, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
@@ -24,7 +25,7 @@ const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizo
  * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item".
  */
 export function cardWords(d: NodeData): string {
-  const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? HORIZON_NAME[d.horizon] : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
+  const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? horizonName(d.horizon) : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
   const kind = KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
   return [kind, where, d.foot, d.alert].filter(Boolean).join(', ')
 }
@@ -105,24 +106,24 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const move = h('select', { 'aria-label': copy ? 'Move epic home to horizon' : 'Move to horizon', 'data-act': 'move', onchange: (e: Event) => {
     const to = (e.target as HTMLSelectElement).value as Horizon
     if (to === it.horizon) return
-    const why = `Moved "${it.title}" to ${HORIZON_NAME[to]}`
+    const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
     // Once moved, the view flies to the card in its new place, where it glows; focus stays on this control.
     const follow = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
     if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
-  } }, ...HORIZONS.map(hz => h('option', { value: hz, selected: hz === it.horizon }, HORIZON_NAME[hz])))
+  } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
   return [
     h('div', { class: 'chips' },
-      copy ? h('span', { class: `chip tone-${copy.here}` }, HORIZON_NAME[copy.here]) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : it.horizon}` }, it.status === 'open' ? HORIZON_NAME[it.horizon] : STATUS_WORD[it.status]),
+      copy ? h('span', { class: `chip tone-${horizonTone(copy.here)}` }, horizonName(copy.here)) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : horizonTone(it.horizon)}` }, it.status === 'open' ? horizonName(it.horizon) : STATUS_WORD[it.status]),
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
     h('div', { class: 'row' }, edit),
-    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${HORIZON_NAME[copy.here]} · Epic home: ${HORIZON_NAME[it.horizon]}`),
+    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: ${horizonName(it.horizon)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
     actions,
@@ -161,7 +162,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     if (it) root.append(...nodes(itemPanel(ctx, st, it, d)))
     return
   }
-  if (d.kind === 'horizon' && d.horizon && d.horizon !== 'later') {
+  if (d.kind === 'horizon' && (d.horizon === 'week' || d.horizon === 'month')) {
     const plan = st.plans[d.horizon]
     root.append(
       ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
@@ -174,7 +175,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : 'Open work that is not planned for the next month.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
     return
   }
   // Product

@@ -383,7 +383,7 @@ export class Renderer {
   private glyph(d: NodeData): Glyph {
     switch (d.kind) {
       case 'product': case 'root': return 'product'
-      case 'horizon': return d.horizon ?? 'later'
+      case 'horizon': return d.tone === 'quarter' ? 'quarter' : (d.horizon as Glyph | null) ?? 'later'
       case 'done': return 'done'
       case 'epic': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'epic'
       case 'item': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'item'

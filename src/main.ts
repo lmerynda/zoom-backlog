@@ -2,6 +2,7 @@ import { Application } from 'pixi.js'
 import type { Evidence, ProductId, ProductState, Source } from './core/types.ts'
 import { api, ApiError } from './api.ts'
 import { buildBacklog, type Backlog, type NodeData } from './model.ts'
+import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
@@ -29,7 +30,7 @@ const ROW_GLOW_MS = 3000
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 class App implements Ctx {
-  backlog: Backlog = buildBacklog([], new Map())
+  backlog: Backlog = buildBacklog([], new Map(), today())
   world!: World
   readonly cam = new Camera()
   renderer!: Renderer
@@ -138,7 +139,7 @@ class App implements Ctx {
     const states = await Promise.all(list.map(s => api.product(s.product.id)))
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
-    this.backlog = buildBacklog(list.map(s => s.product), map)
+    this.backlog = buildBacklog(list.map(s => s.product), map, today())
     await this.relayout(first)
     this.$empty()
   }
@@ -156,7 +157,7 @@ class App implements Ctx {
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.backlog.states).set(id, st)
     const products = this.backlog.products.map(p => (p.id === id ? st.product : p))
-    this.backlog = buildBacklog(products, states)
+    this.backlog = buildBacklog(products, states, today())
     await this.relayout(false)
   }
 

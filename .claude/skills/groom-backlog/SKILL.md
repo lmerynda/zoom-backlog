@@ -26,7 +26,11 @@ whose week plan ends before today, one after another.
    - Titles are an outcome in at most eight words ("Players can trade ore between outposts"), not a task verb list.
      Summaries say what done looks like in two or three sentences.
    - **Week:** what will be finished in the next 7 days. At most about seven items; anything that will not finish this
-     week belongs in month. **Month:** the next 30 days. **Later:** everything else that is still wanted.
+     week belongs in month. **Month:** the next 30 days. **Quarter** (`2027-Q3`): work the material
+     places in a calendar quarter beyond this month, such as a roadmap ("in Q3 we migrate the ledger"). **Later:**
+     everything else that is still wanted, with no time agreed. Work left in a quarter that has ended goes to week,
+     month, a coming quarter or later, whichever the material supports; an epic titled with its quarter ("Q3 2027:
+     …") moves to that quarter and loses the prefix.
    - Rank within each horizon by what the material says matters most; blockers above what they block.
    - `blockedBy` only when the material says one thing waits for another.
 3. **Plans.** Rewrite the week and month goals whenever their contents changed or their window has passed. A goal is

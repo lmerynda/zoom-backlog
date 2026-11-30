@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { bandFill, cardFill, COLORS, contrast, metaColor, mix, quoteFill, trackEdge, type Tone } from '../src/palette.ts'
 
-const TONES: Tone[] = ['week', 'month', 'later', 'done', 'product']
+const TONES: Tone[] = ['week', 'month', 'quarter', 'later', 'done', 'product']
 const steps = [0, 0.25, 0.5, 0.75, 1]
 
 /** Every fill a card of this tone can show, opaque and as a dimmed body (half strength over the stage). */

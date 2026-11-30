@@ -25,10 +25,14 @@ goal quotes the transcript line it rests on. Seeding takes about 0.6 s; the data
 - **Column names were too small to draw at the product's fit** (about 6 px, under the legibility floor, so Done's
   band showed nothing): the column bands' type is sized to their 45-unit band, and Done's band is as tall as the rest.
 
+## Decided by the owner: roadmap quarters
+- **Two years flattened into "Later"** (horizons were this week, this month and later; seven quarters shared one
+  bucket and the quarter lived only in epic titles). The owner chose quarters: a horizon may now be a calendar quarter
+  (`2027-Q3`), drawn as a column between This month and Later, and the seed puts each quarterly epic in its quarter.
+  A product with more than six columns wraps them into rows read like text, so Payments (week, month, seven quarters,
+  Later, Done) reads as a two-row roadmap at the product's fit; at 1920 x 1080 every column name and epic draws.
+
 ## Not fixed: limits of the model, for the owner to decide
-- **Two years flatten into "Later".** Horizons are this week, this month and later, so seven quarters share one
-  bucket; the quarter lives only in each epic's title ("Q3 2027: …"), placed by rank. A roadmap horizon (quarters, or
-  next quarter / this half / later) would give a long program its shape.
 - **Teams cannot depend on each other.** A blocker must be in the same product, so "Payments waits on Identity's token
   exchange" can only be written in a summary. Either products grouped into a program with links across them, or
   teams as a level inside one product.

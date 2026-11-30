@@ -116,6 +116,12 @@ describe('changes', () => {
     expect((await api.state(id)).sources[0].groomed).toBe(true)
   })
 
+  it('keeps an item in a roadmap quarter', async () => {
+    const id = await api.product('Quarters')
+    expect((await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001', { horizon: '2027-Q3' }) }])).status).toBe(200)
+    expect((await api.state(id)).items[0].horizon).toBe('2027-Q3')
+  })
+
   it('refuses unknown ids, bad enum values, a blank reason and source.add, with reasons', async () => {
     const id = await api.product('Refusals')
     const unknownItem = await api.change(id, [{ op: 'item.update', id: 'it-nope01', before: { horizon: 'later' }, after: { horizon: 'week' } }])
@@ -124,6 +130,7 @@ describe('changes', () => {
     const horizon = await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001', { horizon: 'soon' as never }) }])
     expect(horizon).toMatchObject({ status: 422 })
     expect(horizon.body.error).toContain('horizon')
+    for (const q of ['2027-Q5', '2027-Q0', '27-Q1', 'Q1-2027']) expect((await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001', { horizon: q as never }) }])).status).toBe(422)
     const status = await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001', { status: 'wip' as never }) }])
     expect(status.body.error).toContain('status')
     const kind = await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001', { kind: 'story' as never }) }])

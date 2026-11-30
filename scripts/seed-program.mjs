@@ -2,7 +2,7 @@
 // Seeds an imaginary large program into a running server, through the same HTTP API the groomer uses: "Atlas", a
 // two-year replatforming of a logistics company, run by 12 teams. Each team is a product with its own transcripts
 // (a two-year roadmap offsite, a sprint planning, a retro, and for some an ungroomed steering note), eight quarterly
-// epics from Q1 2027 to Q4 2028 with their items, a week and a month goal, finished and dropped work, blockers inside
+// epics from Q1 2027 to Q4 2028 with their items (each in its roadmap quarter; the first in this month), a week and a month goal, finished and dropped work, blockers inside
 // the team, and dependencies on other teams written into summaries (the model links blockers only inside a product).
 // Every item and goal quotes the transcript line it rests on. Content and ids are fixed by the seed, so a run is
 // reproducible. Run against an empty data folder:
@@ -22,6 +22,8 @@ const int = (a, b) => a + Math.floor(rnd() * (b - a + 1))
 
 const PEOPLE = ['Maya', 'Dev', 'Sam', 'Priya', 'Jonas', 'Aiko', 'Tomás', 'Ola', 'Ruth', 'Kwame', 'Lena', 'Marek', 'Zoë', 'Ines']
 const QUARTERS = ['Q1 2027', 'Q2 2027', 'Q3 2027', 'Q4 2027', 'Q1 2028', 'Q2 2028', 'Q3 2028', 'Q4 2028']
+/** The horizon of a roadmap quarter: 'Q3 2027' -> '2027-Q3'. */
+const quarterId = q => { const [k, y] = QUARTERS[q].split(' '); return `${y}-${k}` }
 const TEAM_LIST = [
   ['Platform Core', 'The services every team builds on are boring, fast and observable.', ['service mesh', 'deploy pipeline', 'config store', 'secrets rotation', 'rate limiter', 'job scheduler', 'tracing', 'region failover'],
     ['Mesh everywhere', 'Deploys in minutes', 'One config store', 'Zero standing secrets', 'Second region live', 'Self-serve capacity', 'Cost per request halved', 'Legacy hosts retired']],
@@ -107,10 +109,10 @@ for (const [team, vision, nouns, themes] of TEAM_LIST) {
   // One groom change per quarter: its epic and items, with blockers inside the team.
   let prevLast = null
   for (const p of plan) {
-    const epicHorizon = p.q === 0 ? 'month' : 'later'
-    const ops = [{ op: 'item.create', item: { id: p.epicId, productId: pid, parentId: null, kind: 'epic', title: `${QUARTERS[p.q]}: ${p.theme}`, summary: `${p.theme}, planned for ${QUARTERS[p.q]} at the offsite.`, horizon: epicHorizon, status: 'open', rank: p.q, blockedBy: [], evidence: [cite(src, `${QUARTERS[p.q]}: ${p.theme}`)] } }]
+    const epicHorizon = p.q === 0 ? 'month' : quarterId(p.q)
+    const ops = [{ op: 'item.create', item: { id: p.epicId, productId: pid, parentId: null, kind: 'epic', title: p.theme, summary: `${p.theme}, planned for ${QUARTERS[p.q]} at the offsite.`, horizon: epicHorizon, status: 'open', rank: p.q, blockedBy: [], evidence: [cite(src, `${QUARTERS[p.q]}: ${p.theme}`)] } }]
     p.kids.forEach((k, n) => {
-      const horizon = p.q === 0 ? (n < 3 ? 'week' : 'month') : p.q === 1 && n === 0 ? 'month' : 'later'
+      const horizon = p.q === 0 ? (n < 3 ? 'week' : 'month') : p.q === 1 && n === 0 ? 'month' : quarterId(p.q)
       const blockedBy = []
       if (n > 0 && chance(0.3)) blockedBy.push(p.kids[n - 1].id)
       if (n === 0 && prevLast && chance(0.35)) blockedBy.push(prevLast)
