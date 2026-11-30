@@ -5,16 +5,19 @@ each product's items crisp and its plan for the next week and month clear. Zoom 
 This week / This month / Later, into epics and items, and down to the transcript lines each one came from. Every
 change, the groomer's or yours, is in the change log with one-click Undo.
 
-- Run: `npm install`, `npx vite build`, `node server/main.ts` (port 5190, data in `<data folder>`,
-  outside the repo because transcripts are private).
+- Run: `npm install`, `npx vite build`, then `BACKLOG_DATA=<data folder> node server/main.ts` (port 5190, or `PORT`).
+  The data folder lives outside the repo: transcripts are private. This repo holds source only; how and where it is
+  deployed (data folder, start script, network address) is kept with the deployment, never committed here.
 - Develop: the server as above plus `npx vite` (port 5191, proxies /api).
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.
 - Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
   the fake server in `scripts/fake-server.mjs`).
-- Stress: a two-year program of 12 teams (about 670 items) through the real API, into a folder of its own:
-  `PORT=5290 BACKLOG_DATA=<stress data folder> node server/main.ts`, then
-  `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs` on the empty folder. What it found:
+- Stress: a two-year program of 12 teams (about 670 items) through the real API, into an empty data folder of its
+  own: `PORT=5290 BACKLOG_DATA=<empty folder> node server/main.ts`, then
+  `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs`. What it found:
   [docs/research/2026-11-29-stress-12-teams.md](docs/research/2026-11-29-stress-12-teams.md).
+- Private-details check: `npx vitest run test/private.test.ts` refuses machine paths, private hostnames and email
+  addresses in tracked files.
 
 Design and the reasons behind it: [docs/design.md](docs/design.md). Terms: [GLOSSARY.md](GLOSSARY.md).

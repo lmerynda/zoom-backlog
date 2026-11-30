@@ -4,12 +4,13 @@
 // Run: node scripts/viewer-test.mjs   (starts its own fake server on 5192 and Vite on 5193, or VIEWER_TEST_PORTS, so a dev setup on 5190/5191 can stay up)
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SHOTS = process.env.SHOTS ?? 'shots'
+const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
 // Ports from the environment so parallel worktrees can each run the suite: VIEWER_TEST_PORTS=5292,5293.
 const [API, WEB] = (process.env.VIEWER_TEST_PORTS ?? '5192,5193').split(',').map(Number)
 const BASE = `http://localhost:${WEB}`

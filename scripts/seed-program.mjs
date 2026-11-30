@@ -6,7 +6,7 @@
 // the team, and dependencies on other teams written into summaries (the model links blockers only inside a product).
 // Every item and goal quotes the transcript line it rests on. Content and ids are fixed by the seed, so a run is
 // reproducible. Run against an empty data folder:
-//   PORT=5290 BACKLOG_DATA=<stress data folder> node server/main.ts
+//   PORT=5290 BACKLOG_DATA=<an empty folder outside the repo> node server/main.ts
 //   BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs [--teams 12] [--seed 7]
 const BASE = (process.env.BACKLOG_URL ?? 'http://127.0.0.1:5290').replace(/\/$/, '')
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean).map(s => s.trim().split(/\s+/)))

@@ -5,7 +5,7 @@ Opus 5.5 (chair), Fable 5.2 and Codex (gpt-6.2-astra, xhigh). Each seat drove it
 Notes, Ledgerly, Trailhead) with real mouse, wheel, touch and keyboard input through Playwright, at 1440×900 and
 1920×1080 at DPR 2, 200% zoom (720×450 CSS px), 390×844 and 320×568 with touch, and reduced motion, and compared it
 with zoom-in-architecture's viewer. None saw the others' reports. Reports, scripts and about 170 screenshots are
-working files in `<council folder>/` and are not committed.
+working files outside the repo and are not committed.
 
 Not checked by any seat: speech in a real screen reader, a physical phone, Firefox and Safari, a backlog of more than
 a few dozen items.
@@ -110,8 +110,8 @@ device-pixel-ratio changes.
 
 # Round two, 2026-11-29: the fixed build (bc16652)
 
-The same three seats, independent again, on fresh fake stacks at the same sizes. Reports and screenshots are in
-`<council folder>/round2\`.
+The same three seats, independent again, on fresh fake stacks at the same sizes. Reports and screenshots are working
+files outside the repo.
 
 ## Verdict
 All three: it holds up and still feels like zoom-in-architecture's night map. Fable finds it more game-like than the

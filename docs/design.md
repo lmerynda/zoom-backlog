@@ -92,7 +92,8 @@ and statuses are known values, and `before` matches current state (so a groomer 
 and re-reads instead of overwriting the user's edit).
 
 ## Storage
-`<data folder>` (outside the repo: transcripts are private and never go to GitHub):
+The folder `BACKLOG_DATA` names, outside the repo (transcripts are private and never go to GitHub; the server does
+not start without it):
 `products.json`, and per product `<id>/log.jsonl` (one Change per line, appended with fsync).
 
 ## The groomer

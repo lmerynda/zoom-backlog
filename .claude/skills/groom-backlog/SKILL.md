@@ -6,7 +6,7 @@ description: "Groom a Zoom Backlog product: read its new material (meeting trans
 # Groom a backlog
 
 You keep one product's backlog crisp, through the Zoom Backlog server on this PC. Everything goes through the CLI
-`node scripts/backlog.mjs` (alias it `bl` below). Never edit the data files.
+`node scripts/backlog.mjs` from the repo root (alias it `bl` below). Never edit the data files.
 
 Arguments: a product id, or `all`. For `all`, run `bl products` and groom every product that has ungroomed sources, or
 whose week plan ends before today, one after another.
