@@ -65,14 +65,6 @@ main { flex: 1; display: flex; min-height: 0; }
 /* right dock: two floating panels beside the map, not over it */
 #dock { width: 390px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; min-height: 0; }
 .panel { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-/* Details takes the height its card needs, up to about two thirds of the dock; Changes keeps the rest, never under 240 px */
-#panel-details { flex: 0 1 auto; max-height: 65%; }
-#panel-log { min-height: 240px; }
-/* a panel with more below its fold fades out at its foot (src/ui/layout.ts marks it), so a cut line reads as "more" */
-.panel::after { content: ""; display: block; position: sticky; bottom: -16px; height: 44px; margin: -44px -16px 0; background: linear-gradient(to bottom, transparent, var(--panel-ground) 85%); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
-.panel.more-below::after { opacity: 1; }
-/* the Changes heading stays at the top of its panel while the log scrolls under it */
-#log-title { position: sticky; top: -16px; z-index: 1; margin: -16px -16px 0; padding: 16px 16px 10px; background: var(--panel-ground); border-radius: 10px 10px 0 0; }
 .panel h3 { margin: 0 0 10px; font-size: 13px; color: var(--title); }
 /* the focused heading shows a 2 px bar at its left, not a box that reads as an input */
 #details .title { padding-left: 8px; margin-left: -8px; }
@@ -158,14 +150,12 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .results { list-style: none; margin: 0; padding: 4px; max-height: 360px; overflow: auto; }
 .results li { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
 .results li.on, .results li:hover { background: var(--sel); color: var(--title); }
-.results .r-title { font-weight: 600; flex: 0 1 auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
-.results .r-where { flex: 1 1 0; min-width: 0; text-align: right; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
-.r-count { margin: 0; padding: 7px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
-.r-count[hidden] { display: none; }
+.results .r-title { font-weight: 600; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .results .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .results .dot.tone-week { background: var(--week); } .results .dot.tone-month { background: var(--month); }
 .results .dot.tone-quarter { background: var(--quarter); } .results .dot.tone-later { background: var(--later); } .results .dot.tone-done { background: var(--done); }
 .results .dot.tone-product, .results .dot.tone-root { background: var(--product); }
+.results .muted { margin-left: auto; font-size: 12px; white-space: nowrap; }
 #notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--panel); color: var(--title); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 9px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }
 #notice[hidden] { display: none; }
 

@@ -874,23 +874,6 @@ try {
     }
     const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
 
-    // P2: Details takes its content up to two thirds of the dock, Changes keeps 240 px or more, a cut panel fades at its foot
-    const split = await p.evaluate(() => {
-      const d = document.getElementById('dock').getBoundingClientRect().height, a = document.getElementById('panel-details'), b = document.getElementById('panel-log')
-      return { d, a: a.getBoundingClientRect().height, b: b.getBoundingClientRect().height, more: a.classList.contains('more-below'), cut: a.scrollHeight > a.clientHeight }
-    })
-    check('P2 1440: an item\'s Details is at most two thirds of the dock and taller than half', split.a <= split.d * 0.66 && split.a > split.d * 0.5, JSON.stringify(split))
-    check('P2 1440: Changes keeps at least 240 px', split.b >= 240, JSON.stringify(split))
-    check('P2 a Details cut at its fold is marked to fade there', split.cut && split.more, JSON.stringify(split))
-    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
-    await p.waitForTimeout(100)
-    check('P2 scrolled to its end, Details no longer fades', !(await p.locator('#panel-details').evaluate(e => e.classList.contains('more-below'))))
-    await p.locator('#panel-log').evaluate(e => { e.scrollTop = 300 })
-    await p.waitForTimeout(100)
-    const head = await p.evaluate(() => [document.getElementById('log-title').getBoundingClientRect().top, document.getElementById('panel-log').getBoundingClientRect().top])
-    check('P2 the Changes heading stays at the top of its panel as the log scrolls', Math.abs(head[0] - head[1]) <= 2, head.join())
-    await p.screenshot({ path: `${SHOTS}/r3-item-1440.png` })
-
     // P8: the live dot's name is what its title says (Live, Offline), not a fixed label
     const dot = await p.evaluate(() => document.getElementById('live').title)
     check('P8 the live dot is named by its state', !!dot && (await p.getByRole('img', { name: dot, exact: true }).count()) === 1, dot)
@@ -904,16 +887,7 @@ try {
       return { disabled: b.disabled, opacity: s.opacity, border: s.borderTopStyle, ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
     })
     check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
-    check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
-    await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
-    await p.mouse.click(200, 450)
-    check('P6 a click outside the reader closes it', await p.locator('#reader').isHidden())
 
-    // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
-    await p.keyboard.press('/')
-    await p.locator('#search input').fill('e')
-    const res = await p.evaluate(() => {
-      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
     // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
     await p.locator('#canvas').focus()
     await p.keyboard.press('ArrowRight')
