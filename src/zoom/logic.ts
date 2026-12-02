@@ -110,6 +110,8 @@ export const LEAF_OPEN_PX = 520
  * scaled to 240 local units (render.ts COLUMN_OPEN_A..B, 100..145); at 140 it is about nine tenths open.
  */
 export const READ_PX = 155
+/** The on-screen width of a child card at which a container's inside is drawn whole (render.ts INNER_FULL, 0.6 open). */
+export const INNER_PX = 140
 /** The on-screen width of a product's closed card at which its face (name, week goal, counts) reads: the portfolio fits at least this. */
 export const NAME_READ_PX = 160
 export const COLUMN_READ_PX = 140

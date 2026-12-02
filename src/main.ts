@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, diveView, fitZoom, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -103,7 +103,11 @@ class App implements Ctx {
       } else if (w !== was.w && !this.cam.flying && this.world) this.refit(...this.placeIds())
       this.dirty = true
       // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
-      if (this.world && w < hh !== this.laidPortrait) { const ids = this.placeIds(); void this.relayout(false).then(() => this.refit(...ids)) }
+      // (The window's shape, not the stage's: a phone's sheet opening halves the stage but turns nothing.)
+      if (this.world && innerWidth < innerHeight !== this.laidPortrait) {
+        const ids = this.placeIds()
+        void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
+      }
     }).observe(this.stageEl)
     // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
@@ -192,8 +196,10 @@ class App implements Ctx {
         this.rebuildAgain = false
         const bl = this.backlog
         // The portfolio packs its products toward the map's shape: a portrait phone stacks them.
-        this.laidPortrait = this.cam.w < this.cam.h
-        const local = await runLayout(layoutJobs(bl.tree, this.cam.w / this.cam.h))
+        // Its shape is the map's with a phone's sheet folded: from the stage's top to the window's foot.
+        this.laidPortrait = innerWidth < innerHeight
+        const s = this.stageEl.getBoundingClientRect()
+        const local = await runLayout(layoutJobs(bl.tree, s.width / Math.max(1, innerHeight - s.top)))
         if (bl !== this.backlog) continue
         this.swap(bl, placeWorld(bl.tree, local), first)
         first = false
@@ -204,7 +210,9 @@ class App implements Ctx {
 
   private swap(bl: Backlog, world: World, first: boolean) {
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.where(), data: this.renderer.data, selected: this.renderer.selected } : null
-    // The last go-to names cards by their place in the old tree: a new layout ends it.
+    // The last go-to names cards by their place in the old tree: a new layout ends it, except that a place the view
+    // rests on stays the place once the view is kept on it below.
+    const pinned = old && this.atAim() ? (this.aim!.node === 0 ? 0 : old.tree.nodes[this.aim!.node].id) : null
     if (old) this.aim = null
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
@@ -234,6 +242,8 @@ class App implements Ctx {
         const id = old.tree.nodes[old.selected].id
         this.renderer.selected = bl.tree.byId.get(id) ?? -1
       }
+      const ni = pinned === 0 ? 0 : pinned != null ? bl.tree.byId.get(pinned) : undefined
+      if (ni != null && !this.cam.flying) this.aim = { node: ni, view: () => this.landing(ni).view, flight: null, end: [this.cam.x, this.cam.y, this.cam.z], address: false }
     }
     this.herePath = ''
     this.dirty = true
@@ -534,6 +544,8 @@ class App implements Ctx {
     if (!instant) return this.aimAt(0, () => this.portfolioView())
     const v = this.portfolioView()
     this.cam.set(...v)
+    // Shown at once (the first load, a refit): the portfolio is the place, fitted again if the stage settles differently.
+    this.aim = { node: 0, view: () => this.portfolioView(), flight: null, end: v, address: true }
     return v
   }
 
@@ -589,9 +601,10 @@ class App implements Ctx {
   private landing(i: number): { node: number; view: [number, number, number] } {
     const t = this.backlog.tree, card = this.rectOf(i), stage = this.stage()
     if (!t.children[i].length) return { node: i, view: diveView(card, stage, 0.8, leafWidth(stage) / card[2], this.leafCeiling(i)) }
-    // Its cards can be read from this zoom; a product's, its first horizon's cards too.
-    const first = t.children[i][0]
-    const minZ = Math.max(this.readZ(i), t.nodes[first].size && t.children[first].length ? this.readZ(first) : 0)
+    // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
+    // drawn whole), and its first column's cards to be read.
+    const first = t.children[i][0], columns = !!t.nodes[first].size
+    const minZ = columns ? Math.max(this.readZ(i, INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ) return { node: i, view: diveView(card, stage, 0.9) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
@@ -610,14 +623,17 @@ class App implements Ctx {
     const l = this.landing(i)
     if (l.node === i) return l.view
     const whole = diveView(this.rectOf(i), this.stage(), 0.9)
-    return whole[2] >= this.readZ(i) ? whole : null
+    return whole[2] >= this.readZ(i, INNER_PX) ? whole : null
   }
 
-  /** The zoom at which container i's cards can be read (see READ_PX). */
-  private readZ(i: number): number {
+  /**
+   * The zoom at which container i's child cards are `px` wide on screen: READ_PX, its cards can be read; INNER_PX,
+   * its inside is drawn whole. A column opens by its own width scaled to its local width (render.ts open()) and is
+   * read at COLUMN_READ_PX whichever is asked.
+   */
+  private readZ(i: number, px: number): number {
     const size = this.backlog.tree.nodes[i].size
-    // A column opens by its own width scaled to its local width (render.ts open()); other containers by a child card's width.
-    return size ? (COLUMN_READ_PX * size[0]) / (this.world.rect[i * 4 + 2] * CARD_W) : READ_PX / (CARD_W * openScale(this.world, i))
+    return size ? (COLUMN_READ_PX * size[0]) / (this.world.rect[i * 4 + 2] * CARD_W) : px / (CARD_W * openScale(this.world, i))
   }
 
   /** Flies to a view given as its centre and zoom; returns where it lands. */
@@ -708,8 +724,11 @@ class App implements Ctx {
     this.renderer.selected = inn > 0 && at > 0 ? at : land.node !== place ? land.node : at
   }
 
-  /** The zoom an item stops growing at: once it fills 0.95 of the view, or once it is as wide as it lands. */
-  private leafCeiling(i: number): number { return Math.max(this.cam.w * 0.95, leafWidth({ w: this.cam.w, h: this.cam.h, clear: [] })) / this.world.rect[i * 4 + 2] }
+  /**
+   * The zoom an item stops growing at: once it fills 0.95 of the view, or, on a narrower map (a phone, 200%), once it
+   * is LEAF_OPEN_PX wide. It lands whole there (leafWidth); zooming on gives its open face the room for its quotes.
+   */
+  private leafCeiling(i: number): number { return Math.max(this.cam.w * 0.95, LEAF_OPEN_PX) / this.world.rect[i * 4 + 2] }
 
   /** Whether wheel zoom may go on: a card with nothing inside it stops growing at its ceiling. */
   private zoomCeiling(sx: number, sy: number): number {

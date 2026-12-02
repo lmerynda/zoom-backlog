@@ -189,7 +189,7 @@ try {
   await page.locator('#search input').fill('harbor')
   await page.keyboard.press('Enter')
   await settle()
-  check('product card shows ungroomed material', (await page.locator('#details').innerText()).includes('not groomed'))
+  check('product card shows ungroomed material', (await page.locator('#details').innerText()).includes('not groomed'), JSON.stringify(await page.evaluate(() => [window.__zb.selected(), window.__zb.here(), document.querySelector('#details .title')?.textContent])))
   await shot('09-product-details')
 
   // ---- keyboard: Esc steps out
@@ -509,6 +509,9 @@ try {
     for (let k = 0; k < 40 && !(await ad.evaluate(() => window.__zb.here())).includes('p:harbor'); k++) { await ad.mouse.wheel(0, -200); await ad.waitForTimeout(100) }
     await ad.waitForFunction(() => window.__zb.settled()); await ad.waitForTimeout(600)
     check('E25 a wheel zoom alone updates the address once it settles', (await search()).includes('in=p:harbor'), await search())
+    // Fit inside a product shows the product, then everything (K1).
+    await ad.locator('#zoom-fit').click()
+    await still()
     await ad.locator('#zoom-fit').click()
     await still()
     await ad.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
@@ -802,7 +805,8 @@ try {
     await phone.keyboard.press('Enter')
     await phone.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
     await phone.waitForFunction(() => window.__zb.settled())
-    check('K2 phone: the item lands whole on the 390 px map, open', await wholeInClear(phone, 'i:sync-queue') && (await phone.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length >= 1, JSON.stringify(await phone.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
+    // Its quotes need more room than a 390 px map gives the face (render.ts openFace); zooming on to the ceiling shows them (R1, C6).
+    check('K2 phone: the item lands whole on the 390 px map, its open face named', await wholeInClear(phone, 'i:sync-queue') && await phone.evaluate(() => window.__zbText().some(t => t.alpha > 0.5 && t.text.replace(/\n/g, ' ').startsWith('Persist the unsent edit queue'))), JSON.stringify(await phone.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
     await phone.locator('#details .quote').first().tap()
     await phone.waitForSelector('#reader:not([hidden]) li.cited')
     const reader = await box(phone, '#reader'), close = await box(phone, '[data-act="close-reader"]')
@@ -1389,11 +1393,11 @@ try {
     }
     const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
 
-    // C9: a product landed larger than a 200% map is still the place, not the column under the map's centre.
+    // C9: a product too large to read on a 200% map lands on its first column (K1): the place and the selection agree.
     {
       const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
-      const h = await p.evaluate(() => window.__zb.here())
-      check('C9 200%: ?in=p:harbor is Harbor Notes, not This week', h.at(-1) === 'p:harbor', h.join(' > '))
+      const h = await p.evaluate(() => window.__zb.here()), s = await p.evaluate(() => window.__zb.selected())
+      check('C9 200%: ?in=p:harbor is the place the crumbs and Details both name', h.at(-1) === s && h.includes('p:harbor'), `${h.join(' > ')} / ${s}`)
       await p.context().close()
     }
 
