@@ -3477,8 +3477,9 @@ try {
       await p.context().close()
     }
 
-    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
-    // its first item tall, no white ring line crosses the item between its quotes.
+    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 the link lands on the epic
+    // (round eight K2), selected and open, its first item wholly inside it, so no ring line can cross the item; where the
+    // item reaches past the epic's foot, no white ring line crosses it between its quotes.
     {
       const p = await open6({ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true })
       const box = await p.locator('#canvas').boundingBox()
@@ -3495,7 +3496,8 @@ try {
         return n
       }, png.toString('base64'))
       const ring = await p.evaluate(() => window.__zbRing())
-      check('R6 C5 320 epic link: the ring is on the open item the link lands on, or under it, never a white line across it', (ring?.id === 'i:sync-queue' || (ring?.id === 'i:e-sync' && ring.under)) && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
+      const across = item[1] < y && item[1] + item[3] > y
+      check('R6 C5 320 epic link: the ring is the epic\'s, under its cards, never a white line across its first item', ring?.id === 'i:e-sync' && ring.under && (across ? white === 0 : item[1] >= epic[1] && item[1] + item[3] <= epic[1] + epic[3]), `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)}, item ${item?.map(Math.round)}, ${white} white px`)
       await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
       await p.context().close()
     }
@@ -3527,8 +3529,9 @@ try {
       await p.context().close()
     }
 
-    // C7: on a phone, Escape from Harbor's week leaves its neighbours identifiable: a card opens only where its band and the
-    // bands inside it carry their names, so no named item sits under a blank product or column band.
+    // C7: on a phone, Escape from Harbor's week leaves every product on the map identifiable: a card opens only where its band
+    // and the bands inside it carry their names, so no named item sits under a blank product or column band. (Harbor is
+    // read by width there since round eight: its neighbours are below it, off the map.)
     {
       const p = await open6({ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true })
       await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest6(p)
@@ -3539,7 +3542,7 @@ try {
       const blank = open.filter(id => !v.words.some(t => t.id === id && t.role === 'htitle'))
       const products = [...new Set(v.cards.map(c => c.id).concat(holders))].filter(id => id.startsWith('p:'))
       const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
-      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.length >= 2, `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
+      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.includes('p:harbor'), `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
       await p.context().close()
     }
