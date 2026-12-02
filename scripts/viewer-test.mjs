@@ -2757,6 +2757,23 @@ try {
       await p.context().close()
     }
 
+    // P4: closing Add material or New product gives focus back to the button that opened it, or on a phone, where that
+    // button sat in the More menu now closed, to More.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const p = await open7(vp, '?in=p:harbor', opts)
+      const phone = vp.width < 700, got = []
+      for (const [button, dlg, close] of [['#btn-material', '#dlg-material', 'Escape'], ['#btn-product', '#dlg-product', 'Cancel']]) {
+        if (phone) await p.locator('#btn-more').click()
+        await p.locator(button).click()
+        await p.locator(dlg).waitFor()
+        if (close === 'Escape') await p.keyboard.press('Escape')
+        else await p.locator(`${dlg} button.quiet`).click()
+        await p.locator(dlg).waitFor({ state: 'detached' })
+        got.push(await p.evaluate(() => { const a = document.activeElement; return `${a?.id || a?.localName}${a?.checkVisibility() ? '' : ' (hidden)'}` }))
+      }
+      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-more,btn-more' : 'btn-material,btn-product'), got.join())
+      await p.context().close()
+    }
     check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))
   }
   // ======== end round seven page
