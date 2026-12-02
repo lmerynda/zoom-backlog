@@ -3900,6 +3900,28 @@ try {
       }
     }
 
+    // L5: counts say what they count: finished work always says "done" ("0 of 5 done · 3 elsewhere", or "0 done · 3
+    // elsewhere" on a short line, never "0 of 5 · 3 elsewhere"); an epic's copy is named plainly with "3 of 5 here" in its
+    // foot, never "· 3 of 5" in its name; one form per view.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 Harbor This month'], [{ width: 390, height: 844 }, '?in=h:atlas-payments:week', { touch: true }, 'phone 390 Atlas Payments This week'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), bad = []
+      for (const t of v.words.filter(w => /^i:/.test(w.id))) {
+        const text = t.text.replace(/\n/g, ' ')
+        if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ here( · |$)/.test(text)) bad.push(`copy's foot "${text}"`)
+      }
+      const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
+      const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
+      check(`R8 L5 ${name}: every count says what it counts, a copy named plainly with "N of M here" in its foot, one form per view`, bad.length === 0 && away.size <= 1 && copies + away.size >= 1, `${bad.slice(0, 4).join(' | ')}; elsewhere forms ${[...away].join(' and ')}; ${copies} copies`)
+      await shot8(p, `L5-${name}`)
+      await p.context().close()
+    }
+
     // L7: a column's window is at most 0.6 of its name, 16 px or more in from its band's right edge ("Jul to Sep" was 34 px
     // beside a 40 px "Q3 2027", "30 Nov–6 Dec" 6 px from the edge).
     for (const [vp, q, opt, name] of [

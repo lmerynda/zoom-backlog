@@ -102,6 +102,8 @@ const SHRUNK_TITLE_PX = 11
 const PARENT_PX = 13
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
+/** Whether a card's foot shrinks before it takes a shorter form: an epic's, whose longer form says more ("0 of 5 done · 3 elsewhere"). */
+const shrinkFirst = (d: NodeData) => d.kind === 'epic'
 /** A glyph under this many px is not drawn. */
 const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
@@ -1470,7 +1472,10 @@ export class Renderer {
           if (!part) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
-          const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * full) / FONT_PX <= W)
+          // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
+          // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
+          const s = shrinkFirst(d) ? Math.max(Math.ceil((META_PX / part.k) * 4) / 4, full * 0.75) : full
+          const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
           levels.set(d.kind, Math.max(levels.get(d.kind) ?? 0, at < 0 ? notes.length - 1 : at))
         }
       }
@@ -1483,7 +1488,7 @@ export class Renderer {
 
   /**
    * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
-   * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel);
+   * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened);
    * null where it does not (the alert then needs the line above the bar).
    */
   private footFit(d: NodeData, full: number, k: number, wrap: number): { note: string; size: number; above: false } | null {
@@ -1491,7 +1496,9 @@ export class Renderer {
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
     const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / k) * 4) / 4, full * 0.75)
-    return [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false as const }))).find(c => need(c.note, c.size) <= wrap) ?? null
+    const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
+    const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size, above: false as const }))) : sizes.flatMap(size => notes.map(note => ({ note, size, above: false as const })))
+    return tries.find(c => need(c.note, c.size) <= wrap) ?? null
   }
 
   /**
@@ -1501,7 +1508,7 @@ export class Renderer {
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done", "0 of 5 · 3 elsewhere" for "0 of 5 done · 3 elsewhere" (footNotes), then shrinks toward its
+    // "3 of 48 items done" and "1 of 3 here" for "1 of 3 here · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
@@ -1647,7 +1654,8 @@ export class Renderer {
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
-        const note = d.blockers ? `blocked by ${d.blockers}` : d.foot
+        // Its foot in the longest form that fits beside the name ("1 of 3 here · epic in This week", else "1 of 3 here").
+        const note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(8), z(8), LW - 9 - (9 + used + 8))[0]
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(8)) / FONT_PX > LW - 9) break
         this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
       }
