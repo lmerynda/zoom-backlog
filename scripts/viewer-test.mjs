@@ -2012,6 +2012,13 @@ try {
     })
     const hit5 = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     const off5 = (b, W, H) => b[0] < -1 || b[1] < -1 || b[0] + b[2] > W + 1 || b[1] + b[3] > H + 1
+    /** Words cut short ("Expl… payo…") on cards the map's edge or an overlay (`huds`) cuts: such a card shows its words whole or none. */
+    const cutShort5 = async (p, v, huds) => {
+      const ids = [...new Set(v.words.filter(t => t.role !== 'chip' && t.text.includes('…')).map(t => t.id))]
+      const rects = await p.evaluate(ids => ids.map(id => [id, window.__zb.cardRect(id)]), ids)
+      const cut = new Set(rects.filter(([, r]) => r && (off5(r, v.W, v.H) || huds.some(h => hit5(r, h)))).map(([id]) => id))
+      return v.words.filter(t => t.role !== 'chip' && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+    }
 
     // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
     // words; a name cut by the map's edge or lying under the map's buttons is not drawn, nor its icon.
@@ -2030,6 +2037,84 @@ try {
       const lost = v.icons.filter(b => off5(b, v.W, v.H) || v.huds.some(h => hit5(b, h))).map(b => b.map(Math.round).join(','))
       check(`R5 C1 ${name}: no icon is cut by the map's edge or lies under its buttons`, lost.length === 0, lost.join(' | '))
       await p.context().close()
+    }
+
+    // C1b: a card the map's edge or an overlay cuts sets its name in the part that shows, rather than stay a blank box;
+    // no word it draws there crosses the edge, the dock, the minimap or the map buttons.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'], [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:week', '1920 This week'],
+      [{ width: 720, height: 450 }, {}, '?in=h:harbor:month', '200% This month'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 This week'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:month', 'phone 390 This month'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const huds = [...v.huds, ...(await p.evaluate(() => {
+        const s = document.querySelector('#stage').getBoundingClientRect(), r = document.querySelector('#dock').getBoundingClientRect()
+        return r.width > 0 && r.height > 0 ? [[r.left - s.left, r.top - s.top, r.width, r.height]] : []
+      }))]
+      const cap = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])]
+      const area = r => Math.max(0, r[2]) * Math.max(0, r[3])
+      const crossed = v.words.filter(t => t.role !== 'chip' && (off5(t.box, v.W, v.H) || huds.some(h => hit5(t.box.map((n, j) => n + (j < 2 ? 1 : -2)), h)))).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+      check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
+      const short = await cutShort5(p, v, huds)
+      check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
+      const dot = v.words.filter(t => t.text.split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
+      check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
+      const blank = v.cards.filter(c => {
+        const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
+        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && t.role === 'title')
+      }).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
+      check(`R5 C1b ${name}: every card 40% or more on the clear map and 120 px wide there shows its name`, blank.length === 0, blank.join(' | '))
+      await p.context().close()
+    }
+
+    // C13: a groomer's change lands with a clearly visible, soft halo: bright at the card's edge, wide, easing outward with
+    // no rings, held through the first second and fading by the end. Read on a paused page clock, so frame times are exact.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.clock.install()
+      await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest5(p)
+      // The first Harbor item drawn whole on the map with room left of it (earlier steps may have moved sync-queue).
+      const { id, r } = await p.evaluate(() => {
+        const s = document.querySelector('#stage').getBoundingClientRect()
+        const c = window.__zbCards().find(c => /^i:[^@]+$/.test(c.id) && c.box[0] >= 40 && c.box[1] >= 0 && c.box[0] + c.box[2] <= s.width && c.box[1] + c.box[3] <= s.height)
+        return { id: c?.id.slice(2), r: c?.box }
+      })
+      check('R5 C13 1440 This week: an item is drawn whole to light', !!id, 'none')
+      const box = await p.locator('#canvas').boundingBox()
+      /** Luminance of the 24 px left of the card at its middle, nearest first. */
+      const row = async () => {
+        const png = (await p.screenshot({ clip: { x: box.x + r[0] - 24, y: box.y + r[1] + r[3] / 2, width: 24, height: 1 } })).toString('base64')
+        return p.evaluate(async src => {
+          const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode()
+          const c = document.createElement('canvas'); c.width = img.width; c.height = 1
+          const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+          const d = x.getImageData(0, 0, c.width, 1).data, out = []
+          for (let k = c.width - 1; k >= 0; k--) out.push(0.2126 * d[k * 4] + 0.7152 * d[k * 4 + 1] + 0.0722 * d[k * 4 + 2])
+          return out
+        }, png)
+      }
+      const still = await row()
+      const q = (await api('/api/products/harbor')).items.find(i => i.id === id)
+      const change = (before, after) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r5-glow', reason: 'R5 glow', ops: [{ op: 'item.update', id, before: { summary: before }, after: { summary: after } }] }) })
+      await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 1000)
+      await change(q.summary, `${q.summary} Glow.`)
+      for (let k = 0; k < 500 && !(await p.evaluate(id => window.__zb.lit().includes(`i:${id}`), id)); k++) await p.clock.runFor(4)
+      const gain = {}
+      let at = 0
+      for (const t of [150, 1200, 3000]) { await p.clock.runFor(t - at); at = t; gain[t] = (await row()).map((v, k) => Math.round(v - still[k])) }
+      // From 1 px out: the card's own edge stroke is at 0.
+      const halo = gain[150].slice(1, 20), peak = t => Math.max(...gain[t].slice(1, 4))
+      const wide = halo.filter(v => v >= 40).length, rises = halo.slice(1).filter((v, k) => v > halo[k] + 1 || halo[k] - v > 20).length
+      check('R5 C13 1440: a live change lands with a bright halo at the card\'s edge (luminance +140 or more)', peak(150) >= 140, gain[150].join(' '))
+      check('R5 C13 1440: the halo is wide, +40 or more for 12 px or more outward', wide >= 12, `${wide} px: ${halo.join(' ')}`)
+      check('R5 C13 1440: the halo eases outward with no rings or steps', rises === 0, halo.join(' '))
+      check('R5 C13 1440: it holds through the first second and fades by the end', peak(1200) >= 100 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
+      await ctx.close()
+      await change(`${q.summary} Glow.`, q.summary)
     }
 
     // C2: an open face never shows a heading with no quote under it, its "in the details panel" line sits inside the card,
@@ -2242,6 +2327,8 @@ try {
       check(`R5 C1 ${name}: no word is cut by the map's edge`, cut.length === 0, cut.join(' | '))
       check(`R5 C1 ${name}: a card whose name is not drawn draws none of its words`, orphan.length === 0, orphan.slice(0, 4).join(' | '))
       check(`R5 C12 ${name}: every card wholly on the map and clear of its buttons is named`, bare.length === 0, bare.slice(0, 4).join(' | '))
+      const short = await cutShort5(p, v, v.huds)
+      check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.slice(0, 4).join(' | '))
       await p.context().close()
     }
   }

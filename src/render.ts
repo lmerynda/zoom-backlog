@@ -487,7 +487,15 @@ export class Renderer {
   /** Greedy wrap to `maxLines`, the last line ending in an ellipsis when the text runs over. `wrap` and `size` in local units. */
   private wrap(text: string, size: number, bold: boolean, wrap: number, maxLines: number): string[] {
     const limit = (wrap * FONT_PX) / size
-    const words = text.split(/\s+/).filter(Boolean)
+    // A separator dot stays with the word before it and a count ("1 of 3") is one word: "can trust ·" then "1 of 3",
+    // never a line opening on "·" or a count split over two lines.
+    const words: string[] = []
+    for (const w of text.split(/\s+/).filter(Boolean)) {
+      const n = words.length
+      if (n && (w === '·' || (/^\d+$/.test(w) && /^\d+ of$/.test(words[n - 1])))) words[n - 1] += ` ${w}`
+      else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
+      else words.push(w)
+    }
     const lines: string[] = []
     let cur = ''
     for (let k = 0; k < words.length; k++) {
@@ -554,7 +562,7 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean }): number {
     if (!str) return 0
     const key = `${i}|${role}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
@@ -578,6 +586,8 @@ export class Renderer {
     }
     const px = size * o.k
     if (px < floorOf(role)) return l.lines
+    // `whole`: a text its room would cut short ("Expl… payo…") is not drawn at all.
+    if (o.whole && l.t.text.includes('…') && !str.includes('…')) return l.lines
     const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
     const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k
@@ -752,11 +762,16 @@ export class Renderer {
     }
     const f0 = this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
     if (flash > 0.02) {
-      // One soft halo outside the card, over its shadow and under its body: twelve rings 2 px apart easing to nothing,
-      // that breathe twice in the first 1.6 s and then fade with the glow.
-      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.4 * Math.sin((Math.PI * t) / 800) ** 2 : 1
-      const color = mix(tone, 0xffffff, 0.5), peak = 0.75 * flash * breath * alpha
-      for (let s = 1; s <= 12; s++) g.roundRect(x - 2 * s + 1, y - 2 * s + 1, w + 4 * s - 2, h + 4 * s - 2, r + 2 * s).stroke({ width: 2.2, color, alpha: peak * (1 - s / 13) ** 1.6 })
+      // One soft halo outside the card, over its shadow and under its body, 18 to 28 px wide by the card's size: filled
+      // layers under 2 px apart, each faint, stacked so it is near full strength at the card's edge and eases to nothing
+      // with no step between layers. It breathes twice in the first 1.6 s and then fades with the glow.
+      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.25 * Math.sin((Math.PI * t) / 800) ** 2 : 1
+      const color = mix(tone, 0xffffff, 0.6), a = 0.16 * flash * breath * alpha
+      const E = Math.min(28, Math.max(18, Math.min(w, h) * 0.14)), n = 16
+      for (let j = 0; j < n; j++) {
+        const e = (E * (n - j)) / n
+        g.roundRect(x - e, y - e, w + 2 * e, h + 2 * e, r + e).fill({ color, alpha: a * Math.min(1, (j + 1) / (n * 0.45)) })
+      }
     }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
@@ -779,7 +794,12 @@ export class Renderer {
     // is never a blank card.
     const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * fadeIn(deep) }, w, h)
     const faceA = fadeOut(head) * (opened ? fadeOut(deep) : 1)
-    if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA }, lw, lh)
+    if (faceA > 0.01) {
+      // A card the map's edge or an overlay cuts lays its face out in its clear part: its name wraps to what shows of it
+      // rather than leave a large blank box; only a part too small for the name whole stays bare.
+      const [cx, cy, cw, ch] = clearPart([x, y, w, h], this.cam.w, this.cam.h, this.avoid)
+      if (cw > 0 && ch > 0) this.face(i, d, tone, { ...o, x: cx, y: cy, alpha: alpha * faceA }, lw - (w - cw) / k, lh - (h - ch) / k, cw < w - 1 || ch < h - 1)
+    }
     const inner = this.innerShown(i)
     if (inner > 0.02) {
       this.header(i, d, tone, { ...o, alpha: alpha * fadeIn(head) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
@@ -941,20 +961,21 @@ export class Renderer {
    * An item's or epic's name on its closed face at local scale k: it has the card down to its bar, or to its foot when it
    * has none, and takes the lines that room holds (`lines`), then shrinks (to 0.85, then 0.72 of its size, and on while it
    * would still be over 18 px on screen) before it is cut short: no card cuts its name while it has room, and no cut name
-   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does.
+   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does. A `cut` card's name (laid
+   * out in the part the map shows) shrinks on to 11 px, as it is drawn whole or not at all.
    */
-  private nameFit(i: number, k: number): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
-    const d = this.data[i], [lw, lh] = cardSize(this.tree, i)
+  private nameFit(i: number, k: number, [lw, lh]: [number, number], cut: boolean): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
+    const d = this.data[i]
     const W = lw - 32, fh = Math.min(lh, CARD_H)
     const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - 10) - 14
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
     const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / k, ladder = [23, 23 * 0.85, 23 * 0.72]
-    for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
+    for (let s = 23 * 0.72 * 0.9; s * k > (cut ? Math.max(TITLE_PX, SHRUNK_TITLE_PX) : 18); s *= 0.9) ladder.push(s)
     const sizes = ladder.filter(s => s >= least)
     if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
     const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
-    const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).at(-1)!.endsWith('…')
+    const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).some(l => l.endsWith('…'))
     return { size: sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
   }
 
@@ -973,25 +994,25 @@ export class Renderer {
       const kind = this.data[c].kind
       if (kind !== 'item' && kind !== 'epic') continue
       const [lw, lh] = cardSize(this.tree, c), k = Math.min((r[c * 4 + 2] * z) / lw, (r[c * 4 + 3] * z) / lh)
-      share = Math.min(share, Math.max(this.nameFit(c, k).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
+      share = Math.min(share, Math.max(this.nameFit(c, k, [lw, lh], false).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
     }
     this.shareMemo.set(p, [key, share])
     return share
   }
 
   /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
-  private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number) {
+  private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, cut: boolean) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
     const pad = 16, W = lw - 2 * pad, fh = Math.min(lh, CARD_H)
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
-    const base = { ...o, lx: pad, wrap: W }
+    const base = { ...o, lx: pad, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
     // Title with its icon beside the first line.
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead })
+      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
       if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
       return lines
@@ -1000,7 +1021,7 @@ export class Renderer {
       case 'item':
       case 'epic': {
         // At its own size (nameFit), or the size its siblings share where that is smaller (columnName).
-        const fit = this.nameFit(i, o.k), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
+        const fit = this.nameFit(i, o.k, [lw, lh], cut), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
         titled(size, 14, fit.lines(size), this.titleColor(o))
         if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
         if (this.shows(i, 'title')) this.foot(i, d, tone, base, footY, footS, lw)
@@ -1021,7 +1042,7 @@ export class Renderer {
         const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
         // The goal grows up to a fifth where that lifts it to its floor (a product on a phone's portfolio), as a foot does.
         const gs = Math.min(19, Math.max(16, Math.ceil((META_PX / o.k) * 4) / 4))
-        this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)))) })
+        this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)))), whole: cut })
         this.foot(i, d, tone, base, footY, footS, lw)
         break
       }
@@ -1029,7 +1050,7 @@ export class Renderer {
         titled(26, 10, 1, light)
         if (!this.shows(i, 'title')) break
         if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: 43 })
-        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
+        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4, whole: cut })
         this.foot(i, d, tone, base, footY, footS, lw)
         break
       case 'done':
@@ -1044,7 +1065,7 @@ export class Renderer {
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
-  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, ly: number, full: number, lw: number) {
+  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, lw: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" or "0 of 5 done · 3 elsewhere", then shrinks toward its floor; where even that does not fit
@@ -1073,13 +1094,19 @@ export class Renderer {
    * The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar.
    * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
    */
-  private header(i: number, d: NodeData, tone: number, o: Box, w: number, h: number, band: number) {
-    const hh = (headerShare(this.tree, i) * h) / o.k, LW = w / o.k
+  private header(i: number, d: NodeData, tone: number, frame: Box, w: number, h: number, band: number) {
+    const hh = (headerShare(this.tree, i) * h) / frame.k
+    // A band the map's side or an overlay cuts sets its words in its clear part (`o`, LW units wide): a cut column
+    // keeps its name and goal rather than drop them. A band cut at the top or bottom keeps its own frame.
+    const [cx, , cw, ch] = clearPart([frame.x, frame.y, w, hh * frame.k], this.cam.w, this.cam.h, this.avoid)
+    const side = cw > 0 && ch >= hh * frame.k - 1
+    let o = side ? { ...frame, x: cx } : frame
+    const LW = (side ? cw : w) / frame.k
     const g = this.bodies
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
-    const bh = hh * o.k
-    g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
+    const bh = hh * o.k, { x: fx, y: fy } = frame
+    g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
       .fill({ color: bandFill(tone), alpha: band })
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
@@ -1093,13 +1120,13 @@ export class Renderer {
     // where the band has room, before it is cut short.
     const titled = (size: number, ly: number, wrap: number, room = size * 1.2) => {
       const fits = (v: number) => (this.width(d.title, true) * v) / FONT_PX <= wrap - v * (ICON + ICON_GAP)
-      const least = Math.min(size, Math.max(size * 0.8, BAND_PX / o.k))
+      const least = Math.min(size, Math.max(size * (side ? 0.5 : 0.8), BAND_PX / o.k))
       let v = size
       while (v > least && !fits(v)) v = Math.max(least, v - size * 0.04)
       const two = !fits(v) && room >= 2 * v * 1.2
       if (two) ly = Math.max(1, ly - v * 0.6)
       const lead = v * (ICON + ICON_GAP)
-      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1, lead })
+      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1, lead, whole: side })
       // The icon goes with its name: a name cut by the map's edge leaves no lone icon behind.
       if (this.shows(i, 'htitle')) this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
       // The width the name takes, icon included, in band units.
@@ -1124,7 +1151,7 @@ export class Renderer {
         const alertW = d.alert ? this.width(d.alert, true) : 0, dotW = this.width('  ·  ', false)
         const tally = ((stacked ? Math.max(this.width(note, false), alertW) : this.width(note, false) + dotW + alertW) * small) / FONT_PX
         titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top)
-        this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
+        this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: w / frame.k, th: 1.6 })
         // One rule per card: a band whose name is not drawn draws none of its words.
         if (!this.shows(i, 'htitle')) break
         const noteRight = stacked ? LW - 9 : LW - 9 - ((alertW + dotW) * small) / FONT_PX
@@ -1146,8 +1173,9 @@ export class Renderer {
         const avail = LW - 9 - (9 + used + 12)
         const subAt = d.sub ? Math.floor(Math.min(subS, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
         if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - 9, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
-        const lines = this.fitsLines(d.goal, s, LW - 18) <= 1 ? 1 : 2
-        this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
+        const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
+        // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
+        if (need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
         break
       }
       case 'done':
@@ -1163,10 +1191,15 @@ export class Renderer {
         }
         break
       default:
-        titled(z(10.5), 5.5, 130, hh - 2)
-        if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: LW, th: 1.2 })
+      {
+        const used = titled(z(10.5), 5.5, Math.min(130, LW - 18), hh - 2)
+        if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
-        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
+        // In a cut band the note on the right keeps clear of the name, or is left out.
+        const note = d.blockers ? `blocked by ${d.blockers}` : d.foot
+        if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(8)) / FONT_PX > LW - 9) break
+        this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
+      }
     }
   }
 
@@ -1354,6 +1387,24 @@ export class Renderer {
 
 /** Whether two screen rects (x, y, w, h) overlap. */
 const overlap = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+/**
+ * The part of screen rect r on the clear map: r inside the w x h stage, less each overlay it crosses, keeping per
+ * overlay the largest of the four sides of it. Empty (zero wide or tall) where nothing of r is clear.
+ */
+function clearPart(r: [number, number, number, number], w: number, h: number, overlays: [number, number, number, number][]): [number, number, number, number] {
+  const x0 = Math.max(0, r[0]), y0 = Math.max(0, r[1])
+  let c: [number, number, number, number] = [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
+  for (const a of overlays) {
+    if (c[2] <= 0 || c[3] <= 0 || !overlap(c, a)) continue
+    const sides: [number, number, number, number][] = [
+      [c[0], c[1], a[0] - c[0], c[3]], [a[0] + a[2], c[1], c[0] + c[2] - a[0] - a[2], c[3]],
+      [c[0], c[1], c[2], a[1] - c[1]], [c[0], a[1] + a[3], c[2], c[1] + c[3] - a[1] - a[3]],
+    ]
+    c = sides.reduce((b, s) => (Math.max(0, s[2]) * Math.max(0, s[3]) > Math.max(0, b[2]) * Math.max(0, b[3]) ? s : b), [c[0], c[1], 0, 0])
+  }
+  return c
+}
 
 /** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
 function roundRectPath(x: number, y: number, w: number, h: number, r: number): number[] {
