@@ -117,23 +117,22 @@ describe('how wide an item lands', () => {
 })
 
 describe('the portfolio\'s view', () => {
-  // Twelve products packed 3 x 4 (each 300 wide) on a 390 x 700 phone: whole, a product is about 81 px; across, about 100.
-  const s = bare(390, 700), portfolio: Rect = [0, 0, 1060, 2400], minZ = 160 / 300
-  it('is whole where its smallest product reads there', () => {
-    const v = portfolioZoom(portfolio, bare(2000, 3000), minZ)
-    expect(inside(onScreen(portfolio, v, bare(2000, 3000)), [0, 0, 2000, 3000])).toBe(true)
+  // Twelve products laid two across on a 390 x 700 phone: the grid is far taller than the phone.
+  const s = bare(390, 700), portfolio: Rect = [0, 0, 700, 2100]
+  it('is whole in the clear area when its grid is not read by width', () => {
+    const v = portfolioZoom(portfolio, s, false)
+    expect(v[2]).toBeCloseTo(fitZoom(700, 2100, s, 0.92))
+    expect(inside(onScreen(portfolio, v, s), [0, 0, 390, 700])).toBe(true)
   })
-  it('goes across its width, top first, when that is clearly larger, even if still short of reading', () => {
-    const v = portfolioZoom(portfolio, s, minZ), [x, y, w] = onScreen(portfolio, v, s)
-    expect(v[2]).toBeCloseTo((390 * 0.92) / 1060)
-    expect(v[2]).toBeLessThan(minZ)
+  it('goes across its width, top first, when its grid is read by width', () => {
+    const v = portfolioZoom(portfolio, s, true), [x, y, w] = onScreen(portfolio, v, s)
+    expect(v[2]).toBeCloseTo((390 * 0.92) / 700)
     expect(x).toBeGreaterThanOrEqual(0)
     expect(x + w).toBeLessThanOrEqual(390 + 1e-6)
     expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
   })
-  it('stays whole when across is less than 1.15 times larger', () => {
-    const square: Rect = [0, 0, 1000, 1100], v = portfolioZoom(square, s, 10)
-    expect(v[2]).toBeCloseTo(fitZoom(1000, 1100, s, 0.92))
+  it('gives finite numbers on a zero-size stage', () => {
+    expect(portfolioZoom(portfolio, bare(0, 0), true).every(Number.isFinite)).toBe(true)
   })
 })
 

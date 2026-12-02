@@ -195,17 +195,15 @@ export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ 
 }
 
 /**
- * The portfolio's view (`card` is the whole portfolio): whole in the clear area where its products read there (`minZ`,
- * the zoom at which its smallest product card's name reads); else, where fitting its width alone is at least 1.15
- * times larger (a dozen products on a phone or at 200%), across its width, top first, to be read by panning down,
- * even if still short of `minZ`; else whole. It depends only on the laid-out card sizes, not on how they are packed.
+ * The portfolio's view (`card` is the whole portfolio): whole in the clear area; or, where its grid is laid out to be
+ * read by width (layout.ts portfolioGrid: a dozen products two across on a phone), across its width, top first, in the
+ * clear areas as wide as that, to be read by panning down.
  */
-export function portfolioZoom(card: Rect, stage: Stage, minZ: number, fill = 0.92): [number, number, number] {
-  const whole = fitZoom(card[2], card[3], stage, fill)
+export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill = 0.92): [number, number, number] {
+  if (!byWidth) return diveView(card, stage, fill)
   // A height of 0 fits the width alone.
-  const across = fitZoom(card[2], 0, stage, fill)
-  if (whole >= minZ || across < whole * 1.15) return diveView(card, stage, fill)
-  return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * across - 1e-6) }, fill, across, across)
+  const z = fitZoom(card[2], 0, stage, fill)
+  return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
 }
 
 /**

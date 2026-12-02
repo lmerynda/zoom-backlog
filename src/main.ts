@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -583,11 +583,7 @@ class App implements Ctx {
    * a dozen products two across on a phone), across its width, top first, to be read by panning down.
    */
   private portfolioView(): [number, number, number] {
-    const card = this.rectOf(0), stage = this.stage()
-    if (!this.grid.byWidth) return diveView(card, stage, 0.92)
-    // A height of 0 fits the width alone.
-    const z = fitZoom(card[2], 0, stage, 0.92)
-    return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * 0.92 >= card[2] * z - 1e-6) }, 0.92, z, z)
+    return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
