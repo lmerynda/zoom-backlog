@@ -189,7 +189,9 @@ try {
   await page.locator('#search input').fill('harbor')
   await page.keyboard.press('Enter')
   await settle()
-  check('product card shows ungroomed material', (await page.locator('#details').innerText()).includes('not groomed'), JSON.stringify(await page.evaluate(() => [window.__zb.selected(), window.__zb.here(), document.querySelector('#details .title')?.textContent])))
+  // The source arrives by the live stream, so Details may list it a moment after the search lands.
+  const ungroomed = await page.waitForFunction(() => document.querySelector('#details')?.innerText.includes('not groomed'), null, { timeout: 3000 }).then(() => true, () => false)
+  check('product card shows ungroomed material', ungroomed, JSON.stringify(await page.evaluate(() => [window.__zb.selected(), window.__zb.here(), document.querySelector('#details .title')?.textContent])))
   await shot('09-product-details')
 
   // ---- keyboard: Esc steps out
