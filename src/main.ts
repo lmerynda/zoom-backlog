@@ -810,7 +810,7 @@ class App implements Ctx {
    * they can be read that way, else (a product on a phone or a program's roadmap on a small window) on its first
    * column, which is then the place. A product read by width (a phone, 200%) lands across the clear width, top first.
    * A product `named` outright (a search pick, its crumb, an Inside row) is the place even where its columns cannot be
-   * read: it lands whole, and its Details list its horizons to go on to. Whatever
+   * read: it lands whole, and its Details list its horizons to go on to; an epic named so lands across the map. Whatever
    * lands shows no more than a strip of the header band of the card holding it (logic.ts underBand).
    */
   private landing(i: number, named = false): { node: number; view: [number, number, number] } {
@@ -846,7 +846,14 @@ class App implements Ctx {
     // Never wider than the clear area: across all of it, where its inside is drawn whole there (an epic on a 390 px
     // phone), its names below reading size but over their floor; else (a 320 px phone) on its first card.
     const z = spanZoom(card[2], stage)
-    if (z < this.readZ(i, INSIDE_PX)) return this.landing(first)
+    // An epic named outright (a link, a search pick, its crumb) is the place even so, nothing inside it selected: from its
+    // left edge, its band at the top and its first cards drawn whole at a size they read at, the rest past the map's
+    // right edge to be panned to.
+    if (z < this.readZ(i, INSIDE_PX)) {
+      if (!named) return this.landing(first)
+      const zr = this.readZ(i, INSIDE_PX)
+      return { node: i, view: band(diveView(card, stage, 1, zr, zr)) }
+    }
     const across = stage.clear.filter(a => a[2] - 12 >= card[2] * z - 1e-6)
     return { node: i, view: band(diveView(card, { ...stage, clear: across }, 1, z, z)) }
   }
@@ -968,9 +975,9 @@ class App implements Ctx {
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
     if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
-    // A product the link names is named outright, as a search pick is: it is the place it lands on (whole, or read by
-    // width on a phone or at 200%), and its address stays its own.
-    const named = this.backlog.tree.nodes[place].kind === 'product'
+    // A product or an epic the link names is named outright, as a search pick is: it is the place it lands on (a product
+    // whole or across the map, an epic across the map, never its first card), and its address stays its own.
+    const kind = this.backlog.tree.nodes[place].kind, named = kind === 'product' || kind === 'epic'
     this.ensureFor(place)
     let land = this.landing(place, named)
     if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)

@@ -2997,13 +2997,12 @@ try {
     }
 
     // K4: a link whose `at` is its `in` place agrees with itself: the place, the selection, the grip and the last crumb
-    // name one card (at 320 the epic lands on its first item, which is then selected, as a dive there does).
-    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'first'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'either'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'first']]) {
+    // name one card: the epic, which a link names outright at every size (round eight K2), never its first item.
+    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'epic']]) {
       const p = await open6(vp, q, { touch: true })
       const s = await p.evaluate(() => { const c = [...document.querySelectorAll('#crumbs .crumb')].at(-1); return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), grip: document.getElementById('grip-name').innerText, crumb: c?.dataset.node, crumbText: c?.textContent } })
-      // The epic's first item (the backlog's state at this point of the suite decides which it is) or the epic itself.
-      const first = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0]?.id, ok = want === 'either' && s.here === 'i:e-sync' ? 'i:e-sync' : first
-      check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name ${want === 'first' ? `the epic's first item (${first})` : `the epic or its first item (${first})`}`, s.here === ok && s.sel === ok && s.crumb === ok && s.grip === s.crumbText, JSON.stringify(s))
+      const ok = 'i:e-sync'
+      check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name the ${want}`, s.here === ok && s.sel === ok && s.crumb === ok && s.grip === s.crumbText, JSON.stringify(s))
       await p.context().close()
     }
 
@@ -3937,6 +3936,21 @@ try {
       await p.context().close()
     }
 
+    // S4 (K2): an epic's link lands on the epic, nothing selected, its band and its first cards named, at every size.
+    for (const [vp, opt, name] of [...sizes8, [{ width: 1440, height: 900 }, {}, '1440']]) {
+      for (const id of ['i:e-search', 'i:e-sync']) {
+        const p = await open8(vp, `?in=${id}`, opt)
+        const v = await p.evaluate(i => {
+          const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, t = window.__zbText()
+          const on = b => b[0] + b[2] > 0 && b[1] + b[3] > 0 && b[0] < W && b[1] < H
+          const kids = window.__zb.children(i).map(c => c.id)
+          return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), inside: window.__zbInside(i), band: t.some(x => x.id === i && x.role[0] === 'h' && x.alpha > 0.5 && on(x.box)), first: t.filter(x => x.id === kids[0] && x.role === 'title' && x.alpha > 0.5 && on(x.box)).map(x => +x.px.toFixed(1)) }
+        }, id)
+        check(`R8 S4 ${name} ?in=${id}: the epic is the place, nothing selected, its band and its first card named`, v.here === id && v.sel == null && v.inside === 1 && v.band && v.first.length > 0 && v.first.every(px => px >= 11), JSON.stringify(v))
+        await shot8(p, `S4-${name}-${id}`)
+        await p.context().close()
+      }
+    }
 
   }
   // ======== end round eight shape
