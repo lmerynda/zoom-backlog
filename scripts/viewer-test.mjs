@@ -249,7 +249,7 @@ try {
   // The Inside list matches the map's children, in their order
   await page.keyboard.press('Enter')
   await settle()
-  const insideNames = await page.locator('#details .inside button').allInnerTexts()
+  const insideNames = await page.locator('#details .inside .i-title').allInnerTexts()
   const kids = await page.evaluate(() => window.__zb.children(window.__zb.selected()))
   check('B5 Details lists what is inside, in the map\'s order', insideNames.length > 0 && insideNames.join('|') === kids.map(k => k.title).join('|'), `${insideNames.join('|')} vs ${kids.map(k => k.title).join('|')}`)
   const insideText = await page.locator('#details .inside li').first().innerText()
@@ -625,8 +625,8 @@ try {
 
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
-    // Round two (R12): the columns are as tall as the fullest one needs, all one height, side by side.
-    check('product level: horizons are columns of one height, taller than wide', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every(c => Math.abs(c[3] - r[0][3]) < 0.5 && c[3] > c[2] && c[1] === r[0][1]) }))
+    // Round three (C1): the columns sit side by side, tops aligned, each as tall as its own cards.
+    check('product level: horizons are columns side by side with their tops aligned', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every((c, k) => Math.abs(c[1] - r[0][1]) < 0.5 && (k === 0 || c[0] > r[k - 1][0] + r[k - 1][2])) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -675,9 +675,9 @@ try {
 
     // R5: at rest no card text is drawn below a legible size or at part strength, on a phone's cold portfolio or
     // anywhere on the way into an item.
-    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < 7.5 || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
+    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < t.floor || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
     const phone = await at({ width: 320, height: 568 }, '', { hasTouch: true, isMobile: true })
-    check('R5 phone 320 at rest: no card text under 7.5 px or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
+    check('R5 phone 320 at rest: no card text under its floor (9, 10 or 10.5 px) or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
     await phone.context().close()
     const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
     const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
@@ -717,7 +717,7 @@ try {
     }))
     check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
-    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 finished item')))
+    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
@@ -781,7 +781,7 @@ try {
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
     check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
-    await phone.locator('#details button.link', { hasText: 'Harbor Notes' }).tap()
+    await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     // Harbor's columns cannot be read whole on a phone: it lands on its first column, which the crumbs, the selection and the grip all name.
     await phone.waitForFunction(() => window.__zb.selected() === 'h:harbor:week' && window.__zb.here().at(-1) === 'h:harbor:week')
     check('phone: a product opens from the sheet on its first column and the grip names it', (await phone.locator('#grip-name').innerText()) === 'This week')
@@ -839,7 +839,7 @@ try {
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
-    await short.locator('#details button.link', { hasText: 'Harbor Notes' }).click()
+    await short.locator('#details .inside button', { hasText: 'Harbor Notes' }).click()
     await short.waitForFunction(() => window.__zb.settled()); await short.waitForTimeout(300)
     const k7 = await short.evaluate(() => ({ crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.textContent, details: document.querySelector('#details .title')?.textContent, here: window.__zb.here().at(-1), sel: window.__zb.selected() }))
     check('K7 200% zoom: going to a product from Inside, the last crumb and Details name the same card', k7.crumb === k7.details && k7.here === k7.sel, JSON.stringify(k7))
@@ -909,6 +909,160 @@ try {
     await big.context().close()
   }
   // ======== end round two page
+
+  // ======== Round three page (council P1-P9): focus rings, the dock's split, crumbs, legend, search, reader, dialog, live dot, Forward
+  {
+    const mk = async (viewport, touch, path = '/') => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.waitForTimeout(300)
+      return p
+    }
+    const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+
+    // P2: Details takes its content up to two thirds of the dock, Changes keeps 240 px or more, a cut panel fades at its foot
+    const split = await p.evaluate(() => {
+      const d = document.getElementById('dock').getBoundingClientRect().height, a = document.getElementById('panel-details'), b = document.getElementById('panel-log')
+      return { d, a: a.getBoundingClientRect().height, b: b.getBoundingClientRect().height, more: a.classList.contains('more-below'), cut: a.scrollHeight > a.clientHeight }
+    })
+    check('P2 1440: an item\'s Details is at most two thirds of the dock and taller than half', split.a <= split.d * 0.66 && split.a > split.d * 0.5, JSON.stringify(split))
+    check('P2 1440: Changes keeps at least 240 px', split.b >= 240, JSON.stringify(split))
+    check('P2 a Details cut at its fold is marked to fade there', split.cut && split.more, JSON.stringify(split))
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.waitForTimeout(100)
+    check('P2 scrolled to its end, Details no longer fades', !(await p.locator('#panel-details').evaluate(e => e.classList.contains('more-below'))))
+    await p.locator('#panel-log').evaluate(e => { e.scrollTop = 300 })
+    await p.waitForTimeout(100)
+    const head = await p.evaluate(() => [document.getElementById('log-title').getBoundingClientRect().top, document.getElementById('panel-log').getBoundingClientRect().top])
+    check('P2 the Changes heading stays at the top of its panel as the log scrolls', Math.abs(head[0] - head[1]) <= 2, head.join())
+    await p.screenshot({ path: `${SHOTS}/r3-item-1440.png` })
+
+    // P8: the live dot's name is what its title says (Live, Offline), not a fixed label
+    const dot = await p.evaluate(() => document.getElementById('live').title)
+    check('P8 the live dot is named by its state', !!dot && (await p.getByRole('img', { name: dot, exact: true }).count()) === 1, dot)
+
+    // P9: a disabled Forward reads as disabled by its look and its text still reads 3:1 or more
+    const fwd = await p.evaluate(() => {
+      const b = document.getElementById('btn-forward'), s = getComputedStyle(b)
+      const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+      const lum = ([r, g, bl]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bl) }
+      const x = lum(rgb(s.color)), y = lum(rgb(getComputedStyle(document.getElementById('bar')).backgroundColor))
+      return { disabled: b.disabled, opacity: s.opacity, border: s.borderTopStyle, ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    })
+    check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
+
+    // P6: the reader is a modal: aria-modal, Close a button like Help's, a click outside closes it
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.locator('#details .quote').first().click()
+    await p.waitForSelector('#reader:not([hidden]) li.cited')
+    const rd = await p.evaluate(() => { const r = document.getElementById('reader'); return `${r.getAttribute('aria-modal')} ${r.querySelector('[data-act="close-reader"]').className}` })
+    check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
+    await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
+    // A click on the bar's Search behind the reader only closes the reader: the bar and the map do not act under it.
+    const before = await p.evaluate(() => window.__zb.selected())
+    const sb = await p.locator('#btn-search').boundingBox()
+    await p.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2)
+    const after = await p.evaluate(() => ({ sel: window.__zb.selected(), quote: document.activeElement?.classList.contains('quote') ?? false }))
+    check('P6 a click outside the reader closes it, and nothing behind it acts', await p.locator('#reader').isHidden() && await p.locator('#search').isHidden() && after.sel === before, JSON.stringify({ before, ...after }))
+    check('P6 closing it by a click outside gives focus back to the quote', after.quote, JSON.stringify(after))
+
+    // P10: a row a live change lights keeps its muted words readable on the amber glow
+    const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
+    await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
+    await p.waitForSelector('#log li.change.fresh')
+    const lit = await p.evaluate(() => [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')].map(e => getComputedStyle(e).color))
+    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
+
+    // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
+    await p.keyboard.press('/')
+    await p.locator('#search input').fill('e')
+    const res = await p.evaluate(() => {
+      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
+      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.clientHeight === rows[0].offsetHeight * 10 + 8,
+        clip: w.every(e => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow === 'hidden'), cut: w.some(e => e.scrollWidth > e.clientWidth) }
+    })
+    check('P5 search says how many matched and how many it lists', /^30 of \d+ matches shown/.test(res.count) && res.n === 30, res.count)
+    check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
+    check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
+    await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
+    await p.locator('#search input').fill('harbor this week')
+    const top = await p.locator('#search li[role=option]').first().getAttribute('aria-label')
+    check('P5 query words match where a card sits and its name together', top === 'This week, Horizon, Harbor Notes', String(top))
+    await p.locator('#search [data-act="close-search"]').click()
+    check('P5 Close closes the search', await p.locator('#search').isHidden())
+
+    // P4: Help's legend names the quarter's pink flag and the dashed "continues" line, with the map's icons
+    await p.keyboard.press('?')
+    const legend = await p.evaluate(() => { const l = document.querySelector('#dlg-help .legend'); return { text: l.textContent, icons: [...l.querySelectorAll('svg.gl')].map(s => s.getBoundingClientRect().width) } })
+    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Pink, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
+    check('P4 the legend shows the map\'s icons', legend.icons.length >= 9 && legend.icons.every(w => w === 16), legend.icons.join())
+    await p.screenshot({ path: `${SHOTS}/r3-help-1440.png` })
+    await p.keyboard.press('Escape')
+
+    // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
+    await p.locator('#canvas').focus()
+    await p.keyboard.press('ArrowRight')
+    const ring = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('#canvas')); return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}` })
+    check('P1 the focused map shows its ring inside the stage', ring === 'solid 2px -3px', ring)
+
+    // P7 and P1: Add material's file button is the page's dark, and its fields keep the white focus ring
+    await p.goto(`${BASE}/?at=p:harbor`)
+    await p.waitForFunction(() => window.__zb?.ready())
+    await p.locator('#details [data-act="add-material"]').click()
+    await p.waitForSelector('#dlg-material[open]')
+    const dlg = await p.evaluate(() => {
+      const t = document.querySelector('#dlg-material input[name=title]'), s = getComputedStyle(t)
+      const fb = getComputedStyle(document.querySelector('#dlg-material input[type=file]'), '::file-selector-button').backgroundColor
+      return { focused: document.activeElement === t, ring: `${s.outlineStyle} ${s.outlineWidth}`, fb }
+    })
+    // The button's fill as it shows: its colour at its alpha over the dialog's near-black field.
+    const [fr, fg, fbl, fa = 1] = dlg.fb.match(/[\d.]+/g).map(Number)
+    const light = ((fr + fg + fbl) / 3) * fa + 10 * (1 - fa)
+    check('P1 a focused dialog field shows the white ring', dlg.focused && dlg.ring === 'solid 2px', JSON.stringify(dlg))
+    check('P7 the file button is dark, not the browser\'s light one', light < 80, dlg.fb)
+    await p.screenshot({ path: `${SHOTS}/r3-material-1440.png` })
+    await p.context().close()
+
+    // P2: the portfolio's Inside list is full-width rows, a name with no underline over a muted line
+    const pf = await mk({ width: 1440, height: 900 }, false, '/')
+    const rows = await pf.evaluate(() => [...document.querySelectorAll('#details .inside .row-link')].map(b => {
+      const t = b.querySelector('.i-title').getBoundingClientRect(), m = b.querySelector('.i-meta').getBoundingClientRect()
+      return { full: Math.abs(b.getBoundingClientRect().width - b.closest('ul').getBoundingClientRect().width) <= 1, under: getComputedStyle(b).textDecorationLine, below: m.top >= t.bottom - 1 }
+    }))
+    check('P2 Inside rows are full width, no underline, the kind on a second line', rows.length === 3 && rows.every(r => r.full && r.under === 'none' && r.below), JSON.stringify(rows))
+    check('P2 an Inside row is named by its card', (await pf.getByRole('button', { name: /^Harbor Notes Product/ }).count()) === 1)
+    await pf.context().close()
+
+    // P3: phone crumbs are one line, parents ellipsised; the open sheet names the card once, in Details
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      const ph = await mk({ width: w, height: h }, true, '/?at=i:sync-queue')
+      const cr = await ph.evaluate(() => {
+        const vis = [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect())
+        const nav = document.getElementById('crumbs').getBoundingClientRect()
+        return { n: vis.length, oneLine: vis.every(r => Math.abs(r.top - vis[0].top) < 1), tall: nav.height, inside: vis.every(r => r.right <= innerWidth) }
+      })
+      check(`P3 ${w}: the crumbs are one line and stay on screen`, cr.n === 2 && cr.oneLine && cr.tall <= 48 && cr.inside, JSON.stringify(cr))
+      await ph.locator('#sheet-grip').tap()
+      await ph.waitForTimeout(200)
+      const names = await ph.evaluate(() => [document.getElementById('grip-name').offsetWidth, document.querySelector('#details .title').offsetWidth, document.getElementById('sheet-grip').getBoundingClientRect().height])
+      check(`P3 ${w}: the open sheet names the card once, its Map button 44 px tall`, names[0] === 0 && names[1] > 0 && names[2] >= 44, names.join())
+      await ph.screenshot({ path: `${SHOTS}/r3-sheet-${w}.png` })
+      await ph.locator('#sheet-grip').tap()
+      await ph.locator('#btn-search').tap()
+      await ph.locator('#search input').fill('e')
+      const close = await ph.locator('#search [data-act="close-search"]').boundingBox()
+      check(`P5 ${w}: the search's Close is a 44 px touch target`, close.height >= 44, JSON.stringify(close))
+      await ph.locator('#search [data-act="close-search"]').tap()
+      check(`P5 ${w}: a tap on Close closes the search`, await ph.locator('#search').isHidden())
+      await ph.context().close()
+    }
+  }
+  // ======== end round three page
 
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
@@ -1023,7 +1177,7 @@ try {
     {
       const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && wk[3] >= cv[1] * 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
       check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
       await SHOT(p, 'r14-link')
@@ -1128,7 +1282,7 @@ try {
       await p.waitForFunction(() => window.__zb?.ready())
       await still(p)
       const live = await p.locator('#map-status').innerText()
-      check('R17 the live line says the Done column once', /Selected: Done, \d+ finished items?\./.test(live) && !live.includes('Done, Done'), live)
+      check('R17 the live line says the Done column once', /Selected: Done, \d+ (items?|epics?)( and \d+ epics?)? finished\./.test(live) && !live.includes('Done, Done'), live)
       await p.context().close()
     }
 
@@ -1208,9 +1362,9 @@ try {
     await p.goto(`${BASE}/?in=p:trailhead`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300)
     const cols = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
     check('quarters: Trailhead\'s columns run week, month, next quarter, Later', cols.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:later`, cols.join(','))
-    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= 7.5 && t.alpha > 0.99), qname(1)), qname(1))
+    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= t.floor && t.alpha > 0.99), qname(1)), qname(1))
     const rects = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), cols)
-    check('quarters: the columns sit left to right in time order', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0]))
+    check('quarters: the columns read in time order, left to right and then the next row', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0] || r[1] > rects[k - 1][1] + rects[k - 1][3]))
     await p.goto(`${BASE}/?at=i:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     const options = await p.locator('#details select[data-act=move] option').allTextContents()
     check('quarters: Move offers week, month, eight quarters from this one, Later', options.length === 11 && options[2] === qname(0) && options[9] === qname(7) && options[10] === 'Later', options.join(' | '))
@@ -1220,6 +1374,86 @@ try {
     check('quarters: moving an item into a later quarter adds that column in its place', after.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:${qid(3)},h:trailhead:later`, after.join(','))
     check('quarters: the change log says where it went', (await p.locator('#log li.change').first().textContent()).includes(qname(3)))
     await ctx.close()
+  }
+
+  // ======== Round three canvas: the product's layout, text floors, open faces, band text and arrows at depth
+  {
+    const open3 = async (viewport, q, extra = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
+
+    // C9: a product landed larger than a 200% map is still the place, not the column under the map's centre.
+    {
+      const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
+      const h = await p.evaluate(() => window.__zb.here())
+      check('C9 200%: ?in=p:harbor is Harbor Notes, not This week', h.at(-1) === 'p:harbor', h.join(' > '))
+      await p.context().close()
+    }
+
+    // C1, C8: one card size across the product's columns, cards close together, each column as tall as its cards, a
+    // band sized to its columns; Later says how much it holds.
+    {
+      const p = await open3({ width: 1440, height: 900 }, '?in=p:harbor')
+      const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
+      const geo = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), cards: window.__zb.children(id).map(c => window.__zb.cardRect(c.id)) })), cols)
+      const cards = geo.flatMap(g => g.cards)
+      check('C1 every card in Harbor\'s columns is drawn at one size', cards.length >= 10 && cards.every(r => Math.abs(r[2] - cards[0][2]) < 0.5 && Math.abs(r[3] - cards[0][3]) < 0.5), cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' '))
+      // Earlier checks moved items about: measure against what each column holds now.
+      const tallest = geo.reduce((a, g) => (g.cards.length > a.cards.length ? g : a))
+      const lane = tallest.cards.filter(r => Math.abs(r[0] - tallest.cards[0][0]) < 1).sort((a, b) => a[1] - b[1])
+      const gaps = lane.slice(1).map((r, k) => r[1] - (lane[k][1] + lane[k][3]))
+      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && g < 0.25 * lane[0][3]), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
+      const rowsOf = g => new Set(g.cards.map(r => Math.round(r[1]))).size
+      check('C1 each column is as tall as its own rows of cards', geo.every(g => geo.every(o => rowsOf(g) <= rowsOf(o) ? g.r[3] <= o.r[3] + 0.5 : g.r[3] > o.r[3])), geo.map(g => `${g.id} ${rowsOf(g)} rows ${Math.round(g.r[3])}`).join(', '))
+      const w = await words(p)
+      const name = w.find(t => t.text === 'Harbor Notes'), col = w.find(t => t.text === 'This week')
+      check('C1 the product\'s name is at most 2.2 times a column\'s name', name && col && name.px <= 2.2 * col.px + 0.5, `${name?.px.toFixed(1)} vs ${col?.px.toFixed(1)}`)
+      check('C1 the product band is about a tenth of the product', await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), c = window.__zb.cardRect('h:harbor:week'); return (c[1] - r[1]) / r[3] < 0.2 }))
+      const nLater = (await p.evaluate(() => window.__zb.children('h:harbor:later'))).length
+      check('C8 Later says how much it holds', nLater > 0 && w.some(t => t.text === `${nLater} wanted, not scheduled`),w.filter(t => t.text.includes('wanted') || t.text.includes('planned')).map(t => t.text).join(' | '))
+      // C2: at the product's fit every card's foot line is drawn, at 10 px or more, and band words at 10.5 or more.
+      const all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      check('C2 Harbor at fit: no word under its floor (names 9, card lines 10, bands 10.5 px)', all.every(t => t.px >= t.floor - 0.01) && all.some(t => t.floor === 10.5), all.filter(t => t.px < t.floor).map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      check('C2 Harbor at fit: the blocked card in a full Later still says "blocked by 1", every card its foot', all.some(t => t.text === 'blocked by 1' && t.px >= 10) && all.filter(t => /^\d+ quotes?$|done/.test(t.text)).length >= 8, all.filter(t => t.floor === 10).map(t => t.text).join(' | '))
+      check('C10 the product counts items and says so; Done counts by kind', all.some(t => /^\d+ of \d+ items done$/.test(t.text)) && all.some(t => /^\d+ (items?|epics?)( and \d+ epics?)? finished$/.test(t.text)), all.filter(t => /done|finished/.test(t.text)).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C3, C4, C5: at an epic and an item, a quote card is drawn only with its words, a parent's band words are gone,
+    // band words stay under 40 px and inside the map, and a link leaving the map ends in a chip naming its far card.
+    for (const [q, name] of [['?in=i:e-sync&at=i:e-sync', 'epic'], ['?in=i:sync-queue&at=i:sync-queue', 'item']]) {
+      const p = await open3({ width: 1440, height: 900 }, q)
+      const w = await words(p), all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      // Earlier checks may have moved the queue item out of its epic: count its frames by id too.
+      const ids = [...new Set([...(await p.evaluate(() => window.__zb.children('i:e-sync').map(c => c.id))), 'i:sync-queue', 'i:sync-retry'])]
+      const frames = (await p.evaluate(ids => ids.map(id => window.__zb.quoteRects(id).length), ids)).reduce((a, b) => a + b, 0)
+      check(`C3 ${name}: every quote card drawn carries its quote`, frames === w.filter(t => t.text.startsWith('“')).length, `${frames} frames, ${w.filter(t => t.text.startsWith('“')).length} quotes`)
+      check(`C4 ${name}: This week's goal is not drawn behind a deeper place`, !w.some(t => t.text.includes('Nobody loses a note offline')), w.filter(t => t.px > 30).map(t => t.text).join(' | '))
+      const band = all.filter(t => t.floor === 10.5)
+      check(`C4 ${name}: band words are at most 40 px`, band.every(t => t.px <= 40.5), band.map(t => `${t.text}@${t.px.toFixed(0)}`).join(' | '))
+      check(`C5 ${name}: a blocker arrow leaving the map ends in a chip naming its far card`, w.some(t => /^(blocks|waits on): /.test(t.text)), w.filter(t => t.text.includes(':')).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C6: on a 390 phone the deepest zoom lays the open face out at the width it has: quotes near 14 px, sources 12 or more.
+    {
+      const p = await open3({ width: 390, height: 844 }, '?at=i:sync-queue', { hasTouch: true, isMobile: true })
+      const b = await p.locator('#canvas').boundingBox()
+      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+      for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400)
+      const w = await words(p)
+      const quote = w.find(t => t.text.startsWith('“')), cite = w.find(t => t.text.startsWith('Planning call'))
+      check('C6 phone 390: an open quote reads at 13 px or more, its source at 11.5 or more', quote?.px >= 13 && cite?.px >= 11.5, `${quote?.px.toFixed(1)} / ${cite?.px.toFixed(1)}`)
+      await p.context().close()
+    }
   }
 
 } catch (e) {

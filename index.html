@@ -22,7 +22,8 @@
         <button id="btn-more" class="tool" type="button" aria-expanded="false" aria-controls="more-menu">More</button>
         <div id="more-menu" class="more-menu" hidden></div>
       </div>
-      <span id="live" data-state="off" title="Connecting" role="img" aria-label="Live updates"></span>
+      <!-- the title is the dot's name: the app sets it to say live or offline -->
+      <span id="live" data-state="off" title="Connecting" role="img"></span>
     </div>
   </header>
   <main>
@@ -80,14 +81,31 @@
       <dt class="k"><kbd>?</kbd></dt><dd class="k">This list</dd>
     </dl>
     <h3>Colours and icons</h3>
+    <!-- The map's icons (src/glyphs.ts) on a 64 unit grid, drawn in each legend row's colour. -->
+    <svg class="glyphs" width="0" height="0" aria-hidden="true">
+      <defs>
+        <g id="g-product"><rect x="5" y="5" width="54" height="54" rx="9" fill="none" stroke-width="5"/><rect x="15" y="15" width="15" height="15" rx="3"/><rect x="34" y="15" width="15" height="15" rx="3"/><rect x="15" y="34" width="34" height="15" rx="3"/></g>
+        <g id="g-week"><polygon points="38,4 12,36 29,36 24,60 52,26 35,26 42,4"/></g>
+        <g id="g-month"><rect x="7" y="12" width="50" height="45" rx="7" fill="none" stroke-width="5"/><path d="M7 25H57M21 6V16M43 6V16" fill="none" stroke-width="5"/><path d="M15.5 31.5h7v7h-7zM28.5 31.5h7v7h-7zM41.5 31.5h7v7h-7zM15.5 43.5h7v7h-7zM28.5 43.5h7v7h-7z"/></g>
+        <g id="g-quarter"><path d="M16 6V58M8 58H28" fill="none" stroke-width="5"/><polygon points="19,8 52,18 19,32"/></g>
+        <g id="g-later"><path d="M14 7H50L32 32L50 57H14L32 32Z" fill="none" stroke-width="5"/><polygon points="22,52 42,52 32,40"/></g>
+        <g id="g-done"><circle cx="32" cy="32" r="25" fill="none" stroke-width="5"/><path d="M19 33L28 42L45 23" fill="none" stroke-width="6"/></g>
+        <g id="g-epic"><polygon points="32,7 58,21 32,35 6,21"/><path d="M6 32L32 46L58 32M6 43L32 57L58 43" fill="none" stroke-width="5"/></g>
+        <g id="g-item"><polygon points="32,5 58,32 32,59 6,32" fill="none" stroke-width="5"/><polygon points="32,22 42,32 32,42 22,32"/></g>
+        <g id="g-blocked"><rect x="11" y="28" width="42" height="30" rx="6"/><path d="M20 30V20A12 12 0 0 1 44 20V30" fill="none" stroke-width="5"/></g>
+      </defs>
+    </svg>
     <ul class="legend">
-      <li><span class="sw" style="--c: var(--week)"></span><span><b>Teal, a lightning bolt</b>: this week</span></li>
-      <li><span class="sw" style="--c: var(--month)"></span><span><b>Indigo, a calendar</b>: this month</span></li>
-      <li><span class="sw" style="--c: var(--later)"></span><span><b>Slate, an hourglass</b>: later</span></li>
-      <li><span class="sw" style="--c: var(--done)"></span><span><b>Green, a tick in a circle</b>: finished</span></li>
-      <li><span class="sw" style="--c: var(--product)"></span><span><b>Blue, a frame holding blocks</b>: a product</span></li>
-      <li><span class="sw ring" style="--c: var(--text)"></span><span><b>Stacked layers</b>: an epic. <b>A diamond</b>: an item</span></li>
-      <li><span class="sw" style="--c: var(--warn)"></span><span><b>Amber, a padlock</b>: blocked. Amber also marks new material and the arrows to what the selection blocks (goes out)</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--week)" aria-hidden="true"><use href="#g-week"/></svg><span><b>Teal, a lightning bolt</b>: this week</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--month)" aria-hidden="true"><use href="#g-month"/></svg><span><b>Indigo, a calendar</b>: this month</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--quarter)" aria-hidden="true"><use href="#g-quarter"/></svg><span><b>Pink, a flag</b>: a roadmap quarter, such as Q3 2027</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--later)" aria-hidden="true"><use href="#g-later"/></svg><span><b>Slate, an hourglass</b>: later, wanted but not scheduled</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--done)" aria-hidden="true"><use href="#g-done"/></svg><span><b>Green, a tick in a circle</b>: finished</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--product)" aria-hidden="true"><use href="#g-product"/></svg><span><b>Blue, a frame holding blocks</b>: a product</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--text)" aria-hidden="true"><use href="#g-epic"/></svg><span><b>Stacked layers</b>: an epic, which holds items</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--text)" aria-hidden="true"><use href="#g-item"/></svg><span><b>A diamond</b>: an item</span></li>
+      <li><span class="sw dash" style="--c: var(--link)"></span><span><b>A dashed line</b>: an epic that continues in another horizon, from its home card to its part there</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--warn)" aria-hidden="true"><use href="#g-blocked"/></svg><span><b>Amber, a padlock</b>: blocked. Amber also marks new material and the arrows to what the selection blocks (goes out)</span></li>
       <li><span class="sw" style="--c: var(--in)"></span><span><b>Cyan</b>: the arrows from what blocks the selection (comes in)</span></li>
       <li><span class="sw" style="--c: var(--quote)"></span><span><b>Violet</b>: a quote and the transcript lines it cites</span></li>
       <li><span class="sw" style="--c: var(--focus)"></span><span><b>White</b>: focus, the selection, the action to take</span></li>

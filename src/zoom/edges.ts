@@ -1,5 +1,5 @@
 // Adapted from zoom-in-architecture's spike/src/edges.ts (MIT): routes between any two shown nodes, climbing out of containers through their gutters. Changed: every card is one fixed cell.
-import { GUTTER, toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
+import { toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
 import type { Tree } from './tree.ts'
 import { ChannelGrid, simplify, type Side } from './route.ts'
 
@@ -39,7 +39,7 @@ export class EdgeRouter {
     if (!g) {
       const L = this.world.local.get(container)!
       const cards = L.children.map((c, k) => ({ x: L.pos[k * 2], y: L.pos[k * 2 + 1], w: L.size[k * 2], h: L.size[k * 2 + 1], header: this.tree.children[c].length > 0 }))
-      g = new ChannelGrid(cards, GUTTER / 2)
+      g = new ChannelGrid(cards, L.gap / 2)
       this.grids.set(container, g)
     }
     return g
@@ -155,6 +155,31 @@ export function dashSegments(sp: number[], on: number, off: number): number[][] 
       x = nx; y = ny; len -= step; left -= step
       if (left <= 1e-9) { draw = !draw; left = draw ? on : off }
     }
+  }
+  return out
+}
+
+/**
+ * The parts of a screen polyline (x, y pairs) inside the rectangle [x0, x1] x [y0, y1], each a polyline of its own, in
+ * order along the line. A part that reaches the rectangle's edge ends exactly on it.
+ */
+export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y1: number): number[][] {
+  const out: number[][] = []
+  let cur: number[] | null = null
+  for (let k = 0; k + 3 < sp.length; k += 2) {
+    const ax = sp[k], ay = sp[k + 1], dx = sp[k + 2] - ax, dy = sp[k + 3] - ay
+    // Liang-Barsky: the share [t0, t1] of this segment inside the rectangle.
+    let t0 = 0, t1 = 1, inside = true
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (p === 0) { if (q < 0) { inside = false; break } continue }
+      const r = q / p
+      if (p < 0) { if (r > t1) { inside = false; break } if (r > t0) t0 = r } else { if (r < t0) { inside = false; break } if (r < t1) t1 = r }
+    }
+    if (!inside) { cur = null; continue }
+    const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1
+    if (!cur || t0 > 0) { cur = [sx, sy]; out.push(cur) }
+    cur.push(ex, ey)
+    if (t1 < 1) cur = null
   }
   return out
 }
