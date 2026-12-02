@@ -1,18 +1,62 @@
-// Search: tiered fuzzy matching (the spike's `match`) over every card's name, then item summaries.
+// Search: tiered fuzzy matching (the spike's `match`) over every card's name, then the evidence: the quotes a card
+// cites, item summaries and the titles of the material a product holds.
 import { match } from '../zoom/logic.ts'
-import type { Backlog } from '../model.ts'
+import { productNodeId, type Backlog } from '../model.ts'
+import type { Evidence } from '../core/types.ts'
 import { clear, h } from './dom.ts'
+import { markFound } from './details.ts'
 
-export interface Hit { id: string; score: number }
+/** Where a hit was found when it is not a card's own name: the text, the hit at [at, at + len), and what it is. */
+export interface Found { kind: 'quote' | 'summary' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
+export interface Hit { id: string; score: number; found?: Found }
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
-/** Every card that matches, best first. */
+/** A quote's words beat a name that only matches letter by letter (fuzzy scores stay under 20). */
+const QUOTE_SCORE = 20
+
+/**
+ * Where a query of three or more letters sits in a text: the whole query, or else, when every word of it is there,
+ * its longest word. Null when the text does not hold it.
+ */
+export function locate(text: string, query: string): { at: number; len: number } | null {
+  const q = query.trim().toLowerCase(), t = text.toLowerCase()
+  if (q.length < 3) return null
+  const i = t.indexOf(q)
+  if (i >= 0) return { at: i, len: q.length }
+  const ws = q.split(/\s+/)
+  if (ws.length < 2 || !ws.every(w => t.includes(w))) return null
+  const w = ws.reduce((a, b) => (b.length > a.length ? b : a))
+  return { at: t.indexOf(w), len: w.length }
+}
+
+/**
+ * The words around a hit as [before, hit, after]: up to about `room` characters before it, cut at a word with an
+ * ellipsis, so the hit is near the start of a one-line snippet; the end is left to the line's own ellipsis.
+ */
+export function snippet(text: string, at: number, len: number, room = 24): [string, string, string] {
+  let from = 0
+  if (at > room) {
+    const sp = text.indexOf(' ', at - room)
+    from = sp >= 0 && sp < at ? sp + 1 : at - room
+  }
+  return [(from > 0 ? '…' : '') + text.slice(from, at), text.slice(at, at + len), text.slice(at + len)]
+}
+
+/** Every card that matches, best first; then the material whose title matches, as rows of their own. */
 export function search(bl: Backlog, query: string): Hit[] {
   const q = query.trim()
   if (!q) return []
   const out: Hit[] = []
   const qw = q.toLowerCase().split(/\s+/)
+  /** The quotes a card stands on: an item's evidence, a week's or month's plan's. */
+  const quotesOf = (d: Backlog['data'][number]): Evidence[] => {
+    const st = d.productId ? bl.states.get(d.productId) : undefined
+    if (!st) return []
+    if (d.itemId) return st.items.find(x => x.id === d.itemId)?.evidence ?? []
+    if (d.kind === 'horizon' && (d.horizon === 'week' || d.horizon === 'month')) return st.plans[d.horizon]?.evidence ?? []
+    return []
+  }
   bl.data.forEach((d, i) => {
     // An epic drawn in several horizons is listed once, by its home card.
     if (!i || (d as { copyOf?: string | null }).copyOf) return
@@ -23,12 +67,31 @@ export function search(bl: Backlog, query: string): Hit[] {
       const title = d.title.toLowerCase(), hay = `${wherePath(bl, d.id).toLowerCase()} ${title}`
       if (qw.every(w => hay.includes(w))) s = Math.max(s, 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length)
     }
-    if (s < 0 && d.itemId && q.length >= 3) {
-      const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)
-      if (it?.summary.toLowerCase().includes(q.toLowerCase())) s = 5
+    let found: Found | undefined
+    if (s < QUOTE_SCORE) {
+      for (const ev of quotesOf(d)) {
+        const m = locate(ev.quote, q)
+        if (m) { s = QUOTE_SCORE; found = { kind: 'quote', text: ev.quote, ...m, sourceId: ev.sourceId, from: ev.from }; break }
+      }
     }
-    if (s >= 0) out.push({ id: d.id, score: s })
+    if (s < 0 && d.itemId) {
+      const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)
+      const m = it && locate(it.summary, q)
+      if (it && m) { s = 5; found = { kind: 'summary', text: it.summary, ...m } }
+    }
+    if (s >= 0) out.push(found ? { id: d.id, score: s, found } : { id: d.id, score: s })
   })
+  // Material by its title ("Planning call"): a row for the source, which goes to its product's Material list.
+  if (q.length >= 3) for (const [pid, st] of bl.states) {
+    const card = productNodeId(pid)
+    if (!bl.tree.byId.has(card)) continue
+    for (const src of st.sources) {
+      const m = match(q, src.title)
+      if (m < 40) continue
+      const at = locate(src.title, q) ?? { at: 0, len: 0 }
+      out.push({ id: card, score: m - 40, found: { kind: 'source', text: src.title, ...at, sourceId: src.id } })
+    }
+  }
   return out.sort((a, b) => b.score - a.score)
 }
 
@@ -83,7 +146,7 @@ export class SearchBox {
     this.input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
       else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
-      else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) this.pick(hit.id); e.preventDefault() }
+      else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) this.pick(hit); e.preventDefault() }
       else if (e.key === 'Tab') { e.preventDefault(); this.close() }
     })
     // A press on the map that closes the search only closes it: it does not also select a card or open a quote.
@@ -115,7 +178,14 @@ export class SearchBox {
     if (restore && o?.isConnected) o.focus({ preventScroll: true })
   }
 
-  private pick(id: string) { this.opener = null; this.close(false); this.onPick(id) }
+  /** Goes to the hit's card; a quote or a source found there is lit in Details. */
+  private pick(hit: Hit) {
+    this.opener = null
+    this.close(false)
+    const f = hit.found
+    if (f?.sourceId) markFound(hit.id, f.sourceId, f.kind === 'quote' ? f.from ?? null : null)
+    this.onPick(hit.id)
+  }
 
   private render() {
     clear(this.list)
@@ -123,10 +193,18 @@ export class SearchBox {
     if (this.input.value.trim() && !this.hits.length) this.list.append(h('li', { class: 'muted empty', role: 'presentation' }, 'Nothing matches.'))
     this.hits.forEach((hit, k) => {
       const d = bl.data[bl.tree.byId.get(hit.id)!]
-      const where = [KIND_WORD[d.kind], wherePath(bl, hit.id)].filter(Boolean).join(', ')
+      const f = hit.found
+      // A source is listed by its own title, in the product that holds it.
+      const name = f?.kind === 'source' ? f.text : d.title
+      const where = f?.kind === 'source' ? `Material, ${d.title}` : [KIND_WORD[d.kind], wherePath(bl, hit.id)].filter(Boolean).join(', ')
+      // A hit in a quote or a summary shows the words around it under the row's name, the hit marked.
+      const snip = f && f.kind !== 'source' ? snippet(f.text, f.at, f.len) : null
+      const open = f?.kind === 'quote' ? '“' : '', shut = f?.kind === 'quote' ? '”' : ''
+      const said = snip ? `, ${f!.kind === 'quote' ? 'quote' : 'summary'}: ${open}${f!.text}${shut}` : ''
       // A long name or path ends in an ellipsis; the row's tooltip and its accessible name hold both whole.
-      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: k === this.at ? 'on' : '', 'aria-selected': k === this.at, 'aria-label': `${d.title}, ${where}`, title: `${d.title}: ${where}`, onclick: () => this.pick(hit.id) },
-        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'r-where' }, where)))
+      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: [k === this.at ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': k === this.at, 'aria-label': `${name}, ${where}${said}`, title: `${name}: ${where}${said}`, onclick: () => this.pick(hit) },
+        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, name), h('span', { class: 'r-where' }, where),
+        snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut)))
     })
     this.count.textContent = countWords(this.found.length)
     this.count.hidden = !this.found.length
@@ -149,11 +227,14 @@ export class SearchBox {
   private fit() {
     const l = this.list
     l.style.maxHeight = ''
-    const row = l.querySelector('li')?.offsetHeight
-    if (!row) return
-    const over = this.el.getBoundingClientRect().bottom + 12 - (visualViewport?.height ?? innerHeight)
-    if (over <= 0) return
+    const rows = [...l.querySelectorAll('li')]
+    if (!rows.length) return
+    const over = Math.max(0, this.el.getBoundingClientRect().bottom + 12 - (visualViewport?.height ?? innerHeight))
     const s = getComputedStyle(l), pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)
-    l.style.maxHeight = `${Math.max(1, Math.floor((l.clientHeight - pad - over) / row)) * row + pad}px`
+    // Rows differ in height (a snippet adds a line): count the whole ones that fit, from the top.
+    const room = l.clientHeight - pad - over
+    let sum = 0
+    for (const r of rows) { if (sum + r.offsetHeight > room + 0.5) break; sum += r.offsetHeight }
+    if (over > 0 || sum + pad < l.clientHeight - 0.5) l.style.maxHeight = `${Math.max(rows[0].offsetHeight, sum) + pad}px`
   }
 }

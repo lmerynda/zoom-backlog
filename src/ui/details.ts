@@ -168,7 +168,33 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 /** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
 let shownId: string | null = null
 
+/** What a search found on a card: a quote (its source and first line) or a source in Material (no line). */
+let found: { cardId: string; sourceId: string; from: number | null; shown: boolean } | null = null
+
+/** Lights a quote or a source on a card the next time Details shows it, until Details shows another card. */
+export function markFound(cardId: string, sourceId: string, from: number | null) { found = { cardId, sourceId, from, shown: false } }
+
+function lightFound(root: HTMLElement, d: NodeData | null) {
+  if (!found) return
+  if (d?.id !== found.cardId) { if (found.shown) found = null; return }
+  const sel = found.from == null ? `.sources button[data-source="${CSS.escape(found.sourceId)}"]` : `button.quote[data-source="${CSS.escape(found.sourceId)}"][data-lines^="${found.from}-"]`
+  const el = root.querySelector<HTMLElement>(sel)
+  el?.classList.add('found')
+  // The first time, the panel scrolls (only the panel, never the page) to bring it into sight.
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (el && scroller && !found.shown) {
+    const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    if (r.bottom > b.bottom - 24 || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+  }
+  found.shown = true
+}
+
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  fillDetails(root, ctx, d)
+  lightFound(root, d)
+}
+
+function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   const id = d?.id ?? ''
   if (id !== shownId) {
@@ -217,7 +243,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
-      h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
+      h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
         h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
   )
 }

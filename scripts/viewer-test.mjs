@@ -491,6 +491,26 @@ try {
   check('B8 the press that closes the search does not also act on the map', await page.locator('#reader').isHidden() && (await sel()) === selBefore, `${selBefore} -> ${await sel()}`)
   await shot('b8-search')
 
+  // ---- P2: search reaches the evidence: a quote's words find the item, a snippet marks the hit, Details lights the quote
+  await page.locator('#btn-search').click()
+  await page.locator('#search input').fill('restart drops')
+  const p2row = await page.evaluate(() => { const li = document.querySelector('#search li[role=option]'); return li && { title: li.querySelector('.r-title').textContent, mark: li.querySelector('.r-snip mark')?.textContent, snip: li.querySelector('.r-snip')?.textContent, label: li.getAttribute('aria-label') } })
+  check('P2 a quote\'s words find the item, its row shows the quote with the hit marked', p2row?.title.startsWith('Persist the unsent edit queue') && p2row.mark === 'restart drops' && /restart drops it/.test(p2row.snip) && /quote: /.test(p2row.label), JSON.stringify(p2row))
+  await shot('p2-search-quote')
+  await page.keyboard.press('Enter')
+  await settle()
+  const p2lit = await page.evaluate(() => { const q = document.querySelector('#details .quote.found'), b = document.querySelector('#panel-details').getBoundingClientRect(), r = q?.getBoundingClientRect(); return { sel: window.__zb.selected(), n: document.querySelectorAll('#details .found').length, text: q?.textContent, inPanel: !!r && r.top >= b.top && r.bottom <= b.bottom } })
+  check('P2 picking it selects the item and lights that quote in Details, in sight', p2lit.sel === 'i:sync-queue' && p2lit.n === 1 && /restart drops it/.test(p2lit.text) && p2lit.inPanel, JSON.stringify(p2lit))
+  await page.locator('#btn-search').click()
+  await page.locator('#search input').fill('planning call')
+  const p2src = await page.evaluate(() => [...document.querySelectorAll('#search li[role=option]')].map(l => l.getAttribute('aria-label')))
+  check('P2 a source title is a result of its own, in its product\'s material', p2src.some(l => l.startsWith('Planning call, 24 Nov, Material, Harbor Notes')), p2src.join(' | '))
+  await page.locator('#search li[role=option]', { hasText: 'Material, Harbor Notes' }).first().click()
+  await settle()
+  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent) }))
+  check('P2 picking it goes to the product and lights the source in Material', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.locator('#search input').waitFor({ state: 'hidden' })
+
   // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go
   const undoLabels = await page.locator('#log [data-act="undo"]').evaluateAll(bs => bs.map(b => `${b.textContent}|${b.getAttribute('aria-label')}`))
   check('B9 every Undo is named by its change', undoLabels.length > 3 && undoLabels.every(l => /^(Undo|Redo)\|(Undo|Redo) #\d+: ./.test(l)) && new Set(undoLabels).size === undoLabels.length, undoLabels.slice(0, 3).join(' ; '))
