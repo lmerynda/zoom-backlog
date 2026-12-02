@@ -3506,10 +3506,10 @@ try {
       const whole = new Set(prods.filter(c => c.box[1] >= 0 && c.box[1] + c.box[3] <= foot).map(c => c.id))
       const named = v.words.filter(t => whole.has(t.id) && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
       check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each whole one named with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 8 && named.length === whole.size && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
-      // A card Fit cuts at its corner still names itself in the part beside it (two lines, shrunk to fit).
+      // A card Fit lies over at its corner keeps its layout and its name; only the words under Fit hide.
       const sheetTop = await p.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top)
       const bare = prods.filter(c => c.box[1] >= 0 && c.box[1] + 80 <= sheetTop && !v.words.some(t => t.id === c.id && t.role === 'title')).map(c => c.id)
-      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, a cut one in its clear part', bare.length === 0, bare.join(', '))
+      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, one under Fit's corner too', bare.length === 0, bare.join(', '))
       await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
       await p.context().close()
     }
@@ -3835,6 +3835,46 @@ try {
     }
   }
   // ======== end round seven canvas
+
+  // ======== Round eight canvas (council L3-L9): no card laid out round Fit, names sized by their cards and never by where
+  // the map's edge is, chips for the place's own links, one card layout per portfolio grid, band dates and sticky names,
+  // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
+  {
+    const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest8(p)
+      return p
+    }
+    const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-${name.replace(/\W+/g, '-')}.png` })
+    const look8 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), f = document.querySelector('#zoomctl').getBoundingClientRect()
+      return { W: s.width, H: s.height, fit: [f.left - s.left, f.top - s.top, f.width, f.height], z: window.__zb.zoom(), here: window.__zb.here(), words: window.__zbText().filter(t => t.alpha > 0.5), cards: window.__zbCards(), chips: window.__zbChips(), bars: window.__zbBars() }
+    })
+    const one8 = t => `${t.id} ${t.role} ${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`
+
+    // L3: no card's content is laid out round the Fit button (390: Atlas Analytics indented beside "Fit all", Warehouse Ops
+    // shrunk): every product's name sits the same distance in from its card's left edge, at one size; words under Fit hide.
+    for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '', opt)
+      for (const drag of [0, -110]) {
+        if (drag) { const b = await p.locator('#canvas').boundingBox(); await p.mouse.move(b.x + vp.width / 2, b.y + 200); await p.mouse.down(); await p.mouse.move(b.x + vp.width / 2, b.y + 200 + drag, { steps: 8 }); await p.mouse.up(); await rest8(p) }
+        const v = await look8(p)
+        const names = v.words.filter(t => t.role === 'title' && t.id.startsWith('p:')).map(t => ({ t, card: v.cards.find(c => c.id === t.id)?.box })).filter(n => n.card && n.card[0] >= 0 && n.card[0] + n.card[2] <= v.W)
+        const inset = names.map(n => n.t.box[0] - n.card[0])
+        check(`R8 L3 ${name} program portfolio${drag ? ' dragged up' : ''}: every product's name sits one distance in from its card's edge, at one size, Fit or not`, names.length >= 4 && inset.every(x => Math.abs(x - inset[0]) < 1) && names.every(n => Math.abs(n.t.px - names[0].t.px) < 0.05), names.map(n => `${n.t.id} +${Math.round(n.t.box[0] - n.card[0])} @${n.t.px.toFixed(1)}`).join(' | '))
+        const under = v.words.filter(t => t.box[0] < v.fit[0] + v.fit[2] && t.box[0] + t.box[2] > v.fit[0] && t.box[1] < v.fit[1] + v.fit[3] && t.box[1] + t.box[3] > v.fit[1])
+        check(`R8 L3 ${name} program portfolio${drag ? ' dragged up' : ''}: no word is drawn under Fit`, under.length === 0, under.map(one8).join(' | '))
+        await shot8(p, `L3-${name}-${drag}`)
+      }
+      await p.context().close()
+    }
+  }
+  // ======== end round eight canvas
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

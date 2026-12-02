@@ -98,7 +98,7 @@ const GOAL_PX = 11, GOAL_MAX = 24
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
-/** A card cut by the map's edge or an overlay may shrink its name to this many CSS px to name itself in the part that shows. */
+/** A card cut by the map's edge may shrink its name to this many CSS px to name itself in the part that shows. */
 const CUT_TITLE_PX = 9.5
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
@@ -365,7 +365,7 @@ export class Renderer {
     let px = Infinity
     for (const c of this.tree.children[p]) {
       if (!this.onScreen(c, 4) || this.innerShown(c) <= 0.02 || this.frame(c)) continue
-      const [x, y, w, h] = this.screenRect(c), hh = headerShare(this.tree, c) * h, [, , cw, ch] = clearPart([x, y, w, hh], this.cam.w, this.cam.h, this.avoid)
+      const [x, y, w, h] = this.screenRect(c), hh = headerShare(this.tree, c) * h, [, , cw, ch] = mapPart([x, y, w, hh], this.cam.w, this.cam.h)
       if (cw <= 0 || ch < Math.min(hh, this.cam.h) - 1) continue
       const f = this.bandFit(c, cw)
       if (f.fits) px = Math.min(px, f.px)
@@ -977,7 +977,7 @@ export class Renderer {
     const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * fadeIn(deep) })
     const faceA = fadeOut(head) * (opened ? fadeOut(deep) : 1)
     if (faceA > 0.01) {
-      // A card the map's edge or an overlay cuts lays its face out in its clear part: its name wraps to what shows of it
+      // A card the map's edge cuts lays its face out in its clear part: its name wraps to what shows of it
       // rather than leave a large blank box; only a part too small for the name whole stays bare.
       const part = this.facePart(i)
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
@@ -1275,12 +1275,12 @@ export class Renderer {
   }
 
   /**
-   * The part of card i's closed face that shows (clearPart): its corner on screen, its size in the card's units and its
+   * The part of card i's closed face that shows (mapPart): its corner on screen, its size in the card's units and its
    * insets; null where none of it does.
    */
   private facePart(i: number): { x: number; y: number; lw: number; lh: number; k: number; p: Pads } | null {
     const [x, y, w, h] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k0 = Math.min(w / lw, h / lh)
-    const [cx, cy, cw, ch] = clearPart([x, y, w, h], this.cam.w, this.cam.h, this.avoid)
+    const [cx, cy, cw, ch] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
     if (cw <= 0 || ch <= 0) return null
     // A face whose name would pass its cap (nameCap) is drawn smaller by one factor, name, goal and foot together, in the
     // room the card has: a neighbour never outshines the place, nor a closed card the band over it.
@@ -1329,7 +1329,7 @@ export class Renderer {
   /**
    * What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide.
    * One stack from the top: the name, then its goal or window, then the foot and its bar at the bottom only where they
-   * fit under the words above with 4 px between, the foot never larger than the name. A card the map's edge or an overlay
+   * fit under the words above with 4 px between, the foot never larger than the name. A card the map's edge
    * cuts is laid out in the part that shows (`lw` x `lh` units), inset only CUT_PAD_PX on a cut side (`p`).
    */
   private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, p: Pads) {
@@ -1481,9 +1481,9 @@ export class Renderer {
    */
   private header(i: number, d: NodeData, tone: number, frame: Box, w: number, h: number, band: number) {
     const hh = (headerShare(this.tree, i) * h) / frame.k
-    // A band the map's side or an overlay cuts sets its words in its clear part (`o`, LW units wide): a cut column
+    // A band the map's side cuts sets its words in its clear part (`o`, LW units wide): a cut column
     // keeps its name and goal rather than drop them. A band cut at the top or bottom keeps its own frame.
-    const [cx, , cw, ch] = clearPart([frame.x, frame.y, w, hh * frame.k], this.cam.w, this.cam.h, this.avoid)
+    const [cx, , cw, ch] = mapPart([frame.x, frame.y, w, hh * frame.k], this.cam.w, this.cam.h)
     const side = cw > 0 && ch >= hh * frame.k - 1
     let o = side ? { ...frame, x: cx } : frame
     const LW = (side ? cw : w) / frame.k
@@ -1850,26 +1850,18 @@ export class Renderer {
 const overlap = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 
 /**
- * The part of screen rect r on the clear map: r inside the w x h stage, less each overlay it crosses, keeping per
- * overlay the largest of the four sides of it. Empty (zero wide or tall) where nothing of r is clear.
+ * The part of screen rect r on the map: r inside the w x h stage; empty (zero wide or tall) where none of it is. Only the
+ * map's edge cuts a card's layout: what floats over the map (Fit, the minimap) hides the words under it and never moves
+ * a card's content round it.
  */
-function clearPart(r: [number, number, number, number], w: number, h: number, overlays: [number, number, number, number][]): [number, number, number, number] {
+function mapPart(r: [number, number, number, number], w: number, h: number): [number, number, number, number] {
   const x0 = Math.max(0, r[0]), y0 = Math.max(0, r[1])
-  let c: [number, number, number, number] = [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
-  for (const a of overlays) {
-    if (c[2] <= 0 || c[3] <= 0 || !overlap(c, a)) continue
-    const sides: [number, number, number, number][] = [
-      [c[0], c[1], a[0] - c[0], c[3]], [a[0] + a[2], c[1], c[0] + c[2] - a[0] - a[2], c[3]],
-      [c[0], c[1], c[2], a[1] - c[1]], [c[0], a[1] + a[3], c[2], c[1] + c[3] - a[1] - a[3]],
-    ]
-    c = sides.reduce((b, s) => (Math.max(0, s[2]) * Math.max(0, s[3]) > Math.max(0, b[2]) * Math.max(0, b[3]) ? s : b), [c[0], c[1], 0, 0])
-  }
-  return c
+  return [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
 }
 
-/** A closed face's insets in its card's units, and whether the map's edge or an overlay cuts it. */
+/** A closed face's insets in its card's units, and whether the map's edge cuts it. */
 type Pads = { l: number; t: number; r: number; b: number; cut: boolean }
-/** On a side the map's edge or an overlay cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
+/** On a side the map's edge cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
 const CUT_PAD_PX = 6
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
