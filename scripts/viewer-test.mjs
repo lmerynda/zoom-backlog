@@ -3086,7 +3086,7 @@ try {
     /** Card names drawn on the stage at full strength. */
     const named7 = p => p.evaluate(() => {
       const s = document.getElementById('stage')
-      return window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title' && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
+      return window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle') && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
     })
     /** Two fingers on the page `half` px either side of (x, y), spread to `to` and lifted. */
     const pinch7 = async (p, cdp, x, y, from, to) => {
@@ -3869,7 +3869,13 @@ try {
     }
 
     const harbor = () => api('/api/products/harbor')
-    const status = (id, s) => async p => { for (let k = 0; k < 50 && (await harbor()).items.find(i => i.id === id).status !== s; k++) await p.waitForTimeout(100); await p.waitForTimeout(300); await rest8(p) }
+    // The server has the change and the page has laid it out: the item is drawn where its status puts it (Done, its own
+    // column, or nowhere once dropped). A page under load can take a second or more after the server to lay a change out.
+    const status = (id, s) => async p => {
+      for (let k = 0; k < 50 && (await harbor()).items.find(i => i.id === id).status !== s; k++) await p.waitForTimeout(100)
+      await p.waitForFunction(([i, st]) => { const t = window.__zb.children; const inDone = t('d:harbor').some(c => c.id === `i:${i}`), drawn = window.__zb.cardRect(`i:${i}`) != null; return st === 'done' ? inDone : st === 'dropped' ? !drawn : drawn && !inDone }, [id, s], { timeout: 10000 })
+      await p.waitForTimeout(300); await rest8(p)
+    }
     const where8 = p => p.evaluate(() => ({ here: window.__zb.here(), sel: window.__zb.selected(), crumbs: [...document.querySelectorAll('#crumbs .crumb')].map(c => c.dataset.node ?? '') }))
 
     // K5: Mark done from an item's landing lands on the item in Done with no more than 48 px of Done's band over it, and
@@ -3960,6 +3966,33 @@ try {
       const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, id: e?.id, title: e?.matches('#details .title') ? e.textContent : null, open: document.getElementById('dock').classList.contains('open') } })
       await shot8(p, `K9-undo-focus-${vp.width}${fold ? '-folded' : ''}`)
       check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo puts focus on ${want === 'grip' ? 'the folded grip' : 'the restored item\'s Details heading'}, not the page`, want === 'grip' ? a.id === 'sheet-grip' && !a.open : a.title === it.title, JSON.stringify(a))
+      await p.context().close()
+    }
+
+    // K8: a pinch stopped at the 320 ceiling in the gutter right of This week eases onto This week, which then covers
+    // the map edge to edge (it rested at zoom 9.7 with the gutter and slivers of two columns); eight wheel notches out from
+    // the portfolio's fit ease back to that fit (it rested at 0.97 for a fit of 1.39), as a pinch out does.
+    {
+      const p = await open8({ width: 320, height: 568 }, '?in=h:harbor:week', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), box = await p.locator('#canvas').boundingBox(), w = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      const x = box.x + w[0] + w[2] + 4, y = box.y + w[1] + 60
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      await touch('touchStart', 10)
+      for (let k = 1; k <= 40; k++) { await touch('touchMove', 10 + k * 4); await p.waitForTimeout(8) }
+      await touch('touchEnd', 170); await p.waitForTimeout(300); await rest8(p)
+      const s = await p.evaluate(() => ({ week: window.__zb.cardRect('h:harbor:week').map(Math.round), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, z: window.__zb.zoom() }))
+      await shot8(p, 'K8-ceiling-320')
+      check('R8 K8 phone 320: a pinch stopped at the ceiling in a gutter eases onto the nearest column, which covers the map', s.week[0] <= 0 && s.week[0] + s.week[2] >= s.W && s.week[1] <= 0 && s.week[1] + s.week[3] >= s.H, JSON.stringify(s))
+      await p.context().close()
+    }
+    {
+      const p = await open8({ width: 1440, height: 900 })
+      const z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move(700, 450)
+      for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, 100); await p.waitForTimeout(30) }
+      await p.waitForTimeout(900); await rest8(p)
+      const z = await p.evaluate(() => window.__zb.zoom())
+      check('R8 K8 1440: eight wheel notches out past the portfolio\'s fit ease back to the fit', Math.abs(z / z0 - 1) < 0.01, `fit ${z0.toFixed(3)}, rests at ${z.toFixed(3)}`)
       await p.context().close()
     }
   }

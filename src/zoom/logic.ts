@@ -239,6 +239,18 @@ export function anchorOnMap([x, y]: [number, number], w: number, h: number, plac
 }
 
 /**
+ * The least pan (screen px, to add to the card's position) that brings a card on screen (`card`, CSS px) to cover the
+ * map w x h where it is larger than it, else to lie whole on it: a zoom stopped at its ceiling in a gutter or on a card's
+ * edge eases onto the card that set the ceiling, never resting on an empty strip beside it. [0, 0] when it already does.
+ */
+export function coverPan([x, y, cw, ch]: Rect, w: number, h: number): [number, number] {
+  // Larger than the map: its near edge no further in than the map's, its far edge no further in either. Smaller: whole.
+  const axis = (a: number, size: number, span: number) =>
+    size >= span ? (a > 0 ? -a : a + size < span ? span - a - size : 0) : (a < 0 ? -a : a + size > span ? span - a - size : 0)
+  return [axis(x, cw, w), axis(y, ch, h)]
+}
+
+/**
  * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
  * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.
  */

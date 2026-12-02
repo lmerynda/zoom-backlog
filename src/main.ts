@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -928,6 +928,21 @@ class App implements Ctx {
     this.dirty = true
   }
 
+  /**
+   * A wheel or a pinch has come to rest about screen point (sx, sy): out past the portfolio's fit, the portfolio eases
+   * back to its fit; stopped at the zoom's ceiling about a point off the card that set it (a gutter, a band), the view eases
+   * the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
+   */
+  private settleZoom(sx: number, sy: number) {
+    if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
+    const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
+    // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
+    if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
+    const [px, py] = this.cam.toScreen(x, y)
+    const [dx, dy] = coverPan([px, py, w * z, hh * z], this.cam.w, this.cam.h)
+    if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([this.cam.x - dx / z, this.cam.y - dy / z, z])
+  }
+
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
@@ -957,13 +972,19 @@ class App implements Ctx {
     // tap selects even if the map moved under the finger meanwhile.
     let down: { x: number; y: number; t: number; px: number; py: number; wx: number; wy: number } | null = null
     let vx = 0, vy = 0, lastMove = 0
+    let wheelRest = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
       this.wheelAt = performance.now()
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
       const r = canvas.getBoundingClientRect()
       // One notch zooms the same step at every page zoom and screen (logic.ts wheelFactor).
-      this.zoomBy(wheelFactor(dy, e.ctrlKey), e.clientX - r.left, e.clientY - r.top)
+      const sx = e.clientX - r.left, sy = e.clientY - r.top
+      this.zoomBy(wheelFactor(dy, e.ctrlKey), sx, sy)
+      // Once the wheel has stopped and its zoom has eased in, the view settles as a pinch's does when the fingers lift.
+      clearTimeout(wheelRest)
+      const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) wheelRest = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
+      wheelRest = window.setTimeout(rest, 300)
     }, { passive: false })
     // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
     // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
@@ -1039,8 +1060,8 @@ class App implements Ctx {
     const up = (e: PointerEvent) => {
       pts.delete(e.pointerId)
       this.pointers = pts.size
-      // The last finger off after a pinch out past the portfolio's fit: the portfolio eases back to its fit.
-      if (!pts.size && pinched && this.cam.z < this.portfolioView()[2] * 0.999) this.fitAll(false)
+      // The last finger off after a pinch: out past the portfolio's fit it eases back to its fit, at the ceiling onto its card.
+      if (!pts.size && pinched) this.settleZoom(...(this.renderer.anchor ?? [this.cam.w / 2, this.cam.h / 2]))
       if (pinch) {
         if (pts.size >= 2) startPinch()
         else pinch = null
