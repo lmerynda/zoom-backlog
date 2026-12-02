@@ -2984,7 +2984,7 @@ try {
       const week = await p.evaluate(() => window.__zb.children('h:harbor:week').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).sort((a, b) => a.r[1] - b.r[1]))
       const last = week.at(-1), c = await at7(p, last.id)
       await p.mouse.click(c.x, c.y); await rest7(p); await p.focus('#canvas')
-      const col = id => p.evaluate(i => { let a = i; while (a && !/^h:|^d:/.test(a)) a = window.__zbParent(a); return a }, id)
+      const col = id => p.evaluate(i => { let a = i; while (a && !['h', 'd'].includes(a.split(':')[0])) a = window.__zbParent(a); return a }, id)
       const sel = () => p.evaluate(() => window.__zb.selected())
       await p.keyboard.press('ArrowDown'); await rest7(p)
       const down = await sel()
