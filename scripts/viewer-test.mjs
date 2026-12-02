@@ -2762,6 +2762,21 @@ try {
       await p.context().close()
     }
 
+    // K5: going into This week (the first column) lands it at the clear area's left margin, not in the middle with the
+    // map's left empty, and This month beside it is whole in the clear area.
+    for (const [vp, dpr] of [[{ width: 1440, height: 900 }, 1], [{ width: 1920, height: 1080 }, 1], [{ width: 720, height: 450 }, 2]]) {
+      const p = await open6(vp, '?in=h:harbor:week', { dpr })
+      const s = await p.evaluate(() => {
+        const st = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
+        const left = m.width && m.left - st.left < st.width / 2 && m.bottom - st.top > 0 ? m.right - st.left + 8 : 0
+        return { here: window.__zb.here().at(-1), week: window.__zb.cardRect('h:harbor:week').map(Math.round), left: Math.round(left) }
+      })
+      const month = await wholeInClear(p, 'h:harbor:month')
+      await p.screenshot({ path: `${SHOTS}/R6-K5-${vp.width}-week.png` })
+      check(`R6 K5 ${vp.width} ?in=h:harbor:week: This week at the clear area's left margin, This month whole beside it`, s.here === 'h:harbor:week' && s.week[0] >= s.left && s.week[0] <= s.left + 30 && month && await wholeInClear(p, 'h:harbor:week'), `${JSON.stringify(s)}, month whole ${month}`)
+      await p.context().close()
+    }
+
     // K6: an undo or redo of Mark done (Ctrl+Z, Ctrl+Shift+Z) follows the card as the Mark done itself did: from Harbor's
     // overview it stays there, and from This week it pans at that zoom; it never dives into the item.
     for (const [q, from] of [['?in=p:harbor&at=i:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:dark-flash', 'This week']]) {

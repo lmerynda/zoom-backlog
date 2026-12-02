@@ -263,6 +263,29 @@ export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill =
   return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
 }
 
+/**
+ * A landing `view` of `card` moved left so the card's left edge sits at the margin diveView keeps (min(24, 4% of the
+ * width)) inside the clear area the card stands in, where it stood further right: for a first column, whose right
+ * holds the `next` card (world units). Of the areas holding the card's height, the one reaching furthest left. Where
+ * the next card is then cut by the area's right edge, the view zooms out about the card's left edge until it is whole,
+ * by at most `most` (0.8: the column stays near the size it is read at) and never under `minZ`. Never moved right; a
+ * card in no clear area stays where it is.
+ */
+export function leftAligned(view: [number, number, number], card: Rect, stage: Stage, next: Rect, minZ = 0, most = 0.8): [number, number, number] {
+  const [cx, cy, z] = view
+  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sh = card[3] * z
+  const holding = areas(stage).filter(([ax, ay, aw, ah]) => sy >= ay - 0.5 && sy + sh <= ay + ah + 0.5 && sx >= ax - 0.5 && sx <= ax + aw)
+  if (!holding.length) return view
+  const [ax, , aw] = holding.reduce((b, a) => (a[0] < b[0] ? a : b))
+  const m = Math.min(24, aw * 0.04), to = Math.min(sx, ax + m)
+  // The zoom at which the next card's right edge meets the area's right margin, the card's left edge at `to`.
+  const fit = (ax + aw - m - to) / (next[0] + next[2] - card[0])
+  const z2 = fit < z && fit >= z * most && fit >= minZ ? fit : z
+  // The card's left edge at `to` and its vertical middle where it was, at zoom z2.
+  const mid = card[1] + card[3] / 2, smid = (mid - cy) * z + stage.h / 2
+  return [card[0] + (stage.w / 2 - to) / z2, mid + (stage.h / 2 - smid) / z2, z2]
+}
+
 /** The most of the header band of the card holding a landed card that may show above it, in CSS px. */
 export const BAND_SHOWN_PX = 48
 
