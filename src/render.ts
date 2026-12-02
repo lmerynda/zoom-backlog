@@ -802,7 +802,8 @@ export class Renderer {
     if (size * kk < TITLE_PX) return false
     const p = this.facePlan(d, w, h, kk, two), { wrap, bottom, n, cols, qw, qtext, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
-    let y = 18 + p.lift
+    // A tall item (a phone's open item, drawn to the map's clear height) reads from its top; the room left goes below.
+    let y = 18 + (this.tall?.node === i ? 0 : p.lift)
     const lead = size * (ICON + ICON_GAP)
     const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8 + p.air
