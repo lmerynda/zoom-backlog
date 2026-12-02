@@ -724,7 +724,11 @@ class App implements Ctx {
    * Details name; once the view is moved, the deepest card that fills it (render.ts findHere).
    */
   where(): number[] {
-    return this.atAim() ? this.chain(this.aim!.node) : this.renderer.here
+    // While a go-to flies, its destination is the place: the crumbs' row (which changes the stage's height) then
+    // stays put instead of following the cards the flight passes, which could resize the stage on every frame.
+    const a = this.aim
+    if (a && this.cam.flying && a.flight === this.cam.flight) return this.chain(a.node)
+    return this.atAim() ? this.chain(a!.node) : this.renderer.here
   }
 
   private goView(v: View) {

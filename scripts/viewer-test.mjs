@@ -209,6 +209,16 @@ try {
       await p.context().close()
     }
     {
+      // At 320 the sheet opening while the flight is on its way once made the crumbs' row come and go on every frame.
+      const p = await open4({ width: 320, height: 568 }, '', true)
+      await p.evaluate(() => { window.__resizes = 0; new ResizeObserver(() => { window.__resizes++ }).observe(document.getElementById('stage')) })
+      await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter')
+      const landed = await p.waitForFunction(() => window.__zb.settled() && window.__zb.here().at(-1) === 'p:harbor', null, { timeout: 4000 }).then(() => true, () => false)
+      const n = await p.evaluate(() => window.__resizes)
+      check('K7 320: a product picked in Search lands whole with the sheet open, the stage resized a few times, not on every frame', landed && n <= 6 && (await atProduct(p, 'p:harbor')).whole, `${landed} after ${n} resizes`)
+      await p.context().close()
+    }
+    {
       const p = await open4({ width: 720, height: 450 }, '?in=h:harbor:week')
       await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest(p)
       const e = await atProduct(p, 'p:harbor')
