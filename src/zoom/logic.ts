@@ -135,6 +135,60 @@ export const PRODUCT_INNER_PX = 95
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
+/** The map as findPlace reads it: cards on screen, how open each is, and the cards inside each. */
+export interface PlaceMap {
+  /** Card i's rectangle on screen, CSS px. */
+  rect(i: number): Rect
+  /** How open card i is drawn, 0 (closed) to 1. */
+  open(i: number): number
+  children(i: number): readonly number[]
+}
+
+/**
+ * The place the view is in (render.ts findHere), root (0) first: the deepest card that fills the view. A child of the
+ * place goes on to be the place when it holds the zoom's anchor (`anchor`: the pointer a wheel turns at, a pinch's
+ * centre; the view's centre after a drag or a go-to), its card holding it does not fit in the view, and it is what the
+ * view is about: it spans half the clear width (`clearW`, the widest part of the stage nothing floats over), or
+ * outweighs its siblings on screen (they are mostly off it); and it fits in the view and spans half of it on one axis
+ * (as going into it lands it), or spans nine tenths of the view on one axis and nearly half on the other (a card zoomed
+ * past the view's edges). So a column beside two others while their product is all but whole is not the place, and the
+ * branch followed is the one under the pointer or fingers, not whichever card the view's centre happens to fall on.
+ * Once a child of a card is the place it holds (hysteresis, `was`: the last place): that child, or a sibling the anchor
+ * moves on to, stays while it spans half the view on one axis and, on the other, three tenths of the view or half of
+ * itself, and a third of the clear width or outweighs its siblings; the held child stays so too while the anchor is on
+ * a gap or on a sibling that does not qualify. So wheeling into a product, or dragging it part way off, never flips the
+ * place out and back.
+ */
+export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, number], clearW: number, was: readonly number[]): number[] {
+  const out = [0]
+  const [ax, ay] = anchor
+  const seen = (c: number) => {
+    const [x, y, w, h] = map.rect(c)
+    const vw = Math.max(0, Math.min(x + w, W) - Math.max(x, 0)), vh = Math.max(0, Math.min(y + h, H) - Math.max(y, 0))
+    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
+  }
+  type Seen = ReturnType<typeof seen>
+  let cur = 0
+  for (;;) {
+    if (map.open(cur) <= 0.3) break
+    const [px, py, pw, ph] = map.rect(cur)
+    if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
+    const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
+    const kids = map.children(cur).map(c => ({ c, v: seen(c) }))
+    const shown = kids.reduce((s, k) => s + k.v.area, 0)
+    // It outweighs its siblings on screen: they are mostly off it.
+    const alone = (v: Seen) => v.area >= 0.6 * shown
+    const enters = (v: Seen) => (v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
+    const holds = (v: Seen) => (v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
+    const under = kids.find(k => k.v.at)
+    let next = under && (enters(under.v) || (held > 0 && holds(under.v))) ? under.c : undefined
+    if (next == null && held > 0 && map.children(cur).includes(held) && holds(seen(held))) next = held
+    if (next == null) break
+    out.push(next); cur = next
+  }
+  return out
+}
+
 /**
  * The map stage as a landing sees it: its size in CSS px and the parts of it nothing floats over (the minimap, the
  * map buttons), each a band across the stage above and below the overlays or a band down it beside them.
@@ -207,6 +261,29 @@ export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill =
   // A height of 0 fits the width alone.
   const z = fitZoom(card[2], 0, stage, fill)
   return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
+}
+
+/**
+ * A landing `view` of `card` moved left so the card's left edge sits at the margin diveView keeps (min(24, 4% of the
+ * width)) inside the clear area the card stands in, where it stood further right: for a first column, whose right
+ * holds the `next` card (world units). Of the areas holding the card's height, the one reaching furthest left. Where
+ * the next card is then cut by the area's right edge, the view zooms out about the card's left edge until it is whole,
+ * by at most `most` (0.8: the column stays near the size it is read at) and never under `minZ`. Never moved right; a
+ * card in no clear area stays where it is.
+ */
+export function leftAligned(view: [number, number, number], card: Rect, stage: Stage, next: Rect, minZ = 0, most = 0.8): [number, number, number] {
+  const [cx, cy, z] = view
+  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sh = card[3] * z
+  const holding = areas(stage).filter(([ax, ay, aw, ah]) => sy >= ay - 0.5 && sy + sh <= ay + ah + 0.5 && sx >= ax - 0.5 && sx <= ax + aw)
+  if (!holding.length) return view
+  const [ax, , aw] = holding.reduce((b, a) => (a[0] < b[0] ? a : b))
+  const m = Math.min(24, aw * 0.04), to = Math.min(sx, ax + m)
+  // The zoom at which the next card's right edge meets the area's right margin, the card's left edge at `to`.
+  const fit = (ax + aw - m - to) / (next[0] + next[2] - card[0])
+  const z2 = fit < z && fit >= z * most && fit >= minZ ? fit : z
+  // The card's left edge at `to` and its vertical middle where it was, at zoom z2.
+  const mid = card[1] + card[3] / 2, smid = (mid - cy) * z + stage.h / 2
+  return [card[0] + (stage.w / 2 - to) / z2, mid + (stage.h / 2 - smid) / z2, z2]
 }
 
 /** The most of the header band of the card holding a landed card that may show above it, in CSS px. */

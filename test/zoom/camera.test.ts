@@ -24,3 +24,32 @@ describe('a flight says where it lands', () => {
     expect(x).toBeCloseTo(0); expect(y).toBeCloseTo(0); expect(z).toBeCloseTo(1)
   })
 })
+
+describe('a stage that moves on the page mid-gesture keeps the world pinned to the page', () => {
+  /** The world point under page point (px, py) for a stage whose top left is at (left, top) on the page. */
+  const under = (c: Camera, left: number, top: number, px: number, py: number) => c.toWorld(px - left, py - top)
+  it('a row appearing above the stage (44 px down, 44 px shorter) leaves every page point on its world point, at the same zoom', () => {
+    const c = cam(700); c.set(120, -40, 2.5)
+    const pts: [number, number][] = [[0, 50], [500, 300], [999, 544], [37, 61]]
+    const before = pts.map(([x, y]) => under(c, 0, 0, x, y))
+    c.pin(0, 44, 1000, 456)
+    expect(c.z).toBe(2.5)
+    pts.forEach(([x, y], k) => under(c, 0, 44, x, y).forEach((v, j) => expect(v).toBeCloseTo(before[k][j], 9)))
+  })
+  it('a wheel easing in keeps its anchor on the same world point, so the zoom does not jump', () => {
+    const c = cam(700); c.set(0, 0, 1)
+    c.zoomAt(800, 400, 1.2)
+    const anchor = c.toWorld(800, 400)
+    c.pin(-30, 60, 1030, 440)
+    expect(c.zooming).toBe(true)
+    for (let k = 0; k < 40; k++) c.step(16 * k, 16)
+    // The pointer stayed where it was on the page: 30 px right of and 60 px above its old spot on the moved stage.
+    c.toWorld(830, 340).forEach((v, j) => expect(v).toBeCloseTo(anchor[j], 9))
+    expect(c.z).toBeCloseTo(1.2, 3)
+  })
+  it('a stage that does not move or change keeps the camera as it was', () => {
+    const c = cam(700); c.set(7, 9, 3)
+    c.pin(0, 0, 1000, 500)
+    expect([c.x, c.y, c.z, c.w, c.h]).toEqual([7, 9, 3, 1000, 500])
+  })
+})

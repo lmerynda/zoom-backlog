@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -84,11 +84,25 @@ class App implements Ctx {
     this.wireCanvas(canvas)
     this.wireControls()
     this.placeButtons()
+    let at = this.stageEl.getBoundingClientRect()
     new ResizeObserver(() => {
-      const w = this.stageEl.clientWidth, hh = this.stageEl.clientHeight
-      if (w === this.cam.w && hh === this.cam.h) return
+      const w = this.stageEl.clientWidth, hh = this.stageEl.clientHeight, s = this.stageEl.getBoundingClientRect()
+      if (w === this.cam.w && hh === this.cam.h) { at = s; return }
       this.placeButtons()
       this.app.renderer.resize(w, hh, devicePixelRatio)
+      // In the middle of a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing is fitted again: the
+      // world stays pinned to the page, so the card under the finger is the one a tap selects and a wheel's or pinch's
+      // anchor stays on its world point. A new grid (a phone turned) is still laid out, keeping the view on its card.
+      if (this.gesturing()) {
+        const a = this.renderer.anchor
+        if (a) this.renderer.anchor = [a[0] - (s.left - at.left), a[1] - (s.top - at.top)]
+        this.cam.pin(s.left - at.left, s.top - at.top, w, hh); at = s
+        this.dirty = true
+        const g = this.world ? this.layoutGrid() : this.grid
+        if (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth) void this.relayout(false)
+        return
+      }
+      at = s
       const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
       // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
       const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
@@ -110,13 +124,13 @@ class App implements Ctx {
       // the place refitted on it. (A phone's sheet opening halves the stage's height and is no reason: see layoutGrid.)
       const g = this.world && w !== was.w ? this.layoutGrid() : this.grid
       if (ids && (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth))
-        void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
+        void this.relayout(false).then(() => { if (!this.cam.flying && !this.gesturing()) this.refit(...ids) })
     }).observe(this.stageEl)
-    // What floats over the map changes size on its own (the Fit button once its font loads, the first-visit line going
-    // at the first key or click): a landing still on its way, or one shown at once and not moved since (the first
-    // load's portfolio, a link's place), is aimed again, so the portfolio takes the room the line leaves.
-    const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
-    for (const id of ['minimap', 'zoomctl', 'welcome']) overlays.observe($(id))
+    // A map button changes size on its own (the Fit button once its font loads): a landing still on its way, or one
+    // shown at once and not moved since (the first load's portfolio, a link's place), is aimed again. Never during a
+    // gesture: what is under a finger or the pointer stays there.
+    const overlays = new ResizeObserver(() => { if (this.world && !this.gesturing() && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
+    for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
     await this.loadAll(true)
     this.live()
     let last = performance.now()
@@ -131,6 +145,8 @@ class App implements Ctx {
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+        // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
+        if (this.cam.flying) this.renderer.anchor = null
         this.renderer.place = this.where().at(-1)!
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
@@ -178,12 +194,12 @@ class App implements Ctx {
   private grid: PortfolioGrid = { cols: 1, gap: 0, byWidth: false }
 
   /**
-   * The grid the portfolio wants on this map: for its clear areas without the first-visit line, which goes. It is asked
+   * The grid the portfolio wants on this map, for its clear areas (the same the portfolio is fitted in). It is asked
    * when the map's width changes, never its height alone: a phone's sheet opening lays nothing out again.
    */
   private layoutGrid(): PortfolioGrid {
     const s = this.stageEl.getBoundingClientRect()
-    const areas = clearAreas(s.width, s.height, this.overlays(false))
+    const areas = clearAreas(s.width, s.height, this.overlays())
     return portfolioGrid(this.backlog.tree.children[0].length, areas.map(a => [a[2], a[3]]))
   }
 
@@ -198,6 +214,7 @@ class App implements Ctx {
    * is the card the view is in, or the selected card holding it (a product gone into shows its first column).
    */
   private refit(place: string, selected: string | null) {
+    this.renderer.anchor = null
     const t = this.backlog.tree, p = t.byId.get(place) ?? 0, s = selected ? t.byId.get(selected) ?? -1 : -1
     const i = s > 0 && (s === p || t.isAncestor(s, p)) ? s : p
     if (i > 0) {
@@ -378,17 +395,16 @@ class App implements Ctx {
   }
 
   /**
-   * After the user's own undo or redo the view goes to what it changed, as a move does: the selected card when the
-   * change touched it, else the first card it touched, selected, and flown to unless it is already whole on screen.
-   * Changes made by others (a groom pass, another tab) arrive through live() and hold the view still.
+   * After the user's own undo or redo the view goes to what it changed exactly as the move it undoes did (followMove):
+   * the selected card when the change touched it, else the first card it touched, selected; the view holds where it is
+   * whole, pans at this zoom where it is cut, and goes into it only where it is too small to see. So undoing a Mark
+   * done from a product's overview stays in the overview. Changes made by others (a groom pass, another tab) arrive
+   * through live() and hold the view still.
    */
   private follow(productId: ProductId, change: Change) {
     const t = this.backlog.tree, touched = cardsTouched(productId, [change]).filter(id => (t.byId.get(id) ?? 0) > 0)
     const sel = this.view().selected, id = sel && touched.includes(sel) ? sel : touched[0]
-    if (!id) return
-    const i = t.byId.get(id)!, [x, y, w, hh] = this.renderer.screenRect(i)
-    const whole = this.renderer.inner(t.parent[i]) > 0.5 && x >= 0 && y >= 0 && x + w <= this.cam.w && y + hh <= this.cam.h
-    this.select(id, !whole)
+    if (id) this.followMove(id)
   }
 
   /**
@@ -526,7 +542,7 @@ class App implements Ctx {
     }
     // Fit says what it will show: the product the view is in, or everything.
     if (this.world) {
-      const fit = $('zoom-fit'), say = this.fitTarget() ? 'Fit: show the whole product' : 'Fit: show everything'
+      const fit = $('zoom-fit'), say = this.fitTarget() ? 'Fit: show this product' : 'Fit: show everything'
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
     }
   }
@@ -585,10 +601,14 @@ class App implements Ctx {
     }
   }
 
-  /** Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow would. */
+  /**
+   * Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow
+   * would; on an item open with its quotes drawn, its first quote opens in the reader, as a click on it would.
+   */
   private enter() {
-    const s = this.renderer.selected
-    if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
+    const s = this.renderer.selected, d = this.renderer.data[s]
+    if (!this.backlog.tree.children[s].length && d.productId && d.quotes.length && this.renderer.quoteRects(d.id).length) void this.openReader(d.productId, d.quotes[0].evidence)
+    else if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
     else this.select(this.renderer.data[s].id, true)
   }
 
@@ -602,6 +622,7 @@ class App implements Ctx {
   /** Shows the whole portfolio, clear of the map's overlays: at once on the first load, else as a flight; returns where the view ends. */
   private fitAll(instant: boolean): [number, number, number] {
     if (!instant) return this.aimAt(0, () => this.portfolioView())
+    this.renderer.anchor = null
     const v = this.portfolioView()
     this.cam.set(...v)
     // Shown at once (the first load, a refit): the portfolio is the place, fitted again if the stage settles differently.
@@ -641,12 +662,13 @@ class App implements Ctx {
   }
 
   /**
-   * What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it, and the
-   * first-visit line while it shows (a landing fits below it; once it goes, the room it leaves is the map's).
+   * What the page lays over the map, as rects on the stage: the minimap, the map buttons and a sheet over it. Nothing
+   * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
+   * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(welcome = true): Rect[] {
+  private overlays(): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock, ...(welcome ? [$('welcome')] : [])]) {
+    for (const el of [$('minimap'), $('zoomctl'), this.dock]) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }
@@ -675,7 +697,10 @@ class App implements Ctx {
     // drawn whole), and its first column's cards to be read.
     const first = t.children[i][0], columns = !!t.nodes[first].size
     const minZ = columns ? Math.max(this.readZ(i, PRODUCT_INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
-    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: band(diveView(card, stage, 0.9)) }
+    // A product's first column (This week) lands at the clear area's left margin, not in the middle: nothing is left of
+    // it, and the room goes to the column after it, which then shows whole where it fits.
+    const lead = (v: [number, number, number]) => (p > 0 && t.nodes[i].size && t.children[p][0] === i && t.children[p].length > 1 ? leftAligned(v, card, stage, this.rectOf(t.children[p][1]), minZ) : v)
+    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
       const across = stage.clear.filter(a => a[2] * 0.9 >= card[2] * minZ)
@@ -745,6 +770,7 @@ class App implements Ctx {
 
   /** Starts the flight to card i's view, kept so a stage that changes on the way (resize observer) can aim it again. */
   private aimAt(i: number, view: () => [number, number, number]): [number, number, number] {
+    this.renderer.anchor = null
     const end = this.flyToView(view())
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     return end
@@ -797,17 +823,23 @@ class App implements Ctx {
    * (a phone lands an epic on its first card), it lands on the `at` card instead, so the selection is in sight.
    */
   private fromAddress() {
+    this.renderer.anchor = null
     const q = new URLSearchParams(location.search)
     const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
     const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
+    // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
+    if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
     let land = this.landing(place)
     if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
-    // The crumbs' row or the welcome may yet change the stage: until the view is moved, the link's place is fitted again.
+    // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
     this.aim = { node: land.node, view: () => this.landing(land.node).view, flight: null, end: land.view, address: true }
-    // A place too large to read whole lands on its first column, which is then selected so Details names it.
-    this.renderer.selected = inn > 0 && at > 0 ? at : land.node !== place ? land.node : at
+    // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
+    // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
+    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
+    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, land.node)
+    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? land.node : -1
   }
 
   /**
@@ -824,6 +856,8 @@ class App implements Ctx {
   }
 
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
+    // The place follows the branch under the point the zoom is about (render.ts findHere).
+    this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
     this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
     this.cam.zoomAt(sx, sy, f, ceiling, this.floorZoom() * 0.6)
@@ -843,14 +877,26 @@ class App implements Ctx {
     this.notice(`Nothing further in here; ${out}.`)
   }
 
+  /** Fingers or mouse buttons down on the map, and when the wheel last turned (performance.now()). */
+  private pointers = 0
+  private wheelAt = -Infinity
+
+  /** A gesture is under way: a finger or the mouse is down on the map, or a wheel is turning or still easing in. */
+  private gesturing(): boolean {
+    return this.pointers > 0 || this.cam.zooming || performance.now() - this.wheelAt < 250
+  }
+
   /** The zoom at which the whole portfolio fills the view: zooming out stops at 0.6 of it. */
   private floorZoom() { return Math.min(this.cam.w / this.world.rect[2], this.cam.h / this.world.rect[3]) }
 
   private wireCanvas(canvas: HTMLCanvasElement) {
-    let down: { x: number; y: number; t: number; px: number; py: number } | null = null
+    // Where the first finger came down: on the page, the last spot it moved to, and the world point under it, which a
+    // tap selects even if the map moved under the finger meanwhile.
+    let down: { x: number; y: number; t: number; px: number; py: number; wx: number; wy: number } | null = null
     let vx = 0, vy = 0, lastMove = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
+      this.wheelAt = performance.now()
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
       const r = canvas.getBoundingClientRect()
       // A wheel notch (100) zooms by about an eighth; a trackpad pinch (ctrlKey) follows the fingers faster.
@@ -879,10 +925,12 @@ class App implements Ctx {
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
       pts.set(e.pointerId, local(e))
+      this.pointers = pts.size
       if (pts.size === 2) { startPinch(); return }
       if (pts.size > 2) return
       pinched = false
-      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY }
+      const at = local(e), [wx, wy] = this.cam.toWorld(at.x, at.y)
+      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY, wx, wy }
       this.moved = 0; vx = vy = 0
     })
     canvas.addEventListener('pointermove', e => {
@@ -893,6 +941,7 @@ class App implements Ctx {
         this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
         const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling)
         this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
+        this.renderer.anchor = [mx, my]
         this.dirty = true
         return
       }
@@ -910,20 +959,22 @@ class App implements Ctx {
       const dx = e.clientX - down.px, dy = e.clientY - down.py
       this.moved += Math.abs(dx) + Math.abs(dy)
       down.px = e.clientX; down.py = e.clientY
-      if (this.moved > 4) { this.cam.panBy(dx, dy); canvas.style.cursor = 'grabbing'; this.dirty = true }
+      if (this.moved > 4) { this.cam.panBy(dx, dy); this.renderer.anchor = null; canvas.style.cursor = 'grabbing'; this.dirty = true }
       const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp
       vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
     })
     const up = (e: PointerEvent) => {
       pts.delete(e.pointerId)
+      this.pointers = pts.size
       if (pinch) {
         if (pts.size >= 2) startPinch()
         else pinch = null
         return
       }
       if (!down) return
-      const { x, y } = local(e)
       if (this.moved <= 4 && !pinched) {
+        // The card under the finger when it came down, wherever the map has put it since.
+        const [x, y] = this.cam.toScreen(down.wx, down.wy)
         // A second tap close in time and place dives into the card, as a double-click does.
         if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
         else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }

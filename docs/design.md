@@ -158,7 +158,9 @@ by their tops, so a product starts at This week, not its short Done column), and
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
 lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
-minimap, the map buttons, a sheet laid over it, and the first-visit line while it shows, so on a phone it covers no product), as a band across above and below them or a band down beside them,
+minimap, the map buttons and a sheet laid over it; never the first-visit line, which floats over the map and is no
+part of any fit, so a first visit is fitted as a return visit is and the line going at the first touch, wheel or key
+moves nothing (council round six)), as a band across above and below them or a band down beside them,
 whichever shows the card larger, and of those showing it about as large (within a tenth) the one that puts it nearest
 the stage's middle; in its area the card sits as near the stage's middle as the area allows, and on a portrait map (a
 phone) at the area's top, so what follows it fills the rest rather than the wordless bands holding it (council rounds
@@ -175,11 +177,16 @@ width less 6 px a side where its inside is drawn about three quarters there (390
 never wider than the map. A product named outright (a search pick, its crumb, an Inside row) is the place even where
 its columns cannot be read: it lands whole, and on a phone the sheet opens on its Details, whose Inside list names its
 horizons (council round four). The card a go-to lands on is the place the crumbs, Details and the live line name
-while it flies and until the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
+while it flies and until the view is moved (then the deepest card filling the view is, followed down the branch under
+the zoom's anchor, the pointer a wheel turns at or a pinch's centre, and a card goes on to be the place only once it
+spans half the clear width or its siblings are mostly off screen; `findPlace` in `src/zoom/logic.ts`, council round
+six). A landing still flying when the stage changes (the
 crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed again; a link's place, until moved.
+During a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing is refitted: the world stays pinned
+to the page, so a tap selects the card that was under the finger at touch-down and a notch zooms by its usual step.
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
 Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
-whole product the view is in (its label says "Show the whole product"), then the whole portfolio ("Show everything").
+whole product the view is in (its label says "Fit: show this product"), then the whole portfolio ("Fit: show everything").
 The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at
 least 1.15 times larger, across its width, top first, to be read by panning down. Arrows select only cards that are
 drawn. A click on a link's chip at the map's edge goes to the card it names. A link's `in` is the place

@@ -50,6 +50,22 @@ export class Camera {
     this.w = w; this.h = h; this.focusX = w / 2; this.focusY = h / 2
   }
 
+  /**
+   * The stage moved by (dx, dy) on the page and is now w x h, in the middle of a gesture (a row appearing above the
+   * map): the world stays pinned to the page, at the same zoom, so what is under a finger or the pointer stays under
+   * it and a wheel's anchor stays on the same world point. Unlike resize, nothing is fitted or scaled.
+   */
+  pin(dx: number, dy: number, w: number, h: number) {
+    this.x += (dx + (w - this.w) / 2) / this.z
+    this.y += (dy + (h - this.h) / 2) / this.z
+    if (this.anchor) { this.anchor.sx -= dx; this.anchor.sy -= dy }
+    this.focusX -= dx; this.focusY -= dy
+    this.w = w; this.h = h
+  }
+
+  /** A wheel zoom is easing toward its target, anchored on a screen point. */
+  get zooming() { return this.anchor != null }
+
   toScreen(wx: number, wy: number): [number, number] {
     return [(wx - this.x) * this.z + this.w / 2, (wy - this.y) * this.z + this.h / 2]
   }
