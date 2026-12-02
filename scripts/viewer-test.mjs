@@ -563,7 +563,8 @@ try {
     check('A3 the point under the fingers stays under them', Math.hypot(mid[0] - cx, mid[1] - cy) < 3, `${mid.map(Math.round)} vs ${Math.round(cx)},${Math.round(cy)}`)
     check('A3 lifting the fingers selects nothing', (await tp.evaluate(() => window.__zb.selected())) === null)
     await tp.screenshot({ path: `${SHOTS}/a3-pinched.png` })
-    await tp.locator('#zoom-fit').click()
+    // Back to everything (Fit would show the whole product first: round four K7).
+    await tp.locator('#crumbs .crumb').first().click()
     await still()
     const r2 = await tp.evaluate(() => window.__zb.cardRect('p:ledgerly'))
     const lx = box.x + r2[0] + r2[2] / 2, ly = box.y + r2[1] + r2[3] / 2

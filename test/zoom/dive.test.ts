@@ -30,13 +30,13 @@ describe('where going into a card lands', () => {
     expect((0 - y) * z + 300 / 2).toBeCloseTo(24)
     expect(x).toBe(50)
   })
-  it('sits a card at the top of a portrait area, with the margin, and centred across', () => {
+  it('sits a card at the top of a portrait stage (a phone), with the margin, and centred across', () => {
     const s = bare(390, 700), card: Rect = [0, 0, 240, 150], v = diveView(card, s, 0.9)
     const [x, y, w] = onScreen(card, v, s)
     expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
     expect(x + w / 2).toBeCloseTo(195)
   })
-  it('centres a card in an area that is not portrait, up to a quarter taller than wide', () => {
+  it('centres a card on a stage that is not portrait, up to a quarter taller than wide', () => {
     const s = bare(400, 500), card: Rect = [0, 0, 240, 150], [x, y, w, h] = onScreen(card, diveView(card, s, 0.9), s)
     expect(y + h / 2).toBeCloseTo(250)
     expect(x + w / 2).toBeCloseTo(200)
@@ -81,6 +81,21 @@ describe('landing clear of what floats over the map', () => {
     const [x, y] = onScreen(product, v, stage)
     expect(x).toBeCloseTo(24)
     expect(y).toBeCloseTo(24)
+  })
+  it('puts a column landed in the band down at the stage\'s centre, not the band\'s', () => {
+    const column: Rect = [0, 0, 240, 900], [x, , w] = onScreen(column, diveView(column, stage, 0.9), stage)
+    expect(x + w / 2).toBeCloseTo(525)
+  })
+  it('takes the area that puts the card nearest the centre among those within a tenth of the largest', () => {
+    // A wide overlay low on the left: the band down beside it would push the card right; the band across, at 0.95 of the size, centres it.
+    const s: Stage = { w: 1000, h: 800, clear: clearAreas(1000, 800, [[0, 770, 400, 30]]) }, card: Rect = [0, 0, 400, 800]
+    const v = diveView(card, s, 0.9), [x, y, w, h] = onScreen(card, v, s)
+    expect(v[2]).toBeCloseTo((762 * 0.9) / 800)
+    expect([x + w / 2, y + h / 2].map(Math.round)).toEqual([500, 400])
+  })
+  it('keeps the largest area when the others show the card more than a tenth smaller', () => {
+    const v = diveView([0, 0, 240, 900], stage, 0.9)
+    expect(v[2]).toBeCloseTo((848 * 0.9) / 900)
   })
   it('fits to the clear area the card is largest in', () => {
     expect(fitZoom(1200, 1000, stage, 0.9)).toBeCloseTo((706 * 0.9) / 1000)

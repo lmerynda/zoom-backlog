@@ -166,26 +166,28 @@ export function fitZoom(w: number, h: number, stage: Stage, fill: number): numbe
 /**
  * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the stage's clear area it is
  * largest in, zoomed in further when that is short of `minZ` (where the card is open enough to read), and never past
- * `maxZ`. A card larger than its area at that zoom is anchored at its top left (its header, its first cards) with a
- * small margin, in the clear area that shows the most of it.
+ * `maxZ`. Inside its area the card sits as near the stage's centre as the area allows, so a column beside the
+ * minimap is not pushed off to one side. A card larger than its area at that zoom is anchored at its top left (its
+ * header, its first cards) with a small margin, in the clear area that shows the most of it. Of the areas that show
+ * the card about as large (within a tenth of the largest), the one that puts it nearest the stage's centre wins.
  */
 export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
   const [x, y, w, h] = card
-  let pick: { a: Rect; z: number; seen: number } | null = null
-  for (const a of areas(stage)) {
-    const [, , aw, ah] = a
+  const near = (c: number, lo: number, hi: number) => Math.min(Math.max(c, lo), hi)
+  const options = areas(stage).map(([ax, ay, aw, ah]) => {
     const z = Math.min(maxZ, Math.max(Math.min((aw * fill) / w, (ah * fill) / h), minZ)) || 1
     const seen = Math.min(1, aw / (w * z)) * Math.min(1, ah / (h * z))
-    if (!pick || seen > pick.seen + 1e-9 || (seen > pick.seen - 1e-9 && z > pick.z)) pick = { a, z, seen }
-  }
-  const { a: [ax, ay, aw, ah], z } = pick!
-  const m = Math.min(24, aw * 0.04) / z, vw = aw / z, vh = ah / z
-  // The world point at the clear area's centre, moved to the camera's centre, which is the stage's.
-  const mx = w <= vw ? x + w / 2 : x - m + vw / 2
-  // In a portrait area (a phone) a card sits at its top too: what follows the card fills the rest, not the
-  // wordless bands of the cards holding it.
-  const my = h <= vh && ah <= aw * 1.25 ? y + h / 2 : y - m + vh / 2
-  return [mx + (stage.w / 2 - (ax + aw / 2)) / z, my + (stage.h / 2 - (ay + ah / 2)) / z, z]
+    const cw = w * z, ch = h * z, m = Math.min(24, aw * 0.04)
+    // Where the card's centre goes on the stage. On a portrait stage (a phone) a card sits at the top too: what follows
+    // it fills the rest, not the wordless bands of the cards holding it.
+    const sx = cw <= aw ? near(stage.w / 2, ax + cw / 2, ax + aw - cw / 2) : ax + m + cw / 2
+    const sy = ch <= ah && stage.h <= stage.w * 1.25 ? near(stage.h / 2, ay + ch / 2, ay + ah - ch / 2) : ay + m + ch / 2
+    return { z, seen, sx, sy, off: Math.hypot(sx - stage.w / 2, sy - stage.h / 2) }
+  })
+  const best = options.reduce((b, o) => (o.seen > b.seen + 1e-9 || (o.seen > b.seen - 1e-9 && o.z > b.z) ? o : b))
+  const { z, sx, sy } = options.filter(o => o.seen > best.seen - 1e-9 && o.z >= best.z * 0.9).reduce((b, o) => (o.off < b.off - 1e-9 ? o : b), best)
+  // The camera's centre is the stage's: the world point that lands there.
+  return [x + w / 2 + (stage.w / 2 - sx) / z, y + h / 2 + (stage.h / 2 - sy) / z, z]
 }
 
 /**

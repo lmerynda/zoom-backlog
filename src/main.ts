@@ -89,26 +89,25 @@ class App implements Ctx {
       this.placeButtons()
       this.app.renderer.resize(w, hh, devicePixelRatio)
       const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
+      // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
+      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
       this.cam.resize(w, hh)
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
       // again to what is left, as going into it would, so an open item stays whole; a selected card inside the place
       // keeps the zoom, in the middle of what is left.
-      else if (w === was.w && !this.cam.flying && this.world) {
+      else if (w === was.w && !this.cam.flying && ids) {
         // A selected card holding the place (a product landed on its first column) gives way to the place.
-        const r = this.renderer, place = this.where().at(-1)!, i = r.selected > 0 && !this.backlog.tree.isAncestor(r.selected, place) ? r.selected : place
-        if (i === place) this.refit(...this.placeIds())
+        const r = this.renderer, i = r.selected > 0 && !this.backlog.tree.isAncestor(r.selected, place) ? r.selected : place
+        if (i === place) this.refit(...ids)
         // At the same zoom: a card larger than what is left keeps its top left (its header, its first cards) in view.
         else this.cam.set(...diveView(this.rectOf(i), this.stage(), 1, was.z, was.z))
-      } else if (w !== was.w && !this.cam.flying && this.world) this.refit(...this.placeIds())
+      } else if (w !== was.w && !this.cam.flying && ids) this.refit(...ids)
       this.dirty = true
       // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
       // (The window's shape, not the stage's: a phone's sheet opening halves the stage but turns nothing.)
-      if (this.world && innerWidth < innerHeight !== this.laidPortrait) {
-        const ids = this.placeIds()
-        void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
-      }
+      if (ids && innerWidth < innerHeight !== this.laidPortrait) void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
     }).observe(this.stageEl)
     // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
