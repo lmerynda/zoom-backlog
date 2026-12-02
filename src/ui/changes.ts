@@ -14,34 +14,70 @@ const nice = (k: string, v: unknown): string => {
   return String(v)
 }
 
+/** A run of words a text edit kept, removed or added; a kept run far from any change is cut to "…". */
+export type Seg = { k: 'same' | 'del' | 'ins'; t: string }
+
+/** One line of a change's diff: words, and the words a text edit removed or added. */
+export type Line = (string | Seg)[]
+
 /**
- * The part of a long text that changed, before and after, with a little of what stands around it: a
- * summary edited at its end reads "…when airplane-mode edits survive" to "…survive a restart", not two
- * copies of the same opening. Texts that fit are whole. Counts characters, not UTF-16 units.
+ * The words a text edit changed, with a few kept words either side for context: "Persist the unsent edit queue" to
+ * "Persist the edit queue" reads "Persist the [unsent ]edit queue", and a long summary edited at its end shows only
+ * its end. Words and the spaces between them are compared whole, never split; a kept run longer than `around` words
+ * either side of a change is cut to "…".
  */
-export function changedSpan(before: string, after: string, room = 60, around = 14): [string, string] {
-  const a = [...before], b = [...after]
-  if (a.length <= room && b.length <= room) return [before, after]
+export function wordDiff(before: string, after: string, around = 3): Seg[] {
+  const a = before.split(/(\s+)/).filter(Boolean), b = after.split(/(\s+)/).filter(Boolean)
   let p = 0
   while (p < a.length && p < b.length && a[p] === b[p]) p++
   let s = 0
   while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++
-  const cut = (t: string[]) => {
-    const from = Math.max(0, p - around), to = Math.min(t.length, t.length - s + around)
-    let mid = t.slice(from, to)
-    const long = mid.length > room
-    if (long) mid = mid.slice(0, room - 1)
-    return `${from > 0 ? '…' : ''}${mid.join('')}${long || to < t.length ? '…' : ''}`
-  }
-  return [cut(a), cut(b)]
+  const x = a.slice(p, a.length - s), y = b.slice(p, b.length - s)
+  const runs: { k: Seg['k']; t: string[] }[] = []
+  const push = (k: Seg['k'], t: string) => { const last = runs.at(-1); if (last?.k === k) last.t.push(t); else runs.push({ k, t: [t] }) }
+  for (const t of a.slice(0, p)) push('same', t)
+  // The middle by longest common subsequence; a middle too long to compare is one removal and one addition.
+  if (x.length * y.length <= 40000) {
+    const L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1))
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+    let i = 0, j = 0
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { push('same', x[i]); i++; j++ }
+      else if (j < y.length && (i >= x.length || L[i][j + 1] >= L[i + 1][j])) push('ins', y[j++])
+      else push('del', x[i++])
+    }
+  } else { for (const t of x) push('del', t); for (const t of y) push('ins', t) }
+  for (const t of a.slice(a.length - s)) push('same', t)
+  // Removals and additions with only spaces between them read as one replacement: "[a b][x y]", not "[a][x] [b][y]".
+  const blank = (t: string[]) => t.every(w => !/\S/.test(w))
+  const out: Seg[] = []
+  let del = '', ins = ''
+  const flush = () => { if (del) out.push({ k: 'del', t: del }); if (ins) out.push({ k: 'ins', t: ins }); del = ins = '' }
+  runs.forEach((r, k) => {
+    const t = r.t.join('')
+    if (r.k === 'del') { del += t; return }
+    if (r.k === 'ins') { ins += t; return }
+    if (blank(r.t) && k > 0 && k < runs.length - 1) { if (del) del += t; if (ins) ins += t; return }
+    flush()
+    out.push({ k: 'same', t: r.t.join('') })
+  })
+  flush()
+  // A kept run keeps `around` words next to each change and is cut to "…" beyond them.
+  const words = (t: string[]) => t.filter(w => /\S/.test(w)).length
+  const head = (t: string[]) => { let n = 0, e = 0; while (e < t.length && n < around) { if (/\S/.test(t[e])) n++; e++ } return t.slice(0, e).join('').trimEnd() }
+  const tail = (t: string[]) => { let n = 0, b = t.length; while (b > 0 && n < around) { b--; if (/\S/.test(t[b])) n++ } return t.slice(b).join('').trimStart() }
+  return out.map((g, k) => {
+    if (g.k !== 'same' || out.length === 1) return g
+    const t = g.t.trim().split(/(\s+)/).filter(Boolean), lead = /^\s/.test(g.t) ? ' ' : '', trail = /\s$/.test(g.t) ? ' ' : ''
+    if (k === 0) return words(t) > around ? { k: 'same', t: `…${tail(t)}${trail}` } : g
+    if (k === out.length - 1) return words(t) > around ? { k: 'same', t: `${lead}${head(t)}…` } : g
+    return words(t) > 2 * around ? { k: 'same', t: `${lead}${head(t)} … ${tail(t)}${trail}` } : g
+  })
 }
 
-const pair = (k: string, before: unknown, after: unknown): string => {
-  if (typeof before === 'string' && typeof after === 'string' && k !== 'horizon') {
-    const [x, y] = changedSpan(before, after)
-    return `"${x}" to "${y}"`
-  }
-  return `${nice(k, before)} to ${nice(k, after)}`
+const pair = (k: string, before: unknown, after: unknown): Line => {
+  if (typeof before === 'string' && typeof after === 'string' && k !== 'horizon') return wordDiff(before, after)
+  return [`${nice(k, before)} to ${nice(k, after)}`]
 }
 
 /** The cards a change's operations touch, as node ids: an item's card, a plan's horizon, the product for its own fields and its material. */
@@ -58,21 +94,21 @@ export function cardsTouched(productId: string, changes: Change[]): string[] {
   return [...out]
 }
 
-/** One short line per thing an op changed. */
-export function describeOp(op: Op, st: ProductState): string[] {
+/** One short line per thing an op changed: a text edit shows the words it changed. */
+export function describeOp(op: Op, st: ProductState): Line[] {
   const title = (id: string) => st.items.find(i => i.id === id)?.title ?? id
   switch (op.op) {
-    case 'item.create': return [`added ${op.item.kind} "${clip(op.item.title)}" to ${horizonName(op.item.horizon)}`]
+    case 'item.create': return [[`added ${op.item.kind} "${clip(op.item.title)}" to ${horizonName(op.item.horizon)}`]]
     case 'item.update': {
       const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
-      return keys.map(k => `${clip(title(op.id), 36)}: ${k} ${pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])}`)
+      return keys.map(k => [`${clip(title(op.id), 36)}: ${k} `, ...pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])])
     }
     case 'plan.set':
-      if (!op.after) return [`${op.before!.horizon} goal removed: ${nice('goal', op.before!.goal)}`]
-      return [`${op.after.horizon} goal: ${op.before ? pair('goal', op.before.goal, op.after.goal) : nice('goal', op.after.goal)}`]
-    case 'source.add': return [`added ${op.source.kind} "${clip(op.source.title)}"`]
-    case 'source.groomed': return [`read ${op.sourceIds.length} ${op.sourceIds.length === 1 ? 'source' : 'sources'}`]
-    case 'product.update': return Object.keys(op.after).map(k => `${k}: ${pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])}`)
+      if (!op.after) return [[`${op.before!.horizon} goal removed: ${nice('goal', op.before!.goal)}`]]
+      return [[`${op.after.horizon} goal: `, ...(op.before ? pair('goal', op.before.goal, op.after.goal) : [nice('goal', op.after.goal)])]]
+    case 'source.add': return [[`added ${op.source.kind} "${clip(op.source.title)}"`]]
+    case 'source.groomed': return [[`read ${op.sourceIds.length} ${op.sourceIds.length === 1 ? 'source' : 'sources'}`]]
+    case 'product.update': return Object.keys(op.after).map(k => [`${k}: `, ...pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])])
   }
 }
 
@@ -95,20 +131,52 @@ function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState)
 
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
 
+/** A log row: a change and the undos and redos of it that followed, oldest first. */
+export interface Fold { productId: string; productName: string; root: Change; chain: Change[]; state: ProductState }
+
+/**
+ * The log's rows: each change with its chain of undos and redos folded into it, one row per chain, where its newest
+ * step stands among `entries` (newest first). A chain whose first change is no longer in the product's log starts
+ * from the oldest step it still holds.
+ */
+export function foldLog(entries: LogEntry[]): Fold[] {
+  const rows = new Map<string, Fold>()
+  for (const { productId, productName, change, state } of entries) {
+    const { root } = undoRoot(change, state.changes)
+    const key = `${productId}/${root.seq}`
+    if (rows.has(key)) continue
+    const chain: Change[] = []
+    for (let c = root; c.undoneBy != null;) {
+      const next = state.changes.find(x => x.seq === c.undoneBy)
+      if (!next) break
+      chain.push(next); c = next
+    }
+    rows.set(key, { productId, productName, root, chain, state })
+  }
+  return [...rows.values()]
+}
+
+/** The steps after a change, in words: "undone #11, redone #12", naming who took a step when it was not the change's author. */
+export function chainWords(root: Change, chain: Change[]): string {
+  return chain.map((c, k) => `${k % 2 ? 'redone' : 'undone'}${c.actor === root.actor ? '' : c.actor === 'groomer' ? ' by the groomer' : ' by you'} #${c.seq}`).join(', ')
+}
+
+const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : h(x.k, null, x.t))))
+
 export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
   clear(root)
   if (!entries.length) { root.append(h('p', { class: 'muted' }, 'No changes yet. Edits by you and by the groomer are listed here.')); return }
-  root.append(h('ol', { class: 'log' }, ...entries.map(({ productId, productName, change: c, state }) => {
-    const undone = c.undoneBy != null
-    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, 'data-product': productId, tabindex: -1 },
+  root.append(h('ol', { class: 'log' }, ...foldLog(entries).map(({ productId, productName, root: c, chain, state }) => {
+    // An odd number of steps leaves the change undone; its one button acts on the newest step (Redo, then Undo again).
+    const undone = chain.length % 2 === 1, tip = chain.at(-1) ?? c
+    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, 'data-chain': [c, ...chain].map(x => x.seq).join(' '), 'data-product': productId, tabindex: -1 },
       h('div', { class: 'change-head' },
         h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
         h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
+        chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
         showProduct && h('span', { class: 'chip' }, productName)),
-      h('p', { class: 'reason' }, c.reason),
-      h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(l => h('li', null, l))),
-      h('div', { class: 'change-foot' },
-        c.undoes != null ? h('span', { class: 'muted' }, `Undoes #${c.undoes}`) : null,
-        undone ? h('span', { class: 'muted' }, `Undone by #${c.undoneBy}`) : undoButton(ctx, productId, c, state)))
+      h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? '· undone' : '· redone') : null),
+      h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
+      h('div', { class: 'change-foot' }, undoButton(ctx, productId, tip, state)))
   })))
 }

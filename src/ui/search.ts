@@ -146,7 +146,7 @@ export class SearchBox {
     this.input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
       else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
-      else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) this.pick(hit); e.preventDefault() }
+      else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) void this.pick(hit); e.preventDefault() }
       else if (e.key === 'Tab') { e.preventDefault(); this.close() }
     })
     // A press on the map that closes the search only closes it: it does not also select a card or open a quote.
@@ -178,13 +178,24 @@ export class SearchBox {
     if (restore && o?.isConnected) o.focus({ preventScroll: true })
   }
 
-  /** Goes to the hit's card; a quote or a source found there is lit in Details. */
-  private pick(hit: Hit) {
+  /**
+   * Goes to the hit's card; a quote or a source found there is lit in Details. Material found by its title opens in
+   * the reader at once, from its own button in Details' Material list, so Close gives focus back to that button.
+   */
+  private async pick(hit: Hit) {
     this.opener = null
     this.close(false)
     const f = hit.found
     if (f?.sourceId) markFound(hit.id, f.sourceId, f.kind === 'quote' ? f.from ?? null : null)
+    if (f?.kind !== 'source') { this.onPick(hit.id); return }
+    // On a phone, Details is in the sheet: it opens first, so the button is in sight when the reader closes. (The page's
+    // layout module is loaded here, not at the top: it reads the page as it loads, and search's own tests have none.)
+    const { openSheet, PHONE } = await import('./layout.ts')
+    if (matchMedia(PHONE).matches) openSheet('details')
     this.onPick(hit.id)
+    const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(f.sourceId!)}"]`)
+    button?.focus({ preventScroll: true })
+    button?.click()
   }
 
   private render() {
@@ -202,7 +213,7 @@ export class SearchBox {
       const open = f?.kind === 'quote' ? '“' : '', shut = f?.kind === 'quote' ? '”' : ''
       const said = snip ? `, ${f!.kind === 'quote' ? 'quote' : 'summary'}: ${open}${f!.text}${shut}` : ''
       // A long name or path ends in an ellipsis; the row's tooltip and its accessible name hold both whole.
-      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: [k === this.at ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': k === this.at, 'aria-label': `${name}, ${where}${said}`, title: `${name}: ${where}${said}`, onclick: () => this.pick(hit) },
+      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: [k === this.at ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': k === this.at, 'aria-label': `${name}, ${where}${said}`, title: `${name}: ${where}${said}`, onclick: () => void this.pick(hit) },
         h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, name), h('span', { class: 'r-where' }, where),
         snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut)))
     })
