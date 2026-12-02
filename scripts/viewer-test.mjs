@@ -1513,6 +1513,52 @@ try {
     }
   }
 
+
+  // ======== Round four canvas: link chips, card words, the portfolio on small screens
+  {
+    const open4 = async (viewport, q, extra = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const phone = { hasTouch: true, isMobile: true }
+    const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    /** The chips drawn and those lying on any word of the map. */
+    const chipWords = p => p.evaluate(() => {
+      const t = window.__zbText().filter(w => w.alpha > 0.5 && w.role !== 'chip'), chips = window.__zbChips()
+      const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      return { chips, clash: chips.filter(c => t.some(w => hit([c.x, c.y, c.w, c.h], w.box))).map(c => c.text) }
+    })
+
+    // C1: a link's chip names the card the link ends at (not the column it is lifted to off the map), carries that card's
+    // id for a click, and never lies on a word, on a phone, at 200% or at 1440.
+    {
+      const st = await api('/api/products/harbor')
+      const byTitle = t => st.items.find(i => i.title === t.replace(/^(blocks|waits on): /, '').replace(/ \+\d+$/, ''))
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
+      const { chips, clash } = await chipWords(p)
+      check('C1 1440 item: no chip names a column ("This month"): each names the card its link ends at', chips.length >= 1 && chips.every(c => !/This (week|month)|Later|Done/.test(c.text)) && chips.every(c => byTitle(c.text)), chips.map(c => c.text).join(' | '))
+      check('C1 1440 item: each chip carries the id of the card it names', chips.length >= 1 && chips.every(c => c.id === `i:${byTitle(c.text)?.id}`), chips.map(c => `${c.text} -> ${c.id}`).join(' | '))
+      check('C1 1440 item: no chip lies on a word', clash.length === 0, clash.join(' | '))
+      await p.context().close()
+    }
+    for (const [vp, extra, q, name] of [
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 product'], [{ width: 320, height: 568 }, phone, '?in=p:harbor', 'phone 320 product'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 week'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'],
+      [{ width: 320, height: 568 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 320 item'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const { chips, clash } = await chipWords(p)
+      check(`C1 ${name}: no chip lies on a card's words`, clash.length === 0, `${chips.map(c => c.text).join(' | ')}; on words: ${clash.join(' | ')}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round four canvas
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

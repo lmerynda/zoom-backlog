@@ -89,7 +89,12 @@ const ICON = 1.05, ICON_GAP = 0.4
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
+/** How far, in CSS px, a link's chip may slide along the map's edge from where its line leaves the map. */
+const CHIP_REACH = 96
+
 interface Label { t: BitmapText; sig: string; lines: number }
+/** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
+type Chip = { x: number; y: number; color: number; alpha: number; id: string; text: string }
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection. */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean }
 
@@ -132,6 +137,13 @@ export class Renderer {
   avoid: [number, number, number, number][] = []
   /** This frame's open item faces with words on them, in screen coordinates: a chip keeps off them where it can. */
   private faces: [number, number, number, number][] = []
+  /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
+  private words: [number, number, number, number][] = []
+  /**
+   * This frame's link chips in screen coordinates, each with the id of the card it names (the card at the link's far
+   * end, not the card that end is drawn at): a click on a chip goes to that card (pickChip).
+   */
+  chips: { x: number; y: number; w: number; h: number; id: string; text: string }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
@@ -159,7 +171,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbEdges:() => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -253,6 +265,14 @@ export class Renderer {
   pickQuote(sx: number, sy: number): { node: string; productId: ProductId; evidence: Evidence } | null {
     const q = this.quoteCards.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)
     return q ? { node: this.data[q.node].id, productId: q.productId, evidence: q.evidence } : null
+  }
+
+  /**
+   * The id of the card a link chip under a screen point names (the card at the link's far end, off the map), as last
+   * drawn; null when no chip is there. A click on a chip goes to that card.
+   */
+  pickChip(sx: number, sy: number): string | null {
+    return this.chips.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)?.id ?? null
   }
 
   /** Screen rects of the quote cards drawn inside a node, for tests. */
@@ -393,12 +413,11 @@ export class Renderer {
     const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
     const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k
-    if (role[0] === 'h') {
-      // A band's words cut by the map's edge are not drawn: half a goal under the top bar reads as noise.
-      const tw = (Math.max(...l.t.text.split('\n').map(s => this.width(s, bold))) * px) / FONT_PX
-      const left = o.right ? x - tw : x
-      if (y < -1 || y + l.lines * px * 1.2 > this.cam.h + 1 || left < -1 || left + tw > this.cam.w + 1) return l.lines
-    }
+    const tw = (Math.max(...l.t.text.split('\n').map(s => this.width(s, bold))) * px) / FONT_PX
+    const left = o.right ? x - tw : x, box: [number, number, number, number] = [left, y, tw, l.lines * px * 1.2]
+    // A band's words cut by the map's edge are not drawn: half a goal under the top bar reads as noise.
+    if (role[0] === 'h' && (y < -1 || y + box[3] > this.cam.h + 1 || left < -1 || left + tw > this.cam.w + 1)) return l.lines
+    if (role !== 'chip') this.words.push(box)
     const t = l.t
     t.tint = o.color
     t.alpha = a
@@ -461,6 +480,7 @@ export class Renderer {
     this.shown = []
     this.quoteCards = []
     this.faces = []
+    this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     this.relate()
@@ -854,7 +874,7 @@ export class Renderer {
     const g = this.lines
     const focus = this.selected
     this.edgesDrawn = []
-    const chips = new Map<number, { x: number; y: number; color: number; alpha: number; text: string }>()
+    const chips = new Map<number, Chip>()
     const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
     for (const e of edges) {
       const pts = this.router.route(e.s, e.t)
@@ -882,11 +902,15 @@ export class Renderer {
       // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
       const ds = this.data[e.s], dt = this.data[e.t]
       const continues = ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId
-      if (startIn !== endIn) {
+      // A narrow map leaves an unlit epic's "continues" line without a chip: it has little room, and the line says it.
+      if (startIn !== endIn && !(continues && !lit && this.cam.w < 500)) {
         const far = endIn ? e.s : e.t, at = endIn ? first : last, n = at.length
         const [px, py] = endIn ? [at[0], at[1]] : [at[n - 2], at[n - 1]]
-        const title = this.data[far].title
-        chips.set(far, { x: px, y: py, color, alpha: a, text: continues ? `continues: ${title}` : endIn ? `waits on: ${title}` : `blocks: ${title}` })
+        // The chip names the card the link really ends at, not the card that end is lifted to off the map ("This
+        // month"); several such cards read as the first and how many more.
+        const ends = continues ? [far] : this.farEnds(far, endIn ? e.t : e.s)
+        const title = `${this.data[ends[0]].title}${ends.length > 1 ? ` +${ends.length - 1}` : ''}`
+        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, id: this.data[ends[0]].id, text: continues ? `continues: ${title}` : endIn ? `waits on: ${title}` : `blocks: ${title}` })
       }
       if (continues) {
         for (const sp of parts) dashes(g, sp, Math.max(4, gut * 0.12), Math.max(3, gut * 0.08))
@@ -919,21 +943,45 @@ export class Renderer {
     this.drawChips(chips)
   }
 
-  /** A small chip where a link leaves the map, inside its edge, naming the card at the link's far end. */
-  private drawChips(chips: Map<number, { x: number; y: number; color: number; alpha: number; text: string }>) {
+  /**
+   * The cards a shown link from `near` to `far` really ends at on the far side: each link's own end whose drawn card is
+   * `far`, once each, in link order.
+   */
+  private farEnds(far: number, near: number): number[] {
+    const out: number[] = [], rels = this.tree.rels
+    for (let k = 0; k < rels.length; k += 2) {
+      const a = rels[k], b = rels[k + 1]
+      const end = this.rep(a) === far && this.rep(b) === near ? a : this.rep(b) === far && this.rep(a) === near ? b : -1
+      if (end >= 0 && !out.includes(end)) out.push(end)
+    }
+    return out.length ? out : [far]
+  }
+
+  /**
+   * A small chip where a link leaves the map, inside its edge, naming the card at the link's far end: beside the line,
+   * slid along the edge at most CHIP_REACH px to keep off every word on the map, the overlays and the other chips;
+   * shortened when that finds no room, and left out when even that does not. It is opaque, and drawn only with its
+   * words: a dimmed chip at rest, whose words would not be drawn, is not drawn at all.
+   */
+  private drawChips(chips: Map<number, Chip>) {
     const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4, m = 6
     const placed: [number, number, number, number][] = []
+    this.chips = []
     for (const [far, c] of chips) {
-      if (c.alpha < 0.3) continue
-      const [line] = this.wrap(c.text, size, false, 220, 1)
-      const tw = (this.width(line, false) * size) / FONT_PX, bw = tw + 2 * padX, bh = size * 1.2 + 2 * padY
-      const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
-      const at = chipSpot(x0, y0, bw, bh, W, H, [[...this.avoid, ...this.faces, ...placed], [...this.avoid, ...placed]])
-      if (!at) continue
-      const [x, y] = at
-      placed.push([x, y, bw, bh])
-      g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: 0.92 * c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
-      this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
+      if (this.settle(c.alpha) <= 0.01) continue
+      for (const room of [220, 150, 100]) {
+        const [line] = this.wrap(c.text, size, false, room, 1)
+        const tw = (this.width(line, false) * size) / FONT_PX, bw = tw + 2 * padX, bh = size * 1.2 + 2 * padY
+        const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
+        const at = chipSpot(x0, y0, bw, bh, W, H, [[...this.avoid, ...this.faces, ...this.words, ...placed], [...this.avoid, ...this.words, ...placed]], CHIP_REACH)
+        if (!at) continue
+        const [x, y] = at
+        placed.push([x, y, bw, bh])
+        g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
+        this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
+        this.chips.push({ x, y, w: bw, h: bh, id: c.id, text: line })
+        break
+      }
     }
   }
 
@@ -955,6 +1003,9 @@ export class Renderer {
     }
   }
 }
+
+/** Whether two screen rects (x, y, w, h) overlap. */
+const overlap = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 
 function dashes(g: Graphics, sp: number[], on: number, off: number) {
   for (const [x0, y0, x1, y1] of dashSegments(sp, on, off)) g.moveTo(x0, y0).lineTo(x1, y1)

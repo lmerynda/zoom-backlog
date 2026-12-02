@@ -20,7 +20,20 @@ describe('chipSpot', () => {
     const at = chipSpot(W - 6 - 180, 150, 180, 22, W, H, [[face]])!
     expect(at[0]).toBe(W - 186)
     expect(overlaps(at[0], at[1], 180, 22, face)).toBe(false)
-    expect(at[1]).toBe(150 - 4 * 28)
+    // The nearest clear spot above the face: 4 px off it.
+    expect(at[1]).toBe(62)
+  })
+  it('never slides a chip further than its reach from its line: it gives up instead', () => {
+    const face: R = [12, 90, 700, 180]
+    expect(chipSpot(W - 6 - 180, 150, 180, 22, W, H, [[face]], 80)).toBeNull()
+    expect(chipSpot(W - 6 - 180, 150, 180, 22, W, H, [[face]], 88)).toEqual([W - 186, 62])
+  })
+  it('keeps a chip on the top edge off a card name below it by sliding across, within reach', () => {
+    const name: R = [280, 4, 90, 20]
+    const at = chipSpot(300, 6, 100, 22, W, H, [[name]], 120)!
+    expect(at[1]).toBe(6)
+    expect(overlaps(at[0], at[1], 100, 22, name)).toBe(false)
+    expect(Math.abs(at[0] - 300)).toBeLessThanOrEqual(120)
   })
   it('stacks chips that would sit on one another', () => {
     const first: R = [600, 200, 114, 22]
