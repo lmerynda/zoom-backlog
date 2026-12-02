@@ -587,10 +587,13 @@ class App implements Ctx {
     return { w: this.cam.w, h: this.cam.h, clear: clearAreas(this.cam.w, this.cam.h, this.overlays()) }
   }
 
-  /** What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it. */
+  /**
+   * What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it, and the
+   * first-visit line while it shows (a landing fits below it; once it goes, the room it leaves is the map's).
+   */
   private overlays(): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock]) {
+    for (const el of [$('minimap'), $('zoomctl'), this.dock, $('welcome')]) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }

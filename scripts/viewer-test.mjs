@@ -813,6 +813,11 @@ try {
 
     const phone = await sized({ width: 390, height: 844 }, true)
     check('first visit: the welcome line is over the stage', await phone.locator('#welcome').isVisible())
+    const covered = await phone.evaluate(() => {
+      const w = document.getElementById('welcome').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect()
+      return window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).filter(({ r }) => r[1] < w.bottom - s.top && r[1] + r[3] > w.top - s.top && r[0] < w.right - s.left && r[0] + r[2] > w.left - s.left).map(c => c.id)
+    })
+    check('phone 390: the welcome line covers no product card', covered.length === 0, covered.join())
     check('phone 390: nothing runs off screen', await noOverflow(phone))
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)

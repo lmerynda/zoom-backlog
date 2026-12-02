@@ -151,7 +151,7 @@ line says where you are and what is selected.
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
 lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
-minimap, the map buttons, a sheet laid over it), as a band across above and below them or a band down beside them,
+minimap, the map buttons, a sheet laid over it, and the first-visit line while it shows, so on a phone it covers no product), as a band across above and below them or a band down beside them,
 whichever shows the card larger (council round three; `clearAreas` and `diveView` in `src/zoom/logic.ts`, `landing`
 in `src/main.ts`, measured from the page). An item fits 0.8 of that area and is 520 px wide where there is room, and
 never wider than the clear width less 12 px a side, so its open face and ring are whole on a phone or at 200% (it
