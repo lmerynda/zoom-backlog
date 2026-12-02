@@ -358,11 +358,13 @@ try {
   await page.keyboard.press('Escape')
 
   // ---- K1: Fit inside a product shows the whole product, and says so; pressed again, the whole portfolio
-  check('K1 Fit inside a product says it shows the product', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Show the whole product')
+  const nameHoldsLabel = await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].filter(b => b.offsetWidth && /\p{L}/u.test(b.textContent)).map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')]).filter(([t, l]) => !l.toLowerCase().startsWith(t.toLowerCase())))
+  check('P1 every labelled button with words is named starting with the words it shows (WCAG 2.5.3)', nameHoldsLabel.length === 0, JSON.stringify(nameHoldsLabel))
+  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show the whole product')
   await page.locator('#zoom-fit').click()
   await settle()
   check('K1 Fit inside a product shows the product whole', (await here()).join() === ',p:harbor' && await wholeInClear(page, 'p:harbor'), (await here()).join())
-  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Show everything')
+  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show everything')
   // ---- B5: browse the map from the keyboard: the focusable canvas, arrows, Enter, the Inside list, the live line
   await page.locator('#zoom-fit').click()
   await settle()
