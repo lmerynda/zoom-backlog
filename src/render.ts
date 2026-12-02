@@ -105,6 +105,8 @@ const SHRUNK_TITLE_PX = 11
 const PARENT_PX = 13
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
+/** Which cards say their tally in one form (footLevel): an epic's copies ("1 of 3 here · epic in This week") apart from home epics. */
+const footKind = (d: NodeData) => (d.copyOf ? 'copy' : d.kind)
 /** Whether a card's foot shrinks before it takes a shorter form: an epic's, whose longer form says more ("0 of 5 done · 3 elsewhere"). */
 const shrinkFirst = (d: NodeData) => d.kind === 'epic'
 /** A glyph under this many px is not drawn. */
@@ -1549,8 +1551,9 @@ export class Renderer {
   }
 
   /**
-   * How far down its forms (footNotes) the tally on every closed card of this kind on the map goes this frame: the
-   * furthest any of them must go to fit its line at its full size, so one view says one form.
+   * How far down its forms (footNotes) the tally on every closed card of this kind on the map goes this frame (footKind): the
+   * furthest any of them must go to fit its line at its full size on its whole card, so one view says one form, and a sliver
+   * the map's edge leaves of a card never shortens the others' (a 260 px epic dropped its "of 3" for a 15 px sliver of another).
    */
   private footLevel(kind: string): number {
     if (this.levelMemo.frame !== this.frameNo) {
@@ -1559,7 +1562,7 @@ export class Renderer {
         for (const c of this.tree.children[parent]) {
           if (!this.onScreen(c, 4)) continue
           if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
-          const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c) : null
+          const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
@@ -1567,7 +1570,7 @@ export class Renderer {
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
           const s = shrinkFirst(d) ? Math.max(Math.ceil((META_PX / part.k) * 4) / 4, full * 0.75) : full
           const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
-          levels.set(d.kind, Math.max(levels.get(d.kind) ?? 0, at < 0 ? notes.length - 1 : at))
+          levels.set(footKind(d), Math.max(levels.get(footKind(d)) ?? 0, at < 0 ? notes.length - 1 : at))
         }
       }
       walk(0)
@@ -1584,7 +1587,7 @@ export class Renderer {
    */
   private footFit(d: NodeData, full: number, k: number, wrap: number): { note: string; size: number; above: false } | null {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
-    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
+    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / k) * 4) / 4, full * 0.75)
     const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
@@ -1602,7 +1605,7 @@ export class Renderer {
     // "3 of 48 items done" and "1 of 3 here" for "1 of 3 here · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
-    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
+    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
     // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
     const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(d, full, base.k, base.wrap)
@@ -1746,10 +1749,11 @@ export class Renderer {
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
-        // Its foot in the longest form that fits beside the name ("1 of 3 here · epic in This week", else "1 of 3 here").
-        const note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(8), z(8), LW - 9 - (9 + used + 8))[0]
+        // Its foot in the longest form that fits beside the name ("1 of 3 here · epic in This week", else "1 of 3 here"), whole
+        // in that room or not drawn: never cut ("3 of 5 here · epic in This…" at 1440).
+        const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(8), z(8), room)[0]
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(8)) / FONT_PX > LW - 9) break
-        this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
+        this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: room, bold: !!d.blockers, whole: true })
       }
     }
     // A band an edge of the map cuts, its name gone with the part past the edge or too long for the part that shows, keeps

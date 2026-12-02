@@ -364,12 +364,12 @@ describe('roadmap quarters', () => {
   })
 })
 
-// Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
+// Round nine C2: a short foot keeps its "N of M done" and drops only what follows it.
 describe('footNotes', () => {
-  it('shortens an epic foot to "0 done · 3 elsewhere" before "0 of 5 done", every form saying "done", never to a slash', () => {
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 done · 3 elsewhere', '0 of 5 done'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 done · 14 elsewhere', '12 of 120 done'])
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => n.includes('done') && !n.includes('/'))).toBe(true)
+  it('shortens an epic foot to "0 of 5 done", never to "0 done · 3 elsewhere": every form says how many of how many', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
   it('shortens an epic copy\'s foot to how many of its items are here', () => {
     expect(footNotes(null, '1 of 3 here · epic in This week')).toEqual(['1 of 3 here · epic in This week', '1 of 3 here'])

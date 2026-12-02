@@ -4500,6 +4500,21 @@ try {
       check('R9 C1 phone 320: every program product lands with its name, count and new material in its band, the name over them', ids.length >= 12 && bad.length === 0, `${ids.length} products; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
+
+    // C2: an epic's count always says how many of how many ("0 of 3 done", "3 of 5 here"); only "· 1 elsewhere" and "· epic
+    // in This month" drop, and nothing is cut (390 said "0 done · 1 elsewhere" for a sliver of a card; 1440's epic band
+    // "3 of 5 here · epic in This…").
+    for (const [[vp, opt, name], q] of [
+      [phone390, '?in=p:harbor'], [phone390, '?in=h:harbor:week'], [phone390, '?in=p:atlas-payments'], [z200, '?in=h:atlas-payments:week'],
+      [d1440, '?in=p:atlas-payments'], [d1440, '?in=h:atlas-payments:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=h:atlas-payments:week'],
+    ]) {
+      const p = await open9(vp, q, opt)
+      const v = await look9(p)
+      const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ (done|here)( · (\d+ elsewhere|epic in .+))?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done" or "N of M here", whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
   }
   // ======== end round nine canvas
 
