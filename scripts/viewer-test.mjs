@@ -2525,6 +2525,44 @@ try {
   }
   // ======== end round five camera
 
+  // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(w => {
+        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
+        // Every size the stage takes from the first paint on.
+        window.__stageSizes = []
+        addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
+      }, welcomed)
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const stageBox = p => p.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round) })
+
+    // P2: on the phone and 200% layouts the crumbs' row is there from the first paint, "Portfolio" at the top, so going
+    // into a product and out again never changes the stage's size (a wheel notch or a pinch mid-way once jumped).
+    for (const [vp, opts] of [[{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], [{ width: 720, height: 450 }, { dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      const s0 = await stageBox(p)
+      const crumb0 = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.textContent))
+      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest6(p)
+      const s1 = await stageBox(p), here = await p.evaluate(() => window.__zb.here())
+      await p.screenshot({ path: `${SHOTS}/P2-${vp.width}-in-harbor.png` })
+      await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await rest6(p)
+      const s2 = await stageBox(p), sizes = await p.evaluate(() => window.__stageSizes)
+      check(`P2 ${vp.width}x${vp.height}: the crumbs' row shows "Portfolio" at the top`, crumb0.length === 1 && crumb0[0] === 'Portfolio', JSON.stringify(crumb0))
+      check(`P2 ${vp.width}x${vp.height}: going into Harbor and out again never resizes the stage`, here.includes('p:harbor') && s1.join() === s0.join() && s2.join() === s0.join() && sizes.length === 1, `${here.join('>')}: ${s0} then ${s1} then ${s2}; sizes ${JSON.stringify(sizes)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round six page
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

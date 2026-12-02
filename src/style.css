@@ -269,12 +269,11 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* the search covers the bar: the list gets the height */
   #search { top: 8px; }
 }
-/* Narrow: the place gets its own row under the tools; at the portfolio there is no row, the one crumb would repeat Details. */
+/* Narrow: the place gets its own row under the tools, always, "Portfolio" at the top: the map never changes size as you go in or out. */
 @media (max-width: 899px) {
   #bar { flex-wrap: wrap; column-gap: 10px; row-gap: 0; padding: 4px 10px; }
   .tools { order: 2; margin-left: auto; }
   #crumbs { order: 3; flex: 1 1 100%; padding-bottom: 4px; }
-  #crumbs:not(:has(.sep)) { display: none; }
   .crumb { text-align: left; flex: 0 1 auto; min-width: 3ch; }
   .crumb:last-child { flex-shrink: 0.25; }
   .sep { flex: none; }
