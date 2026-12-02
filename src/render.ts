@@ -126,7 +126,7 @@ export class Renderer {
   /** The card each label belongs to, for tests. */
   private labelNode = new Map<BitmapText, number>()
   /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
-  private ring: { id: string; dashed: boolean } | null = null
+  private ring: { id: string; dashed: boolean; under: boolean } | null = null
   /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
   private stubs = 0
   /** The progress bars on closed faces this frame, with their card, in screen coordinates, for tests. */
@@ -816,6 +816,9 @@ export class Renderer {
     }
     const inner = this.innerShown(i)
     if (inner > 0.02) {
+      // An open card's rings go under its children: no ring line runs across a card inside it.
+      if (i === this.hover && i !== this.selected) this.ringMark(g, i, 'hover')
+      if (this.selected > 0 && (i === this.selected || this.rep(this.selected) === i)) this.ringMark(g, i, i === this.selected ? 'sel' : 'held')
       this.header(i, d, tone, { ...o, alpha: alpha * fadeIn(head) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
     }
@@ -1480,19 +1483,27 @@ export class Renderer {
     const g = this.marks
     const drawn = (i: number) => i > 0 && this.drawnStamp[i] === this.frameNo
     const sel = this.selected > 0 ? (drawn(this.selected) ? this.selected : this.rep(this.selected)) : -1
-    this.ring = drawn(sel) ? { id: this.data[sel].id, dashed: sel !== this.selected } : null
-    for (const [i, width, alpha] of [[this.hover, 1.5, 0.7], [sel, 2.5, 1]] as const) {
-      if (!drawn(i) || (i === this.hover && i === sel)) continue
-      const [x, y, w, h] = this.screenRect(i)
-      const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
-      if (i === sel && sel !== this.selected) {
-        dashes(g, roundRectPath(x - 3, y - 3, w + 6, h + 6, r + 3), 7, 5)
-        g.stroke({ width: 1.5, color: COLORS.focus, alpha: 0.9, cap: 'round' })
-        continue
-      }
-      g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width, color: COLORS.focus, alpha })
-      if (i === this.selected) g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
+    // An open card's ring was drawn under its children (drawCard); a closed card's goes over everything.
+    const under = (i: number) => this.innerShown(i) > 0.02
+    this.ring = drawn(sel) ? { id: this.data[sel].id, dashed: sel !== this.selected, under: under(sel) } : null
+    if (drawn(this.hover) && this.hover !== sel && !under(this.hover)) this.ringMark(g, this.hover, 'hover')
+    if (drawn(sel) && !under(sel)) this.ringMark(g, sel, sel === this.selected ? 'sel' : 'held')
+  }
+
+  /**
+   * A ring around card i: the selection's (with a faint outer one), the dashed one round the card that holds a selection
+   * drawn nowhere at this zoom ("in here"), or the hover's thin one.
+   */
+  private ringMark(g: Graphics, i: number, kind: 'sel' | 'held' | 'hover') {
+    const [x, y, w, h] = this.screenRect(i)
+    const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
+    if (kind === 'held') {
+      dashes(g, roundRectPath(x - 3, y - 3, w + 6, h + 6, r + 3), 7, 5)
+      g.stroke({ width: 1.5, color: COLORS.focus, alpha: 0.9, cap: 'round' })
+      return
     }
+    g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width: kind === 'sel' ? 2.5 : 1.5, color: COLORS.focus, alpha: kind === 'sel' ? 1 : 0.7 })
+    if (kind === 'sel') g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
   }
 }
 

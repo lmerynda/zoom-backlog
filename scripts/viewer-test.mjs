@@ -2651,6 +2651,29 @@ try {
       check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") at 11 px or more, 6 px clear of its name and its edge`, !!t && !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 5.5, s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : 'no window')
       await p.context().close()
     }
+
+    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
+    // its first item tall, no white ring line crosses the item between its quotes.
+    {
+      const p = await open6({ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true })
+      const box = await p.locator('#canvas').boundingBox()
+      const [epic, item] = await p.evaluate(() => [window.__zb.cardRect('i:e-sync'), window.__zbCards().find(c => c.id === 'i:sync-queue')?.box])
+      const y = epic[1] + epic[3] + 3
+      const png = await p.screenshot({ clip: { x: box.x + item[0] + 40, y: box.y + y - 4, width: Math.max(1, item[2] - 80), height: 8 } })
+      const white = await p.evaluate(async b64 => {
+        const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+        const d = g.getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let k = 0; k < d.length; k += 4) if (d[k] > 215 && d[k + 1] > 215 && d[k + 2] > 215) n++
+        return n
+      }, png.toString('base64'))
+      const ring = await p.evaluate(() => window.__zbRing())
+      check('R6 C5 320 epic selected: its ring runs under its open item, no white line across the item', ring?.id === 'i:e-sync' && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
+      await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
+      await p.context().close()
+    }
   }
   // ======== end round six canvas
 
