@@ -318,8 +318,11 @@ try {
   await page.keyboard.press('Escape')
   check('B8 Escape gives focus back to the opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
   await page.locator('#btn-search').click()
+  const selBefore = await sel()
   await page.mouse.click(300, 600)
   check('B8 a press outside closes the search', await page.locator('#search').isHidden())
+  await page.waitForTimeout(150)
+  check('B8 the press that closes the search does not also act on the map', await page.locator('#reader').isHidden() && (await sel()) === selBefore, `${selBefore} -> ${await sel()}`)
   await shot('b8-search')
 
   // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go

@@ -82,7 +82,12 @@ export class SearchBox {
       else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) this.pick(hit.id); e.preventDefault() }
       else if (e.key === 'Tab') { e.preventDefault(); this.close() }
     })
-    document.addEventListener('pointerdown', e => { if (this.isOpen && !this.el.contains(e.target as Node)) this.close(false) }, true)
+    // A press on the map that closes the search only closes it: it does not also select a card or open a quote.
+    document.addEventListener('pointerdown', e => {
+      if (!this.isOpen || this.el.contains(e.target as Node)) return
+      this.close(false)
+      if ((e.target as HTMLElement).id === 'canvas') e.stopPropagation()
+    }, true)
   }
 
   get isOpen() { return !this.el.hidden }
