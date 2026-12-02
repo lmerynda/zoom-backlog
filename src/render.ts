@@ -751,11 +751,22 @@ export class Renderer {
     }
     switch (d.kind) {
       case 'item':
-      case 'epic':
-        titled(23, 14, Math.max(1, Math.floor((BAR_Y - 18) / (23 * 1.2))), this.titleColor(o))
+      case 'epic': {
+        // The name has the card down to its bar, or to its foot when it has none. It takes the lines that room holds,
+        // then shrinks (to 0.85, then 0.72 of its size, and on while it would still be over 18 px on screen) before it is
+        // cut short: no card cuts its name while it has room, and no cut name is drawn large.
+        const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? fh - 31 : fh - 10) - 14
+        const least = TITLE_PX / o.k, ladder = [23, 23 * 0.85, 23 * 0.72]
+        for (let s = 23 * 0.72 * 0.9; s * o.k > 18; s *= 0.9) ladder.push(s)
+        const sizes = ladder.filter(s => s >= least)
+        const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
+        const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).at(-1)!.endsWith('…')
+        const size = sizes.find(whole) ?? sizes.at(-1) ?? 23
+        titled(size, 14, lines(size), this.titleColor(o))
         if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
         this.foot(i, d, tone, base, fh, lw)
         break
+      }
       case 'product': {
         // The goal's two lines are reserved first; the name takes one line, shrinking to fit before it is cut short.
         const lead = (s: number) => s * (ICON + ICON_GAP)

@@ -1564,6 +1564,16 @@ try {
       check('C2 1440 portfolio: every product\'s tally is whole beside its new material', tallies.length === 3 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && w.some(t => t.role === 'alert'), tallies.map(t => t.text).join(' | '))
       await p.context().close()
     }
+    // C3: a card's name takes more lines and a smaller size before it is cut: Harbor's columns cut no name.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1440, height: 900 }, {}, '?in=p:harbor', '1440 Harbor'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'],
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'], [{ width: 320, height: 568 }, phone, '?in=p:harbor', 'phone 320 Harbor'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
+      check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 3 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
 
     // The twelve-team program, seeded into this server beside the samples: fifteen products.
     {
