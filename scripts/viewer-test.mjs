@@ -2596,6 +2596,31 @@ try {
       check('R6 C1 200% Harbor: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
       await p.context().close()
     }
+
+    // C6: a chip sits only in a gutter or the map's edge strip: never on a card (the one its line leaves included), an open
+    // card's band or its edge; its whole name with a leader before a cut one; a stub still names its card under a tap.
+    for (const [vp, q, opt, name] of [
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic'],
+      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())
+      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`)])
+      check(`R6 C6 ${name}: no chip lies on a card, an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-C6-${name.replace(/\W+/g, '-')}.png` })
+      if (name === 'phone 390 item') {
+        const retry = v.chips.find(c => c.id === 'i:sync-retry')
+        check('R6 C6 phone 390 item: the chip names "Retry sends with backoff" whole, joined to its line, not "Retry sen…"', !!retry && retry.text.replace(/\n/g, ' ') === 'blocks: Retry sends with backoff', retry?.text)
+      }
+      for (const s of v.chips.filter(c => c.stub).slice(0, 1)) {
+        const box = await p.locator('#canvas').boundingBox(), at = [box.x + Math.max(2, s.x + s.w / 2), box.y + Math.max(2, s.y + s.h / 2)]
+        await (opt.touch ? p.touchscreen.tap(...at) : p.mouse.click(...at)); await rest6(p)
+        check(`R6 C6 ${name}: a tap on a link's stub selects the card it names`, (await p.evaluate(() => window.__zb.selected())) === s.id, `${s.id} -> ${await p.evaluate(() => window.__zb.selected())}`)
+      }
+      await p.context().close()
+    }
   }
   // ======== end round six canvas
 
