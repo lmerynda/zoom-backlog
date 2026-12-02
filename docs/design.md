@@ -177,8 +177,13 @@ width less 6 px a side where its inside is drawn about three quarters there (390
 never wider than the map. A product named outright (a search pick, its crumb, an Inside row) is the place even where
 its columns cannot be read: it lands whole, and on a phone the sheet opens on its Details, whose Inside list names its
 horizons (council round four). The card a go-to lands on is the place the crumbs, Details and the live line name
-while it flies and until the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
+while it flies and until the view is moved (then the deepest card filling the view is, followed down the branch under
+the zoom's anchor, the pointer a wheel turns at or a pinch's centre, and a card goes on to be the place only once it
+spans half the clear width or its siblings are mostly off screen; `findPlace` in `src/zoom/logic.ts`, council round
+six). A landing still flying when the stage changes (the
 crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed again; a link's place, until moved.
+During a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing is refitted: the world stays pinned
+to the page, so a tap selects the card that was under the finger at touch-down and a notch zooms by its usual step.
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
 Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
 whole product the view is in (its label says "Show the whole product"), then the whole portfolio ("Show everything").

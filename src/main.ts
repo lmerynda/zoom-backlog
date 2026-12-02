@@ -94,6 +94,8 @@ class App implements Ctx {
       // world stays pinned to the page, so the card under the finger is the one a tap selects and a wheel's or pinch's
       // anchor stays on its world point. A new grid (a phone turned) is still laid out, keeping the view on its card.
       if (this.gesturing()) {
+        const a = this.renderer.anchor
+        if (a) this.renderer.anchor = [a[0] - (s.left - at.left), a[1] - (s.top - at.top)]
         this.cam.pin(s.left - at.left, s.top - at.top, w, hh); at = s
         this.dirty = true
         const g = this.world ? this.layoutGrid() : this.grid
@@ -143,6 +145,8 @@ class App implements Ctx {
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+        // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
+        if (this.cam.flying) this.renderer.anchor = null
         this.renderer.place = this.where().at(-1)!
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
@@ -210,6 +214,7 @@ class App implements Ctx {
    * is the card the view is in, or the selected card holding it (a product gone into shows its first column).
    */
   private refit(place: string, selected: string | null) {
+    this.renderer.anchor = null
     const t = this.backlog.tree, p = t.byId.get(place) ?? 0, s = selected ? t.byId.get(selected) ?? -1 : -1
     const i = s > 0 && (s === p || t.isAncestor(s, p)) ? s : p
     if (i > 0) {
@@ -614,6 +619,7 @@ class App implements Ctx {
   /** Shows the whole portfolio, clear of the map's overlays: at once on the first load, else as a flight; returns where the view ends. */
   private fitAll(instant: boolean): [number, number, number] {
     if (!instant) return this.aimAt(0, () => this.portfolioView())
+    this.renderer.anchor = null
     const v = this.portfolioView()
     this.cam.set(...v)
     // Shown at once (the first load, a refit): the portfolio is the place, fitted again if the stage settles differently.
@@ -758,6 +764,7 @@ class App implements Ctx {
 
   /** Starts the flight to card i's view, kept so a stage that changes on the way (resize observer) can aim it again. */
   private aimAt(i: number, view: () => [number, number, number]): [number, number, number] {
+    this.renderer.anchor = null
     const end = this.flyToView(view())
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     return end
@@ -810,6 +817,7 @@ class App implements Ctx {
    * (a phone lands an epic on its first card), it lands on the `at` card instead, so the selection is in sight.
    */
   private fromAddress() {
+    this.renderer.anchor = null
     const q = new URLSearchParams(location.search)
     const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
     const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
@@ -837,6 +845,8 @@ class App implements Ctx {
   }
 
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
+    // The place follows the branch under the point the zoom is about (render.ts findHere).
+    this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
     this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
     this.cam.zoomAt(sx, sy, f, ceiling, this.floorZoom() * 0.6)
@@ -920,6 +930,7 @@ class App implements Ctx {
         this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
         const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling)
         this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
+        this.renderer.anchor = [mx, my]
         this.dirty = true
         return
       }
@@ -937,7 +948,7 @@ class App implements Ctx {
       const dx = e.clientX - down.px, dy = e.clientY - down.py
       this.moved += Math.abs(dx) + Math.abs(dy)
       down.px = e.clientX; down.py = e.clientY
-      if (this.moved > 4) { this.cam.panBy(dx, dy); canvas.style.cursor = 'grabbing'; this.dirty = true }
+      if (this.moved > 4) { this.cam.panBy(dx, dy); this.renderer.anchor = null; canvas.style.cursor = 'grabbing'; this.dirty = true }
       const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp
       vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
     })

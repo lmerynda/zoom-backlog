@@ -2630,6 +2630,39 @@ try {
       const s1 = await spot()
       await touch('touchEnd', 90); await p.waitForTimeout(200)
       check('R6 K3 phone 390: a map shoved mid-pinch keeps the point under the fingers', Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) < 0.01, `spot ${s0.map(v => v.toFixed(3))} then ${s1.map(v => v.toFixed(3))}`)
+      check('R6 K2 phone 390: no frame of a pinch on Harbor names another product the place', [...places].every(id => id === 'p:harbor'), [...places].join())
+      await p.context().close()
+    }
+
+    // K2: the place follows the branch under the pointer, and a column is the place only once it spans half the clear width.
+    /** The pointer's spot holds the place: the place's card contains it, and the place is half the clear width or more on screen. */
+    const placeAt = (p, x, y) => p.evaluate(([x, y]) => {
+      const b = document.getElementById('canvas').getBoundingClientRect(), here = window.__zb.here(), id = here.at(-1)
+      if (!id) return { here, under: true, w: 0 }
+      const r = window.__zb.cardRect(id), sx = x - b.left, sy = y - b.top
+      return { here, under: sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3], w: Math.min(r[0] + r[2], b.width) - Math.max(r[0], 0), stage: b.width }
+    }, [x, y])
+    {
+      // Harbor whole at 1440, one notch with the pointer on This week: Harbor is still the place, not This month.
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:harbor')
+      const c = await at6(p, 'h:harbor:week')
+      await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, -100); await rest6(p)
+      const one = await placeAt(p, c.x, c.y)
+      check('R6 K2 1440: Harbor whole, one notch on This week: Harbor is the place, not a column', one.here.at(-1) === 'p:harbor', JSON.stringify(one))
+      await p.context().close()
+    }
+    for (const [vp, target, q] of [[{ width: 1440, height: 900 }, 'p:harbor', '?in=p:harbor'], [{ width: 1440, height: 900 }, 'i:sync-queue', ''], [{ width: 720, height: 450 }, 'p:harbor', ''], [{ width: 1920, height: 1080 }, 'i:sync-queue', '']]) {
+      // Wheeling in with the pointer still: every place on the way holds the pointer, and none is a sliver of the map.
+      const p = await open6(vp, q, { dpr: vp.width === 720 ? 2 : 1 })
+      const c = await at6(p, target)
+      await p.mouse.move(c.x, c.y)
+      const bad = []
+      for (let k = 0; k < 24; k++) {
+        await p.mouse.wheel(0, -100); await rest6(p)
+        const s = await placeAt(p, c.x, c.y)
+        if (!s.under || (s.here.length > 1 && s.w < s.stage / 3)) bad.push(`${k}:${s.here.at(-1)} ${Math.round(s.w)}px${s.under ? '' : ' not under the pointer'}`)
+      }
+      check(`R6 K2 ${vp.width} wheel on ${target} with the pointer still: every place holds the pointer and spans a third of the map or more`, !bad.length, bad.slice(0, 4).join(' | '))
       await p.context().close()
     }
   }

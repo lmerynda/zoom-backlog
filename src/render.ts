@@ -11,6 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
+import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, tallyText, type NodeData } from './model.ts'
@@ -414,40 +415,17 @@ export class Renderer {
   }
 
   /**
-   * The deepest card that fills the view, and those holding it. A child is "here" when it covers the view's centre,
-   * its container does not fit in the view, and the child is what the view is about: it fits in the view and spans
-   * half of it on one axis (as going into it lands it), or it spans nine tenths of the view on one axis and nearly
-   * half on the other (a card zoomed past the view's edges). A column that runs off the top and bottom of a view
-   * showing its neighbours too (a product landed larger than the view, at 200%) does not take the product's place.
-   * Once a child of a card is here, the place holds (hysteresis): that child, or a sibling the view's centre moves on
-   * to, stays here while it spans half the view on one axis and, on the other, three tenths of the view or half of
-   * itself (a narrow column); the held child stays so too while the centre is on a gap or on a sibling that does not
-   * qualify. So wheeling into a product, or dragging it part way off, never flips the place out and back.
+   * The screen point the user's zoom is about, set by the page: the pointer a wheel turns at, a pinch's centre; null
+   * (the view's centre) after a drag, a key or a go-to. The place follows the branch under it (findHere).
    */
+  anchor: [number, number] | null = null
+
+  /** The deepest card that fills the view, and those holding it (logic.ts findPlace), followed under the zoom's anchor. */
   private findHere(): number[] {
-    const out = [0], was = this.here
-    let cur = 0
-    const W = this.cam.w, H = this.cam.h, cx = W / 2, cy = H / 2
-    const seen = (c: number) => {
-      const [x, y, w, h] = this.screenRect(c)
-      const vw = Math.min(x + w, W) - Math.max(x, 0), vh = Math.min(y + h, H) - Math.max(y, 0)
-      return { centre: cx >= x && cy >= y && cx <= x + w && cy <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
-    }
-    const enters = (v: ReturnType<typeof seen>) => (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
-    const holds = (v: ReturnType<typeof seen>) => Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
-    for (;;) {
-      if (this.open(cur) <= 0.3) break
-      const [px, py, pw, ph] = this.screenRect(cur)
-      if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
-      const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
-      const kids = this.tree.children[cur].map(c => ({ c, v: seen(c) }))
-      const atCentre = kids.find(k => k.v.centre)
-      let next = atCentre && (enters(atCentre.v) || (held > 0 && holds(atCentre.v))) ? atCentre.c : undefined
-      if (next == null && held > 0 && this.tree.parent[held] === cur && holds(seen(held))) next = held
-      if (next == null) break
-      out.push(next); cur = next
-    }
-    return out
+    const W = this.cam.w, H = this.cam.h
+    const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
+    const map = { rect: (i: number) => this.screenRect(i) as Rect, open: (i: number) => this.open(i), children: (i: number) => this.tree.children[i] }
+    return findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
   }
 
   /** Marks what the selection is tied to: it, its ancestors and descendants, and both ends of its links with theirs. */
