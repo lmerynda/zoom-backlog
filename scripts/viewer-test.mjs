@@ -2042,7 +2042,7 @@ try {
     // no word it draws there crosses the edge, the dock, the minimap or the map buttons.
     for (const [vp, extra, q, name] of [
       [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'], [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:week', '1920 This week'],
-      [{ width: 720, height: 450 }, {}, '?in=h:harbor:month', '200% This month'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 This week'],
+      [{ width: 720, height: 450 }, {}, '?in=h:harbor:month', '200% This month'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 This week'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:month', 'phone 390 This month'],
     ]) {
       const p = await open5(vp, q, extra)
       const v = await look5(p)
@@ -2056,6 +2056,8 @@ try {
       check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
       const short = await cutShort5(p, v, huds)
       check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
+      const dot = v.words.filter(t => t.text.split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
+      check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
         return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && t.role === 'title')

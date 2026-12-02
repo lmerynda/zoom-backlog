@@ -430,7 +430,15 @@ export class Renderer {
   /** Greedy wrap to `maxLines`, the last line ending in an ellipsis when the text runs over. `wrap` and `size` in local units. */
   private wrap(text: string, size: number, bold: boolean, wrap: number, maxLines: number): string[] {
     const limit = (wrap * FONT_PX) / size
-    const words = text.split(/\s+/).filter(Boolean)
+    // A separator dot stays with the word before it and a count ("1 of 3") is one word: "can trust ·" then "1 of 3",
+    // never a line opening on "·" or a count split over two lines.
+    const words: string[] = []
+    for (const w of text.split(/\s+/).filter(Boolean)) {
+      const n = words.length
+      if (n && (w === '·' || (/^\d+$/.test(w) && /^\d+ of$/.test(words[n - 1])))) words[n - 1] += ` ${w}`
+      else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
+      else words.push(w)
+    }
     const lines: string[] = []
     let cur = ''
     for (let k = 0; k < words.length; k++) {
