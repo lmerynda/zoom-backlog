@@ -13,7 +13,7 @@ import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type W
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
-import { citeText, type NodeData } from './model.ts'
+import { citeText, tallyText, type NodeData } from './model.ts'
 import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
@@ -381,6 +381,18 @@ export class Renderer {
     }
     // A single word longer than the line is cut, not left to run over the card.
     return out.map(l => { while (l.length > 1 && this.width(l, bold) > limit) l = l.slice(0, -2) + '…'; return l })
+  }
+
+  /**
+   * The first of `notes` that fits one line `room` units wide, at `size` or shrunk toward `least` (each at the largest
+   * size that fits), and that size; the last note at `least` when none fits.
+   */
+  private fitLine(notes: string[], bold: boolean, size: number, least: number, room: number): [string, number] {
+    for (const note of notes) {
+      const s = Math.min(size, (room * FONT_PX) / Math.max(1, this.width(note, bold)))
+      if (s >= least - 1e-9) return [note, Math.floor(s * 4) / 4 >= least ? Math.floor(s * 4) / 4 : s]
+    }
+    return [notes[notes.length - 1], least]
   }
 
   /**
@@ -779,17 +791,28 @@ export class Renderer {
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, fh: number, lw: number) {
     // 15.5 units, grown up to 15% where that lifts it to its floor (a column of a product at its whole fit).
-    const ly = fh - 27, size = Math.min(15.5 * 1.15, Math.max(15.5, Math.ceil((META_PX / base.k) * 4) / 4))
+    const ly = fh - 27, full = Math.min(15.5 * 1.15, Math.max(15.5, Math.ceil((META_PX / base.k) * 4) / 4))
+    const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
+    // A tally is never cut: beside new material it says "3 of 48 done" for "3 of 48 items done", then shrinks toward
+    // its floor; where even that does not fit, the alert takes the line above the progress bar.
+    const notes = [d.foot, d.progress && d.foot ? tallyText(d.progress, d.foot) : d.foot]
+    const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
+    const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
+    let pick = { note: notes[0], size: full, above: false }
+    if (d.alert && need(notes[0], d.alert, full) > base.wrap) {
+      const fit = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false }))).find(c => need(c.note, d.alert, c.size) <= base.wrap)
+      pick = fit ?? { note: notes[0], size: full, above: true }
+    }
+    const { note, size, above } = pick
     let lx = base.lx
-    if (d.blockers) {
-      const s = `blocked by ${d.blockers}`
-      this.text(i, 'block', s, { ...base, size, color: COLORS.warn, ly, bold: true })
-      lx += (this.width(`${s}  ·  `, true) * size) / FONT_PX
+    if (blocked) {
+      this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly, bold: true })
+      lx += (this.width(`${blocked}  ·  `, true) * size) / FONT_PX
     }
     // The note ends short of the new-material alert on the right, so the two never run into each other.
-    const alertW = d.alert ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
-    if (d.foot) this.text(i, 'foot', d.blockers ? `·  ${d.foot}` : d.foot, { ...base, lx: lx - (d.blockers ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
-    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly, right: true, lx: lw - 16, bold: true })
+    const alertW = d.alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
+    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
+    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly: above ? fh - 38 - size * 1.2 : ly, right: true, lx: lw - 16, bold: true })
   }
 
   /**
@@ -835,9 +858,11 @@ export class Renderer {
         // The name centred in the band on the left; the tally over the new-material alert, centred on the right.
         const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, BAND_PX / o.k))
         const top = Math.max(1, (hh - 1.6 - t * 1.2) / 2), rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert ? 2 : 1)) / 2)
-        const tally = (Math.max(this.width(d.foot, false), d.alert ? this.width(d.alert, true) : 0) * small) / FONT_PX
+        // The tally says "3 of 51 done" where "3 of 51 items done" would be cut.
+        const [note] = this.fitLine(d.progress ? [d.foot, tallyText(d.progress, d.foot)] : [d.foot], false, small, small, LW / 2)
+        const tally = (Math.max(this.width(note, false), d.alert ? this.width(d.alert, true) : 0) * small) / FONT_PX
         titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top)
-        this.text(i, 'hfoot', d.foot, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: LW - 9, wrap: LW / 2 })
+        this.text(i, 'hfoot', note, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: LW - 9, wrap: LW / 2 })
         if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: rtop + small * 1.2, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
         break
@@ -860,7 +885,12 @@ export class Renderer {
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
         titled(z(COLUMN_TITLE), 4, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 38 })
+        // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
+        {
+          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s0 = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
+          const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)
+          this.text(i, 'hfoot', note, { ...base, size: s, color: meta, ly: 38 + (s0 - s) * 0.6 })
+        }
         break
       default:
         titled(z(10.5), 5.5, 130, hh - 2)

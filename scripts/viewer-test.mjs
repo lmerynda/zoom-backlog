@@ -1556,6 +1556,34 @@ try {
       check(`C1 ${name}: no chip lies on a card's words`, clash.length === 0, `${chips.map(c => c.text).join(' | ')}; on words: ${clash.join(' | ')}`)
       await p.context().close()
     }
+    // C2: a tally is never cut: beside new material a product says "3 of 48 done", and Done says how much it holds whole.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const tallies = w.filter(t => t.role === 'foot')
+      check('C2 1440 portfolio: every product\'s tally is whole beside its new material', tallies.length === 3 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && w.some(t => t.role === 'alert'), tallies.map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // The twelve-team program, seeded into this server beside the samples: fifteen products.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    }
+    {
+      const p = await open4({ width: 1440, height: 900 }, '')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const tallies = w.filter(t => t.role === 'foot'), alerts = w.filter(t => t.role === 'alert')
+      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
+      await p.context().close()
+    }
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=p:atlas-payments')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const done = w.filter(t => t.role === 'hfoot')
+      check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
   }
   // ======== end round four canvas
 
