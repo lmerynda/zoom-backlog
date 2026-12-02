@@ -3012,6 +3012,20 @@ try {
       check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v1.here}`)
       await p.context().close()
     }
+
+    // K8: two fingers spread on the folded sheet's grip zoom the map, not the page, and leave the sheet folded; a tap
+    // on the grip still opens it.
+    {
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), g = await p.locator('#sheet-grip').boundingBox(), z0 = await p.evaluate(() => window.__zb.zoom())
+      await pinch7(p, cdp, 195, g.y + g.height / 2, 20, 150); await rest7(p)
+      const s = await p.evaluate(() => ({ z: window.__zb.zoom(), scale: visualViewport.scale, open: document.getElementById('dock').classList.contains('open') }))
+      await p.screenshot({ path: `${SHOTS}/R7-K8-grip-pinch-390.png` })
+      check('R7 K8 phone 390: a pinch on the folded grip zooms the map, not the page, and the sheet stays folded', s.z / z0 > 1.5 && s.scale === 1 && !s.open, `zoom ${z0.toFixed(3)} -> ${JSON.stringify(s)}`)
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300)
+      check('R7 K8 phone 390: a tap on the grip still opens the sheet', await p.evaluate(() => document.getElementById('dock').classList.contains('open')))
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 

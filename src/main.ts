@@ -961,18 +961,19 @@ class App implements Ctx {
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY, wx, wy }
       this.moved = 0; vx = vy = 0
     })
+    /** Two fingers down, moved: the zoom follows their spread about their midpoint. */
+    const pinchMove = (p: NonNullable<typeof pinch>) => {
+      const { mx, my, d } = pair()
+      const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom()) }
+      this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
+      const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
+      this.cam.set(p.wx - (mx - this.cam.w / 2) / z, p.wy - (my - this.cam.h / 2) / z, z)
+      this.renderer.anchor = [mx, my]
+      this.dirty = true
+    }
     canvas.addEventListener('pointermove', e => {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, local(e))
-      if (pinch && pts.size >= 2) {
-        const { mx, my, d } = pair()
-        const want = pinch.z0 * (d / pinch.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom()) }
-        this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
-        const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
-        this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
-        this.renderer.anchor = [mx, my]
-        this.dirty = true
-        return
-      }
+      if (pinch && pts.size >= 2) { pinchMove(pinch); return }
       const r = canvas.getBoundingClientRect()
       if (!down) {
         if (pinched) return
@@ -1014,6 +1015,28 @@ class App implements Ctx {
     }
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
+    // The folded phone sheet's grip, at the map's foot, takes no gesture of its own but a tap (style.css gives it
+    // touch-action: none while folded): fingers on it count as fingers on the map, so two pinch the map, with a finger on
+    // the map or both on the grip, never the page. One finger alone on it only taps it.
+    const grip = $('sheet-grip')
+    let gripPinch = -Infinity
+    grip.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || sheetState().open) return
+      pts.set(e.pointerId, local(e))
+      this.pointers = pts.size
+      if (pts.size === 1) pinched = false
+      if (pts.size === 2) { this.cam.stop(); startPinch() }
+    })
+    grip.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return
+      pts.set(e.pointerId, local(e))
+      if (pinch && pts.size >= 2) pinchMove(pinch)
+    })
+    const gripUp = (e: PointerEvent) => { if (pts.has(e.pointerId)) { if (pinched) gripPinch = e.timeStamp; up(e) } }
+    grip.addEventListener('pointerup', gripUp)
+    grip.addEventListener('pointercancel', gripUp)
+    // A pinch that ends on the grip does not also open the sheet.
+    grip.addEventListener('click', e => { if (e.timeStamp - gripPinch < 500) e.stopImmediatePropagation() }, true)
     canvas.addEventListener('pointerleave', () => {
       if (this.renderer.pointAt(null)) this.dirty = true
       if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }
