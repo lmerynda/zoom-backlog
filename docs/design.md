@@ -129,12 +129,14 @@ standing automation and waits for the user's go.
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
-   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times
-   a card's base size, and is never larger than leaves a face 460 x 300 units, so zooming further gives the quotes room
-   and a small open card is not crowded; on a map narrower than 300 px of face it is laid out at the width it has,
-   so quotes stay near 14 px. The open face is laid out in the part of the card on screen. Each quote card is as tall
-   as its quote's lines, two abreast when the face is wide; room for one row, and a line counting the rest, is kept
-   before the summary takes its lines, and quotes fill the face before that line. A quote card is drawn only with its
+   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that
+   fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
+   units: everything with quotes at 13 px or more, else one row of quotes at that size (a phone's short face drops the
+   summary and the quotes' heading before a whole quote, so at 390 a quote reads at 14.5 px and its citation at 13),
+   else everything smaller, else the line counting the quotes. Where everything fits with room over, the room is
+   spread under the name, the summary and each quote, so a 1440 face is not half empty (council round three). The
+   open face is laid out in the part of the card on screen. Each quote card is as tall as its quote's lines, stacked,
+   or two abreast where that fits more; quotes fill the face before a line counts the rest. A quote card is drawn only with its
    words: where they would be under their floor, a line says how many quotes are in the details panel, and a card
    whose open name would be under 9 px (a neighbour cut by the map's edge) keeps its closed face. A click or tap on a quote card opens the
    reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.

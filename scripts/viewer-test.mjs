@@ -758,6 +758,23 @@ try {
       }
       await p.context().close()
     }
+
+    // An item landed on (no further zoom) lays its face out at the size that fits the most: a phone keeps a whole quote
+    // at a reading size, 320 a quote or the line counting them, and 1440 grows its text into the room below.
+    const faceText = p => p.evaluate(() => Object.fromEntries(window.__zbText().filter(t => /^(q|qc)\d|^o/.test(t.role) && t.alpha > 0.99).map(t => [t.role, { px: Math.round(t.px * 10) / 10, bottom: t.box[1] + t.box[3] }])))
+    const ph = await at({ width: 390, height: 844 }, 'at=i:sync-queue', { hasTouch: true, isMobile: true })
+    const f390 = await faceText(ph)
+    check('K2 phone 390: the landed item shows a whole quote at 13 px or more and its citation at 12 or more', f390.q0?.px >= 13 && f390.qc0?.px >= 12, JSON.stringify(f390))
+    await ph.context().close()
+    const ph320 = await at({ width: 320, height: 568 }, 'at=i:sync-queue', { hasTouch: true, isMobile: true })
+    const f320 = await faceText(ph320)
+    check('K2 phone 320: the landed item shows a quote, or counts its quotes', !!f320.q0 || !!f320.omore, JSON.stringify(f320))
+    await ph320.context().close()
+    const dk = await at({ width: 1440, height: 900 }, 'at=i:sync-queue')
+    const f1440 = await faceText(dk), card = await dk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    const last = Math.max(...Object.values(f1440).map(t => t.bottom)), room = (card[1] + card[3] - last) / card[3]
+    check('1440: the landed item\'s face fills its card, quotes past 18 px and the last line in its lowest fifth', f1440.q0?.px > 18 && f1440.q1 && room < 0.2, `${JSON.stringify(f1440)} room ${room.toFixed(2)}`)
+    await dk.context().close()
   }
   // ==== end round two canvas block ====
 

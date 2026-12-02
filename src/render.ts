@@ -54,10 +54,18 @@ const INNER_FROM = 0.3, INNER_FULL = 0.6, HAND_A = 0.38, HAND_B = 0.46
  * narrow stage) lands open.
  */
 export const itemOpenAt = (stageW: number): [number, number] => [Math.min(400, 0.7 * stageW), Math.min(500, 0.8 * stageW)]
-/** An open item's text stops growing at this scale of the base card's units: zooming further adds room, not bigger type. */
-const ITEM_TEXT_K = 1.25
-/** An open item's text is never larger than leaves a face this many units wide and tall: room for a quote. */
-const OPEN_FACE: [number, number] = [460, 300]
+/**
+ * An open item's text grows into its face up to this scale of the base card's units (quotes near 21 px, its name 36):
+ * zooming further adds room, not bigger type.
+ */
+const ITEM_TEXT_MAX = 1.45
+/** An open item's text is never larger than leaves a face this many units wide: room for a quote. */
+const OPEN_FACE_W = 460
+/** An open face's inset, and its quote and citation sizes, gaps and line heights, in its own units. */
+const FACE_PAD = 22
+/** The most room added under each block of an open face that has more than it needs. */
+const FACE_AIR = 18
+const FACE = { QS: 14.5, CS: 13, gap: 14, head: 13.5 * 1.2 + 8, moreH: 13.5 * 1.2 + 6, line: 16 * 1.2 }
 /** On a map narrower than this many CSS px the open face is laid out at the width it has, text at the card's base size. */
 const NARROW_FACE = 300
 /**
@@ -541,48 +549,97 @@ export class Renderer {
 
   /**
    * An item at the zoom's last level: its name, what blocks it, its summary, and its evidence as violet-edged quote
-   * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, and never larger
-   * than leaves a face of OPEN_FACE units, except on a narrow map, where the face is laid out at the width it has so
-   * quotes stay near 14 px. Each quote card is as tall as its quote's lines; quotes fill the face, two abreast when it
+   * cards (the quote, its source and lines). Text is drawn at the scale faceScale picks: as large as lets the most of
+   * the face fit, up to ITEM_TEXT_MAX; a short face (a phone's) drops the quotes' heading and the summary before a
+   * whole quote. Each quote card is as tall as its quote's lines; quotes fill the face, two abreast when it
    * is wide, before a line counts the rest. A quote card is drawn only with its words: where they would be under their
    * floor, a line says how many quotes are in the details panel. Returns false when the card is too small on screen
    * for its name to be read, so its closed face stays.
    */
+  /**
+   * An open face's text scale in a face w x h px, and how much of it fits there (facePlan's level): the largest scale up
+   * to ITEM_TEXT_MAX (and up to the width-based cap) that fits the most. Everything at a reading size (quotes at 13 px
+   * or more) wins over one row of quotes at a reading size, which wins over everything at a smaller legible size, then
+   * one row of quotes so, then the line that counts the quotes. So a wide face grows its text into its room and a
+   * phone's short face keeps a whole quote near 14 px rather than shrink it under its floor.
+   */
+  private faceScale(d: NodeData, w: number, h: number, cardK: number): { kk: number; level: number; two: boolean } {
+    const cap = Math.min(cardK, ITEM_TEXT_MAX, Math.max(w / OPEN_FACE_W, Math.min(1, w / NARROW_FACE)))
+    let best = { kk: Math.max(TITLE_PX / 24, Math.min(cap, h / 300)), level: 0, two: false }, bestScore = -1
+    for (let kk = Math.floor(cap * 50) / 50; kk * 24 >= TITLE_PX; kk -= 0.02) {
+      // Quotes stacked in one column first; two abreast only where that fits more, or the same at a larger size.
+      for (const two of [false, true]) {
+        const level = this.facePlan(d, w, h, kk, two).level
+        const score = level + (level >= 2 && FACE.QS * kk >= 13 ? 10 : 0)
+        if (score > bestScore) { best = { kk, level, two }; bestScore = score }
+      }
+    }
+    return best
+  }
+
+  /**
+   * An open face laid out at text scale kk in a face w x h px, in its own units: the wraps and heights openFace draws
+   * with, and its level: 3 when everything fits (the summary whole, the heading, every quote), 2 when one row of quotes
+   * (and the line counting the rest) fits under the name, two abreast where `two` and the face is wide enough, 1 when only the line counting the quotes does, else 0.
+   * Quotes count only where their citation clears its floor.
+   */
+  private facePlan(d: NodeData, w: number, h: number, kk: number, two: boolean) {
+    const { QS, CS, gap, head, moreH, line } = FACE, pad = FACE_PAD, size = 24
+    const W = w / kk, H = h / kk, wrap = W - 2 * pad, bottom = H - pad
+    let y = 18 + this.wrap(d.title, size, true, wrap - size * (ICON + ICON_GAP), 2).length * size * 1.2 + 8
+    const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
+    if (status) y += 14.5 * 1.2 + 8
+    const n = d.quotes.length
+    const cols = two && n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
+    const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
+    const qh = qtext.map(t => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + CS * 1.2 + 10)
+    const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
+    const legible = CS * kk >= META_PX
+    let rows = -gap
+    for (let r = 0; r * cols < n; r++) rows += rowH(r) + gap
+    const summary = this.wrap(d.summary || 'No summary yet.', 16, false, wrap, 6).length * line + 16
+    const need = y + summary + (n ? head + rows : 0)
+    const level = (!n || legible) && need <= bottom ? 3
+      : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
+      : n && 13.5 * kk >= META_PX && y + moreH <= bottom ? 1 : 0
+    // Room left when everything fits, spread as up to FACE_AIR units under the name, under the summary and between quotes.
+    const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
+    return { wrap, bottom, status, n, cols, qw, qtext, rowH, level, air }
+  }
+
   private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number): boolean {
     // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
     const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
     const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
     if (w < 120 || h < 80) return false
     const o = { ...card, x: x0, y: y0 }
-    const kk = Math.min(o.k, ITEM_TEXT_K, Math.max(w / OPEN_FACE[0], Math.min(1, w / NARROW_FACE)), h / OPEN_FACE[1]), W = w / kk, H = h / kk, pad = 22
+    const { kk, level, two } = this.faceScale(d, w, h, o.k)
     const size = 24
     // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
     if (size * kk < TITLE_PX) return false
-    const b = { ...o, k: kk }, wrap = W - 2 * pad, bottom = H - pad
+    const p = this.facePlan(d, w, h, kk, two), { wrap, bottom, n, cols, qw, qtext, rowH } = p
+    const b = { ...o, k: kk }, pad = FACE_PAD
     let y = 18
     const lead = size * (ICON + ICON_GAP)
     this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8
-    const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
-    if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
-    const n = d.quotes.length
-    const QS = 14.5, CS = 13, gap = 14
-    const legible = CS * kk >= META_PX
-    const cols = n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
-    const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
-    const qh = qtext.map(t => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + CS * 1.2 + 10)
-    const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
-    const head = 13.5 * 1.2 + 8, moreH = 13.5 * 1.2 + 6, line = 16 * 1.2
-    // The quotes' heading, one row of quotes and, when there are more, the line that counts them come first.
-    const reserve = !n ? 0 : legible ? 16 + head + rowH(0) + (n > cols ? moreH : 0) : moreH + 16
+    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8 + p.air
+    if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
+    const { QS, CS, gap, head, moreH, line } = FACE
+    // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
+    // the lines left above what the quotes, or the line that counts them, need.
+    const quotes = level >= 2
+    const needQ = rowH(0) + (n > cols ? moreH : 0), headOn = quotes && bottom - y >= needQ + head
+    const reserve = !n ? 0 : quotes ? 16 + (headOn ? head : 0) + needQ : moreH + 16
     const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
-    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16
+    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) return true
     const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
     let shown = 0
-    if (legible) {
-      this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
-      y += head
+    if (quotes) {
+      if (headOn) {
+        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
+        y += head
+      }
       const g = this.bodies
       for (let r = 0; r * cols < n; r++) {
         const rh = rowH(r), last = (r + 1) * cols >= n
@@ -597,7 +654,7 @@ export class Renderer {
           if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
           shown++
         }
-        y += rh + gap
+        y += rh + gap + p.air
       }
     }
     const rest = n - shown
