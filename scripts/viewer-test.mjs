@@ -3836,6 +3836,40 @@ try {
   }
   // ======== end round seven canvas
 
+  // ======== Round eight interaction (council K4-K9, P1-P3): a spreading pinch never zooms out, undo and edits keep the
+  // place, arrows stay in the product, a crumb only moves the map, ceilings and wheel-out ease, undo focus, the notice
+  {
+    const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest8(p)
+      return p
+    }
+    const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-${name.replace(/\W+/g, '-')}.png` })
+
+    // K4: two fingers spreading on the folded sheet's grip from 100 to 220 px apart never zoom out at any step: the pinch is
+    // anchored on the place (the item), not on the blank strip below it, and ends zoomed in on the same item.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open8(vp, '?in=i:sync-queue', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), g = await p.locator('#sheet-grip').boundingBox(), z0 = await p.evaluate(() => window.__zb.zoom())
+      const x = vp.width / 2, y = g.y + g.height / 2
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      const zs = []
+      await touch('touchStart', 50)
+      for (const half of [51, 53, 56, 60, 65, 75, 90, 110]) { await touch('touchMove', half); await p.waitForTimeout(20); zs.push(await p.evaluate(() => window.__zb.zoom())) }
+      await touch('touchEnd', 110); await rest8(p)
+      const s = await p.evaluate(() => ({ here: window.__zb.here().at(-1), open: document.getElementById('dock').classList.contains('open') }))
+      await shot8(p, `K4-grip-spread-${vp.width}`)
+      check(`R8 K4 phone ${vp.width}: a spread on the folded grip never zooms out, and zooms in on the item it began on`, zs.every(z => z >= z0 * 0.999) && zs.at(-1) > z0 * 1.2 && s.here === 'i:sync-queue' && !s.open, `z0 ${z0.toFixed(2)}, steps ${zs.map(z => z.toFixed(2)).join(' ')}, ${JSON.stringify(s)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round eight interaction
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

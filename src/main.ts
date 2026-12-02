@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { arrowTarget, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -941,17 +941,25 @@ class App implements Ctx {
     // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
     // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
     const pts = new Map<number, { x: number; y: number }>()
-    let pinch: { d0: number; z0: number; wx: number; wy: number } | null = null
+    let pinch: { d0: number; z0: number; wx: number; wy: number; ox: number; oy: number } | null = null
     /** A pinch happened since the first finger came down: lifting the last one selects nothing. */
     let pinched = false
     let lastTap = { t: -Infinity, x: 0, y: 0 }
     let lastType = 'mouse'
     const local = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
     const pair = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) } }
+    // The place's world rectangle on screen (not the face drawn for it, which may stand taller than the card's own room).
+    const pinchAnchor = (mx: number, my: number) => {
+      const [x, y, w, hh] = this.rectOf(this.where().at(-1)!), [sx, sy] = this.cam.toScreen(x, y)
+      return anchorOnMap([mx, my], this.cam.w, this.cam.h, [sx, sy, w * this.cam.z, hh * this.cam.z])
+    }
     const startPinch = () => {
       const { mx, my, d } = pair()
-      const [wx, wy] = this.cam.toWorld(mx, my)
-      pinch = { d0: d, z0: this.cam.z, wx, wy }
+      // Fingers whose midpoint is off the map (both on the folded sheet's grip) zoom about the nearest point of the
+      // place on the map, kept that far from the fingers as they move: never about a blank strip below the cards.
+      const [ax, ay] = pinchAnchor(mx, my)
+      const [wx, wy] = this.cam.toWorld(ax, ay)
+      pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
     }
@@ -971,8 +979,9 @@ class App implements Ctx {
     })
     /** Two fingers down, moved: the zoom follows their spread about their midpoint. */
     const pinchMove = (p: NonNullable<typeof pinch>) => {
-      const { mx, my, d } = pair()
-      const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom()) }
+      const f = pair(), d = f.d, mx = f.mx + p.ox, my = f.my + p.oy
+      // A ceiling never pulls the zoom under where the pinch began: a spread holds or zooms in, only a pinch in zooms out.
+      const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom(), p.z0) }
       this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
       const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
       this.cam.set(p.wx - (mx - this.cam.w / 2) / z, p.wy - (my - this.cam.h / 2) / z, z)

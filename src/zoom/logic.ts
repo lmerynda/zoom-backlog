@@ -219,6 +219,21 @@ export function ceilingCard(t: CardTree, wx: number, wy: number): number {
 }
 
 /**
+ * The screen point a pinch zooms about, for fingers whose midpoint is `at` on a map w x h: the midpoint itself where it
+ * is on the map; off it (two fingers on the folded sheet's grip, below the map), the nearest point of `place` (the
+ * place's card on screen) on the map, else the nearest point of the map. A pinch is never anchored where no card is.
+ */
+export function anchorOnMap([x, y]: [number, number], w: number, h: number, place: Rect): [number, number] {
+  if (x >= 0 && y >= 0 && x <= w && y <= h) return [x, y]
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
+  // A few px inside the place's edge, so the point is on the card, not on the gutter its edge meets.
+  const [px, py, pw, ph] = place, x0 = Math.max(0, px), y0 = Math.max(0, py), x1 = Math.min(w, px + pw), y1 = Math.min(h, py + ph)
+  if (x1 <= x0 || y1 <= y0) return [clamp(x, 0, w), clamp(y, 0, h)]
+  const ix = Math.min(8, (x1 - x0) / 2), iy = Math.min(8, (y1 - y0) / 2)
+  return [clamp(x, x0 + ix, x1 - ix), clamp(y, y0 + iy, y1 - iy)]
+}
+
+/**
  * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
  * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.
  */
