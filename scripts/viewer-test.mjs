@@ -2829,6 +2829,68 @@ try {
   }
   // ======== end round six camera
 
+  // ======== Round seven camera (council K1-K10): a zoom ceiling everywhere, the item at its limit is the place, a
+  // product link reopens the product, Enter on the current item, one wheel step, arrows across columns, undo framing,
+  // a pinch on the grip, Fit's words. (The program is seeded above.)
+  {
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest7(p)
+      return p
+    }
+    const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const at7 = async (p, id) => {
+      const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+      return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r, box }
+    }
+    /** Card names drawn on the stage at full strength. */
+    const named7 = p => p.evaluate(() => {
+      const s = document.getElementById('stage')
+      return window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title' && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
+    })
+    /** Two fingers on the page `half` px either side of (x, y), spread to `to` and lifted. */
+    const pinch7 = async (p, cdp, x, y, from, to) => {
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      await touch('touchStart', from)
+      for (let k = 1; k <= 30; k++) { await touch('touchMove', from + ((to - from) * k) / 30); await p.waitForTimeout(8) }
+      await touch('touchEnd', to); await p.waitForTimeout(300)
+    }
+
+    // K1: wheeling on in the gutter between This week and This month stops once the nearer column fills the stage, with
+    // cards named on it; a phone's pinches stop at the ceiling too, and a pinch out past the portfolio eases back to its fit.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const w = await at7(p, 'h:harbor:week'), m = await at7(p, 'h:harbor:month'), z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move((w.box.x + w.r[0] + w.r[2] + m.box.x + m.r[0]) / 2, w.y)
+      for (let k = 0; k < 60; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
+      await rest7(p)
+      const s = await p.evaluate(() => ({ z: window.__zb.zoom(), stage: document.getElementById('stage').clientWidth, week: window.__zb.cardRect('h:harbor:week')[2], month: window.__zb.cardRect('h:harbor:month')[2] }))
+      const names = await named7(p)
+      await p.screenshot({ path: `${SHOTS}/R7-K1-gutter-1440.png` })
+      check('R7 K1 1440: 60 notches in the gutter between This week and This month stop with a column 0.95 of the stage wide, cards named on it', s.z / z0 < 30 && Math.abs(Math.max(s.week, s.month) / (0.95 * s.stage) - 1) < 0.02 && names >= 2, `zoom x${(s.z / z0).toFixed(1)}, ${JSON.stringify(s)}, ${names} names`)
+      await p.context().close()
+    }
+    {
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), fit = await p.evaluate(() => window.__zb.zoom())
+      for (let k = 0; k < 4; k++) await pinch7(p, cdp, 195, 420, 20, 180)
+      await rest7(p)
+      const deep = await p.evaluate(() => window.__zb.zoom()), names = await named7(p)
+      await p.screenshot({ path: `${SHOTS}/R7-K1-pinch-390.png` })
+      check('R7 K1 phone 390: four pinches in stop at the ceiling with cards named on the stage', deep / fit < 40 && names >= 1, `zoom ${fit.toFixed(2)} to ${deep.toFixed(2)}, ${names} names`)
+      for (let k = 0; k < 6; k++) await pinch7(p, cdp, 195, 420, 180, 20)
+      await p.waitForTimeout(900); await rest7(p)
+      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join() }))
+      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit', Math.abs(out.z / fit - 1) < 0.01 && out.here === '', `fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round seven camera
+
   // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
   // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
   {

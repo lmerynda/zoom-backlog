@@ -135,6 +135,35 @@ export const PRODUCT_INNER_PX = 95
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
+/**
+ * How wide (CSS px) a card is at the zoom's ceiling on a stage `w` wide: 0.95 of the stage, or LEAF_OPEN_PX on a
+ * narrower map (a phone, 200%), where an item's open face needs that room for its quotes.
+ */
+export const ceilingPx = (w: number) => Math.max(w * 0.95, LEAF_OPEN_PX)
+
+/** The cards as the zoom's ceiling reads them: each card's world rectangle and the cards inside it. */
+export interface CardTree {
+  rect(i: number): Rect
+  children(i: number): readonly number[]
+}
+
+/**
+ * The card the zoom's ceiling is measured by at world point (wx, wy): down from the portfolio (0) through the cards
+ * holding the point to the deepest; where the point is on a card's own band or a gutter inside it (no card inside holds
+ * it), the card inside nearest to it. Zooming about the point stops once that card is ceilingPx wide, so wheeling or
+ * pinching in a gutter or on empty space ends with the nearest card filling the stage, never on a blank one.
+ */
+export function ceilingCard(t: CardTree, wx: number, wy: number): number {
+  const away = ([x, y, w, h]: Rect) => Math.hypot(Math.max(x - wx, 0, wx - x - w), Math.max(y - wy, 0, wy - y - h))
+  for (let cur = 0; ;) {
+    let best = -1, d = Infinity
+    for (const c of t.children(cur)) { const dc = away(t.rect(c)); if (dc < d) { d = dc; best = c } }
+    if (best < 0) return cur
+    if (d > 0) return best
+    cur = best
+  }
+}
+
 /** The map as findPlace reads it: cards on screen, how open each is, and the cards inside each. */
 export interface PlaceMap {
   /** Card i's rectangle on screen, CSS px. */

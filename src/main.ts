@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { ceilingCard, ceilingPx, clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -844,15 +844,19 @@ class App implements Ctx {
 
   /**
    * The zoom an item stops growing at: once it fills 0.95 of the view, or, on a narrower map (a phone, 200%), once it
-   * is LEAF_OPEN_PX wide. It lands whole there (leafWidth); zooming on gives its open face the room for its quotes.
+   * is LEAF_OPEN_PX wide (logic.ts ceilingPx). It lands whole there (leafWidth); zooming on gives its open face the room for its quotes.
    */
-  private leafCeiling(i: number): number { return Math.max(this.cam.w * 0.95, LEAF_OPEN_PX) / this.world.rect[i * 4 + 2] }
+  private leafCeiling(i: number): number { return ceilingPx(this.cam.w) / this.world.rect[i * 4 + 2] }
 
-  /** Whether wheel zoom may go on: a card with nothing inside it stops growing at its ceiling. */
-  private zoomCeiling(sx: number, sy: number): number {
-    const i = this.renderer.pick(sx, sy)
-    if (i > 0 && !this.backlog.tree.children[i].length) return this.leafCeiling(i)
-    return Infinity
+  /**
+   * How far a zoom about a screen point may go, and the card that sets it (logic.ts ceilingCard): the deepest card
+   * holding the point, or from a band or a gutter the nearest card, stops growing at its ceiling. There is no zoom
+   * at which the stage is blank.
+   */
+  private zoomCeiling(sx: number, sy: number): { z: number; card: number } {
+    const t = this.backlog.tree, r = this.world.rect
+    const card = ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, ...this.cam.toWorld(sx, sy))
+    return { z: this.leafCeiling(card), card }
   }
 
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
@@ -860,20 +864,19 @@ class App implements Ctx {
     this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
     this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
-    this.cam.zoomAt(sx, sy, f, ceiling, this.floorZoom() * 0.6)
+    this.cam.zoomAt(sx, sy, f, ceiling.z, this.floorZoom() * 0.6)
     this.dirty = true
   }
 
-  /** The item the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
+  /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
-  /** Zooming into an item past its ceiling says once that there is nothing further, and how to step out. */
-  private ceilingHint(f: number, wanted: number, ceiling: number, out: string) {
+  /** Zooming past the ceiling says once that there is nothing further, and how to step out. */
+  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number }, out: string) {
     if (f < 1) { this.stoppedAt = -1; return }
-    if (f === 1 || ceiling === Infinity || wanted <= ceiling * 1.001) return
-    const i = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
-    if (this.stoppedAt === i) return
-    this.stoppedAt = i
+    if (f === 1 || wanted <= ceiling.z * 1.001) return
+    if (this.stoppedAt === ceiling.card) return
+    this.stoppedAt = ceiling.card
     this.notice(`Nothing further in here; ${out}.`)
   }
 
@@ -937,9 +940,9 @@ class App implements Ctx {
       if (pts.has(e.pointerId)) pts.set(e.pointerId, local(e))
       if (pinch && pts.size >= 2) {
         const { mx, my, d } = pair()
-        const want = pinch.z0 * (d / pinch.d0), ceiling = Math.max(this.zoomCeiling(mx, my), this.floorZoom())
+        const want = pinch.z0 * (d / pinch.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom()) }
         this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
-        const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling)
+        const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
         this.cam.set(pinch.wx - (mx - this.cam.w / 2) / z, pinch.wy - (my - this.cam.h / 2) / z, z)
         this.renderer.anchor = [mx, my]
         this.dirty = true
@@ -966,6 +969,8 @@ class App implements Ctx {
     const up = (e: PointerEvent) => {
       pts.delete(e.pointerId)
       this.pointers = pts.size
+      // The last finger off after a pinch out past the portfolio's fit: the portfolio eases back to its fit.
+      if (!pts.size && pinched && this.cam.z < this.portfolioView()[2] * 0.999) this.fitAll(false)
       if (pinch) {
         if (pts.size >= 2) startPinch()
         else pinch = null
