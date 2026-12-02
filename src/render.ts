@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { dashSegments, EdgeRouter } from './zoom/edges.ts'
+import { clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -31,6 +31,8 @@ const COLUMN_OPEN_A = 100, COLUMN_OPEN_B = 145
 const COLUMN_TITLE = 18.5, COLUMN_SUB = 16
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
+/** A band's name is never drawn taller than this many CSS px. */
+const BAND_TITLE_PX = 40
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
@@ -355,12 +357,19 @@ export class Renderer {
     if (px < floorOf(role)) return l.lines
     const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
+    const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k
+    if (role[0] === 'h') {
+      // A band's words cut by the map's edge are not drawn: half a goal under the top bar reads as noise.
+      const tw = (Math.max(...l.t.text.split('\n').map(s => this.width(s, bold))) * px) / FONT_PX
+      const left = o.right ? x - tw : x
+      if (y < -1 || y + l.lines * px * 1.2 > this.cam.h + 1 || left < -1 || left + tw > this.cam.w + 1) return l.lines
+    }
     const t = l.t
     t.tint = o.color
     t.alpha = a
     t.scale.set(px / FONT_PX)
     t.anchor.set(o.right ? 1 : 0, 0)
-    t.position.set(o.x + o.lx * o.k, o.y + o.ly * o.k)
+    t.position.set(x, y)
     t.visible = true
     this.shown.push(t)
     return l.lines
@@ -685,21 +694,35 @@ export class Renderer {
     g.moveTo(o.x, o.y + bh).lineTo(o.x, o.y + r).arcTo(o.x, o.y, o.x + r, o.y, r).lineTo(o.x + w - r, o.y).arcTo(o.x + w, o.y, o.x + w, o.y + r, r).lineTo(o.x + w, o.y + bh).closePath()
       .fill({ color: bandFill(tone), alpha: band })
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
+    // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
+    // not drawn huge and cut by the map's top behind the place's own band.
+    if (this.here.includes(i) && this.here.at(-1) !== i) o = { ...o, alpha: 0 }
+    // Band words stop growing at BAND_TITLE_PX for the name (the rest in step): a band is a heading, not a poster.
+    const title = d.kind === 'product' ? 0 : d.kind === 'horizon' || d.kind === 'done' ? COLUMN_TITLE : 10.5
+    const f = title ? Math.min(1, BAND_TITLE_PX / (title * o.k)) : 1, z = (v: number) => v * f
     const base = { ...o, wrap: LW - 16, lx: 9 }
-    const titled = (size: number, ly: number, wrap: number) => {
-      const lead = size * (ICON + ICON_GAP)
-      this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly, bold: true })
+    // A name that does not fit its line shrinks (to four fifths, not under the band's floor), then takes a second line
+    // where the band has room, before it is cut short.
+    const titled = (size: number, ly: number, wrap: number, room = size * 1.2) => {
+      const fits = (v: number) => (this.width(d.title, true) * v) / FONT_PX <= wrap - v * (ICON + ICON_GAP)
+      const least = Math.min(size, Math.max(size * 0.8, BAND_PX / o.k))
+      let v = size
+      while (v > least && !fits(v)) v = Math.max(least, v - size * 0.04)
+      const two = !fits(v) && room >= 2 * v * 1.2
+      if (two) ly = Math.max(1, ly - v * 0.6)
+      const lead = v * (ICON + ICON_GAP)
+      this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
+      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1 })
     }
     switch (d.kind) {
       case 'product': {
         // Sized against its columns' bands, not its own: the name at most COLUMN_TITLE_K times a column's name, its
         // tally at a column's name size, and new material on a second line at a column's date size.
         const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
-        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K), small = COLUMN_SUB * r
+        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = COLUMN_SUB * r
         const top = Math.max(1, (hh - 1.6 - t * 1.2 - (d.alert ? small * 1.3 : 0)) / 2)
         const tally = (this.width(d.foot, false) * COLUMN_TITLE * r) / FONT_PX
-        titled(t, top, LW - 18 - tally - 2 * t)
+        titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top - (d.alert ? small * 1.3 : 0))
         this.text(i, 'hfoot', d.foot, { ...base, size: COLUMN_TITLE * r, color: COLORS.body, ly: top + (t - COLUMN_TITLE * r) * 0.6, right: true, lx: LW - 9, wrap: LW / 2 })
         if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: top + t * 1.2 + small * 0.1, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
@@ -708,18 +731,18 @@ export class Renderer {
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
       // product's fit (a 1440 screen draws a column at about two thirds of a px per unit).
       case 'horizon':
-        titled(COLUMN_TITLE, 4, Math.max(130, LW * 0.55))
-        this.text(i, 'hsub', d.sub, { ...base, size: COLUMN_SUB, color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: COLUMN_SUB, color: COLORS.body, ly: 28, maxLines: 1 })
+        titled(z(COLUMN_TITLE), 4, Math.max(130, LW * 0.55))
+        this.text(i, 'hsub', d.sub, { ...base, size: z(COLUMN_SUB), color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: z(COLUMN_SUB), color: COLORS.body, ly: 28, maxLines: 1 })
         break
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
-        titled(COLUMN_TITLE, 4, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: COLUMN_SUB, color: meta, ly: 28 })
+        titled(z(COLUMN_TITLE), 4, LW - 18)
+        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), color: meta, ly: 28 })
         break
       default:
-        titled(10.5, 5.5, 130)
-        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: 8, color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
+        titled(z(10.5), 5.5, 130, hh - 2)
+        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
         if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: LW, th: 1.2 })
     }
   }
@@ -729,6 +752,7 @@ export class Renderer {
     const g = this.lines
     const focus = this.selected
     this.edgesDrawn = []
+    const chips = new Map<number, { x: number; y: number; color: number; alpha: number; text: string }>()
     const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
     for (const e of edges) {
       const pts = this.router.route(e.s, e.t)
@@ -741,37 +765,68 @@ export class Renderer {
       const lit = out || into
       const a = Math.min(1, this.inner(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit && !(on(e.s) && on(e.t)) ? DIM : 1)
       if (a <= 0.02 || gut < 3) continue
-      const width = Math.min(3, Math.max(1.2, gut * 0.04)) * (lit ? 1.5 : 1)
+      // On screen a link is at most 2 px wide, 3 when it is the selection's: at depth it does not swell into a bar.
+      const width = lit ? Math.min(3, Math.max(1.5, gut * 0.06)) : Math.min(2, Math.max(1.2, gut * 0.04))
       const color = out ? COLORS.out : into ? COLORS.in : COLORS.edge
-      const sp: number[] = []
-      for (let k = 0; k < pts.length; k += 2) { const [sx, sy] = this.cam.toScreen(pts[k], pts[k + 1]); sp.push(sx, sy) }
-      const n = sp.length
+      const full: number[] = []
+      for (let k = 0; k < pts.length; k += 2) { const [sx, sy] = this.cam.toScreen(pts[k], pts[k + 1]); full.push(sx, sy) }
+      // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
+      const parts = clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
+      if (!parts.length) continue
+      const first = parts[0], last = parts[parts.length - 1]
+      const startIn = first[0] === full[0] && first[1] === full[1]
+      const endIn = last[last.length - 2] === full[full.length - 2] && last[last.length - 1] === full[full.length - 1]
       // Both ends lifted onto one epic (its home card and its copy in another horizon): the work blocks work inside
       // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
       const ds = this.data[e.s], dt = this.data[e.t]
-      if (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) {
-        dashes(g, sp, Math.max(4, gut * 0.12), Math.max(3, gut * 0.08))
+      const continues = ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId
+      if (startIn !== endIn) {
+        const far = endIn ? e.s : e.t, at = endIn ? first : last, n = at.length
+        const [px, py] = endIn ? [at[0], at[1]] : [at[n - 2], at[n - 1]]
+        const title = this.data[far].title
+        chips.set(far, { x: px, y: py, color, alpha: a, text: continues ? `continues: ${title}` : endIn ? `waits on: ${title}` : `blocks: ${title}` })
+      }
+      if (continues) {
+        for (const sp of parts) dashes(g, sp, Math.max(4, gut * 0.12), Math.max(3, gut * 0.08))
         g.stroke({ width: Math.max(1.2, width * 0.8), color: COLORS.edge, alpha: 0.8 * a, cap: 'round' })
         this.edgesDrawn.push({ s: e.s, t: e.t, kind: 'continues' })
         continue
       }
       this.edgesDrawn.push({ s: e.s, t: e.t, kind: 'blocks' })
-      const head = Math.min(16, Math.max(6, gut * 0.2))
-      // The line stops at the arrowhead's base so the head is a clean triangle.
-      const dx = sp[n - 2] - sp[n - 4], dy = sp[n - 1] - sp[n - 3], len = Math.hypot(dx, dy) || 1
-      const ux = dx / len, uy = dy / len
-      const bx = sp[n - 2] - ux * head, by = sp[n - 1] - uy * head
-      const path = () => { g.moveTo(sp[0], sp[1]); for (let k = 2; k < n - 2; k += 2) g.lineTo(sp[k], sp[k + 1]); g.lineTo(bx, by) }
-      // A lit arrow carries a faint wide glow under its line.
-      if (lit) { path(); g.stroke({ width: width * 4, color, alpha: 0.14 * a, cap: 'round', join: 'round' }) }
-      path()
-      g.stroke({ width, color, alpha: (lit ? 1 : 0.8) * a, cap: 'round', join: 'round' })
-      g.poly([sp[n - 2], sp[n - 1], bx - uy * head * 0.45, by + ux * head * 0.45, bx + uy * head * 0.45, by - ux * head * 0.45]).fill({ color, alpha: a })
-      if (e.both) {
-        const ex = sp[2] - sp[0], ey = sp[3] - sp[1], el = Math.hypot(ex, ey) || 1
-        const vx = ex / el, vy = ey / el, cx = sp[0] + vx * head, cy = sp[1] + vy * head
-        g.poly([sp[0], sp[1], cx - vy * head * 0.45, cy + vx * head * 0.45, cx + vy * head * 0.45, cy - vx * head * 0.45]).fill({ color, alpha: a })
+      const head = Math.min(12, Math.max(6, gut * 0.2))
+      for (const sp of parts) {
+        const n = sp.length
+        // The line stops at the arrowhead's base so the head is a clean triangle; a part cut by the map's edge has no head.
+        const tip = sp === last && endIn && n >= 4
+        const dx = sp[n - 2] - sp[n - 4], dy = sp[n - 1] - sp[n - 3], len = Math.hypot(dx, dy) || 1
+        const ux = dx / len, uy = dy / len
+        const bx = tip ? sp[n - 2] - ux * head : sp[n - 2], by = tip ? sp[n - 1] - uy * head : sp[n - 1]
+        const path = () => { g.moveTo(sp[0], sp[1]); for (let k = 2; k < n - 2; k += 2) g.lineTo(sp[k], sp[k + 1]); g.lineTo(bx, by) }
+        // A lit arrow carries a faint glow under its line.
+        if (lit) { path(); g.stroke({ width: width + 4, color, alpha: 0.14 * a, cap: 'round', join: 'round' }) }
+        path()
+        g.stroke({ width, color, alpha: (lit ? 1 : 0.8) * a, cap: 'round', join: 'round' })
+        if (tip) g.poly([sp[n - 2], sp[n - 1], bx - uy * head * 0.45, by + ux * head * 0.45, bx + uy * head * 0.45, by - ux * head * 0.45]).fill({ color, alpha: a })
+        if (e.both && sp === first && startIn && n >= 4) {
+          const ex = sp[2] - sp[0], ey = sp[3] - sp[1], el = Math.hypot(ex, ey) || 1
+          const vx = ex / el, vy = ey / el, cx = sp[0] + vx * head, cy = sp[1] + vy * head
+          g.poly([sp[0], sp[1], cx - vy * head * 0.45, cy + vx * head * 0.45, cx + vy * head * 0.45, cy - vx * head * 0.45]).fill({ color, alpha: a })
+        }
       }
+    }
+    this.drawChips(chips)
+  }
+
+  /** A small chip where a link leaves the map, inside its edge, naming the card at the link's far end. */
+  private drawChips(chips: Map<number, { x: number; y: number; color: number; alpha: number; text: string }>) {
+    const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4, m = 6
+    for (const [far, c] of chips) {
+      if (c.alpha < 0.3) continue
+      const [line] = this.wrap(c.text, size, false, 220, 1)
+      const tw = (this.width(line, false) * size) / FONT_PX, bw = tw + 2 * padX, bh = size * 1.2 + 2 * padY
+      const x = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
+      g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: 0.92 * c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
+      this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
     }
   }
 

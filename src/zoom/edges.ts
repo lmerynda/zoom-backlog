@@ -158,3 +158,28 @@ export function dashSegments(sp: number[], on: number, off: number): number[][] 
   }
   return out
 }
+
+/**
+ * The parts of a screen polyline (x, y pairs) inside the rectangle [x0, x1] x [y0, y1], each a polyline of its own, in
+ * order along the line. A part that reaches the rectangle's edge ends exactly on it.
+ */
+export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y1: number): number[][] {
+  const out: number[][] = []
+  let cur: number[] | null = null
+  for (let k = 0; k + 3 < sp.length; k += 2) {
+    const ax = sp[k], ay = sp[k + 1], dx = sp[k + 2] - ax, dy = sp[k + 3] - ay
+    // Liang-Barsky: the share [t0, t1] of this segment inside the rectangle.
+    let t0 = 0, t1 = 1, inside = true
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (p === 0) { if (q < 0) { inside = false; break } continue }
+      const r = q / p
+      if (p < 0) { if (r > t1) { inside = false; break } if (r > t0) t0 = r } else { if (r < t0) { inside = false; break } if (r < t1) t1 = r }
+    }
+    if (!inside) { cur = null; continue }
+    const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1
+    if (!cur || t0 > 0) { cur = [sx, sy]; out.push(cur) }
+    cur.push(ex, ey)
+    if (t1 < 1) cur = null
+  }
+  return out
+}
