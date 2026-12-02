@@ -201,3 +201,33 @@ down. What the seats named:
 - the product hard to reach as a place on narrow maps.
 
 Fix list and reports: the council folder's round4.
+
+## Status, round four (after the build)
+Fixed in three streams and merged:
+- Chips keep off drawn words, name the card a link really ends at, and fly there on a click.
+- Tallies are never cut, and names shrink and wrap before they are cut.
+- Each product uses one goal size.
+- The portfolio grid is chosen from the map's shape: two across on phones, three at 200%.
+- The 12-team roadmap fills its product.
+- An epic never lands wider than the map.
+- On narrow maps the product is a place of its own.
+- The open item refits when the phone sheet opens.
+- Search stays on short screens, and Help fits at 1440.
+- A redo is logged as "Redo of change N".
+
+# Round five, 2026-12-02
+
+## Scores
+Opus 8, Fable 8, Neon 8.5, Astra 8.5. Look and feel is now 8.5 to 9, and the desktop roadmap is "a view I would
+show off". Open findings:
+- Words must be drawn whole or not at all wherever a landing crops a card: names are cut at the map's edge, and
+  cards under the dock keep their foot but lose their name.
+- An orphan heading on open faces.
+- A selection ring drawn on a card that is not drawn.
+- A place that flickers while wheeling in.
+- A move from the overview that dives into the item.
+- Chips inside unrelated cards.
+- The 12-team portfolio's first visit at 200%.
+- The phone item using only 40% of the map.
+- Rename losing a draft on a second tap.
+- Search's keyboard row looking like hover.
