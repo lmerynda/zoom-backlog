@@ -206,6 +206,22 @@ export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill =
   return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
 }
 
+/** The most of the header band of the card holding a landed card that may show above it, in CSS px. */
+export const BAND_SHOWN_PX = 48
+
+/**
+ * A landing `view` of `card`, moved so no more than BAND_SHOWN_PX of `band` (the header band of the card holding it,
+ * world units) shows above it: a wordless slab of the parent's colour over an epic or item is pushed up off the stage.
+ * The card, below the band, stays at least that far from the stage's top. The zoom is kept.
+ */
+export function underBand(view: [number, number, number], card: Rect, band: Rect, stage: Stage): [number, number, number] {
+  const [cx, cy, z] = view
+  const sy = (wy: number) => (wy - cy) * z + stage.h / 2
+  const top = sy(card[1]), shown = Math.min(sy(band[1] + band[3]), top) - Math.max(0, sy(band[1]))
+  const d = shown - BAND_SHOWN_PX
+  return d > 0 ? [cx, cy + d / z, z] : view
+}
+
 /** The least on-screen width (CSS px) at which a card the user just moved is followed at the zoom the view has. */
 export const FOLLOW_PX = 60
 

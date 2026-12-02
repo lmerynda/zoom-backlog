@@ -2095,6 +2095,18 @@ try {
       }
       check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => e.endsWith('i:sync-retry, reader false')), ends.join(' | '))
     }
+
+    // K5: an epic or item lands with no more than 48 px of the band of the card holding it above it (1440: a 150 px slab).
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      for (const [id, parent] of [['i:e-sync', 'h:harbor:week'], ['i:sync-queue', 'i:e-sync'], ['i:dark-flash', 'h:harbor:week']]) {
+        const p = await open5(vp, `?in=${id}`)
+        const [b, r] = await p.evaluate(([c, q]) => [window.__zb.bandRect(q), window.__zb.cardRect(c)], [id, parent])
+        const shown = Math.min(b[1] + b[3], r[1]) - Math.max(0, b[1])
+        check(`K5 ${vp.width} ${id}: at most 48 px of ${parent}'s band shows above it, the card whole`, shown <= 48.5 && await wholeInClear(p, id), `band ${Math.round(shown)} px, card ${r.map(Math.round)}`)
+        if (id === 'i:e-sync') await p.screenshot({ path: `${SHOTS}/K5-${vp.width}-epic.png` })
+        await p.context().close()
+      }
+    }
   }
   // ======== end round five camera
 

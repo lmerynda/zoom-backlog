@@ -5,10 +5,10 @@ import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { CARD_W, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
+import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -648,21 +648,27 @@ class App implements Ctx {
    * is room; a container lands whole where its cards can be read so, else across its whole width, top first, where
    * they can be read that way, else (a product on a phone or a program's roadmap on a small window) on its first
    * column, which is then the place. A product `named` outright (a search pick, its crumb, an Inside row) is the place
-   * even where its columns cannot be read: it lands whole, and its Details list its horizons to go on to.
+   * even where its columns cannot be read: it lands whole, and its Details list its horizons to go on to. Whatever
+   * lands shows no more than a strip of the header band of the card holding it (logic.ts underBand).
    */
   private landing(i: number, named = false): { node: number; view: [number, number, number] } {
-    const t = this.backlog.tree, card = this.rectOf(i), stage = this.stage()
+    const t = this.backlog.tree, card = this.rectOf(i), stage = this.stage(), p = t.parent[i]
+    const band = (v: [number, number, number]): [number, number, number] => {
+      if (p <= 0) return v
+      const [x, y, w, h] = this.rectOf(p)
+      return underBand(v, card, [x, y, w, headerShare(t, p) * h], stage)
+    }
     // An item: wide enough for its open face, but never more than it is whole in (a phone with its sheet open).
-    if (!t.children[i].length) return { node: i, view: diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i)) }
+    if (!t.children[i].length) return { node: i, view: band(diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i))) }
     // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
     // drawn whole), and its first column's cards to be read.
     const first = t.children[i][0], columns = !!t.nodes[first].size
     const minZ = columns ? Math.max(this.readZ(i, PRODUCT_INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
-    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: diveView(card, stage, 0.9) }
+    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: band(diveView(card, stage, 0.9)) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
       const across = stage.clear.filter(a => a[2] * 0.9 >= card[2] * minZ)
-      return { node: i, view: diveView(card, { ...stage, clear: across }, 0.9, minZ, minZ) }
+      return { node: i, view: band(diveView(card, { ...stage, clear: across }, 0.9, minZ, minZ)) }
     }
     if (t.children[first].length) return this.landing(first)
     // Never wider than the clear area: across all of it, where its inside is drawn whole there (an epic on a 390 px
@@ -670,7 +676,7 @@ class App implements Ctx {
     const z = spanZoom(card[2], stage)
     if (z < this.readZ(i, INSIDE_PX)) return this.landing(first)
     const across = stage.clear.filter(a => a[2] - 12 >= card[2] * z - 1e-6)
-    return { node: i, view: diveView(card, { ...stage, clear: across }, 1, z, z) }
+    return { node: i, view: band(diveView(card, { ...stage, clear: across }, 1, z, z)) }
   }
 
   /**
@@ -1066,6 +1072,8 @@ Object.assign(window, {
     flying: () => app.cam.flying,
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },
+    /** A card's header band on screen (its top share of the card). */
+    bandRect: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); if (i == null) return null; const r = app.renderer.screenRect(i); return [r[0], r[1], r[2], r[3] * headerShare(t, i)] },
     open: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? 0 : app.renderer.open(i) },
     /** Whether a card is drawn as itself: the card holding it is open enough to show it. */
     drawn: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i != null && i > 0 && app.renderer.inner(t.parent[i]) > 0.5 },

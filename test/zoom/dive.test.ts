@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearAreas, diveView, fitZoom, followMove, leafWidth, portfolioZoom, spanZoom, type Rect, type Stage } from '../../src/zoom/logic.ts'
+import { clearAreas, diveView, fitZoom, followMove, underBand, leafWidth, portfolioZoom, spanZoom, type Rect, type Stage } from '../../src/zoom/logic.ts'
 
 const bare = (w: number, h: number): Stage => ({ w, h, clear: [] })
 /** Where a world rect sits on the stage when the camera is at view v. */
@@ -170,5 +170,26 @@ describe('where the view goes after the user moves a card', () => {
   })
   it('measures the card at the view\'s zoom: 30 units at zoom 2 is 60 px', () => {
     expect(followMove([500, 400, 30, 20], [500, 400, 2], stage, true)).toEqual({ kind: 'hold' })
+  })
+})
+
+describe('a landing under the header band of the card holding it', () => {
+  const stage = bare(1000, 800)
+  // The card at world y 200, 400 high; its parent's band from y 0 to 180. At zoom 1 centred on (500, 400) the card's
+  // top is at 200 on the stage and the band shows from 0 to 180.
+  const card: Rect = [100, 200, 800, 400], band: Rect = [0, 0, 1000, 180]
+  it('moves the view so 48 px of the band show above the card, at the same zoom', () => {
+    const v = underBand([500, 400, 1], card, band, stage)
+    expect(v[2]).toBe(1)
+    const bandBottom = (180 - v[1]) * v[2] + 400, top = (200 - v[1]) * v[2] + 400
+    expect(bandBottom).toBeCloseTo(48)
+    expect(top).toBeCloseTo(68)
+  })
+  it('keeps a view that shows 48 px or less as it is', () => {
+    expect(underBand([500, 532, 1], card, band, stage)).toEqual([500, 532, 1])
+  })
+  it('where the band runs down to the card, the card sits 48 px down', () => {
+    const v = underBand([500, 400, 1], [100, 180, 800, 400], [0, 0, 1000, 180], stage)
+    expect((180 - v[1]) + 400).toBeCloseTo(48)
   })
 })
