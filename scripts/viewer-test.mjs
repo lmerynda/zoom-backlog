@@ -769,6 +769,11 @@ try {
       const d = document.getElementById('dlg-help')
       return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Violet')
     }))
+    // A single click or tap opens a quote's reader (K4): Help says so, and nowhere asks for a double one on a quote.
+    check('Help says a click or a tap on a quote reads it', await page.evaluate(() => {
+      const t = document.getElementById('dlg-help').textContent
+      return t.includes('Click a quote') && t.includes('Tap a quote') && !/Double-(click|tap) a quote/.test(t)
+    }))
     await page.keyboard.press('Escape')
     check('Escape closes Help', !(await page.evaluate(() => document.getElementById('dlg-help').open)))
 

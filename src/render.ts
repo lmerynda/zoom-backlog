@@ -215,7 +215,7 @@ export class Renderer {
 
   /**
    * The evidence quote card under a screen point, inside an open item (the zoom's last level), as last drawn; null
-   * when there is none. A double-click on one opens the reader at its lines.
+   * when there is none. A click on one opens the reader at its lines.
    */
   pickQuote(sx: number, sy: number): { node: string; productId: ProductId; evidence: Evidence } | null {
     const q = this.quoteCards.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)
