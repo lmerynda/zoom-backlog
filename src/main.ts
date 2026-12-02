@@ -1051,8 +1051,10 @@ class App implements Ctx {
    * the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
    */
   private settleZoom(sx: number, sy: number) {
-    // Only in the portfolio's own layout: a product unfolded to the map's shape (useBuild) has its own world, whose whole
-    // fit says nothing about the portfolio's, and measured against it a wheel into the product read as out past fit.
+    // Measured in the portfolio's own layout: a product unfolded to the map's shape (useBuild) has its own world, whose
+    // whole fit says nothing about the portfolio's (against it a wheel into Harbor read as out past fit). A stop out at
+    // the portfolio folds the product back first (ensureFor), so a pinch out of an unfolded product still eases to fit.
+    if (this.where().length <= 1) this.ensureFor(0)
     const flat = !this.builds?.read || this.backlog === this.builds.flat.backlog
     if (flat && this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
