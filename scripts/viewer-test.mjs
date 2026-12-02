@@ -905,6 +905,16 @@ try {
     })
     check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
 
+    // P6: the reader is a modal: aria-modal, Close a button like Help's, a click outside closes it
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.locator('#details .quote').first().click()
+    await p.waitForSelector('#reader:not([hidden]) li.cited')
+    const rd = await p.evaluate(() => { const r = document.getElementById('reader'); return `${r.getAttribute('aria-modal')} ${r.querySelector('[data-act="close-reader"]').className}` })
+    check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
+    await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
+    await p.mouse.click(200, 450)
+    check('P6 a click outside the reader closes it', await p.locator('#reader').isHidden())
+
     // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
     await p.keyboard.press('/')
     await p.locator('#search input').fill('e')
