@@ -84,6 +84,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
+  // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
+  const controls = h('div', { class: 'row' })
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -92,6 +94,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // Whoever focuses the rebuilt editor (this panel, or the app giving focus back) finds the caret where it was.
     input.addEventListener('focus', () => input.setSelectionRange(ed.start, ed.end), { once: true })
     const save = async () => {
+      if (ed.saving) return
       const next = input.value.trim()
       if (!next || next === it.title) { cancel(); return }
       // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
@@ -99,13 +102,17 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
+    controls.replaceChildren(h('div', { class: 'actions' },
+      h('button', { type: 'button', 'data-act': 'save-title', onclick: () => void save() }, 'Save'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'cancel-title', onclick: cancel }, 'Cancel')))
     if (ed.from !== it.title) note.textContent = `Renamed to "${it.title}" while you were typing. Your draft is kept: Enter saves it over that, Escape keeps the new name.`
     if (focus) input.focus()
   }
   const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => openEditor({ itemId: it.id, from: it.title, draft: it.title, start: 0, end: it.title.length }, true) }, 'Rename')
+  controls.append(edit)
   // A rename in progress survives the panel being rebuilt (a live change, a refresh): same editor, same draft.
   if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
   else editing = null
@@ -143,7 +150,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
-    h('div', { class: 'row' }, edit),
+    controls,
     copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: `,
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon))),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
