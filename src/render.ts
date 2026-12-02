@@ -181,8 +181,14 @@ export class Renderer {
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
-    // The place carries over to the new tree by id, so findHere's hold on it survives a live change.
-    const here = this.tree ? this.here.map(i => tree.byId.get(this.data[i].id) ?? -1) : [0]
+    // The place carries over to the new tree by id, as far down as each card is still inside the one before, so
+    // findHere's hold on it survives a live change.
+    const here = [0]
+    for (const i of this.tree ? this.here.slice(1) : []) {
+      const n = tree.byId.get(this.data[i].id)
+      if (n == null || tree.parent[n] !== here.at(-1)) break
+      here.push(n)
+    }
     this.tree = tree; this.data = data; this.world = world
     this.router = new EdgeRouter(tree, world)
     const n = tree.size
