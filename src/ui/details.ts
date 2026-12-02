@@ -39,11 +39,15 @@ function inside(ctx: Ctx, d: NodeData) {
   const i = bl.tree.byId.get(d.id)
   const kids = i == null ? [] : bl.tree.children[i]
   if (!kids.length) return null
-  return field('Inside', h('ul', { class: 'plain inside' }, ...kids.map(c => {
+  // One full-width row per card: its name on the first line, what it is and where it sits on the second, a
+  // product's or horizon's goal on a third (zoom-in-architecture's Inside list).
+  return field(`Inside · ${kids.length}`, h('ul', { class: 'plain inside' }, ...kids.map(c => {
     const k = bl.data[c]
-    return h('li', null, h('button', { class: 'link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) }, k.title),
-      h('span', { class: 'muted' }, ` ${cardWords(k)}`),
-      (k.kind === 'product' || k.kind === 'horizon') && k.goal ? h('p', { class: 'muted' }, k.goal) : null)
+    const goal = (k.kind === 'product' || k.kind === 'horizon') && k.goal ? k.goal : null
+    return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
+      h('span', { class: 'i-title' }, k.title),
+      h('span', { class: 'i-meta' }, cardWords(k)),
+      goal && h('span', { class: 'i-goal' }, goal)))
   })))
 }
 

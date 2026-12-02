@@ -7,21 +7,38 @@ export interface Hit { id: string; score: number }
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
-export function search(bl: Backlog, query: string, limit = 12): Hit[] {
+/** Every card that matches, best first. */
+export function search(bl: Backlog, query: string): Hit[] {
   const q = query.trim()
   if (!q) return []
   const out: Hit[] = []
+  const qw = q.toLowerCase().split(/\s+/)
   bl.data.forEach((d, i) => {
     // An epic drawn in several horizons is listed once, by its home card.
     if (!i || (d as { copyOf?: string | null }).copyOf) return
     let s = Math.max(match(q, d.title), d.goal ? match(q, d.goal) - 30 : -1)
+    // Words read against where a card sits and its name together ("Atlas Payments Q3 2027"): every word is found,
+    // and the card whose own name holds more of them ranks first (the quarter before the items inside it).
+    if (qw.length > 1) {
+      const title = d.title.toLowerCase(), hay = `${wherePath(bl, d.id).toLowerCase()} ${title}`
+      if (qw.every(w => hay.includes(w))) s = Math.max(s, 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length)
+    }
     if (s < 0 && d.itemId && q.length >= 3) {
       const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)
       if (it?.summary.toLowerCase().includes(q.toLowerCase())) s = 5
     }
     if (s >= 0) out.push({ id: d.id, score: s })
   })
-  return out.sort((a, b) => b.score - a.score).slice(0, limit)
+  return out.sort((a, b) => b.score - a.score)
+}
+
+/** How many results the list holds; the count line says how many more matched. */
+export const SHOWN = 30
+
+/** The count line under the results: how many matched, and how many of them the list holds. */
+export function countWords(total: number, shown = SHOWN): string {
+  if (total <= shown) return total === 1 ? '1 match' : `${total} matches`
+  return `${shown} of ${total} matches shown. Type more to narrow.`
 }
 
 /** Where a card sits, its holders from the product down ("Harbor Notes › This week"), so same-named cards tell apart. */
@@ -41,6 +58,9 @@ export class SearchBox {
   private el = h('div', { id: 'search', role: 'dialog', 'aria-label': 'Search', hidden: true })
   private list = h('ul', { class: 'results', role: 'listbox', id: 'search-results', 'aria-label': 'Results' })
   private input = h('input', { type: 'text', placeholder: 'Search products, horizons, epics, items', 'aria-label': 'Search', role: 'combobox', 'aria-controls': 'search-results', 'aria-expanded': false, 'aria-autocomplete': 'list' })
+  private count = h('p', { class: 'r-count', role: 'status', hidden: true })
+  /** Every match, and the part of them the list shows. */
+  private found: Hit[] = []
   private hits: Hit[] = []
   private at = 0
   /** What had focus before the search opened; cancelling gives it back. */
@@ -51,9 +71,11 @@ export class SearchBox {
 
   constructor(bl: () => Backlog, onPick: (id: string) => void) {
     this.bl = bl; this.onPick = onPick
-    this.el.append(this.input, this.list)
+    // Close is for touch, where there is no Escape key; a press outside closes too.
+    const close = h('button', { class: 'quiet small', type: 'button', 'data-act': 'close-search', 'aria-label': 'Close search', onclick: () => this.close() }, 'Close')
+    this.el.append(h('div', { class: 'search-head' }, this.input, close), this.list, this.count)
     document.body.append(this.el)
-    this.input.addEventListener('input', () => { this.hits = search(this.bl(), this.input.value); this.at = 0; this.render() })
+    this.input.addEventListener('input', () => { this.found = search(this.bl(), this.input.value); this.hits = this.found.slice(0, SHOWN); this.at = 0; this.render() })
     this.input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
       else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
@@ -69,7 +91,7 @@ export class SearchBox {
     if (!this.isOpen) { const a = document.activeElement as HTMLElement | null; this.opener = a && a !== document.body ? a : null }
     this.el.hidden = false
     this.input.value = ''
-    this.hits = []
+    this.hits = this.found = []
     this.render()
     this.input.focus()
   }
@@ -93,9 +115,12 @@ export class SearchBox {
     this.hits.forEach((hit, k) => {
       const d = bl.data[bl.tree.byId.get(hit.id)!]
       const where = [KIND_WORD[d.kind], wherePath(bl, hit.id)].filter(Boolean).join(', ')
-      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: k === this.at ? 'on' : '', 'aria-selected': k === this.at, 'aria-label': `${d.title}, ${where}`, onclick: () => this.pick(hit.id) },
-        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'muted' }, where)))
+      // A long name or path ends in an ellipsis; the row's tooltip and its accessible name hold both whole.
+      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: k === this.at ? 'on' : '', 'aria-selected': k === this.at, 'aria-label': `${d.title}, ${where}`, title: `${d.title}: ${where}`, onclick: () => this.pick(hit.id) },
+        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, d.title), h('span', { class: 'r-where' }, where)))
     })
+    this.count.textContent = countWords(this.found.length)
+    this.count.hidden = !this.found.length
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
     if (this.hits.length) {
       this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)

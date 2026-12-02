@@ -231,7 +231,7 @@ try {
   // The Inside list matches the map's children, in their order
   await page.keyboard.press('Enter')
   await settle()
-  const insideNames = await page.locator('#details .inside button').allInnerTexts()
+  const insideNames = await page.locator('#details .inside .i-title').allInnerTexts()
   const kids = await page.evaluate(() => window.__zb.children(window.__zb.selected()))
   check('B5 Details lists what is inside, in the map\'s order', insideNames.length > 0 && insideNames.join('|') === kids.map(k => k.title).join('|'), `${insideNames.join('|')} vs ${kids.map(k => k.title).join('|')}`)
   const insideText = await page.locator('#details .inside li').first().innerText()
@@ -750,7 +750,7 @@ try {
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
     check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
-    await phone.locator('#details button.link', { hasText: 'Harbor Notes' }).tap()
+    await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     await phone.waitForFunction(() => window.__zb.selected() === 'p:harbor')
     check('phone: a product opens from the sheet and the grip names it', (await phone.locator('#grip-name').innerText()) === 'Harbor Notes')
     await phone.locator('#btn-more').tap()
@@ -858,6 +858,160 @@ try {
     await big.context().close()
   }
   // ======== end round two page
+
+  // ======== Round three page (council P1-P9): focus rings, the dock's split, crumbs, legend, search, reader, dialog, live dot, Forward
+  {
+    const mk = async (viewport, touch, path = '/') => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.waitForTimeout(300)
+      return p
+    }
+    const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+
+    // P2: Details takes its content up to two thirds of the dock, Changes keeps 240 px or more, a cut panel fades at its foot
+    const split = await p.evaluate(() => {
+      const d = document.getElementById('dock').getBoundingClientRect().height, a = document.getElementById('panel-details'), b = document.getElementById('panel-log')
+      return { d, a: a.getBoundingClientRect().height, b: b.getBoundingClientRect().height, more: a.classList.contains('more-below'), cut: a.scrollHeight > a.clientHeight }
+    })
+    check('P2 1440: an item\'s Details is at most two thirds of the dock and taller than half', split.a <= split.d * 0.66 && split.a > split.d * 0.5, JSON.stringify(split))
+    check('P2 1440: Changes keeps at least 240 px', split.b >= 240, JSON.stringify(split))
+    check('P2 a Details cut at its fold is marked to fade there', split.cut && split.more, JSON.stringify(split))
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.waitForTimeout(100)
+    check('P2 scrolled to its end, Details no longer fades', !(await p.locator('#panel-details').evaluate(e => e.classList.contains('more-below'))))
+    await p.locator('#panel-log').evaluate(e => { e.scrollTop = 300 })
+    await p.waitForTimeout(100)
+    const head = await p.evaluate(() => [document.getElementById('log-title').getBoundingClientRect().top, document.getElementById('panel-log').getBoundingClientRect().top])
+    check('P2 the Changes heading stays at the top of its panel as the log scrolls', Math.abs(head[0] - head[1]) <= 2, head.join())
+    await p.screenshot({ path: `${SHOTS}/r3-item-1440.png` })
+
+    // P8: the live dot's name is what its title says (Live, Offline), not a fixed label
+    const dot = await p.evaluate(() => document.getElementById('live').title)
+    check('P8 the live dot is named by its state', !!dot && (await p.getByRole('img', { name: dot, exact: true }).count()) === 1, dot)
+
+    // P9: a disabled Forward reads as disabled by its look and its text still reads 3:1 or more
+    const fwd = await p.evaluate(() => {
+      const b = document.getElementById('btn-forward'), s = getComputedStyle(b)
+      const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+      const lum = ([r, g, bl]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bl) }
+      const x = lum(rgb(s.color)), y = lum(rgb(getComputedStyle(document.getElementById('bar')).backgroundColor))
+      return { disabled: b.disabled, opacity: s.opacity, border: s.borderTopStyle, ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    })
+    check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
+
+    // P6: the reader is a modal: aria-modal, Close a button like Help's, a click outside closes it
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.locator('#details .quote').first().click()
+    await p.waitForSelector('#reader:not([hidden]) li.cited')
+    const rd = await p.evaluate(() => { const r = document.getElementById('reader'); return `${r.getAttribute('aria-modal')} ${r.querySelector('[data-act="close-reader"]').className}` })
+    check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
+    await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
+    // A click on the bar's Search behind the reader only closes the reader: the bar and the map do not act under it.
+    const before = await p.evaluate(() => window.__zb.selected())
+    const sb = await p.locator('#btn-search').boundingBox()
+    await p.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2)
+    const after = await p.evaluate(() => ({ sel: window.__zb.selected(), quote: document.activeElement?.classList.contains('quote') ?? false }))
+    check('P6 a click outside the reader closes it, and nothing behind it acts', await p.locator('#reader').isHidden() && await p.locator('#search').isHidden() && after.sel === before, JSON.stringify({ before, ...after }))
+    check('P6 closing it by a click outside gives focus back to the quote', after.quote, JSON.stringify(after))
+
+    // P10: a row a live change lights keeps its muted words readable on the amber glow
+    const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
+    await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
+    await p.waitForSelector('#log li.change.fresh')
+    const lit = await p.evaluate(() => [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')].map(e => getComputedStyle(e).color))
+    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
+
+    // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
+    await p.keyboard.press('/')
+    await p.locator('#search input').fill('e')
+    const res = await p.evaluate(() => {
+      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
+      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.clientHeight === rows[0].offsetHeight * 10 + 8,
+        clip: w.every(e => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow === 'hidden'), cut: w.some(e => e.scrollWidth > e.clientWidth) }
+    })
+    check('P5 search says how many matched and how many it lists', /^30 of \d+ matches shown/.test(res.count) && res.n === 30, res.count)
+    check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
+    check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
+    await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
+    await p.locator('#search input').fill('harbor this week')
+    const top = await p.locator('#search li[role=option]').first().getAttribute('aria-label')
+    check('P5 query words match where a card sits and its name together', top === 'This week, Horizon, Harbor Notes', String(top))
+    await p.locator('#search [data-act="close-search"]').click()
+    check('P5 Close closes the search', await p.locator('#search').isHidden())
+
+    // P4: Help's legend names the quarter's pink flag and the dashed "continues" line, with the map's icons
+    await p.keyboard.press('?')
+    const legend = await p.evaluate(() => { const l = document.querySelector('#dlg-help .legend'); return { text: l.textContent, icons: [...l.querySelectorAll('svg.gl')].map(s => s.getBoundingClientRect().width) } })
+    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Pink, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
+    check('P4 the legend shows the map\'s icons', legend.icons.length >= 9 && legend.icons.every(w => w === 16), legend.icons.join())
+    await p.screenshot({ path: `${SHOTS}/r3-help-1440.png` })
+    await p.keyboard.press('Escape')
+
+    // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
+    await p.locator('#canvas').focus()
+    await p.keyboard.press('ArrowRight')
+    const ring = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('#canvas')); return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}` })
+    check('P1 the focused map shows its ring inside the stage', ring === 'solid 2px -3px', ring)
+
+    // P7 and P1: Add material's file button is the page's dark, and its fields keep the white focus ring
+    await p.goto(`${BASE}/?at=p:harbor`)
+    await p.waitForFunction(() => window.__zb?.ready())
+    await p.locator('#details [data-act="add-material"]').click()
+    await p.waitForSelector('#dlg-material[open]')
+    const dlg = await p.evaluate(() => {
+      const t = document.querySelector('#dlg-material input[name=title]'), s = getComputedStyle(t)
+      const fb = getComputedStyle(document.querySelector('#dlg-material input[type=file]'), '::file-selector-button').backgroundColor
+      return { focused: document.activeElement === t, ring: `${s.outlineStyle} ${s.outlineWidth}`, fb }
+    })
+    // The button's fill as it shows: its colour at its alpha over the dialog's near-black field.
+    const [fr, fg, fbl, fa = 1] = dlg.fb.match(/[\d.]+/g).map(Number)
+    const light = ((fr + fg + fbl) / 3) * fa + 10 * (1 - fa)
+    check('P1 a focused dialog field shows the white ring', dlg.focused && dlg.ring === 'solid 2px', JSON.stringify(dlg))
+    check('P7 the file button is dark, not the browser\'s light one', light < 80, dlg.fb)
+    await p.screenshot({ path: `${SHOTS}/r3-material-1440.png` })
+    await p.context().close()
+
+    // P2: the portfolio's Inside list is full-width rows, a name with no underline over a muted line
+    const pf = await mk({ width: 1440, height: 900 }, false, '/')
+    const rows = await pf.evaluate(() => [...document.querySelectorAll('#details .inside .row-link')].map(b => {
+      const t = b.querySelector('.i-title').getBoundingClientRect(), m = b.querySelector('.i-meta').getBoundingClientRect()
+      return { full: Math.abs(b.getBoundingClientRect().width - b.closest('ul').getBoundingClientRect().width) <= 1, under: getComputedStyle(b).textDecorationLine, below: m.top >= t.bottom - 1 }
+    }))
+    check('P2 Inside rows are full width, no underline, the kind on a second line', rows.length === 3 && rows.every(r => r.full && r.under === 'none' && r.below), JSON.stringify(rows))
+    check('P2 an Inside row is named by its card', (await pf.getByRole('button', { name: /^Harbor Notes Product/ }).count()) === 1)
+    await pf.context().close()
+
+    // P3: phone crumbs are one line, parents ellipsised; the open sheet names the card once, in Details
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      const ph = await mk({ width: w, height: h }, true, '/?at=i:sync-queue')
+      const cr = await ph.evaluate(() => {
+        const vis = [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect())
+        const nav = document.getElementById('crumbs').getBoundingClientRect()
+        return { n: vis.length, oneLine: vis.every(r => Math.abs(r.top - vis[0].top) < 1), tall: nav.height, inside: vis.every(r => r.right <= innerWidth) }
+      })
+      check(`P3 ${w}: the crumbs are one line and stay on screen`, cr.n === 2 && cr.oneLine && cr.tall <= 48 && cr.inside, JSON.stringify(cr))
+      await ph.locator('#sheet-grip').tap()
+      await ph.waitForTimeout(200)
+      const names = await ph.evaluate(() => [document.getElementById('grip-name').offsetWidth, document.querySelector('#details .title').offsetWidth, document.getElementById('sheet-grip').getBoundingClientRect().height])
+      check(`P3 ${w}: the open sheet names the card once, its Map button 44 px tall`, names[0] === 0 && names[1] > 0 && names[2] >= 44, names.join())
+      await ph.screenshot({ path: `${SHOTS}/r3-sheet-${w}.png` })
+      await ph.locator('#sheet-grip').tap()
+      await ph.locator('#btn-search').tap()
+      await ph.locator('#search input').fill('e')
+      const close = await ph.locator('#search [data-act="close-search"]').boundingBox()
+      check(`P5 ${w}: the search's Close is a 44 px touch target`, close.height >= 44, JSON.stringify(close))
+      await ph.locator('#search [data-act="close-search"]').tap()
+      check(`P5 ${w}: a tap on Close closes the search`, await ph.locator('#search').isHidden())
+      await ph.context().close()
+    }
+  }
+  // ======== end round three page
 
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
