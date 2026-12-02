@@ -2665,6 +2665,15 @@ try {
       check(`R6 K2 ${vp.width} wheel on ${target} with the pointer still: every place holds the pointer and spans a third of the map or more`, !bad.length, bad.slice(0, 4).join(' | '))
       await p.context().close()
     }
+
+    // K4: a link whose `at` is its `in` place agrees with itself: the place, the selection, the grip and the last crumb
+    // name one card (at 320 the epic lands on its first item, which is then selected, as a dive there does).
+    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'i:sync-queue'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'i:e-sync'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'i:sync-queue']]) {
+      const p = await open6(vp, q, { touch: true })
+      const s = await p.evaluate(() => { const c = [...document.querySelectorAll('#crumbs .crumb')].at(-1); return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), grip: document.getElementById('grip-name').innerText, crumb: c?.dataset.node, crumbText: c?.textContent } })
+      check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name ${want}`, s.here === want && s.sel === want && s.crumb === want && s.grip === s.crumbText, JSON.stringify(s))
+      await p.context().close()
+    }
   }
   // ======== end round six camera
 

@@ -827,8 +827,11 @@ class App implements Ctx {
     this.cam.set(...land.view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
     this.aim = { node: land.node, view: () => this.landing(land.node).view, flight: null, end: land.view, address: true }
-    // A place too large to read whole lands on its first column, which is then selected so Details names it.
-    this.renderer.selected = inn > 0 && at > 0 ? at : land.node !== place ? land.node : at
+    // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
+    // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
+    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
+    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, land.node)
+    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? land.node : -1
   }
 
   /**
