@@ -279,3 +279,25 @@ Left:
 - A product link reloads onto This week.
 - The second link chip on phones is a bare dot.
 - Word diffs run their words together.
+
+## Status, round seven (after the build)
+Fixed in three streams and merged:
+- The place outshines its neighbours, and closed names are capped at 40 px.
+- Open faces scale as one unit and take a third line before cutting a name.
+- Chips turn the corner with a leader instead of shrinking to a dot.
+- A zoom ceiling applies everywhere.
+- At the zoom limit, the item is the place.
+- Product links reload to the product.
+- Arrow keys move spatially.
+- One wheel step applies at every size.
+- Word diffs read "open → done".
+- Drop and Mark done show an Undo notice.
+
+# Round eight, 2026-12-02
+
+## Scores
+Opus 8, Fable 8.7, Neon 8.3, Astra 8.8. Every seat calls desktop a 9. The fault holding every score: on phones and at
+200% the product you open is one giant closed card, while a same-size neighbour draws open, so none of the product's
+plan shows. The premise is that a product is laid out once as a landscape roadmap. The next build lays a product's
+columns out to the stage's shape, as the portfolio already is: two across on a phone, landing fitted by width, top
+first.
