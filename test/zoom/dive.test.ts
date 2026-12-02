@@ -168,6 +168,10 @@ describe('where the view goes after the user moves a card', () => {
     expect(followMove([100, 100, 200, 120], view, stage, false)).toEqual({ kind: 'dive' })
     expect(followMove([100, 100, 0, 0], view, stage, true)).toEqual({ kind: 'dive' })
   })
+  it('goes in where the card is larger than any clear area at this zoom, so a pan could not show it whole', () => {
+    expect(followMove([1500, 300, 1001, 120], view, stage, true)).toEqual({ kind: 'dive' })
+    expect(followMove([1500, 300, 200, 801], view, stage, true)).toEqual({ kind: 'dive' })
+  })
   it('measures the card at the view\'s zoom: 30 units at zoom 2 is 60 px', () => {
     expect(followMove([500, 400, 30, 20], [500, 400, 2], stage, true)).toEqual({ kind: 'hold' })
   })

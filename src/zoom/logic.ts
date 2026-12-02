@@ -228,12 +228,15 @@ export const FOLLOW_PX = 60
 /**
  * Where the view goes after the user moves a card (a move, Mark done, Reopen), measured on the new layout: it holds
  * where the card is drawn whole in a clear area at this zoom (it glows there); pans at this zoom, the card in the
- * middle of the clear area, where it is drawn and FOLLOW_PX wide or more; else (too small, or inside a card too
- * closed to draw it) it goes into the card, as a dive does. `view` is the camera's centre and zoom, `card` world units.
+ * middle of the clear area, where it is drawn, FOLLOW_PX wide or more and fits a clear area at this zoom; else (too
+ * small, too large, or inside a card too closed to draw it) it goes into the card, as a dive does. `view` is the
+ * camera's centre and zoom, `card` world units.
  */
 export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
-  if (!drawn || card[2] * view[2] < FOLLOW_PX) return { kind: 'dive' }
-  return wholeInView(card, view, stage) ? { kind: 'hold' } : { kind: 'pan', view: diveView(card, stage, 1, view[2], view[2]) }
+  const z = view[2], sw = card[2] * z, sh = card[3] * z
+  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
+  if (wholeInView(card, view, stage)) return { kind: 'hold' }
+  return areas(stage).some(a => sw <= a[2] && sh <= a[3]) ? { kind: 'pan', view: diveView(card, stage, 1, z, z) } : { kind: 'dive' }
 }
 
 /** Whether a card (world units) is whole in one of the stage's clear areas with the camera at `view` (centre and zoom). */
