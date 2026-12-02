@@ -558,9 +558,13 @@ class App implements Ctx {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
     }
-    // Fit says what it will show: the product the view is in, or everything.
+    // Fit says what it will show: the product the view is in, or everything. On a touch phone, where it has no hover
+    // title, its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them.
     if (this.world) {
-      const fit = $('zoom-fit'), say = this.fitTarget() ? 'Fit: show this product' : 'Fit: show everything'
+      const fit = $('zoom-fit'), product = !!this.fitTarget()
+      const words = matchMedia(`${PHONE} and (pointer: coarse)`).matches ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      const say = `${words}: ${product ? 'show this product' : 'show everything'}`
+      if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
     }
   }

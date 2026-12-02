@@ -2816,14 +2816,14 @@ try {
     }
 
     // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
-    // Fit then says "Fit: show everything".
-    for (const [vp, q, touch] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false], [{ width: 390, height: 844 }, '?in=i:e-sync', true]]) {
+    // Fit then says "Fit: show everything" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
+    for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:e-sync', true, 'Fit product', 'Fit all']]) {
       const p = await open6(vp, q, { touch })
       const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
       const a = await label()
       await p.locator('#zoom-fit').click(); await rest6(p)
       const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await label()
-      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === 'Fit: show this product' && here === 'p:harbor' && b === 'Fit: show everything', `${a} -> ${here}, ${b}`)
+      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === `${product}: show this product` && here === 'p:harbor' && b === `${all}: show everything`, `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
   }
@@ -3024,6 +3024,20 @@ try {
       check('R7 K8 phone 390: a pinch on the folded grip zooms the map, not the page, and the sheet stays folded', s.z / z0 > 1.5 && s.scale === 1 && !s.open, `zoom ${z0.toFixed(3)} -> ${JSON.stringify(s)}`)
       await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300)
       check('R7 K8 phone 390: a tap on the grip still opens the sheet', await p.evaluate(() => document.getElementById('dock').classList.contains('open')))
+      await p.context().close()
+    }
+
+    // K10: on a touch phone Fit's visible words say where it goes: "Fit product" from This week, then "Fit all" on the
+    // product, and its accessible name begins with them; on a desktop it stays "Fit", its title saying where.
+    for (const [vp, touch, product, all] of [[{ width: 390, height: 844 }, true, 'Fit product', 'Fit all'], [{ width: 320, height: 568 }, true, 'Fit product', 'Fit all'], [{ width: 1440, height: 900 }, false, 'Fit', 'Fit']]) {
+      const p = await open7(vp, '?in=h:harbor:week', { touch, dpr: 2 })
+      const fit = () => p.evaluate(() => { const b = document.getElementById('zoom-fit'), r = b.getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return { text: b.textContent, name: b.getAttribute('aria-label'), whole: b.scrollWidth <= b.clientWidth + 1 && r.left >= s.left && r.right <= s.right } })
+      const a = await fit()
+      await p.screenshot({ path: `${SHOTS}/R7-K10-${vp.width}-week.png` })
+      await p.locator('#zoom-fit').click(); await rest7(p)
+      const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await fit()
+      await p.screenshot({ path: `${SHOTS}/R7-K10-${vp.width}-product.png` })
+      check(`R7 K10 ${vp.width}: Fit reads "${product}" in This week and "${all}" on Harbor, its name beginning with its words, the words whole on the button`, a.text === product && a.name.startsWith(`${product}:`) && here === 'p:harbor' && b.text === all && b.name.startsWith(`${all}:`) && a.whole && b.whole, `${JSON.stringify(a)} -> ${here} ${JSON.stringify(b)}`)
       await p.context().close()
     }
   }
