@@ -2684,6 +2684,21 @@ try {
       await p.context().close()
     }
 
+    // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
+    // a phone's quotes read near 19 px, and a face with no quotes keeps its card's shape rather than stand two thirds empty.
+    for (const [vp, q, opt, name, id, least] of [
+      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p), card = await p.evaluate(i => window.__zb.cardRect(i), id)
+      const mine = v.words.filter(t => t.id === id), body = mine.filter(t => /^(q\d+|osummary)$/.test(t.role))
+      const low = Math.max(...mine.map(t => t.box[1] + t.box[3])), used = (low - card[1]) / card[3]
+      check(`R6 C10 ${name}: its quotes or summary read at ${least} px or more and its words fill half its face or more`, body.length >= 1 && body.every(t => t.px >= least) && used >= 0.5, `${body.map(t => `${t.role}@${t.px.toFixed(1)}`).join(', ')}; words to ${Math.round(used * 100)}% of ${card.map(Math.round)}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C10-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+
     // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
     // its first item tall, no white ring line crosses the item between its quotes.
     {

@@ -65,6 +65,11 @@ export const itemOpenAt = (stageW: number): [number, number] => [Math.min(400, 0
  * zooming further adds room, not bigger type.
  */
 const ITEM_TEXT_MAX = 1.45
+/**
+ * A face whose every word fits grows on to this scale (quotes near 26 px, its name 43), and a phone's to WHOLE_NARROW
+ * of its width: the face uses its room rather than leave most of it empty.
+ */
+const WHOLE_TEXT_MAX = 1.8, WHOLE_NARROW = 275
 /** An open item's text is never larger than leaves a face this many units wide: room for a quote. */
 const OPEN_FACE_W = 460
 /** An open face's inset, and its quote and citation sizes, gaps and line heights, in its own units. */
@@ -259,7 +264,8 @@ export class Renderer {
    */
   private tallItem(was: number): { node: number; h: number } | null {
     const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
-    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
+    // An item with no quotes keeps its own shape: drawn tall, its few words would leave most of the face empty.
+    if (i <= 0 || this.tree.children[i].length || !this.data[i].quotes.length || this.cam.h < this.cam.w * 1.25) return null
     const [x, y, w, h] = this.screenRect(i)
     if (w < itemOpenAt(this.cam.w)[1]) return null
     const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
@@ -869,12 +875,15 @@ export class Renderer {
    * phone's short face keeps a whole quote near 14 px rather than shrink it under its floor.
    */
   private faceScale(d: NodeData, w: number, h: number, cardK: number): { kk: number; level: number; two: boolean } {
-    const cap = Math.min(cardK, ITEM_TEXT_MAX, Math.max(w / OPEN_FACE_W, Math.min(1, w / NARROW_FACE)))
+    const wide = Math.max(w / OPEN_FACE_W, Math.min(1, w / NARROW_FACE))
+    const cap = Math.min(cardK, ITEM_TEXT_MAX, wide), whole = Math.min(cardK, WHOLE_TEXT_MAX, Math.max(wide, Math.min(1.3, w / WHOLE_NARROW)))
     let best = { kk: Math.max(TITLE_PX / 24, Math.min(cap, h / 300)), level: 0, two: false }, bestScore = -1
-    for (let kk = Math.floor(cap * 50) / 50; kk * 24 >= TITLE_PX; kk -= 0.02) {
+    for (let kk = Math.floor(Math.max(cap, whole) * 50) / 50; kk * 24 >= TITLE_PX; kk -= 0.02) {
       // Quotes stacked in one column first; two abreast only where that fits more, or the same at a larger size.
       for (const two of [false, true]) {
         const level = this.facePlan(d, w, h, kk, two).level
+        // Past ITEM_TEXT_MAX (or its width's cap) only where everything fits.
+        if (kk > cap + 1e-9 && level < 3) continue
         const score = level + (level >= 2 && FACE.QS * kk >= 13 ? 10 : 0)
         if (score > bestScore) { best = { kk, level, two }; bestScore = score }
       }
