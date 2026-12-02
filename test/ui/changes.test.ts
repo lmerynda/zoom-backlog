@@ -48,7 +48,7 @@ describe('cards a change touches', () => {
 const ch = (seq: number, reason: string, undoes: number | null = null): Change => ({ seq, at: '2026-11-29T10:00:00Z', actor: 'user', runId: null, reason, ops: [], undoes, undoneBy: null })
 
 describe('undo button words', () => {
-  const log = [ch(9, 'Moved "Ünïcode ✓" to This month'), ch(10, 'Undid #9', 9), ch(11, 'Undid #10', 10), ch(12, 'Undid #11', 11)]
+  const log = [ch(9, 'Moved "Ünïcode ✓" to This month'), ch(10, 'Undo of change 9: Moved', 9), ch(11, 'Redo of change 9: Moved', 10), ch(12, 'Undo of change 9: Moved', 11)]
   it('names the change it undoes', () => {
     expect(undoWords(log[0], log)).toEqual({ word: 'Undo', label: 'Undo #9: Moved "Ünïcode ✓" to This month' })
   })
@@ -60,6 +60,6 @@ describe('undo button words', () => {
     expect(undoWords(log[3], log)).toEqual({ word: 'Redo', label: 'Redo #9: Moved "Ünïcode ✓" to This month' })
   })
   it('stops at a change no longer in the log', () => {
-    expect(undoWords(ch(30, 'Undid #2', 2), log)).toEqual({ word: 'Undo', label: 'Undo #30: Undid #2' })
+    expect(undoWords(ch(30, 'Undo of change 2: Moved', 2), log)).toEqual({ word: 'Undo', label: 'Undo #30: Undo of change 2: Moved' })
   })
 })

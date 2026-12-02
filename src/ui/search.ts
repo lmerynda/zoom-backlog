@@ -75,6 +75,10 @@ export class SearchBox {
     const close = h('button', { class: 'quiet small', type: 'button', 'data-act': 'close-search', 'aria-label': 'Close search', onclick: () => this.close() }, 'Close')
     this.el.append(h('div', { class: 'search-head' }, this.input, close), this.list, this.count)
     document.body.append(this.el)
+    // The panel ends inside the viewport (a soft keyboard shrinks it): the list gives up whole rows to fit.
+    const refit = () => { if (this.isOpen) { this.fit(); this.showActive() } }
+    addEventListener('resize', refit)
+    visualViewport?.addEventListener('resize', refit)
     this.input.addEventListener('input', () => { this.found = search(this.bl(), this.input.value); this.hits = this.found.slice(0, SHOWN); this.at = 0; this.render() })
     this.input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
@@ -127,11 +131,29 @@ export class SearchBox {
     this.count.textContent = countWords(this.found.length)
     this.count.hidden = !this.found.length
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
+    this.fit()
     if (this.hits.length) {
       this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
-      // The active option is always in sight: the list scrolls the least it can to show it.
-      this.list.querySelector<HTMLElement>('li.on')?.scrollIntoView({ block: 'nearest' })
+      this.showActive()
     }
     else this.input.removeAttribute('aria-activedescendant')
+  }
+
+  /** The active option is always in sight: the list scrolls the least it can to show it. */
+  private showActive() { this.list.querySelector<HTMLElement>('li.on')?.scrollIntoView({ block: 'nearest' }) }
+
+  /**
+   * On a short screen (200% zoom, a phone with its keyboard up) the input and the count stay on screen and the
+   * list holds as many whole rows as fit between them, 12 px above the viewport's foot; only the list scrolls.
+   */
+  private fit() {
+    const l = this.list
+    l.style.maxHeight = ''
+    const row = l.querySelector('li')?.offsetHeight
+    if (!row) return
+    const over = this.el.getBoundingClientRect().bottom + 12 - (visualViewport?.height ?? innerHeight)
+    if (over <= 0) return
+    const s = getComputedStyle(l), pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)
+    l.style.maxHeight = `${Math.max(1, Math.floor((l.clientHeight - pad - over) / row)) * row + pad}px`
   }
 }

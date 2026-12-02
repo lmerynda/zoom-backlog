@@ -497,6 +497,8 @@ try {
   await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dest, { timeout: 5000 }).catch(() => {})
   await settle()
   check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
+  const redoRow = await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq + 2}"] .reason`).innerText()
+  check('P9 the fake server logs a redo by the first change, as the server does, not a nested chain', redoRow.startsWith(`Redo of change ${moveSeq}: Moved `) && !/(Undo|Redo|Undid).*(Undo|Redo|Undid)/.test(redoRow), redoRow)
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
 
@@ -821,7 +823,7 @@ try {
     check('phone 390: nothing runs off screen', await noOverflow(phone))
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
-    check('phone: the grip names the place', (await phone.locator('#grip-name').innerText()) === 'Portfolio')
+    check('phone: the grip names the place, and at the portfolio how many products it holds (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 3 products')
     await phone.locator('#sheet-grip').tap()
     check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
@@ -1120,6 +1122,143 @@ try {
     }
   }
   // ======== end round three page
+
+  // ======== Round four page (council P1-P9): Help at 1440x900, short screens, crumbs, Elsewhere, search in the viewport, Add material at 320
+  {
+    const mk = async (viewport, touch, path = '/', welcomed = true) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.waitForTimeout(300)
+      return p
+    }
+    const R4 = (p, name) => p.screenshot({ path: `${SHOTS}/r4-${name}.png` })
+
+    // P7: on a short or narrow screen the search ends inside the viewport, its input and count stay, the list holds whole
+    // rows and scrolls; the active row is always in sight, and Enter goes to the row the eye sees.
+    for (const [w, hgt, touch] of [[720, 450, false], [320, 568, true], [1440, 900, false]]) {
+      const p = await mk({ width: w, height: hgt }, touch)
+      await p.locator('#btn-search').click()
+      await p.locator('#search input').fill('e')
+      const seen = []
+      for (let k = 0; k < 14; k++) {
+        await p.keyboard.press('ArrowDown')
+        seen.push(await p.evaluate(() => {
+          const s = document.getElementById('search').getBoundingClientRect(), l = document.querySelector('#search .results'), lr = l.getBoundingClientRect()
+          const on = l.querySelector('li.on').getBoundingClientRect(), c = document.querySelector('#search .r-count').getBoundingClientRect(), i = document.querySelector('#search input').getBoundingClientRect()
+          const row = l.querySelector('li').offsetHeight
+          return { bottom: Math.round(s.bottom), vh: innerHeight, input: i.top >= 0, count: c.bottom <= innerHeight, active: on.top >= lr.top - 0.5 && on.bottom <= lr.bottom + 0.5 && on.bottom <= innerHeight, rest: (l.clientHeight - 8) % row, rows: Math.round((l.clientHeight - 8) / row) }
+        }))
+      }
+      // Phone rows may wrap to more than one height; the whole-row rule is for the one-line rows above 700 px.
+      const bad = seen.filter(s => !(s.bottom <= s.vh && s.input && s.count && s.active && (touch || s.rest < 1)))
+      check(`P7 ${w}x${hgt}: the search stays in the viewport, input and count pinned, whole rows, the active row always in sight`, bad.length === 0, JSON.stringify(bad[0] ?? seen.at(-1)))
+      if (w === 720) check('P7 720x450: the list gives up rows to fit, not the panel its foot', seen[0].rows >= 4 && seen[0].rows < 10, JSON.stringify(seen[0]))
+      if (w === 1440) check('P7 1440: a tall screen keeps ten rows', seen[0].rows === 10, JSON.stringify(seen[0]))
+      await R4(p, `search-${w}`)
+      const chosen = await p.locator('#search li.on .r-title').innerText()
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.waitForTimeout(200)
+      const title = await p.locator('#details .title').innerText()
+      check(`P7 ${w}x${hgt}: Enter goes to the row in sight`, title === chosen, `${chosen} -> ${title}`)
+      await p.context().close()
+    }
+
+    // P1: Help fits 1440x900 whole, the colour key in two columns; on a short screen it scrolls inside itself.
+    for (const [w, hgt] of [[1440, 900], [720, 450]]) {
+      const p = await mk({ width: w, height: hgt }, false)
+      await p.keyboard.press('?')
+      const hp = await p.evaluate(() => {
+        const d = document.getElementById('dlg-help'), r = d.getBoundingClientRect(), last = [...d.querySelectorAll('.legend li')].at(-1).getBoundingClientRect()
+        return { top: r.top, bottom: r.bottom, vh: innerHeight, scrolls: d.scrollHeight > d.clientHeight + 1, lastIn: last.bottom <= r.bottom, cols: getComputedStyle(d.querySelector('.legend')).columnCount, wide: d.scrollWidth > d.clientWidth }
+      })
+      if (w === 1440) check('P1 1440x900: Help shows every key and every colour row without scrolling, the key in two columns', hp.top >= 0 && hp.bottom <= hp.vh && !hp.scrolls && hp.lastIn && hp.cols === '2' && !hp.wide, JSON.stringify(hp))
+      else {
+        await p.locator('#dlg-help').evaluate(d => { d.scrollTop = d.scrollHeight })
+        const end = await p.evaluate(() => { const d = document.getElementById('dlg-help'); return [...d.querySelectorAll('.legend li')].at(-1).getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom })
+        check('P1 720x450: Help stays inside the viewport and scrolls to its last row', hp.top >= 0 && hp.bottom <= hp.vh && hp.scrolls && end && !hp.wide, JSON.stringify(hp))
+      }
+      await R4(p, `help-${w}`)
+      await p.context().close()
+    }
+
+    // P2: at 200% zoom the dock is 256 px and the first-visit line is a smaller one over no product
+    {
+      const p = await mk({ width: 720, height: 450 }, false, '/', false)
+      const s = await p.evaluate(() => {
+        const w = document.getElementById('welcome'), wr = w.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect()
+        const covered = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).filter(({ r }) => r[1] < wr.bottom - st.top && r[1] + r[3] > wr.top - st.top && r[0] < wr.right - st.left && r[0] + r[2] > wr.left - st.left).map(c => c.id)
+        return { dock: document.getElementById('dock').getBoundingClientRect().width, font: getComputedStyle(w).fontSize, top: wr.top - st.top, tall: Math.round(wr.height), covered }
+      })
+      check('P2 720x450: the dock is 256 px wide', s.dock === 256, JSON.stringify(s))
+      check('P2 720x450: the first-visit line is small, near the top, over no product', s.font === '12.5px' && s.top <= 9 && s.tall <= 50 && s.covered.length === 0, JSON.stringify(s))
+      await R4(p, 'welcome-720')
+      await p.context().close()
+    }
+
+    // P3 and P4: the place you are in takes the bar's free room; the crumb separator and the live dot read
+    {
+      const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+      const cr = await p.evaluate(() => {
+        const last = [...document.querySelectorAll('#crumbs .crumb')].at(-1), sep = document.querySelector('#crumbs .sep')
+        const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+        const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+        const x = lum(rgb(getComputedStyle(sep).color)), y = lum(rgb(getComputedStyle(document.getElementById('bar')).backgroundColor))
+        const dot = document.getElementById('live')
+        return { text: last.textContent, whole: last.scrollWidth <= last.clientWidth, ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), dot: [dot.title, dot.getAttribute('aria-label')] }
+      })
+      check('P3 1440: the last crumb shows a long name whole', cr.text === 'Persist the unsent edit queue to disk' && cr.whole, JSON.stringify(cr))
+      check('P4 the crumb separator reads 4.5:1 or more on the bar', cr.ratio >= 4.5, cr.ratio.toFixed(2))
+      check('P4 the live dot\'s name is its title', !!cr.dot[0] && cr.dot[0] === cr.dot[1] && cr.dot[0].startsWith('Live'), JSON.stringify(cr.dot))
+      await R4(p, 'crumbs-1440')
+
+      // P5: an epic's home lists its items in other horizons and goes to them; its part there links back home
+      await p.goto(`${BASE}/?at=i:e-sync`)
+      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync')
+      const away = p.locator('#details .field', { hasText: 'Elsewhere' })
+      const label = await away.locator('.label').innerText().catch(() => '')
+      check('P5 an epic\'s home lists its items elsewhere', label === 'Elsewhere · 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
+      await R4(p, 'elsewhere-1440')
+      await away.locator('button').click()
+      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-merge', null, { timeout: 5000 }).catch(() => {})
+      check('P5 an Elsewhere row goes to the item where it sits', (await p.evaluate(() => window.__zb.selected())) === 'i:sync-merge', await p.evaluate(() => window.__zb.selected()))
+      await p.goto(`${BASE}/?at=i:e-sync@month`)
+      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync@month')
+      await p.locator('#details [data-act="epic-home"]').click()
+      await p.waitForFunction(() => window.__zb.selected() === 'i:e-sync', null, { timeout: 5000 }).catch(() => {})
+      check('P5 Epic home on an epic\'s part is a link that goes home', (await p.evaluate(() => window.__zb.selected())) === 'i:e-sync', await p.evaluate(() => window.__zb.selected()))
+      await p.context().close()
+    }
+
+    // P8: Add material on a 320 phone does not scroll sideways; clearing a chosen file gives the paste box back
+    {
+      const p = await mk({ width: 320, height: 568 }, true, '/?at=p:harbor')
+      await p.locator('#btn-more').tap()
+      await p.locator('#btn-material').tap()
+      await p.waitForSelector('#dlg-material[open]')
+      const fit = await p.evaluate(() => {
+        const d = document.getElementById('dlg-material'), r = d.getBoundingClientRect()
+        return { side: d.scrollWidth - d.clientWidth, out: [...d.querySelectorAll('input, select, textarea')].filter(e => e.getBoundingClientRect().right > r.right - 1 || e.getBoundingClientRect().left < r.left + 1).map(e => e.name), page: document.documentElement.scrollWidth - innerWidth }
+      })
+      check('P8 320: Add material fits the phone, no sideways scroll, every field inside the dialog', fit.side === 0 && fit.out.length === 0 && fit.page <= 0, JSON.stringify(fit))
+      await R4(p, 'material-320')
+      const fileInput = p.locator('#dlg-material input[type=file]')
+      await fileInput.setInputFiles({ name: 'standup.txt', mimeType: 'text/plain', buffer: Buffer.from('Standup\nłódź ✓\n') })
+      const chosen = await p.evaluate(() => { const t = document.querySelector('#dlg-material textarea'); return [t.disabled, t.placeholder] })
+      await fileInput.setInputFiles([])
+      const cleared = await p.evaluate(() => { const t = document.querySelector('#dlg-material textarea'); return [t.disabled, t.placeholder] })
+      check('P8 a chosen file stands in for the paste box', chosen[0] && chosen[1] === 'standup.txt will be uploaded.', JSON.stringify(chosen))
+      check('P8 clearing the file gives the paste box and its prompt back', !cleared[0] && cleared[1] === 'Paste the text here, or choose a file below.', JSON.stringify(cleared))
+      await R4(p, 'material-cleared-320')
+      await p.context().close()
+    }
+  }
+  // ======== end round four page
 
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
