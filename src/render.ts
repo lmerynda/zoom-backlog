@@ -113,6 +113,8 @@ const fadeOut = (v: number) => Math.max(0, 1 - 2 * v), fadeIn = (v: number) => M
 const CHIP_REACH = 96
 /** A chip further than this many CSS px from where its line leaves the map is joined to the line by a leader. */
 const LEADER = 24
+/** A chip keeps this many CSS px clear of what floats over the map (Fit, the minimap). */
+const CHIP_CLEAR = 12
 
 interface Label { t: BitmapText; sig: string; lines: number }
 /** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
@@ -1619,7 +1621,11 @@ export class Renderer {
     this.edgesDrawn = []
     const chips = new Map<number, Chip>()
     const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
+    // An item that is the place draws only its own links: no line, arrowhead or chip of a neighbour's runs past it (the
+    // cache item said "waits on: Persist…", the sync epic's link, and the chip flew there).
+    const P = this.place, item = P > 0 && !this.tree.children[P].length
     for (const e of edges) {
+      if (item && e.s !== P && e.t !== P) continue
       const pts = this.router.route(e.s, e.t)
       if (!pts || pts.length < 4) continue
       const lca = this.tree.lca(e.s, e.t)
@@ -1723,6 +1729,9 @@ export class Renderer {
     const quotes = this.quoteCards.map((q): [number, number, number, number] => [q.x, q.y, q.w, q.h])
     const cards = this.cards.map(b => b.r)
     const narrow = W < 600
+    // What floats over the map (Fit, the minimap; not a panel beside it), grown so a chip with `pad` keeps CHIP_CLEAR px
+    // from it.
+    const floats = (pad: number) => this.avoid.filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
     this.chips = []
     this.stubs = 0
     // Where it may go, in order: [reach along its edge, room for its label, lines], each 6 px in and 4 px clear, then 2
@@ -1738,10 +1747,11 @@ export class Renderer {
       else c.draw(c.part)
     }
     for (const [reach, room, lines, m, pad] of tries) {
+      const floating = floats(pad)
       // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
       // shortest is placed first (a line that passes right by a spot takes it before another's slides there), then again.
       const find = (c: Chip) => {
-        const taken = [...this.avoid, ...this.words, ...quotes, ...placed, ...cards, ...this.frames]
+        const taken = [...floating, ...this.words, ...quotes, ...placed, ...cards, ...this.frames]
         const full = `${c.prefix}${c.title}${c.more > 0 ? ` +${c.more}` : ''}`
         // The count of further cards ("+1") is kept whole: only the name is shortened; two lines only where both are whole.
         const text = lines === 1 ? [chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX)] : this.wrap(full, size, false, room, 2)
@@ -1787,20 +1797,26 @@ export class Renderer {
       }
     }
     // No room anywhere on either edge: a stub where the line leaves, a small pill in the edge strip that still names the
-    // card, short ("Merge ed…", or "+1" with no room for a word); its hit area 44 px square inside the map flies there.
+    // card, short ("Merge ed…", or "+1" with no room for a word), slid along its edge off every word, quote and overlay;
+    // where the edge has no such room the line goes on alone (a chip is never drawn over words: 320 with Details open,
+    // "Retry send…" lay over the item's summary). Its hit area is the painted pill and 44 px square inside the map.
     for (const [far, c] of left) {
       c.draw(c.part)
-      this.stubs++
       const s = 11, px = 5, py = 2, measure = (t: string) => (this.width(t, false) * s) / FONT_PX
       const label = measure(chipLabel('', c.title, c.more, 64, measure)) <= 64 && c.title.length > 1 ? chipLabel('', c.title, c.more, 64, measure) : `+${c.more + 1}`
       const bw = measure(label) + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - 2 - bw, Math.max(2, c.x - bw / 2)), y0 = Math.min(H - 2 - bh, Math.max(2, c.y - bh / 2))
-      const [x, y] = chipSpot(x0, y0, bw, bh, W, H, [placed], Infinity, 2, 1) ?? [x0, y0]
+      const floating = floats(1)
+      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating]], Infinity, 2, 1)
+      if (!at) continue
+      const [x, y] = at
+      this.stubs++
       placed.push([x, y, bw, bh])
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
       this.text(far, 'chip', label, { k: 1, x: x + px, y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
       const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
-      this.chips.push({ x: hx, y: hy, w: Math.min(44, W), h: Math.min(44, H), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: false, stub: true })
+      const hx1 = Math.max(hx + Math.min(44, W), x + bw), hy1 = Math.max(hy + Math.min(44, H), y + bh)
+      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: false, stub: true })
     }
   }
 

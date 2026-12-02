@@ -3940,6 +3940,50 @@ try {
       check(`R8 L8 ${name} wheeling into ${id}: on every frame no neighbour is named larger than the place`, bad.length === 0, `${frames} frames; ${bad.slice(0, 3).join(' | ')}`)
       await p.context().close()
     }
+
+    // L6: an item that is the place draws only its own links (the cache item has no blockers, yet showed "waits on:
+    // Persist…", the sync epic's link, whose chip flew to the queue).
+    for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '?in=i:tablet-crash', opt)
+      const v = await look8(p), edges = await p.evaluate(() => window.__zbEdges())
+      check(`R8 L6 ${name} cache item landing: no link but its own is drawn, no chip`, v.here.at(-1) === 'i:tablet-crash' && edges.every(e => e.s === 'i:tablet-crash' || e.t === 'i:tablet-crash') && v.chips.length === 0, `${v.here.at(-1)}; ${edges.map(e => `${e.s} -> ${e.t}`).join(' | ')}; ${v.chips.map(c => c.text).join(' | ')}`)
+      await shot8(p, `L6-cache-${name}`)
+      await p.context().close()
+    }
+
+    // L6: a chip is never drawn over words, keeps 12 px clear of Fit, and the whole painted pill takes a tap (320 with Details
+    // open: "Retry send…" lay over the summary, and taps at either end of the pill selected the card under it).
+    for (const [vp, q, opt, name, sheet] of [
+      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item, Details open', true], [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', false],
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', false], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', false],
+    ]) {
+      const p = await open8(vp, q, opt)
+      if (sheet) { await p.locator('#dock .grip').click(); await rest8(p) }
+      const v = await look8(p)
+      const labels = v.words.filter(t => t.role === 'chip'), others = v.words.filter(t => t.role !== 'chip')
+      const hit = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m
+      const over = labels.flatMap(l => others.filter(o => hit([l.box[0] - 7, l.box[1] - 4, l.box[2] + 14, l.box[3] + 8], o.box)).map(o => `"${l.text}" over ${one8(o)}`))
+      const nearFit = labels.filter(l => hit([l.box[0] - 7, l.box[1] - 4, l.box[2] + 14, l.box[3] + 8], v.fit, 12 - 0.5)).map(l => l.text)
+      check(`R8 L6 ${name}: no chip lies over a word or within 12 px of Fit`, labels.length >= 1 && over.length === 0 && nearFit.length === 0, `${labels.map(l => l.text).join(' | ')}; ${over.slice(0, 3).join(' | ')}; near Fit: ${nearFit.join(' | ')}`)
+      await shot8(p, `L6-${name}`)
+      await p.context().close()
+      // Each end of each painted pill (5 px past its words) goes to the card it names, tapped on a fresh landing.
+      const miss = []
+      for (const l of labels) {
+        const c = v.chips.find(k => k.text.replace(/\n/g, ' ') === l.text.replace(/\n/g, ' '))
+        for (const x of [l.box[0] - 5, l.box[0] + l.box[2] + 5]) {
+          const t = await open8(vp, q, opt)
+          if (sheet) { await t.locator('#dock .grip').click(); await rest8(t) }
+          const b = await t.locator('#canvas').boundingBox(), y = l.box[1] + l.box[3] / 2
+          if (opt.touch) await t.touchscreen.tap(b.x + x, b.y + y); else await t.mouse.click(b.x + x, b.y + y)
+          await rest8(t)
+          const sel = await t.evaluate(() => window.__zb.selected())
+          if (!c || sel !== c.id) miss.push(`"${l.text}" at x ${Math.round(x)}: ${sel}`)
+          await t.context().close()
+        }
+      }
+      check(`R8 L6 ${name}: a tap anywhere on a chip's pill goes to the card it names`, miss.length === 0 && labels.length >= 1, miss.join(' | '))
+    }
   }
   // ======== end round eight canvas
 
