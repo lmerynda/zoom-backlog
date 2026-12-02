@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipSpot, clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
+import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -90,13 +90,17 @@ const ICON_PX = 8
 const ICON = 1.05, ICON_GAP = 0.4
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** A handoff v (0..1) as the strengths of what goes and what comes: the one gone by halfway, the other only from there. */
+const fadeOut = (v: number) => Math.max(0, 1 - 2 * v), fadeIn = (v: number) => Math.max(0, 2 * v - 1)
 
 /** How far, in CSS px, a link's chip may slide along the map's edge from where its line leaves the map. */
 const CHIP_REACH = 96
+/** A chip further than this many CSS px from where its line leaves the map is joined to the line by a leader. */
+const LEADER = 24
 
 interface Label { t: BitmapText; sig: string; lines: number }
 /** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
-type Chip = { x: number; y: number; color: number; alpha: number; id: string; text: string }
+type Chip = { x: number; y: number; color: number; alpha: number; id: string; near: number; prefix: string; title: string; more: number }
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection. */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean }
 
@@ -117,6 +121,12 @@ export class Renderer {
   private marks = new Graphics()
   private texts = new Container()
   private labels = new Map<string, Label>()
+  /** The card each label belongs to, for tests. */
+  private labelNode = new Map<BitmapText, number>()
+  /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
+  private ring: { id: string; dashed: boolean } | null = null
+  /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
+  private stubs = 0
   private shown: (BitmapText | Sprite)[] = []
   private glyphTex = new Map<Glyph, Texture>()
   private iconSprites = new Map<string, Sprite>()
@@ -127,6 +137,10 @@ export class Renderer {
   private repStamp = new Int32Array(0)
   /** The frame each card was last drawn in: the hover ring rings only a card this frame drew. */
   private drawnStamp = new Int32Array(0)
+  /** This frame's shared name size per container (columnName), keyed by frame and container. */
+  private shareMemo = new Map<number, [string, number]>()
+  private nameMemo = new Uint8Array(0)
+  private nameStamp = new Int32Array(0)
   /** Cards tied to the selection (it, what holds it, what it holds, what it blocks or waits on); the rest dim. */
   private related: Uint8Array | null = null
   private relatedFor = -2
@@ -139,15 +153,18 @@ export class Renderer {
    * each frame: a link's chip keeps out of them.
    */
   avoid: [number, number, number, number][] = []
-  /** This frame's open item faces with words on them, in screen coordinates: a chip keeps off them where it can. */
-  private faces: [number, number, number, number][] = []
+  /**
+   * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
+   * its node: a link's chip never sits in a card it does not belong to.
+   */
+  private cards: { i: number; r: [number, number, number, number] }[] = []
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
   private words: [number, number, number, number][] = []
   /**
    * This frame's link chips in screen coordinates, each with the id of the card it names (the card at the link's far
    * end, not the card that end is drawn at): a click on a chip goes to that card (pickChip).
    */
-  chips: { x: number; y: number; w: number; h: number; id: string; text: string }[] = []
+  chips: { x: number; y: number; w: number; h: number; id: string; text: string; near: string; exit: [number, number]; leader: boolean }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
@@ -177,7 +194,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -186,7 +203,9 @@ export class Renderer {
     const n = tree.size
     this.openMemo = new Float32Array(n); this.openStamp = new Int32Array(n).fill(-1)
     this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1); this.drawnStamp = new Int32Array(n).fill(-1)
+    this.nameMemo = new Uint8Array(n); this.nameStamp = new Int32Array(n).fill(-1); this.shareMemo.clear()
     for (const l of this.labels.values()) l.t.destroy()
+    this.labelNode.clear()
     for (const s of this.iconSprites.values()) s.destroy()
     this.labels.clear(); this.iconSprites.clear(); this.shown = []
     this.selected = -1; this.hover = -1; this.here = [0]; this.relatedFor = -2
@@ -248,7 +267,24 @@ export class Renderer {
   private innerShown(i: number): number {
     const v = this.inner(i)
     if (!this.resting || i === 0) return v
-    return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 ? 1 : 0
+    return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
+  }
+
+  /**
+   * Whether every card inside container i that is on the map would show its name (its closed face's name at least
+   * TITLE_PX on screen): a neighbour whose cards would be wordless boxes keeps its closed face, and its hit target.
+   */
+  private nameable(i: number): boolean {
+    if (this.nameStamp[i] === this.frameNo) return this.nameMemo[i] === 1
+    const ok = this.tree.children[i].every(c => {
+      if (!this.onScreen(c)) return true
+      const [, , w, h] = this.screenRect(c), [lw, lh] = cardSize(this.tree, c), kind = this.data[c].kind
+      const size = kind === 'item' || kind === 'epic' ? 23 : kind === 'product' ? 24 : 26
+      return size * Math.min(w / lw, h / lh) >= TITLE_PX
+    })
+    this.nameMemo[i] = ok ? 1 : 0
+    this.nameStamp[i] = this.frameNo
+    return ok
   }
 
   /**
@@ -461,7 +497,7 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number }): number {
     if (!str) return 0
     const key = `${i}|${role}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
@@ -476,6 +512,7 @@ export class Renderer {
         t.visible = false
         this.texts.addChild(t)
         t.label = role
+        this.labelNode.set(t, i)
         l = { t, sig, lines: lines.length }
         this.labels.set(key, l)
       }
@@ -489,10 +526,14 @@ export class Renderer {
     const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k
     const tw = (Math.max(...l.t.text.split('\n').map(s => this.width(s, bold))) * px) / FONT_PX
     const left = o.right ? x - tw : x, box: [number, number, number, number] = [left, y, tw, l.lines * px * 1.2]
-    // A band's words cut by the map's edge are not drawn: half a goal under the top bar reads as noise.
-    if (role[0] === 'h' && (y < -1 || y + box[3] > this.cam.h + 1 || left < -1 || left + tw > this.cam.w + 1)) return l.lines
-    // Words the minimap, the map buttons or a sheet lie over are not drawn: no name reads half hidden under Fit.
-    if (role !== 'chip' && this.avoid.some(r => overlap(box, r))) return l.lines
+    // A name's box holds the icon before it (`lead` units): the two are drawn together or not at all.
+    const lead = (o.lead ?? 0) * o.k, whole: [number, number, number, number] = [left - lead, y, tw + lead, box[3]]
+    if (role !== 'chip') {
+      // Words cut by the map's edge are not drawn: "ark theme at" at the left edge, half a goal under the top bar, read as noise.
+      if (whole[0] < -1 || whole[1] < -1 || whole[0] + whole[2] > this.cam.w + 1 || whole[1] + whole[3] > this.cam.h + 1) return l.lines
+      // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit.
+      if (this.avoid.some(r => overlap(whole, r))) return l.lines
+    }
     if (role !== 'chip') this.words.push(box)
     const t = l.t
     t.tint = o.color
@@ -522,12 +563,15 @@ export class Renderer {
     this.shown.push(s)
   }
 
+  /** Whether card i's text in `role` was drawn this frame. */
+  private shows(i: number, role: string) { return !!this.labels.get(`${i}|${role}`)?.t.visible }
+
   /** A strength for words: as given while the view moves; at rest, full or nothing, so no text settles faint. */
   private settle(a: number) { return this.resting ? (a >= 0.5 ? 1 : 0) : a }
 
   /** Labels drawn this frame with their on-screen size and strength, for tests. */
-  shownText(): { text: string; px: number; alpha: number; floor: number; role: string; box: [number, number, number, number] }[] {
-    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => { const b = t.getBounds(); return { text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha, floor: floorOf(t.label), role: t.label, box: [b.x, b.y, b.width, b.height] } })
+  shownText(): { text: string; px: number; alpha: number; floor: number; role: string; id: string; box: [number, number, number, number] }[] {
+    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => { const b = t.getBounds(); return { text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha, floor: floorOf(t.label), role: t.label, id: this.data[this.labelNode.get(t) ?? 0]?.id ?? '', box: [b.x, b.y, b.width, b.height] } })
   }
 
   // ----- drawing -----
@@ -555,7 +599,7 @@ export class Renderer {
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.quoteCards = []
-    this.faces = []
+    this.cards = []
     this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
@@ -620,6 +664,7 @@ export class Renderer {
     const g = this.bodies
     if (w < 2) return
     this.drawnStamp[i] = this.frameNo
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h] })
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
     const dim = dimmed ? DIM : 1
@@ -637,37 +682,44 @@ export class Renderer {
     const hot = i === this.hover, sel = i === this.selected
     // A live change: the card lands lit (a halo in its own colour, its edge flared to white and its body
     // brightened) and holds most of that for the first second before it fades.
-    const flash = Math.pow(this.glow.get(i) ?? 0, 0.6)
-    if (flash > 0.02) {
-      const sp = Math.min(34, Math.max(12, w * 0.08)) * (0.6 + 0.4 * flash)
-      for (let s = 4; s >= 1; s--) g.roundRect(x - sp * s / 4, y - sp * s / 4, w + sp * s / 2, h + sp * s / 2, r + sp * s / 4).fill({ color: mix(tone, 0xffffff, 0.3), alpha: 0.3 * flash * alpha })
-    }
     if (w > 60) {
       // The soft shadow that lifts a card off the stage.
       const sp = Math.min(18, w * 0.06)
       for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
     }
+    const f0 = this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
+    if (flash > 0.02) {
+      // One soft halo outside the card, over its shadow and under its body: twelve rings 2 px apart easing to nothing,
+      // that breathe twice in the first 1.6 s and then fade with the glow.
+      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.4 * Math.sin((Math.PI * t) / 800) ** 2 : 1
+      const color = mix(tone, 0xffffff, 0.5), peak = 0.75 * flash * breath * alpha
+      for (let s = 1; s <= 12; s++) g.roundRect(x - 2 * s + 1, y - 2 * s + 1, w + 4 * s - 2, h + 4 * s - 2, r + 2 * s).stroke({ width: 2.2, color, alpha: peak * (1 - s / 13) ** 1.6 })
+    }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
-    const edge = sel ? COLORS.focus : hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
+    // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
+    const edge = hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
     g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
     const o = { k, x, y, alpha, dim: dimmed }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
-    // its open face (summary and quotes). Each handoff is complementary, so the words in view always add up to one name; at rest it snaps to one side.
+    // its open face (summary and quotes). Each handoff passes through nothing: the one side fades out before the other
+    // fades in, so two names are never legible at once; at rest it snaps to one side.
     const snap = (v: number) => (this.resting ? (v >= 0.5 ? 1 : 0) : v)
-    const head = snap(smooth(HAND_A, HAND_B, open))
+    // At rest the name is on the band exactly when the inside is drawn (innerShown): a container kept closed because its
+    // cards could not be named keeps its name on its face.
+    const head = this.resting ? (kids ? this.innerShown(i) : 0) : smooth(HAND_A, HAND_B, open)
     const [oa, ob] = itemOpenAt(this.cam.w)
     const deep = container ? 0 : snap(smooth(oa, ob, w))
     // The open face takes over only where it can be laid out; otherwise the closed face stays, so a selected item
     // is never a blank card.
-    const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * deep }, w, h)
-    const faceA = (1 - head) * (opened ? 1 - deep : 1)
+    const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * fadeIn(deep) }, w, h)
+    const faceA = fadeOut(head) * (opened ? fadeOut(deep) : 1)
     if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA }, lw, lh)
     const inner = this.innerShown(i)
     if (inner > 0.02) {
-      this.header(i, d, tone, { ...o, alpha: alpha * head }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
+      this.header(i, d, tone, { ...o, alpha: alpha * fadeIn(head) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
     }
   }
@@ -739,8 +791,11 @@ export class Renderer {
     const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
     const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
     if (w < 120 || h < 80) return false
+    // A neighbour less than half on the map (of as much of it as the map could hold) stays a closed card: no open face
+    // peeking from under the map's edge.
+    const seen = (Math.min(card.x + cw, this.cam.w) - Math.max(card.x, 0)) * (Math.min(card.y + ch, this.cam.h) - Math.max(card.y, 0))
+    if (i !== this.selected && !this.here.includes(i) && seen < 0.5 * Math.min(cw, this.cam.w) * Math.min(ch, this.cam.h)) return false
     const o = { ...card, x: x0, y: y0 }
-    if (card.alpha > 0.3) this.faces.push([x0, y0, w, h])
     const { kk, level, two } = this.faceScale(d, w, h, o.k)
     const size = 24
     // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
@@ -750,8 +805,8 @@ export class Renderer {
     let y = 18 + p.lift
     const lead = size * (ICON + ICON_GAP)
     const iconY = y + (size * 1.2 - size * ICON) / 2
-    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8 + p.air
-    if (this.labels.get(`${i}|otitle`)?.t.visible) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
+    y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true, lead }) * size * 1.2 + 8 + p.air
+    if (this.shows(i, 'otitle')) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
     if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
     const { QS, CS, gap, head, moreH, line } = FACE
     // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
@@ -765,19 +820,26 @@ export class Renderer {
     const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
     let shown = 0
     if (quotes) {
-      if (headOn) {
+      const g = this.bodies
+      // A quote the minimap or a map button lies over is left to the details panel, not drawn half hidden; a row with
+      // none drawn takes no room, and the heading is drawn only over a quote.
+      const clear = (k: number, top: number) => {
+        const rh = rowH(Math.floor(k / cols)), lx = pad + (k % cols) * (qw + gap)
+        return !this.avoid.some(r => overlap([o.x + lx * kk, o.y + top * kk, qw * kk, rh * kk], r))
+      }
+      const firstRow = Array.from({ length: Math.min(n, cols) }, (_, k) => k)
+      if (headOn && firstRow.some(k => clear(k, y + head))) {
         this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
         y += head
       }
-      const g = this.bodies
       for (let r = 0; r * cols < n; r++) {
         const rh = rowH(r), last = (r + 1) * cols >= n
         if (y + rh + (last ? 0 : moreH) > bottom) break
+        const before = shown
         for (let k = r * cols; k < Math.min(n, (r + 1) * cols); k++) {
           const q = d.quotes[k], lx = pad + (k % cols) * (qw + gap)
           const sx = o.x + lx * kk, sy = o.y + y * kk, sw = qw * kk, sh = rh * kk, rr = 6 * kk
-          // A quote the minimap or a map button lies over is left to the details panel, not drawn half hidden.
-          if (this.avoid.some(r => overlap([sx, sy, sw, sh], r))) continue
+          if (!clear(k, y)) continue
           // The quote under the pointer brightens: a click opens it.
           const hot = !!this.pointer && this.pointer[0] >= sx && this.pointer[1] >= sy && this.pointer[0] <= sx + sw && this.pointer[1] <= sy + sh
           g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 3 : 1.5, color: COLORS.quote, alpha: o.alpha })
@@ -787,11 +849,11 @@ export class Renderer {
           if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
           shown++
         }
-        y += rh + gap + p.air
+        if (shown > before) y += rh + gap + p.air
       }
     }
     const rest = n - shown
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y })
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
     return true
   }
 
@@ -809,6 +871,48 @@ export class Renderer {
   /** The title colour: a dimmed card's title steps down to the body colour, still above 4.5:1 on its fill. */
   private titleColor(o: Box) { return o.dim ? COLORS.body : COLORS.title }
 
+  /**
+   * An item's or epic's name on its closed face at local scale k: it has the card down to its bar, or to its foot when it
+   * has none, and takes the lines that room holds (`lines`), then shrinks (to 0.85, then 0.72 of its size, and on while it
+   * would still be over 18 px on screen) before it is cut short: no card cuts its name while it has room, and no cut name
+   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does.
+   */
+  private nameFit(i: number, k: number): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
+    const d = this.data[i], [lw, lh] = cardSize(this.tree, i)
+    const W = lw - 32, fh = Math.min(lh, CARD_H)
+    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
+    const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - 10) - 14
+    // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
+    const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / k, ladder = [23, 23 * 0.85, 23 * 0.72]
+    for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
+    const sizes = ladder.filter(s => s >= least)
+    if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
+    const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
+    const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).at(-1)!.endsWith('…')
+    return { size: sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
+  }
+
+  /**
+   * The size item i's name shares with its siblings' (the items and epics of one column or epic): the smallest any of
+   * them needs whole, but never under 0.8 of the base size or 12 px on screen. A name takes the lines its card has room
+   * for at that size; one that is still not whole takes its own smaller size alone.
+   */
+  private columnName(i: number): number {
+    const p = this.tree.parent[i], key = `${this.frameNo}|${p}`
+    const hit = this.shareMemo.get(p)
+    if (hit && hit[0] === key) return hit[1]
+    const r = this.world.rect, z = this.cam.z
+    let share = 23
+    for (const c of this.tree.children[p]) {
+      const kind = this.data[c].kind
+      if (kind !== 'item' && kind !== 'epic') continue
+      const [lw, lh] = cardSize(this.tree, c), k = Math.min((r[c * 4 + 2] * z) / lw, (r[c * 4 + 3] * z) / lh)
+      share = Math.min(share, Math.max(this.nameFit(c, k).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
+    }
+    this.shareMemo.set(p, [key, share])
+    return share
+  }
+
   /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
   private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
@@ -821,29 +925,19 @@ export class Renderer {
     // Title with its icon beside the first line.
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true })
+      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
-      if (this.labels.get(`${i}|title`)?.t.visible) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
       return lines
     }
     switch (d.kind) {
       case 'item':
       case 'epic': {
-        // The name has the card down to its bar, or to its foot when it has none. It takes the lines that room holds,
-        // then shrinks (to 0.85, then 0.72 of its size, and on while it would still be over 18 px on screen) before it is
-        // cut short: no card cuts its name while it has room, and no cut name is drawn large.
-        const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - 10) - 14
-        // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
-        const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / o.k, ladder = [23, 23 * 0.85, 23 * 0.72]
-        for (let s = 23 * 0.72 * 0.9; s * o.k > 18; s *= 0.9) ladder.push(s)
-        const sizes = ladder.filter(s => s >= least)
-        if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
-        const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
-        const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).at(-1)!.endsWith('…')
-        const size = sizes.find(whole) ?? sizes.at(-1) ?? 23
-        titled(size, 14, lines(size), this.titleColor(o))
+        // At its own size (nameFit), or the size its siblings share where that is smaller (columnName).
+        const fit = this.nameFit(i, o.k), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
+        titled(size, 14, fit.lines(size), this.titleColor(o))
         if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, tone, base, footY, footS, lw)
+        if (this.shows(i, 'title')) this.foot(i, d, tone, base, footY, footS, lw)
         break
       }
       case 'product': {
@@ -856,20 +950,25 @@ export class Renderer {
         // prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const two = !fits(size)
         titled(size, two ? 10 : 12 + (30 - size) * 0.6, two ? 2 : 1, this.titleColor(o))
-        const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
-        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
         this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
+        if (!this.shows(i, 'title')) break
+        const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
+        // The goal grows up to a fifth where that lifts it to its floor (a product on a phone's portfolio), as a foot does.
+        const gs = Math.min(19, Math.max(16, Math.ceil((META_PX / o.k) * 4) / 4))
+        this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)))) })
         this.foot(i, d, tone, base, footY, footS, lw)
         break
       }
       case 'horizon':
         titled(26, 10, 1, light)
+        if (!this.shows(i, 'title')) break
         if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: 43 })
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
         this.foot(i, d, tone, base, footY, footS, lw)
         break
       case 'done':
         titled(26, 10, 1, light)
+        if (!this.shows(i, 'title')) break
         this.foot(i, d, tone, base, footY, footS, lw)
         break
     }
@@ -934,9 +1033,9 @@ export class Renderer {
       const two = !fits(v) && room >= 2 * v * 1.2
       if (two) ly = Math.max(1, ly - v * 0.6)
       const lead = v * (ICON + ICON_GAP)
-      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1 })
+      this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1, lead })
       // The icon goes with its name: a name cut by the map's edge leaves no lone icon behind.
-      if (this.labels.get(`${i}|htitle`)?.t.visible) this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
+      if (this.shows(i, 'htitle')) this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
       // The width the name takes, icon included, in band units.
       return lead + Math.min(wrap - lead, (this.width(d.title, true) * v) / FONT_PX)
     }
@@ -946,15 +1045,25 @@ export class Renderer {
         // tally at a column's name size, and new material on a second line at a column's date size.
         const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
         // The name centred in the band on the left; the tally over the new-material alert, centred on the right.
-        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, BAND_PX / o.k))
-        const top = Math.max(1, (hh - 1.6 - t * 1.2) / 2), rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert ? 2 : 1)) / 2)
+        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), fl = BAND_PX / o.k
+        let small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, fl))
+        // New material sits under the tally where the band holds both lines, the two shrunk toward the band's floor to
+        // fit; else on the tally's line after it ("0 of 4 done · 1 new source"): never across the band's bottom rule.
+        const room = hh - 1.6 - 1
+        if (d.alert && 2 * small * 1.2 > room) small = Math.max(Math.min(small, fl), room / 2.4)
+        const stacked = !d.alert || 2 * small * 1.2 <= room
+        const top = Math.max(1, (hh - 1.6 - t * 1.2) / 2), rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert && stacked ? 2 : 1)) / 2)
         // The tally says "3 of 51 done" where "3 of 51 items done" would be cut.
         const [note] = this.fitLine(d.progress ? [d.foot, tallyText(d.progress, d.foot)] : [d.foot], false, small, small, LW / 2)
-        const tally = (Math.max(this.width(note, false), d.alert ? this.width(d.alert, true) : 0) * small) / FONT_PX
+        const alertW = d.alert ? this.width(d.alert, true) : 0, dotW = this.width('  ·  ', false)
+        const tally = ((stacked ? Math.max(this.width(note, false), alertW) : this.width(note, false) + dotW + alertW) * small) / FONT_PX
         titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top)
-        this.text(i, 'hfoot', note, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: LW - 9, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: rtop + small * 1.2, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
+        // One rule per card: a band whose name is not drawn draws none of its words.
+        if (!this.shows(i, 'htitle')) break
+        const noteRight = stacked ? LW - 9 : LW - 9 - ((alertW + dotW) * small) / FONT_PX
+        this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
@@ -963,12 +1072,14 @@ export class Renderer {
         // Every column of a product draws its goal at one size: the largest every one of them fits whole at, on one line
         // or two, not under its floor (bandGoal).
         const used = titled(z(COLUMN_TITLE), 4, LW - 18)
+        if (!this.shows(i, 'htitle')) break
         const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
         const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
-        // The window ("30 Nov–6 Dec") sits right of the name where it fits whole beside it, at its own size or the goal's;
-        // else the band leaves it to the column's closed face and Details.
-        const subAt = [subS, s].find(v => !!d.sub && 9 + used + 12 + (this.width(d.sub, false) * v) / FONT_PX <= LW - 9)
-        if (subAt) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - 9, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        // The window ("30 Nov–6 Dec") sits right of the name, sized to the room left beside it up to its own size, where
+        // that is at least its floor and 11 px; else the band leaves it to the column's closed face and Details.
+        const avail = LW - 9 - (9 + used + 12)
+        const subAt = d.sub ? Math.floor(Math.min(subS, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
+        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - 9, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         const lines = this.fitsLines(d.goal, s, LW - 18) <= 1 ? 1 : 2
         this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
         break
@@ -976,6 +1087,7 @@ export class Renderer {
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
         titled(z(COLUMN_TITLE), 4, LW - 18)
+        if (!this.shows(i, 'htitle')) break
         // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
         {
           // At the size its sibling columns draw their goals.
@@ -986,8 +1098,9 @@ export class Renderer {
         break
       default:
         titled(z(10.5), 5.5, 130, hh - 2)
-        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
         if (d.progress) this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.2, len: LW, th: 1.2 })
+        if (!this.shows(i, 'htitle')) break
+        this.text(i, 'hfoot', d.blockers ? `blocked by ${d.blockers}` : d.foot, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
     }
   }
 
@@ -1025,15 +1138,14 @@ export class Renderer {
       // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
       const ds = this.data[e.s], dt = this.data[e.t]
       const continues = ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId
-      // A narrow map leaves an unlit epic's "continues" line without a chip: it has little room, and the line says it.
-      if (startIn !== endIn && !(continues && !lit && this.cam.w < 500)) {
-        const far = endIn ? e.s : e.t, at = endIn ? first : last, n = at.length
+      // A narrow map names an epic's "continues" line only while that epic is selected: it has little room, and the line says it.
+      if (startIn !== endIn && !(continues && this.cam.w < 500 && focus !== e.s && focus !== e.t)) {
+        const far = endIn ? e.s : e.t, near = endIn ? e.t : e.s, at = endIn ? first : last, n = at.length
         const [px, py] = endIn ? [at[0], at[1]] : [at[n - 2], at[n - 1]]
         // The chip names the card the link really ends at, not the card that end is lifted to off the map ("This
         // month"); several such cards read as the first and how many more.
-        const ends = continues ? [far] : this.farEnds(far, endIn ? e.t : e.s)
-        const title = `${this.data[ends[0]].title}${ends.length > 1 ? ` +${ends.length - 1}` : ''}`
-        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, id: this.data[ends[0]].id, text: continues ? `continues: ${title}` : endIn ? `waits on: ${title}` : `blocks: ${title}` })
+        const ends = continues ? [far] : this.farEnds(far, near)
+        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, id: this.data[ends[0]].id, near, prefix: continues ? 'continues: ' : endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1 })
       }
       if (continues) {
         for (const sp of parts) dashes(g, sp, Math.max(4, gut * 0.12), Math.max(3, gut * 0.08))
@@ -1089,46 +1201,104 @@ export class Renderer {
   private drawChips(chips: Map<number, Chip>) {
     const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4, m = 6
     const placed: [number, number, number, number][] = []
+    const quotes = this.quoteCards.map((q): [number, number, number, number] => [q.x, q.y, q.w, q.h])
     this.chips = []
+    this.stubs = 0
     for (const [far, c] of chips) {
-      if (this.settle(c.alpha) <= 0.01) continue
-      for (const room of [220, 150, 100]) {
-        const [line] = this.wrap(c.text, size, false, room, 1)
+      const a = this.settle(c.alpha)
+      if (a <= 0.01) continue
+      // Off every word, overlay, quote card and other chip always; off every card body near its line, then off every
+      // card but the one its line leaves, then the same anywhere along its edge, a leader along the edge joining it to its line.
+      const fixed = [...this.avoid, ...this.words, ...quotes, ...placed]
+      const others = this.cards.filter(b => b.i !== c.near).map(b => b.r)
+      const all = [...fixed, ...others, ...this.cards.filter(b => b.i === c.near).map(b => b.r)], mine = [...fixed, ...others]
+      // Near its line, whole before shortened; only then slid further along the edge.
+      const tries: [[number, number, number, number][], number, number][] = [
+        ...[220, 150, 100].flatMap(room => [[all, CHIP_REACH, room], [mine, CHIP_REACH, room]] as [[number, number, number, number][], number, number][]),
+        ...[220, 150, 100].map(room => [mine, Infinity, room] as [[number, number, number, number][], number, number]),
+      ]
+      let done = false
+      for (const [taken, reach, room] of tries) {
+        // The count of further cards ("+1") is kept whole: only the name is shortened.
+        const line = chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX)
         const tw = (this.width(line, false) * size) / FONT_PX, bw = tw + 2 * padX, bh = size * 1.2 + 2 * padY
         const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
-        const at = chipSpot(x0, y0, bw, bh, W, H, [[...this.avoid, ...this.faces, ...this.words, ...placed], [...this.avoid, ...this.words, ...placed]], CHIP_REACH)
+        const at = chipSpot(x0, y0, bw, bh, W, H, [taken], reach)
         if (!at) continue
         const [x, y] = at
         placed.push([x, y, bw, bh])
+        const leader = this.leader(c, x, y, bw, bh, a)
         g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
         this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
-        this.chips.push({ x, y, w: bw, h: bh, id: c.id, text: line })
+        this.chips.push({ x, y, w: bw, h: bh, id: c.id, text: line, near: this.data[c.near].id, exit: [c.x, c.y], leader })
+        done = true
         break
       }
+      // No room anywhere on its edge: a short stub where the line leaves says it goes on; Details names the card.
+      if (done) continue
+      this.stubs++
+      g.circle(Math.min(W - 4, Math.max(4, c.x)), Math.min(H - 4, Math.max(4, c.y)), 3.5).fill({ color: c.color, alpha: c.alpha }).stroke({ width: 1.5, color: COLORS.base, alpha: c.alpha })
     }
   }
 
-  /** The selection's ring, with a faint outer one, and the hover's thin ring. */
+  /**
+   * A chip slid more than LEADER px from where its line leaves the map is joined to it by a thin leader along the map's
+   * edge, in the line's colour, so the chip never reads as another line's.
+   */
+  private leader(c: Chip, x: number, y: number, w: number, h: number, alpha: number): boolean {
+    const W = this.cam.w, H = this.cam.h, e = 3
+    const nx = Math.min(x + w, Math.max(x, c.x)), ny = Math.min(y + h, Math.max(y, c.y))
+    if (Math.hypot(nx - c.x, ny - c.y) <= LEADER) return false
+    const g = this.marks
+    if (c.x <= 2 || c.x >= W - 2) {
+      const ex = c.x <= 2 ? e : W - e
+      g.moveTo(c.x, c.y).lineTo(ex, c.y).lineTo(ex, ny).lineTo(c.x <= 2 ? x : x + w, ny)
+    } else {
+      const ey = c.y <= 2 ? e : H - e
+      g.moveTo(c.x, c.y).lineTo(c.x, ey).lineTo(nx, ey).lineTo(nx, c.y <= 2 ? y : y + h)
+    }
+    g.stroke({ width: 1.5, color: c.color, alpha, cap: 'round', join: 'round' })
+    return true
+  }
+
+  /**
+   * The selection's ring, with a faint outer one, and the hover's thin ring; each only around a card this frame drew. A
+   * selected card not drawn at this zoom (an item inside a closed epic) is ringed where it is drawn: the card holding
+   * it, by a thinner dashed ring that says "in here", never an empty box over another card's words.
+   */
   private drawMarks() {
     const g = this.marks
-    for (const [i, width, alpha] of [[this.hover, 1.5, 0.7], [this.selected, 2.5, 1]] as const) {
-      if (i <= 0 || (i === this.hover && i === this.selected) || (i === this.hover && this.drawnStamp[i] !== this.frameNo)) continue
+    const drawn = (i: number) => i > 0 && this.drawnStamp[i] === this.frameNo
+    const sel = this.selected > 0 ? (drawn(this.selected) ? this.selected : this.rep(this.selected)) : -1
+    this.ring = drawn(sel) ? { id: this.data[sel].id, dashed: sel !== this.selected } : null
+    for (const [i, width, alpha] of [[this.hover, 1.5, 0.7], [sel, 2.5, 1]] as const) {
+      if (!drawn(i) || (i === this.hover && i === sel)) continue
       const [x, y, w, h] = this.screenRect(i)
       const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
+      if (i === sel && sel !== this.selected) {
+        dashes(g, roundRectPath(x - 3, y - 3, w + 6, h + 6, r + 3), 7, 5)
+        g.stroke({ width: 1.5, color: COLORS.focus, alpha: 0.9, cap: 'round' })
+        continue
+      }
       g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width, color: COLORS.focus, alpha })
       if (i === this.selected) g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
-      // A selected card that just changed glows outside its ring, where the ring cannot cover the halo.
-      const f = i === this.selected ? Math.pow(this.glow.get(i) ?? 0, 0.6) : 0
-      if (f > 0.02) {
-        const tone = mix(COLORS[this.data[i].tone], 0xffffff, 0.3)
-        for (let s = 1; s <= 4; s++) g.roundRect(x - 8 - 5 * s, y - 8 - 5 * s, w + 16 + 10 * s, h + 16 + 10 * s, r + 8 + 5 * s).stroke({ width: 5, color: tone, alpha: 0.32 * f * (1 - s / 5) })
-      }
     }
   }
 }
 
 /** Whether two screen rects (x, y, w, h) overlap. */
 const overlap = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+/** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
+function roundRectPath(x: number, y: number, w: number, h: number, r: number): number[] {
+  r = Math.max(0, Math.min(r, w / 2, h / 2))
+  const out: number[] = []
+  for (const [cx, cy, a0] of [[x + w - r, y + r, -Math.PI / 2], [x + w - r, y + h - r, 0], [x + r, y + h - r, Math.PI / 2], [x + r, y + r, Math.PI]]) {
+    for (let s = 0; s <= 6; s++) { const a = a0 + (s / 6) * (Math.PI / 2); out.push(cx + r * Math.cos(a), cy + r * Math.sin(a)) }
+  }
+  out.push(out[0], out[1])
+  return out
+}
 
 function dashes(g: Graphics, sp: number[], on: number, off: number) {
   for (const [x0, y0, x1, y1] of dashSegments(sp, on, off)) g.moveTo(x0, y0).lineTo(x1, y1)

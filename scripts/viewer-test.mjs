@@ -1929,6 +1929,172 @@ try {
       await p.context().close()
     }
 
+    // ---- Round five canvas (council C1-C13): words whole or not at all, one rule per card, open faces, the ring on a
+    // drawn card, chips off other cards, the band's tally, one name size per column, windows, the phone portfolio, the
+    // handoff through nothing, neighbours closed until their cards can be named.
+    const open5 = open4
+    const rest5 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    /** Words a view draws at rest, with the map's size, its overlays and its drawn card bodies. */
+    const look5 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), W = s.width, H = s.height
+      const huds = ['#minimap', '#zoomctl'].map(q => document.querySelector(q).getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
+      return { W, H, huds, words: window.__zbText().filter(t => t.alpha > 0.5), icons: window.__zbIcons(), cards: window.__zbCards(), chips: window.__zbChips(), sel: window.__zb.selected(), here: window.__zb.here() }
+    })
+    const hit5 = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    const off5 = (b, W, H) => b[0] < -1 || b[1] < -1 || b[0] + b[2] > W + 1 || b[1] + b[3] > H + 1
+
+    // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
+    // words; a name cut by the map's edge or lying under the map's buttons is not drawn, nor its icon.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', '1440 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'],
+      [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:month', '1920 This month'], [{ width: 720, height: 450 }, {}, '?in=p:harbor', '200% Harbor'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:month&at=i:sync-merge', 'phone 390 This month'], [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const cut = v.words.filter(t => t.role !== 'chip' && off5(t.box, v.W, v.H)).map(t => t.text.replace(/\n/g, ' '))
+      check(`R5 C1 ${name}: no word is cut by the map's edge`, cut.length === 0, cut.join(' | '))
+      const has = (id, role) => v.words.some(t => t.id === id && t.role === role)
+      const orphan = v.words.filter(t => (['foot', 'block', 'alert', 'goal', 'sub'].includes(t.role) && !has(t.id, 'title')) || (['hfoot', 'halert', 'hsub', 'hgoal'].includes(t.role) && !has(t.id, 'htitle'))).map(t => `${t.id}: ${t.text}`)
+      check(`R5 C1 ${name}: a card whose name is not drawn draws none of its words`, orphan.length === 0, orphan.join(' | '))
+      const lost = v.icons.filter(b => off5(b, v.W, v.H) || v.huds.some(h => hit5(b, h))).map(b => b.map(Math.round).join(','))
+      check(`R5 C1 ${name}: no icon is cut by the map's edge or lies under its buttons`, lost.length === 0, lost.join(' | '))
+      await p.context().close()
+    }
+
+    // C2: an open face never shows a heading with no quote under it, its "in the details panel" line sits inside the card,
+    // and a neighbour less than half on the map keeps its closed face.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:month', '1920 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', '1440 This month'],
+      [{ width: 390, height: 844 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, phone, '?in=i:e-sync&at=i:e-sync', 'phone 320 epic'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const faces = [...new Set(v.words.filter(t => t.role === 'otitle').map(t => t.id))]
+      const info = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), quotes: window.__zb.quoteRects(id) })), faces)
+      const bare = v.words.filter(t => t.role === 'oquotes' && !info.find(f => f.id === t.id).quotes.some(q => q[1] >= t.box[1] + t.box[3] - 1)).map(t => t.id)
+      check(`R5 C2 ${name}: every "Where this comes from" heading has a quote under it`, bare.length === 0, bare.join(' | '))
+      const loose = v.words.filter(t => t.role === 'omore' && t.box[1] + t.box[3] > (() => { const r = info.find(f => f.id === t.id).r; return Math.min(r[1] + r[3], v.H) })() - 4).map(t => `${t.id}: ${t.text}`)
+      check(`R5 C2 ${name}: the quotes-in-the-details-panel line sits inside its card`, loose.length === 0, loose.join(' | '))
+      /** The share of a card on the map, of as much of it as the map could hold. */
+      const share = r => (Math.max(0, Math.min(r[0] + r[2], v.W) - Math.max(r[0], 0)) * Math.max(0, Math.min(r[1] + r[3], v.H) - Math.max(r[1], 0))) / (Math.min(r[2], v.W) * Math.min(r[3], v.H))
+      const peek = info.filter(f => f.id !== v.sel && !v.here.includes(f.id)).filter(({ r }) => share(r) < 0.5).map(f => f.id)
+      check(`R5 C2 ${name}: no neighbour less than half on the map shows its open face`, peek.length === 0, peek.join(' | '))
+      const mute = v.cards.filter(c => c.box[2] >= 300 && c.box[3] >= 200 && share(c.box) >= 0.5 && !v.words.some(t => t.id === c.id && /title$/.test(t.role))).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
+      check(`R5 C2 ${name}: a large card mostly on the map is named`, mute.length === 0, mute.join(' | '))
+      await p.context().close()
+    }
+
+    // C3: the selection's ring is drawn only around a card the map draws: an item inside a closed epic is ringed, dashed,
+    // where it is drawn.
+    {
+      const p = await open5({ width: 390, height: 844 }, '?in=h:harbor:month&at=i:sync-merge', phone)
+      const ring = await p.evaluate(() => window.__zbRing())
+      const drawn = !!ring && await p.evaluate(id => window.__zbCards().some(c => c.id === id), ring.id)
+      check('R5 C3 phone 390: an item drawn nowhere is ringed where it is drawn, dashed', !!ring && drawn && ring.dashed && ring.id !== 'i:sync-merge', JSON.stringify(ring))
+      await p.context().close()
+      const d = await open5({ width: 1440, height: 900 }, '?in=i:e-sync&at=i:sync-retry')
+      const box = await d.locator('#canvas').boundingBox()
+      await d.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      for (let k = 0; k < 14; k++) { await d.mouse.wheel(0, 200); await d.waitForTimeout(80) }
+      await rest5(d)
+      const r2 = await d.evaluate(() => window.__zbRing()), sel = await d.evaluate(() => window.__zb.selected())
+      const drawn2 = !!r2 && await d.evaluate(id => window.__zbCards().some(c => c.id === id), r2.id)
+      check('R5 C3 1440: wheeled out with an item selected, its ring is dashed on the drawn card that holds it', sel === 'i:sync-retry' && drawn2 && r2.dashed && r2.id !== sel, `${sel}: ${JSON.stringify(r2)}`)
+      await d.context().close()
+    }
+
+    // C4: a link's chip never lies inside a card other than the one its line leaves, is joined to its line by a leader when
+    // slid away from it, is never dropped where its edge has room, and a narrow map names a "continues" line only for its epic.
+    for (const [vp, extra, q, name] of [
+      [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'], [{ width: 390, height: 844 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 390 item'],
+      [{ width: 1440, height: 900 }, {}, '?in=i:sync-queue&at=i:sync-queue', '1440 item'], [{ width: 1920, height: 1080 }, {}, '?in=i:e-sync&at=i:e-sync', '1920 epic'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week&at=h:harbor:week', 'phone 390 This week'], [{ width: 320, height: 568 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 320 item'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const inside = v.chips.filter(c => v.cards.some(b => b.id !== c.near && hit5([c.x, c.y, c.w, c.h], b.box))).map(c => c.text)
+      check(`R5 C4 ${name}: no chip lies inside a card its line does not leave`, inside.length === 0, inside.join(' | '))
+      const far = v.chips.filter(c => { const nx = Math.min(c.x + c.w, Math.max(c.x, c.exit[0])), ny = Math.min(c.y + c.h, Math.max(c.y, c.exit[1])); return Math.hypot(nx - c.exit[0], ny - c.exit[1]) > 24 && !c.leader }).map(c => c.text)
+      check(`R5 C4 ${name}: a chip slid away from its line is joined to it by a leader`, far.length === 0, far.join(' | '))
+      await p.context().close()
+    }
+    {
+      const p = await open5({ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync')
+      const chips = await p.evaluate(() => ({ texts: window.__zbChips().map(c => c.text), stubs: window.__zbStubs() }))
+      check('R5 C4 1920 epic: every link leaving the map keeps its chip, none left a bare stub', chips.texts.length >= 1 && chips.stubs === 0, `${chips.texts.join(' | ')}; ${chips.stubs} stubs`)
+      await p.context().close()
+      const w = await open5({ width: 390, height: 844 }, '?in=h:harbor:week&at=h:harbor:week', phone)
+      const wc = await w.evaluate(() => window.__zbChips().map(c => c.text))
+      check('R5 C4 phone 390 This week selected: no "continues" chip for an epic not selected', wc.every(t => !t.startsWith('continues')), wc.join(' | '))
+      await w.context().close()
+    }
+
+    // C5: a product's tally and its new material stay inside its header band.
+    {
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:trailhead')
+      const v = await look5(p), band = await p.evaluate(() => window.__zbBand('p:trailhead'))
+      const out = v.words.filter(t => t.id === 'p:trailhead' && ['hfoot', 'halert'].includes(t.role) && t.box[1] + t.box[3] > band[1] + band[3] + 0.5).map(t => t.text)
+      check('R5 C5 1440 Trailhead: the tally and "1 new source" stay inside the product\'s band', v.words.some(t => t.role === 'halert' && t.id === 'p:trailhead') && out.length === 0, `${out.join(' | ')}; band ${band.map(Math.round)}`)
+      await p.context().close()
+    }
+
+    // C6: the cards of one column name themselves at one size.
+    for (const [vp, extra, q, col, name] of [
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:month&at=i:sync-merge', 'h:harbor:month', 'phone 390 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', 'h:harbor:month', '1440 This month'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const kids = await p.evaluate(c => window.__zb.children(c).map(k => k.id), col)
+      const names = (await look5(p)).words.filter(t => t.role === 'title' && kids.includes(t.id))
+      check(`R5 C6 ${name}: every card's name in the column at one size`, names.length >= 2 && names.every(t => Math.abs(t.px - names[0].px) < 0.05), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+
+    // C7: a column's window ("30 Nov–6 Dec") is drawn beside its name where the band has room for it.
+    for (const [vp, extra, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [{ width: 390, height: 844 }, phone, 'phone 390']]) {
+      const p = await open5(vp, '?in=h:harbor:week', extra)
+      const v = await look5(p)
+      check(`R5 C7 ${name} This week: its window is drawn beside its name`, v.words.some(t => t.id === 'h:harbor:week' && t.role === 'hsub' && t.px >= 11), v.words.filter(t => t.id === 'h:harbor:week').map(t => `${t.role}:${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+
+    // C8: three products on a portrait phone take its width, one across, their goals drawn.
+    {
+      const p = await open5({ width: 320, height: 568 }, '', phone)
+      const v = await look5(p)
+      const cards = await p.evaluate(() => window.__zb.children('').map(c => window.__zb.cardRect(c.id)))
+      const goals = v.words.filter(t => t.role === 'goal')
+      check('R5 C8 phone 320 portfolio: three products one across, each seven tenths of the map wide or more', cards.length === 3 && new Set(cards.map(r => Math.round(r[0]))).size === 1 && cards.every(r => r[2] >= 0.7 * v.W), cards.map(r => r.map(Math.round).join(',')).join(' | '))
+      check('R5 C8 phone 320 portfolio: the products on the map show their goals', goals.length >= 2 && goals.every(t => t.px >= 10), goals.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+
+    // C10: in flight a card's closed and open faces cross-fade through nothing: never both names at once.
+    {
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor')
+      const r = await p.evaluate(() => window.__zb.cardRect('i:sync-queue')), box = await p.locator('#canvas').boundingBox()
+      const frames = p.evaluate(() => new Promise(done => {
+        const out = [], t0 = performance.now()
+        const tick = () => { const w = window.__zbText(); if (w.some(t => t.alpha > 0.02 && t.alpha < 0.98)) out.push(w.filter(t => t.alpha > 0.02).map(t => [t.id, t.role])); if (performance.now() - t0 < 6000) requestAnimationFrame(tick); else done(out) }
+        requestAnimationFrame(tick)
+      }))
+      await p.mouse.move(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
+      for (let k = 0; k < 30; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(150) }
+      const seen = await frames
+      const both = seen.flatMap(f => f.filter(([id, role]) => role === 'title' && f.some(([j, r2]) => j === id && (r2 === 'otitle' || r2 === 'htitle'))).map(([id]) => id))
+      check('R5 C10 1440 wheeling into an item, no frame shows a card\'s closed and open names at once', seen.length >= 1 && both.length === 0, `${seen.length} frames mid-fade; both in ${[...new Set(both)].join(', ')}`)
+      await p.context().close()
+    }
+
+    // C12: a neighbour whose cards could not be named stays closed: every card on the map, clear of its buttons, is named.
+    {
+      const p = await open5({ width: 390, height: 844 }, '?in=h:harbor:week', phone)
+      await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest5(p)
+      const v = await look5(p)
+      const bare = v.cards.filter(c => c.box[2] >= 60 && !off5(c.box, v.W, v.H) && !v.huds.some(h => hit5(c.box, h)) && !v.words.some(t => t.id === c.id && /title$/.test(t.role))).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
+      check('R5 C12 phone 390 after Escape to Harbor: every card wholly on the map is named, none a wordless box', v.here.at(-1) === 'p:harbor' && bare.length === 0, `${v.here.join(' > ')}; ${bare.join(' | ')}`)
+      await p.context().close()
+    }
     // The twelve-team program, seeded into this server beside the samples: fifteen products.
     {
       const { execFileSync } = await import('node:child_process')
@@ -1989,6 +2155,23 @@ try {
       check(`C8 ${name}: the portfolio lands with at least six product names, none under 12 px (a long name shrinks to fit its card)`, names.length >= 6 && names.every(t => t.px >= 12), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
       check(`C8 ${name}: ${across.join(' or ')} products across`, across.includes(cols), `${cols} across`)
       check(`C8 ${name}: the grid's first row takes ${share * 100}% of the map's width or more`, span >= share * stageW, `${Math.round(span)} of ${Math.round(stageW)} px`)
+      await p.context().close()
+    }
+    // The twelve-team program: words whole or not at all, one rule per card, and no wordless card wholly on the map
+    // (round five C1, C12), on a phone, at 200% and at 1440.
+    for (const [vp, extra, q, name] of [
+      [{ width: 320, height: 568 }, phone, '', 'phone 320 program portfolio'], [{ width: 390, height: 844 }, phone, '?in=p:atlas-payments', 'phone 390 Atlas Payments'],
+      [{ width: 720, height: 450 }, {}, '?in=p:atlas-payments', '200% Atlas Payments'], [{ width: 1440, height: 900 }, {}, '?in=h:atlas-payments:week', '1440 Atlas Payments This week'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const cut = v.words.filter(t => t.role !== 'chip' && off5(t.box, v.W, v.H)).map(t => t.text.replace(/\n/g, ' '))
+      const has = (id, role) => v.words.some(t => t.id === id && t.role === role)
+      const orphan = v.words.filter(t => (['foot', 'block', 'alert', 'goal', 'sub'].includes(t.role) && !has(t.id, 'title')) || (['hfoot', 'halert', 'hsub', 'hgoal'].includes(t.role) && !has(t.id, 'htitle'))).map(t => `${t.id}: ${t.text}`)
+      const bare = v.cards.filter(c => c.box[2] >= 60 && !off5(c.box, v.W, v.H) && !v.huds.some(h => hit5(c.box, h)) && !v.words.some(t => t.id === c.id && /title$/.test(t.role))).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
+      check(`R5 C1 ${name}: no word is cut by the map's edge`, cut.length === 0, cut.join(' | '))
+      check(`R5 C1 ${name}: a card whose name is not drawn draws none of its words`, orphan.length === 0, orphan.slice(0, 4).join(' | '))
+      check(`R5 C12 ${name}: every card wholly on the map and clear of its buttons is named`, bare.length === 0, bare.slice(0, 4).join(' | '))
       await p.context().close()
     }
   }
