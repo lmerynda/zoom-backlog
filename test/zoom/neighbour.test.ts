@@ -15,6 +15,13 @@ describe('reading order', () => {
     const wobbly: Slot[] = [{ i: 2, x: 120, y: 10, w: 100, h: 60 }, { i: 1, x: 0, y: 0, w: 100, h: 60 }, { i: 3, x: 0, y: 80, w: 100, h: 60 }]
     expect(readingOrder(wobbly).map(s => s.i)).toEqual([1, 2, 3])
   })
+  it('reads a product\'s columns of different heights, tops in line, left to right: This week first, not the short Done', () => {
+    const columns: Slot[] = [
+      { i: 40, x: 645, y: 150, w: 197, h: 120 }, { i: 10, x: 0, y: 150, w: 197, h: 349 },
+      { i: 30, x: 430, y: 150, w: 197, h: 200 }, { i: 20, x: 215, y: 150, w: 197, h: 349 }, { i: 50, x: 0, y: 520, w: 197, h: 90 },
+    ]
+    expect(readingOrder(columns).map(s => s.i)).toEqual([10, 20, 30, 40, 50])
+  })
   it('is empty for no cards', () => { expect(readingOrder([])).toEqual([]) })
 })
 

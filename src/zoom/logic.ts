@@ -59,13 +59,17 @@ export function match(query: string, text: string): number {
 export interface Slot { i: number; x: number; y: number; w: number; h: number }
 export type Dir = 'left' | 'right' | 'up' | 'down'
 
-/** Siblings in reading order: rows top to bottom (cards whose centres lie within the row's first card's half height), left to right. */
+/**
+ * Siblings in reading order: rows top to bottom, each left to right. A row is the cards whose tops lie within half
+ * the height of the shorter of them and its first card: a product's columns of different heights, tops in line, are
+ * one row, so the first is the left one (This week), not the shortest (Done).
+ */
 export function readingOrder(slots: Slot[]): Slot[] {
-  const rest = [...slots].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x)
+  const rest = [...slots].sort((a, b) => a.y - b.y || a.x - b.x)
   const out: Slot[] = []
   while (rest.length) {
-    const top = rest[0], cy = top.y + top.h / 2
-    const row = rest.filter(s => Math.abs(s.y + s.h / 2 - cy) < top.h / 2).sort((a, b) => a.x - b.x)
+    const top = rest[0]
+    const row = rest.filter(s => s.y - top.y < Math.min(top.h, s.h) / 2).sort((a, b) => a.x - b.x)
     out.push(...row)
     for (const s of row) rest.splice(rest.indexOf(s), 1)
   }
