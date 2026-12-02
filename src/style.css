@@ -233,7 +233,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .tools { order: 2; margin-left: auto; }
   #crumbs { order: 3; flex: 1 1 100%; padding-bottom: 4px; }
   #crumbs:not(:has(.sep)) { display: none; }
-  .crumb { white-space: normal; text-align: left; flex: 0 1 auto; min-width: 0; }
+  .crumb { text-align: left; flex: 0 1 auto; min-width: 3ch; }
+  .crumb:last-child { flex-shrink: 0.25; }
+  .sep { flex: none; }
 }
 
 /*
@@ -277,6 +279,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock { --panel-ground: var(--solid); position: relative; }
   .panel::after { margin: -44px -14px 0; }
   #log-title { top: -12px; margin: -12px -14px 0; padding: 12px 14px 10px; border-radius: 0; }
+  /* Open, the sheet's tabs name the panel and Details names the card: the grip folds to its Map button beside the tabs */
+  #dock.open .grip { position: absolute; top: 12px; right: 10px; width: auto; min-height: 44px; padding: 0; }
+  #dock.open .grip b { display: none; }
+  #dock.open .tabs { margin: 8px calc(10px + 6.5em) 0 10px; }
   #dock button, #reader button, #dlg-help button { min-height: 44px; }
   /* a link inside a sentence keeps the line's height (WCAG 2.5.8's inline exception) */
   #dock p button.link { min-height: 0; }

@@ -939,6 +939,23 @@ try {
     check('P2 an Inside row is named by its card', (await pf.getByRole('button', { name: /^Harbor Notes Product/ }).count()) === 1)
     await pf.context().close()
 
+    // P3: phone crumbs are one line, parents ellipsised; the open sheet names the card once, in Details
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      const ph = await mk({ width: w, height: h }, true, '/?at=i:sync-queue')
+      const cr = await ph.evaluate(() => {
+        const vis = [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect())
+        const nav = document.getElementById('crumbs').getBoundingClientRect()
+        return { n: vis.length, oneLine: vis.every(r => Math.abs(r.top - vis[0].top) < 1), tall: nav.height, inside: vis.every(r => r.right <= innerWidth) }
+      })
+      check(`P3 ${w}: the crumbs are one line and stay on screen`, cr.n === 2 && cr.oneLine && cr.tall <= 48 && cr.inside, JSON.stringify(cr))
+      await ph.locator('#sheet-grip').tap()
+      await ph.waitForTimeout(200)
+      const names = await ph.evaluate(() => [document.getElementById('grip-name').offsetWidth, document.querySelector('#details .title').offsetWidth, document.getElementById('sheet-grip').getBoundingClientRect().height])
+      check(`P3 ${w}: the open sheet names the card once, its Map button 44 px tall`, names[0] === 0 && names[1] > 0 && names[2] >= 44, names.join())
+      await ph.screenshot({ path: `${SHOTS}/r3-sheet-${w}.png` })
+      await ph.locator('#sheet-grip').tap()
+      await ph.context().close()
+    }
   }
   // ======== end round three page
 

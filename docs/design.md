@@ -165,11 +165,12 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
   dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
 - Phones (below 700 px wide): the map takes the whole width; the dock is a sheet at the foot, folded to a grip that
-  names what Details shows and opening to half the screen with Details and Changes as two tabs; the bar is one row
+  names what Details shows and opening to half the screen with Details and Changes as two tabs (the grip folds to
+  a Map button beside them, so the card is named once, in Details); the bar is one row
   of Search, ? and More (Back, Forward, Add material, New product) and, below 900 px, a second row for the place;
   the reader fills the screen; no minimap; touch targets 44 px. `src/ui/layout.ts` moves the buttons, ids kept.
 - Short or narrow screens (200% zoom, below 600 px tall): Details and Changes are tabs so Details gets the dock,
-  no minimap, and the breadcrumbs keep the last two names whole and fold the rest into "…".
+  no minimap, and the breadcrumbs keep the last two names on one line, a long one ending in "…", and fold the rest into "…".
 - First visit: one line over the stage says how to zoom, dive and find the keys, gone for good on the first
   scroll, click or key. `?` (the key or the bar's button) opens Help: the keys, and each colour and icon in words
   (`src/ui/help.ts`).
