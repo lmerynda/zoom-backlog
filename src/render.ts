@@ -566,8 +566,10 @@ export class Renderer {
       if (at > 0) this.glow.set(at, Math.max(this.glow.get(at) ?? 0, f))
     }
     this.drawChildren(0, 1)
-    this.drawEdges()
+    const chips = this.drawEdges()
     this.drawMarks()
+    // Chips last: over the selection ring, so a ring never runs through a chip's words.
+    this.drawChips(chips)
     return this.flashes.size > 0 || !this.resting
   }
 
@@ -981,7 +983,8 @@ export class Renderer {
     }
   }
 
-  private drawEdges() {
+  /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */
+  private drawEdges(): Map<number, Chip> {
     const edges = aggregateEdges(this.tree, i => this.rep(i))
     const g = this.lines
     const focus = this.selected
@@ -1052,7 +1055,7 @@ export class Renderer {
         }
       }
     }
-    this.drawChips(chips)
+    return chips
   }
 
   /**
