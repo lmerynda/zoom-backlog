@@ -116,6 +116,8 @@ export interface ArrowTree extends CardTree {
   parent(i: number): number
   /** A card Up and Down never leave (a product's horizon column): they stay within it. */
   column(i: number): boolean
+  /** A card no arrow leaves from a card inside it (a product): only a product selected itself steps to another. */
+  product(i: number): boolean
 }
 
 /**
@@ -124,14 +126,17 @@ export interface ArrowTree extends CardTree {
  * never out of the product), and land in that sibling on its card nearest this one's height (the sibling itself when
  * it is empty); Up and Down leave for a
  * sibling above or below of the cards holding this one inside its column (the next epic), never out of the column. With
- * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1).
+ * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1). Down on a
+ * column with cards selects its first card. No arrow from a card inside a product leaves it; a product selected steps
+ * to the product that way.
  */
 export function arrowTarget(t: ArrowTree, from: number, dir: Dir): number {
   const slots = (ids: readonly number[]): Slot[] => ids.map(i => { const [x, y, w, h] = t.rect(i); return { i, x, y, w, h } })
+  if (dir === 'down' && t.column(from) && t.children(from).length) return readingOrder(slots(t.children(from)))[0].i
   const p = t.parent(from), near = toward(slots(t.children(p)), from, dir)
   if (near >= 0) return near
   const horizontal = dir === 'left' || dir === 'right'
-  for (let a = p; a > 0 && (horizontal || !t.column(a)); a = t.parent(a)) {
+  for (let a = p; a > 0 && !t.product(a) && (horizontal || !t.column(a)); a = t.parent(a)) {
     const to = toward(slots(t.children(t.parent(a))), a, dir)
     if (to < 0) { if (t.column(a)) break; continue }
     const inside = t.children(to)

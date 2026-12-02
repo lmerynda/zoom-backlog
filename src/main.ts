@@ -634,7 +634,7 @@ class App implements Ctx {
     if (into < 0) while (from > 0 && !drawn(from)) from = tree.parent[from]
     // A selection out of sight: the first arrow selects the drawn card holding it, so the ring is seen before moving on.
     if (into < 0 && from !== r.selected) { if (from > 0) this.select(this.backlog.data[from].id); return }
-    const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].size }
+    const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].size, product: (i: number) => tree.nodes[i].kind === 'product' }
     let next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? arrowTarget(cards, from, dir) : -1
     // A card the step lands on in a column too closed to show it stands for its drawn holder.
     if (into < 0) while (next > 0 && !drawn(next)) next = tree.parent[next]

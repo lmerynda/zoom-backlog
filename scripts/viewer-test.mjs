@@ -3901,6 +3901,40 @@ try {
       await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
       await p.context().close()
     }
+
+    // K6: the arrow keys stay in the product: Down on a column (This month, Later) selects its first card, Right from the
+    // last column and Down from a column's last card stay in Harbor. Help says so.
+    {
+      const p = await open8({ width: 1440, height: 900 }, '?in=p:harbor')
+      const sel = () => p.evaluate(() => window.__zb.selected())
+      const inHarbor = id => p.evaluate(i => { for (const c of window.__zb.children('p:harbor')) if (c.id === i || window.__zb.children(c.id).some(k => k.id === i)) return true; return false }, id)
+      await p.focus('#canvas'); await p.keyboard.press('ArrowRight')
+      const got = {}
+      for (const col of ['h:harbor:month', 'h:harbor:later']) {
+        for (let k = 0; k < 8 && (await sel()) !== col; k++) await p.keyboard.press('ArrowRight')
+        await p.keyboard.press('ArrowDown'); await rest8(p)
+        const first = (await p.evaluate(c => window.__zb.children(c), col))[0]?.id
+        got[col] = { sel: await sel(), first, here: (await p.evaluate(() => window.__zb.here()))[1] }
+        await p.keyboard.press('Escape'); await rest8(p)
+        await p.evaluate(() => document.getElementById('canvas').focus())
+        if (col === 'h:harbor:month') { await p.keyboard.press('ArrowRight') }
+      }
+      check('R8 K6 1440: Down on This month and on Later selects the column\'s first card, never another product', Object.values(got).every(g => g.sel === g.first && !!g.first && g.here === 'p:harbor'), JSON.stringify(got))
+      // From the last column, Right and Down stay in Harbor.
+      const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
+      await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+      await p.focus('#canvas'); await p.keyboard.press('ArrowRight')
+      for (let k = 0; k < 8 && (await sel()) !== cols.at(-1); k++) await p.keyboard.press('ArrowRight')
+      const last = await sel()
+      await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowDown'); for (let k = 0; k < 12; k++) await p.keyboard.press('ArrowDown')
+      await rest8(p)
+      const end = await sel()
+      check('R8 K6 1440: Right from the last column and Down to the foot of it stay in Harbor', last === cols.at(-1) && await inHarbor(end) && (await p.evaluate(() => window.__zb.here()))[1] === 'p:harbor', `${last} -> ${end}`)
+      await p.locator('#btn-help').click()
+      const help = await p.locator('#dlg-help .keys dd.k').first().evaluate(d => d.parentElement.innerText)
+      check('P3 Help says the arrows stay in the product and Down on a column selects its first card', /inside the product/.test(help) && /column selects its first card/.test(help), help.slice(0, 200))
+      await p.context().close()
+    }
   }
   // ======== end round eight interaction
 
