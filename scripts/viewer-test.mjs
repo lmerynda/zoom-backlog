@@ -231,7 +231,7 @@ try {
   // The Inside list matches the map's children, in their order
   await page.keyboard.press('Enter')
   await settle()
-  const insideNames = await page.locator('#details .inside button').allInnerTexts()
+  const insideNames = await page.locator('#details .inside .i-title').allInnerTexts()
   const kids = await page.evaluate(() => window.__zb.children(window.__zb.selected()))
   check('B5 Details lists what is inside, in the map\'s order', insideNames.length > 0 && insideNames.join('|') === kids.map(k => k.title).join('|'), `${insideNames.join('|')} vs ${kids.map(k => k.title).join('|')}`)
   const insideText = await page.locator('#details .inside li').first().innerText()
@@ -750,7 +750,7 @@ try {
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
     check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
-    await phone.locator('#details button.link', { hasText: 'Harbor Notes' }).tap()
+    await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     await phone.waitForFunction(() => window.__zb.selected() === 'p:harbor')
     check('phone: a product opens from the sheet and the grip names it', (await phone.locator('#grip-name').innerText()) === 'Harbor Notes')
     await phone.locator('#btn-more').tap()
@@ -874,6 +874,23 @@ try {
     }
     const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
 
+    // P2: Details takes its content up to two thirds of the dock, Changes keeps 240 px or more, a cut panel fades at its foot
+    const split = await p.evaluate(() => {
+      const d = document.getElementById('dock').getBoundingClientRect().height, a = document.getElementById('panel-details'), b = document.getElementById('panel-log')
+      return { d, a: a.getBoundingClientRect().height, b: b.getBoundingClientRect().height, more: a.classList.contains('more-below'), cut: a.scrollHeight > a.clientHeight }
+    })
+    check('P2 1440: an item\'s Details is at most two thirds of the dock and taller than half', split.a <= split.d * 0.66 && split.a > split.d * 0.5, JSON.stringify(split))
+    check('P2 1440: Changes keeps at least 240 px', split.b >= 240, JSON.stringify(split))
+    check('P2 a Details cut at its fold is marked to fade there', split.cut && split.more, JSON.stringify(split))
+    await p.locator('#panel-details').evaluate(e => { e.scrollTop = e.scrollHeight })
+    await p.waitForTimeout(100)
+    check('P2 scrolled to its end, Details no longer fades', !(await p.locator('#panel-details').evaluate(e => e.classList.contains('more-below'))))
+    await p.locator('#panel-log').evaluate(e => { e.scrollTop = 300 })
+    await p.waitForTimeout(100)
+    const head = await p.evaluate(() => [document.getElementById('log-title').getBoundingClientRect().top, document.getElementById('panel-log').getBoundingClientRect().top])
+    check('P2 the Changes heading stays at the top of its panel as the log scrolls', Math.abs(head[0] - head[1]) <= 2, head.join())
+    await p.screenshot({ path: `${SHOTS}/r3-item-1440.png` })
+
     // P8: the live dot's name is what its title says (Live, Offline), not a fixed label
     const dot = await p.evaluate(() => document.getElementById('live').title)
     check('P8 the live dot is named by its state', !!dot && (await p.getByRole('img', { name: dot, exact: true }).count()) === 1, dot)
@@ -911,6 +928,17 @@ try {
     check('P7 the file button is dark, not the browser\'s light one', light < 80, dlg.fb)
     await p.screenshot({ path: `${SHOTS}/r3-material-1440.png` })
     await p.context().close()
+
+    // P2: the portfolio's Inside list is full-width rows, a name with no underline over a muted line
+    const pf = await mk({ width: 1440, height: 900 }, false, '/')
+    const rows = await pf.evaluate(() => [...document.querySelectorAll('#details .inside .row-link')].map(b => {
+      const t = b.querySelector('.i-title').getBoundingClientRect(), m = b.querySelector('.i-meta').getBoundingClientRect()
+      return { full: Math.abs(b.getBoundingClientRect().width - b.closest('ul').getBoundingClientRect().width) <= 1, under: getComputedStyle(b).textDecorationLine, below: m.top >= t.bottom - 1 }
+    }))
+    check('P2 Inside rows are full width, no underline, the kind on a second line', rows.length === 3 && rows.every(r => r.full && r.under === 'none' && r.below), JSON.stringify(rows))
+    check('P2 an Inside row is named by its card', (await pf.getByRole('button', { name: /^Harbor Notes Product/ }).count()) === 1)
+    await pf.context().close()
+
   }
   // ======== end round three page
 

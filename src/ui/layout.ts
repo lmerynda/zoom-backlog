@@ -50,6 +50,14 @@ const name = () => {
 new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true })
 name()
 
+// A panel with more below its fold says so: style.css fades its foot while `more-below` is set.
+for (const panel of dock.querySelectorAll<HTMLElement>('.panel')) {
+  const mark = () => panel.classList.toggle('more-below', panel.scrollTop + panel.clientHeight < panel.scrollHeight - 2)
+  panel.addEventListener('scroll', mark, { passive: true })
+  new ResizeObserver(mark).observe(panel)
+  new MutationObserver(mark).observe(panel, { childList: true, subtree: true, characterData: true })
+}
+
 function setMenu(open: boolean) {
   menu.hidden = !open
   more.setAttribute('aria-expanded', String(open))

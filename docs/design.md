@@ -160,6 +160,8 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   watched landing on the map; products and epics carry a progress bar of their finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
+- The dock gives Details the height its card needs, up to two thirds, and Changes the rest (240 px or more); a panel
+  cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
   dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
 - Phones (below 700 px wide): the map takes the whole width; the dock is a sheet at the foot, folded to a grip that
