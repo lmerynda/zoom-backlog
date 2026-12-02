@@ -1808,14 +1808,13 @@ try {
     await p.goto(`${BASE}/?in=h:ledgerly:week&at=i:${loose.id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest()
     const seen = () => p.evaluate(id => {
       const r = window.__zb.cardRect(id), s = document.getElementById('stage')
-      return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), on: !!r && r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.clientWidth && r[1] + r[3] <= s.clientHeight, z: window.__zb.zoom() }
+      return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), on: !!r && r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.clientWidth && r[1] + r[3] <= s.clientHeight, here: window.__zb.here().at(-1) }
     }, `i:${loose.id}`)
-    const z0 = await p.evaluate(() => window.__zb.zoom())
     await p.locator('#details [data-act="done"]').click()
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const done = await seen()
-    // The card is large enough to read at the column's zoom: the view pans to it in Done at that zoom (round five K3).
-    check('K4 Mark done: the view goes to the card in Done at the same zoom, still selected and whole on screen', done.sel === `i:${loose.id}` && done.drawn && done.on && Math.abs(Math.log(done.z / z0)) < 0.01, JSON.stringify(done))
+    // The card is large enough to read at the column's zoom: the view pans to it in Done, not into it (round five K3).
+    check('K4 Mark done: the view goes to the card in Done, still selected and whole on screen, without going into it', done.sel === `i:${loose.id}` && done.drawn && done.on && done.here !== `i:${loose.id}`, JSON.stringify(done))
     await p.locator('#details [data-act="reopen"]').click()
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const back = await seen()
