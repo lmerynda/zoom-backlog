@@ -196,8 +196,8 @@ export function stackColumns(sizes: [number, number][], width: number, most: num
   return cells(1)
 }
 
-/** A product read by width draws its band this many CSS px tall at least: its name (half of it) at 16 px. */
-export const READ_BAND_PX = 32
+/** A product read by width draws its band this many CSS px tall at least: its name (half of it) at 22 px, over its tally and new material stacked. */
+export const READ_BAND_PX = 44
 
 /**
  * The band of a product read by `read`, in units: a landscape product's (`band`), or more where that would draw it under

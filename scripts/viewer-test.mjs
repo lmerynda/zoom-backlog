@@ -4431,6 +4431,78 @@ try {
   }
   // ======== end round eight canvas
 
+  // ======== Round nine canvas (council C1-C9): a band's name over what it says and over its columns, counts that keep
+  // "of N", goals inside their bands, windows, chips sized to the place, quote footers, phone epics.
+  // (Reads the samples and the program as round eight canvas left them.)
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest9(p)
+      return p
+    }
+    const shot9 = (p, name) => p.screenshot({ path: `${SHOTS}/R9-${name.replace(/\W+/g, '-')}.png` })
+    const look9 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), f = document.querySelector('#zoomctl').getBoundingClientRect()
+      return { W: s.width, H: s.height, fit: [f.left - s.left, f.top - s.top, f.width, f.height], here: window.__zb.here(), words: window.__zbText().filter(t => t.alpha > 0.5), chips: window.__zbChips(), parents: Object.fromEntries(window.__zbText().map(t => [t.id, window.__zbParent(t.id)])) }
+    })
+    const one9 = t => `${t.id} ${t.role} "${t.text.replace(/\n/g, ' / ')}" @${t.px.toFixed(1)}`
+    const phone320 = [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], phone390 = [{ width: 390, height: 844 }, { touch: true }, 'phone 390']
+    const z200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], d1440 = [{ width: 1440, height: 900 }, {}, '1440'], d1920 = [{ width: 1920, height: 1080 }, {}, '1920']
+    /**
+     * A view's band hierarchy (bands.ts NAME_OVER): every band's name at least 1.15 times what its band says beside and under
+     * it (tally, new material, goal) and an open product's name 1.15 times its columns' names; no goal anywhere larger than
+     * the place's own name.
+     */
+    const bands9 = v => {
+      const bad = [], by = (id, role) => v.words.find(w => w.id === id && w.role === role)
+      for (const t of v.words.filter(w => w.role === 'htitle')) {
+        for (const role of ['hfoot', 'halert', 'hgoal']) { const o = by(t.id, role); if (o && t.px < 1.15 * o.px - 0.05) bad.push(`${one9(t)} over ${role} @${o.px.toFixed(1)}`) }
+        if (t.id.startsWith('p:')) for (const c of v.words.filter(w => w.role === 'htitle' && v.parents[w.id] === t.id)) if (t.px < 1.15 * c.px - 0.05) bad.push(`${one9(t)} over its column ${one9(c)}`)
+      }
+      const place = v.here.at(-1), own = v.words.find(w => w.id === place && w.role === 'htitle')
+      if (own) for (const g of v.words.filter(w => w.role === 'hgoal' && w.px > own.px + 0.05)) bad.push(`${one9(g)} over the place's name @${own.px.toFixed(1)}`)
+      return bad
+    }
+
+    // C1: a band's name reads over its tally, new material, goal and its columns' names (320: Harbor Notes 16 px beside
+    // "1 of 13 done" at 22 and This week at 26; 1920's week landing: a neighbour's goal 31.7 px over the place's 23.5).
+    for (const [[vp, opt, name], q] of [
+      [phone320, '?in=p:harbor'], [phone320, '?in=p:trailhead'], [phone390, '?in=p:harbor'], [z200, '?in=p:harbor'], [z200, '?in=p:atlas-payments'],
+      [d1440, '?in=p:trailhead'], [d1440, '?in=h:harbor:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=p:harbor'], [d1440, '?in=p:atlas-payments'],
+    ]) {
+      const p = await open9(vp, q, opt)
+      const v = await look9(p), bad = bands9(v), product = q.startsWith('?in=p:') ? q.slice(4) : null
+      const own = product ? ['htitle', 'hfoot'].every(r => v.words.some(w => w.id === product && w.role === r)) : true
+      check(`R9 C1 ${name} ${q}: every band's name 1.15 times its tally, new material, goal and columns' names${product ? ', the product named with its count' : ''}`, own && bad.length === 0, `${own ? '' : 'product band without its name and count; '}${bad.slice(0, 4).join(' | ')}`)
+      await shot9(p, `C1-${name}-${q}`)
+      await p.context().close()
+    }
+    // C1: at 320 every program product lands named in a band with its count and new material (eight of twelve kept only a
+    // 13 px name).
+    {
+      const list = (await api('/api/products')).filter(x => x.product.id.startsWith('atlas-')), ids = list.map(x => x.product.id)
+      const bad = []
+      const p = await open9(phone320[0], '', phone320[1])
+      for (const id of ids) {
+        await p.goto(`${BASE}/?in=p:${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest9(p)
+        const v = await look9(p), pid = `p:${id}`, alert = list.find(x => x.product.id === id).ungroomedSources > 0
+        const roles = ['htitle', 'hfoot', ...(alert ? ['halert'] : [])].filter(r => !v.words.some(w => w.id === pid && w.role === r))
+        if (roles.length) bad.push(`${id} without ${roles.join(', ')}`)
+        bad.push(...bands9(v).map(b => `${id}: ${b}`))
+      }
+      check('R9 C1 phone 320: every program product lands with its name, count and new material in its band, the name over them', ids.length >= 12 && bad.length === 0, `${ids.length} products; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round nine canvas
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

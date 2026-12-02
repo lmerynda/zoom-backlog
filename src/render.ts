@@ -15,6 +15,7 @@ import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
+import { goalUnder, NAME_OVER, productBand } from './bands.ts'
 import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
@@ -394,16 +395,18 @@ export class Renderer {
     const k = this.unitScale(i), d = this.data[i], kind = d.kind, LW = (width ?? this.screenRect(i)[2]) / k
     let size: number, wrap: number
     if (kind === 'product') {
-      const hh = (headerShare(this.tree, i) * this.screenRect(i)[3]) / k, r = (this.world.content[i * PLACE + 7] * this.cam.z) / k
-      size = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, Math.min(BAND_TITLE_PX, this.neighbourCap(i)) / k)
-      // Its tally on the right, as header sets it: the line left of it is the name's.
-      const small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, BAND_PX / k))
-      const [note] = this.fitLine(d.progress ? [d.foot, tallyText(d.progress, d.foot)] : [d.foot], false, small, small, LW / 2)
-      const tally = (Math.max(this.width(note, false), d.alert ? this.width(d.alert, true) : 0) * small) / FONT_PX
-      wrap = LW - 18 - tally - 2 * size
+      // Its name beside its tally, as header sets them (productWords); a band with no room for a tally names it alone.
+      const { t, band } = this.productWords(i, LW, k, Math.min(BAND_TITLE_PX, this.neighbourCap(i)))
+      if (band) return { px: band.name * k, fits: true }
+      size = t
+      wrap = LW - 18
     } else {
       const column = kind === 'horizon' || kind === 'done'
-      size = Math.min(column ? COLUMN_TITLE : 10.5, Math.min(BAND_TITLE_PX, this.neighbourCap(i)) / k)
+      // A product's columns are named under its own name, drawn open over them: never as large (a phone's product read by
+      // width named Harbor Notes at 16 px over This week at 26).
+      const p = this.tree.parent[i]
+      const under = column && p > 0 && this.data[p].kind === 'product' && !this.frame(p) && this.innerShown(p) > 0.02 ? this.bandTitlePx(p) / NAME_OVER : Infinity
+      size = Math.min(column ? COLUMN_TITLE : 10.5, Math.min(BAND_TITLE_PX, this.neighbourCap(i), under) / k)
       wrap = column ? LW - 18 : Math.min(130, LW - 18)
     }
     const fits = (v: number) => (this.width(d.title, true) * v) / FONT_PX <= wrap - v * (ICON + ICON_GAP)
@@ -411,6 +414,24 @@ export class Renderer {
     let v = size
     while (v > least && !fits(v)) v = Math.max(least, v - size * 0.04)
     return { px: v * k, fits: fits(v) }
+  }
+
+  /**
+   * The words of product i's open band `LW` units wide at scale k (bands.ts productBand): its name up to half the band's
+   * height, COLUMN_TITLE_K times its columns' names and the cap (`capPx`); its tally up to a column's name size, never
+   * over the name's share; null `band` where no tally fits beside the name.
+   */
+  private productWords(i: number, LW: number, k: number, capPx: number) {
+    const d = this.data[i], hh = (headerShare(this.tree, i) * this.screenRect(i)[3]) / k, r = (this.world.content[i * PLACE + 7] * this.cam.z) / k
+    const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, capPx / k), fl = BAND_PX / k
+    const notes = d.progress ? [...new Set([d.foot, tallyText(d.progress, d.foot)])] : [d.foot]
+    const per = (s: string, bold: boolean) => this.width(s, bold) / FONT_PX
+    const band = productBand({
+      width: LW, height: hh, nameMax: t, least: Math.min(t, Math.max(t * 0.7, fl * NAME_OVER)),
+      tallyMax: Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, fl)), floor: fl,
+      nameW: per(d.title, true), notes: notes.map(n => per(n, false)), alertW: d.alert ? per(d.alert, true) : 0, dotW: per('  ·  ', false),
+    })
+    return { hh, t, notes, band }
   }
 
   /**
@@ -494,7 +515,10 @@ export class Renderer {
   private neighbourCap(i: number): number {
     if (!this.outside(i)) return Infinity
     const P = this.place
-    return this.tree.parent[i] === this.tree.parent[P] && this.data[i].kind === this.data[P].kind ? this.placeOwn : this.placeCap
+    // Done is a column beside the horizons: a row of columns is named at one size, Done's included (1920's week landing
+    // named its row at Done's cap, the cards' names, under its own goals).
+    const column = (j: number) => (this.data[j].kind === 'done' ? 'horizon' : this.data[j].kind)
+    return this.tree.parent[i] === this.tree.parent[P] && column(i) === column(P) ? this.placeOwn : this.placeCap
   }
 
   /**
@@ -541,15 +565,8 @@ export class Renderer {
    */
   private bandNamed(i: number): boolean {
     const [, , w, h] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(w / lw, h / lh), kind = this.data[i].kind
-    if (kind === 'product') {
-      const hh = (headerShare(this.tree, i) * h) / k, r = (this.world.content[i * PLACE + 7] * this.cam.z) / k
-      const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / k) * k
-      if (t < BAND_PX - 0.01) return false
-      // Its name on one line at the least it shrinks to, beside its tally on the right.
-      const d = this.data[i], v = Math.max(t * 0.8, BAND_PX), small = Math.max(BAND_PX, Math.min(COLUMN_TITLE * r * k, BAND_PX))
-      const tally = d.progress ? (this.width(tallyText(d.progress, d.foot), false) * small) / FONT_PX : 0
-      return (this.width(d.title, true) * v) / FONT_PX + v * (ICON + ICON_GAP) <= w - 18 * k - tally - 2 * t
-    }
+    // A product's name on one line beside its tally, as its band sets them (productWords).
+    if (kind === 'product') { const { band } = this.productWords(i, w / k, k, BAND_TITLE_PX); return !!band && band.name * k >= BAND_PX - 0.01 }
     return Math.min((kind === 'horizon' || kind === 'done' ? COLUMN_TITLE : 10.5) * k, BAND_TITLE_PX) >= BAND_PX - 0.01
   }
 
@@ -859,8 +876,12 @@ export class Renderer {
     this.shown.push(s)
   }
 
-  /** Whether card i holds the place (findHere's, or the page's) without being it: drawn open only as the frame around it. */
-  private frame(i: number) { return (this.here.includes(i) && this.here.at(-1) !== i) || (this.place > 0 && i !== this.place && this.tree.isAncestor(i, this.place)) }
+  /**
+   * Whether card i holds the place (findHere's, or the page's) without being it: drawn open only as the frame around it.
+   * The card the page says is the place never is (a 320 program product landed with its week filling the map was named
+   * only in a 13 px strip, its count and new material gone, while the crumbs and the sheet named the product).
+   */
+  private frame(i: number) { return i !== this.place && ((this.here.includes(i) && this.here.at(-1) !== i) || (this.place > 0 && this.tree.isAncestor(i, this.place))) }
 
   /** Whether card i's text in `role` was drawn this frame. */
   private shows(i: number, role: string) { return !!this.labels.get(`${i}|${role}`)?.t.visible }
@@ -1660,24 +1681,19 @@ export class Renderer {
       case 'product': {
         // Sized against its columns' bands, not its own: the name at most COLUMN_TITLE_K times a column's name, its
         // tally at a column's name size, and new material on a second line at a column's date size.
-        const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
-        // The name centred in the band on the left; the tally over the new-material alert, centred on the right.
-        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, capPx / o.k), fl = BAND_PX / o.k
-        let small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, fl))
-        // New material sits under the tally where the band holds both lines, the two shrunk toward the band's floor to
-        // fit; else on the tally's line after it ("0 of 4 done · 1 new source"): never across the band's bottom rule.
-        const room = hh - 1.6 - 1
-        if (d.alert && 2 * small * 1.2 > room) small = Math.max(Math.min(small, fl), room / 2.4)
-        const stacked = !d.alert || 2 * small * 1.2 <= room
-        const top = Math.max(1, (hh - 1.6 - t * 1.2) / 2), rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert && stacked ? 2 : 1)) / 2)
-        // The tally says "3 of 51 done" where "3 of 51 items done" would be cut.
-        const [note] = this.fitLine(d.progress ? [d.foot, tallyText(d.progress, d.foot)] : [d.foot], false, small, small, LW / 2)
-        const alertW = d.alert ? this.width(d.alert, true) : 0, dotW = this.width('  ·  ', false)
-        const tally = ((stacked ? Math.max(this.width(note, false), alertW) : this.width(note, false) + dotW + alertW) * small) / FONT_PX
-        titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top)
+        // The name centred in the band on the left; the tally over the new-material alert, centred on the right, smaller
+        // than the name (productWords): new material under the tally where the band holds both lines, else on the tally's
+        // line after it ("0 of 4 done · 1 new source"), never across the band's bottom rule. A band with no room for the
+        // tally beside the name names the product alone.
+        const { t, notes, band: words } = this.productWords(i, LW, o.k, capPx)
+        const name = words ? words.name : t, top = Math.max(1, (hh - 1.6 - name * 1.2) / 2)
+        titled(name, top, words ? LW - 18 - words.tallyWidth - words.gap : LW - 18, hh - 1.6 - top, !!words)
         this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: w / frame.k, th: 1.6 })
         // One rule per card: a band whose name is not drawn draws none of its words.
-        if (!this.shows(i, 'htitle')) break
+        if (!this.shows(i, 'htitle') || !words) break
+        const small = words.tally, stacked = words.stacked, note = notes[words.note]
+        const rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert && stacked ? 2 : 1)) / 2)
+        const alertW = d.alert ? this.width(d.alert, true) : 0, dotW = this.width('  ·  ', false)
         const noteRight = stacked ? LW - 9 : LW - 9 - ((alertW + dotW) * small) / FONT_PX
         // A change inside lights the tally for as long as the changed card glows.
         const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
@@ -1694,7 +1710,8 @@ export class Renderer {
         const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
         if (!this.shows(i, 'htitle')) break
         const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
-        const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
+        // Its goal under its name by NAME_OVER at least: a name too small to stand over a goal at its floor leaves it to Details.
+        const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
@@ -1706,7 +1723,7 @@ export class Renderer {
         if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
         // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
-        if (need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
+        if (top != null && need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
         break
       }
       case 'done':
@@ -1716,7 +1733,9 @@ export class Renderer {
         // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
         {
           // At the size its sibling columns draw their goals.
-          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s0 = this.bandGoal(this.tree.parent[i], Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl, hh)
+          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
+          if (top == null) break
+          const s0 = this.bandGoal(this.tree.parent[i], top, fl, hh)
           const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)
           this.text(i, 'hfoot', note, { ...base, size: s, color: meta, ly: 38 + (s0 - s) * 0.6 })
         }
