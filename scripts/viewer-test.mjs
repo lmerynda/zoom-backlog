@@ -2398,21 +2398,21 @@ try {
       await p.context().close()
     }
 
-    // K2: the first visit at 200% names every product drawn whole; the first key takes the line away and the portfolio
-    // is fitted again into the room it leaves.
+    // K2: the first visit at 200% names every product drawn whole; the first key takes the line away and nothing moves
+    // (round six K1: the line floats over the map and is never part of the fit).
     for (const [vp, opts, name] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390']]) {
       const p = await open5(vp, '', { ...opts, welcomed: false })
       const look = () => p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect()
         const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title').map(t => t.text.replace(/\n/g, ' '))
         const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
-        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), welcome: !document.getElementById('welcome').hidden }
+        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), z: window.__zb.zoom(), welcome: !document.getElementById('welcome').hidden }
       })
       const first = await look()
       check(`K2 ${name} first visit: the line shows and every product drawn whole is named`, first.welcome && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
       await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
       const after = await look()
-      check(`K2 ${name}: the first key takes the line away and the portfolio moves up into its room, every whole product named`, !after.welcome && after.top < first.top - 12 && after.whole >= first.whole && !after.unnamed.length, `${JSON.stringify(after)} from top ${Math.round(first.top)}`)
+      check(`K2 ${name}: the first key takes the line away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
       await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
       await p.context().close()
     }
@@ -2524,6 +2524,71 @@ try {
     }
   }
   // ======== end round five camera
+
+  // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
+  // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const at6 = async (p, id) => {
+      const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+      return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r }
+    }
+    /** The portfolio as drawn: its zoom, its top row's top, the products drawn whole, those without a name or named under 12 px. */
+    const portfolio6 = p => p.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect()
+      const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title')
+      const px = title => names.find(n => n.text.replace(/\n/g, ' ') === title)?.px ?? 0
+      const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
+      return { z: window.__zb.zoom(), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), whole: cards.length, unnamed: cards.filter(c => !px(c.title)).map(c => c.title), small: cards.filter(c => px(c.title) && px(c.title) < 12).map(c => `${c.title}@${px(c.title).toFixed(1)}`), welcome: !document.getElementById('welcome').hidden }
+    })
+
+    // K1: a first visit is fitted exactly as a return visit (the line is no part of the fit); at 200% the program's portfolio
+    // names a dozen products drawn whole, every name 12 px or more.
+    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 12], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 12], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 8], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
+      const back = await open6(vp, '', opts), again = await portfolio6(back)
+      await back.context().close()
+      const p = await open6(vp, '', { ...opts, welcomed: false }), first = await portfolio6(p)
+      check(`R6 K1 program ${name}: the first visit is fitted as a return visit is, the line over it or not`, Math.abs(first.z / again.z - 1) < 1e-6 && Math.abs(first.top - again.top) < 0.5, `first ${JSON.stringify(first)}, again ${JSON.stringify(again)}`)
+      check(`R6 K1 program ${name} first visit: ${least} or more products drawn whole, every one named at 12 px or more`, first.whole >= least && !first.unnamed.length && !first.small.length, JSON.stringify(first))
+      await p.screenshot({ path: `${SHOTS}/R6-K1-${name.replace(/[ %]/g, '')}-first.png` })
+      await p.context().close()
+    }
+
+    // K1: the first tap of a first visit selects the product under the finger (the line going at touch-down moves nothing).
+    for (const [vp, id] of [[{ width: 390, height: 844 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:harbor']]) {
+      const p = await open6(vp, '', { touch: true, dpr: 2, welcomed: false })
+      const c = await at6(p, id)
+      await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(400); await rest6(p)
+      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), welcome: !document.getElementById('welcome').hidden }))
+      check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it`, s.sel === id && !s.welcome, JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // K1, K3: the stage shoved down 60 px while a finger is down (a row appearing above it) refits nothing: the card stays
+    // under the finger at the same zoom, and the tap selects it.
+    {
+      const p = await open6({ width: 390, height: 844 }, '')
+      const id = 'p:atlas-platform-core', c = await at6(p, id), z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move(c.x, c.y); await p.mouse.down()
+      await p.evaluate(() => { const d = document.createElement('div'); d.id = 'r6-shove'; d.style.cssText = 'height:60px;flex:none'; const s = document.getElementById('stage'); s.parentElement.insertBefore(d, s) })
+      await p.waitForTimeout(200)
+      const mid = await at6(p, id), z1 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.up(); await p.waitForTimeout(300); await rest6(p)
+      const sel = await p.evaluate(() => window.__zb.selected())
+      check('R6 K1 phone 390: the map shoved 60 px mid-press keeps the zoom and the card under the finger, and the tap selects it', Math.abs(z1 / z0 - 1) < 1e-9 && Math.abs(mid.y - c.y) < 1 && Math.abs(mid.x - c.x) < 1 && sel === id, `zoom ${z0} then ${z1}, card centre ${Math.round(c.y)} then ${Math.round(mid.y)}, selected ${sel}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round six camera
 
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

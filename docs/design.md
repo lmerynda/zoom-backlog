@@ -158,7 +158,9 @@ by their tops, so a product starts at This week, not its short Done column), and
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
 lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
-minimap, the map buttons, a sheet laid over it, and the first-visit line while it shows, so on a phone it covers no product), as a band across above and below them or a band down beside them,
+minimap, the map buttons and a sheet laid over it; never the first-visit line, which floats over the map and is no
+part of any fit, so a first visit is fitted as a return visit is and the line going at the first touch, wheel or key
+moves nothing (council round six); on a phone it floats at the map's foot beside Fit), as a band across above and below them or a band down beside them,
 whichever shows the card larger, and of those showing it about as large (within a tenth) the one that puts it nearest
 the stage's middle; in its area the card sits as near the stage's middle as the area allows, and on a portrait map (a
 phone) at the area's top, so what follows it fills the rest rather than the wordless bands holding it (council rounds

@@ -335,6 +335,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock select, #dock input { min-height: 44px; }
   #zoomctl { left: 10px; right: auto; bottom: 10px; }
   #zoomctl button { width: 44px; height: 44px; }
+  /* the fit never makes room for the first-visit line: on a phone it floats at the map's foot beside Fit, off the first row */
+  #welcome { top: auto; bottom: 10px; left: 64px; right: 10px; transform: none; width: auto; max-width: none; padding: 5px 10px; font-size: 12.5px; line-height: 1.35; text-align: left; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
   #reader .reader-head .title { font-size: 17px; }
