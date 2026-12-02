@@ -5,10 +5,10 @@ import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
+import { CARD_W, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -102,9 +102,10 @@ class App implements Ctx {
         else this.cam.set(was.x, was.y, was.z)
       } else if (w !== was.w && !this.cam.flying && this.world) this.refit(...this.placeIds())
       this.dirty = true
-      // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
-      // (The window's shape, not the stage's: a phone's sheet opening halves the stage but turns nothing.)
-      if (this.world && innerWidth < innerHeight !== this.laidPortrait) {
+      // A map turned, or zoomed to 200%, whose portfolio wants another grid: the portfolio is laid out again for it, and
+      // the place refitted on it. (A phone's sheet opening halves the stage's height and is no reason: see layoutGrid.)
+      const g = this.world && w !== was.w ? this.layoutGrid() : this.grid
+      if (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth) {
         const ids = this.placeIds()
         void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
       }
@@ -168,8 +169,18 @@ class App implements Ctx {
     await this.relayout(false)
   }
 
-  /** Whether the last layout was for a portrait map (the portfolio is packed toward the map's shape). */
-  private laidPortrait = false
+  /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
+  private grid: PortfolioGrid = { cols: 1, gap: 0, byWidth: false }
+
+  /**
+   * The grid the portfolio wants on this map: for its clear areas without the first-visit line, which goes. It is asked
+   * when the map's width changes, never its height alone: a phone's sheet opening lays nothing out again.
+   */
+  private layoutGrid(): PortfolioGrid {
+    const s = this.stageEl.getBoundingClientRect()
+    const areas = clearAreas(s.width, s.height, this.overlays(false))
+    return portfolioGrid(this.backlog.tree.children[0].length, areas.map(a => [a[2], a[3]]))
+  }
 
   /** The place the view is in and the selection, by id, to refit after the layout changes. */
   private placeIds(): [string, string | null] {
@@ -196,11 +207,9 @@ class App implements Ctx {
       do {
         this.rebuildAgain = false
         const bl = this.backlog
-        // The portfolio packs its products toward the map's shape: a portrait phone stacks them.
-        // Its shape is the map's with a phone's sheet folded: from the stage's top to the window's foot.
-        this.laidPortrait = innerWidth < innerHeight
-        const s = this.stageEl.getBoundingClientRect()
-        const local = await runLayout(layoutJobs(bl.tree, s.width / Math.max(1, innerHeight - s.top)))
+        // The portfolio's grid follows the map (layoutGrid): a phone lays a dozen products two across.
+        this.grid = this.layoutGrid()
+        const local = await runLayout(layoutJobs(bl.tree, this.grid))
         if (bl !== this.backlog) continue
         this.swap(bl, placeWorld(bl.tree, local), first)
         first = false
@@ -551,16 +560,14 @@ class App implements Ctx {
   }
 
   /**
-   * The whole portfolio, clear of the overlays; where that leaves its products too small to read (a dozen products
-   * stacked on a phone) and its width alone does not, across its width, top first, to be read by panning down.
+   * The whole portfolio, clear of the overlays; where its grid is laid out to be read by width (layout.ts portfolioGrid:
+   * a dozen products two across on a phone), across its width, top first, to be read by panning down.
    */
   private portfolioView(): [number, number, number] {
-    const card = this.rectOf(0), stage = this.stage(), first = this.backlog.tree.children[0][0]
-    const minZ = first != null ? NAME_READ_PX / this.rectOf(first)[2] : 0
-    if (fitZoom(card[2], card[3], stage, 0.92) >= minZ) return diveView(card, stage, 0.92)
+    const card = this.rectOf(0), stage = this.stage()
+    if (!this.grid.byWidth) return diveView(card, stage, 0.92)
     // A height of 0 fits the width alone.
     const z = fitZoom(card[2], 0, stage, 0.92)
-    if (z < minZ) return diveView(card, stage, 0.92)
     return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * 0.92 >= card[2] * z - 1e-6) }, 0.92, z, z)
   }
 
@@ -591,9 +598,9 @@ class App implements Ctx {
    * What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it, and the
    * first-visit line while it shows (a landing fits below it; once it goes, the room it leaves is the map's).
    */
-  private overlays(): Rect[] {
+  private overlays(welcome = true): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock, $('welcome')]) {
+    for (const el of [$('minimap'), $('zoomctl'), this.dock, ...(welcome ? [$('welcome')] : [])]) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }

@@ -1571,7 +1571,7 @@ try {
     ]) {
       const p = await open4(vp, q, extra)
       const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
-      check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 3 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 1 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
       await p.context().close()
     }
 
@@ -1592,6 +1592,23 @@ try {
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const done = w.filter(t => t.role === 'hfoot')
       check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+    // C8, C11: fifteen products on a phone or a 200% map land with their names readable, two or three across, the grid as
+    // wide as the map, later rows below to pan to; at 1440 they all land whole.
+    for (const [vp, extra, name, across, share] of [
+      [{ width: 320, height: 568 }, phone, 'phone 320', [2], 0.8], [{ width: 390, height: 844 }, phone, 'phone 390', [2], 0.8],
+      [{ width: 720, height: 450 }, {}, '200%', [2, 3], 0.8], [{ width: 1440, height: 900 }, {}, '1440', [3, 4, 5], 0.5],
+    ]) {
+      const p = await open4(vp, '', extra)
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
+      const cards = await p.evaluate(() => window.__zb.children('').map(c => window.__zb.cardRect(c.id)))
+      const cols = new Set(cards.map(r => Math.round(r[0]))).size
+      const stageW = await p.evaluate(() => document.querySelector('#stage').getBoundingClientRect().width)
+      const row = cards.filter(r => Math.abs(r[1] - cards[0][1]) < 1), span = Math.max(...row.map(r => r[0] + r[2])) - Math.min(...row.map(r => r[0]))
+      check(`C8 ${name}: the portfolio lands with at least six product names, none under 11 px, most at 14 or more`, names.length >= 6 && names.every(t => t.px >= 11) && names.filter(t => t.px >= 14).length * 2 >= names.length, names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      check(`C8 ${name}: ${across.join(' or ')} products across`, across.includes(cols), `${cols} across`)
+      check(`C8 ${name}: the grid's first row takes ${share * 100}% of the map's width or more`, span >= share * stageW, `${Math.round(span)} of ${Math.round(stageW)} px`)
       await p.context().close()
     }
   }

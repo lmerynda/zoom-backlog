@@ -3,6 +3,7 @@
 // its content box. Dropped: spans (every card is one cell), lanePlace, centreOut and the coupling
 // layout. Added: a header band per node (a horizon's goal sits in it) and fixed grid cells for a
 // container whose children have a given place (a product's three horizons side by side).
+import { NAME_READ_PX } from './logic.ts'
 import type { Side } from './route.ts'
 import type { Tree } from './tree.ts'
 
@@ -159,11 +160,46 @@ export function headerShare(tree: Tree, i: number): number {
   return (tree.nodes[i].header * CARD_H) / (i > 0 && !tree.nodes[i].size ? cardSize(tree, i)[1] : CARD_H)
 }
 
+/** A product's name on its closed face is 30 of the card's 240 units: on a card this wide on screen (CSS px) it reads at 14 px. */
+export const PORTFOLIO_NAME_PX = 112
+/** The share of a clear area the portfolio fills (main.ts portfolioView). */
+const PORTFOLIO_FILL = 0.92
+
 /**
- * One job per container. The portfolio packs its products toward `stageAspect`, the map's width over its height, so a
- * portrait phone stacks them instead of leaving most of its screen empty.
+ * How the portfolio lays out its products: in `cols` columns, row by row, `gap` units apart; `byWidth` when the grid is
+ * taller than the map at the width it is read at, so the view fits its width, top first, and pans down for the rest.
  */
-export function layoutJobs(tree: Tree, stageAspect: number): LayoutJob[] {
+export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
+
+/**
+ * The portfolio's grid for `n` products on a map whose clear areas (logic.ts clearAreas) are `areas` (width, height in
+ * CSS px). Whole, in the column count that draws its cards largest, where that draws them NAME_READ_PX wide; else (a
+ * dozen products on a phone or at 200%) in the most columns whose cards are PORTFOLIO_NAME_PX wide when the grid fits
+ * the map's width (two on a phone), its later rows below the view, unless the whole grid already draws its cards that
+ * wide and the width would draw them less than a quarter larger. A narrow map (under 640 px) keeps half a gutter
+ * between products, so its cards take the width.
+ */
+export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
+  const narrow = Math.max(0, ...areas.map(a => a[0])) < 640, gap = narrow ? GUTTER / 2 : GUTTER
+  const size = (cols: number) => [cols * CARD_W + (cols + 1) * gap, Math.ceil(n / cols) * CARD_H + (Math.ceil(n / cols) + 1) * gap]
+  /** A card's width on screen when the grid fits an area whole, or across its width alone. */
+  const whole = (cols: number) => { const [gw, gh] = size(cols); return Math.max(0, ...areas.map(([aw, ah]) => Math.min(aw / gw, ah / gh))) * PORTFOLIO_FILL * CARD_W }
+  const wide = (cols: number) => Math.max(0, ...areas.map(([aw]) => aw / size(cols)[0])) * PORTFOLIO_FILL * CARD_W
+  let best = 1
+  for (let c = 1; c <= Math.max(1, n); c++) if (whole(c) > whole(best) * 1.0001) best = c
+  if (whole(best) >= NAME_READ_PX) return { cols: best, gap, byWidth: false }
+  let cols = 1
+  for (let c = Math.max(1, n); c >= 1; c--) if (wide(c) >= PORTFOLIO_NAME_PX) { cols = c; break }
+  if (whole(best) >= PORTFOLIO_NAME_PX && wide(cols) < 1.25 * whole(best)) return { cols: best, gap, byWidth: false }
+  // Read by width where its width alone draws the cards 1.15 times their whole size.
+  return { cols, gap, byWidth: wide(cols) >= whole(cols) * 1.15 }
+}
+
+/**
+ * One job per container. The portfolio lays its products out in `portfolio`'s grid (portfolioGrid): a portrait phone
+ * stacks them two across instead of leaving most of its screen empty.
+ */
+export function layoutJobs(tree: Tree, portfolio: PortfolioGrid): LayoutJob[] {
   const edges = tree.siblingEdges()
   const jobs: LayoutJob[] = []
   for (let i = 0; i < tree.size; i++) {
@@ -181,10 +217,11 @@ export function layoutJobs(tree: Tree, stageAspect: number): LayoutJob[] {
     const stack = stacked(tree, i)
     const lanes = Math.max(1, Math.round((own[0] - 2 * STACK_IN + STACK_GAP) / (CARD_W + STACK_GAP)))
     const fixed = c.every(k => tree.nodes[k].cell)
-    const cells = fixed ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
+    const cells = i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
+      : fixed ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
-    const aspect = i === 0 ? stageAspect : contentAspect(headerShare(tree, i), own[0], own[1])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: fixed ? COLUMN_GAP : stack ? STACK_GAP : GUTTER })
+    const aspect = contentAspect(headerShare(tree, i), own[0], own[1])
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : stack ? STACK_GAP : GUTTER })
   }
   return jobs
 }
