@@ -3509,7 +3509,7 @@ try {
       // A card Fit lies over at its corner keeps its layout and its name; only the words under Fit hide.
       const sheetTop = await p.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top)
       const bare = prods.filter(c => c.box[1] >= 0 && c.box[1] + 80 <= sheetTop && !v.words.some(t => t.id === c.id && t.role === 'title')).map(c => c.id)
-      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, one under Fit's corner too', bare.length === 0, bare.join(', '))
+      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, one under the corner of Fit too', bare.length === 0, bare.join(', '))
       await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
       await p.context().close()
     }
