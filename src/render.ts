@@ -80,6 +80,8 @@ const NARROW_FACE = 300
  * card's secondary line (a count, a date, a goal, a summary, a quote) META_PX, and an open container's band BAND_PX.
  */
 export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
+/** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
+const SHRUNK_TITLE_PX = 11
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** A glyph under this many px is not drawn. */
@@ -756,9 +758,11 @@ export class Renderer {
         // then shrinks (to 0.85, then 0.72 of its size, and on while it would still be over 18 px on screen) before it is
         // cut short: no card cuts its name while it has room, and no cut name is drawn large.
         const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? fh - 31 : fh - 10) - 14
-        const least = TITLE_PX / o.k, ladder = [23, 23 * 0.85, 23 * 0.72]
+        // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
+        const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / o.k, ladder = [23, 23 * 0.85, 23 * 0.72]
         for (let s = 23 * 0.72 * 0.9; s * o.k > 18; s *= 0.9) ladder.push(s)
         const sizes = ladder.filter(s => s >= least)
+        if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
         const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
         const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).at(-1)!.endsWith('…')
         const size = sizes.find(whole) ?? sizes.at(-1) ?? 23
