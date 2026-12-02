@@ -1150,6 +1150,8 @@ export class Renderer {
       case 'epic': {
         // At the size its siblings share on screen (columnName), or its own (nameFit) where that one does not fit it.
         const fit = this.nameFit(i, o.k, [lw, lh], p), share = this.columnName(i) / o.k, size = share < Infinity && fit.whole(share) ? share : fit.size
+        // A cut card no size names whole in a dozen letters a line stays bare: never "A / ledger / we / trust".
+        if (p.cut && !fit.whole(size)) break
         titled(size, p.t, fit.lines(size), this.titleColor(o))
         tail(size, true)
         break

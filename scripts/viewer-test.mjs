@@ -2586,7 +2586,7 @@ try {
       [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'],
       [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
       [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'], [{ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false }, 'phone 390 program first visit'],
-      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
     ]) {
       const p = await open6(vp, q, opt)
       if (sheet) { await p.locator('#sheet-grip').click(); await rest6(p) }
