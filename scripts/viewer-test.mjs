@@ -3909,7 +3909,7 @@ try {
     ]) {
       const p = await open8(vp, q, opt)
       const v = await look8(p), bad = []
-      for (const t of v.words.filter(w => /^i:/.test(w.id))) {
+      for (const t of v.words.filter(w => w.id.startsWith('i:'))) {
         const text = t.text.replace(/\n/g, ' ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
