@@ -742,7 +742,10 @@ export class Renderer {
   /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
   private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
-    const pad = 16, W = lw - 2 * pad, fh = Math.min(lh, CARD_H), BAR_Y = fh - 35
+    const pad = 16, W = lw - 2 * pad, fh = Math.min(lh, CARD_H)
+    // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
+    // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
+    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
     const base = { ...o, lx: pad, wrap: W }
     const light = mix(tone, 0xffffff, 0.45)
     // Title with its icon beside the first line.
@@ -757,7 +760,7 @@ export class Renderer {
         // The name has the card down to its bar, or to its foot when it has none. It takes the lines that room holds,
         // then shrinks (to 0.85, then 0.72 of its size, and on while it would still be over 18 px on screen) before it is
         // cut short: no card cuts its name while it has room, and no cut name is drawn large.
-        const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? fh - 31 : fh - 10) - 14
+        const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - 10) - 14
         // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
         const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / o.k, ladder = [23, 23 * 0.85, 23 * 0.72]
         for (let s = 23 * 0.72 * 0.9; s * o.k > 18; s *= 0.9) ladder.push(s)
@@ -768,7 +771,7 @@ export class Renderer {
         const size = sizes.find(whole) ?? sizes.at(-1) ?? 23
         titled(size, 14, lines(size), this.titleColor(o))
         if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, tone, base, fh, lw)
+        this.foot(i, d, tone, base, footY, footS, lw)
         break
       }
       case 'product': {
@@ -784,18 +787,18 @@ export class Renderer {
         const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (16 * 1.2)))) })
         this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        this.foot(i, d, tone, base, fh, lw)
+        this.foot(i, d, tone, base, footY, footS, lw)
         break
       }
       case 'horizon':
         titled(26, 10, 1, light)
         if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: 43 })
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
-        this.foot(i, d, tone, base, fh, lw)
+        this.foot(i, d, tone, base, footY, footS, lw)
         break
       case 'done':
         titled(26, 10, 1, light)
-        this.foot(i, d, tone, base, fh, lw)
+        this.foot(i, d, tone, base, footY, footS, lw)
         break
     }
   }
@@ -804,19 +807,18 @@ export class Renderer {
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
-  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, fh: number, lw: number) {
-    // 15.5 units, grown up to 15% where that lifts it to its floor (a column of a product at its whole fit).
-    const ly = fh - 27, full = Math.min(15.5 * 1.15, Math.max(15.5, Math.ceil((META_PX / base.k) * 4) / 4))
+  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, ly: number, full: number, lw: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
-    // A tally is never cut: beside new material it says "3 of 48 done" for "3 of 48 items done", then shrinks toward
-    // its floor; where even that does not fit, the alert takes the line above the progress bar.
+    // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
+    // "3 of 48 items done" or "0 of 5 done · 3 elsewhere", then shrinks toward its floor; where even that does not fit
+    // beside new material, the alert takes the line above the progress bar.
     const notes = [d.foot, d.progress && d.foot ? tallyText(d.progress, d.foot) : d.foot]
     const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
     let pick = { note: notes[0], size: full, above: false }
-    if (d.alert && need(notes[0], d.alert, full) > base.wrap) {
+    if (need(notes[0], d.alert, full) > base.wrap) {
       const fit = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false }))).find(c => need(c.note, d.alert, c.size) <= base.wrap)
-      pick = fit ?? { note: notes[0], size: full, above: true }
+      pick = fit ?? (d.alert ? { note: notes[0], size: full, above: true } : { note: notes[1], size: least, above: false })
     }
     const { note, size, above } = pick
     let lx = base.lx
@@ -827,7 +829,7 @@ export class Renderer {
     // The note ends short of the new-material alert on the right, so the two never run into each other.
     const alertW = d.alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
     if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
-    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly: above ? fh - 38 - size * 1.2 : ly, right: true, lx: lw - 16, bold: true })
+    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: lw - 16, bold: true })
   }
 
   /**

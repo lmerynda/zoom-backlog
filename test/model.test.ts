@@ -1,8 +1,8 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnLanes, columnSize, productHeader, type NodeData } from '../src/model.ts'
-import { cardSize, contentAspect, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stacked, wrapColumns } from '../src/zoom/layout.ts'
+import { buildBacklog, citeText, columnLanes, columnSize, productColumns, productHeader, type NodeData } from '../src/model.ts'
+import { cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
 /** A desktop's portfolio grid, for the jobs of the containers inside it. */
@@ -285,22 +285,38 @@ describe('roadmap quarters', () => {
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 
+  it('lay a row out like a line of text: a wide column pushes the rest of its own row along, not every row\'s column', () => {
+    const g = gridPlace([[0, 0], [1, 0], [0, 1], [1, 1]], [[100, 50], [100, 50], [300, 60], [100, 50]], 10)
+    expect(g.pos).toEqual([10, 10, 120, 10, 10, 70, 320, 70])
+    expect([g.w, g.h]).toEqual([430, 140])
+  })
+
+  it('give a roadmap\'s Done of four or more cards two lanes where that draws the product larger (council round four C5)', () => {
+    // The 12-team program's Atlas Payments: ten horizons, then Done with four cards, in two rows.
+    const { sizes, cells } = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4)
+    expect(Math.max(...cells.map(c => c[1]))).toBe(1)
+    expect(sizes.at(-1)).toEqual(stackSize(2, 2, 72))
+    // Three cards stay one lane.
+    expect(productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 3).sizes.at(-1)).toEqual(columnSize(3))
+    expect(productColumns([], 0)).toEqual({ sizes: [], cells: [] })
+  })
+
   it('wrap by the product\'s shape: a few columns in one row, a two-year roadmap in rows read like text', () => {
     const aspect = (rows: number) => contentAspect(productHeader(rows))
     const rowsOf = (cells: [number, number][]) => Math.max(...cells.map(c => c[1])) + 1
     // A product of week, month, Later and Done (two to four cards each) keeps one row.
-    expect(wrapColumns([3, 3, 4, 1].map(columnSize), aspect)).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
+    expect(wrapColumns([3, 3, 4, 1].map(columnSize), aspect).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
     // The 12-team stress program's product: eleven columns, most with one or two cards, wraps into two rows of six and five.
-    const program = wrapColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 4].map(columnSize), aspect)
+    const program = wrapColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 4].map(columnSize), aspect).cells
     expect(rowsOf(program)).toBe(2)
     expect(program.slice(5, 7)).toEqual([[5, 0], [0, 1]])
     // Every wrap reads like text: the k-th column is at (k mod n, k div n).
     for (const n of [1, 2, 5, 9, 14, 30]) {
-      const cells = wrapColumns(Array.from({ length: n }, (_, k) => columnSize(k % 6)), aspect)
+      const cells = wrapColumns(Array.from({ length: n }, (_, k) => columnSize(k % 6)), aspect).cells
       const per = Math.max(...cells.map(c => c[0])) + 1
       expect(cells).toEqual(cells.map((_, k) => [k % per, Math.floor(k / per)]))
     }
-    expect(wrapColumns([], aspect)).toEqual([])
+    expect(wrapColumns([], aspect).cells).toEqual([])
   })
 
   it('say how much Later holds, and "Not planned yet." only while it is empty', () => {

@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { contentAspect, stackSize, wrapColumns } from './zoom/layout.ts'
+import { contentAspect, PRODUCT_PAD, stackSize, wrapColumns } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -78,6 +78,23 @@ export const columnSize = (cards: number): [number, number] => { const lanes = c
 /** A product's band as a share of its card: a tenth over one row of columns, less over more, so the columns get the room. */
 export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
+/**
+ * A product's columns, each open horizon's `counts` cards and then Done's `done`: their sizes and grid cells (wrapColumns).
+ * Done with four cards or more takes two lanes where that draws the product's columns larger (a roadmap wrapped into
+ * rows, whose second row Done would otherwise make tall).
+ */
+export function productColumns(counts: number[], done: number): { sizes: [number, number][]; cells: [number, number][] } {
+  const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
+  const plan = (doneLanes: number) => {
+    const sizes = [...counts.map(columnSize), ...(done ? [stackSize(doneLanes, Math.max(1, Math.ceil(done / doneLanes)), COLUMN_BAND)] : [])]
+    return { sizes, ...wrapColumns(sizes, aspect) }
+  }
+  const one = plan(columnLanes(done))
+  const two = done >= 4 && columnLanes(done) === 1 ? plan(2) : null
+  const { sizes, cells } = two && two.scale > one.scale * 1.0001 ? two : one
+  return { sizes, cells }
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** "1 Dec - 7 Dec" from two ISO dates. */
@@ -141,8 +158,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    const sizes = [...counts, ...(done.length ? [done.length] : [])].map(columnSize)
-    const cells = wrapColumns(sizes, rows => contentAspect(productHeader(rows)))
+    const { sizes, cells } = productColumns(counts, done.length)
     add({ id: productNodeId(pid), parent: null, kind: 'product', header: productHeader(Math.max(...cells.map(c => c[1])) + 1) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,

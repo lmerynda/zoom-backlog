@@ -1592,6 +1592,15 @@ try {
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const done = w.filter(t => t.role === 'hfoot')
       check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      // C5: the program's product uses its card: its columns run across nine tenths of it, hung from its band, their cards'
+      // names at 10.5 px or more and every card's foot drawn.
+      const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments').map(c => window.__zb.cardRect(c.id)))
+      const prod = await p.evaluate(() => window.__zb.cardRect('p:atlas-payments'))
+      const span = Math.max(...cols.map(r => r[0] + r[2])) - Math.min(...cols.map(r => r[0]))
+      check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
+      const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
+      const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
+      check('C5 program 1440 Atlas Payments: every card\'s name at 10.5 px or more, and its foot drawn', names.length === kids.length && names.every(t => t.px >= 10.5) && feet.length === kids.length, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
       await p.context().close()
     }
     // C8, C11: fifteen products on a phone or a 200% map land with their names readable, two or three across, the grid as

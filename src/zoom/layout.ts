@@ -68,15 +68,18 @@ export interface World {
   local: Map<number, LocalLayout>
 }
 
-/** Content area of a container card in its own world rect, below the header band. */
-export function contentBox(x: number, y: number, w: number, h: number, header: number) {
-  const pad = PAD * w
+/** A product's inset around its columns, as a share of its width: less than PAD, so its columns take its width. */
+export const PRODUCT_PAD = 0.015
+
+/** Content area of a container card in its own world rect, below the header band, `share` of its width in from its sides. */
+export function contentBox(x: number, y: number, w: number, h: number, header: number, share = PAD) {
+  const pad = share * w
   const top = header * h
   return { x: x + pad, y: y + top + pad * 0.5, w: w - 2 * pad, h: h - top - pad * 1.5 }
 }
 
 /** Width over height of a container's content area, for ELK to aim at. */
-export const contentAspect = (header: number, w = CARD_W, h = CARD_H) => { const b = contentBox(0, 0, w, h, header); return b.w / b.h }
+export const contentAspect = (header: number, w = CARD_W, h = CARD_H, share = PAD) => { const b = contentBox(0, 0, w, h, header, share); return b.w / b.h }
 
 /**
  * Numbers per node in World.content: the world point of the children's top-left corner, the
@@ -117,12 +120,22 @@ export const ROW_H = 110
 export const stackSize = (lanes: number, rows: number, band: number): [number, number] =>
   [2 * STACK_IN + lanes * CARD_W + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows * ROW_H + (rows - 1) * STACK_GAP]
 
-/** Where fixed cells put their cards: each grid column as wide as its widest card, each row as tall as its tallest, `gap` between and around them. */
+/**
+ * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
+ * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
+ * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
+ */
 export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
-  const cols: number[] = [], rows: number[] = []
-  cells.forEach(([c, r], k) => { cols[c] = Math.max(cols[c] ?? 0, sizes[k][0]); rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
-  const at = (span: number[], n: number) => { let v = gap; for (let q = 0; q < n; q++) v += (span[q] ?? 0) + gap; return v }
-  return { pos: cells.flatMap(([c, r]) => [at(cols, c), at(rows, r)]), w: at(cols, cols.length), h: at(rows, rows.length) }
+  const rows: number[] = [], xs: number[] = [], ends: number[] = []
+  cells.forEach(([, r], k) => { rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
+  const order = cells.map((_, k) => k).sort((a, b) => cells[a][1] - cells[b][1] || cells[a][0] - cells[b][0])
+  for (const k of order) {
+    const r = cells[k][1]
+    xs[k] = ends[r] ?? gap
+    ends[r] = xs[k] + sizes[k][0] + gap
+  }
+  const at = (n: number) => { let v = gap; for (let q = 0; q < n; q++) v += (rows[q] ?? 0) + gap; return v }
+  return { pos: cells.flatMap(([, r], k) => [xs[k], at(r)]), w: Math.max(gap, ...ends.filter(e => e != null)), h: at(rows.length) }
 }
 
 /**
@@ -130,7 +143,7 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
  * row length at which the columns are largest in the product's content box, whose width over height `aspect` gives
  * for that many rows. Fewer rows win a tie.
  */
-export function wrapColumns(sizes: [number, number][], aspect: (rows: number) => number): [number, number][] {
+export function wrapColumns(sizes: [number, number][], aspect: (rows: number) => number): { cells: [number, number][]; scale: number } {
   let best: [number, number][] = [], scale = -1
   for (let per = sizes.length; per >= 1; per--) {
     const cells = sizes.map((_, k): [number, number] => [k % per, Math.floor(k / per)])
@@ -139,7 +152,7 @@ export function wrapColumns(sizes: [number, number][], aspect: (rows: number) =>
     const s = Math.min(aspect(Math.ceil(sizes.length / per)) / (g.w - COLUMN_GAP), 1 / (g.h - COLUMN_GAP))
     if (s > scale * 1.0001) { best = cells; scale = s }
   }
-  return best
+  return { cells: best, scale }
 }
 
 /** Whether container i stacks its cards: a product's column (the one card with a size of its own) with up to STACK_MAX cards. */
@@ -250,10 +263,11 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       const [lw, lh] = tree.nodes[i].size!, s = rect[i * 4 + 2] / lw
       content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
     } else if (L.children.every(c => tree.nodes[c].cell && tree.nodes[c].size)) {
-      // A product's columns keep their shape: one scale, the largest that fits them with half a gap around, centred.
-      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
+      // A product's columns keep their shape: one scale, the largest that fits them with half a gap around, centred
+      // across and hung from its band, so room left over sits under them, not between the band and its columns.
+      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i), PRODUCT_PAD)
       const u = Math.min(b.w / (cw + L.gap), b.h / (ch + L.gap))
-      content.set([b.x + (b.w - cw * u) / 2, b.y + (b.h - ch * u) / 2, u, x0, y0, x1, y1, u, u, u], i * PLACE)
+      content.set([b.x + (b.w - cw * u) / 2, b.y + (L.gap * u) / 2, u, x0, y0, x1, y1, u, u, u], i * PLACE)
     } else {
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
       // The margin is half a gutter of the layout as it fits, or of a 2 x 2 grid's when it is smaller.
