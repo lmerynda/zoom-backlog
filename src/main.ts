@@ -131,6 +131,7 @@ class App implements Ctx {
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+        this.renderer.place = this.where().at(-1)!
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)

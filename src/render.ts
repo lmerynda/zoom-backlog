@@ -212,7 +212,27 @@ export class Renderer {
 
   screenRect(i: number): [number, number, number, number] {
     const r = this.world.rect, z = this.cam.z
-    return [(r[i * 4] - this.cam.x) * z + this.cam.w / 2, (r[i * 4 + 1] - this.cam.y) * z + this.cam.h / 2, r[i * 4 + 2] * z, r[i * 4 + 3] * z]
+    return [(r[i * 4] - this.cam.x) * z + this.cam.w / 2, (r[i * 4 + 1] - this.cam.y) * z + this.cam.h / 2, r[i * 4 + 2] * z, this.tall?.node === i ? this.tall.h : r[i * 4 + 3] * z]
+  }
+
+  /** This frame's tall item (tallItem): drawn, picked and measured down to the bottom of the clear area. */
+  private tall: { node: number; h: number } | null = null
+  /** The card the page says the view is in (main.ts where(): a go-to's destination while the view rests on it). */
+  place = 0
+
+  /**
+   * On a portrait map (a phone), the item that is the place (gone into), its open face whole: it is drawn down to the
+   * bottom of what is clear below it (above Fit or a sheet), so its face has the map's height for its quotes instead
+   * of its card's shape. The cards it then lies over are not drawn (drawChildren).
+   */
+  private tallItem(): { node: number; h: number } | null {
+    const i = this.place
+    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
+    const [x, y, w, h] = this.screenRect(i)
+    if (w < itemOpenAt(this.cam.w)[1]) return null
+    const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
+    const bottom = Math.min(this.cam.h, ...below) - 12
+    return bottom - y > h ? { node: i, h: bottom - y } : null
   }
 
   private onScreen(i: number, margin = 0) {
@@ -590,6 +610,8 @@ export class Renderer {
     this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
+    this.tall = null
+    this.tall = this.tallItem()
     this.relate()
     this.drawGrid()
     // Each changed card glows where it is drawn: itself, or the card that holds it at this zoom.
@@ -631,8 +653,10 @@ export class Renderer {
   private drawChildren(parent: number, alpha: number) {
     const t = parent === 0 ? 1 : this.innerShown(parent)
     const diag = Math.hypot(this.cam.w, this.cam.h)
+    const tall = this.tall ? this.screenRect(this.tall.node) : null
     for (const c of this.tree.children[parent]) {
       if (!this.onScreen(c, 4)) continue
+      if (tall && c !== this.tall!.node && !this.tree.isAncestor(c, this.tall!.node) && overlap(this.screenRect(c), tall)) continue
       // An opening container's children arrive as a wave outward from where the zoom is aimed.
       let r = t
       if (t < 1) {

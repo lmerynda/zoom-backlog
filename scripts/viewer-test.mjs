@@ -2147,16 +2147,30 @@ try {
       await p.context().close()
     }
 
-    // K9: on a phone, a tap on the open face's "N quotes in the details panel" line opens the sheet's Details with focus
-    // on its first quote.
+    // K4: on a phone with the sheet folded, the open item takes the map's clear height and shows both its quotes.
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
+      const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, h: document.getElementById('stage').clientHeight, fit: document.getElementById('zoomctl').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top }))
+      check(`K4 ${vp.width}: the open item runs down to Fit (no empty half map) and shows both quotes, whole in the clear area`, s.quotes === 2 && s.r[1] + s.r[3] >= s.fit - 24 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
+      await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
+      await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
+      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
+      check(`K4 ${vp.width}: with the sheet open the item is fitted whole to the map left above it`, await wholeInClear(p, 'i:sync-queue') && open.r[1] + open.r[3] <= open.h, JSON.stringify(open))
+      await p.context().close()
+    }
+
+    // K9: on a phone, a tap on the open face's "N quotes in the details panel" line (drawn while the sheet is open and
+    // the map short) brings the sheet's Details forward with focus on its first quote.
+    for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      const p = await open5(vp, '?in=i:sync-queue', { touch: true })
+      // The sheet opened on Changes: the tap brings Details forward.
+      await p.locator('#sheet-grip').click(); await p.locator('#tab-log').click(); await p.waitForTimeout(400); await rest5(p)
       const more = (await p.evaluate(() => window.__zb.moreRects())).find(m => m.id === 'i:sync-queue')
       const box = await p.locator('#canvas').boundingBox()
       if (more) await p.touchscreen.tap(box.x + more.box[0] + more.box[2] / 2, box.y + more.box[1] + more.box[3] / 2)
       await p.waitForTimeout(500)
-      const s = await p.evaluate(() => ({ open: document.getElementById('sheet-grip').getAttribute('aria-expanded'), focus: document.activeElement?.className, inDetails: !!document.activeElement?.closest('#details'), sel: window.__zb.selected() }))
-      check(`K9 ${vp.width}: a tap on "1 more quote in the details panel" opens Details with focus on its first quote`, !!more && s.open === 'true' && s.focus === 'quote' && s.inDetails && s.sel === 'i:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
+      const s = await p.evaluate(() => ({ open: document.getElementById('sheet-grip').getAttribute('aria-expanded'), tab: document.getElementById('dock').dataset.tab, focus: document.activeElement?.className, inDetails: !!document.activeElement?.closest('#details'), sel: window.__zb.selected() }))
+      check(`K9 ${vp.width}: a tap on the "quotes in the details panel" line opens Details with focus on its first quote`, !!more && s.open === 'true' && s.tab === 'details' && s.focus === 'quote' && s.inDetails && s.sel === 'i:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
       await p.screenshot({ path: `${SHOTS}/K9-${vp.width}-quotes.png` })
       await p.context().close()
     }
