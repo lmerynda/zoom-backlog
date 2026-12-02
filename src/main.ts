@@ -11,6 +11,7 @@ import { Minimap } from './zoom/minimap.ts'
 import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
+import { keyUndoTarget } from './core/undo.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
@@ -405,6 +406,15 @@ class App implements Ctx {
       const from = this.view(), [x, y, z] = this.flyToView(f.view)
       this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
     }
+  }
+
+  /** Ctrl+Z: undoes your latest change in the products the log shows (core/undo.ts keyUndoTarget); with `redo`, redoes your last undo. */
+  private undoKey(redo: boolean) {
+    const pid = this.contextProduct()
+    const logs = [...this.backlog.states.values()].filter(st => !pid || st.product.id === pid).map(st => ({ productId: st.product.id, changes: st.changes }))
+    const t = keyUndoTarget(logs, redo)
+    if (t) void this.undo(t.productId, t.seq)
+    else this.notice(redo ? 'Nothing to redo.' : 'Nothing of yours to undo here.')
   }
 
   addMaterial(productId: ProductId) {
@@ -1053,6 +1063,8 @@ class App implements Ctx {
     if (inDialog) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
     if (typing) return
+    // Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo your latest change; a field keeps its own undo (typing, above).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }

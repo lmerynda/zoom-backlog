@@ -78,8 +78,9 @@ export function readingOrder(slots: Slot[]): Slot[] {
 
 /**
  * The sibling an arrow key moves to from card `from`: the nearest one lying that way, past the edge of
- * the card it leaves and, for left and right, in its row (the sideways offset counts twice); with none that way, the next (right, down) or
- * previous (left, up) card in reading order. -1 at either end, or when `from` is not among them.
+ * the card it leaves and, for left and right, in its row (the sideways offset counts twice); with none that way, left
+ * and right go on to the previous or next card in reading order (the row before or after), while up and down stay put:
+ * a card that is not below is never what Down selects. -1 at either end, or when `from` is not among them.
  */
 export function neighbour(slots: Slot[], from: number, dir: Dir): number {
   const a = slots.find(s => s.i === from)
@@ -94,10 +95,12 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
     if (along <= (horizontal ? a.w : a.h) / 2) continue
     // Left and right stay in the row: the card must overlap this one's height.
     if (horizontal && (s.y >= a.y + a.h || s.y + s.h <= a.y)) continue
+    // Up and down go to a card past this one's middle: a taller card beside it, tops in line, is not below it.
+    if (!horizontal && (sign > 0 ? s.y < a.y + a.h / 2 : s.y + s.h > a.y + a.h / 2)) continue
     const score = along + 2 * across
     if (score < bestScore) { bestScore = score; best = s.i }
   }
-  if (best >= 0) return best
+  if (best >= 0 || !horizontal) return best
   const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
   return order[k + sign]?.i ?? -1
 }

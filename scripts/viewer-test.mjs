@@ -2123,6 +2123,30 @@ try {
       check(`K6 320 ${q}: the grip names the card the last crumb names`, !!words[0] && words[0] === words[1], words.join(' | '))
       await p.context().close()
     }
+
+    // K7: Ctrl+Z undoes your latest change and Ctrl+Shift+Z redoes it, from the map; Help lists them. ArrowDown from This
+    // month selects nothing below it rather than Later beside it.
+    {
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
+      const horizon = async () => (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash').horizon
+      const was = await horizon()
+      await p.locator('#details [data-act="move"]').selectOption('later'); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
+      const moved = await horizon()
+      const key = async combo => { await p.locator('#canvas').focus(); await p.keyboard.press(combo); await p.waitForTimeout(600); await rest5(p); return horizon() }
+      const undone = await key('Control+z'), redone = await key('Control+Shift+z'), again = await key('Control+z')
+      check('K7 Ctrl+Z undoes your latest change, Ctrl+Shift+Z redoes it, Ctrl+Z undoes it again', moved === 'later' && undone === was && redone === 'later' && again === was, `${was} > ${moved} > ${undone} > ${redone} > ${again}`)
+      await p.locator('#btn-help').click()
+      const help = await p.locator('#dlg-help').innerText()
+      check('K7 Help lists Ctrl+Z and Ctrl+Shift+Z', /Ctrl\s*Z,\s*Ctrl\s*Shift\s*Z\s*Undo or redo your latest change/.test(help), help.split('\n').filter(l => /Ctrl/.test(l)).join(' | '))
+      await p.context().close()
+    }
+    {
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=h:harbor:month')
+      await p.locator('#canvas').focus(); await p.keyboard.press('ArrowDown'); await rest5(p)
+      const sel = await p.evaluate(() => window.__zb.selected())
+      check('K7 ArrowDown from This month does not select Later, which is beside it', sel !== 'h:harbor:later', sel)
+      await p.context().close()
+    }
   }
   // ======== end round five camera
 
