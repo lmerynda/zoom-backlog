@@ -395,17 +395,16 @@ class App implements Ctx {
   }
 
   /**
-   * After the user's own undo or redo the view goes to what it changed, as a move does: the selected card when the
-   * change touched it, else the first card it touched, selected, and flown to unless it is already whole on screen.
-   * Changes made by others (a groom pass, another tab) arrive through live() and hold the view still.
+   * After the user's own undo or redo the view goes to what it changed exactly as the move it undoes did (followMove):
+   * the selected card when the change touched it, else the first card it touched, selected; the view holds where it is
+   * whole, pans at this zoom where it is cut, and goes into it only where it is too small to see. So undoing a Mark
+   * done from a product's overview stays in the overview. Changes made by others (a groom pass, another tab) arrive
+   * through live() and hold the view still.
    */
   private follow(productId: ProductId, change: Change) {
     const t = this.backlog.tree, touched = cardsTouched(productId, [change]).filter(id => (t.byId.get(id) ?? 0) > 0)
     const sel = this.view().selected, id = sel && touched.includes(sel) ? sel : touched[0]
-    if (!id) return
-    const i = t.byId.get(id)!, [x, y, w, hh] = this.renderer.screenRect(i)
-    const whole = this.renderer.inner(t.parent[i]) > 0.5 && x >= 0 && y >= 0 && x + w <= this.cam.w && y + hh <= this.cam.h
-    this.select(id, !whole)
+    if (id) this.followMove(id)
   }
 
   /**

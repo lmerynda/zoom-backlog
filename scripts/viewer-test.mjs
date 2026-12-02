@@ -2762,6 +2762,24 @@ try {
       await p.context().close()
     }
 
+    // K6: an undo or redo of Mark done (Ctrl+Z, Ctrl+Shift+Z) follows the card as the Mark done itself did: from Harbor's
+    // overview it stays there, and from This week it pans at that zoom; it never dives into the item.
+    for (const [q, from] of [['?in=p:harbor&at=i:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:dark-flash', 'This week']]) {
+      const p = await open6({ width: 1440, height: 900 }, q)
+      const card = 'i:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
+      const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), done: window.__zb.children('d:harbor').some(c => c.id === id) }), card)
+      const step = async (name, run, done) => {
+        await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest6(p)
+        const s = await state(), whole = await wholeInClear(p, card)
+        check(`R6 K6 1440 ${from}, ${name}: the zoom is kept, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+      }
+      await step('Mark done', () => p.locator('#details [data-act="done"]').click(), true)
+      await step('Ctrl+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
+      await step('Ctrl+Shift+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+Shift+z') }, true)
+      await step('Ctrl+Z again', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
+      await p.context().close()
+    }
+
     // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
     // Fit then says "Fit: show everything".
     for (const [vp, q, touch] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false], [{ width: 390, height: 844 }, '?in=i:e-sync', true]]) {
