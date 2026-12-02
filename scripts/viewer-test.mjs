@@ -3922,6 +3922,27 @@ try {
       await p.context().close()
     }
 
+    // L9: every quote card drawn says "Read ›" at the end of its citation's line, clear of it (390: absent at the queue's
+    // landing, present after a pinch); no foot is cut short ("blocked by 1 · 2…").
+    for (const [vp, q, opt, name] of [
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'],
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 cache item'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), bad = []
+      for (const t of v.words.filter(w => /^q\d+$/.test(w.role))) {
+        const k = t.role.slice(1), cite = v.words.find(w => w.id === t.id && w.role === `qc${k}`), cue = v.words.find(w => w.id === t.id && w.role === `qr${k}`)
+        if (!cite || !cue) { bad.push(`${t.id} quote ${k}: ${cite ? 'no "Read ›"' : 'no citation'}`); continue }
+        const last = cite.box[1] + cite.box[3] - cue.box[3]
+        if (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4)) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
+      }
+      const cut = v.words.filter(t => ['foot', 'hfoot', 'block'].includes(t.role) && t.text.includes('…')).map(one8)
+      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
+      await shot8(p, `L9-${name}`)
+      await p.context().close()
+    }
+
     // L7: a column's window is at most 0.6 of its name, 16 px or more in from its band's right edge ("Jul to Sep" was 34 px
     // beside a 40 px "Q3 2027", "30 Nov–6 Dec" 6 px from the edge).
     for (const [vp, q, opt, name] of [

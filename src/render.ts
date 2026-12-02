@@ -1047,7 +1047,11 @@ export class Renderer {
     const n = d.quotes.length
     const cols = two && n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
     const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
-    const qh = qtext.map(t => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + CS * 1.2 + 10)
+    // Each citation keeps room for "Read ›" at the end of its line: one too long for both takes a second line, so the cue
+    // is on every quote card (a phone's quote cards dropped it where the citation filled the line).
+    const citeRoom = qw - 24 - (this.width(READ_CUE, false) * CS) / FONT_PX - 8
+    const cites = d.quotes.map(q => this.wrap(citeText(q), CS, true, citeRoom, 2).length)
+    const qh = qtext.map((t, k) => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + cites[k] * CS * 1.2 + 10)
     const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
     const legible = CS * kk >= META_PX
     let rows = -gap
@@ -1061,7 +1065,7 @@ export class Renderer {
     // Room past that (a very large face) sits half above the name and half under the last quote: the face is centred.
     const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
     const lift = level === 3 ? Math.max(0, (bottom - need - air * gaps - 1) / 2) : 0
-    return { wrap, bottom, status, n, cols, qw, qtext, rowH, level, air, lift }
+    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift }
   }
 
   /**
@@ -1210,7 +1214,7 @@ export class Renderer {
     // as the cards beside it are capped by it (nameCap). Its face was scaled to the share (ownPlan), so the name is still
     // its largest word.
     const size = this.isPlace(i) ? 24 : Math.min(24, this.columnName(i) / kk)
-    const p = this.facePlan(d, w, h, kk, two, size), { wrap, bottom, n, cols, qw, qtext, rowH } = p
+    const p = this.facePlan(d, w, h, kk, two, size), { wrap, bottom, n, cols, qw, qtext, citeRoom, cites, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
     // A tall item (a phone's open item, drawn to the map's clear height) reads from its top, and faces side by side from one
     // inset; the room left goes below.
@@ -1257,9 +1261,10 @@ export class Renderer {
           g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 3 : 1.5, color: COLORS.quote, alpha: o.alpha })
           g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
           this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
-          this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - CS * 1.2, wrap: qw - 24, size: CS, color: metaColor(COLORS.quote), bold: true })
-          // A quiet cue that the card opens its source, on the citation's line where it fits beside it: a touch screen has no hover.
-          if ((this.width(citeText(q), true) + this.width(READ_CUE, false)) * CS / FONT_PX + 16 <= qw - 24) this.text(i, `qr${k}`, READ_CUE, { ...b, lx: lx + qw - 10, ly: y + rh - 10 - CS * 1.2, wrap: qw, size: CS, color: metaColor(COLORS.quote), right: true })
+          this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - cites[k] * CS * 1.2, wrap: citeRoom, maxLines: 2, size: CS, color: metaColor(COLORS.quote), bold: true })
+          // A quiet cue that the card opens its source, at the end of the citation's last line (facePlan keeps it room): a touch
+          // screen has no hover.
+          this.text(i, `qr${k}`, READ_CUE, { ...b, lx: lx + qw - 10, ly: y + rh - 10 - CS * 1.2, wrap: qw, size: CS, color: metaColor(COLORS.quote), right: true })
           if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
           shown++
         }
@@ -1524,7 +1529,8 @@ export class Renderer {
     }
     // The note ends short of the new-material alert on the right, so the two never run into each other.
     const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
-    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
+    // The note is whole or not drawn: never "blocked by 1 · 2…".
+    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly, whole: true })
     if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
   }
 
