@@ -143,6 +143,8 @@ export class Renderer {
   private drawnStamp = new Int32Array(0)
   /** This frame's shared name size per container (columnName), keyed by frame and container. */
   private shareMemo = new Map<number, [string, number]>()
+  /** This frame's open face plans (openPlan), by card. */
+  private planMemo = new Map<number, { frame: number; plan: ReturnType<Renderer['openPlan']> }>()
   private nameMemo = new Uint8Array(0)
   private nameStamp = new Int32Array(0)
   /** Cards tied to the selection (it, what holds it, what it holds, what it blocks or waits on); the rest dim. */
@@ -202,7 +204,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -804,13 +806,13 @@ export class Renderer {
     const deep = container ? 0 : snap(smooth(oa, ob, w))
     // The open face takes over only where it can be laid out; otherwise the closed face stays, so a selected item
     // is never a blank card.
-    const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * fadeIn(deep) }, w, h)
+    const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * fadeIn(deep) })
     const faceA = fadeOut(head) * (opened ? fadeOut(deep) : 1)
     if (faceA > 0.01) {
       // A card the map's edge or an overlay cuts lays its face out in its clear part: its name wraps to what shows of it
       // rather than leave a large blank box; only a part too small for the name whole stays bare.
-      const [cx, cy, cw, ch] = clearPart([x, y, w, h], this.cam.w, this.cam.h, this.avoid)
-      if (cw > 0 && ch > 0) this.face(i, d, tone, { ...o, x: cx, y: cy, alpha: alpha * faceA }, lw - (w - cw) / k, lh - (h - ch) / k, facePads(k, { l: cx > x + 0.5, t: cy > y + 0.5, r: cx + cw < x + w - 0.5, b: cy + ch < y + h - 0.5 }))
+      const part = this.facePart(i)
+      if (part) this.face(i, d, tone, { ...o, x: part.x, y: part.y, alpha: alpha * faceA }, part.lw, part.lh, part.p)
     }
     const inner = this.innerShown(i)
     if (inner > 0.02) {
@@ -855,8 +857,8 @@ export class Renderer {
    * (and the line counting the rest) fits under the name, two abreast where `two` and the face is wide enough, 1 when only the line counting the quotes does, else 0.
    * Quotes count only where their citation clears its floor.
    */
-  private facePlan(d: NodeData, w: number, h: number, kk: number, two: boolean) {
-    const { QS, CS, gap, head, moreH, line } = FACE, pad = FACE_PAD, size = 24
+  private facePlan(d: NodeData, w: number, h: number, kk: number, two: boolean, size = 24) {
+    const { QS, CS, gap, head, moreH, line } = FACE, pad = FACE_PAD
     const W = w / kk, H = h / kk, wrap = W - 2 * pad, bottom = H - pad
     let y = 18 + this.wrap(d.title, size, true, wrap - size * (ICON + ICON_GAP), 2).length * size * 1.2 + 8
     const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
@@ -881,21 +883,38 @@ export class Renderer {
     return { wrap, bottom, status, n, cols, qw, qtext, rowH, level, air, lift }
   }
 
-  private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number): boolean {
-    // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
-    const m = 8, x0 = Math.max(card.x, m), y0 = Math.max(card.y, m)
-    const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
-    if (w < 120 || h < 80) return false
-    // A neighbour less than half on the map (of as much of it as the map could hold) stays a closed card: no open face
-    // peeking from under the map's edge.
-    const seen = (Math.min(card.x + cw, this.cam.w) - Math.max(card.x, 0)) * (Math.min(card.y + ch, this.cam.h) - Math.max(card.y, 0))
-    if (i !== this.selected && !this.here.includes(i) && seen < 0.5 * Math.min(cw, this.cam.w) * Math.min(ch, this.cam.h)) return false
+  /**
+   * Where item i's open face is laid out this frame and at what scale: in the part of the card on screen (at the zoom's
+   * ceiling the card is wider than the view), w x h px from (x0, y0); null where it keeps its closed face.
+   */
+  private openPlan(i: number): { x0: number; y0: number; w: number; h: number; kk: number; level: number; two: boolean } | null {
+    const hit = this.planMemo.get(i)
+    if (hit && hit.frame === this.frameNo) return hit.plan
+    const plan = ((): ReturnType<Renderer['openPlan']> => {
+      const [x, y, cw, ch] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(cw / lw, ch / lh)
+      const m = 8, x0 = Math.max(x, m), y0 = Math.max(y, m)
+      const w = Math.min(x + cw, this.cam.w - m) - x0, h = Math.min(y + ch, this.cam.h - m) - y0
+      if (w < 120 || h < 80) return null
+      // A neighbour less than half on the map (of as much of it as the map could hold) stays a closed card: no open face
+      // peeking from under the map's edge.
+      const seen = (Math.min(x + cw, this.cam.w) - Math.max(x, 0)) * (Math.min(y + ch, this.cam.h) - Math.max(y, 0))
+      if (i !== this.selected && !this.here.includes(i) && seen < 0.5 * Math.min(cw, this.cam.w) * Math.min(ch, this.cam.h)) return null
+      const f = this.faceScale(this.data[i], w, h, k)
+      // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
+      return 24 * f.kk < TITLE_PX ? null : { x0, y0, w, h, ...f }
+    })()
+    this.planMemo.set(i, { frame: this.frameNo, plan })
+    return plan
+  }
+
+  private openFace(i: number, d: NodeData, tone: number, card: Box): boolean {
+    const plan = this.openPlan(i)
+    if (!plan) return false
+    const { x0, y0, w, h, kk, level, two } = plan
     const o = { ...card, x: x0, y: y0 }
-    const { kk, level, two } = this.faceScale(d, w, h, o.k)
-    const size = 24
-    // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
-    if (size * kk < TITLE_PX) return false
-    const p = this.facePlan(d, w, h, kk, two), { wrap, bottom, n, cols, qw, qtext, rowH } = p
+    // Its name at the size its column's names share in px (columnName), never larger than its own.
+    const size = Math.min(24, this.columnName(i) / kk)
+    const p = this.facePlan(d, w, h, kk, two, size), { wrap, bottom, n, cols, qw, qtext, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
     // A tall item (a phone's open item, drawn to the map's clear height) reads from its top; the room left goes below.
     let y = 18 + (this.tall?.node === i ? 0 : p.lift)
@@ -973,11 +992,11 @@ export class Renderer {
   /**
    * An item's or epic's name on its closed face at local scale k: it has the card down to its bar, or to its foot when it
    * has none, and takes the lines that room holds (`lines`), then shrinks (to 0.85, then 0.72 of its size, and on while it
-   * would still be over 18 px on screen) before it is cut short: no card cuts its name while it has room, and no cut name
-   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does. A cut card's name (laid
-   * out in the part the map shows, `p`) comes first: where it is not whole above its foot it takes the whole part, its
-   * foot then left out, and shrinks on to CUT_TITLE_PX over at most three lines; never where a line holds fewer than
-   * a dozen letters (a sliver stacking one word per line), as it is drawn whole or not at all.
+   * would still be over 18 px on screen) before it takes the foot's room as well: no card cuts its name while it has
+   * room, and none is drawn large. `size` is the largest that fits it whole over its foot, else the largest that fits it
+   * whole in all the card (its foot then left out: a name wraps before it is cut), else the smallest. A cut card's name
+   * (laid out in the part the map shows, `p`) shrinks on to CUT_TITLE_PX over at most three lines; never where a line
+   * holds fewer than a dozen letters (a sliver stacking one word per line), as it is drawn whole or not at all.
    */
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
     const d = this.data[i]
@@ -992,37 +1011,59 @@ export class Renderer {
     if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
     const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
     const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
-    const wide = (s: number) => W - s * (ICON + ICON_GAP) >= (this.width('abcdefghijkl', true) * s) / FONT_PX
-    // Over its foot where it fits there; else, on a cut card, in all the part that shows, three lines at most below 11 px.
+    const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefghijkl', true) * s) / FONT_PX
+    // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
-      return !p.cut || fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
+      return fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
     }
-    const whole = (s: number) => (!p.cut || wide(s)) && fits(s, lines(s))
-    return { size: sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
+    const whole = (s: number) => wide(s) && fits(s, lines(s))
+    const over = sizes.find(s => s * k >= SHRUNK_TITLE_PX - 1e-9 && wide(s) && fits(s, fit(s, room)))
+    return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
   }
 
   /**
-   * The size item i's name shares with its siblings' (the items and epics of one column or epic): the smallest any of
-   * them needs whole, but never under 0.8 of the base size or 12 px on screen. A name takes the lines its card has room
-   * for at that size; one that is still not whole takes its own smaller size alone.
+   * The part of card i's closed face that shows (clearPart): its corner on screen, its size in the card's units and its
+   * insets; null where none of it does.
+   */
+  private facePart(i: number): { x: number; y: number; lw: number; lh: number; k: number; p: Pads } | null {
+    const [x, y, w, h] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(w / lw, h / lh)
+    const [cx, cy, cw, ch] = clearPart([x, y, w, h], this.cam.w, this.cam.h, this.avoid)
+    if (cw <= 0 || ch <= 0) return null
+    return { x: cx, y: cy, lw: lw - (w - cw) / k, lh: lh - (h - ch) / k, k, p: facePads(k, { l: cx > x + 0.5, t: cy > y + 0.5, r: cx + cw < x + w - 0.5, b: cy + ch < y + h - 0.5 }) }
+  }
+
+  /**
+   * The size in CSS px item i's name shares with its siblings' (the items and epics of one column or epic) this frame,
+   * closed faces and open ones alike: the largest every drawn sibling fits its name whole at (each one's nameFit, a cut
+   * one in the part that shows), and never larger than an open face's own name. A card no size fits, or one cut so small
+   * it needs less than SHRUNK_TITLE_PX, takes its own size where the shared one does not fit it.
    */
   private columnName(i: number): number {
     const p = this.tree.parent[i], key = `${this.frameNo}|${p}`
     const hit = this.shareMemo.get(p)
     if (hit && hit[0] === key) return hit[1]
-    const r = this.world.rect, z = this.cam.z
-    let share = 23
+    const tall = this.tall ? this.screenRect(this.tall.node) : null
+    const [oa, ob] = itemOpenAt(this.cam.w)
+    let share = Infinity
     for (const c of this.tree.children[p]) {
       const kind = this.data[c].kind
-      if (kind !== 'item' && kind !== 'epic') continue
-      const [lw, lh] = cardSize(this.tree, c), k = Math.min((r[c * 4 + 2] * z) / lw, (r[c * 4 + 3] * z) / lh)
-      share = Math.min(share, Math.max(this.nameFit(c, k, [lw, lh], WHOLE_PADS).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
+      if ((kind !== 'item' && kind !== 'epic') || !this.onScreen(c, 4)) continue
+      const r = this.screenRect(c)
+      // Not drawn: under the tall item.
+      if (tall && c !== this.tall!.node && overlap(r, tall)) continue
+      const kids = this.tree.children[c].length > 0
+      if (kids && this.innerShown(c) > 0.02) continue
+      const plan = !kids && smooth(oa, ob, r[2]) >= 0.5 ? this.openPlan(c) : null
+      if (plan) { share = Math.min(share, 24 * plan.kk); continue }
+      const part = this.facePart(c)
+      if (!part) continue
+      const fit = this.nameFit(c, part.k, [part.lw, part.lh], part.p)
+      if (fit.whole(fit.size) && (!part.p.cut || fit.size * part.k >= SHRUNK_TITLE_PX - 1e-9)) share = Math.min(share, fit.size * part.k)
     }
     this.shareMemo.set(p, [key, share])
     return share
   }
-
   /**
    * What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide.
    * One stack from the top: the name, then its goal or window, then the foot and its bar at the bottom only where they
@@ -1053,7 +1094,7 @@ export class Renderer {
     // keeps for them, less on a small card), or neither.
     const tail = (name: number, bar: boolean) => {
       if (!this.shows(i, 'title')) return
-      const fs = Math.min(footS, name), fy = fh - p.b - fs * 1.2, by = fy - 8
+      const fs = Math.min(footS, name, Math.max(name * 0.75, Math.ceil((META_PX / o.k) * 4) / 4)), fy = fh - p.b - fs * 1.2, by = fy - 8
       if (fs * o.k < META_PX - 0.01 || (bar && d.progress ? by : fy) < low + Math.min(4, 4 / o.k) - 1e-6) return
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: by, len: W, th: 4, face: true })
       this.foot(i, d, tone, base, fy, fs, lw - p.r, low + Math.min(4, 4 / o.k))
@@ -1061,8 +1102,8 @@ export class Renderer {
     switch (d.kind) {
       case 'item':
       case 'epic': {
-        // At its own size (nameFit), or the size its siblings share where that is smaller (columnName).
-        const fit = this.nameFit(i, o.k, [lw, lh], p), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
+        // At the size its siblings share on screen (columnName), or its own (nameFit) where that one does not fit it.
+        const fit = this.nameFit(i, o.k, [lw, lh], p), share = this.columnName(i) / o.k, size = share < Infinity && fit.whole(share) ? share : fit.size
         titled(size, p.t, fit.lines(size), this.titleColor(o))
         tail(size, true)
         break
@@ -1484,7 +1525,6 @@ function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boole
   const c = CUT_PAD_PX / k
   return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b }
 }
-const WHOLE_PADS: Pads = { l: 16, t: 14, r: 16, b: 8, cut: false }
 
 /** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
 function roundRectPath(x: number, y: number, w: number, h: number, r: number): number[] {

@@ -2621,6 +2621,27 @@ try {
       }
       await p.context().close()
     }
+
+    // C2: one name size per column or epic, open faces and closed ones alike: the largest every card in it fits whole at;
+    // a name wraps (its foot left out) before it is cut short.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'], [{ width: 1920, height: 1080 }, '?in=p:harbor', {}, '1920 Harbor'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=h:harbor:month', {}, '1920 This month'],
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+      [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p)
+      const names = v.words.filter(t => t.role === 'title' || t.role === 'otitle')
+      const parents = await p.evaluate(ids => ids.map(id => window.__zbParent(id)), names.map(t => t.id))
+      const groups = new Map()
+      names.forEach((t, j) => { if (!t.id.startsWith('p:') && !t.id.startsWith('h:')) groups.set(parents[j], [...(groups.get(parents[j]) ?? []), t]) })
+      const mixed = [...groups].filter(([, ts]) => ts.some(t => Math.abs(t.px - ts[0].px) > 0.1)).map(([g, ts]) => `${g}: ${ts.map(t => `${t.text.split('\n')[0]}@${t.px.toFixed(1)}`).join(', ')}`)
+      check(`R6 C2 ${name}: every column's names are one size, open faces and closed alike`, mixed.length === 0 && groups.size >= 1, mixed.join(' | '))
+      const cut = names.filter(t => t.text.includes('…')).map(one)
+      check(`R6 C2 ${name}: no name is cut short with "…"`, cut.length === 0, cut.join(' | '))
+      await p.context().close()
+    }
   }
   // ======== end round six canvas
 
