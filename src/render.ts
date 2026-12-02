@@ -1440,6 +1440,12 @@ export class Renderer {
         // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
+        // A product the map's edge cuts too narrow for its name at its size keeps it as a small label pinned in the part that
+        // shows, as a band the top edge cuts does: no product on the map is a nameless sliver (a pinch stopped in a gutter).
+        if (cut && !this.shows(i, 'title')) {
+          this.text(i, 'title', d.title, { ...o, k: 1, x: o.x + CUT_PAD_PX, y: o.y + CUT_PAD_PX, lx: 0, ly: 0, size: PARENT_PX, wrap: W * o.k - 2 * CUT_PAD_PX, maxLines: 2, color: this.titleColor(o), bold: true, whole: true })
+          break
+        }
         if (!this.shows(i, 'title')) break
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
