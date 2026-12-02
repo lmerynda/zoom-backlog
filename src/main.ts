@@ -1051,7 +1051,10 @@ class App implements Ctx {
    * the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
    */
   private settleZoom(sx: number, sy: number) {
-    if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
+    // Only in the portfolio's own layout: a product unfolded to the map's shape (useBuild) has its own world, whose whole
+    // fit says nothing about the portfolio's, and measured against it a wheel into the product read as out past fit.
+    const flat = !this.builds?.read || this.backlog === this.builds.flat.backlog
+    if (flat && this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return

@@ -3540,7 +3540,9 @@ try {
       const holders = await p.evaluate(ids => [...new Set(ids.map(id => window.__zbParent(id)).filter(Boolean))], v.cards.map(c => c.id))
       const open = holders.filter(id => !v.here.slice(0, -1).includes(id))
       const blank = open.filter(id => !v.words.some(t => t.id === id && t.role === 'htitle'))
-      const products = [...new Set(v.cards.map(c => c.id).concat(holders))].filter(id => id.startsWith('p:'))
+      // A product holds columns, not cards: its id is a holder's holder (Harbor read by width shows only its columns' cards).
+      const outer = await p.evaluate(ids => ids.map(id => window.__zbParent(id)).filter(Boolean), holders)
+      const products = [...new Set(v.cards.map(c => c.id).concat(holders, outer))].filter(id => id.startsWith('p:'))
       const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
       check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.includes('p:harbor'), `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
