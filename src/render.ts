@@ -177,7 +177,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -744,8 +744,9 @@ export class Renderer {
     const b = { ...o, k: kk }, pad = FACE_PAD
     let y = 18 + p.lift
     const lead = size * (ICON + ICON_GAP)
-    this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+    const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8 + p.air
+    if (this.labels.get(`${i}|otitle`)?.t.visible) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
     if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
     const { QS, CS, gap, head, moreH, line } = FACE
     // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
@@ -815,8 +816,10 @@ export class Renderer {
     // Title with its icon beside the first line.
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-      return this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true })
+      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true })
+      // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
+      if (this.labels.get(`${i}|title`)?.t.visible) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      return lines
     }
     switch (d.kind) {
       case 'item':

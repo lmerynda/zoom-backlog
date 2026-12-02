@@ -1583,11 +1583,17 @@ try {
     })
     for (const [vp, extra, q, name] of [
       [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'], [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'],
-      [{ width: 720, height: 450 }, {}, '?in=i:sync-queue&at=i:sync-queue', '200% item'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
+      [{ width: 720, height: 450 }, {}, '?in=i:sync-queue&at=i:sync-queue', '200% item'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
     ]) {
       const p = await open4(vp, q, extra)
       const hidden = await underHud(p)
       check(`C7 ${name}: no word is drawn under the minimap or the map buttons`, hidden.length === 0, hidden.join(' | '))
+      // An icon goes with its name: every icon drawn has words starting just right of it, on its line.
+      const lone = await p.evaluate(() => {
+        const words = window.__zbText().filter(t => t.alpha > 0.5).map(t => t.box)
+        return window.__zbIcons().filter(([x, y, w, h]) => !words.some(([wx, wy, , wh]) => wx >= x + w - 1 && wx <= x + w + 1.2 * h && wy < y + h && y < wy + wh)).map(r => r.map(Math.round).join(','))
+      })
+      check(`C7 ${name}: no icon is drawn without its name`, lone.length === 0, lone.join(' | '))
       await p.context().close()
     }
     // C10: the quote under the pointer brightens, and goes back when the pointer leaves it.
