@@ -905,6 +905,21 @@ try {
     })
     check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
 
+    // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
+    await p.keyboard.press('/')
+    await p.locator('#search input').fill('e')
+    const res = await p.evaluate(() => {
+      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
+      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.clientHeight === rows[0].offsetHeight * 10 + 8,
+        clip: w.every(e => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow === 'hidden'), cut: w.some(e => e.scrollWidth > e.clientWidth) }
+    })
+    check('P5 search says how many matched and how many it lists', /^30 of \d+ matches shown/.test(res.count) && res.n === 30, res.count)
+    check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
+    check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
+    await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
+    await p.locator('#search [data-act="close-search"]').click()
+    check('P5 Close closes the search', await p.locator('#search').isHidden())
+
     // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
     await p.locator('#canvas').focus()
     await p.keyboard.press('ArrowRight')
@@ -954,6 +969,12 @@ try {
       check(`P3 ${w}: the open sheet names the card once, its Map button 44 px tall`, names[0] === 0 && names[1] > 0 && names[2] >= 44, names.join())
       await ph.screenshot({ path: `${SHOTS}/r3-sheet-${w}.png` })
       await ph.locator('#sheet-grip').tap()
+      await ph.locator('#btn-search').tap()
+      await ph.locator('#search input').fill('e')
+      const close = await ph.locator('#search [data-act="close-search"]').boundingBox()
+      check(`P5 ${w}: the search's Close is a 44 px touch target`, close.height >= 44, JSON.stringify(close))
+      await ph.locator('#search [data-act="close-search"]').tap()
+      check(`P5 ${w}: a tap on Close closes the search`, await ph.locator('#search').isHidden())
       await ph.context().close()
     }
   }
