@@ -1159,9 +1159,10 @@ try {
     await small.locator('#details .title-input').fill(titleWas)
     await small.locator('#details [data-act="save-title"]').tap()
     await small.waitForFunction(t => document.querySelector('#details .title')?.textContent === t, titleWas)
+    await small.keyboard.press('Shift')
     await small.evaluate(() => document.querySelector('#details .title').focus())
     const fo = await small.evaluate(() => { const s = getComputedStyle(document.querySelector('#details .title')); return { outline: s.outlineStyle, shadow: s.boxShadow } })
-    check('the focused Details title shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
+    check('the Details title focused while moving by keys shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
     check('a deep link (?at=) opens with no welcome line', await small.locator('#welcome').isHidden())
     await small.screenshot({ path: `${SHOTS}/r2-deep-320.png` })
     await small.context().close()
@@ -2816,6 +2817,24 @@ try {
       const enter = await p.locator('#dlg-help dt.k', { hasText: /^Enter$/ }).evaluate(dt => dt.nextElementSibling.textContent)
       check('R7 P6 Help\'s Enter row says it opens a card\'s first quote too', enter === 'Go into the selected card, or open its first quote', enter)
       check('R7 P6 an epic\'s part reads "Epic in <home>, n of m here in <this horizon>"', /^Epic in This week, \d+ of \d+ here in This month$/.test(copy), copy)
+      await p.context().close()
+    }
+    // P6: a Details heading that a search pick gave focus to shows no focus bar, as one a click did; one reached by keys
+    // (Enter on a crumb) does. The reader's heading shows no ring as it opens.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const look = () => p.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return { on: a.matches('#details .title, #reader-title') ? a.id || 'details-title' : a.id || a.localName, outline: s.outlineStyle, bar: s.boxShadow !== 'none' } })
+      await p.keyboard.press('Control+k'); await p.keyboard.type('sync you can trust'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await rest7(p)
+      const searched = await look()
+      await p.screenshot({ path: `${SHOTS}/R7-P6-1440-search-landed.png` })
+      await p.locator('#details .quote').first().focus(); await p.keyboard.press('Enter'); await p.locator('#reader').waitFor(); await p.waitForTimeout(200)
+      const reader = await look()
+      await p.screenshot({ path: `${SHOTS}/R7-P6-1440-reader-open.png` })
+      await p.locator('#reader [data-act="close-reader"]').click(); await p.waitForTimeout(200)
+      await p.locator('#crumbs .crumb', { hasText: 'Harbor Notes' }).focus(); await p.keyboard.press('Enter'); await rest7(p)
+      const keyed = await look()
+      check('R7 P6 after a search lands the Details heading has focus and no focus bar; after Enter on a crumb it shows the bar', searched.on === 'details-title' && !searched.bar && searched.outline === 'none' && keyed.on === 'details-title' && keyed.bar && keyed.outline === 'none', `${JSON.stringify(searched)} ${JSON.stringify(keyed)}`)
+      check('R7 P6 the reader opens with focus on its heading and no ring round it', reader.on === 'reader-title' && reader.outline === 'none' && !reader.bar, JSON.stringify(reader))
       await p.context().close()
     }
     check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))

@@ -81,9 +81,15 @@ main { flex: 1; display: flex; min-height: 0; }
 /* a row brought into view (after its Undo) stops below that heading and above the foot fade */
 #panel-log { scroll-padding: 52px 0 44px; }
 .panel h3 { margin: 0 0 10px; font-size: 13px; color: var(--title); }
-/* the focused heading shows a 2 px bar at its left, not a box that reads as an input */
+/*
+ * the focused heading shows a 2 px bar at its left, not a box that reads as an input, and only to someone moving by
+ * keys (src/ui/layout.ts sets data-input): a heading focused after a search pick or a click shows none
+ */
 #details .title { padding-left: 8px; margin-left: -8px; }
-#details .title:focus, #details .title:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--focus); }
+#details .title:focus { outline: none; }
+:root[data-input="key"] #details .title:focus { box-shadow: inset 2px 0 0 var(--focus); }
+/* the reader's heading takes focus as it opens, so a screen reader starts there: it is not a control and shows no ring */
+#reader-title:focus { outline: none; }
 .title { font-size: 20px; line-height: 1.25; margin: 6px 0 6px; font-weight: 700; color: var(--title); }
 .title-input { width: 100%; font: inherit; font-weight: 700; padding: 4px 6px; border: 1px solid var(--focus); border-radius: 6px; background: var(--solid); color: var(--title); }
 .summary { margin: 6px 0 10px; max-width: 62ch; }
