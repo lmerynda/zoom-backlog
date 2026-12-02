@@ -3030,7 +3030,7 @@ try {
         return n
       }, png.toString('base64'))
       const ring = await p.evaluate(() => window.__zbRing())
-      check('R6 C5 320 epic selected: its ring runs under its open item, no white line across the item', ring?.id === 'i:e-sync' && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
+      check('R6 C5 320 epic link: the ring is on the open item the link lands on, or under it, never a white line across it', (ring?.id === 'i:sync-queue' || (ring?.id === 'i:e-sync' && ring.under)) && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
       await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
       await p.context().close()
     }
