@@ -63,6 +63,11 @@ try {
       return ox >= r[0] + r[2] || ox + o.width <= r[0] || oy >= r[1] + r[3] || oy + o.height <= r[1]
     })
   }, id)
+  /** Whether a product is read by width: as wide as the map less its margins (0.85 of it or more), its top in the first 40 px. */
+  const byWidthOf = (p, id) => p.evaluate(i => {
+    const r = window.__zb.cardRect(i), s = document.getElementById('stage')
+    return !!r && r[0] >= -0.5 && r[0] + r[2] <= s.clientWidth + 0.5 && r[2] >= 0.85 * s.clientWidth && r[1] >= -0.5 && r[1] <= 40
+  }, id)
   const diveBand = async id => { const c = await centre(id); await page.mouse.dblclick(c.x, c.y - c.h / 2 + Math.min(12, c.h * 0.03)); await settle() }
 
   await page.goto(BASE)
@@ -184,28 +189,29 @@ try {
       await p.context().close()
     }
 
-    // K7: on a map too narrow to read a product's columns, the product is still a place: search, its crumb, Fit and Escape reach it whole.
+    // K7: on a map too narrow to read a product's columns whole, the product is still a place: search, its crumb, Fit and
+    // Escape reach it, read by width (round eight: its columns stacked to the map's width).
     const atProduct = (p, id) => p.evaluate(i => {
       const r = window.__zb.cardRect(i), s = document.getElementById('stage').getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect()
       // A phone's sheet lies over the stage's foot; a desktop dock stands beside it.
       const bottom = d.top > s.top && d.left < s.right - 1 ? Math.min(s.height, d.top - s.top) : s.height
-      return { place: window.__zb.here().at(-1), sel: window.__zb.selected(), whole: r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[1] + r[3] <= bottom + 0.5, r: r.map(Math.round) }
+      return { place: window.__zb.here().at(-1), sel: window.__zb.selected(), whole: r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[1] + r[3] <= bottom + 0.5, wide: r[0] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[2] >= 0.85 * s.width && r[1] >= -0.5 && r[1] <= 40, inside: window.__zbInside(i), r: r.map(Math.round) }
     }, id)
     {
       const p = await open4({ width: 390, height: 844 }, '', true)
       await find(p, 'harbor notes')
       const a = await atProduct(p, 'p:harbor')
-      check('K7 390: a product picked in Search lands whole as the place, above the sheet opened on its horizons', a.place === 'p:harbor' && a.sel === 'p:harbor' && a.whole && await p.locator('#details .inside button', { hasText: 'This week' }).isVisible(), JSON.stringify(a))
+      check('K7 390: a product picked in Search lands as the place, open and read by width', a.place === 'p:harbor' && a.sel === 'p:harbor' && a.wide && a.inside === 1, JSON.stringify(a))
       await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready()); await rest(p)
       await p.locator('#zoom-fit').tap(); await rest(p)
       const f1 = await atProduct(p, 'p:harbor')
       await p.locator('#zoom-fit').tap(); await rest(p)
       const f2 = await p.evaluate(() => window.__zb.here())
-      check('K7 390: Fit from a column shows the whole product, then the portfolio', f1.place === 'p:harbor' && f1.whole && f2.length === 1, `${JSON.stringify(f1)} then ${f2.join(' > ')}`)
+      check('K7 390: Fit from a column shows the product read by width, then the portfolio', f1.place === 'p:harbor' && f1.wide && f2.length === 1, `${JSON.stringify(f1)} then ${f2.join(' > ')}`)
       await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready()); await rest(p)
       await p.locator('#crumbs .crumb', { hasText: 'Harbor Notes' }).tap(); await rest(p)
       const c = await atProduct(p, 'p:harbor')
-      check('K7 390: the product\'s crumb lands on the whole product', c.place === 'p:harbor' && c.whole, JSON.stringify(c))
+      check('K7 390: the product\'s crumb lands on the product read by width', c.place === 'p:harbor' && c.wide && c.inside === 1, JSON.stringify(c))
       await p.context().close()
     }
     {
@@ -215,14 +221,14 @@ try {
       await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter')
       const landed = await p.waitForFunction(() => window.__zb.settled() && window.__zb.here().at(-1) === 'p:harbor', null, { timeout: 4000 }).then(() => true, () => false)
       const n = await p.evaluate(() => window.__resizes)
-      check('K7 320: a product picked in Search lands whole with the sheet open, the stage resized a few times, not on every frame', landed && n <= 6 && (await atProduct(p, 'p:harbor')).whole, `${landed} after ${n} resizes`)
+      check('K7 320: a product picked in Search lands read by width, the stage resized a few times, not on every frame', landed && n <= 6 && (await atProduct(p, 'p:harbor')).wide, `${landed} after ${n} resizes`)
       await p.context().close()
     }
     {
       const p = await open4({ width: 720, height: 450 }, '?in=h:harbor:week')
       await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest(p)
       const e = await atProduct(p, 'p:harbor')
-      check('K7 200%: Escape from the first column steps up to the whole product', e.place === 'p:harbor' && e.whole, JSON.stringify(e))
+      check('K7 200%: Escape from the first column steps up to the product, read by width', e.place === 'p:harbor' && e.wide, JSON.stringify(e))
       await p.context().close()
     }
 
@@ -1026,11 +1032,11 @@ try {
     const zoom = await box(phone, '#zoomctl')
     check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
     await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
-    // Harbor's columns cannot be read whole on a phone, but a product named outright is the place (round four K7): it
-    // lands whole, and the sheet lists its horizons; This week from there lands on that column.
+    // A product named outright is the place (round four K7): on a phone it lands read by width (round eight), and the
+    // sheet lists its horizons; This week from there lands on that column.
     await phone.waitForFunction(() => window.__zb.selected() === 'p:harbor' && window.__zb.here().at(-1) === 'p:harbor')
     await phone.waitForFunction(() => window.__zb.settled())
-    check('K7 phone: a product named in the sheet lands whole, the grip names it, its Inside lists its horizons', (await phone.locator('#grip-name').innerText()) === 'Harbor Notes' && await wholeInClear(phone, 'p:harbor') && (await phone.locator('#details .inside button', { hasText: 'This week' }).count()) === 1)
+    check('K7 phone: a product named in the sheet lands read by width, the grip names it, its Inside lists its horizons', (await phone.locator('#grip-name').innerText()) === 'Harbor Notes' && await byWidthOf(phone, 'p:harbor') && (await phone.locator('#details .inside button', { hasText: 'This week' }).count()) === 1)
     await phone.locator('#details .inside button', { hasText: 'This week' }).tap()
     await phone.waitForFunction(() => window.__zb.selected() === 'h:harbor:week' && window.__zb.here().at(-1) === 'h:harbor:week')
     check('phone: a horizon opens from the sheet and the grip names it', (await phone.locator('#grip-name').innerText()) === 'This week')
@@ -1092,11 +1098,11 @@ try {
     })
     const atItem = await chipClash()
     check('K6 200% zoom: link chips stay clear of the Fit button and the open item\'s words', atItem.chips >= 1 && atItem.clash.length === 0, JSON.stringify(atItem))
-    // K1: Harbor's columns cannot be read whole on a 420 px map, yet a link naming it lands on it whole, as a search pick
-    // does (round seven K3): the place, named in Details, whose Inside list goes on to its horizons.
+    // K1: Harbor's columns cannot be read whole on a 420 px map, yet a link naming it lands on it, as a search pick does
+    // (round seven K3), read by width (round eight): the place, named in Details.
     await short.goto(`${BASE}/?in=p:harbor`)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
-    check('K1 200% zoom: a link to a product too large to read lands on it whole, the place named in Details', (await short.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && await wholeInClear(short, 'p:harbor') && (await short.locator('#details .title').innerText()) === 'Harbor Notes', JSON.stringify(await short.evaluate(() => [window.__zb.here(), window.__zb.cardRect('p:harbor')])))
+    check('K1 200% zoom: a link to a product too large to read whole lands on it read by width, the place named in Details', (await short.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && await byWidthOf(short, 'p:harbor') && (await short.locator('#details .title').innerText()) === 'Harbor Notes', JSON.stringify(await short.evaluate(() => [window.__zb.here(), window.__zb.cardRect('p:harbor')])))
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
@@ -2991,13 +2997,12 @@ try {
     }
 
     // K4: a link whose `at` is its `in` place agrees with itself: the place, the selection, the grip and the last crumb
-    // name one card (at 320 the epic lands on its first item, which is then selected, as a dive there does).
-    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'first'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'either'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'first']]) {
+    // name one card: the epic, which a link names outright at every size (round eight K2), never its first item.
+    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'epic']]) {
       const p = await open6(vp, q, { touch: true })
       const s = await p.evaluate(() => { const c = [...document.querySelectorAll('#crumbs .crumb')].at(-1); return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), grip: document.getElementById('grip-name').innerText, crumb: c?.dataset.node, crumbText: c?.textContent } })
-      // The epic's first item (the backlog's state at this point of the suite decides which it is) or the epic itself.
-      const first = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0]?.id, ok = want === 'either' && s.here === 'i:e-sync' ? 'i:e-sync' : first
-      check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name ${want === 'first' ? `the epic's first item (${first})` : `the epic or its first item (${first})`}`, s.here === ok && s.sel === ok && s.crumb === ok && s.grip === s.crumbText, JSON.stringify(s))
+      const ok = 'i:e-sync'
+      check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name the ${want}`, s.here === ok && s.sel === ok && s.crumb === ok && s.grip === s.crumbText, JSON.stringify(s))
       await p.context().close()
     }
 
@@ -3472,8 +3477,9 @@ try {
       await p.context().close()
     }
 
-    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
-    // its first item tall, no white ring line crosses the item between its quotes.
+    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 the link lands on the epic
+    // (round eight K2), selected and open, its first item wholly inside it, so no ring line can cross the item; where the
+    // item reaches past the epic's foot, no white ring line crosses it between its quotes.
     {
       const p = await open6({ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true })
       const box = await p.locator('#canvas').boundingBox()
@@ -3490,7 +3496,8 @@ try {
         return n
       }, png.toString('base64'))
       const ring = await p.evaluate(() => window.__zbRing())
-      check('R6 C5 320 epic link: the ring is on the open item the link lands on, or under it, never a white line across it', (ring?.id === 'i:sync-queue' || (ring?.id === 'i:e-sync' && ring.under)) && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
+      const across = item[1] < y && item[1] + item[3] > y
+      check('R6 C5 320 epic link: the ring is the epic\'s, under its cards, never a white line across its first item', ring?.id === 'i:e-sync' && ring.under && (across ? white === 0 : item[1] >= epic[1] && item[1] + item[3] <= epic[1] + epic[3]), `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)}, item ${item?.map(Math.round)}, ${white} white px`)
       await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
       await p.context().close()
     }
@@ -3522,8 +3529,9 @@ try {
       await p.context().close()
     }
 
-    // C7: on a phone, Escape from Harbor's week leaves its neighbours identifiable: a card opens only where its band and the
-    // bands inside it carry their names, so no named item sits under a blank product or column band.
+    // C7: on a phone, Escape from Harbor's week leaves every product on the map identifiable: a card opens only where its band
+    // and the bands inside it carry their names, so no named item sits under a blank product or column band. (Harbor is
+    // read by width there since round eight: its neighbours are below it, off the map.)
     {
       const p = await open6({ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true })
       await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest6(p)
@@ -3534,7 +3542,7 @@ try {
       const blank = open.filter(id => !v.words.some(t => t.id === id && t.role === 'htitle'))
       const products = [...new Set(v.cards.map(c => c.id).concat(holders))].filter(id => id.startsWith('p:'))
       const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
-      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.length >= 2, `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
+      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.includes('p:harbor'), `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
       await p.context().close()
     }
@@ -3835,6 +3843,120 @@ try {
     }
   }
   // ======== end round seven canvas
+
+  // ======== Round eight shape: a product read by width on a phone and at 200%, the opening rule, epic links, whole rows
+  // (The samples and the program, as round seven canvas left them.)
+  {
+    const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest8(p)
+      return p
+    }
+    const rest8 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
+    const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-S-${name.replace(/[^\w-]+/g, '-')}.png` })
+    /** How a product lands: the place, its rect on the stage, whether it is open, its first two columns' names and their cards' names, and the other products on the stage. */
+    const landed8 = (p, id) => p.evaluate(i => {
+      const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, t = window.__zbText()
+      const on = b => b[0] + b[2] > 0 && b[1] + b[3] > 0 && b[0] < W && b[1] < H
+      const r = window.__zb.cardRect(i), [week, month] = window.__zb.children(i).map(c => c.id)
+      const band = c => t.filter(x => x.id === c && x.role === 'htitle' && x.alpha > 0.5 && on(x.box)).map(x => x.px)
+      const cards = c => window.__zb.children(c).flatMap(k => t.filter(x => x.id === k.id && x.role === 'title' && x.alpha > 0.5 && on(x.box)).map(x => x.px))
+      const others = window.__zb.children('').filter(c => c.id !== i).map(c => ({ id: c.id, r: window.__zb.cardRect(c.id), inside: window.__zbInside(c.id) })).filter(o => on(o.r))
+      return { W, H, here: window.__zb.here().at(-1), r, inside: window.__zbInside(i), week: band(week), month: band(month), weekCards: cards(week), monthCards: cards(month), others: others.map(o => ({ id: o.id, inside: o.inside, above: o.r[1] < r[1] + r[3] - 1 })) }
+    }, id)
+    /**
+     * A product landed as the place, open, fitted by its width, top first; This week's (and This month's, where it shows)
+     * name 14 px or more, This week's cards' names 12 px or more and This month's 11 or more (its column shares one name
+     * size, and an epic's copy named with its count, 'Sync you can trust · 1 of 3', takes two lines at 11); no other
+     * product beside or above it.
+     */
+    const byWidth8 = (s, id) => {
+      const names = [...s.weekCards, ...s.monthCards], ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && s.r[0] + s.r[2] <= s.W + 0.5 && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
+        && s.week.length > 0 && [...s.week, ...s.month].every(px => px >= 14 - 0.05) && s.weekCards.length >= 1 && s.weekCards.every(px => px >= 12 - 0.05) && s.monthCards.every(px => px >= 11 - 0.05)
+        && s.others.every(o => !o.above)
+      return { ok, detail: `${s.here} ${s.r.map(Math.round)} in ${s.W}x${s.H}, inside ${s.inside}; This week ${s.week.map(v => v.toFixed(1))}, This month ${s.month.map(v => v.toFixed(1))}; week cards least ${Math.min(...s.weekCards).toFixed(1)}, month cards least ${Math.min(...s.monthCards).toFixed(1)}; others ${s.others.map(o => `${o.id}${o.above ? ' above' : ''}`).join(',')}` }
+    }
+    const sizes8 = [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]
+
+    // S1 (L1, K1): a product link, its address reloaded, a search pick, its crumb and Fit product all land on the product
+    // open and fitted by width, top first, This week and This month readable, nothing of another product above or beside.
+    for (const [vp, opt, name] of sizes8) {
+      for (const [id, title] of [['p:harbor', 'Harbor Notes'], ['p:atlas-payments', 'Atlas Payments']]) {
+        const p = await open8(vp, `?in=${id}`, opt)
+        let s = byWidth8(await landed8(p, id), id)
+        check(`R8 S1 ${name} ?in=${id}: the product lands open, fitted by width, top first, its first columns readable`, s.ok, s.detail)
+        await shot8(p, `S1-${name}-${id}-in`)
+        await p.goto(`${BASE}/?at=${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+        await p.reload(); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+        s = byWidth8(await landed8(p, id), id)
+        check(`R8 S1 ${name} ?at=${id} reloaded: the product lands open, fitted by width`, s.ok && (await p.evaluate(() => window.__zb.selected())) === id, s.detail)
+        await p.goto(BASE); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+        await p.locator('#btn-search').click(); await p.locator('#search input').fill(title); await p.keyboard.press('Enter'); await rest8(p)
+        s = byWidth8(await landed8(p, id), id)
+        check(`R8 S1 ${name} search to ${title}: the product lands open, fitted by width`, s.ok, s.detail)
+        const week = (await p.evaluate(i => window.__zb.children(i), id))[0].id, item = (await p.evaluate(w => window.__zb.children(w), week))[0].id
+        await p.goto(`${BASE}/?in=${week}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+        await p.locator(`#crumbs .crumb[data-node="${id}"]`).click(); await rest8(p)
+        s = byWidth8(await landed8(p, id), id)
+        check(`R8 S1 ${name} ${title}'s crumb: the product lands open, fitted by width`, s.ok, s.detail)
+        await p.goto(`${BASE}/?in=${item}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+        await p.locator('#zoom-fit').click(); await rest8(p)
+        s = byWidth8(await landed8(p, id), id)
+        check(`R8 S1 ${name} Fit from a card in ${title}: Fit product lands on it open, fitted by width`, s.ok, s.detail)
+        await p.context().close()
+      }
+    }
+
+    // S2 (L2): the place is never less open than a product beside it, and products the same size on the map open alike, as
+    // the view wheels from the portfolio into a product (200%: Trailhead was drawn open beside a closed Harbor of its size).
+    for (const [vp, opt, name, id] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 'p:harbor'], [{ width: 390, height: 844 }, {}, '390', 'p:atlas-payments'], [{ width: 1440, height: 900 }, {}, '1440', 'p:atlas-payments']]) {
+      const p = await open8(vp, '', opt)
+      const bad = [], closedPlace = []
+      for (let n = 1; n <= 16; n++) {
+        const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+        await p.mouse.move(box.x + Math.min(Math.max(r[0] + r[2] / 2, 10), box.width - 10), box.y + Math.min(Math.max(r[1] + Math.min(r[3] / 2, 60), 10), box.height - 10))
+        await p.mouse.wheel(0, -100); await rest8(p)
+        const v = await p.evaluate(() => {
+          const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, here = window.__zb.here()
+          const shown = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id), inside: window.__zbInside(c.id) })).filter(o => o.r[0] + o.r[2] > 0 && o.r[1] + o.r[3] > 0 && o.r[0] < W && o.r[1] < H)
+          return { here, shown }
+        })
+        const place = v.here[1], P = v.shown.find(o => o.id === place)
+        if (P && v.here.length === 2 && P.inside < 1) closedPlace.push(`${n}: ${place}`)
+        for (const o of v.shown) {
+          if (P && o.id !== place && o.inside > P.inside) bad.push(`${n}: ${o.id} ${o.inside} over the place ${place} ${P.inside}`)
+          const twin = v.shown.find(q => q.id !== o.id && Math.abs(q.r[2] - o.r[2]) <= 1 && Math.abs(q.r[3] - o.r[3]) <= 1 && q.inside !== o.inside && q.id !== place && o.id !== place)
+          if (twin) bad.push(`${n}: ${o.id} ${o.inside} and ${twin.id} ${twin.inside} the same size`)
+        }
+      }
+      check(`R8 S2 ${name} wheeling into ${id}: the place is never less open than a product beside it; products the same size open alike`, bad.length === 0, bad.slice(0, 4).join(' | '))
+      check(`R8 S3 ${name} wheeling into ${id}: a product the view rests in is never a closed card`, closedPlace.length === 0, closedPlace.join(', '))
+      await shot8(p, `S2-${name}-wheel`)
+      await p.context().close()
+    }
+
+    // S4 (K2): an epic's link lands on the epic, nothing selected, its band and its first cards named, at every size.
+    for (const [vp, opt, name] of [...sizes8, [{ width: 1440, height: 900 }, {}, '1440']]) {
+      for (const id of ['i:e-search', 'i:e-sync']) {
+        const p = await open8(vp, `?in=${id}`, opt)
+        const v = await p.evaluate(i => {
+          const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, t = window.__zbText()
+          const on = b => b[0] + b[2] > 0 && b[1] + b[3] > 0 && b[0] < W && b[1] < H
+          const kids = window.__zb.children(i).map(c => c.id)
+          return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), inside: window.__zbInside(i), band: t.some(x => x.id === i && x.role[0] === 'h' && x.alpha > 0.5 && on(x.box)), first: t.filter(x => x.id === kids[0] && x.role === 'title' && x.alpha > 0.5 && on(x.box)).map(x => +x.px.toFixed(1)) }
+        }, id)
+        check(`R8 S4 ${name} ?in=${id}: the epic is the place, nothing selected, its band and its first card named`, v.here === id && v.sel == null && v.inside === 1 && v.band && v.first.length > 0 && v.first.every(px => px >= 11), JSON.stringify(v))
+        await shot8(p, `S4-${name}-${id}`)
+        await p.context().close()
+      }
+    }
+
+  }
+  // ======== end round eight shape
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

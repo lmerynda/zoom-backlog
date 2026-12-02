@@ -92,6 +92,8 @@ const NARROW_FACE = 300
  * card's secondary line (a count, a date, a goal, a summary, a quote) META_PX, and an open container's band BAND_PX.
  */
 export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
+/** The place (and what holds it) is open whole once the cards inside it are named at this many CSS px, from TITLE_PX. */
+const PLACE_OPEN_PX = 10.5
 /** A product's goal on its closed face reads at this many CSS px at least, up to GOAL_MAX of its units (a compact card). */
 const GOAL_PX = 11, GOAL_MAX = 24
 /** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
@@ -293,16 +295,17 @@ export class Renderer {
   open(i: number): number {
     if (i === 0) return 1
     if (this.openStamp[i] === this.frameNo) return this.openMemo[i]
-    const size = this.tree.nodes[i].size, kind = this.tree.nodes[i].kind
-    const card = size ? (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / size[0] : CARD_W * openScale(this.world, i) * this.cam.z
-    let v = !this.tree.children[i].length ? 0
-      : size ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card)
+    const node = this.tree.nodes[i], kind = node.kind, column = !!node.cell && !!node.size
+    const card = column ? (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / node.size![0] : CARD_W * openScale(this.world, i) * this.cam.z
+    const kids = this.tree.children[i]
+    let v = !kids.length ? 0
+      : column ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card)
       : kind === 'product' ? this.productOpen(i)
       : smooth(OPEN_A, OPEN_B, card)
-    if (v < 1 && this.tree.children[i].length) {
-      // The place (and what holds it) opens at a column's smaller cards: the view is about it, so it is not left a giant
-      // closed card while a neighbour the same size is open (Harbor at 200%, the place from the fourth notch).
-      if (this.here.includes(i) || i === this.place || (this.place > 0 && this.tree.isAncestor(i, this.place))) v = Math.max(v, smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card))
+    if (v < 1 && kids.length) {
+      // The place (and what holds it) is open as soon as the cards inside it can be named: the view is about it, so it is
+      // never a giant closed card (Harbor at 200%, Atlas Payments wheeled into) while a neighbour the same size is open.
+      if (this.here.includes(i) || i === this.place || (this.place > 0 && this.tree.isAncestor(i, this.place))) v = Math.max(v, smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card), smooth(TITLE_PX, PLACE_OPEN_PX, this.kidNamePx(i)))
       // A card whose closed name would pass its cap (closedCap) opens instead of drawing a poster: a quarter's one epic
       // 700 px wide. A product on the portfolio keeps its closed face (its name capped): the portfolio reads by names.
       if (kind !== 'product') {
@@ -310,10 +313,56 @@ export class Renderer {
         v = Math.max(v, smooth(cap * 0.85, cap, px))
       }
     }
+    // A card outside the place is never more open than the card of the place's line at its depth (the place, or the card
+    // holding it): a neighbour is never open while the place is closed. Products the same size on screen open alike, as
+    // the least open of them (Harbor, Ledgerly and Trailhead at 390: 0, 0.55 and 0.71 before).
+    if (v > 0 && this.outside(i)) {
+      const line = this.placeLine(), a = line[Math.min(this.tree.depth[i], line.length - 1)]
+      if (this.tree.children[a].length) v = Math.min(v, this.open(a))
+    }
+    if (v > 0 && kind === 'product') v = Math.min(v, this.peerOpen(i))
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
   }
+
+  /** The place and the cards holding it, root first. */
+  private placeLine(): number[] {
+    const out: number[] = []
+    for (let a = Math.max(0, this.place); a >= 0; a = this.tree.parent[a]) out.unshift(a)
+    return out
+  }
+
+  /** On screen, the name of the first card inside container i as its closed face draws it (unitScale times its name's units), CSS px. */
+  private kidNamePx(i: number): number {
+    const c = this.tree.children[i][0]
+    return NAME_UNITS[this.data[c].kind] * this.unitScale(c)
+  }
+
+  /**
+   * The least base openness (productOpen) of the products drawn the size of product i on screen, it included: products
+   * the same size open alike, whichever of them has the larger columns. A product holding the place is left out: it
+   * is open as the place.
+   */
+  private peerOpen(i: number): number {
+    return Math.min(1, ...this.peers(i).map(q => this.productOpen(q)))
+  }
+
+  /** The products on screen drawn the size of product i (within a pixel), it included; none for one holding the place. */
+  private peers(i: number): number[] {
+    if (this.peerStamp !== this.frameNo) {
+      this.peerStamp = this.frameNo
+      this.peerMemo.clear()
+      const line = this.placeLine(), shown = this.tree.children[0].filter(p => !line.includes(p) && this.onScreen(p))
+      for (const p of shown) {
+        const [, , w, h] = this.screenRect(p)
+        this.peerMemo.set(p, shown.filter(q => { const [, , qw, qh] = this.screenRect(q); return Math.abs(qw - w) <= 1 && Math.abs(qh - h) <= 1 }))
+      }
+    }
+    return this.peerMemo.get(i) ?? []
+  }
+  private peerStamp = -1
+  private peerMemo = new Map<number, number[]>()
 
   /** Card i's scale on screen: CSS px per unit of its own card (cardSize). */
   private unitScale(i: number): number {
@@ -461,7 +510,13 @@ export class Renderer {
    * has handed over to its band, else not at all, so a resting card never shows its closed face over faint, wordless
    * children (an epic opening in a program's week at 1440), and what is not drawn cannot be hovered or picked.
    */
-  private innerShown(i: number): number {
+  innerShown(i: number): number {
+    // Products the same size on screen show their insides alike: all of them, or none (peers).
+    const peers = this.data[i]?.kind === 'product' ? this.peers(i) : []
+    return peers.length > 1 ? Math.min(...peers.map(p => this.ownShown(p))) : this.ownShown(i)
+  }
+
+  private ownShown(i: number): number {
     const v = this.inner(i)
     if (!this.resting || i === 0) return v
     return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && this.bandNamed(i) && (this.here.includes(i) || this.nameable(i)) ? 1 : 0

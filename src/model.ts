@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { contentAspect, PRODUCT_PAD, stackSize, wrapColumns } from './zoom/layout.ts'
+import { CARD_H, contentAspect, PRODUCT_PAD, readBand, readCard, stackColumns, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -79,11 +79,17 @@ export const columnSize = (cards: number): [number, number] => { const lanes = c
 export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
 /**
- * A product's columns, each open horizon's `counts` cards and then Done's `done`: their sizes and grid cells (wrapColumns).
- * Done with four cards or more takes two lanes where that draws the product's columns larger (a roadmap wrapped into
- * rows, whose second row Done would otherwise make tall).
+ * A product's columns, each open horizon's `counts` cards and then Done's `done`: their sizes and grid cells. A map that
+ * reads products by width (`read`, layout.ts readShape: a phone, 200%) stacks them in rows top-down (stackColumns);
+ * a desktop wraps them into the product's landscape card (wrapColumns), where Done with four cards or more takes two
+ * lanes if that draws the product's columns larger (a roadmap wrapped into rows, whose second row Done would otherwise
+ * make tall).
  */
-export function productColumns(counts: number[], done: number): { sizes: [number, number][]; cells: [number, number][] } {
+export function productColumns(counts: number[], done: number, read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
+  if (read) {
+    const sizes = [...counts.map(columnSize), ...(done ? [columnSize(done)] : [])]
+    return { sizes, cells: stackColumns(sizes, read.width, read.across) }
+  }
   const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
   const plan = (doneLanes: number) => {
     const sizes = [...counts.map(columnSize), ...(done ? [stackSize(doneLanes, Math.max(1, Math.ceil(done / doneLanes)), COLUMN_BAND)] : [])]
@@ -136,8 +142,12 @@ export const citeText = (q: Quote) => `${q.source} · ${q.evidence.from === q.ev
 
 const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 
-/** `today` (an ISO date) marks a quarter that has ended as past. */
-export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string): Backlog {
+/**
+ * `today` (an ISO date) marks a quarter that has ended as past. `read`: how the map reads a product (layout.ts
+ * readShape), null on a desktop: there a product is a landscape card; else its card is as tall as its columns stacked
+ * for that width need.
+ */
+export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
@@ -171,8 +181,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    const { sizes, cells } = productColumns(counts, done.length)
-    add({ id: productNodeId(pid), parent: null, kind: 'product', header: productHeader(Math.max(...cells.map(c => c[1])) + 1) }, {
+    const { sizes, cells } = productColumns(counts, done.length, read)
+    const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
+    add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,
       // It counts items, not epics, and says so: Done beside it counts both.
