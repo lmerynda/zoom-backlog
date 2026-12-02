@@ -1994,6 +1994,53 @@ try {
   }
   // ======== end round four canvas
 
+  // ======== Round five camera (council K1-K9): the place holds, moves keep the overview, the first visit, phones, links, keys, chips
+  {
+    const open5 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest5(p)
+      return p
+    }
+    const rest5 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const at5 = async (p, id) => {
+      const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+      return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r }
+    }
+
+    // K1: wheeling in on a card, the place only ever goes deeper (no flip out to the portfolio and back); a drag holds it.
+    for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:sync-queue'], [{ width: 1920, height: 1080 }, 'i:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
+      const p = await open5(vp)
+      let t = target
+      if (t === 'atlas-payments') { const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments')); t = (await p.evaluate(i => window.__zb.children(i), cols[0].id))[0].id }
+      const seq = []
+      for (let k = 0; k < 36; k++) {
+        const c = await at5(p, t)
+        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, -100); await rest5(p)
+        seq.push(await p.evaluate(() => window.__zb.here()))
+      }
+      const shallower = seq.findIndex((h, k) => k > 0 && h.length < seq[k - 1].length)
+      check(`K1 ${vp.width} wheel sweep on ${t}: the place never goes shallower while zooming in`, shallower < 0 && seq.at(-1).length >= 4, seq.map(h => h.length).join('') + (shallower >= 0 ? ` (${seq[shallower - 1].join('>')} then ${seq[shallower].join('>')})` : ''))
+      await p.context().close()
+    }
+    {
+      // Harbor gone into, then dragged 283 px so its right part runs under the dock: Harbor is still the place.
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor')
+      const c = await at5(p, 'p:harbor')
+      await p.mouse.move(c.x, c.y)
+      const before = await p.evaluate(() => window.__zb.here())
+      await p.mouse.down(); await p.mouse.move(c.x + 140, c.y, { steps: 5 }); await p.mouse.move(c.x + 283, c.y, { steps: 5 }); await p.waitForTimeout(120); await p.mouse.up()
+      await rest5(p)
+      const after = await p.evaluate(() => window.__zb.here()), r = await p.evaluate(() => window.__zb.cardRect('p:harbor'))
+      check('K1 1440: a 283 px drag in Harbor keeps Harbor the place', before.includes('p:harbor') && after.includes('p:harbor'), `${before.join('>')} then ${after.join('>')} at ${r.map(Math.round)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round five camera
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

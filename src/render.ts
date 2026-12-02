@@ -181,6 +181,8 @@ export class Renderer {
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
+    // The place carries over to the new tree by id, so findHere's hold on it survives a live change.
+    const here = this.tree ? this.here.map(i => tree.byId.get(this.data[i].id) ?? -1) : [0]
     this.tree = tree; this.data = data; this.world = world
     this.router = new EdgeRouter(tree, world)
     const n = tree.size
@@ -189,7 +191,7 @@ export class Renderer {
     for (const l of this.labels.values()) l.t.destroy()
     for (const s of this.iconSprites.values()) s.destroy()
     this.labels.clear(); this.iconSprites.clear(); this.shown = []
-    this.selected = -1; this.hover = -1; this.here = [0]; this.relatedFor = -2
+    this.selected = -1; this.hover = -1; this.here = here; this.relatedFor = -2
   }
 
   /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
@@ -335,22 +337,31 @@ export class Renderer {
    * half of it on one axis (as going into it lands it), or it spans nine tenths of the view on one axis and nearly
    * half on the other (a card zoomed past the view's edges). A column that runs off the top and bottom of a view
    * showing its neighbours too (a product landed larger than the view, at 200%) does not take the product's place.
+   * Once a child of a card is here, the place holds (hysteresis): that child, or a sibling the view's centre moves on
+   * to, stays here while it spans half the view on one axis and, on the other, three tenths of the view or half of
+   * itself (a narrow column); the held child stays so too while the centre is on a gap or on a sibling that does not
+   * qualify. So wheeling into a product, or dragging it part way off, never flips the place out and back.
    */
   private findHere(): number[] {
-    const out = [0]
+    const out = [0], was = this.here
     let cur = 0
     const W = this.cam.w, H = this.cam.h, cx = W / 2, cy = H / 2
+    const seen = (c: number) => {
+      const [x, y, w, h] = this.screenRect(c)
+      const vw = Math.min(x + w, W) - Math.max(x, 0), vh = Math.min(y + h, H) - Math.max(y, 0)
+      return { centre: cx >= x && cy >= y && cx <= x + w && cy <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
+    }
+    const enters = (v: ReturnType<typeof seen>) => (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
+    const holds = (v: ReturnType<typeof seen>) => Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
     for (;;) {
       if (this.open(cur) <= 0.3) break
       const [px, py, pw, ph] = this.screenRect(cur)
       if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
-      const next = this.tree.children[cur].find(c => {
-        const [x, y, w, h] = this.screenRect(c)
-        if (cx < x || cy < y || cx > x + w || cy > y + h) return false
-        const fits = x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1
-        const sw = (Math.min(x + w, W) - Math.max(x, 0)) / W, sh = (Math.min(y + h, H) - Math.max(y, 0)) / H
-        return fits ? Math.max(sw, sh) >= 0.5 : Math.max(sw, sh) >= 0.9 && Math.min(sw, sh) >= 0.45
-      })
+      const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
+      const kids = this.tree.children[cur].map(c => ({ c, v: seen(c) }))
+      const atCentre = kids.find(k => k.v.centre)
+      let next = atCentre && (enters(atCentre.v) || (held > 0 && holds(atCentre.v))) ? atCentre.c : undefined
+      if (next == null && held > 0 && this.tree.parent[held] === cur && holds(seen(held))) next = held
       if (next == null) break
       out.push(next); cur = next
     }
