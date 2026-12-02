@@ -231,3 +231,27 @@ show off". Open findings:
 - The phone item using only 40% of the map.
 - Rename losing a draft on a second tap.
 - Search's keyboard row looking like hover.
+
+## Status, round five (after the build)
+Fixed in three streams and a canvas follow-up, then merged:
+- Words are drawn whole or not at all, and a cut card names itself in the part that shows.
+- The selection ring appears only on a drawn card.
+- Chips stay out of other cards.
+- The place holds while you wheel or drag.
+- A move keeps the overview.
+- On a phone, the open item uses the map's height.
+- Ctrl+Z and Ctrl+Shift+Z undo and redo.
+- Rename becomes Save and Cancel.
+- Search finds quotes and material.
+- A live change lands with a soft, visible halo.
+
+# Round six, 2026-12-02
+
+## Scores
+Opus 8, Fable 8.5, Neon 8.5, Astra 8.5. Look and feel is 9 from every seat. What holds the scores below 9:
+- A cut card's foot is drawn over its name.
+- The place jumps to a column while the whole product is on screen.
+- The camera jumps when the phone or 200% crumbs row appears mid-gesture.
+- The first-visit line still decides the 200% program fit. This has failed for three rounds, and now a first tap
+  selects the wrong product. The next build removes the premise: the line never changes the fit, and the crumbs row
+  is always reserved.

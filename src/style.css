@@ -53,7 +53,8 @@ kbd { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line); 
 #live[data-state="on"] { background: var(--done); border-color: var(--done); box-shadow: 0 0 8px rgba(74, 222, 128, 0.7); }
 
 main { flex: 1; display: flex; min-height: 0; }
-#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; }
+/* the stage is a size container: what floats over the map can ask how tall the map is (the first-visit line) */
+#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; container-type: size; }
 #canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 /* the stage clips anything outside the canvas, so the map's focus ring is drawn just inside its edge */
 #canvas:focus-visible { outline-offset: -3px; }
@@ -132,6 +133,14 @@ ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .actor.groomer { background: var(--month); }
 .reason { margin: 5px 0 4px; font-weight: 600; color: var(--title); }
 .diff { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--dim); }
+/* a text edit's diff: the words it removed struck through, the words it added lit; a screen reader hears which is which */
+.diff del { color: var(--text); text-decoration: line-through; text-decoration-color: var(--bad); }
+.diff ins { color: var(--title); text-decoration: none; background: rgba(148, 163, 184, 0.22); border-radius: 3px; padding: 0 1px; }
+.diff del::before, .diff ins::before { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.diff del::before { content: " removed: "; }
+.diff ins::before { content: " added: "; }
+/* an undone change's words are struck through, not the words that say so */
+.reason .state { display: inline-block; margin-left: 0.35em; color: var(--dim); font-weight: 400; }
 /* a row lit by a live change: its muted words go up to body text, so they read 4.5:1 on the amber glow */
 .change.fresh .diff, .change.fresh .muted, .change.fresh .chip { color: var(--text); }
 .change-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
@@ -215,9 +224,16 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .grip[aria-expanded="true"] i::before { content: '▾  Map'; }
 .grip:focus-visible { outline-offset: -3px; }
 
-/* first visit: one line over the stage, gone for good on the first scroll, click or key (src/ui/help.ts) */
+/*
+ * First visit: one line floating over the map's top margin, gone for good on the first scroll, click or key (src/ui/help.ts).
+ * It is not one of the map's overlays (.float): the map is fitted as if it were not there, and its going moves nothing.
+ * On a map under 600 px tall there is no margin to float in: it is not shown, its words are in Details and Help.
+ */
 #welcome { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
+@container (max-height: 599px) { #welcome { display: none; } }
+/* a phone's margin holds one short line */
+@media (max-width: 699px) { #welcome { top: 6px; padding: 4px 10px; font-size: 12.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 #welcome kbd { color: var(--text); }
 
 /* help */
@@ -262,19 +278,17 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock { width: 300px; }
   .brand span { display: none; }
 }
-/* 200% zoom and other short, narrow windows: the map keeps more of the width, the first-visit line takes less of it */
+/* 200% zoom and other short, narrow windows: the map keeps more of the width */
 @media (max-width: 820px) and (max-height: 500px) { #dock { width: 256px; } }
 @media (max-height: 599px) {
-  #welcome { top: 8px; padding: 5px 10px; font-size: 12.5px; line-height: 1.35; }
   /* the search covers the bar: the list gets the height */
   #search { top: 8px; }
 }
-/* Narrow: the place gets its own row under the tools; at the portfolio there is no row, the one crumb would repeat Details. */
+/* Narrow: the place gets its own row under the tools, always, "Portfolio" at the top: the map never changes size as you go in or out. */
 @media (max-width: 899px) {
   #bar { flex-wrap: wrap; column-gap: 10px; row-gap: 0; padding: 4px 10px; }
   .tools { order: 2; margin-left: auto; }
   #crumbs { order: 3; flex: 1 1 100%; padding-bottom: 4px; }
-  #crumbs:not(:has(.sep)) { display: none; }
   .crumb { text-align: left; flex: 0 1 auto; min-width: 3ch; }
   .crumb:last-child { flex-shrink: 0.25; }
   .sep { flex: none; }
@@ -335,8 +349,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock select, #dock input { min-height: 44px; }
   #zoomctl { left: 10px; right: auto; bottom: 10px; }
   #zoomctl button { width: 44px; height: 44px; }
-  /* the fit never makes room for the first-visit line: on a phone it floats at the map's foot beside Fit, off the first row */
-  #welcome { top: auto; bottom: 10px; left: 64px; right: 10px; transform: none; width: auto; max-width: none; padding: 5px 10px; font-size: 12.5px; line-height: 1.35; text-align: left; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
   #reader .reader-head .title { font-size: 17px; }

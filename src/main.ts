@@ -522,7 +522,7 @@ class App implements Ctx {
     for (const [key, t] of this.freshRows) {
       if (now - t > ROW_GLOW_MS) { this.freshRows.delete(key); continue }
       const [pid, seq] = key.split('/')
-      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-seq="${seq}"]`)
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
       if (!row) continue
       row.classList.add('fresh')
       window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))
@@ -660,7 +660,7 @@ class App implements Ctx {
 
   /**
    * What the page lays over the map, as rects on the stage: the minimap, the map buttons and a sheet over it. Nothing
-   * else counts: the first-visit line (#welcome) floats over the top margin and is never part of a fit, so a first
+   * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
   private overlays(): Rect[] {

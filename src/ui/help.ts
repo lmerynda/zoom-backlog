@@ -10,10 +10,15 @@ const welcome = document.getElementById('welcome') as HTMLElement
 const deepLink = /[?&](at|in)=/.test(location.search)
 if (!stored() && !deepLink) {
   // On a touch screen the line speaks of fingers; the keys are no use there, the ? button still explains the colours.
-  if (matchMedia('(pointer: coarse)').matches) welcome.textContent = 'Pinch to zoom in, drag to move, double-tap a card to go into it. The ? button explains the colours.'
+  // A phone's top margin holds one short line (style.css).
+  const touch = matchMedia('(pointer: coarse)').matches, narrow = matchMedia('(max-width: 699px)').matches
+  if (narrow) welcome.textContent = touch ? 'Pinch to zoom, drag to move, double-tap a card to go in.' : 'Scroll to zoom, drag to move, double-click a card to go in.'
+  else if (touch) welcome.textContent = 'Pinch to zoom in, drag to move, double-tap a card to go into it. The ? button explains the colours.'
   welcome.hidden = false
   const events = ['wheel', 'pointerdown', 'keydown'] as const
   const dismiss = () => {
+    // A map too short for the line never shows it (style.css): it waits for a visit that does.
+    if (!welcome.getClientRects().length) return
     welcome.hidden = true
     try { localStorage.setItem(WELCOMED, '1') } catch { /* a private window: the welcome comes back next visit */ }
     for (const ev of events) removeEventListener(ev, dismiss, true)

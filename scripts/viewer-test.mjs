@@ -276,8 +276,9 @@ try {
   await page.waitForSelector(`#log li.change[data-seq="${seqRename}"].undone`)
   const after = await api('/api/products/harbor')
   check('undo restores the title', after.items.find(i => i.id === 'sync-queue').title === 'Persist the unsent edit queue to disk')
-  check('undone change is struck through and has no Undo', (await row.locator('[data-act="undo"]').count()) === 0)
-  check('log shows newest first', (await page.locator('#log li.change').first().getAttribute('data-seq')) === String(after.changes.at(-1).seq))
+  const undoSeq = after.changes.at(-1).seq
+  check('P4 the undone change is struck through, its undo folded into it: one row, one Redo, no row of its own', (await row.locator('[data-act="undo"]').allInnerTexts()).join() === 'Redo' && (await row.getAttribute('data-chain')) === `${seqRename} ${undoSeq}` && (await page.locator(`#log li.change[data-seq="${undoSeq}"]`).count()) === 0 && /· undone$/.test(await row.locator('.reason').innerText()), await row.innerText())
+  check('log shows newest first: the row of the newest change on top', (await page.locator('#log li.change').first().getAttribute('data-chain')).split(' ').includes(String(undoSeq)))
   await shot('07-change-log')
 
   // ---- move to another horizon through the details panel (an item that is not in an epic)
@@ -443,8 +444,8 @@ try {
   await page.keyboard.press('Enter')
   await page.waitForSelector(`#log li.change[data-seq="${renameSeq}"].undone`)
   await page.waitForTimeout(200)
-  const focusedRow = await page.evaluate(() => document.activeElement?.closest('li.change')?.dataset.seq)
-  check('B7 after Undo focus is on the new row', focusedRow === String(renameSeq + 1), `${focusedRow} ${await active()}`)
+  const focusedRow = await page.evaluate(() => [document.activeElement?.closest('li.change')?.dataset.seq, document.activeElement?.textContent])
+  check('B7 after Undo focus stays on the row, on its button that now says Redo', focusedRow.join() === `${renameSeq},Redo`, `${focusedRow} ${await active()}`)
   await page.locator('#details [data-act="done"]').focus()
   await page.keyboard.press('Enter')
   await page.waitForSelector('#details [data-act="reopen"]')
@@ -509,8 +510,10 @@ try {
   check('P2 a source title is a result of its own, in its product\'s material', p2src.some(l => l.startsWith('Planning call, 24 Nov, Material, Harbor Notes')), p2src.join(' | '))
   await page.locator('#search li[role=option]', { hasText: 'Material, Harbor Notes' }).first().click()
   await settle()
-  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent) }))
-  check('P2 picking it goes to the product and lights the source in Material', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent), reader: document.getElementById('reader').hidden ? null : document.getElementById('reader-title')?.textContent }))
+  check('P2 picking it goes to the product, lights the source in Material and opens it in the reader', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov' && p2mat.reader === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.keyboard.press('Escape')
   await page.locator('#search input').waitFor({ state: 'hidden' })
 
   // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go
@@ -582,7 +585,8 @@ try {
   await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).getAnimations().forEach(a => a.play()), e20.seq)
   await shot('e20-summary-glow')
   const diffLine = await page.locator(`#log li[data-seq="${e20.seq}"] .diff li`).innerText()
-  check('E20 the log diff shows the part that changed', diffLine.includes('compacted') && /summary "….*" to "….*compacted\."/.test(diffLine), diffLine)
+  const addedWords = await page.locator(`#log li[data-seq="${e20.seq}"] .diff li ins`).evaluateAll(es => es.map(e => e.textContent))
+  check('E20 the log diff shows only the words that changed: the added sentence after a few words, not the whole summary twice', addedWords.join() === ' Then the journal is compacted.' && diffLine.includes('summary …') && diffLine.length < q2.summary.length && (await page.locator(`#log li[data-seq="${e20.seq}"] .diff li del`).count()) === 0, diffLine)
   await page.waitForTimeout(3200)
   check('E20 the row stops glowing after a few seconds', !(await page.evaluate(s => document.querySelector(`#log li[data-seq="${s}"]`).classList.contains('fresh'), e20.seq)))
 
@@ -677,11 +681,14 @@ try {
   await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dark0, { timeout: 5000 }).catch(() => {})
   await settle()
   check('K3 undoing your move flies to the item where it is back', (await here()).includes(`h:harbor:${dark0}`) && (await sel()) === 'i:dark-flash' && await wholeInClear(page, 'i:dark-flash') && (await page.evaluate(() => window.__zb.drawn('i:dark-flash'))), `${(await here()).join()} ${await sel()}`)
-  await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq + 1}"] [data-act="undo"]`).click()
+  // The undo is folded into the move's row, whose one button now says Redo.
+  await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"] [data-act="undo"]`).click()
   await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dest, { timeout: 5000 }).catch(() => {})
   await settle()
   check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
-  const redoRow = await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq + 2}"] .reason`).innerText()
+  const redoRow = (await api('/api/products/harbor')).changes.find(c => c.seq === moveSeq + 2).reason
+  const moveRow = page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"]`)
+  check('P4 the move, its undo and its redo are one row: "· redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && /· redone$/.test(await moveRow.locator('.reason').innerText()) && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
   check('P9 the fake server logs a redo by the first change, as the server does, not a nested chain', redoRow.startsWith(`Redo of change ${moveSeq}: Moved `) && !/(Undo|Redo|Undid).*(Undo|Redo|Undid)/.test(redoRow), redoRow)
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
@@ -1399,16 +1406,16 @@ try {
       await p.context().close()
     }
 
-    // P2: at 200% zoom the dock is 256 px and the first-visit line is a smaller one over no product
+    // P2: at 200% zoom the dock is 256 px; the map is under 600 px tall, so the first-visit line is not shown over it
     {
       const p = await mk({ width: 720, height: 450 }, false, '/', false)
       const s = await p.evaluate(() => {
         const w = document.getElementById('welcome'), wr = w.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect()
         const covered = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).filter(({ r }) => r[1] < wr.bottom - st.top && r[1] + r[3] > wr.top - st.top && r[0] < wr.right - st.left && r[0] + r[2] > wr.left - st.left).map(c => c.id)
-        return { dock: document.getElementById('dock').getBoundingClientRect().width, font: getComputedStyle(w).fontSize, top: wr.top - st.top, tall: Math.round(wr.height), covered }
+        return { dock: document.getElementById('dock').getBoundingClientRect().width, shown: w.getClientRects().length > 0, covered }
       })
       check('P2 720x450: the dock is 256 px wide', s.dock === 256, JSON.stringify(s))
-      check('P2 720x450: the first-visit line is small, near the top, over no product', s.font === '12.5px' && s.top <= 9 && s.tall <= 50 && s.covered.length === 0, JSON.stringify(s))
+      check('P2 720x450: the first-visit line is not shown over the 374 px map', !s.shown && s.covered.length === 0, JSON.stringify(s))
       await R4(p, 'welcome-720')
       await p.context().close()
     }
@@ -2399,17 +2406,18 @@ try {
     }
 
     // K2: the first visit at 200% names every product drawn whole; the first key takes the line away and nothing moves
-    // (round six K1: the line floats over the map and is never part of the fit).
-    for (const [vp, opts, name] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390']]) {
+    // (round six K1: the line floats over the map and is never part of the fit). At 200% the map is under 600 px tall:
+    // the line is not shown there.
+    for (const [vp, opts, name, line] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', false], [{ width: 1440, height: 900 }, {}, '1440', true], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', true]]) {
       const p = await open5(vp, '', { ...opts, welcomed: false })
       const look = () => p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect()
         const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title').map(t => t.text.replace(/\n/g, ' '))
         const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
-        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), z: window.__zb.zoom(), welcome: !document.getElementById('welcome').hidden }
+        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), z: window.__zb.zoom(), welcome: document.getElementById('welcome').getClientRects().length > 0 }
       })
       const first = await look()
-      check(`K2 ${name} first visit: the line shows and every product drawn whole is named`, first.welcome && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
+      check(`K2 ${name} first visit: the line shows where the map is 600 px tall or more, and every product drawn whole is named`, first.welcome === line && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
       await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
       const after = await look()
       check(`K2 ${name}: the first key takes the line away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
@@ -2524,6 +2532,85 @@ try {
     }
   }
   // ======== end round five camera
+
+  // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(w => {
+        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
+        // Every size the stage takes from the first paint on.
+        window.__stageSizes = []
+        addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
+      }, welcomed)
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const stageBox = p => p.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round) })
+
+    // P2: on the phone and 200% layouts the crumbs' row is there from the first paint, "Portfolio" at the top, so going
+    // into a product and out again never changes the stage's size (a wheel notch or a pinch mid-way once jumped).
+    for (const [vp, opts] of [[{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], [{ width: 720, height: 450 }, { dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      const s0 = await stageBox(p)
+      const crumb0 = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.textContent))
+      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest6(p)
+      const s1 = await stageBox(p), here = await p.evaluate(() => window.__zb.here())
+      await p.screenshot({ path: `${SHOTS}/P2-${vp.width}-in-harbor.png` })
+      await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await rest6(p)
+      const s2 = await stageBox(p), sizes = await p.evaluate(() => window.__stageSizes)
+      check(`P2 ${vp.width}x${vp.height}: the crumbs' row shows "Portfolio" at the top`, crumb0.length === 1 && crumb0[0] === 'Portfolio', JSON.stringify(crumb0))
+      check(`P2 ${vp.width}x${vp.height}: going into Harbor and out again never resizes the stage`, here.includes('p:harbor') && s1.join() === s0.join() && s2.join() === s0.join() && sizes.length === 1, `${here.join('>')}: ${s0} then ${s1} then ${s2}; sizes ${JSON.stringify(sizes)}`)
+      await p.context().close()
+    }
+
+    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
+    // 600 px tall it is not shown at all, and a key there does not count as having seen it.
+    for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
+      const p = await open6(vp, '', { ...opts, welcomed: false })
+      const look = () => p.evaluate(() => {
+        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
+        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
+      })
+      const s = await look()
+      await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
+      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      await p.keyboard.press('Shift'); await p.waitForTimeout(200)
+      const t = await look()
+      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
+      await p.context().close()
+    }
+
+    // P3: Enter on a material result ("Planning call, 24 Nov") opens it in the reader; Close gives focus to its button in
+    // Details' Material list, the whole row (its kind, date and pill) in sight above the panel's foot fade.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      await p.locator('#btn-search').click()
+      await p.locator('#search input').fill('planning call')
+      const active = await p.evaluate(() => document.querySelector('#search li.on')?.getAttribute('aria-label'))
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      await rest6(p)
+      const reader = await p.evaluate(() => document.getElementById('reader').hidden ? null : document.getElementById('reader-title').textContent)
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-reader.png` })
+      await p.locator('#reader [data-act="close-reader"]').click()
+      await p.waitForTimeout(200)
+      const back = await p.evaluate(() => {
+        const a = document.activeElement, row = a?.closest('li')?.getBoundingClientRect(), panel = document.getElementById('panel-details').getBoundingClientRect()
+        return { focus: a?.matches('#details .sources button[data-source]') ? a.textContent : a?.id || a?.className, row: row && [row.top, row.bottom].map(Math.round), panel: [panel.top, panel.bottom].map(Math.round), vh: innerHeight, sheet: document.getElementById('sheet-grip').getAttribute('aria-expanded') }
+      })
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-closed.png` })
+      check(`P3 ${vp.width}x${vp.height}: Enter on the material result opens it in the reader`, active?.startsWith('Planning call, 24 Nov, Material') && reader === 'Planning call, 24 Nov', `${active} / ${reader}`)
+      check(`P3 ${vp.width}x${vp.height}: Close gives focus to its button in Details, the whole row in sight`, back.focus === 'Planning call, 24 Nov' && !!back.row && back.row[0] >= back.panel[0] && back.row[1] <= back.panel[1] - 24 && back.panel[1] <= back.vh && (vp.width >= 700 || back.sheet === 'true'), JSON.stringify(back))
+      await p.context().close()
+    }
+  }
+  // ======== end round six page
 
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
