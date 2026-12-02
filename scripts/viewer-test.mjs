@@ -2299,12 +2299,18 @@ try {
       const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /title$/.test(t.role)).map(t => t.text.replace(/\n/g, ' ')))
       const holders = cards.filter(c => c.kids.length)
       check('C6 program 1440 This week: a card holding cards is closed, or open with each card in it named', holders.length >= 1 && holders.every(c => c.inside === 0 || (c.inside === 1 && c.kids.every(k => names.some(n => n.startsWith(k.slice(0, 10)))))), holders.map(c => `${c.title}: inside ${c.inside}`).join(' | '))
-      // C9: what is not drawn is not hovered or picked: a click on a closed card picks it, not a card inside it.
+      await p.context().close()
+    }
+    {
+      // C9: what is not drawn is not hovered or picked: a click on a closed card picks it, not a card inside it. (In This week
+      // the epic is wide enough now to open, round seven C1; at the product's fit its epics are closed.)
+      const p = await open4({ width: 1440, height: 900 }, '?in=p:atlas-payments')
+      const holders = await p.evaluate(() => window.__zb.children('h:atlas-payments:month').filter(c => window.__zb.children(c.id).length).map(c => ({ ...c, inside: window.__zbInside(c.id) })))
       const closed = holders.find(c => c.inside === 0)
-      const r = await p.evaluate(id => window.__zb.cardRect(id), closed.id), box = await p.locator('#canvas').boundingBox()
+      const r = await p.evaluate(id => window.__zb.cardRect(id), closed?.id), box = await p.locator('#canvas').boundingBox()
       await p.mouse.click(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] * 0.6)
       await p.waitForFunction(() => window.__zb.settled())
-      check('C9 program 1440 This week: a click on a closed card selects it, not a card drawn nowhere inside it', (await p.evaluate(() => window.__zb.selected())) === closed.id, `${await p.evaluate(() => window.__zb.selected())} for ${closed.id}`)
+      check('C9 program 1440 Atlas Payments: a click on a closed card selects it, not a card drawn nowhere inside it', (await p.evaluate(() => window.__zb.selected())) === closed.id, `${await p.evaluate(() => window.__zb.selected())} for ${closed.id}`)
       await p.context().close()
     }
     for (const [vp, extra, name, across, share] of [
@@ -3554,8 +3560,285 @@ try {
   }
   // ======== end round six canvas
 
+  // ======== Round seven canvas (council C1-C8): the place outshines its neighbours, closed names capped, open faces scaled
+  // by one factor, chips never a bare dot, no stray rules at item landings, one count form, the portfolio grid, band rows
+  // (Reads the samples and the program as round six canvas left them.)
+  {
+    const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest7(p)
+      return p
+    }
+    const shot7 = (p, name) => p.screenshot({ path: `${SHOTS}/R7-${name.replace(/\W+/g, '-')}.png` })
+    /**
+     * The hierarchy on a view: every name outside the place (a card that neither is it, holds it nor lies inside it) no
+     * larger than the place's own name and the names inside it; every closed face's name at most 40 px and no larger than
+     * the name on the band of the open card holding it.
+     */
+    const hier7 = p => p.evaluate(() => {
+      const P = window.__zb.here().at(-1) || ''
+      const words = window.__zbText().filter(t => t.alpha > 0.5), parent = id => window.__zbParent(id)
+      const up = id => { const out = []; for (let a = parent(id); a; a = parent(a)) out.push(a); return out }
+      const names = words.filter(t => ['title', 'otitle', 'htitle'].includes(t.role)), f = t => `${t.id} ${t.role} ${t.px.toFixed(1)}`
+      const bad = []
+      if (P) {
+        const own = names.filter(t => t.id === P).map(t => t.px), kids = names.filter(t => parent(t.id) === P).map(t => t.px)
+        const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = Math.min(...own, ...(own.length ? [] : [cap]))
+        const outside = id => id !== P && !up(id).includes(P) && !up(P).includes(id)
+        // A peer of the place (a column beside the column that is the place, a product beside the product) is held to the
+        // place's own name, so a row of columns reads at one size; any other neighbour to the names inside the place too.
+        const peer = id => parent(id) === parent(P) && /^[phd]:/.test(id) && id.slice(0, 2) === P.slice(0, 2)
+        for (const t of names) { const c = peer(t.id) ? ownCap : cap; if (outside(t.id) && t.px > c + 0.1) bad.push(`${f(t)} over the place's ${c.toFixed(1)}`) }
+      }
+      for (const t of words.filter(w => w.role === 'title')) {
+        const band = words.find(w => w.id === parent(t.id) && w.role === 'htitle')
+        if (t.px > 40.05) bad.push(`${f(t)} over 40`)
+        else if (band && t.px > band.px + 0.1) bad.push(`${f(t)} over its band's ${band.px.toFixed(1)}`)
+      }
+      return { P, bad, n: names.length }
+    })
+
+    // First the samples alone, on a fresh fake server: a face cut by the map's edge (Later wheeled into from the portfolio and
+    // dragged 200 px) keeps its name over its body. Then the program is seeded beside them again for the rest.
+    {
+      // The live one: round six canvas already put a second one in place of the first.
+      const server = children.findLast(c => c.spawnargs.includes('scripts/fake-server.mjs') && c.exitCode === null && !c.killed)
+      await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
+      children.splice(children.indexOf(server), 1)
+      await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
+      const p = await open7({ width: 1440, height: 900 })
+      const b = await p.locator('#canvas').boundingBox(), at = async id => { const r = await p.evaluate(i => window.__zb.cardRect(i), id); await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2) }
+      await at('p:harbor'); for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(60) }
+      await rest7(p)
+      await at('h:harbor:later'); for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(40) }
+      await rest7(p)
+      await p.mouse.move(b.x + 500, b.y + 500); await p.mouse.down(); await p.mouse.move(b.x + 300, b.y + 450, { steps: 10 }); await p.mouse.up(); await rest7(p)
+      await faces7(p, '1440 Later wheeled into and dragged')
+      await p.context().close()
+      const { execFileSync } = await import('node:child_process')
+      execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    }
+
+    // C1: on epic landings the cut neighbour below never outshines the epic (1920: 45.4 px over a 40 px band and 25.9 px
+    // children; 390: 22.6 over 16.5 and 13.3); a program quarter's epic is no poster over its column's name.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', {}, '1440 three-up epic'],
+      [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 390 epic'],
+      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic'], [{ width: 1440, height: 900 }, '?in=h:atlas-payments:2027-Q3', {}, '1440 program quarter'],
+      [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 item'],
+    ]) {
+      const p = await open7(vp, q, opt)
+      const h = await hier7(p)
+      check(`R7 C1 ${name}: nothing outside the place is named larger than it, no closed name over 40 px or its band's`, h.bad.length === 0 && h.n >= 1, `${h.P}: ${h.bad.slice(0, 4).join(' | ')}`)
+      await shot7(p, `C1-${name}`)
+      await p.context().close()
+    }
+    {
+      // Wheeling into Harbor at 200%: from the notch Harbor is the place, no neighbour is named larger than it, and no closed
+      // name passes 40 px (Harbor stayed closed to notch 17 with a 38 px name while Trailhead the same size went to 49 px).
+      const p = await open7({ width: 720, height: 450 }, '', { dpr: 2 })
+      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.move(box.x + r[0] + r[2] * 0.3, box.y + r[1] + r[3] * 0.3)
+      const bad = [], places = new Set()
+      for (let k = 0; k < 22; k++) {
+        await p.mouse.wheel(0, -100); await rest7(p)
+        const h = await hier7(p)
+        places.add(h.P)
+        if (h.bad.length) bad.push(`notch ${k + 1} (${h.P}): ${h.bad.slice(0, 2).join(' | ')}`)
+      }
+      check('R7 C1 200% wheel into Harbor: at every notch no neighbour outshines the place and no closed name passes 40 px', bad.length === 0 && places.has('p:harbor'), `${[...places].join(', ')}; ${bad.slice(0, 3).join(' || ')}`)
+      await shot7(p, 'C1-200-wheel-harbor')
+      await p.context().close()
+    }
+
+    // C2: an open face never cuts its name with room (390: "Cap the image / cache on older…" with 330 px empty); a face cut
+    // by the map's edge keeps its name 1.2 times its body or more (1440 Later dragged 200 px: a 21.8 px name over a 22.1 px
+    // summary); open faces side by side share one body size and one top (1920 epic: 17.3 against 20.8 px, Retry 36 px lower);
+    // a closed card's foot sits on its base (an epic's three items floated "1 quote" mid-card).
+    for (const [vp, q, opt, name] of [
+      [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:tablet-crash', { touch: true }, 'phone 320 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:e-sync&at=i:e-sync', {}, '1440 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', {}, '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:e-search&at=i:e-search', {}, '1920 three-up epic'],
+    ]) {
+      const p = await open7(vp, q, opt)
+      await faces7(p, name)
+      await p.context().close()
+    }
+    async function faces7(p, name) {
+      const v = await p.evaluate(() => ({ H: document.getElementById('stage').clientHeight, words: window.__zbText().filter(t => t.alpha > 0.5), cards: window.__zbCards() }))
+      const faces = [...new Set(v.words.filter(t => t.role === 'otitle').map(t => t.id))]
+      const bad = []
+      for (const id of faces) {
+        const mine = v.words.filter(t => t.id === id), title = mine.find(t => t.role === 'otitle'), body = mine.filter(t => /^(osummary|q\d+)$/.test(t.role))
+        if (title.text.endsWith('…')) bad.push(`${id}: its name cut "${title.text.replace(/\n/g, ' / ')}"`)
+        for (const t of body) if (title.px < 1.2 * t.px - 0.05) bad.push(`${id}: name ${title.px.toFixed(1)} under 1.2 x ${t.role} ${t.px.toFixed(1)}`)
+      }
+      const opens = faces.map(id => ({ id, title: v.words.find(t => t.id === id && t.role === 'otitle'), sum: v.words.find(t => t.id === id && t.role === 'osummary') }))
+      const rows = opens.filter(a => opens.some(b => b !== a && Math.abs(b.title.box[1] - a.title.box[1]) < 60))
+      if (rows.length >= 2) {
+        const sizes = new Set(rows.map(a => a.sum?.px.toFixed(1)).filter(Boolean)), tops = rows.map(a => a.title.box[1])
+        if (sizes.size > 1) bad.push(`side by side, summaries at ${[...sizes].join(' and ')} px`)
+        if (Math.max(...tops) - Math.min(...tops) > 1) bad.push(`side by side, names at y ${tops.map(Math.round).join(' and ')}`)
+      }
+      for (const c of v.cards) {
+        const foot = v.words.find(t => t.id === c.id && t.role === 'foot')
+        if (foot && c.box[1] + c.box[3] <= v.H && c.box[1] + c.box[3] - (foot.box[1] + foot.box[3]) > Math.max(16, 0.12 * c.box[3])) bad.push(`${c.id}: its foot ends ${Math.round(c.box[1] + c.box[3] - foot.box[1] - foot.box[3])} px over its base`)
+      }
+      check(`R7 C2 ${name}: open faces whole, their names 1.2 x their body or more, side by side at one size and top, feet on the base`, bad.length === 0 && (faces.length >= 1 || v.cards.length >= 1), bad.slice(0, 4).join(' | '))
+      await shot7(p, `C2-${name}`)
+    }
+
+    // C3: a link's chip is never a bare dot: a chip with no room on its own edge turns onto the edge beside it from the corner
+    // (200% item: "blocks: Retry sends with backoff" whole in the bottom gutter, not a 7 px dot on the right edge); a phone's
+    // item leaves room over it for "blocks: Merge edits from two devices" whole (it was a dot on the selection ring); a stub
+    // that is left names its card and takes a 44 px tap inside the map.
+    for (const [vp, q, opt, name, whole] of [
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', ['i:sync-retry', 'i:sync-merge']],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', ['i:sync-retry', 'i:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item', ['i:sync-retry', 'i:sync-merge']],
+      [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', ['i:sync-retry', 'i:sync-merge']],
+      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', ['i:sync-merge']], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', ['i:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', []], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
+    ]) {
+      const p = await open7(vp, q, opt)
+      const v = await p.evaluate(() => ({ W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, chips: window.__zbChips() }))
+      const bad = []
+      for (const c of v.chips) {
+        if (c.x < -0.5 || c.y < -0.5 || c.x + c.w > v.W + 0.5 || c.y + c.h > v.H + 0.5) bad.push(`${c.id} ${c.stub ? 'stub' : 'chip'} at ${[c.x, c.y, c.w, c.h].map(Math.round)} leaves the map`)
+        if (c.stub && (!c.text || c.w < 44 - 0.01 || c.h < 44 - 0.01)) bad.push(`${c.id}: a stub "${c.text}" with a ${Math.round(c.w)} x ${Math.round(c.h)} hit area`)
+      }
+      for (const id of whole) {
+        const c = v.chips.find(k => k.id === id)
+        if (!c || c.stub || c.text.includes('…')) bad.push(`${id}: ${c ? `"${c.text}"${c.stub ? ' (a stub)' : ''}` : 'no chip'}`)
+      }
+      check(`R7 C3 ${name}: every link chip names its card whole inside the map, none a bare dot`, bad.length === 0 && v.chips.length >= whole.length, bad.slice(0, 4).join(' | '))
+      await shot7(p, `C3-${name}`)
+      await p.context().close()
+    }
+    // No stray piece of a link at the left edge above the minimap in an epic view (a link with both ends off the map).
+    for (const [vp, q, name] of [[{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:e-search&at=i:e-search', '1920 three-up epic']]) {
+      const p = await open7(vp, q)
+      const box = await p.locator('#canvas').boundingBox(), mm = await p.evaluate(() => { const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return m.top - s.top })
+      const png = await p.screenshot({ clip: { x: box.x, y: box.y + mm - 160, width: 10, height: 156 } })
+      const lit = await p.evaluate(async b64 => {
+        const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+        const d = g.getImageData(0, 0, c.width, c.height).data
+        // Pixels standing out from the strip's ground (its median): a line, even a dimmed one.
+        const sums = []
+        for (let k = 0; k < d.length; k += 4) sums.push(d[k] + d[k + 1] + d[k + 2])
+        const ground = [...sums].sort((a, b) => a - b)[sums.length >> 1]
+        return sums.filter(v => Math.abs(v - ground) > 30).length
+      }, png.toString('base64'))
+      check(`R7 C3 ${name}: no stray piece of a link at the left edge above the minimap`, lit === 0, `${lit} px off the ground in the strip`)
+      await p.context().close()
+    }
+
+    // C4: at a phone's item landing no bright rule of the epic or column holding the item runs past it to the map's edge
+    // (390: a 1 px teal line at the quote heading's height; 320: the epic's edge across the width): the strips beside the
+    // item show no line brighter than their ground.
+    for (const [vp, q, name] of [
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:sync-queue', 'phone 320 item'],
+      [{ width: 320, height: 568 }, '?in=i:sync-retry', 'phone 320 quote-less item'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', 'phone 390 month item'],
+    ]) {
+      const p = await open7(vp, q, { touch: true })
+      const box = await p.locator('#canvas').boundingBox(), id = q.slice(4)
+      const [r, H] = await p.evaluate(i => [window.__zb.cardRect(i), document.getElementById('stage').clientHeight], id)
+      // A rule crosses the view: it lights the strips on both sides of the item at one height (a link leaving the item
+      // lights only its own side).
+      const sides = []
+      for (const [x0, x1] of [[1, r[0] - 4], [r[0] + r[2] + 4, box.width - 1]]) {
+        if (x1 - x0 < 3) continue
+        const png = await p.screenshot({ clip: { x: box.x + x0, y: box.y + Math.max(0, r[1]), width: x1 - x0, height: Math.min(H, r[1] + r[3]) - Math.max(0, r[1]) } })
+        sides.push(await p.evaluate(async b64 => {
+          const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+          const d = g.getImageData(0, 0, c.width, c.height).data, sums = []
+          for (let k = 0; k < d.length; k += 4) sums.push(d[k] + d[k + 1] + d[k + 2])
+          // A rule lights most of a row across the strip; a leader down the edge lights a px or two of each.
+          const ground = [...sums].sort((a, b) => a - b)[sums.length >> 1], lit = new Map()
+          sums.forEach((v, k) => { if (v > ground + 200) { const y = Math.floor(k / c.width); lit.set(y, (lit.get(y) ?? 0) + 1) } })
+          return [...lit].filter(([, n]) => n >= 0.6 * c.width).map(([y]) => y)
+        }, png.toString('base64')))
+      }
+      const rows = sides.length === 2 ? sides[0].filter(y => sides[1].some(z => Math.abs(z - y) <= 1)) : sides.flat()
+      check(`R7 C4 ${name}: no bright rule beside the open item`, sides.length === 2 && rows.length === 0, `${rows.length} bright rows beside ${r.map(Math.round)}`)
+      await shot7(p, `C4-${name}`)
+      await p.context().close()
+    }
+
+    // C5: one count form per view: never "0/5 · 3 elsewhere"; the portfolio's products all say "3 of 52 done" or all "3 of 52
+    // items done", never both (200%: "3 of 52 done" beside "3 of 53 items done").
+    for (const [vp, q, opt, name] of [
+      [{ width: 720, height: 450 }, '', { dpr: 2 }, '200% program portfolio'], [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'],
+      [{ width: 1440, height: 900 }, '', {}, '1440 program portfolio'], [{ width: 390, height: 844 }, '', { touch: true }, 'phone 390 program portfolio'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
+    ]) {
+      const p = await open7(vp, q, opt)
+      const feet = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/\n/g, ' ') })))
+      const slash = feet.filter(f => /\d\/\d/.test(f.text)).map(f => `${f.id}: ${f.text}`)
+      const forms = new Set(feet.filter(f => f.id.startsWith('p:') && / done$/.test(f.text)).map(f => (/items done$/.test(f.text) ? 'items done' : 'done')))
+      check(`R7 C5 ${name}: tallies in one form, never a slash`, slash.length === 0 && forms.size <= 1 && feet.length >= 3, `${slash.slice(0, 3).join(' | ')}; product forms ${[...forms].join(' and ')}`)
+      await p.context().close()
+    }
+
+    // C6: one name size per portfolio grid (the program at 1440 drew 22 px beside 17 px); a compact card (320, 200%: about
+    // 125 px wide) keeps its week goal at 11 px, before its counts.
+    for (const [vp, opt, name, goals] of [
+      [{ width: 1440, height: 900 }, {}, '1440', false], [{ width: 1920, height: 1080 }, {}, '1920', false], [{ width: 390, height: 844 }, { touch: true }, 'phone 390', true],
+      [{ width: 320, height: 568 }, { touch: true }, 'phone 320', true], [{ width: 720, height: 450 }, { dpr: 2 }, '200%', true],
+    ]) {
+      const p = await open7(vp, '', opt)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), over = ['#minimap', '#zoomctl', '#dock'].map(q => document.querySelector(q)?.getBoundingClientRect()).filter(r => r && r.width && r.height).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
+        const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        const whole = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= s.width && c.box[1] + c.box[3] <= s.height && !over.some(o => hit(c.box, o))).map(c => c.id)
+        const words = window.__zbText().filter(t => t.alpha > 0.5)
+        return { whole, names: words.filter(t => t.role === 'title' && whole.includes(t.id)).map(t => [t.id, t.px]), goals: words.filter(t => t.role === 'goal' && whole.includes(t.id)).map(t => [t.id, t.px]) }
+      })
+      const sizes = [...new Set(v.names.map(([, px]) => px.toFixed(1)))]
+      const bare = goals ? v.whole.filter(id => !v.goals.some(([g, px]) => g === id && px >= 11 - 0.05)) : []
+      check(`R7 C6 ${name} program portfolio: one name size across the grid${goals ? ', every whole card with its goal at 11 px or more' : ''}`, v.names.length >= 3 && sizes.length === 1 && bare.length === 0, `sizes ${sizes.join(', ')}; ${v.whole.length} whole, without a goal: ${bare.join(', ')}`)
+      await shot7(p, `C6-${name}`)
+      await p.context().close()
+    }
+
+    // C7: a product's row of columns names them at one size (200%: Later cut by the dock at 11 px beside 16 px); a column the
+    // map cuts keeps that size or leaves its name out.
+    for (const [vp, q, opt, name] of [
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
+    ]) {
+      const p = await open7(vp, q, opt)
+      const bands = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'htitle' && /^[hd]:/.test(t.id)).map(t => [t.id, t.px]))
+      const sizes = [...new Set(bands.map(([, px]) => px.toFixed(1)))]
+      check(`R7 C7 ${name}: its columns' names share one size`, bands.length >= 2 && sizes.length === 1, bands.map(([id, px]) => `${id}@${px.toFixed(1)}`).join(', '))
+      await shot7(p, `C7-${name}`)
+      await p.context().close()
+    }
+
+    // C8: a quote card says it opens its source: a quiet "Read ›" on its citation's line where it fits.
+    {
+      const p = await open7({ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true })
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /^q[cr]0$/.test(t.role)).map(t => ({ role: t.role, text: t.text, box: t.box })))
+      const cite = w.find(t => t.role === 'qc0'), cue = w.find(t => t.role === 'qr0')
+      check('R7 C8 phone 320 item: the first quote card shows "Read ›" on its citation line, clear of the citation', !!cite && !!cue && cue.text === 'Read ›' && Math.abs(cue.box[1] - cite.box[1]) < 2 && cue.box[0] >= cite.box[0] + cite.box[2] + 4, JSON.stringify(w))
+      await shot7(p, 'C8-320-read')
+      await p.context().close()
+    }
+  }
+  // ======== end round seven canvas
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

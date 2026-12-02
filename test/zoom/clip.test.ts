@@ -1,6 +1,6 @@
 // Arrows at depth end at the map's edge: the parts of a screen polyline inside the map.
 import { describe, expect, it } from 'vitest'
-import { clipPolyline } from '../../src/zoom/edges.ts'
+import { clipPolyline, strayLink } from '../../src/zoom/edges.ts'
 
 describe('clipPolyline', () => {
   it('keeps a line wholly inside as one part', () => {
@@ -16,5 +16,24 @@ describe('clipPolyline', () => {
     expect(clipPolyline([50, 50, 150, 50, 150, 80, 50, 80], 0, 0, 100, 100)).toEqual([[50, 50, 100, 50], [100, 80, 50, 80]])
     expect(clipPolyline([-50, -50, -10, -50], 0, 0, 100, 100)).toEqual([])
     expect(clipPolyline([], 0, 0, 100, 100)).toEqual([])
+  })
+})
+
+describe('strayLink', () => {
+  it('drops a link with both ends off the map whose part on it runs only down the edge strip', () => {
+    expect(strayLink([[5, 735, 5, 770]], 1440, 900)).toBe(true)
+    expect(strayLink([[3, 100, 3, 800]], 1440, 900)).toBe(true)
+  })
+  it('drops one whose part on the map is a few px long, wherever it is', () => {
+    expect(strayLink([[700, 400, 720, 410]], 1440, 900)).toBe(true)
+    expect(strayLink([], 1440, 900)).toBe(true)
+  })
+  it('keeps one that crosses the map, even from one edge strip to the other', () => {
+    expect(strayLink([[1, 400, 1439, 400]], 1440, 900)).toBe(false)
+    expect(strayLink([[1, 300, 200, 300, 200, 899]], 1440, 900)).toBe(false)
+  })
+  it('keeps one whose parts together cross the map, and judges a zero-size map as stray', () => {
+    expect(strayLink([[5, 100, 5, 140], [600, 1, 600, 500]], 1440, 900)).toBe(false)
+    expect(strayLink([[0, 0, 0, 0]], 0, 0)).toBe(true)
   })
 })

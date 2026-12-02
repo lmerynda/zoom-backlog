@@ -36,6 +36,13 @@ describe('where going into a card lands', () => {
     expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
     expect(x + w / 2).toBeCloseTo(195)
   })
+  it('leaves the room asked for over a card on a portrait stage, for a link chip there, and none elsewhere', () => {
+    const card: Rect = [0, 0, 240, 150], phone = bare(390, 844), wide = bare(1440, 900)
+    expect(onScreen(card, diveView(card, phone, 0.8, 0, Infinity, 34), phone)[1]).toBeCloseTo(34)
+    expect(onScreen(card, diveView(card, phone, 0.8, 0, Infinity, 0), phone)[1]).toBeCloseTo(390 * 0.04)
+    const [, y, , h] = onScreen(card, diveView(card, wide, 0.8, 0, Infinity, 34), wide)
+    expect(y + h / 2).toBeCloseTo(450)
+  })
   it('centres a card on a stage that is not portrait, up to a quarter taller than wide', () => {
     const s = bare(400, 500), card: Rect = [0, 0, 240, 150], [x, y, w, h] = onScreen(card, diveView(card, s, 0.9), s)
     expect(y + h / 2).toBeCloseTo(250)
