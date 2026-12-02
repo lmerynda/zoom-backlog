@@ -95,6 +95,12 @@ function tally(items: Item[]): [number, number] {
 /** What a progress bar's tally says in words: the same count the bar draws. */
 export const tallyText = ([done, total]: [number, number], none: string) => (total ? `${done} of ${total} done` : none)
 
+/** What Done holds, by kind: "3 items and 1 epic finished". */
+export const finishedText = (done: Item[]) => {
+  const items = done.filter(i => i.kind === 'item').length, epics = done.length - items
+  return `${[items ? plural(items, 'item') : '', epics ? plural(epics, 'epic') : ''].filter(Boolean).join(' and ')} finished`
+}
+
 /** "Planning call, 24 Nov · line 23", or "· lines 3 to 5". */
 export const citeText = (q: Quote) => `${q.source} · ${q.evidence.from === q.evidence.to ? `line ${q.evidence.from}` : `lines ${q.evidence.from} to ${q.evidence.to}`}`
 
@@ -140,7 +146,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     add({ id: productNodeId(pid), parent: null, kind: 'product', header: productHeader(Math.max(...cells.map(c => c[1])) + 1) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,
-      foot: tallyText(productTally, 'No items yet'),
+      // It counts items, not epics, and says so: Done beside it counts both.
+      foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',
       alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
       progress: productTally,
     })
@@ -173,7 +180,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     })
     if (done.length) {
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
-        ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
+        ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done),
       })
       for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))
     }

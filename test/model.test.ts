@@ -118,7 +118,7 @@ describe('progress and foot count the same population', () => {
     ])
     const p = node('p:p').d
     expect(p.progress).toEqual([1, 2])
-    expect(p.foot).toBe('1 of 2 done')
+    expect(p.foot).toBe('1 of 2 items done')
     expect(p.title).toBe('Pröduct')
   })
 
@@ -128,6 +128,14 @@ describe('progress and foot count the same population', () => {
     expect(node('i:e-sync').d.foot).toBe('0 of 3 done · 1 elsewhere')
     expect(node('i:e2').d.foot).toBe('No items yet')
     expect(node('i:e2').d.progress).toEqual([0, 0])
+  })
+
+  it('Done says what it holds by kind, as the product counts items', () => {
+    const { node } = build([item('a', { status: 'done' }), item('b', { status: 'done' }), item('e', { kind: 'epic', status: 'done' }), item('c')])
+    expect(node('d:p').d.foot).toBe('2 items and 1 epic finished')
+    expect(node('p:p').d.foot).toBe('2 of 3 items done')
+    expect(build([item('a', { status: 'done' })]).node('d:p').d.foot).toBe('1 item finished')
+    expect(build([item('e', { kind: 'epic', status: 'done' })]).node('d:p').d.foot).toBe('1 epic finished')
   })
 
   it('a product with no items says so', () => {
@@ -189,6 +197,14 @@ describe('a product\'s columns (council R12)', () => {
     expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)
     expect(cardSize(bl.tree, node('i:month0').i)).toEqual([240, 150])
     expect(columnLanes(5)).toBe(1); expect(columnLanes(6)).toBe(2); expect(columnLanes(10)).toBe(2); expect(columnLanes(11)).toBe(3)
+  })
+})
+
+describe('the portfolio (council round three C7)', () => {
+  it('packs its products toward the map\'s shape: a portrait phone asks for a tall layout', () => {
+    const { bl } = build([item('w')])
+    expect(layoutJobs(bl.tree, 0.55).find(j => j.id === 0)!.aspect).toBe(0.55)
+    expect(layoutJobs(bl.tree, 1.6).find(j => j.id === 0)!.aspect).toBe(1.6)
   })
 })
 

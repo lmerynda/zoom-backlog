@@ -686,7 +686,7 @@ try {
     }))
     check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
-    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 finished item')))
+    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
@@ -1076,7 +1076,7 @@ try {
       await p.waitForFunction(() => window.__zb?.ready())
       await still(p)
       const live = await p.locator('#map-status').innerText()
-      check('R17 the live line says the Done column once', /Selected: Done, \d+ finished items?\./.test(live) && !live.includes('Done, Done'), live)
+      check('R17 the live line says the Done column once', /Selected: Done, \d+ (items?|epics?)( and \d+ epics?)? finished\./.test(live) && !live.includes('Done, Done'), live)
       await p.context().close()
     }
 
@@ -1215,6 +1215,36 @@ try {
       const all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       check('C2 Harbor at fit: no word under its floor (names 9, card lines 10, bands 10.5 px)', all.every(t => t.px >= t.floor - 0.01) && all.some(t => t.floor === 10.5), all.filter(t => t.px < t.floor).map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
       check('C2 Harbor at fit: the blocked card in a full Later still says "blocked by 1", every card its foot', all.some(t => t.text === 'blocked by 1' && t.px >= 10) && all.filter(t => /^\d+ quotes?$|done/.test(t.text)).length >= 8, all.filter(t => t.floor === 10).map(t => t.text).join(' | '))
+      check('C10 the product counts items and says so; Done counts by kind', all.some(t => /^\d+ of \d+ items done$/.test(t.text)) && all.some(t => /^\d+ (items?|epics?)( and \d+ epics?)? finished$/.test(t.text)), all.filter(t => /done|finished/.test(t.text)).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C3, C4, C5: at an epic and an item, a quote card is drawn only with its words, a parent's band words are gone,
+    // band words stay under 40 px and inside the map, and a link leaving the map ends in a chip naming its far card.
+    for (const [q, name] of [['?in=i:e-sync&at=i:e-sync', 'epic'], ['?in=i:sync-queue&at=i:sync-queue', 'item']]) {
+      const p = await open3({ width: 1440, height: 900 }, q)
+      const w = await words(p), all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      // Earlier checks may have moved the queue item out of its epic: count its frames by id too.
+      const ids = [...new Set([...(await p.evaluate(() => window.__zb.children('i:e-sync').map(c => c.id))), 'i:sync-queue', 'i:sync-retry'])]
+      const frames = (await p.evaluate(ids => ids.map(id => window.__zb.quoteRects(id).length), ids)).reduce((a, b) => a + b, 0)
+      check(`C3 ${name}: every quote card drawn carries its quote`, frames === w.filter(t => t.text.startsWith('“')).length, `${frames} frames, ${w.filter(t => t.text.startsWith('“')).length} quotes`)
+      check(`C4 ${name}: This week's goal is not drawn behind a deeper place`, !w.some(t => t.text.includes('Nobody loses a note offline')), w.filter(t => t.px > 30).map(t => t.text).join(' | '))
+      const band = all.filter(t => t.floor === 10.5)
+      check(`C4 ${name}: band words are at most 40 px`, band.every(t => t.px <= 40.5), band.map(t => `${t.text}@${t.px.toFixed(0)}`).join(' | '))
+      check(`C5 ${name}: a blocker arrow leaving the map ends in a chip naming its far card`, w.some(t => /^(blocks|waits on): /.test(t.text)), w.filter(t => t.text.includes(':')).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C6: on a 390 phone the deepest zoom lays the open face out at the width it has: quotes near 14 px, sources 12 or more.
+    {
+      const p = await open3({ width: 390, height: 844 }, '?at=i:sync-queue', { hasTouch: true, isMobile: true })
+      const b = await p.locator('#canvas').boundingBox()
+      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+      for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400)
+      const w = await words(p)
+      const quote = w.find(t => t.text.startsWith('“')), cite = w.find(t => t.text.startsWith('Planning call'))
+      check('C6 phone 390: an open quote reads at 13 px or more, its source at 11.5 or more', quote?.px >= 13 && cite?.px >= 11.5, `${quote?.px.toFixed(1)} / ${cite?.px.toFixed(1)}`)
       await p.context().close()
     }
   }
