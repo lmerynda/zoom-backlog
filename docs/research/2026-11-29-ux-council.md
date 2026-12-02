@@ -301,3 +301,19 @@ Opus 8, Fable 8.7, Neon 8.3, Astra 8.8. Every seat calls desktop a 9. The fault 
 plan shows. The premise is that a product is laid out once as a landscape roadmap. The next build lays a product's
 columns out to the stage's shape, as the portfolio already is: two across on a phone, landing fitted by width, top
 first.
+
+## Status, round eight (after the build)
+Fixed in three streams and merged:
+- On a phone or at 200% a product is laid out to the map's shape (two columns across, one on a 320 phone) and every
+  way into it lands it open, fitted by width, top first. The portfolio keeps its compact grid; the product unfolds
+  where it stands. Desktop layouts are byte-identical.
+- The place is never less open than a neighbour, and same-size products open alike. Epic links land on the epic.
+- No card is laid out round Fit. Names are sized by their card and the zoom, never by the map's edge. A band or
+  product cut by an edge keeps a 13 px label. One card layout per portfolio grid. Counts say "done".
+- An item that is the place draws only its own links; pills never cover words.
+- A spreading pinch never zooms out. Undo and Drop rest on the landing's place. Arrows stay inside the product. A
+  phone crumb only moves the map. Ceilings ease onto the card.
+Found when joining the streams and fixed: wheel-out's ease back to fit was measured in a product's unfolded layout,
+so wheeling into Harbor at 200% threw the view back to the portfolio.
+Chosen: at 200% the 12-team portfolio does not fit four whole rows, because names would drop under 12 px.
+Not done: a one-epic quarter's band capped at 30% of its column (it would change the desktop roadmap).
