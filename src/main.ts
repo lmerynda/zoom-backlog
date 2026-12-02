@@ -391,7 +391,12 @@ class App implements Ctx {
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
-      ;(row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row)?.focus({ preventScroll: false })
+      // Where the log is out of sight (a phone's sheet or a short screen on Details), focus goes to the restored card's
+      // heading in Details, or on a phone with the sheet folded to the grip that names it: never to the page.
+      const redo = row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row
+      if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
+      else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
+      else this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.notice(`Change #${seq} is already undone. The log is refreshed.`)

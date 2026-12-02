@@ -3945,6 +3945,23 @@ try {
       check(`R8 K7 phone ${vp.width}: a tap on the Harbor Notes crumb goes to Harbor and leaves the sheet folded`, !s.open && s.dock <= 56 && s.here === 'p:harbor', JSON.stringify(s))
       await p.context().close()
     }
+
+    // K9: Enter on the notice's Undo where the log is out of sight puts focus on the restored item's heading in Details
+    // (200%, a phone's open sheet) or on the folded sheet's grip, never on the page.
+    for (const [vp, opt, fold, want] of [
+      [{ width: 720, height: 450 }, { dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 'grip'],
+    ]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      if (fold) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300); await rest8(p) }
+      await p.locator('#undo-note [data-act="undo-note"]').focus(); await p.keyboard.press('Enter'); await status(it.id, 'open')(p)
+      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, id: e?.id, title: e?.matches('#details .title') ? e.textContent : null, open: document.getElementById('dock').classList.contains('open') } })
+      await shot8(p, `K9-undo-focus-${vp.width}${fold ? '-folded' : ''}`)
+      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo puts focus on ${want === 'grip' ? 'the folded grip' : 'the restored item\'s Details heading'}, not the page`, want === 'grip' ? a.id === 'sheet-grip' && !a.open : a.title === it.title, JSON.stringify(a))
+      await p.context().close()
+    }
   }
   // ======== end round eight interaction
 
