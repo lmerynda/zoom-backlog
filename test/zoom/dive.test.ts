@@ -127,36 +127,19 @@ describe('the portfolio\'s view', () => {
   // Twelve products laid two across on a 390 x 700 phone: the grid is far taller than the phone.
   const s = bare(390, 700), portfolio: Rect = [0, 0, 700, 2100]
   it('is whole in the clear area when its grid is not read by width', () => {
-    const v = portfolioZoom(portfolio, s, false, [])
+    const v = portfolioZoom(portfolio, s, false)
     expect(v[2]).toBeCloseTo(fitZoom(700, 2100, s, 0.92))
     expect(inside(onScreen(portfolio, v, s), [0, 0, 390, 700])).toBe(true)
   })
   it('goes across its width, top first, when its grid is read by width', () => {
-    const v = portfolioZoom(portfolio, s, true, []), [x, y, w] = onScreen(portfolio, v, s)
+    const v = portfolioZoom(portfolio, s, true), [x, y, w] = onScreen(portfolio, v, s)
     expect(v[2]).toBeCloseTo((390 * 0.92) / 700)
     expect(x).toBeGreaterThanOrEqual(0)
     expect(x + w).toBeLessThanOrEqual(390 + 1e-6)
     expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
   })
-  it('at 200% ends on whole rows beside Fit, the next row at most a sliver, when that costs little zoom', () => {
-    // The program's fifteen products three across (rows 150 tall, 28 apart) on a 464 x 374 map, Fit in the bottom right.
-    const grid: Rect = [0, 0, 804, 918], rows = Array.from({ length: 5 }, (_, r): [number, number] => [28 + r * 178, 178 + r * 178])
-    const s: Stage = { w: 464, h: 374, clear: clearAreas(464, 374, [[414, 328, 38, 34]]) }
-    const v = portfolioZoom(grid, s, true, rows), wide = portfolioZoom(grid, s, true, [])
-    expect(v[2]).toBeGreaterThanOrEqual(wide[2] * 0.88)
-    const cards = rows.flatMap(([t, b]) => [0, 1, 2].map(c => onScreen([28 + c * 268, t, 240, b - t], v, s)))
-    // None under Fit; every card is whole on the map or shows 8 px of itself at most.
-    expect(cards.every(([x, y, w, h]) => x + w <= 414 || y + h <= 328 || y >= 362)).toBe(true)
-    expect(cards.every(([, y, , h]) => (y >= -0.5 && y + h <= 374 + 0.5) || 374 - y <= 8 + 1e-6 || y >= 374)).toBe(true)
-    expect(cards.filter(([, y, , h]) => y >= -0.5 && y + h <= 374.5).length).toBe(12)
-  })
-  it('keeps the width\'s fit where whole rows would cost more (a 390 phone\'s dozen products two across)', () => {
-    const grid: Rect = [0, 0, 564, 1096], rows = Array.from({ length: 6 }, (_, r): [number, number] => [28 + r * 178, 178 + r * 178])
-    const s: Stage = { w: 390, h: 699, clear: clearAreas(390, 699, [[16, 639, 72, 44]]) }
-    expect(portfolioZoom(grid, s, true, rows)).toEqual(portfolioZoom(grid, s, true, []))
-  })
   it('gives finite numbers on a zero-size stage', () => {
-    expect(portfolioZoom(portfolio, bare(0, 0), true, []).every(Number.isFinite)).toBe(true)
+    expect(portfolioZoom(portfolio, bare(0, 0), true).every(Number.isFinite)).toBe(true)
   })
 })
 

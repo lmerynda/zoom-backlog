@@ -339,36 +339,16 @@ export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ 
   return [x + w / 2 + (stage.w / 2 - sx) / z, y + h / 2 + (stage.h / 2 - sy) / z, z]
 }
 
-/** How much smaller than across its width a portfolio read by width may be drawn so that its rows end whole (portfolioZoom). */
-export const ROWS_SHRINK = 0.88
-/** The most of the row after the whole ones a portfolio read by width may show at the map's foot, in CSS px: too little for a word. */
-export const ROW_SLIVER = 8
-
 /**
- * The portfolio's view (`card` is the whole portfolio, `rows` its rows of cards as world tops and bottoms, top first):
- * whole in the clear area; or, where its grid is laid out to be read by width (layout.ts portfolioGrid: a dozen products
- * two across on a phone), across the width of a clear area, top first, to be read by panning down. Where it can be
- * drawn at ROWS_SHRINK of that or more with its rows whole, in a clear area that keeps the map buttons in its margin,
- * and no more than ROW_SLIVER px of the next row at the map's foot, it is (200%: four whole rows beside Fit, not a fourth
- * cut at the foot). Never all of its rows: that is the whole fit its grid was not laid out for.
+ * The portfolio's view (`card` is the whole portfolio): whole in the clear area; or, where its grid is laid out to be
+ * read by width (layout.ts portfolioGrid: a dozen products two across on a phone), across its width, top first, in the
+ * clear areas as wide as that, to be read by panning down.
  */
-export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, rows: [number, number][], fill = 0.92): [number, number, number] {
+export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill = 0.92): [number, number, number] {
   if (!byWidth) return diveView(card, stage, fill)
   // A height of 0 fits the width alone.
   const z = fitZoom(card[2], 0, stage, fill)
-  const plain = diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
-  // Whole rows: rows 1..k end inside a clear area (less diveView's margin at its top and foot) and row k + 1 starts
-  // at most ROW_SLIVER px above the map's foot, at a zoom that keeps the portfolio (gutters and all) within the area's width.
-  let best: { area: Rect; z: number } | null = null
-  for (const area of areas(stage)) {
-    const [, ay, aw, ah] = area, m = Math.min(24, aw * 0.04)
-    for (let k = 1; k < rows.length; k++) {
-      const hi = Math.min(aw / card[2], (ah - 2 * m) / Math.max(1e-9, rows[k - 1][1] - card[1]))
-      const lo = (stage.h - ROW_SLIVER - ay - m) / Math.max(1e-9, rows[k][0] - card[1])
-      if (lo <= hi && hi >= z * ROWS_SHRINK && (!best || hi > best.z)) best = { area, z: hi }
-    }
-  }
-  return best ? diveView(card, { ...stage, clear: [best.area] }, 1, best.z, best.z) : plain
+  return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
 }
 
 /**

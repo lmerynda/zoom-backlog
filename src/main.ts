@@ -763,10 +763,7 @@ class App implements Ctx {
    * a dozen products two across on a phone), across its width, top first, to be read by panning down.
    */
   private portfolioView(): [number, number, number] {
-    // Its rows of products, top first: their tops and bottoms in the world.
-    const rows = new Map<number, number>()
-    for (const p of this.backlog.tree.children[0]) { const [, y, , h] = this.rectOf(p); rows.set(y, Math.max(rows.get(y) ?? -Infinity, y + h)) }
-    return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth, [...rows].sort((a, b) => a[0] - b[0]))
+    return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
