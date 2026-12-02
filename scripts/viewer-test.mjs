@@ -2689,8 +2689,11 @@ try {
       const p = await open6({ width: 390, height: 844 }, '', { touch: true })
       const v = await look6(p)
       const prods = v.cards.filter(c => c.id.startsWith('p:'))
-      const named = v.words.filter(t => t.id.startsWith('p:') && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
-      check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each named one with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 10 && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
+      // A card the sheet or Fit cuts may leave its goal to Details; every card whole above them shows it.
+      const foot = await p.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(), f = document.getElementById('zoomctl').getBoundingClientRect(); return Math.min(d.top, f.top) - s.top })
+      const whole = new Set(prods.filter(c => c.box[1] >= 0 && c.box[1] + c.box[3] <= foot).map(c => c.id))
+      const named = v.words.filter(t => whole.has(t.id) && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
+      check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each whole one named with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 8 && named.length === whole.size && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
       await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
       await p.context().close()
     }
