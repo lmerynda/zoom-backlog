@@ -12,10 +12,17 @@ export function search(bl: Backlog, query: string): Hit[] {
   const q = query.trim()
   if (!q) return []
   const out: Hit[] = []
+  const qw = q.toLowerCase().split(/\s+/)
   bl.data.forEach((d, i) => {
     // An epic drawn in several horizons is listed once, by its home card.
     if (!i || (d as { copyOf?: string | null }).copyOf) return
     let s = Math.max(match(q, d.title), d.goal ? match(q, d.goal) - 30 : -1)
+    // Words read against where a card sits and its name together ("Atlas Payments Q3 2027"): every word is found,
+    // and the card whose own name holds more of them ranks first (the quarter before the items inside it).
+    if (qw.length > 1) {
+      const title = d.title.toLowerCase(), hay = `${wherePath(bl, d.id).toLowerCase()} ${title}`
+      if (qw.every(w => hay.includes(w))) s = Math.max(s, 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length)
+    }
     if (s < 0 && d.itemId && q.length >= 3) {
       const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)
       if (it?.summary.toLowerCase().includes(q.toLowerCase())) s = 5

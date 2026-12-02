@@ -311,11 +311,11 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #reader .reader-head > button { flex: none; padding: 0 12px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; text-decoration: none; }
   #search { top: 8px; width: calc(100vw - 16px); }
   #search .search-head button { min-height: 44px; }
-  /* a result is two lines on a phone, its name over where it sits, seven whole rows to a list */
-  .results { --row: 52px; max-height: calc(var(--row) * 7 + 8px); }
-  .results li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; line-height: 1.3; }
+  /* on a phone a result is its name over where it sits, the path wrapping whole; a row is 52 px or more, the list as tall as the screen allows */
+  .results { --row: 52px; max-height: calc(100dvh - 150px); }
+  .results li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-content: center; line-height: 1.3; height: auto; min-height: var(--row); padding: 6px 10px; white-space: normal; }
   .results .r-title { max-width: none; }
-  .results .r-where { grid-column: 2; text-align: left; }
+  .results .r-where { grid-column: 2; text-align: left; overflow: visible; }
   #notice { bottom: 60px; }
 }
 /* A touch screen pinches: only Fit stays, in the corner away from the selected card */

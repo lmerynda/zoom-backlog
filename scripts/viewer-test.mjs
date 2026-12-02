@@ -927,6 +927,9 @@ try {
     check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
     check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
     await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
+    await p.locator('#search input').fill('harbor this week')
+    const top = await p.locator('#search li[role=option]').first().getAttribute('aria-label')
+    check('P5 query words match where a card sits and its name together', top === 'This week, Horizon, Harbor Notes', String(top))
     await p.locator('#search [data-act="close-search"]').click()
     check('P5 Close closes the search', await p.locator('#search').isHidden())
 
