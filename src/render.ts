@@ -465,7 +465,7 @@ export class Renderer {
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
-    const map = { rect: (i: number) => this.screenRect(i) as Rect, open: (i: number) => this.open(i), children: (i: number) => this.tree.children[i] }
+    const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i] }
     return findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
   }
 

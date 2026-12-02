@@ -2888,6 +2888,23 @@ try {
       check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit', Math.abs(out.z / fit - 1) < 0.01 && out.here === '', `fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
       await p.context().close()
     }
+
+    // K2: wheeling into an item to its limit with the pointer near its far corner (the item cropped on two sides, half the
+    // map's width shown) makes it the place: the crumbs, Details and Mark done are its own; a selection made first is kept.
+    for (const [vp, dpr, selectFirst] of [[{ width: 1440, height: 900 }, 1, false], [{ width: 720, height: 450 }, 2, false], [{ width: 1440, height: 900 }, 1, true]]) {
+      const p = await open7(vp, '?in=i:e-sync', { dpr })
+      const id = 'i:sync-queue', other = (await p.evaluate(() => window.__zb.children('i:e-sync'))).map(c => c.id).find(c => c !== id)
+      if (selectFirst) { const o = await at7(p, other); await p.mouse.click(o.x, o.y); await rest7(p) }
+      const c = await at7(p, id)
+      await p.mouse.move(c.box.x + c.r[0] + c.r[2] * 0.9, c.box.y + c.r[1] + c.r[3] * 0.9)
+      for (let k = 0; k < 40; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
+      await rest7(p)
+      const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
+      await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
+      if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && s.sel === other, JSON.stringify(s))
+      else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && s.details === s.title && s.r[0] < 0 && s.sel === null, JSON.stringify(s))
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 

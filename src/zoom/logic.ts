@@ -164,12 +164,13 @@ export function ceilingCard(t: CardTree, wx: number, wy: number): number {
   }
 }
 
-/** The map as findPlace reads it: cards on screen, how open each is, and the cards inside each. */
+/**
+ * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
+ * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.
+ */
 export interface PlaceMap {
   /** Card i's rectangle on screen, CSS px. */
   rect(i: number): Rect
-  /** How open card i is drawn, 0 (closed) to 1. */
-  open(i: number): number
   children(i: number): readonly number[]
 }
 
@@ -180,7 +181,9 @@ export interface PlaceMap {
  * view is about: it spans half the clear width (`clearW`, the widest part of the stage nothing floats over), or
  * outweighs its siblings on screen (they are mostly off it); and it fits in the view and spans half of it on one axis
  * (as going into it lands it), or spans nine tenths of the view on one axis and nearly half on the other (a card zoomed
- * past the view's edges). So a column beside two others while their product is all but whole is not the place, and the
+ * past the view's edges); or it is an item (no cards inside) at the zoom's ceiling (ceilingPx wide) spanning half the
+ * clear width, however much of it is cropped: zoomed into as far as it goes, it is what the view is about. So a column
+ * beside two others while their product is all but whole is not the place, and the
  * branch followed is the one under the pointer or fingers, not whichever card the view's centre happens to fall on.
  * Once a child of a card is the place it holds (hysteresis, `was`: the last place): that child, or a sibling the anchor
  * moves on to, stays while it spans half the view on one axis and, on the other, three tenths of the view or half of
@@ -194,12 +197,11 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
   const seen = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     const vw = Math.max(0, Math.min(x + w, W) - Math.max(x, 0)), vh = Math.max(0, Math.min(y + h, H) - Math.max(y, 0))
-    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
+    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
   }
   type Seen = ReturnType<typeof seen>
   let cur = 0
   for (;;) {
-    if (map.open(cur) <= 0.3) break
     const [px, py, pw, ph] = map.rect(cur)
     if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
     const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
@@ -207,7 +209,7 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
     const shown = kids.reduce((s, k) => s + k.v.area, 0)
     // It outweighs its siblings on screen: they are mostly off it.
     const alone = (v: Seen) => v.area >= 0.6 * shown
-    const enters = (v: Seen) => (v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
+    const enters = (v: Seen) => (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
     const holds = (v: Seen) => (v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
     const under = kids.find(k => k.v.at)
     let next = under && (enters(under.v) || (held > 0 && holds(under.v))) ? under.c : undefined
