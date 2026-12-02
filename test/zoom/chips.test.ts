@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, trimToChip } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -70,5 +70,43 @@ describe('chipLabel', () => {
   it('names a lone card without a count, and keeps one letter of the name when there is no room', () => {
     expect(chipLabel('blocks: ', 'Retry', 0, 200, measure)).toBe('blocks: Retry')
     expect(chipLabel('blocks: ', 'Retry sends', 3, 0, measure)).toBe('blocks: R… +3')
+  })
+})
+
+// Round six C6: a tight map gets a closer fit before a stub; a line ends at its chip, never running on past it.
+describe('chipSpot on a tight map', () => {
+  it('fits a chip 2 px from the edge and 1 px off a name where 6 and 4 leave no room', () => {
+    // A 320 px map's top: a chip 22 px tall over a card name at y 25.
+    const name: R = [0, 25, 320, 20]
+    expect(chipSpot(100, 6, 200, 22, 320, 568, [[name]], 96)).toBeNull()
+    expect(chipSpot(100, 2, 200, 22, 320, 568, [[name]], 96, 2, 1)).toEqual([100, 2])
+  })
+})
+
+describe('trimToChip', () => {
+  // A line down the map's right side to the bottom edge, as at 1920 on the epic: x 1517 from y 495 to 972, then out at x 1530.
+  const line = [1200, 495, 1517, 495, 1517, 972, 1530, 972]
+  it('ends a line that runs through its chip where it first touches the chip', () => {
+    const t = trimToChip(line, false, [1311, 857, 213, 22], 24)!
+    expect(t.pts.slice(-2)).toEqual([1517, 857])
+    expect(t.pts.slice(0, 4)).toEqual([1200, 495, 1517, 495])
+    expect(t.to).toEqual([1517, 857])
+  })
+  it('ends a line that passes beside its chip at the point nearest it, with a joint to the chip', () => {
+    const t = trimToChip(line, false, [1300, 700, 200, 22], 24)!
+    expect(t.pts.slice(-2)).toEqual([1517, 700])
+    expect(t.to).toEqual([1500, 700])
+  })
+  it('keeps the inside end when the line enters the map at its start', () => {
+    const t = trimToChip([1530, 972, 1517, 972, 1517, 495, 1200, 495], true, [1311, 857, 213, 22], 24)!
+    expect(t.pts.slice(-4)).toEqual([1517, 495, 1200, 495])
+    expect(t.pts.slice(0, 2)).toEqual([1517, 857])
+  })
+  it('leaves a line whole when its chip is further than its reach: an edge leader joins them', () => {
+    expect(trimToChip(line, false, [100, 1000, 200, 22], 24)).toBeNull()
+  })
+  it('handles an empty line and a one-point line', () => {
+    expect(trimToChip([], false, [0, 0, 10, 10], 24)).toBeNull()
+    expect(trimToChip([5, 5], false, [0, 0, 10, 10], 24)).toEqual({ pts: [5, 5, 5, 5], to: [5, 5] })
   })
 })

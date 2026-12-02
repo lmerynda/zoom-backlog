@@ -2282,7 +2282,8 @@ try {
       check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
       const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
       const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
-      check('C5 program 1440 Atlas Payments: every card\'s name at 10.5 px or more, and its foot drawn', names.length === kids.length && names.every(t => t.px >= 10.5) && feet.length === kids.length, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
+      // A name longer than two lines wraps into its foot's room rather than be cut (round six C2).
+      check('C5 program 1440 Atlas Payments: every card\'s name whole at 10.5 px or more, and its foot drawn under a name of two lines or fewer', names.length === kids.length && names.every(t => t.px >= 10.5 && !t.text.includes('…')) && names.filter(t => t.text.split('\n').length <= 2).every(t => feet.some(f => f.id === t.id)) && feet.length >= kids.length - 2, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
       await goalsAgree(p, 'program 1440 Atlas Payments')
       await p.context().close()
     }
@@ -2611,6 +2612,277 @@ try {
     }
   }
   // ======== end round six page
+
+  // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
+  // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const look6 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect()
+      return { W: s.width, H: s.height, words: window.__zbText().filter(t => t.alpha > 0.5), bars: window.__zbBars(), cards: window.__zbCards(), chips: window.__zbChips(), stubs: window.__zbStubs(), ring: window.__zbRing(), here: window.__zb.here(), sel: window.__zb.selected() }
+    })
+    const hit6 = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m
+    const one = t => t.text.replace(/\n/g, ' / ')
+    // These checks read the samples as they ship, with the program beside them: a fresh fake server on the same port, after
+    // every block that changes the backlog has run.
+    const server = children.find(c => c.spawnargs.includes('scripts/fake-server.mjs'))
+    await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
+    await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
+    const { execFileSync } = await import('node:child_process')
+    execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // C1: a card is one stack, the map's edge or an overlay cutting it or not: its name first; its foot (and bar) only under
+    // the name's last line, never larger than the name; a bar never without its name; a name never one word per line.
+    /** What breaks the stack on a view: a foot over or larger than its name, a bar without a name or over a word. */
+    const stack6 = v => {
+      const bad = []
+      for (const t of v.words.filter(w => ['foot', 'block', 'alert'].includes(w.role))) {
+        const name = v.words.find(w => w.id === t.id && w.role === 'title')
+        if (!name) bad.push(`${t.id}: ${one(t)} with no name`)
+        else if (t.px > name.px + 0.05) bad.push(`${t.id}: ${one(t)} ${t.px.toFixed(1)} px under a ${name.px.toFixed(1)} px name`)
+        else if (t.box[1] < name.box[1] + name.box[3] + 1) bad.push(`${t.id}: ${one(t)} at y ${Math.round(t.box[1])} over its name to ${Math.round(name.box[1] + name.box[3])}`)
+      }
+      for (const b of v.bars) {
+        const name = v.words.find(w => w.id === b.id && w.role === 'title')
+        if (!name) bad.push(`${b.id}: a bar with no name`)
+        else if (v.words.some(w => w.id === b.id && hit6(w.box, b.box))) bad.push(`${b.id}: its bar crosses its words`)
+      }
+      for (const t of v.words.filter(w => w.role === 'title')) {
+        const lines = t.text.split('\n')
+        if (lines.length >= 3 && lines.every(l => !l.trim().includes(' '))) bad.push(`${t.id}: one word per line: ${one(t)}`)
+      }
+      return bad
+    }
+    for (const [vp, q, opt, name, sheet] of [
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:e-sync&at=i:e-sync', {}, '1440 epic'],
+      [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'],
+      [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
+      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'], [{ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false }, 'phone 390 program first visit'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      if (sheet) { await p.locator('#sheet-grip').click(); await rest6(p) }
+      const v = await look6(p)
+      const bad = stack6(v)
+      check(`R6 C1 ${name}: every card is one stack, its foot and bar under its name and never larger, no bar without a name`, bad.length === 0 && v.words.some(w => w.role === 'title'), bad.slice(0, 4).join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-C1-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+    {
+      // At 200% Harbor's This month is cut by the dock: its middle card names itself in the part that shows.
+      const p = await open6({ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 })
+      const v = await look6(p)
+      const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
+      check('R6 C1 200% Harbor: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      await p.context().close()
+    }
+
+    // C6: a chip sits only in a gutter or the map's edge strip: never on a card (the one its line leaves included), an open
+    // card's band or its edge; its whole name with a leader before a cut one; a stub still names its card under a tap.
+    for (const [vp, q, opt, name] of [
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic'],
+      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())
+      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`)])
+      check(`R6 C6 ${name}: no chip lies on a card, an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-C6-${name.replace(/\W+/g, '-')}.png` })
+      if (name === 'phone 390 item') {
+        const retry = v.chips.find(c => c.id === 'i:sync-retry')
+        check('R6 C6 phone 390 item: the chip names "Retry sends with backoff" whole, joined to its line, not "Retry sen…"', !!retry && retry.text.replace(/\n/g, ' ') === 'blocks: Retry sends with backoff', retry?.text)
+      }
+      for (const s of v.chips.filter(c => c.stub).slice(0, 1)) {
+        const box = await p.locator('#canvas').boundingBox(), at = [box.x + Math.max(2, s.x + s.w / 2), box.y + Math.max(2, s.y + s.h / 2)]
+        await (opt.touch ? p.touchscreen.tap(...at) : p.mouse.click(...at)); await rest6(p)
+        check(`R6 C6 ${name}: a tap on a link's stub selects the card it names`, (await p.evaluate(() => window.__zb.selected())) === s.id, `${s.id} -> ${await p.evaluate(() => window.__zb.selected())}`)
+      }
+      await p.context().close()
+    }
+
+    // C2: one name size per column or epic, open faces and closed ones alike: the largest every card in it fits whole at;
+    // a name wraps (its foot left out) before it is cut short.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'], [{ width: 1920, height: 1080 }, '?in=p:harbor', {}, '1920 Harbor'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=h:harbor:month', {}, '1920 This month'],
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+      [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p)
+      const names = v.words.filter(t => t.role === 'title' || t.role === 'otitle')
+      const parents = await p.evaluate(ids => ids.map(id => window.__zbParent(id)), names.map(t => t.id))
+      const groups = new Map()
+      names.forEach((t, j) => { if (!t.id.startsWith('p:') && !t.id.startsWith('h:')) groups.set(parents[j], [...(groups.get(parents[j]) ?? []), t]) })
+      const mixed = [...groups].filter(([, ts]) => ts.some(t => Math.abs(t.px - ts[0].px) > 0.1)).map(([g, ts]) => `${g}: ${ts.map(t => `${t.text.split('\n')[0]}@${t.px.toFixed(1)}`).join(', ')}`)
+      check(`R6 C2 ${name}: every column's names are one size, open faces and closed alike`, mixed.length === 0 && groups.size >= 1, mixed.join(' | '))
+      const cut = names.filter(t => t.text.includes('…')).map(one)
+      check(`R6 C2 ${name}: no name is cut short with "…"`, cut.length === 0, cut.join(' | '))
+      await p.context().close()
+    }
+
+    // C3: a column's date window shows beside its name wherever it fits at 11 px with 6 px clear on each side.
+    for (const [vp, name] of [[{ width: 1440, height: 900 }, '1440'], [{ width: 1920, height: 1080 }, '1920']]) {
+      const p = await open6(vp, '?in=p:harbor')
+      const v = await look6(p), band = await p.evaluate(() => window.__zbBand('h:harbor:week'))
+      const t = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'htitle'), s = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'hsub')
+      check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") at 11 px or more, 6 px clear of its name and its edge`, !!t && !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 5.5, s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : 'no window')
+      await p.context().close()
+    }
+
+    // C4: an epic's foot keeps its count of items in other horizons on a short line: "0/5 · 3 elsewhere", not "0 of 5 done".
+    {
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
+      const v = await look6(p)
+      const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
+      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere say so on their foot', feet.every(t => /elsewhere$/.test(t)), feet.join(' | '))
+      await p.context().close()
+    }
+
+    // C9: an epic or item landing never opens under a wordless band: the strip of a parent's band on the map names it.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'],
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p)
+      const strips = await p.evaluate(ids => ids.map(id => [id, window.__zbBand(id)]), v.here.slice(1, -1))
+      const shown = strips.filter(([, b]) => Math.min(b[1] + b[3], v.H) - Math.max(b[1], 0) >= 22)
+      const bare = shown.filter(([id]) => !v.words.some(t => t.id === id && t.role === 'hparent' && t.px >= 12)).map(([id]) => id)
+      check(`R6 C9 ${name}: every parent band strip on the map names its card`, shown.length >= 1 && bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C9-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+
+    // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
+    // a phone's quotes read near 19 px, and a face with no quotes keeps its card's shape rather than stand two thirds empty.
+    for (const [vp, q, opt, name, id, least] of [
+      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p), card = await p.evaluate(i => window.__zb.cardRect(i), id)
+      const mine = v.words.filter(t => t.id === id), body = mine.filter(t => /^(q\d+|osummary)$/.test(t.role))
+      const low = Math.max(...mine.map(t => t.box[1] + t.box[3])), used = (low - card[1]) / card[3]
+      check(`R6 C10 ${name}: its quotes or summary read at ${least} px or more and its words fill half its face or more`, body.length >= 1 && body.every(t => t.px >= least) && used >= 0.5, `${body.map(t => `${t.role}@${t.px.toFixed(1)}`).join(', ')}; words to ${Math.round(used * 100)}% of ${card.map(Math.round)}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C10-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+
+    // C11: Mark done glows the card it changed, not the whole product round it; the product's tally lights instead.
+    {
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:harbor&at=i:export-menu')
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 })
+      await p.waitForTimeout(400)
+      const g = await p.evaluate(() => ({ halos: window.__zbHalos(), lit: window.__zb.lit(), inside: window.__zbInside('p:harbor') }))
+      check('R6 C11 1440 Mark done: the changed card glows, the open product round it does not', g.inside === 1 && g.halos.length >= 1 && !g.halos.includes('p:harbor'), JSON.stringify(g))
+      await p.screenshot({ path: `${SHOTS}/R6-C11-mark-done.png` })
+      await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await rest6(p)
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.context().close()
+    }
+
+    // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
+    // its first item tall, no white ring line crosses the item between its quotes.
+    {
+      const p = await open6({ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true })
+      const box = await p.locator('#canvas').boundingBox()
+      const [epic, item] = await p.evaluate(() => [window.__zb.cardRect('i:e-sync'), window.__zbCards().find(c => c.id === 'i:sync-queue')?.box])
+      const y = epic[1] + epic[3] + 3
+      const png = await p.screenshot({ clip: { x: box.x + item[0] + 40, y: box.y + y - 4, width: Math.max(1, item[2] - 80), height: 8 } })
+      const white = await p.evaluate(async b64 => {
+        const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+        const d = g.getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let k = 0; k < d.length; k += 4) if (d[k] > 215 && d[k + 1] > 215 && d[k + 2] > 215) n++
+        return n
+      }, png.toString('base64'))
+      const ring = await p.evaluate(() => window.__zbRing())
+      check('R6 C5 320 epic selected: its ring runs under its open item, no white line across the item', ring?.id === 'i:e-sync' && item[1] < y && item[1] + item[3] > y && white === 0, `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)} inside ${item?.map(Math.round)}, ${white} white px`)
+      await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
+      await p.context().close()
+    }
+
+    // C8: the program's portfolio on a 390 phone fills the width, two across at about 153 px with every goal; at 200% every
+    // product name on the map reads at 12 px or more.
+    {
+      const p = await open6({ width: 390, height: 844 }, '', { touch: true })
+      const v = await look6(p)
+      const prods = v.cards.filter(c => c.id.startsWith('p:'))
+      // A card the sheet or Fit cuts may leave its goal to Details; every card whole above them shows it.
+      const foot = await p.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(), f = document.getElementById('zoomctl').getBoundingClientRect(); return Math.min(d.top, f.top) - s.top })
+      const whole = new Set(prods.filter(c => c.box[1] >= 0 && c.box[1] + c.box[3] <= foot).map(c => c.id))
+      const named = v.words.filter(t => whole.has(t.id) && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
+      check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each whole one named with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 8 && named.length === whole.size && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
+      // A card Fit cuts at its corner still names itself in the part beside it (two lines, shrunk to fit).
+      const sheetTop = await p.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top)
+      const bare = prods.filter(c => c.box[1] >= 0 && c.box[1] + 80 <= sheetTop && !v.words.some(t => t.id === c.id && t.role === 'title')).map(c => c.id)
+      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, a cut one in its clear part', bare.length === 0, bare.join(', '))
+      await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
+      await p.context().close()
+    }
+    {
+      const p = await open6({ width: 720, height: 450 }, '', { dpr: 2 })
+      const v = await look6(p)
+      const named = v.words.filter(t => t.id.startsWith('p:') && t.role === 'title')
+      check('R6 C8 200% program portfolio: every product name on the map is 12 px or more', named.length >= 9 && named.every(t => t.px >= 12), named.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(', '))
+      await p.screenshot({ path: `${SHOTS}/R6-C8-200-portfolio.png` })
+      await p.context().close()
+    }
+
+    // C7: on a phone, Escape from Harbor's week leaves its neighbours identifiable: a card opens only where its band and the
+    // bands inside it carry their names, so no named item sits under a blank product or column band.
+    {
+      const p = await open6({ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true })
+      await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest6(p)
+      const v = await look6(p)
+      // The cards holding a drawn card are drawn open; each but the frames around the place carries its name on its band.
+      const holders = await p.evaluate(ids => [...new Set(ids.map(id => window.__zbParent(id)).filter(Boolean))], v.cards.map(c => c.id))
+      const open = holders.filter(id => !v.here.slice(0, -1).includes(id))
+      const blank = open.filter(id => !v.words.some(t => t.id === id && t.role === 'htitle'))
+      const products = [...new Set(v.cards.map(c => c.id).concat(holders))].filter(id => id.startsWith('p:'))
+      const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
+      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.length >= 2, `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
+      await p.context().close()
+    }
+
+    // A card cut to a sliver by the map's edge keeps its words in the part that shows: at 200% a search landing on Atlas
+    // Platform Core drew Harbor Notes' name and goal, from the strip of Harbor left at the top, over Platform Core.
+    for (const [vp, q, opt, name, find] of [
+      [{ width: 720, height: 450 }, '', { dpr: 2 }, '200% program search', 'Atlas Platform Core'],
+      [{ width: 390, height: 844 }, '', { touch: true }, 'phone 390 program search', 'Atlas Search'],
+      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 program search', 'Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      await p.keyboard.press('/'); await p.locator('#search input').fill(find); await p.keyboard.press('Enter'); await rest6(p)
+      await p.keyboard.press('Escape'); await rest6(p)
+      const v = await look6(p)
+      const faceWords = v.words.filter(t => ['title', 'goal', 'sub', 'foot', 'block', 'alert'].includes(t.role))
+      const rects = await p.evaluate(ids => Object.fromEntries(ids.map(id => [id, window.__zb.cardRect(id)])), [...new Set(faceWords.map(t => t.id))])
+      const out = faceWords.filter(t => { const r = rects[t.id]; return !r || t.box[0] < r[0] - 1 || t.box[1] < r[1] - 1 || t.box[0] + t.box[2] > r[0] + r[2] + 1 || t.box[1] + t.box[3] > r[1] + r[3] + 1 }).map(t => `${t.id}/${t.role}: ${one(t)}`)
+      check(`R6 ${name}: every card's words lie inside the card`, out.length === 0 && faceWords.length >= 3, out.slice(0, 4).join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-sliver-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+  }
+  // ======== end round six canvas
 
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

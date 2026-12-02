@@ -197,14 +197,15 @@ export function chipLabel(prefix: string, title: string, more: number, room: num
 }
 
 /**
- * Where a link's chip, w x h and first placed at (x0, y0) inside a W x H map 6 px in from its edges, is drawn: there,
+ * Where a link's chip, w x h and first placed at (x0, y0) inside a W x H map `m` px in from its edges, is drawn: there,
  * or slid along the edge it sits on (up and down a side, across the top or bottom), at most `reach` px, to the nearest
- * spot clear of every rect in the first of `layers` it can be clear of (the first layer holds everything to keep off,
- * the next less); null when no spot within reach is clear of the last layer. So a chip stays beside the line it names.
+ * spot `pad` px clear of every rect in the first of `layers` it can be clear of (the first layer holds everything to
+ * keep off, the next less); null when no spot within reach is clear of the last layer. So a chip stays beside the line
+ * it names. A tight map tries again with m 2 and pad 1 before it gives a link only a stub.
  */
-export function chipSpot(x0: number, y0: number, w: number, h: number, W: number, H: number, layers: [number, number, number, number][][], reach = Infinity): [number, number] | null {
-  const m = 6, side = x0 <= m + 0.5 || x0 + w >= W - m - 0.5, step = 4
-  const hit = (x: number, y: number, rs: [number, number, number, number][]) => rs.some(([rx, ry, rw, rh]) => x < rx + rw + 4 && rx < x + w + 4 && y < ry + rh + 4 && ry < y + h + 4)
+export function chipSpot(x0: number, y0: number, w: number, h: number, W: number, H: number, layers: [number, number, number, number][][], reach = Infinity, m = 6, pad = 4): [number, number] | null {
+  const side = x0 <= m + 0.5 || x0 + w >= W - m - 0.5, step = 4
+  const hit = (x: number, y: number, rs: [number, number, number, number][]) => rs.some(([rx, ry, rw, rh]) => x < rx + rw + pad && rx < x + w + pad && y < ry + rh + pad && ry < y + h + pad)
   const span = Math.min(reach, side ? H : W)
   for (const rs of layers) {
     for (let d = 0; d <= span; d += step) {
@@ -216,4 +217,34 @@ export function chipSpot(x0: number, y0: number, w: number, h: number, W: number
     }
   }
   return null
+}
+
+/**
+ * A link's line where it leaves the map, cut to end at its chip: `sp` (x, y pairs) runs from inside the map to the map's
+ * edge, or the other way when `exitAtStart`. Walking from the inside end, the line stops at the first point nearest the
+ * chip's `box` (where it first touches the chip, when it runs through it), and `to` is the chip's nearest point to that
+ * stop, for a short joint between the two. Null when the line passes no nearer the chip than `reach` px: it then runs on
+ * to the edge and a leader along the edge joins the chip. So a line never runs on past the chip that names it.
+ */
+export function trimToChip(sp: number[], exitAtStart: boolean, box: [number, number, number, number], reach: number): { pts: number[]; to: [number, number] } | null {
+  const pts: [number, number][] = []
+  for (let k = 0; k + 1 < sp.length; k += 2) pts.push([sp[k], sp[k + 1]])
+  if (exitAtStart) pts.reverse()
+  if (!pts.length) return null
+  const [bx, by, bw, bh] = box
+  const near = ([x, y]: [number, number]): [number, number] => [Math.min(bx + bw, Math.max(bx, x)), Math.min(by + bh, Math.max(by, y))]
+  const dist = (p: [number, number]) => { const q = near(p); return Math.hypot(p[0] - q[0], p[1] - q[1]) }
+  // Points along the line about a px apart, each with the segment it ends.
+  const walk: { p: [number, number]; seg: number }[] = [{ p: pts[0], seg: 0 }]
+  for (let s = 1; s < pts.length; s++) {
+    const [ax, ay] = pts[s - 1], [cx, cy] = pts[s], n = Math.max(1, Math.ceil(Math.hypot(cx - ax, cy - ay)))
+    for (let j = 1; j <= n; j++) walk.push({ p: [ax + ((cx - ax) * j) / n, ay + ((cy - ay) * j) / n], seg: s })
+  }
+  const least = Math.min(...walk.map(w => dist(w.p)))
+  if (least > reach) return null
+  const stop = walk.find(w => dist(w.p) <= least + 1e-6)!
+  const kept: [number, number][] = [...pts.slice(0, stop.seg), stop.p]
+  if (kept.length < 2) kept.push(stop.p)
+  if (exitAtStart) kept.reverse()
+  return { pts: kept.flat(), to: near(stop.p) }
 }

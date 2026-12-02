@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnLanes, columnSize, productColumns, productHeader, windowText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, windowText, type NodeData } from '../src/model.ts'
 import { cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
@@ -227,6 +227,25 @@ describe('the portfolio grid (council round four C8, C11)', () => {
     expect(g.cols).toBe(3)
     expect(byWidth(g, 464)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
   })
+  // Round six C8: a tenth larger by width is worth reading top first below NAME_READ_PX whole.
+  it('fills a 390 phone\'s width with a dozen products, two across at 153 px rather than 137 px whole', () => {
+    const g = portfolioGrid(12, [[390, 678]])
+    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
+    expect(byWidth(g, 390)).toBeGreaterThan(152)
+    expect(whole(g, 12, [390, 678])).toBeLessThan(137)
+  })
+  it('reads a dozen products by width at 200%, so a two-line name at 24 of 240 units is 12 px or more', () => {
+    // A 720 x 450 window at 200%: a 464 x 375 map beside the dock.
+    const g = portfolioGrid(12, [[464, 375]])
+    expect(g).toEqual({ cols: 3, gap: 28, byWidth: true })
+    expect((byWidth(g, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
+    expect((whole(g, 12, [464, 375]) * 24) / 240).toBeLessThan(12)
+  })
+  it('keeps the whole grid where the width draws its cards less than a tenth larger', () => {
+    // A tall 640 px map: a dozen whole in two columns, by width hardly larger.
+    const g = portfolioGrid(12, [[640, 900]])
+    expect(g.byWidth).toBe(false)
+  })
   it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
     const area: [number, number] = [1050, 760]
     const g = portfolioGrid(12, [area])
@@ -342,5 +361,21 @@ describe('roadmap quarters', () => {
 
   it('leave a product with no quarters as week, month, Later', () => {
     expect(build([item('w')]).node('p:p').kids).toEqual(['h:p:week', 'h:p:month', 'h:p:later'])
+  })
+})
+
+// Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
+describe('footNotes', () => {
+  it('shortens an epic foot to "0/5 · 3 elsewhere" before "0 of 5 done"', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0/5 · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12/120 · 14 elsewhere', '12 of 120 done'])
+  })
+  it('shortens a product tally without inventing an elsewhere count', () => {
+    expect(footNotes([3, 51], '3 of 51 items done')).toEqual(['3 of 51 items done', '3 of 51 done'])
+  })
+  it('keeps a foot with no tally, an empty one and an epic with no items as they are', () => {
+    expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])
+    expect(footNotes([0, 0], '')).toEqual([''])
+    expect(footNotes([0, 0], 'No items yet')).toEqual(['No items yet'])
   })
 })
