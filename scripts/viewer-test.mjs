@@ -466,6 +466,18 @@ try {
   check('B8 the active option is the descendant and the only one selected="true"', combo.active === 'search-opt-1' && combo.sel.filter(s => s.endsWith('=true')).join() === 'search-opt-1=true' && combo.sel.filter(s => s.endsWith('=false')).length === combo.sel.length - 1, combo.sel.join(' '))
   const weeks = combo.labels.filter(l => l.startsWith('This week'))
   check('B8 same-named results say which product they are in', weeks.length >= 2 && new Set(weeks).size === weeks.length && weeks.some(l => l.includes('Harbor Notes')), weeks.join(' | '))
+  // P6: the pointer over one result and the keys on another: the keyboard's row alone carries a leading bar of 3:1 or more.
+  await page.locator('#search li[role=option]').nth(2).hover()
+  const rows6 = await page.evaluate(() => {
+    const rgb = s => (s.match(/rgba?\(([^)]+)\)/)?.[1] ?? '0,0,0,0').split(',').map(Number)
+    const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+    const ground = rgb(getComputedStyle(document.getElementById('search')).backgroundColor)
+    const row = li => { const s = getComputedStyle(li); const bar = s.boxShadow === 'none' ? null : rgb(s.boxShadow); const L = bar && [lum(bar), lum(ground)].sort((a, b) => b - a); return { hover: li.matches(':hover'), on: li.classList.contains('on'), bg: s.backgroundColor, bar: !!bar, ratio: L ? +((L[0] + 0.05) / (L[1] + 0.05)).toFixed(2) : 0 } }
+    const lis = [...document.querySelectorAll('#search li[role=option]')]
+    return { on: row(lis.find(l => l.classList.contains('on'))), hover: row(lis.find(l => l.matches(':hover'))) }
+  })
+  check('P6 the keyboard row has a leading bar of 3:1 against the list; the hovered row has none and a different fill', !rows6.hover.on && rows6.on.bar && rows6.on.ratio >= 3 && !rows6.hover.bar && rows6.hover.bg !== rows6.on.bg, JSON.stringify(rows6))
+  await shot('p6-search-key-vs-hover')
   await page.keyboard.press('Tab')
   check('B8 Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
   await page.locator('#btn-search').click()

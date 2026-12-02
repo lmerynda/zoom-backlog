@@ -176,7 +176,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .results:empty { display: none; }
 .results li { display: flex; gap: 10px; align-items: center; height: var(--row); padding: 0 10px; border-radius: 7px; cursor: pointer; scroll-snap-align: start; white-space: nowrap; }
 .results li.empty { cursor: default; }
-.results li.on, .results li:hover { background: var(--sel); color: var(--title); }
+/* the row Enter opens wears a white leading bar; the row under the pointer only a softer fill, so the two never look alike */
+.results li:hover { background: rgba(148, 163, 184, 0.07); color: var(--title); }
+.results li.on { background: var(--sel); color: var(--title); box-shadow: inset 3px 0 0 var(--focus); }
 .results .r-title { font-weight: 600; flex: 0 1 auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
 .results .r-where { flex: 1 1 0; min-width: 0; text-align: right; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 .r-count { margin: 0; padding: 7px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
