@@ -363,16 +363,26 @@ class App implements Ctx {
     const n = b.world.rect, nx = n[anchor * 4], ny = n[anchor * 4 + 1], k = n[anchor * 4 + 2] / ow
     this.cam.remap(ox, oy, nx, ny, k)
     if (this.aim) { const [x, y, z] = this.aim.end; this.aim.end = [nx + (x - ox) * k, ny + (y - oy) * k, z / k] }
+    this.restZ /= k
     this.herePath = ''
     this.dirty = true
   }
 
+  /** The zoom the view last came to rest at, to tell a gesture that zoomed in from one that zoomed out (atRest). */
+  private restZ = Infinity
+
   /**
    * The view came to rest after a gesture or a flight: it is put in the layout its place suits (ensureFor: a product
-   * unfolds to the map's shape once a pinch or the wheel rests in it).
+   * unfolds to the map's shape once a pinch or the wheel rests in it); and a product the view rests in after zooming in
+   * is never a closed card: while its cards cannot be named yet, the view eases on to its landing.
    */
   private atRest() {
-    this.ensureFor(this.where().at(-1)!)
+    const place = this.where().at(-1)!
+    this.ensureFor(place)
+    const zoomedIn = this.cam.z > this.restZ * 1.001
+    this.restZ = this.cam.z
+    if (zoomedIn && place > 0 && this.backlog.tree.nodes[place].kind === 'product' && !this.atAim() && this.renderer.innerShown(place) <= 0.02)
+      this.flyToPlace(place, () => this.landing(place, true).view, false)
   }
 
   private $empty() {

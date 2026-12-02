@@ -3909,6 +3909,33 @@ try {
       }
     }
 
+    // S2 (L2): the place is never less open than a product beside it, and products the same size on the map open alike, as
+    // the view wheels from the portfolio into a product (200%: Trailhead was drawn open beside a closed Harbor of its size).
+    for (const [vp, opt, name, id] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 'p:harbor'], [{ width: 390, height: 844 }, {}, '390', 'p:atlas-payments'], [{ width: 1440, height: 900 }, {}, '1440', 'p:atlas-payments']]) {
+      const p = await open8(vp, '', opt)
+      const bad = [], closedPlace = []
+      for (let n = 1; n <= 16; n++) {
+        const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+        await p.mouse.move(box.x + Math.min(Math.max(r[0] + r[2] / 2, 10), box.width - 10), box.y + Math.min(Math.max(r[1] + Math.min(r[3] / 2, 60), 10), box.height - 10))
+        await p.mouse.wheel(0, -100); await rest8(p)
+        const v = await p.evaluate(() => {
+          const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, here = window.__zb.here()
+          const shown = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id), inside: window.__zbInside(c.id) })).filter(o => o.r[0] + o.r[2] > 0 && o.r[1] + o.r[3] > 0 && o.r[0] < W && o.r[1] < H)
+          return { here, shown }
+        })
+        const place = v.here[1], P = v.shown.find(o => o.id === place)
+        if (P && v.here.length === 2 && P.inside < 1) closedPlace.push(`${n}: ${place}`)
+        for (const o of v.shown) {
+          if (P && o.id !== place && o.inside > P.inside) bad.push(`${n}: ${o.id} ${o.inside} over the place ${place} ${P.inside}`)
+          const twin = v.shown.find(q => q.id !== o.id && Math.abs(q.r[2] - o.r[2]) <= 1 && Math.abs(q.r[3] - o.r[3]) <= 1 && q.inside !== o.inside && q.id !== place && o.id !== place)
+          if (twin) bad.push(`${n}: ${o.id} ${o.inside} and ${twin.id} ${twin.inside} the same size`)
+        }
+      }
+      check(`R8 S2 ${name} wheeling into ${id}: the place is never less open than a product beside it; products the same size open alike`, bad.length === 0, bad.slice(0, 4).join(' | '))
+      check(`R8 S3 ${name} wheeling into ${id}: a product the view rests in is never a closed card`, closedPlace.length === 0, closedPlace.join(', '))
+      await shot8(p, `S2-${name}-wheel`)
+      await p.context().close()
+    }
 
 
   }
