@@ -125,6 +125,8 @@ export class Renderer {
   private openStamp = new Int32Array(0)
   private repMemo = new Int32Array(0)
   private repStamp = new Int32Array(0)
+  /** The frame each card was last drawn in: the hover ring rings only a card this frame drew. */
+  private drawnStamp = new Int32Array(0)
   /** Cards tied to the selection (it, what holds it, what it holds, what it blocks or waits on); the rest dim. */
   private related: Uint8Array | null = null
   private relatedFor = -2
@@ -175,7 +177,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbEdges:() => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -183,7 +185,7 @@ export class Renderer {
     this.router = new EdgeRouter(tree, world)
     const n = tree.size
     this.openMemo = new Float32Array(n); this.openStamp = new Int32Array(n).fill(-1)
-    this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1)
+    this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1); this.drawnStamp = new Int32Array(n).fill(-1)
     for (const l of this.labels.values()) l.t.destroy()
     for (const s of this.iconSprites.values()) s.destroy()
     this.labels.clear(); this.iconSprites.clear(); this.shown = []
@@ -239,6 +241,17 @@ export class Renderer {
   }
 
   /**
+   * How strongly container i's inside is drawn this frame: inner() while the view moves; at rest whole where its name
+   * has handed over to its band, else not at all, so a resting card never shows its closed face over faint, wordless
+   * children (an epic opening in a program's week at 1440), and what is not drawn cannot be hovered or picked.
+   */
+  private innerShown(i: number): number {
+    const v = this.inner(i)
+    if (!this.resting || i === 0) return v
+    return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 ? 1 : 0
+  }
+
+  /**
    * The node whose card an edge from i ends at: the deepest ancestor whose parent is well open, or,
    * along the selection, any drawn ancestor. An end off screen collapses to its largest off-screen
    * ancestor, so edges leave the screen toward something nameable.
@@ -251,7 +264,7 @@ export class Renderer {
     let cur = 0
     for (let k = chain.length - 1; k >= 0; k--) {
       const node = chain[k], parent = this.tree.parent[node]
-      const o = this.inner(parent)
+      const o = this.innerShown(parent)
       const onFocus = (focus > 0 && (parent === 0 || node === focus || this.tree.isAncestor(parent, focus))) || this.here.includes(parent)
       if (o <= 0 || (o < 0.3 && !onFocus)) break
       cur = node
@@ -289,7 +302,7 @@ export class Renderer {
   pick(sx: number, sy: number): number {
     let cur = 0
     for (;;) {
-      if (this.inner(cur) <= 0) return cur
+      if (this.innerShown(cur) <= 0) return cur
       let next = -1
       for (const c of this.tree.children[cur]) {
         const [x, y, w, h] = this.screenRect(c)
@@ -565,7 +578,7 @@ export class Renderer {
   }
 
   private drawChildren(parent: number, alpha: number) {
-    const t = parent === 0 ? 1 : this.inner(parent)
+    const t = parent === 0 ? 1 : this.innerShown(parent)
     const diag = Math.hypot(this.cam.w, this.cam.h)
     for (const c of this.tree.children[parent]) {
       if (!this.onScreen(c, 4)) continue
@@ -586,6 +599,7 @@ export class Renderer {
     const d = this.data[i], tone = this.tone(d)
     const g = this.bodies
     if (w < 2) return
+    this.drawnStamp[i] = this.frameNo
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
     const dim = dimmed ? DIM : 1
@@ -631,7 +645,7 @@ export class Renderer {
     const opened = deep > 0.01 && this.openFace(i, d, tone, { ...o, alpha: alpha * deep }, w, h)
     const faceA = (1 - head) * (opened ? 1 - deep : 1)
     if (faceA > 0.01) this.face(i, d, tone, { ...o, alpha: alpha * faceA }, lw, lh)
-    const inner = this.inner(i)
+    const inner = this.innerShown(i)
     if (inner > 0.02) {
       this.header(i, d, tone, { ...o, alpha: alpha * head }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
@@ -966,7 +980,7 @@ export class Renderer {
       // both ends inside a selected container neither leaves nor enters it: it stays neutral, and undimmed.
       const out = on(e.s) && !on(e.t), into = on(e.t) && !on(e.s)
       const lit = out || into
-      const a = Math.min(1, this.inner(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit && !(on(e.s) && on(e.t)) ? DIM : 1)
+      const a = Math.min(1, this.innerShown(lca) * 1.5 + (lca === 0 ? 1 : 0)) * (focus > 0 && !lit && !(on(e.s) && on(e.t)) ? DIM : 1)
       if (a <= 0.02 || gut < 3) continue
       // On screen a link is at most 2 px wide, 3 when it is the selection's: at depth it does not swell into a bar.
       const width = lit ? Math.min(3, Math.max(1.5, gut * 0.06)) : Math.min(2, Math.max(1.2, gut * 0.04))
@@ -1070,7 +1084,7 @@ export class Renderer {
   private drawMarks() {
     const g = this.marks
     for (const [i, width, alpha] of [[this.hover, 1.5, 0.7], [this.selected, 2.5, 1]] as const) {
-      if (i <= 0 || (i === this.hover && i === this.selected)) continue
+      if (i <= 0 || (i === this.hover && i === this.selected) || (i === this.hover && this.drawnStamp[i] !== this.frameNo)) continue
       const [x, y, w, h] = this.screenRect(i)
       const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
       g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width, color: COLORS.focus, alpha })

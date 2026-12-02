@@ -1616,6 +1616,22 @@ try {
     }
     // C8, C11: fifteen products on a phone or a 200% map land with their names readable, two or three across, the grid as
     // wide as the map, later rows below to pan to; at 1440 they all land whole.
+    // C6: a card at rest shows its closed face or its inside, never its face over wordless children: in the program's
+    // This week at 1440, each card with cards inside is closed, or open with every card in it named.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=h:atlas-payments:week')
+      const cards = await p.evaluate(() => window.__zb.children('h:atlas-payments:week').map(c => ({ ...c, inside: window.__zbInside(c.id), kids: window.__zb.children(c.id).map(k => k.title) })))
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /title$/.test(t.role)).map(t => t.text.replace(/\n/g, ' ')))
+      const holders = cards.filter(c => c.kids.length)
+      check('C6 program 1440 This week: a card holding cards is closed, or open with each card in it named', holders.length >= 1 && holders.every(c => c.inside === 0 || (c.inside === 1 && c.kids.every(k => names.some(n => n.startsWith(k.slice(0, 10)))))), holders.map(c => `${c.title}: inside ${c.inside}`).join(' | '))
+      // C9: what is not drawn is not hovered or picked: a click on a closed card picks it, not a card inside it.
+      const closed = holders.find(c => c.inside === 0)
+      const r = await p.evaluate(id => window.__zb.cardRect(id), closed.id), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.click(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] * 0.6)
+      await p.waitForFunction(() => window.__zb.settled())
+      check('C9 program 1440 This week: a click on a closed card selects it, not a card drawn nowhere inside it', (await p.evaluate(() => window.__zb.selected())) === closed.id, `${await p.evaluate(() => window.__zb.selected())} for ${closed.id}`)
+      await p.context().close()
+    }
     for (const [vp, extra, name, across, share] of [
       [{ width: 320, height: 568 }, phone, 'phone 320', [2], 0.8], [{ width: 390, height: 844 }, phone, 'phone 390', [2], 0.8],
       [{ width: 720, height: 450 }, {}, '200%', [2, 3], 0.8], [{ width: 1440, height: 900 }, {}, '1440', [3, 4, 5], 0.5],
