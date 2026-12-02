@@ -1399,16 +1399,16 @@ try {
       await p.context().close()
     }
 
-    // P2: at 200% zoom the dock is 256 px and the first-visit line is a smaller one over no product
+    // P2: at 200% zoom the dock is 256 px; the map is under 600 px tall, so the first-visit line is not shown over it
     {
       const p = await mk({ width: 720, height: 450 }, false, '/', false)
       const s = await p.evaluate(() => {
         const w = document.getElementById('welcome'), wr = w.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect()
         const covered = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).filter(({ r }) => r[1] < wr.bottom - st.top && r[1] + r[3] > wr.top - st.top && r[0] < wr.right - st.left && r[0] + r[2] > wr.left - st.left).map(c => c.id)
-        return { dock: document.getElementById('dock').getBoundingClientRect().width, font: getComputedStyle(w).fontSize, top: wr.top - st.top, tall: Math.round(wr.height), covered }
+        return { dock: document.getElementById('dock').getBoundingClientRect().width, shown: w.getClientRects().length > 0, covered }
       })
       check('P2 720x450: the dock is 256 px wide', s.dock === 256, JSON.stringify(s))
-      check('P2 720x450: the first-visit line is small, near the top, over no product', s.font === '12.5px' && s.top <= 9 && s.tall <= 50 && s.covered.length === 0, JSON.stringify(s))
+      check('P2 720x450: the first-visit line is not shown over the 374 px map', !s.shown && s.covered.length === 0, JSON.stringify(s))
       await R4(p, 'welcome-720')
       await p.context().close()
     }
@@ -2400,19 +2400,20 @@ try {
 
     // K2: the first visit at 200% names every product drawn whole; the first key takes the line away and the portfolio
     // is fitted again into the room it leaves.
-    for (const [vp, opts, name] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390']]) {
+    // (At 200% the map is under 600 px tall: the line is not shown there, and the first key moves nothing.)
+    for (const [vp, opts, name, line] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', false], [{ width: 1440, height: 900 }, {}, '1440', true], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', true]]) {
       const p = await open5(vp, '', { ...opts, welcomed: false })
       const look = () => p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect()
         const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title').map(t => t.text.replace(/\n/g, ' '))
         const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
-        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), welcome: !document.getElementById('welcome').hidden }
+        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), welcome: document.getElementById('welcome').getClientRects().length > 0 }
       })
       const first = await look()
-      check(`K2 ${name} first visit: the line shows and every product drawn whole is named`, first.welcome && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
+      check(`K2 ${name} first visit: the line shows where the map is 600 px tall or more, and every product drawn whole is named`, first.welcome === line && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
       await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
       const after = await look()
-      check(`K2 ${name}: the first key takes the line away and the portfolio moves up into its room, every whole product named`, !after.welcome && after.top < first.top - 12 && after.whole >= first.whole && !after.unnamed.length, `${JSON.stringify(after)} from top ${Math.round(first.top)}`)
+      check(`K2 ${name}: the first key takes the line away and the portfolio moves up into its room (with no line, nothing moves), every whole product named`, !after.welcome && (line ? after.top < first.top - 12 : Math.abs(after.top - first.top) < 1) && after.whole >= first.whole && !after.unnamed.length, `${JSON.stringify(after)} from top ${Math.round(first.top)}`)
       await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
       await p.context().close()
     }
@@ -2558,6 +2559,23 @@ try {
       const s2 = await stageBox(p), sizes = await p.evaluate(() => window.__stageSizes)
       check(`P2 ${vp.width}x${vp.height}: the crumbs' row shows "Portfolio" at the top`, crumb0.length === 1 && crumb0[0] === 'Portfolio', JSON.stringify(crumb0))
       check(`P2 ${vp.width}x${vp.height}: going into Harbor and out again never resizes the stage`, here.includes('p:harbor') && s1.join() === s0.join() && s2.join() === s0.join() && sizes.length === 1, `${here.join('>')}: ${s0} then ${s1} then ${s2}; sizes ${JSON.stringify(sizes)}`)
+      await p.context().close()
+    }
+
+    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
+    // 600 px tall it is not shown at all, and a key there does not count as having seen it.
+    for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
+      const p = await open6(vp, '', { ...opts, welcomed: false })
+      const look = () => p.evaluate(() => {
+        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
+        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
+      })
+      const s = await look()
+      await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
+      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      await p.keyboard.press('Shift'); await p.waitForTimeout(200)
+      const t = await look()
+      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
       await p.context().close()
     }
   }
