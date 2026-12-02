@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { ceilingCard, ceilingPx, clearAreas, wheelFactor, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { arrowTarget, ceilingCard, ceilingPx, clearAreas, wheelFactor, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, leafWidth, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -590,8 +590,11 @@ class App implements Ctx {
     if (into < 0) while (from > 0 && !drawn(from)) from = tree.parent[from]
     // A selection out of sight: the first arrow selects the drawn card holding it, so the ring is seen before moving on.
     if (into < 0 && from !== r.selected) { if (from > 0) this.select(this.backlog.data[from].id); return }
-    const next =into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? neighbour(slots(tree.children[tree.parent[from]]), from, dir) : -1
-    if (next <= 0) return
+    const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].size }
+    let next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? arrowTarget(cards, from, dir) : -1
+    // A card the step lands on in a column too closed to show it stands for its drawn holder.
+    if (into < 0) while (next > 0 && !drawn(next)) next = tree.parent[next]
+    if (next <= 0 || (into < 0 && next === from)) return
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }

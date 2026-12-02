@@ -83,6 +83,14 @@ export function readingOrder(slots: Slot[]): Slot[] {
  * a card that is not below is never what Down selects. -1 at either end, or when `from` is not among them.
  */
 export function neighbour(slots: Slot[], from: number, dir: Dir): number {
+  const best = toward(slots, from, dir)
+  if (best >= 0 || dir === 'up' || dir === 'down' || !slots.some(s => s.i === from)) return best
+  const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
+  return order[k + (dir === 'right' ? 1 : -1)]?.i ?? -1
+}
+
+/** The nearest sibling lying that way from card `from` (neighbour, without going on in reading order); -1 when none does. */
+function toward(slots: Slot[], from: number, dir: Dir): number {
   const a = slots.find(s => s.i === from)
   if (!a) return -1
   const ax = a.x + a.w / 2, ay = a.y + a.h / 2
@@ -100,9 +108,40 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
     const score = along + 2 * across
     if (score < bestScore) { bestScore = score; best = s.i }
   }
-  if (best >= 0 || !horizontal) return best
-  const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
-  return order[k + sign]?.i ?? -1
+  return best
+}
+
+/** The cards as the arrow keys read them: the card tree with world rectangles, and the cards up and down stay inside. */
+export interface ArrowTree extends CardTree {
+  parent(i: number): number
+  /** A card Up and Down never leave (a product's horizon column): they stay within it. */
+  column(i: number): boolean
+}
+
+/**
+ * Where an arrow key goes from card `from`: the nearest sibling that way (neighbour's rule). With none, Left and Right
+ * leave for the nearest card holding this one with a sibling that way, up to its column (an item for the next column,
+ * never out of the product), and land in that sibling on its card nearest this one's height (the sibling itself when
+ * it is empty); Up and Down leave for a
+ * sibling above or below of the cards holding this one inside its column (the next epic), never out of the column. With
+ * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1).
+ */
+export function arrowTarget(t: ArrowTree, from: number, dir: Dir): number {
+  const slots = (ids: readonly number[]): Slot[] => ids.map(i => { const [x, y, w, h] = t.rect(i); return { i, x, y, w, h } })
+  const p = t.parent(from), near = toward(slots(t.children(p)), from, dir)
+  if (near >= 0) return near
+  const horizontal = dir === 'left' || dir === 'right'
+  for (let a = p; a > 0 && (horizontal || !t.column(a)); a = t.parent(a)) {
+    const to = toward(slots(t.children(t.parent(a))), a, dir)
+    if (to < 0) { if (t.column(a)) break; continue }
+    const inside = t.children(to)
+    if (!horizontal || !inside.length) return to
+    const [, fy, , fh] = t.rect(from), mid = fy + fh / 2
+    // How far a card is from this one's middle, up or down: 0 when it spans that height.
+    const off = (i: number) => { const [, y, , h] = t.rect(i); return Math.max(y - mid, 0, mid - y - h) }
+    return inside.reduce((b, i) => (off(i) < off(b) ? i : b))
+  }
+  return neighbour(slots(t.children(p)), from, dir)
 }
 
 /**

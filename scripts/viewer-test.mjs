@@ -2976,6 +2976,28 @@ try {
       const all = Object.values(steps)
       check('R7 K7: one wheel notch is the same step (about 1.13) at 1440, 1920 and 200%', all.every(s => Math.abs(s - 1.1275) < 0.005), JSON.stringify(steps))
     }
+
+    // K6: Right from the last card of This week goes to This month's card at that height; Left comes back to This week;
+    // Down from the last card stays in the column.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const week = await p.evaluate(() => window.__zb.children('h:harbor:week').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).sort((a, b) => a.r[1] - b.r[1]))
+      const last = week.at(-1), c = await at7(p, last.id)
+      await p.mouse.click(c.x, c.y); await rest7(p); await p.focus('#canvas')
+      const col = id => p.evaluate(i => { let a = i; while (a && !/^h:|^d:/.test(a)) a = window.__zbParent(a); return a }, id)
+      const sel = () => p.evaluate(() => window.__zb.selected())
+      await p.keyboard.press('ArrowDown'); await rest7(p)
+      const down = await sel()
+      await p.keyboard.press('ArrowRight'); await rest7(p)
+      const right = await sel(), rightCol = await col(right)
+      const rr = await p.evaluate(i => window.__zb.cardRect(i), right)
+      await p.screenshot({ path: `${SHOTS}/R7-K6-right.png` })
+      await p.keyboard.press('ArrowLeft'); await rest7(p)
+      const left = await sel(), leftCol = await col(left)
+      const overlap = rr[1] <= c.r[1] + c.r[3] && rr[1] + rr[3] >= c.r[1] || Math.abs(rr[1] + rr[3] / 2 - (c.r[1] + c.r[3] / 2)) < c.r[3] * 2
+      check('R7 K6 1440 Harbor: Down from the last card of This week stays; Right goes to This month at that height; Left comes back to This week', down === last.id && rightCol === 'h:harbor:month' && overlap && leftCol === 'h:harbor:week', `last ${last.id}, down ${down}, right ${right} in ${rightCol} at y ${Math.round(rr[1])}, left ${left} in ${leftCol}`)
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 
