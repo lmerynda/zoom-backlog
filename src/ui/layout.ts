@@ -62,6 +62,12 @@ for (const panel of dock.querySelectorAll<HTMLElement>('.panel')) {
   new MutationObserver(mark).observe(panel, { childList: true, subtree: true, characterData: true })
 }
 
+// How the user last moved: by keys (outside a text field), by typing in one, or by pointer. style.css draws the Details
+// heading's focus bar only after such a key, so a heading that a search pick or a click gave focus to shows none.
+const editable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+addEventListener('keydown', e => { document.documentElement.dataset.input = editable(e.target) ? 'text' : 'key' }, true)
+addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'pointer' }, true)
+
 function setMenu(open: boolean) {
   menu.hidden = !open
   more.setAttribute('aria-expanded', String(open))

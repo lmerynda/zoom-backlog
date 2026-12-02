@@ -6,8 +6,15 @@ import { h } from './dom.ts'
 const today = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
 
 function dialog(id: string, title: string, form: HTMLFormElement) {
+  const opener = document.activeElement as HTMLElement | null
   const dlg = h('dialog', { id, 'aria-label': title }, h('h2', { class: 'title' }, title), form)
-  dlg.addEventListener('close', () => dlg.remove())
+  dlg.addEventListener('close', () => {
+    dlg.remove()
+    // Focus goes back to the button that opened the dialog; on a phone that button is in the More menu, closed by
+    // now, so focus goes to More.
+    const back = [opener, document.getElementById('btn-more')].find(e => e?.isConnected && e.checkVisibility())
+    back?.focus()
+  })
   document.body.append(dlg)
   dlg.showModal()
   return dlg

@@ -1160,9 +1160,10 @@ try {
     await small.locator('#details .title-input').fill(titleWas)
     await small.locator('#details [data-act="save-title"]').tap()
     await small.waitForFunction(t => document.querySelector('#details .title')?.textContent === t, titleWas)
+    await small.keyboard.press('Shift')
     await small.evaluate(() => document.querySelector('#details .title').focus())
     const fo = await small.evaluate(() => { const s = getComputedStyle(document.querySelector('#details .title')); return { outline: s.outlineStyle, shadow: s.boxShadow } })
-    check('the focused Details title shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
+    check('the Details title focused while moving by keys shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
     check('a deep link (?at=) opens with no welcome line', await small.locator('#welcome').isHidden())
     await small.screenshot({ path: `${SHOTS}/r2-deep-320.png` })
     await small.context().close()
@@ -1692,7 +1693,7 @@ try {
       const sel = await zb(p, 'selected')
       const txt = await p.locator('#details').innerText()
       const label = await p.locator('#details [data-act="move"]').getAttribute('aria-label')
-      check('R10 an epic copy\'s Details say it is that horizon\'s part and where its home is', /\d+ of \d+ items? in This month · Epic home: This week/.test(txt), `${sel}: ${txt.split('\n').slice(0, 6).join(' | ')}`)
+      check('R10 an epic copy\'s Details say it is that horizon\'s part and where its home is', /Epic in This week, \d+ of \d+ here in This month/.test(txt), `${sel}: ${txt.split('\n').slice(0, 6).join(' | ')}`)
       check('R10 its Horizon control is labelled as moving the epic\'s home', label === 'Move epic home to horizon' && txt.includes('Move epic home'), String(label))
       await SHOT(p, 'r10-copy')
       await p.goto(`${BASE}/?at=d:harbor`)
@@ -2614,6 +2615,234 @@ try {
   }
   // ======== end round six page
 
+  // ======== Round seven page (council P1-P6): word diffs that never run together, the notice after Drop and Mark done,
+  // the undone row in sight, focus back to More, the folded sheet's grip, and nits. Holds for whatever state the suite's
+  // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
+  {
+    const errors7 = errors.length
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest7(p)
+      return p
+    }
+    const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    /** An open item in Harbor with no items of its own, in This week where there is one. */
+    const looseItem = async () => {
+      const st = await api('/api/products/harbor')
+      const open = st.items.filter(i => i.status === 'open' && i.kind === 'item')
+      return open.find(i => i.horizon === 'week') ?? open[0]
+    }
+    const lastSeq = async () => (await api('/api/products/harbor')).changes.at(-1)?.seq ?? 0
+    /**
+     * The log row of the change with these words made after change `since`, found by its number: the log may hold older
+     * rows with the same words (the same item marked done and undone before).
+     */
+    const rowAfter = async (p, reason, since) => {
+      let c
+      for (let k = 0; k < 100 && !c; k++) { c = (await api('/api/products/harbor')).changes.find(x => x.seq > since && x.reason === reason); if (!c) await p.waitForTimeout(100) }
+      const row = p.locator(`#log li.change[data-seq="${c?.seq}"]`)
+      await row.waitFor({ state: 'attached' })
+      return { row, seq: c.seq }
+    }
+
+    // P1: Mark done's row reads "status open → done": the removed word, a thin-spaced arrow (heard as "to"), the added
+    // word, never "opendone". Undone, the row strikes its title only; its diff is quiet but not struck.
+    {
+      const it = await looseItem()
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      const since = await lastSeq()
+      await p.locator('#details [data-act="done"]').click()
+      const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
+      await rest7(p)
+      const d = await row.evaluate(r => {
+        const li = [...r.querySelectorAll('.diff li')].find(l => l.querySelector('.to')), box = e => e.getBoundingClientRect()
+        if (!li) return null
+        const del = li.querySelector('del'), to = li.querySelector('.to'), ins = li.querySelector('ins')
+        return { seen: li.innerText, arrow: to.querySelector('[aria-hidden="true"]')?.textContent, heard: getComputedStyle(to, '::before').content, line: Math.round(box(del).top) === Math.round(box(ins).top), order: [...li.children].map(e => e.localName), gaps: [box(to).left - box(del).right, box(ins).left - box(to).right].map(Math.round), arrowW: Math.round(box(to).width), delOpacity: getComputedStyle(del).opacity }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P1-1440-done-row.png`, clip: await row.boundingBox() })
+      check('R7 P1 Mark done\'s row reads "open → done": an arrow between the words, heard as "to", the removed word at 60%', !!d && /status open → done$/.test(d.seen) && d.arrow === ' → ' && d.heard === '" to "' && d.line && d.order.join() === 'del,span,ins' && d.gaps.every(g => g >= 0) && d.arrowW >= 10 && d.delOpacity === '0.6', JSON.stringify(d))
+      await row.locator('[data-act="undo"]').click()
+      const undone = p.locator(`#log li.change.undone[data-seq="${seq}"]`)
+      await undone.waitFor(); await rest7(p)
+      const u = await undone.evaluate(r => {
+        const line = e => getComputedStyle(e).textDecorationLine
+        return { title: line(r.querySelector('.reason > span:first-child')), reason: line(r.querySelector('.reason')), state: line(r.querySelector('.reason .state')), diff: line(r.querySelector('.diff')), lines: [...r.querySelectorAll('.diff li')].map(line) }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P1-1440-undone-row.png`, clip: await undone.boundingBox() })
+      check('R7 P1 an undone row strikes its title only; its diff is muted, not struck', u.title === 'line-through' && u.reason === 'none' && u.state === 'none' && u.diff === 'none' && u.lines.every(l => l === 'none'), JSON.stringify(u))
+      await p.context().close()
+    }
+
+    // P3: Drop (8 px from Mark done) and Mark done each say what they did over the map for five seconds, with an Undo that
+    // undoes that change; the notice floats over the map's foot, clear of the minimap, the map buttons and the dock.
+    const status = async id => (await api('/api/products/harbor')).items.find(i => i.id === id).status
+    const noteBox = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }
+      const shown = !n.hidden && n.getClientRects().length > 0, b = box(n), s = box(document.getElementById('stage'))
+      const hit = ['minimap', 'zoomctl', 'dock'].filter(id => { const e = document.getElementById(id); if (!e.getClientRects().length) return false; const o = box(e); return o[2] > o[0] && o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3] })
+      return { shown, text: n.innerText.replace(/\s+/g, ' ').trim(), float: n.classList.contains('float'), inStage: b[0] >= s[0] && b[2] <= s[2] && b[1] >= s[1] && b[3] <= s[3], hit, button: Math.round(n.querySelector('button')?.getBoundingClientRect().height ?? 0) }
+    })
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 1920, height: 1080 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const it = await looseItem()
+      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
+      await tap('#details [data-act="drop"]')
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      // The keyboard on its Undo holds the notice while the landing settles and it is measured (a loaded run takes over 5 s).
+      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await rest7(p)
+      const n = await noteBox(p)
+      await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
+      const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map, clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && n.inStage && n.hit.length === 0 && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden)
+      await rest7(p)
+      check(`R7 P3 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice goes`, (await status(it.id)) === 'open' && !(await noteBox(p)).shown, await status(it.id))
+      await p.context().close()
+    }
+    {
+      const it = await looseItem()
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      const t0 = Date.now()
+      const n = await noteBox(p)
+      await p.screenshot({ path: `${SHOTS}/R7-P3-1440-marked-done.png` })
+      await p.waitForTimeout(Math.max(0, 4200 - (Date.now() - t0)))
+      const at4 = (await noteBox(p)).shown
+      await p.waitForTimeout(Math.max(0, 5600 - (Date.now() - t0)))
+      const at6 = (await noteBox(p)).shown
+      check('R7 P3 Mark done says \'Marked done "…" · Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" · Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
+      // A notice under the pointer waits for it to leave.
+      await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
+      await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
+      await rest7(p)
+      await p.locator('#details [data-act="drop"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#undo-note .what').hover()
+      await p.waitForTimeout(6000)
+      const held = (await noteBox(p)).shown
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
+      check('R7 P3 the notice waits while the pointer is on it, and its Undo still undoes', held && (await status(it.id)) === 'open', `held ${held}, ${await status(it.id)}`)
+      await p.context().close()
+    }
+
+    // P2: Undo from a row whose head the log has scrolled under its sticky "Changes in" heading brings the whole row
+    // into view below the heading.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }]]) {
+      const it = await looseItem()
+      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) }
+      const since = await lastSeq()
+      await p.locator('#details [data-act="done"]').click()
+      const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
+      await rest7(p)
+      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      // The row's head under the heading: the log scrolled to the row's reason line.
+      await row.evaluate(r => { const panel = document.getElementById('panel-log'); panel.scrollTop += r.querySelector('.reason').getBoundingClientRect().top - document.getElementById('log-title').getBoundingClientRect().top })
+      await p.waitForTimeout(100)
+      await row.locator('[data-act="undo"]').click()
+      await p.locator(`#log li.change.undone[data-seq="${seq}"]`).waitFor(); await rest7(p)
+      const s = await row.evaluate(r => {
+        const b = r.getBoundingClientRect(), head = document.getElementById('log-title').getBoundingClientRect(), panel = document.getElementById('panel-log').getBoundingClientRect()
+        const moved = [document.scrollingElement, document.querySelector('main'), document.getElementById('dock')].filter(e => e.scrollTop !== 0).map(e => e.localName)
+        return { row: [b.top, b.bottom].map(Math.round), head: Math.round(head.bottom), panel: [panel.top, panel.bottom].map(Math.round), moved, focus: document.activeElement?.textContent }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P2-${vp.width}-after-undo.png` })
+      check(`R7 P2 ${vp.width}x${vp.height}: after Undo from a row the whole row is in view below the "Changes in" heading, only the log scrolled`, s.row[0] >= s.head && s.row[1] <= s.panel[1] && s.panel[0] > 0 && s.moved.length === 0, JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // P4: closing Add material or New product gives focus back to the button that opened it, or on a phone, where that
+    // button sat in the More menu now closed, to More.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const p = await open7(vp, '?in=p:harbor', opts)
+      const phone = vp.width < 700, got = []
+      for (const [button, dlg, close] of [['#btn-material', '#dlg-material', 'Escape'], ['#btn-product', '#dlg-product', 'Cancel']]) {
+        if (phone) await p.locator('#btn-more').click()
+        await p.locator(button).click()
+        await p.locator(dlg).waitFor()
+        if (close === 'Escape') await p.keyboard.press('Escape')
+        else await p.locator(`${dlg} button.quiet`).click()
+        await p.locator(dlg).waitFor({ state: 'detached' })
+        got.push(await p.evaluate(() => { const a = document.activeElement; return `${a?.id || a?.localName}${a?.checkVisibility() ? '' : ' (hidden)'}` }))
+      }
+      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-more,btn-more' : 'btn-material,btn-product'), got.join())
+      await p.context().close()
+    }
+
+    // P5: a pinch that starts on the folded sheet's grip never zooms the page (it is the map's to take, K8): the folded
+    // grip takes no browser gesture; open, the sheet scrolls as before.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open7(vp, '?in=p:harbor', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p)
+      const g = await p.locator('#sheet-grip').boundingBox(), cx = g.x + g.width / 2, cy = g.y + g.height / 2
+      const folded = await p.evaluate(() => getComputedStyle(document.getElementById('sheet-grip')).touchAction)
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - half, y: cy, id: 1 }, { x: cx + half, y: cy, id: 2 }] })
+      await touch('touchStart', 20)
+      for (let h = 30; h <= 150; h += 10) { await touch('touchMove', h); await p.waitForTimeout(16) }
+      await touch('touchEnd', 150); await p.waitForTimeout(300)
+      const scale = await p.evaluate(() => visualViewport.scale)
+      await p.evaluate(() => document.getElementById('sheet-grip').click()); await p.waitForTimeout(250)
+      const open = await p.evaluate(() => [document.getElementById('sheet-grip').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('sheet-grip')).touchAction])
+      check(`R7 P5 phone ${vp.width}: a pinch on the folded sheet's grip leaves the page unzoomed; the grip takes no browser gesture while folded`, folded === 'none' && scale === 1 && open.join() === 'true,auto', `folded ${folded}, page scale ${scale}, open ${open}`)
+      await p.context().close()
+    }
+
+    // P6 nits. The first-visit line on a phone's portfolio sits 4 px or more clear of the cards under it, the twelve-team
+    // program included; Help's Enter row says it opens an item's first quote; an epic's part names its home first.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false })
+      const w = await p.evaluate(() => {
+        const el = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = el.getBoundingClientRect(), cs = getComputedStyle(el)
+        const x0 = r.left - s.left, x1 = r.right - s.left, bottom = r.bottom - s.top
+        const under = window.__zb.children('').map(c => window.__zb.cardRect(c.id)).filter(c => c && c[0] < x1 && c[0] + c[2] > x0 && c[1] + c[3] > bottom - 40)
+        return { shown: el.getClientRects().length > 0, top: Math.round(r.top - s.top), gap: Math.round(Math.min(...under.map(c => c[1])) - bottom), n: under.length, font: cs.fontSize, pad: cs.padding }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P6-390-first-visit-program.png` })
+      check('R7 P6 phone 390 first visit: the line sits 4 px from the top, 4 px or more clear of the cards under it, at 12 px', w.shown && w.top === 4 && w.gap >= 4 && w.n > 0 && w.font === '12px' && w.pad === '3px 10px', JSON.stringify(w))
+      await p.context().close()
+    }
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?at=i:e-sync@month')
+      const copy = await p.locator('#details .copy-part').innerText()
+      await p.keyboard.press('?')
+      const enter = await p.locator('#dlg-help dt.k', { hasText: /^Enter$/ }).evaluate(dt => dt.nextElementSibling.textContent)
+      check('R7 P6 Help\'s Enter row says it opens a card\'s first quote too', enter === 'Go into the selected card, or open its first quote', enter)
+      check('R7 P6 an epic\'s part reads "Epic in <home>, n of m here in <this horizon>"', /^Epic in This week, \d+ of \d+ here in This month$/.test(copy), copy)
+      await p.context().close()
+    }
+    // P6: a Details heading that a search pick gave focus to shows no focus bar, as one a click did; one reached by keys
+    // (Enter on a crumb) does. The reader's heading shows no ring as it opens.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const look = () => p.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return { on: a.matches('#details .title, #reader-title') ? a.id || 'details-title' : a.id || a.localName, outline: s.outlineStyle, bar: s.boxShadow !== 'none' } })
+      await p.keyboard.press('Control+k'); await p.keyboard.type('sync you can trust'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await rest7(p)
+      const searched = await look()
+      await p.screenshot({ path: `${SHOTS}/R7-P6-1440-search-landed.png` })
+      await p.locator('#details .quote').first().focus(); await p.keyboard.press('Enter'); await p.locator('#reader').waitFor(); await p.waitForTimeout(200)
+      const reader = await look()
+      await p.screenshot({ path: `${SHOTS}/R7-P6-1440-reader-open.png` })
+      await p.locator('#reader [data-act="close-reader"]').click(); await p.waitForTimeout(200)
+      await p.locator('#crumbs .crumb', { hasText: 'Harbor Notes' }).focus(); await p.keyboard.press('Enter'); await rest7(p)
+      const keyed = await look()
+      check('R7 P6 after a search lands the Details heading has focus and no focus bar; after Enter on a crumb it shows the bar', searched.on === 'details-title' && !searched.bar && searched.outline === 'none' && keyed.on === 'details-title' && keyed.bar && keyed.outline === 'none', `${JSON.stringify(searched)} ${JSON.stringify(keyed)}`)
+      check('R7 P6 the reader opens with focus on its heading and no ring round it', reader.on === 'reader-title' && reader.outline === 'none' && !reader.bar, JSON.stringify(reader))
+      await p.context().close()
+    }
+    check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))
+  }
+  // ======== end round seven page
+
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
   {
@@ -3325,6 +3554,8 @@ try {
   }
   // ======== end round six canvas
 
+  // The check above covers the suite's first steps; every later page reports its errors into the same list.
+  check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

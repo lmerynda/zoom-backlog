@@ -36,6 +36,8 @@
         <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
         <button id="zoom-fit" type="button" aria-label="Fit: show everything" title="Fit: show everything">Fit</button>
       </div>
+      <!-- after Drop or Mark done: what was done and its Undo for five seconds (src/ui/undonote.ts) -->
+      <div id="undo-note" class="float" role="status" hidden></div>
       <p id="welcome" class="float" hidden>Scroll or pinch to zoom in, drag to move, double-click a card to go into it. <kbd>?</kbd> lists the keys and colours.</p>
       <div id="empty" hidden>
         <h2>No products yet</h2>
@@ -73,7 +75,7 @@
       <dt class="k">Double-click a card</dt><dd class="k">Go into it</dd>
       <dt class="k">Click a quote</dt><dd class="k">Read it in its transcript</dd>
       <dt class="k"><kbd>Tab</kbd> to the map, then arrow keys</dt><dd class="k">Select the next card beside it</dd>
-      <dt class="k"><kbd>Enter</kbd></dt><dd class="k">Go into the selected card</dd>
+      <dt class="k"><kbd>Enter</kbd></dt><dd class="k">Go into the selected card, or open its first quote</dd>
       <dt class="k"><kbd>Esc</kbd></dt><dd class="k">Close, deselect, then step out a level</dd>
       <dt class="k"><kbd>Backspace</kbd> or <kbd>Alt</kbd> <kbd>&larr;</kbd></dt><dd class="k">Back to where you were</dd>
       <dt class="k"><kbd>Alt</kbd> <kbd>&rarr;</kbd></dt><dd class="k">Forward</dd>

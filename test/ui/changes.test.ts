@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Change, ProductState } from '../../src/core/types.ts'
 import { cardsTouched, chainWords, foldLog, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
 
-/** A diff as text: removed words in [-…], added words in [+…]. */
-const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : `[+${g.t}]`)).join('')
+/** A diff as text: removed words in [-…], added words in [+…], the "to" of a replacement as " → ". */
+const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : g.k === 'to' ? ' → ' : `[+${g.t}]`)).join('')
 
 describe('the words a text edit changed', () => {
   const head = 'The queue survives a restart or a crash. Done when airplane-mode edits are still there after killing the app.'
@@ -21,21 +21,34 @@ describe('the words a text edit changed', () => {
     expect(d).toBe('…killing the app.[+ Now with a journal.]')
   })
   it('shows a change in the middle with three words either side', () => {
-    expect(show(wordDiff(head, head.replace('airplane-mode', 'offline')))).toBe('…crash. Done when [-airplane-mode][+offline] edits are still…')
+    expect(show(wordDiff(head, head.replace('airplane-mode', 'offline')))).toBe('…crash. Done when [-airplane-mode] → [+offline] edits are still…')
   })
   it('reads words replaced side by side as one replacement', () => {
-    expect(show(wordDiff('one two three four five six seven eight', 'one two three nine ten six seven eight'))).toBe('one two three [-four five][+nine ten] six seven eight')
+    expect(show(wordDiff('one two three four five six seven eight', 'one two three nine ten six seven eight'))).toBe('one two three [-four five] → [+nine ten] six seven eight')
   })
   it('cuts a long kept run between two changes to its ends', () => {
-    expect(show(wordDiff('a b c d e f g h i j', 'X b c d e f g h i Y'))).toBe('[-a][+X] b c d … g h i [-j][+Y]')
+    expect(show(wordDiff('a b c d e f g h i j', 'X b c d e f g h i Y'))).toBe('[-a] → [+X] b c d … g h i [-j] → [+Y]')
   })
   it('compares whole words, keeping non-ASCII and emoji intact', () => {
-    expect(show(wordDiff('Café crème 🙂 ok', 'Café noir 🙃 ok'))).toBe('Café [-crème 🙂][+noir 🙃] ok')
+    expect(show(wordDiff('Café crème 🙂 ok', 'Café noir 🙃 ok'))).toBe('Café [-crème 🙂] → [+noir 🙃] ok')
+  })
+  it('puts a "to" between a removed word and the word that replaced it, so they never run together', () => {
+    expect(show(wordDiff('open', 'done'))).toBe('[-open] → [+done]')
+    expect(wordDiff('first', 'opening').map(g => g.k)).toEqual(['del', 'to', 'ins'])
+    expect(show(wordDiff('Ship the first slice', 'Ship the opening slice'))).toBe('Ship the [-first] → [+opening] slice')
+  })
+  it('marks punctuation apart from the word it touches: a comma added after a word is the comma', () => {
+    expect(show(wordDiff('note menu top row', 'note menu, top row'))).toBe('note menu[+,] top row')
+    expect(show(wordDiff('Done (soon).', 'Done (today).'))).toBe('Done ([-soon] → [+today]).')
+  })
+  it('keeps a word whole with its inner hyphen or apostrophe, and counts only words as context', () => {
+    expect(show(wordDiff("we don't sync", 'we do not sync'))).toBe("we [-don't] → [+do not] sync")
+    expect(show(wordDiff('a, b, c, d, e, f, g', 'a, b, c, d, e, f, X'))).toBe('…d, e, f, [-g] → [+X]')
   })
   it('handles a rewrite too long to compare word by word as one removal and one addition', () => {
     const a = Array.from({ length: 300 }, (_, k) => `a${k}`).join(' '), b = Array.from({ length: 300 }, (_, k) => `b${k}`).join(' ')
     const d = wordDiff(a, b)
-    expect(d.map(g => g.k)).toEqual(['del', 'ins'])
+    expect(d.map(g => g.k)).toEqual(['del', 'to', 'ins'])
   })
 })
 

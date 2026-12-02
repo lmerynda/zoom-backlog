@@ -14,8 +14,20 @@ const nice = (k: string, v: unknown): string => {
   return String(v)
 }
 
-/** A run of words a text edit kept, removed or added; a kept run far from any change is cut to "…". */
-export type Seg = { k: 'same' | 'del' | 'ins'; t: string }
+/**
+ * A run of words a text edit kept, removed or added; a kept run far from any change is cut to "…". A removal followed
+ * straight by its addition is a replacement, with a `to` between them: "open" and "done" read "open → done" and are
+ * heard "open to done", never "opendone".
+ */
+export type Seg = { k: 'same' | 'del' | 'ins' | 'to'; t: string }
+
+/**
+ * A text as words, the spaces between them and punctuation, each a token of its own: "menu," is "menu" and ",", so
+ * a comma added after a word marks the comma, not the word. A word keeps its accents and its inner apostrophes and
+ * hyphens ("don't", "airplane-mode"); an emoji is a token of its own.
+ */
+const tokens = (s: string) => s.match(/\s+|[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]+/gu) ?? []
+const isWord = (t: string) => /[\p{L}\p{N}]/u.test(t)
 
 /** One line of a change's diff: words, and the words a text edit removed or added. */
 export type Line = (string | Seg)[]
@@ -23,11 +35,11 @@ export type Line = (string | Seg)[]
 /**
  * The words a text edit changed, with a few kept words either side for context: "Persist the unsent edit queue" to
  * "Persist the edit queue" reads "Persist the [unsent ]edit queue", and a long summary edited at its end shows only
- * its end. Words and the spaces between them are compared whole, never split; a kept run longer than `around` words
- * either side of a change is cut to "…".
+ * its end. Words, the spaces between them and punctuation are compared whole, never split; a kept run longer than
+ * `around` words either side of a change is cut to "…".
  */
 export function wordDiff(before: string, after: string, around = 3): Seg[] {
-  const a = before.split(/(\s+)/).filter(Boolean), b = after.split(/(\s+)/).filter(Boolean)
+  const a = tokens(before), b = tokens(after)
   let p = 0
   while (p < a.length && p < b.length && a[p] === b[p]) p++
   let s = 0
@@ -52,7 +64,7 @@ export function wordDiff(before: string, after: string, around = 3): Seg[] {
   const blank = (t: string[]) => t.every(w => !/\S/.test(w))
   const out: Seg[] = []
   let del = '', ins = ''
-  const flush = () => { if (del) out.push({ k: 'del', t: del }); if (ins) out.push({ k: 'ins', t: ins }); del = ins = '' }
+  const flush = () => { if (del) out.push({ k: 'del', t: del }); if (del && ins) out.push({ k: 'to', t: 'to' }); if (ins) out.push({ k: 'ins', t: ins }); del = ins = '' }
   runs.forEach((r, k) => {
     const t = r.t.join('')
     if (r.k === 'del') { del += t; return }
@@ -63,12 +75,12 @@ export function wordDiff(before: string, after: string, around = 3): Seg[] {
   })
   flush()
   // A kept run keeps `around` words next to each change and is cut to "…" beyond them.
-  const words = (t: string[]) => t.filter(w => /\S/.test(w)).length
-  const head = (t: string[]) => { let n = 0, e = 0; while (e < t.length && n < around) { if (/\S/.test(t[e])) n++; e++ } return t.slice(0, e).join('').trimEnd() }
-  const tail = (t: string[]) => { let n = 0, b = t.length; while (b > 0 && n < around) { b--; if (/\S/.test(t[b])) n++ } return t.slice(b).join('').trimStart() }
+  const words = (t: string[]) => t.filter(isWord).length
+  const head = (t: string[]) => { let n = 0, e = 0; while (e < t.length && n < around) { if (isWord(t[e])) n++; e++ } return t.slice(0, e).join('').trimEnd() }
+  const tail = (t: string[]) => { let n = 0, b = t.length; while (b > 0 && n < around) { b--; if (isWord(t[b])) n++ } return t.slice(b).join('').trimStart() }
   return out.map((g, k) => {
     if (g.k !== 'same' || out.length === 1) return g
-    const t = g.t.trim().split(/(\s+)/).filter(Boolean), lead = /^\s/.test(g.t) ? ' ' : '', trail = /\s$/.test(g.t) ? ' ' : ''
+    const t = tokens(g.t.trim()), lead = /^\s/.test(g.t) ? ' ' : '', trail = /\s$/.test(g.t) ? ' ' : ''
     if (k === 0) return words(t) > around ? { k: 'same', t: `…${tail(t)}${trail}` } : g
     if (k === out.length - 1) return words(t) > around ? { k: 'same', t: `${lead}${head(t)}…` } : g
     return words(t) > 2 * around ? { k: 'same', t: `${lead}${head(t)} … ${tail(t)}${trail}` } : g
@@ -122,11 +134,26 @@ export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'
   return { word, label: `${word} #${root.seq}: ${root.reason}` }
 }
 
-function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState) {
+function undoButton(root: HTMLElement, ctx: Ctx, productId: string, c: Change, state: ProductState) {
   // Material added or read stays: a change of nothing else has nothing to undo, and the server refuses it.
   if (!invert(c).length) return h('span', { class: 'muted', 'data-act': 'kept' }, 'Material is kept')
   const { word, label } = undoWords(c, state.changes)
-  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq) }, word)
+  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq).then(() => reveal(root, productId, c.seq)) }, word)
+}
+
+/**
+ * After Undo from a row, the row (rebuilt, wherever the log now puts it) is brought into view in its panel: its top
+ * below the sticky heading, its foot above the fade (style.css #panel-log scroll-padding). Only the panel scrolls,
+ * never the page around it, as scrollIntoView would.
+ */
+function reveal(root: HTMLElement, productId: string, seq: number) {
+  const row = root.querySelector(`li[data-product="${CSS.escape(productId)}"][data-chain~="${seq}"]`), panel = row?.closest<HTMLElement>('.panel')
+  if (!row || !panel) return
+  const s = getComputedStyle(panel), r = row.getBoundingClientRect(), p = panel.getBoundingClientRect()
+  const top = r.top - (p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0))
+  const below = r.bottom - (p.top + panel.clientTop + panel.clientHeight - (parseFloat(s.scrollPaddingBottom) || 0))
+  if (top < 0) panel.scrollTop += top
+  else if (below > 0) panel.scrollTop += Math.min(below, top)
 }
 
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
@@ -161,7 +188,10 @@ export function chainWords(root: Change, chain: Change[]): string {
   return chain.map((c, k) => `${k % 2 ? 'redone' : 'undone'}${c.actor === root.actor ? '' : c.actor === 'groomer' ? ' by the groomer' : ' by you'} #${c.seq}`).join(', ')
 }
 
-const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : h(x.k, null, x.t))))
+// Between a removal and its addition: an arrow with a narrow space either side that never breaks the line, so
+// "open → done" stays together; a screen reader hears "to" instead (style.css .diff .to::before).
+const to = () => h('span', { class: 'to' }, h('span', { 'aria-hidden': 'true' }, ' → '))
+const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : x.k === 'to' ? to() : h(x.k, null, x.t))))
 
 export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
   clear(root)
@@ -177,6 +207,6 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
         showProduct && h('span', { class: 'chip' }, productName)),
       h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? '· undone' : '· redone') : null),
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
-      h('div', { class: 'change-foot' }, undoButton(ctx, productId, tip, state)))
+      h('div', { class: 'change-foot' }, undoButton(root, ctx, productId, tip, state)))
   })))
 }
