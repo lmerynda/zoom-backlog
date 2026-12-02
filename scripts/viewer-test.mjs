@@ -2613,6 +2613,59 @@ try {
   }
   // ======== end round six page
 
+  // ======== Round seven page (council P1-P6): word diffs that never run together, the notice after Drop and Mark done,
+  // the undone row in sight, focus back to More, the folded sheet's grip, and nits. Holds for whatever state the suite's
+  // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
+  {
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest7(p)
+      return p
+    }
+    const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    /** An open item in Harbor with no items of its own, in This week where there is one. */
+    const looseItem = async () => {
+      const st = await api('/api/products/harbor')
+      const open = st.items.filter(i => i.status === 'open' && i.kind === 'item')
+      return open.find(i => i.horizon === 'week') ?? open[0]
+    }
+    /** A change row's undo, by the change's reason: the row is found by its title, wherever the log puts it. */
+    const rowOf = (p, reason) => p.locator('#log li.change').filter({ has: p.locator('.reason > span:first-child', { hasText: reason }) }).first()
+
+    // P1: Mark done's row reads "status open → done": the removed word, a thin-spaced arrow (heard as "to"), the added
+    // word, never "opendone". Undone, the row strikes its title only; its diff is quiet but not struck.
+    {
+      const it = await looseItem()
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      await p.locator('#details [data-act="done"]').click()
+      const row = rowOf(p, `Marked "${it.title}" done`)
+      await row.waitFor()
+      const d = await row.evaluate(r => {
+        const li = [...r.querySelectorAll('.diff li')].find(l => l.querySelector('.to')), box = e => e.getBoundingClientRect()
+        if (!li) return null
+        const del = li.querySelector('del'), to = li.querySelector('.to'), ins = li.querySelector('ins')
+        return { seen: li.innerText, arrow: to.querySelector('[aria-hidden="true"]')?.textContent, heard: getComputedStyle(to, '::before').content, line: Math.round(box(del).top) === Math.round(box(ins).top), order: [...li.children].map(e => e.localName), gaps: [box(to).left - box(del).right, box(ins).left - box(to).right].map(Math.round), arrowW: Math.round(box(to).width), delOpacity: getComputedStyle(del).opacity }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P1-1440-done-row.png`, clip: await row.boundingBox() })
+      check('R7 P1 Mark done\'s row reads "open → done": an arrow between the words, heard as "to", the removed word at 60%', !!d && /status open → done$/.test(d.seen) && d.arrow === ' → ' && d.heard === '" to "' && d.line && d.order.join() === 'del,span,ins' && d.gaps.every(g => g >= 0) && d.arrowW >= 10 && d.delOpacity === '0.6', JSON.stringify(d))
+      await row.locator('[data-act="undo"]').click()
+      const undone = p.locator('#log li.change.undone').filter({ has: p.locator('.reason > span:first-child', { hasText: `Marked "${it.title}" done` }) }).first()
+      await undone.waitFor(); await rest7(p)
+      const u = await undone.evaluate(r => {
+        const line = e => getComputedStyle(e).textDecorationLine
+        return { title: line(r.querySelector('.reason > span:first-child')), reason: line(r.querySelector('.reason')), state: line(r.querySelector('.reason .state')), diff: line(r.querySelector('.diff')), lines: [...r.querySelectorAll('.diff li')].map(line) }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P1-1440-undone-row.png`, clip: await undone.boundingBox() })
+      check('R7 P1 an undone row strikes its title only; its diff is muted, not struck', u.title === 'line-through' && u.reason === 'none' && u.state === 'none' && u.diff === 'none' && u.lines.every(l => l === 'none'), JSON.stringify(u))
+      await p.context().close()
+    }
+  }
+  // ======== end round seven page
+
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
   {
