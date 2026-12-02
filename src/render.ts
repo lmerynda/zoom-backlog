@@ -357,6 +357,11 @@ export class Renderer {
 
   /** Deepest drawn node under a screen point: a card on screen with its name is one you can click. */
   pick(sx: number, sy: number): number {
+    // A tall item (tallItem) reaches below the cards holding it: the part of it past them is still it.
+    if (this.tall) {
+      const [x, y, w, h] = this.screenRect(this.tall.node)
+      if (sx >= x && sy >= y && sx <= x + w && sy <= y + h) return this.tall.node
+    }
     let cur = 0
     for (;;) {
       if (this.innerShown(cur) <= 0) return cur

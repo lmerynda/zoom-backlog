@@ -2153,6 +2153,14 @@ try {
       const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, h: document.getElementById('stage').clientHeight, fit: document.getElementById('zoomctl').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top }))
       check(`K4 ${vp.width}: the open item runs down to Fit (no empty half map) and shows both quotes, whole in the clear area`, s.quotes === 2 && s.r[1] + s.r[3] >= s.fit - 24 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
       await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
+      // Its lower part, past the epic holding it, is still the item: a wheel there stops at the item's ceiling.
+      const box = await p.locator('#canvas').boundingBox(), w0 = s.r[2]
+      await p.mouse.move(box.x + s.r[0] + s.r[2] / 2, box.y + s.r[1] + s.r[3] * 0.8)
+      for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(100) }
+      await rest5(p)
+      const w1 = (await p.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]
+      check(`K4 ${vp.width}: a wheel over the tall item's lower part stops at the item's ceiling`, w1 <= Math.max(w0, 520) * 1.05, `${Math.round(w0)} then ${Math.round(w1)} px wide`)
+      await p.goto(`${BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest5(p)
       await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
       const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
       check(`K4 ${vp.width}: with the sheet open the item is fitted whole to the map left above it`, await wholeInClear(p, 'i:sync-queue') && open.r[1] + open.r[3] <= open.h, JSON.stringify(open))
