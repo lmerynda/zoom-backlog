@@ -505,7 +505,7 @@ class App implements Ctx {
     for (const [key, t] of this.freshRows) {
       if (now - t > ROW_GLOW_MS) { this.freshRows.delete(key); continue }
       const [pid, seq] = key.split('/')
-      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-seq="${seq}"]`)
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
       if (!row) continue
       row.classList.add('fresh')
       window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))

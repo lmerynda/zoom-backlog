@@ -168,6 +168,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 /** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
 let shownId: string | null = null
 
+/** The fade at a scrolled panel's foot (style.css .panel::after): a row under it reads as cut. */
+const FADE_PX = 44
+
 /** What a search found on a card: a quote (its source and first line) or a source in Material (no line). */
 let found: { cardId: string; sourceId: string; from: number | null; shown: boolean } | null = null
 
@@ -180,11 +183,12 @@ function lightFound(root: HTMLElement, d: NodeData | null) {
   const sel = found.from == null ? `.sources button[data-source="${CSS.escape(found.sourceId)}"]` : `button.quote[data-source="${CSS.escape(found.sourceId)}"][data-lines^="${found.from}-"]`
   const el = root.querySelector<HTMLElement>(sel)
   el?.classList.add('found')
-  // The first time, the panel scrolls (only the panel, never the page) to bring it into sight.
+  // The first time, the panel scrolls (only the panel, never the page) to bring it into sight: its whole row (a source's
+  // kind, date and "not groomed" pill too), clear of the fade at the panel's foot.
   const scroller = root.closest<HTMLElement>('.panel')
   if (el && scroller && !found.shown) {
-    const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
-    if (r.bottom > b.bottom - 24 || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+    const r = (el.closest('li') ?? el).getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    if (r.bottom > b.bottom - FADE_PX || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
   }
   found.shown = true
 }
