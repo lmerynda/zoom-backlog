@@ -1108,6 +1108,43 @@ export class Renderer {
   }
   private productMemo = { frame: -1, px: Infinity }
 
+  /**
+   * A closed product's face in its units at scale k, `lw` x `lh` with insets `p`, top down in one priority order: its name
+   * (`size`, on one line or `two`), the foot (its count with the bar over it, new material beside the count or on the line
+   * above the bar), then the goal (`gy`, `gs`): `lines` is what is left for the goal between the name and those, so a
+   * long name's card drops its goal's last line, never its count. The goal grows where that lifts it to GOAL_PX (a compact
+   * card: a phone's or a 200% portfolio), as a foot does.
+   */
+  private productFace(i: number, k: number, lw: number, lh: number, p: Pads) {
+    const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
+    const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r), this.productShare() / k)
+    const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
+    const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
+    // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
+    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4))
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((META_PX / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
+    let bottom = fy - 8 - gap
+    if (d.alert && !this.footFit(d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
+  }
+
+  /**
+   * The fewest lines any closed product of the portfolio has for its goal this frame on its whole card (productFace): where
+   * one card has none, no card draws its goal, so the grid's cards show the same lines.
+   */
+  private goalLines(): number {
+    if (this.goalLinesMemo.frame === this.frameNo) return this.goalLinesMemo.n
+    let n = Infinity
+    for (const c of this.tree.children[0]) {
+      if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
+      const f = this.facePart(c, true)
+      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p).lines)
+    }
+    this.goalLinesMemo = { frame: this.frameNo, n }
+    return n
+  }
+  private goalLinesMemo = { frame: -1, n: Infinity }
+
   /** Whether card i is the place the page says the view is in (main.ts where()). */
   private isPlace(i: number) { return this.place === i }
 
@@ -1344,7 +1381,7 @@ export class Renderer {
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4)), BAR_Y = fh - p.b - footS * 1.2 - 8
+    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4))
     const base = { ...o, lx: p.l, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
     /** The bottom of the words drawn so far, in units. */
@@ -1385,23 +1422,15 @@ export class Renderer {
       case 'product': {
         // The goal's two lines are reserved first; the name takes one line, shrinking to fit before it is cut short, and
         // never larger than the names of the portfolio's other cards (productShare): one name size per grid.
-        const lead = (s: number) => s * (ICON + ICON_GAP)
-        const fits = (s: number) => (this.width(d.title, true) * s) / FONT_PX <= W - lead(s)
-        // Its size from its whole card, never shrunk to the part the map's edge leaves: a cut card draws its name at that
-        // size in the part that shows, whole or not at all.
-        const card = this.facePart(i, true)!, size = Math.min(this.productName(i, card.lw - card.p.l - card.p.r), this.productShare() / o.k)
-        // A name that still does not fit takes two lines and the goal one: cut to one line, products that share a
-        // prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
-        const two = !fits(size), top = p.t - 14
+        // Its name's size from its whole card, never shrunk to the part the map's edge leaves: a cut card draws its name at
+        // that size in the part that shows, whole or not at all. A name that does not fit one line takes two: cut to one
+        // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
+        const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         if (!this.shows(i, 'title')) break
-        const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6)
-        // The goal grows where that lifts it to 11 px (a compact card: a phone's or a 200% portfolio), as a foot does.
-        const gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / o.k) * 4) / 4))
-        // It takes the lines it needs above the bar, or, where they are not enough, the foot's room too: a compact card keeps
-        // its week goal whole before its counts (tail then leaves them out). A cut card's goal is whole or not drawn.
-        const want = Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W)), bar = Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)), all = Math.floor((fh - p.b - gy) / (gs * 1.2))
-        const lines = want <= bar || want <= all ? want : cut ? Math.min(3, bar) : Math.max(1, Math.min(3, all))
+        // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
+        // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
+        const lines = this.goalLines() > 0 ? Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W), f.lines) : 0
         if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         tail(size, true)
         break
@@ -1451,6 +1480,19 @@ export class Renderer {
   private levelMemo = { frame: -1, levels: new Map<string, number>() }
 
   /**
+   * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
+   * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel);
+   * null where it does not (the alert then needs the line above the bar).
+   */
+  private footFit(d: NodeData, full: number, k: number, wrap: number): { note: string; size: number; above: false } | null {
+    const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
+    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
+    const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
+    const least = Math.max(Math.ceil((META_PX / k) * 4) / 4, full * 0.75)
+    return [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false as const }))).find(c => need(c.note, c.size) <= wrap) ?? null
+  }
+
+  /**
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
@@ -1461,14 +1503,10 @@ export class Renderer {
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
-    const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
-    let pick: { note: string; size: number; above: boolean; alone?: boolean } = { note: notes[0], size: full, above: false }
-    if (need(notes[0], d.alert, full) > base.wrap) {
-      const fit = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false }))).find(c => need(c.note, d.alert, c.size) <= base.wrap)
-      // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
-      pick = fit ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
-    }
+    // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
+    const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(d, full, base.k, base.wrap)
+      ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
     const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
     let lx = base.lx
     if (blocked) {

@@ -3874,6 +3874,32 @@ try {
       await p.context().close()
     }
 
+    // L4: one card layout per portfolio grid, in one priority order (name, count with bar, new material, goal): every card
+    // whole on the map draws its name, its count and its bar, says "N new sources" where it has them, and a goal on every
+    // card or on none (200%: Platform Core lost its count and bar, Payments its "1 new source", Warehouse Ops its goal;
+    // 390: Notifications its bar, count and new material). New material read off the 1920 portfolio, where every card has room.
+    {
+      const p = await open8({ width: 1920, height: 1080 })
+      const alerts = new Set((await look8(p)).words.filter(t => t.role === 'alert' && t.id.startsWith('p:')).map(t => t.id))
+      await p.context().close()
+      for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440']]) {
+        const p = await open8(vp, '', opt)
+        const v = await look8(p)
+        const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        const whole = v.cards.filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= v.W && c.box[1] + c.box[3] <= v.H && !hit(c.box, v.fit))
+        const has = (id, role) => v.words.some(t => t.id === id && t.role === role)
+        const bad = whole.flatMap(c => [
+          ...['title', 'foot'].filter(r => !has(c.id, r)).map(r => `${c.id} no ${r}`),
+          ...(v.bars.some(b => b.id === c.id) ? [] : [`${c.id} no bar`]),
+          ...(alerts.has(c.id) && !has(c.id, 'alert') ? [`${c.id} no new material`] : []),
+        ])
+        const goals = whole.filter(c => has(c.id, 'goal')).length
+        check(`R8 L4 ${name} program portfolio: every whole card has its name, count, bar and new material, and a goal on all or none`, whole.length >= 6 && bad.length === 0 && (goals === 0 || goals === whole.length), `${whole.length} whole, ${goals} with a goal; ${bad.slice(0, 5).join(' | ')}`)
+        await shot8(p, `L4-${name}`)
+        await p.context().close()
+      }
+    }
+
     // L8: a name's size follows its card's size and the zoom, never where the map's edge is: wheeled into Harbor's Later from
     // the portfolio and dragged at the same zoom (1440: 200 px), every name drawn before and after keeps its size (it was 29.1 -> 24.6 px,
     // and a cut column's names shrank to 10.6 px over four lines); a cut card too small for its name at that size is bare.
