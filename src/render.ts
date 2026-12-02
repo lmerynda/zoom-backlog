@@ -82,6 +82,8 @@ const NARROW_FACE = 300
 export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
 /** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
 const SHRUNK_TITLE_PX = 11
+/** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
+const PARENT_PX = 13
 /** A card cut by the map's edge or an overlay may shrink its name to this many CSS px to name itself in the part that shows. */
 const CUT_TITLE_PX = 9.5
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
@@ -663,6 +665,9 @@ export class Renderer {
     this.shown.push(s)
   }
 
+  /** Whether card i holds the place (findHere) without being it: drawn open only as the frame around it. */
+  private frame(i: number) { return this.here.includes(i) && this.here.at(-1) !== i }
+
   /** Whether card i's text in `role` was drawn this frame. */
   private shows(i: number, role: string) { return !!this.labels.get(`${i}|${role}`)?.t.visible }
 
@@ -814,7 +819,8 @@ export class Renderer {
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
     const edge = hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
-    g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
+    // A frame round the place as wide as the map draws no edge: its hairlines would cross the whole view.
+    if (!(this.frame(i) && x <= 0 && x + w >= this.cam.w)) g.roundRect(x, y, w, h, r).stroke({ width: Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
     const o = { k, x, y, alpha, dim: dimmed }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
@@ -1221,8 +1227,13 @@ export class Renderer {
       .fill({ color: bandFill(tone), alpha: band })
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
-    // not drawn huge and cut by the map's top behind the place's own band.
-    if (this.here.includes(i) && this.here.at(-1) !== i) o = { ...o, alpha: 0 }
+    // not drawn huge and cut by the map's top behind the place's own band; the strip of it on the map names it small and
+    // muted, so no landing opens under a wordless band, and it draws no rule across the view.
+    if (this.frame(i)) {
+      const top = Math.max(fy, 0), bottom = Math.min(fy + bh, this.cam.h), left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
+      if (bottom - top >= PARENT_PX * 1.2 + 6) this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - PARENT_PX * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: meta, wrap: right - left, whole: true })
+      return
+    }
     // Band words stop growing at BAND_TITLE_PX for the name (the rest in step): a band is a heading, not a poster.
     const title = d.kind === 'product' ? 0 : d.kind === 'horizon' || d.kind === 'done' ? COLUMN_TITLE : 10.5
     const f = title ? Math.min(1, BAND_TITLE_PX / (title * o.k)) : 1, z = (v: number) => v * f

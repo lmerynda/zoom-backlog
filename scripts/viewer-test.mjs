@@ -2669,6 +2669,21 @@ try {
       await p.context().close()
     }
 
+    // C9: an epic or item landing never opens under a wordless band: the strip of a parent's band on the map names it.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'],
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      const v = await look6(p)
+      const strips = await p.evaluate(ids => ids.map(id => [id, window.__zbBand(id)]), v.here.slice(1, -1))
+      const shown = strips.filter(([, b]) => Math.min(b[1] + b[3], v.H) - Math.max(b[1], 0) >= 22)
+      const bare = shown.filter(([id]) => !v.words.some(t => t.id === id && t.role === 'hparent' && t.px >= 12)).map(([id]) => id)
+      check(`R6 C9 ${name}: every parent band strip on the map names its card`, shown.length >= 1 && bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C9-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+
     // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
     // its first item tall, no white ring line crosses the item between its quotes.
     {
