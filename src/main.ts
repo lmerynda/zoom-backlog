@@ -100,15 +100,10 @@ class App implements Ctx {
         // At the same zoom: a card larger than what is left keeps its top left (its header, its first cards) in view.
         if (i > 0) this.cam.set(...diveView(this.rectOf(i), this.stage(), 1, was.z, was.z))
         else this.cam.set(was.x, was.y, was.z)
-      } else if (w !== was.w && !this.cam.flying && this.world) {
-        // The width changed (a phone turned, a window resized): the place is fitted again, as going into it would.
-        // The place is the card the view is in, or the selected card holding it (a product gone into shows its first column).
-        const r = this.renderer, t = this.backlog.tree, place = this.where().at(-1)!
-        const i = r.selected > 0 && (r.selected === place || t.isAncestor(r.selected, place)) ? r.selected : place
-        if (i > 0) this.cam.set(...(this.upView(i) ?? this.landing(i).view))
-        else this.fitAll(true)
-      }
+      } else if (w !== was.w && !this.cam.flying && this.world) this.refit(...this.placeIds())
       this.dirty = true
+      // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
+      if (this.world && w < hh !== this.laidPortrait) { const ids = this.placeIds(); void this.relayout(false).then(() => this.refit(...ids)) }
     }).observe(this.stageEl)
     // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
@@ -168,6 +163,27 @@ class App implements Ctx {
     await this.relayout(false)
   }
 
+  /** Whether the last layout was for a portrait map (the portfolio is packed toward the map's shape). */
+  private laidPortrait = false
+
+  /** The place the view is in and the selection, by id, to refit after the layout changes. */
+  private placeIds(): [string, string | null] {
+    const r = this.renderer
+    return [r.data[this.where().at(-1)!].id, r.selected > 0 ? r.data[r.selected].id : null]
+  }
+
+  /**
+   * The width changed (a phone turned, a window resized): the place is fitted again, as going into it would. The place
+   * is the card the view is in, or the selected card holding it (a product gone into shows its first column).
+   */
+  private refit(place: string, selected: string | null) {
+    const t = this.backlog.tree, p = t.byId.get(place) ?? 0, s = selected ? t.byId.get(selected) ?? -1 : -1
+    const i = s > 0 && (s === p || t.isAncestor(s, p)) ? s : p
+    if (i > 0) this.cam.set(...(this.upView(i) ?? this.landing(i).view))
+    else this.fitAll(true)
+    this.dirty = true
+  }
+
   /** Lays the current backlog out and swaps it in, keeping the camera on what it was looking at. */
   private relayout(first: boolean): Promise<void> {
     if (this.building) { this.rebuildAgain = true; return this.building }
@@ -175,7 +191,9 @@ class App implements Ctx {
       do {
         this.rebuildAgain = false
         const bl = this.backlog
-        const local = await runLayout(layoutJobs(bl.tree))
+        // The portfolio packs its products toward the map's shape: a portrait phone stacks them.
+        this.laidPortrait = this.cam.w < this.cam.h
+        const local = await runLayout(layoutJobs(bl.tree, this.cam.w / this.cam.h))
         if (bl !== this.backlog) continue
         this.swap(bl, placeWorld(bl.tree, local), first)
         first = false

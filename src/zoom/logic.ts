@@ -107,12 +107,12 @@ export const LEAF_OPEN_PX = 520
 /**
  * The on-screen width of a child card at which a container's children can be read: a card's own inside is
  * then about nine tenths open (render.ts OPEN_A..OPEN_B, 105..165). A horizon column is measured by its own width
- * scaled to 240 local units (render.ts COLUMN_OPEN_A..B, 120..170); at 160 it is about nine tenths open.
+ * scaled to 240 local units (render.ts COLUMN_OPEN_A..B, 100..145); at 140 it is about nine tenths open.
  */
 export const READ_PX = 155
 /** The on-screen width of a product's closed card at which its face (name, week goal, counts) reads: the portfolio fits at least this. */
 export const NAME_READ_PX = 160
-export const COLUMN_READ_PX = 160
+export const COLUMN_READ_PX = 140
 
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
