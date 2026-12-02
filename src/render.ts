@@ -334,14 +334,16 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number }): number {
     if (!str) return 0
     const key = `${i}|${role}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
-    const sig = `${str}|${o.size}|${Math.round(o.wrap)}|${maxLines}|${bold}`
+    // A secondary line with room to spare (up to `upTo` local units) grows to its floor rather than vanish under it.
+    const size = o.upTo && o.size * o.k < floorOf(role) ? Math.min(o.upTo, Math.ceil((floorOf(role) / o.k) * 4) / 4) : o.size
+    const sig = `${str}|${size}|${Math.round(o.wrap)}|${maxLines}|${bold}`
     let l = this.labels.get(key)
     if (!l || l.sig !== sig) {
-      const lines = this.wrap(str, o.size, bold, o.wrap, maxLines)
+      const lines = this.wrap(str, size, bold, o.wrap, maxLines)
       if (!l) {
         const t = new BitmapText({ text: '', style: { fontFamily: bold ? 'BL-Bold' : 'BL-Regular', fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
         t.visible = false
@@ -353,7 +355,7 @@ export class Renderer {
       l.t.text = lines.join('\n')
       l.sig = sig; l.lines = lines.length
     }
-    const px = o.size * o.k
+    const px = size * o.k
     if (px < floorOf(role)) return l.lines
     const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
@@ -670,7 +672,8 @@ export class Renderer {
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, fh: number, lw: number) {
-    const ly = fh - 27, size = 15.5
+    // 15.5 units, grown up to 15% where that lifts it to its floor (a column of a product at its whole fit).
+    const ly = fh - 27, size = Math.min(15.5 * 1.15, Math.max(15.5, Math.ceil((META_PX / base.k) * 4) / 4))
     let lx = base.lx
     if (d.blockers) {
       const s = `blocked by ${d.blockers}`
@@ -719,7 +722,7 @@ export class Renderer {
         // Sized against its columns' bands, not its own: the name at most COLUMN_TITLE_K times a column's name, its
         // tally at a column's name size, and new material on a second line at a column's date size.
         const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
-        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = COLUMN_SUB * r
+        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, BAND_PX / o.k))
         const top = Math.max(1, (hh - 1.6 - t * 1.2 - (d.alert ? small * 1.3 : 0)) / 2)
         const tally = (this.width(d.foot, false) * COLUMN_TITLE * r) / FONT_PX
         titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top - (d.alert ? small * 1.3 : 0))
@@ -732,13 +735,13 @@ export class Renderer {
       // product's fit (a 1440 screen draws a column at about two thirds of a px per unit).
       case 'horizon':
         titled(z(COLUMN_TITLE), 4, Math.max(130, LW * 0.55))
-        this.text(i, 'hsub', d.sub, { ...base, size: z(COLUMN_SUB), color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: z(COLUMN_SUB), color: COLORS.body, ly: 28, maxLines: 1 })
+        this.text(i, 'hsub', d.sub, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: COLORS.body, ly: 28, maxLines: 1 })
         break
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
         titled(z(COLUMN_TITLE), 4, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), color: meta, ly: 28 })
+        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 28 })
         break
       default:
         titled(z(10.5), 5.5, 130, hh - 2)

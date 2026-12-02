@@ -721,6 +721,9 @@ try {
     check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
     check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
+    // The product here holds a new source and a column of five; its band lines and a blocked card's foot still draw.
+    const kept = await prod.evaluate(() => ['1 new source', '30 Nov to 6 Dec', 'Nobody loses a note offline.', 'blocked by 1'].filter(w => !window.__zbText().some(t => t.text === w && t.px >= t.floor)))
+    check('R12 1440: at the product\'s whole fit its alert, dates, goals and "blocked by" are drawn', kept.length === 0, kept.join(' | '))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))

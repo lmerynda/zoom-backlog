@@ -186,8 +186,10 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
   (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
-  drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units so it clears 10 px at a product's
-  fit at 1440. A fade
+  drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units, and a column band's dates, goal
+  or tally 16, and where the band or foot has room each grows to its floor (a foot by up to 15%, a band line up to
+  its name's size) rather than vanish, so a product's whole fit at 1440 keeps Done's "1 item finished", the dates,
+  the goals and "blocked by 1". A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
 - The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
