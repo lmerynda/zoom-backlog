@@ -185,6 +185,18 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
 }
 
 /**
+ * A link chip's words in at most `room` px, as `measure` gives a text's width: its prefix ("blocks: "), the card's name
+ * shortened with an ellipsis where it must be, and the count of further cards (" +2") always whole.
+ */
+export function chipLabel(prefix: string, title: string, more: number, room: number, measure: (s: string) => number): string {
+  const tail = more > 0 ? ` +${more}` : ''
+  if (measure(`${prefix}${title}${tail}`) <= room) return `${prefix}${title}${tail}`
+  let cut = title
+  while (cut.length > 1 && measure(`${prefix}${cut}…${tail}`) > room) cut = cut.slice(0, -1).trimEnd()
+  return `${prefix}${cut}…${tail}`
+}
+
+/**
  * Where a link's chip, w x h and first placed at (x0, y0) inside a W x H map 6 px in from its edges, is drawn: there,
  * or slid along the edge it sits on (up and down a side, across the top or bottom), at most `reach` px, to the nearest
  * spot clear of every rect in the first of `layers` it can be clear of (the first layer holds everything to keep off,

@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipSpot } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -47,5 +47,28 @@ describe('chipSpot', () => {
   })
   it('handles an empty or zero-sized map without placing a chip', () => {
     expect(chipSpot(6, 6, 100, 22, 0, 0, [[]])).toBeNull()
+  })
+})
+
+// Round five C13: a grouped chip keeps its count; only the card's name is shortened.
+describe('chipLabel', () => {
+  const measure = (s: string) => s.length * 6
+  it('says the whole name and its count where they fit', () => {
+    expect(chipLabel('blocks: ', 'Retry sends', 2, 200, measure)).toBe('blocks: Retry sends +2')
+  })
+  it('shortens the name, never the count of further cards', () => {
+    const label = chipLabel('blocks: ', 'Cap the image cache on older tablets', 1, 180, measure)
+    expect(label.endsWith('… +1')).toBe(true)
+    expect(label.startsWith('blocks: Cap the')).toBe(true)
+    expect(measure(label)).toBeLessThanOrEqual(180)
+  })
+  it('keeps a two-digit count and a non-ASCII name whole or cut cleanly', () => {
+    const label = chipLabel('waits on: ', 'Équipe à Zürich – synchroniser les données', 12, 150, measure)
+    expect(label.endsWith('… +12')).toBe(true)
+    expect(measure(label)).toBeLessThanOrEqual(150)
+  })
+  it('names a lone card without a count, and keeps one letter of the name when there is no room', () => {
+    expect(chipLabel('blocks: ', 'Retry', 0, 200, measure)).toBe('blocks: Retry')
+    expect(chipLabel('blocks: ', 'Retry sends', 3, 0, measure)).toBe('blocks: R… +3')
   })
 })
