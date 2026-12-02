@@ -912,8 +912,20 @@ try {
     const rd = await p.evaluate(() => { const r = document.getElementById('reader'); return `${r.getAttribute('aria-modal')} ${r.querySelector('[data-act="close-reader"]').className}` })
     check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
     await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
-    await p.mouse.click(200, 450)
-    check('P6 a click outside the reader closes it', await p.locator('#reader').isHidden())
+    // A click on the bar's Search behind the reader only closes the reader: the bar and the map do not act under it.
+    const before = await p.evaluate(() => window.__zb.selected())
+    const sb = await p.locator('#btn-search').boundingBox()
+    await p.mouse.click(sb.x + sb.width / 2, sb.y + sb.height / 2)
+    const after = await p.evaluate(() => ({ sel: window.__zb.selected(), quote: document.activeElement?.classList.contains('quote') ?? false }))
+    check('P6 a click outside the reader closes it, and nothing behind it acts', await p.locator('#reader').isHidden() && await p.locator('#search').isHidden() && after.sel === before, JSON.stringify({ before, ...after }))
+    check('P6 closing it by a click outside gives focus back to the quote', after.quote, JSON.stringify(after))
+
+    // P10: a row a live change lights keeps its muted words readable on the amber glow
+    const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
+    await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
+    await p.waitForSelector('#log li.change.fresh')
+    const lit = await p.evaluate(() => [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')].map(e => getComputedStyle(e).color))
+    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
 
     // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
     await p.keyboard.press('/')

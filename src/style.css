@@ -130,6 +130,8 @@ ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .actor.groomer { background: var(--month); }
 .reason { margin: 5px 0 4px; font-weight: 600; color: var(--title); }
 .diff { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--dim); }
+/* a row lit by a live change: its muted words go up to body text, so they read 4.5:1 on the amber glow */
+.change.fresh .diff, .change.fresh .muted, .change.fresh .chip { color: var(--text); }
 .change-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
 
 /* reader */
