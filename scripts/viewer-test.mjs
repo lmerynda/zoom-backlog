@@ -984,6 +984,9 @@ try {
       const t = document.getElementById('dlg-help').textContent
       return t.includes('Click a quote') && t.includes('Tap a quote') && !/Double-(click|tap) a quote/.test(t)
     }))
+    const undoRows = await page.evaluate(() => [...document.querySelectorAll('#dlg-help dt')].filter(e => e.offsetWidth).map(e => `${e.textContent.replace(/\s+/g, ' ').trim()} = ${e.nextElementSibling.textContent}`).filter(r => /\bZ\b/.test(r)))
+    check('P4 Help lists Ctrl Z to undo and Ctrl Shift Z to redo your latest change', undoRows.length === 2 && /^Ctrl Z = Undo your latest change/.test(undoRows[0]) && /^Ctrl Shift Z = Redo/.test(undoRows[1]), undoRows.join(' | '))
+    await page.screenshot({ path: `${SHOTS}/p4-help-1440.png` })
     await page.keyboard.press('Escape')
     check('Escape closes Help', !(await page.evaluate(() => document.getElementById('dlg-help').open)))
 
