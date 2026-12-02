@@ -358,11 +358,13 @@ try {
   await page.keyboard.press('Escape')
 
   // ---- K1: Fit inside a product shows the whole product, and says so; pressed again, the whole portfolio
-  check('K1 Fit inside a product says it shows the product', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Show the whole product')
+  const nameHoldsLabel = await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].filter(b => b.offsetWidth && /\p{L}/u.test(b.textContent)).map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')]).filter(([t, l]) => !l.toLowerCase().startsWith(t.toLowerCase())))
+  check('P1 every labelled button with words is named starting with the words it shows (WCAG 2.5.3)', nameHoldsLabel.length === 0, JSON.stringify(nameHoldsLabel))
+  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show the whole product')
   await page.locator('#zoom-fit').click()
   await settle()
   check('K1 Fit inside a product shows the product whole', (await here()).join() === ',p:harbor' && await wholeInClear(page, 'p:harbor'), (await here()).join())
-  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Show everything')
+  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show everything')
   // ---- B5: browse the map from the keyboard: the focusable canvas, arrows, Enter, the Inside list, the live line
   await page.locator('#zoom-fit').click()
   await settle()
@@ -418,6 +420,20 @@ try {
   await page.keyboard.press('Escape')
   check('B7 cancelling a rename puts focus back on Rename', (await active()) === 'button[edit-title]', await active())
   await page.locator('#details [data-act="edit-title"]').click()
+  await page.locator('#details .title-input').fill('A draft Cancel drops')
+  const acts = () => page.evaluate(() => [...document.querySelectorAll('#details [data-act]')].map(b => b.dataset.act).filter(a => /title/.test(a)).join())
+  check('P5 while editing, Rename gives way to Save and Cancel', (await acts()) === 'title-input,save-title,cancel-title', await acts())
+  await page.locator('#details [data-act="cancel-title"]').click()
+  check('P5 Cancel keeps the title, brings Rename back and focuses it', (await page.locator('#details .title').innerText()) === 'Persist the unsent edit queue to disk' && (await acts()) === 'edit-title' && (await active()) === 'button[edit-title]', `${await acts()} ${await active()}`)
+  await page.locator('#details [data-act="edit-title"]').click()
+  await page.locator('#details .title-input').fill('Persist the unsent edit queue (save)')
+  await page.locator('#details [data-act="save-title"]').click()
+  await page.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'Persist the unsent edit queue (save)')
+  check('P5 Save sends the draft and the editor closes on Rename', (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').title === 'Persist the unsent edit queue (save)' && (await acts()) === 'edit-title', await acts())
+  const saveSeq = (await api('/api/products/harbor')).changes.at(-1).seq
+  await page.locator(`#log li.change[data-seq="${saveSeq}"] [data-act="undo"]`).click()
+  await page.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'Persist the unsent edit queue to disk')
+  await page.locator('#details [data-act="edit-title"]').click()
   await page.locator('#details .title-input').fill('Persist the unsent edit queue (b7)')
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'Persist the unsent edit queue (b7)')
@@ -452,6 +468,18 @@ try {
   check('B8 the active option is the descendant and the only one selected="true"', combo.active === 'search-opt-1' && combo.sel.filter(s => s.endsWith('=true')).join() === 'search-opt-1=true' && combo.sel.filter(s => s.endsWith('=false')).length === combo.sel.length - 1, combo.sel.join(' '))
   const weeks = combo.labels.filter(l => l.startsWith('This week'))
   check('B8 same-named results say which product they are in', weeks.length >= 2 && new Set(weeks).size === weeks.length && weeks.some(l => l.includes('Harbor Notes')), weeks.join(' | '))
+  // P6: the pointer over one result and the keys on another: the keyboard's row alone carries a leading bar of 3:1 or more.
+  await page.locator('#search li[role=option]').nth(2).hover()
+  const rows6 = await page.evaluate(() => {
+    const rgb = s => (s.match(/rgba?\(([^)]+)\)/)?.[1] ?? '0,0,0,0').split(',').map(Number)
+    const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+    const ground = rgb(getComputedStyle(document.getElementById('search')).backgroundColor)
+    const row = li => { const s = getComputedStyle(li); const bar = s.boxShadow === 'none' ? null : rgb(s.boxShadow); const L = bar && [lum(bar), lum(ground)].sort((a, b) => b - a); return { hover: li.matches(':hover'), on: li.classList.contains('on'), bg: s.backgroundColor, bar: !!bar, ratio: L ? +((L[0] + 0.05) / (L[1] + 0.05)).toFixed(2) : 0 } }
+    const lis = [...document.querySelectorAll('#search li[role=option]')]
+    return { on: row(lis.find(l => l.classList.contains('on'))), hover: row(lis.find(l => l.matches(':hover'))) }
+  })
+  check('P6 the keyboard row has a leading bar of 3:1 against the list; the hovered row has none and a different fill', !rows6.hover.on && rows6.on.bar && rows6.on.ratio >= 3 && !rows6.hover.bar && rows6.hover.bg !== rows6.on.bg, JSON.stringify(rows6))
+  await shot('p6-search-key-vs-hover')
   await page.keyboard.press('Tab')
   check('B8 Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
   await page.locator('#btn-search').click()
@@ -464,6 +492,26 @@ try {
   await page.waitForTimeout(150)
   check('B8 the press that closes the search does not also act on the map', await page.locator('#reader').isHidden() && (await sel()) === selBefore, `${selBefore} -> ${await sel()}`)
   await shot('b8-search')
+
+  // ---- P2: search reaches the evidence: a quote's words find the item, a snippet marks the hit, Details lights the quote
+  await page.locator('#btn-search').click()
+  await page.locator('#search input').fill('restart drops')
+  const p2row = await page.evaluate(() => { const li = document.querySelector('#search li[role=option]'); return li && { title: li.querySelector('.r-title').textContent, mark: li.querySelector('.r-snip mark')?.textContent, snip: li.querySelector('.r-snip')?.textContent, label: li.getAttribute('aria-label') } })
+  check('P2 a quote\'s words find the item, its row shows the quote with the hit marked', p2row?.title.startsWith('Persist the unsent edit queue') && p2row.mark === 'restart drops' && /restart drops it/.test(p2row.snip) && /quote: /.test(p2row.label), JSON.stringify(p2row))
+  await shot('p2-search-quote')
+  await page.keyboard.press('Enter')
+  await settle()
+  const p2lit = await page.evaluate(() => { const q = document.querySelector('#details .quote.found'), b = document.querySelector('#panel-details').getBoundingClientRect(), r = q?.getBoundingClientRect(); return { sel: window.__zb.selected(), n: document.querySelectorAll('#details .found').length, text: q?.textContent, inPanel: !!r && r.top >= b.top && r.bottom <= b.bottom } })
+  check('P2 picking it selects the item and lights that quote in Details, in sight', p2lit.sel === 'i:sync-queue' && p2lit.n === 1 && /restart drops it/.test(p2lit.text) && p2lit.inPanel, JSON.stringify(p2lit))
+  await page.locator('#btn-search').click()
+  await page.locator('#search input').fill('planning call')
+  const p2src = await page.evaluate(() => [...document.querySelectorAll('#search li[role=option]')].map(l => l.getAttribute('aria-label')))
+  check('P2 a source title is a result of its own, in its product\'s material', p2src.some(l => l.startsWith('Planning call, 24 Nov, Material, Harbor Notes')), p2src.join(' | '))
+  await page.locator('#search li[role=option]', { hasText: 'Material, Harbor Notes' }).first().click()
+  await settle()
+  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent) }))
+  check('P2 picking it goes to the product and lights the source in Material', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.locator('#search input').waitFor({ state: 'hidden' })
 
   // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go
   const undoLabels = await page.locator('#log [data-act="undo"]').evaluateAll(bs => bs.map(b => `${b.textContent}|${b.getAttribute('aria-label')}`))
@@ -936,6 +984,9 @@ try {
       const t = document.getElementById('dlg-help').textContent
       return t.includes('Click a quote') && t.includes('Tap a quote') && !/Double-(click|tap) a quote/.test(t)
     }))
+    const undoRows = await page.evaluate(() => [...document.querySelectorAll('#dlg-help dt')].filter(e => e.offsetWidth).map(e => `${e.textContent.replace(/\s+/g, ' ').trim()} = ${e.nextElementSibling.textContent}`).filter(r => /\bZ\b/.test(r)))
+    check('P4 Help lists Ctrl Z to undo and Ctrl Shift Z to redo your latest change', undoRows.length === 2 && /^Ctrl Z = Undo your latest change/.test(undoRows[0]) && /^Ctrl Shift Z = Redo/.test(undoRows[1]), undoRows.join(' | '))
+    await page.screenshot({ path: `${SHOTS}/p4-help-1440.png` })
     await page.keyboard.press('Escape')
     check('Escape closes Help', !(await page.evaluate(() => document.getElementById('dlg-help').open)))
 
@@ -1083,6 +1134,24 @@ try {
       return [tr.getBoundingClientRect().left, rr.getBoundingClientRect().left, r.getBoundingClientRect().height]
     })
     check('Rename starts on the text column of the title and is 44 px tall', Math.abs(col[0] - col[1]) <= 1 && col[2] >= 44, col.join())
+    const renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
+    const titleWas = await small.locator('#details .title').innerText()
+    await small.locator('#details [data-act="edit-title"]').tap()
+    await small.locator('#details .title-input').fill('A draft a second tap keeps')
+    const sc = await small.evaluate(() => ['save-title', 'cancel-title'].map(a => { const r = document.querySelector(`#details [data-act="${a}"]`)?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : null }))
+    check('P5 320: while editing, Save and Cancel stand in for Rename, each a 44 px target', sc.every(r => r && r[0] >= 44 && r[1] >= 44) && (await small.locator('#details [data-act="edit-title"]').count()) === 0, JSON.stringify(sc))
+    await small.locator('#details [data-act="cancel-title"]').tap()
+    check('P5 320: Cancel brings Rename back with the title unchanged', (await small.locator('#details [data-act="edit-title"]').count()) === 1 && (await small.locator('#details .title').innerText()) === titleWas, await small.locator('#details .title').innerText())
+    await small.locator('#details [data-act="edit-title"]').tap()
+    await small.locator('#details .title-input').fill('A draft a second tap keeps')
+    // The old bug: a second tap on the spot Rename held threw the draft away. Now Save sits there and keeps it.
+    await small.touchscreen.tap(renameAt.x + renameAt.width / 2, renameAt.y + renameAt.height / 2)
+    await small.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'A draft a second tap keeps', null, { timeout: 5000 }).catch(() => {})
+    check('P5 320: a second tap where Rename was saves the draft, never drops it', (await small.locator('#details .title').innerText()) === 'A draft a second tap keeps', await small.locator('#details .title').innerText())
+    await small.locator('#details [data-act="edit-title"]').tap()
+    await small.locator('#details .title-input').fill(titleWas)
+    await small.locator('#details [data-act="save-title"]').tap()
+    await small.waitForFunction(t => document.querySelector('#details .title')?.textContent === t, titleWas)
     await small.evaluate(() => document.querySelector('#details .title').focus())
     const fo = await small.evaluate(() => { const s = getComputedStyle(document.querySelector('#details .title')); return { outline: s.outlineStyle, shadow: s.boxShadow } })
     check('the focused Details title shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))

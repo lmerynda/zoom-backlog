@@ -84,6 +84,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
+  // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
+  const controls = h('div', { class: 'row' })
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -92,6 +94,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // Whoever focuses the rebuilt editor (this panel, or the app giving focus back) finds the caret where it was.
     input.addEventListener('focus', () => input.setSelectionRange(ed.start, ed.end), { once: true })
     const save = async () => {
+      if (ed.saving) return
       const next = input.value.trim()
       if (!next || next === it.title) { cancel(); return }
       // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
@@ -99,13 +102,17 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
+    controls.replaceChildren(h('div', { class: 'actions' },
+      h('button', { type: 'button', 'data-act': 'save-title', onclick: () => void save() }, 'Save'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'cancel-title', onclick: cancel }, 'Cancel')))
     if (ed.from !== it.title) note.textContent = `Renamed to "${it.title}" while you were typing. Your draft is kept: Enter saves it over that, Escape keeps the new name.`
     if (focus) input.focus()
   }
   const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => openEditor({ itemId: it.id, from: it.title, draft: it.title, start: 0, end: it.title.length }, true) }, 'Rename')
+  controls.append(edit)
   // A rename in progress survives the panel being rebuilt (a live change, a refresh): same editor, same draft.
   if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
   else editing = null
@@ -143,7 +150,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
-    h('div', { class: 'row' }, edit),
+    controls,
     copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: `,
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon))),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
@@ -161,7 +168,33 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 /** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
 let shownId: string | null = null
 
+/** What a search found on a card: a quote (its source and first line) or a source in Material (no line). */
+let found: { cardId: string; sourceId: string; from: number | null; shown: boolean } | null = null
+
+/** Lights a quote or a source on a card the next time Details shows it, until Details shows another card. */
+export function markFound(cardId: string, sourceId: string, from: number | null) { found = { cardId, sourceId, from, shown: false } }
+
+function lightFound(root: HTMLElement, d: NodeData | null) {
+  if (!found) return
+  if (d?.id !== found.cardId) { if (found.shown) found = null; return }
+  const sel = found.from == null ? `.sources button[data-source="${CSS.escape(found.sourceId)}"]` : `button.quote[data-source="${CSS.escape(found.sourceId)}"][data-lines^="${found.from}-"]`
+  const el = root.querySelector<HTMLElement>(sel)
+  el?.classList.add('found')
+  // The first time, the panel scrolls (only the panel, never the page) to bring it into sight.
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (el && scroller && !found.shown) {
+    const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    if (r.bottom > b.bottom - 24 || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+  }
+  found.shown = true
+}
+
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  fillDetails(root, ctx, d)
+  lightFound(root, d)
+}
+
+function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   const id = d?.id ?? ''
   if (id !== shownId) {
@@ -210,7 +243,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
-      h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
+      h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
         h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
   )
 }
