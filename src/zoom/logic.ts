@@ -83,6 +83,14 @@ export function readingOrder(slots: Slot[]): Slot[] {
  * a card that is not below is never what Down selects. -1 at either end, or when `from` is not among them.
  */
 export function neighbour(slots: Slot[], from: number, dir: Dir): number {
+  const best = toward(slots, from, dir)
+  if (best >= 0 || dir === 'up' || dir === 'down' || !slots.some(s => s.i === from)) return best
+  const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
+  return order[k + (dir === 'right' ? 1 : -1)]?.i ?? -1
+}
+
+/** The nearest sibling lying that way from card `from` (neighbour, without going on in reading order); -1 when none does. */
+function toward(slots: Slot[], from: number, dir: Dir): number {
   const a = slots.find(s => s.i === from)
   if (!a) return -1
   const ax = a.x + a.w / 2, ay = a.y + a.h / 2
@@ -100,9 +108,40 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
     const score = along + 2 * across
     if (score < bestScore) { bestScore = score; best = s.i }
   }
-  if (best >= 0 || !horizontal) return best
-  const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
-  return order[k + sign]?.i ?? -1
+  return best
+}
+
+/** The cards as the arrow keys read them: the card tree with world rectangles, and the cards up and down stay inside. */
+export interface ArrowTree extends CardTree {
+  parent(i: number): number
+  /** A card Up and Down never leave (a product's horizon column): they stay within it. */
+  column(i: number): boolean
+}
+
+/**
+ * Where an arrow key goes from card `from`: the nearest sibling that way (neighbour's rule). With none, Left and Right
+ * leave for the nearest card holding this one with a sibling that way, up to its column (an item for the next column,
+ * never out of the product), and land in that sibling on its card nearest this one's height (the sibling itself when
+ * it is empty); Up and Down leave for a
+ * sibling above or below of the cards holding this one inside its column (the next epic), never out of the column. With
+ * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1).
+ */
+export function arrowTarget(t: ArrowTree, from: number, dir: Dir): number {
+  const slots = (ids: readonly number[]): Slot[] => ids.map(i => { const [x, y, w, h] = t.rect(i); return { i, x, y, w, h } })
+  const p = t.parent(from), near = toward(slots(t.children(p)), from, dir)
+  if (near >= 0) return near
+  const horizontal = dir === 'left' || dir === 'right'
+  for (let a = p; a > 0 && (horizontal || !t.column(a)); a = t.parent(a)) {
+    const to = toward(slots(t.children(t.parent(a))), a, dir)
+    if (to < 0) { if (t.column(a)) break; continue }
+    const inside = t.children(to)
+    if (!horizontal || !inside.length) return to
+    const [, fy, , fh] = t.rect(from), mid = fy + fh / 2
+    // How far a card is from this one's middle, up or down: 0 when it spans that height.
+    const off = (i: number) => { const [, y, , h] = t.rect(i); return Math.max(y - mid, 0, mid - y - h) }
+    return inside.reduce((b, i) => (off(i) < off(b) ? i : b))
+  }
+  return neighbour(slots(t.children(p)), from, dir)
 }
 
 /**
@@ -132,15 +171,60 @@ export const COLUMN_READ_PX = 100
 /** The row card width at which a product's inside, its band and columns, is drawn whole (render.ts INNER_FULL, 0.6 open). */
 export const PRODUCT_INNER_PX = 95
 
+/** How much one wheel notch zooms: about an eighth. */
+export const NOTCH = Math.exp(0.12)
+
+/**
+ * The zoom factor of one wheel event, `dy` its deltaY in CSS px (a line's delta already times 16). A mouse notch is
+ * 100 px at 100% and 50 px at 200% (the browser scales its delta down by the page's zoom), so a delta of 33 px or more
+ * counts as whole notches (to the nearest hundred, at least one) and zooms the same step at every page zoom and screen.
+ * A trackpad's small deltas zoom in proportion, and its pinch (`ctrl`) follows the fingers faster.
+ */
+export function wheelFactor(dy: number, ctrl: boolean): number {
+  if (ctrl) return Math.exp(-dy * 0.01)
+  if (Math.abs(dy) < 33) return Math.pow(NOTCH, -dy / 100)
+  return Math.pow(NOTCH, -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)))
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
-/** The map as findPlace reads it: cards on screen, how open each is, and the cards inside each. */
+/**
+ * How wide (CSS px) a card is at the zoom's ceiling on a stage `w` wide: 0.95 of the stage, or LEAF_OPEN_PX on a
+ * narrower map (a phone, 200%), where an item's open face needs that room for its quotes.
+ */
+export const ceilingPx = (w: number) => Math.max(w * 0.95, LEAF_OPEN_PX)
+
+/** The cards as the zoom's ceiling reads them: each card's world rectangle and the cards inside it. */
+export interface CardTree {
+  rect(i: number): Rect
+  children(i: number): readonly number[]
+}
+
+/**
+ * The card the zoom's ceiling is measured by at world point (wx, wy): down from the portfolio (0) through the cards
+ * holding the point to the deepest; where the point is on a card's own band or a gutter inside it (no card inside holds
+ * it), the card inside nearest to it. Zooming about the point stops once that card is ceilingPx wide, so wheeling or
+ * pinching in a gutter or on empty space ends with the nearest card filling the stage, never on a blank one.
+ */
+export function ceilingCard(t: CardTree, wx: number, wy: number): number {
+  const away = ([x, y, w, h]: Rect) => Math.hypot(Math.max(x - wx, 0, wx - x - w), Math.max(y - wy, 0, wy - y - h))
+  for (let cur = 0; ;) {
+    let best = -1, d = Infinity
+    for (const c of t.children(cur)) { const dc = away(t.rect(c)); if (dc < d) { d = dc; best = c } }
+    if (best < 0) return cur
+    if (d > 0) return best
+    cur = best
+  }
+}
+
+/**
+ * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
+ * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.
+ */
 export interface PlaceMap {
   /** Card i's rectangle on screen, CSS px. */
   rect(i: number): Rect
-  /** How open card i is drawn, 0 (closed) to 1. */
-  open(i: number): number
   children(i: number): readonly number[]
 }
 
@@ -151,7 +235,9 @@ export interface PlaceMap {
  * view is about: it spans half the clear width (`clearW`, the widest part of the stage nothing floats over), or
  * outweighs its siblings on screen (they are mostly off it); and it fits in the view and spans half of it on one axis
  * (as going into it lands it), or spans nine tenths of the view on one axis and nearly half on the other (a card zoomed
- * past the view's edges). So a column beside two others while their product is all but whole is not the place, and the
+ * past the view's edges); or it is an item (no cards inside) at the zoom's ceiling (ceilingPx wide) spanning half the
+ * clear width, however much of it is cropped: zoomed into as far as it goes, it is what the view is about. So a column
+ * beside two others while their product is all but whole is not the place, and the
  * branch followed is the one under the pointer or fingers, not whichever card the view's centre happens to fall on.
  * Once a child of a card is the place it holds (hysteresis, `was`: the last place): that child, or a sibling the anchor
  * moves on to, stays while it spans half the view on one axis and, on the other, three tenths of the view or half of
@@ -165,12 +251,11 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
   const seen = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     const vw = Math.max(0, Math.min(x + w, W) - Math.max(x, 0)), vh = Math.max(0, Math.min(y + h, H) - Math.max(y, 0))
-    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
+    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
   }
   type Seen = ReturnType<typeof seen>
   let cur = 0
   for (;;) {
-    if (map.open(cur) <= 0.3) break
     const [px, py, pw, ph] = map.rect(cur)
     if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
     const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
@@ -178,7 +263,7 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
     const shown = kids.reduce((s, k) => s + k.v.area, 0)
     // It outweighs its siblings on screen: they are mostly off it.
     const alone = (v: Seen) => v.area >= 0.6 * shown
-    const enters = (v: Seen) => (v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
+    const enters = (v: Seen) => (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
     const holds = (v: Seen) => (v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
     const under = kids.find(k => k.v.at)
     let next = under && (enters(under.v) || (held > 0 && holds(under.v))) ? under.c : undefined

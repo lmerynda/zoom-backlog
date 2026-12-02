@@ -1092,10 +1092,11 @@ try {
     })
     const atItem = await chipClash()
     check('K6 200% zoom: link chips stay clear of the Fit button and the open item\'s words', atItem.chips >= 1 && atItem.clash.length === 0, JSON.stringify(atItem))
-    // K1: Harbor's columns cannot be read whole on a 420 px map: a link into it lands on its first column, whole and selected.
+    // K1: Harbor's columns cannot be read whole on a 420 px map, yet a link naming it lands on it whole, as a search pick
+    // does (round seven K3): the place, named in Details, whose Inside list goes on to its horizons.
     await short.goto(`${BASE}/?in=p:harbor`)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
-    check('K1 200% zoom: a product too large to read lands on its first column, whole and named in Details', (await short.evaluate(() => window.__zb.selected())) === 'h:harbor:week' && await wholeInClear(short, 'h:harbor:week') && (await short.locator('#details .title').innerText()) === 'This week', JSON.stringify(await short.evaluate(() => [window.__zb.selected(), window.__zb.cardRect('h:harbor:week')])))
+    check('K1 200% zoom: a link to a product too large to read lands on it whole, the place named in Details', (await short.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && await wholeInClear(short, 'p:harbor') && (await short.locator('#details .title').innerText()) === 'Harbor Notes', JSON.stringify(await short.evaluate(() => [window.__zb.here(), window.__zb.cardRect('p:harbor')])))
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
@@ -1736,10 +1737,10 @@ try {
       await p.context().close()
     }
 
-    // R16: turning a phone refits the place, and turning it back returns to the same fit. Harbor cannot be read
-    // whole on a phone either way, so the place fitted is its first column (K1).
+    // R16: turning a phone refits the place, and turning it back returns to the same fit. Harbor's first column, linked
+    // (a product linked lands whole, round seven K3), is fitted again as itself (K1).
     {
-      const p = await mk({ width: 390, height: 844 }, { touch: true, path: '/?at=p:harbor' })
+      const p = await mk({ width: 390, height: 844 }, { touch: true, path: '/?at=h:harbor:week' })
       const r0 = await zb(p, 'cardRect', 'h:harbor:week')
       await p.setViewportSize({ width: 844, height: 390 })
       await p.waitForTimeout(400); await still(p)
@@ -1805,11 +1806,11 @@ try {
     }
     const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
 
-    // C9: a product too large to read on a 200% map lands on its first column (K1): the place and the selection agree.
+    // C9: a product too large to read on a 200% map, linked, lands whole (round seven K3): the crumbs and Details agree.
     {
       const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
-      const h = await p.evaluate(() => window.__zb.here()), s = await p.evaluate(() => window.__zb.selected())
-      check('C9 200%: ?in=p:harbor is the place the crumbs and Details both name', h.at(-1) === s && h.includes('p:harbor'), `${h.join(' > ')} / ${s}`)
+      const h = await p.evaluate(() => window.__zb.here()), s = await p.locator('#details .title').innerText(), c = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node)
+      check('C9 200%: ?in=p:harbor is the place the crumbs and Details both name', h.at(-1) === 'p:harbor' && c === 'p:harbor' && s === 'Harbor Notes', `${h.join(' > ')} / ${c} / ${s}`)
       await p.context().close()
     }
 
@@ -2816,18 +2817,242 @@ try {
     }
 
     // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
-    // Fit then says "Fit: show everything".
-    for (const [vp, q, touch] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false], [{ width: 390, height: 844 }, '?in=i:e-sync', true]]) {
+    // Fit then says "Fit: show everything" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
+    for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:e-sync', true, 'Fit product', 'Fit all']]) {
       const p = await open6(vp, q, { touch })
       const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
       const a = await label()
       await p.locator('#zoom-fit').click(); await rest6(p)
       const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await label()
-      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === 'Fit: show this product' && here === 'p:harbor' && b === 'Fit: show everything', `${a} -> ${here}, ${b}`)
+      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === `${product}: show this product` && here === 'p:harbor' && b === `${all}: show everything`, `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
   }
   // ======== end round six camera
+
+  // ======== Round seven camera (council K1-K10): a zoom ceiling everywhere, the item at its limit is the place, a
+  // product link reopens the product, Enter on the current item, one wheel step, arrows across columns, undo framing,
+  // a pinch on the grip, Fit's words. (The program is seeded above.)
+  {
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest7(p)
+      return p
+    }
+    const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const at7 = async (p, id) => {
+      const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
+      return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r, box }
+    }
+    /** Card names drawn on the stage at full strength. */
+    const named7 = p => p.evaluate(() => {
+      const s = document.getElementById('stage')
+      return window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title' && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
+    })
+    /** Two fingers on the page `half` px either side of (x, y), spread to `to` and lifted. */
+    const pinch7 = async (p, cdp, x, y, from, to) => {
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      await touch('touchStart', from)
+      for (let k = 1; k <= 30; k++) { await touch('touchMove', from + ((to - from) * k) / 30); await p.waitForTimeout(8) }
+      await touch('touchEnd', to); await p.waitForTimeout(300)
+    }
+
+    // K1: wheeling on in the gutter between This week and This month stops once the nearer column fills the stage, with
+    // cards named on it; a phone's pinches stop at the ceiling too, and a pinch out past the portfolio eases back to its fit.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const w = await at7(p, 'h:harbor:week'), m = await at7(p, 'h:harbor:month'), z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move((w.box.x + w.r[0] + w.r[2] + m.box.x + m.r[0]) / 2, w.y)
+      for (let k = 0; k < 60; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
+      await rest7(p)
+      const s = await p.evaluate(() => ({ z: window.__zb.zoom(), stage: document.getElementById('stage').clientWidth, week: window.__zb.cardRect('h:harbor:week')[2], month: window.__zb.cardRect('h:harbor:month')[2] }))
+      const names = await named7(p)
+      await p.screenshot({ path: `${SHOTS}/R7-K1-gutter-1440.png` })
+      check('R7 K1 1440: 60 notches in the gutter between This week and This month stop with a column 0.95 of the stage wide, cards named on it', s.z / z0 < 30 && Math.abs(Math.max(s.week, s.month) / (0.95 * s.stage) - 1) < 0.02 && names >= 2, `zoom x${(s.z / z0).toFixed(1)}, ${JSON.stringify(s)}, ${names} names`)
+      await p.context().close()
+    }
+    {
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), fit = await p.evaluate(() => window.__zb.zoom())
+      for (let k = 0; k < 4; k++) await pinch7(p, cdp, 195, 420, 20, 180)
+      await rest7(p)
+      const deep = await p.evaluate(() => window.__zb.zoom()), names = await named7(p)
+      await p.screenshot({ path: `${SHOTS}/R7-K1-pinch-390.png` })
+      check('R7 K1 phone 390: four pinches in stop at the ceiling with cards named on the stage', deep / fit < 40 && names >= 1, `zoom ${fit.toFixed(2)} to ${deep.toFixed(2)}, ${names} names`)
+      for (let k = 0; k < 6; k++) await pinch7(p, cdp, 195, 420, 180, 20)
+      await p.waitForTimeout(900); await rest7(p)
+      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join() }))
+      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit', Math.abs(out.z / fit - 1) < 0.01 && out.here === '', `fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
+      await p.context().close()
+    }
+
+    // K2: wheeling into an item to its limit with the pointer near its far corner (the item cropped on two sides, half the
+    // map's width shown) makes it the place: the crumbs, Details and Mark done are its own; a selection made first (the
+    // epic, by its band) is kept. The item is the epic's first, whichever the suite's earlier steps leave there.
+    for (const [vp, dpr, selectFirst] of [[{ width: 1440, height: 900 }, 1, false], [{ width: 720, height: 450 }, 2, false], [{ width: 1440, height: 900 }, 1, true]]) {
+      const p = await open7(vp, '?in=i:e-sync', { dpr })
+      const id = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0].id, other = 'i:e-sync'
+      // Deterministic selection first: the epic by its band, or the item clicked and let go with Escape (nothing selected).
+      if (selectFirst) { const o = await at7(p, other); await p.mouse.click(o.box.x + o.r[0] + 40, o.box.y + o.r[1] + 12); await rest7(p) }
+      else { const o = await at7(p, id); await p.mouse.click(o.x, o.y); await p.keyboard.press('Escape'); await rest7(p) }
+      const sel0 = await p.evaluate(() => window.__zb.selected())
+      const c = await at7(p, id)
+      await p.mouse.move(c.box.x + c.r[0] + c.r[2] * 0.9, c.box.y + c.r[1] + c.r[3] * 0.9)
+      for (let k = 0; k < 40; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
+      await rest7(p)
+      const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
+      await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
+      if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && sel0 === other && s.sel === other, JSON.stringify(s))
+      else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] < 0, `${JSON.stringify(s)}, selected first ${sel0}`)
+      await p.context().close()
+    }
+
+    // K3: a product found by search, and the address that writes, reopen the product whole: the address stays the
+    // product's, and the view is the search's (on a phone the search opens the sheet, so the link is checked on its own).
+    for (const [vp, opts] of [[{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 1440, height: 900 }, {}]]) {
+      const p = await open7(vp, '', opts)
+      await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter'); await rest7(p)
+      const state = () => p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().at(-1), sel: window.__zb.selected(), url: decodeURIComponent(location.search) }))
+      const found = await state()
+      await p.reload(); await p.waitForFunction(() => window.__zb?.ready()); await rest7(p)
+      const again = await state()
+      await p.screenshot({ path: `${SHOTS}/R7-K3-${vp.width}-reloaded.png` })
+      check(`R7 K3 ${vp.width}: Harbor found by search and reloaded from its address is Harbor whole, at the search's zoom, the address still ?at=p:harbor`, found.url === '?at=p:harbor' && again.url === found.url && again.here === 'p:harbor' && again.sel === 'p:harbor' && Math.abs(again.z / found.z - 1) < 0.01, `${JSON.stringify(found)} then ${JSON.stringify(again)}`)
+      await p.context().close()
+    }
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open7(vp, '?at=p:harbor', { touch: true, dpr: 2 })
+      const s = await p.evaluate(() => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), url: decodeURIComponent(location.search), harbor: window.__zb.cardRect('p:harbor').map(Math.round), w: document.getElementById('stage').clientWidth }))
+      await p.screenshot({ path: `${SHOTS}/R7-K3-${vp.width}.png` })
+      check(`R7 K3 phone ${vp.width}: ?at=p:harbor opens Harbor whole across the map, selected, and the address stays ?at=p:harbor`, s.here === 'p:harbor' && s.sel === 'p:harbor' && s.url === '?at=p:harbor' && s.harbor[0] >= 0 && s.harbor[0] + s.harbor[2] <= s.w, JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // K4: with nothing selected, Enter on the map works the place: on an open item, its first quote opens in the reader.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true }], [{ width: 320, height: 568 }, { touch: true }]]) {
+      const p = await open7(vp, '?in=i:sync-queue', opts)
+      const before = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1), quotes: window.__zb.quoteRects('i:sync-queue').length }))
+      await p.focus('#canvas'); await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      const r = await p.evaluate(() => ({ open: !document.getElementById('reader').hidden, title: document.getElementById('reader-title')?.textContent }))
+      await p.screenshot({ path: `${SHOTS}/R7-K4-${vp.width}.png` })
+      check(`R7 K4 ${vp.width} ?in=i:sync-queue, nothing selected: Enter opens the item's first quote in the reader`, before.sel === null && before.here === 'i:sync-queue' && before.quotes > 0 && r.open && !!r.title, `${JSON.stringify(before)} ${JSON.stringify(r)}`)
+      await p.context().close()
+    }
+
+    // K9: Ctrl+Z and Ctrl+Shift+Z of a Mark done fold into the change's own log row, and focus goes to that row's button
+    // (Redo after an undo, Undo after a redo), scrolled into view.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:dark-flash')
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
+      const focus = () => p.evaluate(() => {
+        const a = document.activeElement, row = a?.closest('li[data-chain]'), log = document.getElementById('log').getBoundingClientRect(), r = a?.getBoundingClientRect()
+        const latest = Math.max(...[...document.querySelectorAll('#log li[data-chain]')].flatMap(li => li.dataset.chain.split(' ').map(Number)))
+        return { act: a?.dataset.act ?? a?.tagName, text: a?.textContent, chain: row?.dataset.chain ?? null, latest, inView: !!r && r.top >= log.top - 1 && r.bottom <= log.bottom + 1 }
+      })
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      const undone = await focus()
+      check('R7 K9 Ctrl+Z of Mark done: focus on the folded row holding the undo, on its Redo, in view', undone.act === 'undo' && /redo/i.test(undone.text ?? '') && undone.chain?.split(' ').includes(String(undone.latest)) && undone.chain.split(' ').length >= 2 && undone.inView, JSON.stringify(undone))
+      await p.focus('#canvas'); await p.keyboard.press('Control+Shift+z'); await done(true); await rest7(p)
+      const redone = await focus()
+      check('R7 K9 Ctrl+Shift+Z: focus on the same row, now on its Undo, in view', redone.act === 'undo' && /undo/i.test(redone.text ?? '') && redone.chain?.split(' ').includes(String(redone.latest)) && redone.chain.split(' ')[0] === undone.chain?.split(' ')[0] && redone.inView, JSON.stringify(redone))
+      await p.screenshot({ path: `${SHOTS}/R7-K9-redone.png` })
+      await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      await p.context().close()
+    }
+
+    // K7: one wheel notch zooms the same step at 1440, 1920 and 200% (where the browser halves a notch's delta).
+    {
+      const steps = {}
+      for (const [vp, dpr] of [[{ width: 1440, height: 900 }, 1], [{ width: 1920, height: 1080 }, 1], [{ width: 720, height: 450 }, 2]]) {
+        const p = await open7(vp, '', { dpr })
+        const c = await at7(p, 'p:harbor')
+        await p.mouse.move(c.x, c.y)
+        const z0 = await p.evaluate(() => window.__zb.zoom())
+        for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -100); await rest7(p) }
+        steps[vp.width] = Math.pow((await p.evaluate(() => window.__zb.zoom())) / z0, 1 / 3)
+        await p.context().close()
+      }
+      const all = Object.values(steps)
+      check('R7 K7: one wheel notch is the same step (about 1.13) at 1440, 1920 and 200%', all.every(s => Math.abs(s - 1.1275) < 0.005), JSON.stringify(steps))
+    }
+
+    // K6: Right from the last card of This week goes to This month's card at that height; Left comes back to This week;
+    // Down from the last card stays in the column.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=p:harbor')
+      const week = await p.evaluate(() => window.__zb.children('h:harbor:week').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).sort((a, b) => a.r[1] - b.r[1]))
+      const last = week.at(-1), c = await at7(p, last.id)
+      await p.mouse.click(c.x, c.y); await rest7(p); await p.focus('#canvas')
+      const col = id => p.evaluate(i => { let a = i; while (a && !['h', 'd'].includes(a.split(':')[0])) a = window.__zbParent(a); return a }, id)
+      const sel = () => p.evaluate(() => window.__zb.selected())
+      await p.keyboard.press('ArrowDown'); await rest7(p)
+      const down = await sel()
+      await p.keyboard.press('ArrowRight'); await rest7(p)
+      const right = await sel(), rightCol = await col(right)
+      const rr = await p.evaluate(i => window.__zb.cardRect(i), right)
+      await p.screenshot({ path: `${SHOTS}/R7-K6-right.png` })
+      await p.keyboard.press('ArrowLeft'); await rest7(p)
+      const left = await sel(), leftCol = await col(left)
+      const overlap = rr[1] <= c.r[1] + c.r[3] && rr[1] + rr[3] >= c.r[1] || Math.abs(rr[1] + rr[3] / 2 - (c.r[1] + c.r[3] / 2)) < c.r[3] * 2
+      check('R7 K6 1440 Harbor: Down from the last card of This week stays; Right goes to This month at that height; Left comes back to This week', down === last.id && rightCol === 'h:harbor:month' && overlap && leftCol === 'h:harbor:week', `last ${last.id}, down ${down}, right ${right} in ${rightCol} at y ${Math.round(rr[1])}, left ${left} in ${leftCol}`)
+      await p.context().close()
+    }
+
+    // K5: Ctrl+Z of a Mark done made from the ?in=h:harbor:week landing comes back to that very framing, This week the place.
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      const p = await open7(vp, '?in=h:harbor:week&at=i:dark-flash')
+      const view = () => p.evaluate(() => ({ ...window.__zb.view(), week: window.__zb.cardRect('h:harbor:week').map(Math.round), here: window.__zb.here().at(-1) }))
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      const v0 = await view()
+      await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      const v1 = await view()
+      await p.screenshot({ path: `${SHOTS}/R7-K5-${vp.width}-undone.png` })
+      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v1.here}`)
+      await p.context().close()
+    }
+
+    // K8: two fingers spread on the folded sheet's grip zoom the map, not the page, and leave the sheet folded; a tap
+    // on the grip still opens it.
+    {
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), g = await p.locator('#sheet-grip').boundingBox(), z0 = await p.evaluate(() => window.__zb.zoom())
+      await pinch7(p, cdp, 195, g.y + g.height / 2, 20, 150); await rest7(p)
+      const s = await p.evaluate(() => ({ z: window.__zb.zoom(), scale: visualViewport.scale, open: document.getElementById('dock').classList.contains('open') }))
+      await p.screenshot({ path: `${SHOTS}/R7-K8-grip-pinch-390.png` })
+      check('R7 K8 phone 390: a pinch on the folded grip zooms the map, not the page, and the sheet stays folded', s.z / z0 > 1.5 && s.scale === 1 && !s.open, `zoom ${z0.toFixed(3)} -> ${JSON.stringify(s)}`)
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300)
+      check('R7 K8 phone 390: a tap on the grip still opens the sheet', await p.evaluate(() => document.getElementById('dock').classList.contains('open')))
+      await p.context().close()
+    }
+
+    // K10: on a touch phone Fit's visible words say where it goes: "Fit product" from This week, then "Fit all" on the
+    // product, and its accessible name begins with them; on a desktop it stays "Fit", its title saying where.
+    for (const [vp, touch, product, all] of [[{ width: 390, height: 844 }, true, 'Fit product', 'Fit all'], [{ width: 320, height: 568 }, true, 'Fit product', 'Fit all'], [{ width: 1440, height: 900 }, false, 'Fit', 'Fit']]) {
+      const p = await open7(vp, '?in=h:harbor:week', { touch, dpr: 2 })
+      const fit = () => p.evaluate(() => { const b = document.getElementById('zoom-fit'), r = b.getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return { text: b.textContent, name: b.getAttribute('aria-label'), whole: b.scrollWidth <= b.clientWidth + 1 && r.left >= s.left && r.right <= s.right } })
+      const a = await fit()
+      await p.screenshot({ path: `${SHOTS}/R7-K10-${vp.width}-week.png` })
+      await p.locator('#zoom-fit').click(); await rest7(p)
+      const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await fit()
+      await p.screenshot({ path: `${SHOTS}/R7-K10-${vp.width}-product.png` })
+      check(`R7 K10 ${vp.width}: Fit reads "${product}" in This week and "${all}" on Harbor, its name beginning with its words, the words whole on the button`, a.text === product && a.name.startsWith(`${product}:`) && here === 'p:harbor' && b.text === all && b.name.startsWith(`${all}:`) && a.whole && b.whole, `${JSON.stringify(a)} -> ${here} ${JSON.stringify(b)}`)
+      if (touch) {
+        // With the sheet open the map is short and Details names the card: Fit keeps to its 44 px corner.
+        await p.locator('#sheet-grip').tap(); await p.waitForTimeout(400); await rest7(p)
+        const c = await fit(), w = await p.evaluate(() => document.getElementById('zoom-fit').getBoundingClientRect().width)
+        check(`R7 K10 ${vp.width}: with the sheet open Fit reads "Fit", 44 px wide`, c.text === 'Fit' && c.name.startsWith('Fit:') && Math.abs(w - 44) < 1, `${JSON.stringify(c)} ${w}px`)
+      }
+      await p.context().close()
+    }
+  }
+  // ======== end round seven camera
 
   // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
   // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
@@ -2896,11 +3121,11 @@ try {
       await p.context().close()
     }
     {
-      // At 200% Harbor's This month is cut by the dock: its middle card names itself in the part that shows.
-      const p = await open6({ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 })
+      // At 200% This week's landing cuts This month at the dock: its middle card names itself in the part that shows.
+      const p = await open6({ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 })
       const v = await look6(p)
       const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
-      check('R6 C1 200% Harbor: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      check('R6 C1 200% This week: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
       await p.context().close()
     }
 
@@ -2934,7 +3159,7 @@ try {
     for (const [vp, q, opt, name] of [
       [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'], [{ width: 1920, height: 1080 }, '?in=p:harbor', {}, '1920 Harbor'],
       [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=h:harbor:month', {}, '1920 This month'],
-      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+      [{ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 }, '200% This week'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
       [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
     ]) {
       const p = await open6(vp, q, opt)
