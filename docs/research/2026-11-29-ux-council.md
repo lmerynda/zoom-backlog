@@ -255,3 +255,27 @@ Opus 8, Fable 8.5, Neon 8.5, Astra 8.5. Look and feel is 9 from every seat. What
 - The first-visit line still decides the 200% program fit. This has failed for three rounds, and now a first tap
   selects the wrong product. The next build removes the premise: the line never changes the fit, and the crumbs row
   is always reserved.
+
+## Status, round six (after the build)
+Fixed in three streams and merged:
+- The premise was removed. The first-visit line no longer changes the fit, and the phone and 200% crumbs row is
+  always reserved, so navigation never resizes the map.
+- A tap resolves at touch-down.
+- Gestures keep their anchor.
+- The place follows the anchor.
+- A cut card is one stack.
+- Chips sit only in gutters.
+- Each column uses one name size.
+- The change log folds undo chains and shows word diffs.
+
+# Round seven, 2026-12-02
+
+## Scores
+Opus 8.5, Fable 8.5, Neon 8.5, Astra 8.7. Look and feel is 9 to 9.5, and no text overlaps in more than 40 views.
+Left:
+- Hierarchy: neighbours, or a closed card that is the place, are drawn larger than the place.
+- Zoom has no ceiling in gutters.
+- At the zoom limit, the place stays on the parent instead of the item.
+- A product link reloads onto This week.
+- The second link chip on phones is a bare dot.
+- Word diffs run their words together.
