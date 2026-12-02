@@ -728,6 +728,14 @@ try {
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
     await prod.context().close()
+    // A product card's tally ends short of its new-source alert on the same foot line (Harbor has pasted material by now).
+    const cold = await at({ width: 1440, height: 900 }, '')
+    const clash = await cold.evaluate(() => {
+      const t = window.__zbText(), hit = (a, b) => a.box[0] < b.box[0] + b.box[2] && b.box[0] < a.box[0] + a.box[2] && a.box[1] < b.box[1] + b.box[3] && b.box[1] < a.box[1] + a.box[3]
+      return { alerts: t.filter(x => x.role === 'alert').length, clash: t.filter(a => a.role === 'foot' && t.some(b => b.role === 'alert' && hit(a, b))).map(a => a.text) }
+    })
+    check('portfolio 1440: a product\'s tally and its new-source alert do not run into each other', clash.alerts >= 1 && clash.clash.length === 0, JSON.stringify(clash))
+    await cold.context().close()
 
     // R1: the item's open face shows a quote at the default dive on desktop, and at the zoom ceiling on a phone and at 200%.
     for (const [name, viewport, extra] of [['1440', { width: 1440, height: 900 }, {}], ['phone 390', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ['200% (720 x 450)', { width: 720, height: 450 }, {}]]) {

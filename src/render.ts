@@ -398,8 +398,8 @@ export class Renderer {
   private settle(a: number) { return this.resting ? (a >= 0.5 ? 1 : 0) : a }
 
   /** Labels drawn this frame with their on-screen size and strength, for tests. */
-  shownText(): { text: string; px: number; alpha: number; floor: number }[] {
-    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => ({ text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha, floor: floorOf(t.label) }))
+  shownText(): { text: string; px: number; alpha: number; floor: number; role: string; box: [number, number, number, number] }[] {
+    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => { const b = t.getBounds(); return { text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha, floor: floorOf(t.label), role: t.label, box: [b.x, b.y, b.width, b.height] } })
   }
 
   // ----- drawing -----
@@ -680,7 +680,9 @@ export class Renderer {
       this.text(i, 'block', s, { ...base, size, color: COLORS.warn, ly, bold: true })
       lx += (this.width(`${s}  ·  `, true) * size) / FONT_PX
     }
-    if (d.foot) this.text(i, 'foot', d.blockers ? `·  ${d.foot}` : d.foot, { ...base, lx: lx - (d.blockers ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx), size, color: metaColor(tone), ly })
+    // The note ends short of the new-material alert on the right, so the two never run into each other.
+    const alertW = d.alert ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
+    if (d.foot) this.text(i, 'foot', d.blockers ? `·  ${d.foot}` : d.foot, { ...base, lx: lx - (d.blockers ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
     if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly, right: true, lx: lw - 16, bold: true })
   }
 
