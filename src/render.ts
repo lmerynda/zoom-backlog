@@ -137,6 +137,8 @@ export class Renderer {
   private ring: { id: string; dashed: boolean; under: boolean } | null = null
   /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
   private stubs = 0
+  /** The cards drawn with a live change's halo this frame, by id, for tests. */
+  private halos: string[] = []
   /** The progress bars on closed faces this frame, with their card, in screen coordinates, for tests. */
   private bars: { id: string; box: [number, number, number, number] }[] = []
   private shown: (BitmapText | Sprite)[] = []
@@ -212,7 +214,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -715,6 +717,7 @@ export class Renderer {
     this.moreLines = []
     this.words = []
     this.bars = []
+    this.halos = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     const was = this.tall?.node ?? -1
@@ -807,7 +810,10 @@ export class Renderer {
       const sp = Math.min(18, w * 0.06)
       for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
     }
-    const f0 = this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
+    // A card drawn open does not glow whole (Mark done would light the product round its column): its tally lights
+    // instead (header), and the changed card inside glows on its own.
+    const f0 = this.innerShown(i) > 0.02 ? 0 : this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
+    if (flash > 0.02) this.halos.push(d.id)
     if (flash > 0.02) {
       // One soft halo outside the card, over its shadow and under its body, 18 to 28 px wide by the card's size: filled
       // layers under 2 px apart, each faint, stacked so it is near full strength at the card's edge and eases to nothing
@@ -1286,7 +1292,9 @@ export class Renderer {
         // One rule per card: a band whose name is not drawn draws none of its words.
         if (!this.shows(i, 'htitle')) break
         const noteRight = stacked ? LW - 9 : LW - 9 - ((alertW + dotW) * small) / FONT_PX
-        this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
+        // A change inside lights the tally for as long as the changed card glows.
+        const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
+        this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.done, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
         if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         break
       }

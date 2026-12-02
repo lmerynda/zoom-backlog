@@ -2699,6 +2699,20 @@ try {
       await p.context().close()
     }
 
+    // C11: Mark done glows the card it changed, not the whole product round it; the product's tally lights instead.
+    {
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:harbor&at=i:export-menu')
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 })
+      await p.waitForTimeout(400)
+      const g = await p.evaluate(() => ({ halos: window.__zbHalos(), lit: window.__zb.lit(), inside: window.__zbInside('p:harbor') }))
+      check('R6 C11 1440 Mark done: the changed card glows, the open product round it does not', g.inside === 1 && g.halos.length >= 1 && !g.halos.includes('p:harbor'), JSON.stringify(g))
+      await p.screenshot({ path: `${SHOTS}/R6-C11-mark-done.png` })
+      await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await rest6(p)
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.context().close()
+    }
+
     // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
     // its first item tall, no white ring line crosses the item between its quotes.
     {
