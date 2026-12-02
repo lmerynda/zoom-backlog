@@ -2617,6 +2617,7 @@ try {
   // the undone row in sight, focus back to More, the folded sheet's grip, and nits. Holds for whatever state the suite's
   // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
   {
+    const errors7 = errors.length
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
@@ -2633,17 +2634,28 @@ try {
       const open = st.items.filter(i => i.status === 'open' && i.kind === 'item')
       return open.find(i => i.horizon === 'week') ?? open[0]
     }
-    /** A change row's undo, by the change's reason: the row is found by its title, wherever the log puts it. */
-    const rowOf = (p, reason) => p.locator('#log li.change').filter({ has: p.locator('.reason > span:first-child', { hasText: reason }) }).first()
+    const lastSeq = async () => (await api('/api/products/harbor')).changes.at(-1)?.seq ?? 0
+    /**
+     * The log row of the change with these words made after change `since`, found by its number: the log may hold older
+     * rows with the same words (the same item marked done and undone before).
+     */
+    const rowAfter = async (p, reason, since) => {
+      let c
+      for (let k = 0; k < 100 && !c; k++) { c = (await api('/api/products/harbor')).changes.find(x => x.seq > since && x.reason === reason); if (!c) await p.waitForTimeout(100) }
+      const row = p.locator(`#log li.change[data-seq="${c?.seq}"]`)
+      await row.waitFor({ state: 'attached' })
+      return { row, seq: c.seq }
+    }
 
     // P1: Mark done's row reads "status open → done": the removed word, a thin-spaced arrow (heard as "to"), the added
     // word, never "opendone". Undone, the row strikes its title only; its diff is quiet but not struck.
     {
       const it = await looseItem()
       const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      const since = await lastSeq()
       await p.locator('#details [data-act="done"]').click()
-      const row = rowOf(p, `Marked "${it.title}" done`)
-      await row.waitFor()
+      const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
+      await rest7(p)
       const d = await row.evaluate(r => {
         const li = [...r.querySelectorAll('.diff li')].find(l => l.querySelector('.to')), box = e => e.getBoundingClientRect()
         if (!li) return null
@@ -2653,7 +2665,7 @@ try {
       await p.screenshot({ path: `${SHOTS}/R7-P1-1440-done-row.png`, clip: await row.boundingBox() })
       check('R7 P1 Mark done\'s row reads "open → done": an arrow between the words, heard as "to", the removed word at 60%', !!d && /status open → done$/.test(d.seen) && d.arrow === ' → ' && d.heard === '" to "' && d.line && d.order.join() === 'del,span,ins' && d.gaps.every(g => g >= 0) && d.arrowW >= 10 && d.delOpacity === '0.6', JSON.stringify(d))
       await row.locator('[data-act="undo"]').click()
-      const undone = p.locator('#log li.change.undone').filter({ has: p.locator('.reason > span:first-child', { hasText: `Marked "${it.title}" done` }) }).first()
+      const undone = p.locator(`#log li.change.undone[data-seq="${seq}"]`)
       await undone.waitFor(); await rest7(p)
       const u = await undone.evaluate(r => {
         const line = e => getComputedStyle(e).textDecorationLine
@@ -2725,11 +2737,11 @@ try {
       const it = await looseItem()
       const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
       if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) }
+      const since = await lastSeq()
       await p.locator('#details [data-act="done"]').click()
-      const reason = `Marked "${it.title}" done`
-      await rowOf(p, reason).waitFor({ state: "attached" }); await rest7(p)
+      const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
+      await rest7(p)
       if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
-      const seq = await rowOf(p, reason).getAttribute('data-seq'), row = p.locator(`#log li.change[data-seq="${seq}"]`)
       // The row's head under the heading: the log scrolled to the row's reason line.
       await row.evaluate(r => { const panel = document.getElementById('panel-log'); panel.scrollTop += r.querySelector('.reason').getBoundingClientRect().top - document.getElementById('log-title').getBoundingClientRect().top })
       await p.waitForTimeout(100)
@@ -2737,12 +2749,15 @@ try {
       await p.locator(`#log li.change.undone[data-seq="${seq}"]`).waitFor(); await rest7(p)
       const s = await row.evaluate(r => {
         const b = r.getBoundingClientRect(), head = document.getElementById('log-title').getBoundingClientRect(), panel = document.getElementById('panel-log').getBoundingClientRect()
-        return { row: [b.top, b.bottom].map(Math.round), head: Math.round(head.bottom), panel: [panel.top, panel.bottom].map(Math.round), focus: document.activeElement?.textContent }
+        const moved = [document.scrollingElement, document.querySelector('main'), document.getElementById('dock')].filter(e => e.scrollTop !== 0).map(e => e.localName)
+        return { row: [b.top, b.bottom].map(Math.round), head: Math.round(head.bottom), panel: [panel.top, panel.bottom].map(Math.round), moved, focus: document.activeElement?.textContent }
       })
       await p.screenshot({ path: `${SHOTS}/R7-P2-${vp.width}-after-undo.png` })
-      check(`R7 P2 ${vp.width}x${vp.height}: after Undo from a row the whole row is in view below the "Changes in" heading`, s.row[0] >= s.head && s.row[1] <= s.panel[1], JSON.stringify(s))
+      check(`R7 P2 ${vp.width}x${vp.height}: after Undo from a row the whole row is in view below the "Changes in" heading, only the log scrolled`, s.row[0] >= s.head && s.row[1] <= s.panel[1] && s.panel[0] > 0 && s.moved.length === 0, JSON.stringify(s))
       await p.context().close()
     }
+
+    check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))
   }
   // ======== end round seven page
 

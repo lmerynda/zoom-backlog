@@ -138,10 +138,22 @@ function undoButton(root: HTMLElement, ctx: Ctx, productId: string, c: Change, s
   // Material added or read stays: a change of nothing else has nothing to undo, and the server refuses it.
   if (!invert(c).length) return h('span', { class: 'muted', 'data-act': 'kept' }, 'Material is kept')
   const { word, label } = undoWords(c, state.changes)
-  // Once undone, the row (rebuilt, wherever the log now puts it) is brought whole into view below the panel's sticky
-  // heading and above its foot fade (style.css #panel-log scroll-padding).
-  const reveal = () => root.querySelector(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)?.scrollIntoView({ block: 'nearest' })
-  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq).then(reveal) }, word)
+  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq).then(() => reveal(root, productId, c.seq)) }, word)
+}
+
+/**
+ * After Undo from a row, the row (rebuilt, wherever the log now puts it) is brought into view in its panel: its top
+ * below the sticky heading, its foot above the fade (style.css #panel-log scroll-padding). Only the panel scrolls,
+ * never the page around it, as scrollIntoView would.
+ */
+function reveal(root: HTMLElement, productId: string, seq: number) {
+  const row = root.querySelector(`li[data-product="${CSS.escape(productId)}"][data-chain~="${seq}"]`), panel = row?.closest<HTMLElement>('.panel')
+  if (!row || !panel) return
+  const s = getComputedStyle(panel), r = row.getBoundingClientRect(), p = panel.getBoundingClientRect()
+  const top = r.top - (p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0))
+  const below = r.bottom - (p.top + panel.clientTop + panel.clientHeight - (parseFloat(s.scrollPaddingBottom) || 0))
+  if (top < 0) panel.scrollTop += top
+  else if (below > 0) panel.scrollTop += Math.min(below, top)
 }
 
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
