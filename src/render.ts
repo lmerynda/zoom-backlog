@@ -410,7 +410,9 @@ export class Renderer {
     const P = this.place
     if (P <= 0) return Infinity
     const kids = this.tree.children[P]
-    if (kids.length && this.innerShown(P) > 0.02) {
+    // Its name is on its band once the face has handed it over (as drawCard draws it: at rest where its inside is drawn, in
+    // motion past the handoff), else on its closed face: the cap is the name the map shows.
+    if (kids.length && (this.resting ? this.innerShown(P) > 0.02 : smooth(HAND_A, HAND_B, this.open(P)) >= 0.5)) {
       // Its cards' names as they are drawn, whichever of them is on the map: a row of columns at one size (bandRow), a
       // column's or epic's cards at one size (columnName).
       const first = kids[0], kind = this.data[first].kind
@@ -1300,7 +1302,8 @@ export class Renderer {
    * room, and none is drawn large. `size` is the largest that fits it whole over its foot, else the largest that fits it
    * whole in all the card (its foot then left out: a name wraps before it is cut), else the smallest. Sizes are read on
    * the whole card; the part of a cut card the map shows (`p`) says only whether a size names it whole there, never where
-   * a line holds fewer than a dozen letters (a sliver stacking one word per line), as it is drawn whole or not at all.
+   * a line holds fewer than eight letters or the name stacks one word a line on three lines (a sliver: "A / ledger /
+   * we / trust"), as it is drawn whole or not at all.
    */
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
     const d = this.data[i]
@@ -1314,13 +1317,14 @@ export class Renderer {
     if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
     const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
     const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
-    const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefghijkl', true) * s) / FONT_PX
+    const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefgh', true) * s) / FONT_PX
     // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
       return fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
     }
-    const whole = (s: number) => wide(s) && fits(s, lines(s))
+    const stacked = (s: number) => { const ls = this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)); return p.cut && ls.length >= 3 && ls.every(l => !l.trim().includes(' ')) }
+    const whole = (s: number) => wide(s) && fits(s, lines(s)) && !stacked(s)
     const over = sizes.find(s => s * k >= SHRUNK_TITLE_PX - 1e-9 && wide(s) && fits(s, fit(s, room)))
     return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
   }
@@ -1421,7 +1425,7 @@ export class Renderer {
         // never shrunk to the part the map's edge leaves of it.
         const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / o.k
         const size = share < Infinity && own.whole(share) ? share : own.size, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
-        // A cut card its size does not name whole in the part that shows, in a dozen letters a line, stays bare: never
+        // A cut card its size does not name whole in the part that shows, in eight letters a line, stays bare: never
         // "A / ledger / we / trust", and never a name shrunk under its siblings'.
         if (p.cut && !fit.whole(size)) break
         titled(size, p.t, fit.lines(size), this.titleColor(o))
