@@ -602,11 +602,12 @@ class App implements Ctx {
   }
 
   /**
-   * Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow
-   * would; on an item open with its quotes drawn, its first quote opens in the reader, as a click on it would.
+   * Enter on the map: into the selected card, or with nothing selected the place the view is in; on the place itself
+   * (gone into already), on to its first card, as an arrow would; on an item open with its quotes drawn, its first quote
+   * opens in the reader, as a click on it would.
    */
   private enter() {
-    const s = this.renderer.selected, d = this.renderer.data[s]
+    const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!, d = this.renderer.data[s]
     if (!this.backlog.tree.children[s].length && d.productId && d.quotes.length && this.renderer.quoteRects(d.id).length) void this.openReader(d.productId, d.quotes[0].evidence)
     else if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
     else this.select(this.renderer.data[s].id, true)
@@ -1143,7 +1144,7 @@ class App implements Ctx {
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
     else if (onControl) return
     else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
-    else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.enter() } }
+    else if (e.key === 'Enter') { e.preventDefault(); this.enter() }
     else if (e.key.startsWith('Arrow') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.arrow(e.key.slice(5).toLowerCase() as Dir) }
     else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
     else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)

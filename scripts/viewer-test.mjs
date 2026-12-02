@@ -2926,6 +2926,18 @@ try {
       check(`R7 K3 phone ${vp.width}: ?at=p:harbor opens Harbor whole across the map, selected, and the address stays ?at=p:harbor`, s.here === 'p:harbor' && s.sel === 'p:harbor' && s.url === '?at=p:harbor' && s.harbor[0] >= 0 && s.harbor[0] + s.harbor[2] <= s.w, JSON.stringify(s))
       await p.context().close()
     }
+
+    // K4: with nothing selected, Enter on the map works the place: on an open item, its first quote opens in the reader.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true }], [{ width: 320, height: 568 }, { touch: true }]]) {
+      const p = await open7(vp, '?in=i:sync-queue', opts)
+      const before = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1), quotes: window.__zb.quoteRects('i:sync-queue').length }))
+      await p.focus('#canvas'); await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      const r = await p.evaluate(() => ({ open: !document.getElementById('reader').hidden, title: document.getElementById('reader-title')?.textContent }))
+      await p.screenshot({ path: `${SHOTS}/R7-K4-${vp.width}.png` })
+      check(`R7 K4 ${vp.width} ?in=i:sync-queue, nothing selected: Enter opens the item's first quote in the reader`, before.sel === null && before.here === 'i:sync-queue' && before.quotes > 0 && r.open && !!r.title, `${JSON.stringify(before)} ${JSON.stringify(r)}`)
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 
