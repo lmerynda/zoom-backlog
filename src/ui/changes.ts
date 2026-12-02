@@ -134,11 +134,14 @@ export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'
   return { word, label: `${word} #${root.seq}: ${root.reason}` }
 }
 
-function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState) {
+function undoButton(root: HTMLElement, ctx: Ctx, productId: string, c: Change, state: ProductState) {
   // Material added or read stays: a change of nothing else has nothing to undo, and the server refuses it.
   if (!invert(c).length) return h('span', { class: 'muted', 'data-act': 'kept' }, 'Material is kept')
   const { word, label } = undoWords(c, state.changes)
-  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq) }, word)
+  // Once undone, the row (rebuilt, wherever the log now puts it) is brought whole into view below the panel's sticky
+  // heading and above its foot fade (style.css #panel-log scroll-padding).
+  const reveal = () => root.querySelector(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)?.scrollIntoView({ block: 'nearest' })
+  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq).then(reveal) }, word)
 }
 
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
@@ -192,6 +195,6 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
         showProduct && h('span', { class: 'chip' }, productName)),
       h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? '· undone' : '· redone') : null),
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
-      h('div', { class: 'change-foot' }, undoButton(ctx, productId, tip, state)))
+      h('div', { class: 'change-foot' }, undoButton(root, ctx, productId, tip, state)))
   })))
 }

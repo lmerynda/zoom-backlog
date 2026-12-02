@@ -2718,6 +2718,31 @@ try {
       check('R7 P3 the notice waits while the pointer is on it, and its Undo still undoes', held && (await status(it.id)) === 'open', `held ${held}, ${await status(it.id)}`)
       await p.context().close()
     }
+
+    // P2: Undo from a row whose head the log has scrolled under its sticky "Changes in" heading brings the whole row
+    // into view below the heading.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }]]) {
+      const it = await looseItem()
+      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) }
+      await p.locator('#details [data-act="done"]').click()
+      const reason = `Marked "${it.title}" done`
+      await rowOf(p, reason).waitFor({ state: "attached" }); await rest7(p)
+      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      const seq = await rowOf(p, reason).getAttribute('data-seq'), row = p.locator(`#log li.change[data-seq="${seq}"]`)
+      // The row's head under the heading: the log scrolled to the row's reason line.
+      await row.evaluate(r => { const panel = document.getElementById('panel-log'); panel.scrollTop += r.querySelector('.reason').getBoundingClientRect().top - document.getElementById('log-title').getBoundingClientRect().top })
+      await p.waitForTimeout(100)
+      await row.locator('[data-act="undo"]').click()
+      await p.locator(`#log li.change.undone[data-seq="${seq}"]`).waitFor(); await rest7(p)
+      const s = await row.evaluate(r => {
+        const b = r.getBoundingClientRect(), head = document.getElementById('log-title').getBoundingClientRect(), panel = document.getElementById('panel-log').getBoundingClientRect()
+        return { row: [b.top, b.bottom].map(Math.round), head: Math.round(head.bottom), panel: [panel.top, panel.bottom].map(Math.round), focus: document.activeElement?.textContent }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P2-${vp.width}-after-undo.png` })
+      check(`R7 P2 ${vp.width}x${vp.height}: after Undo from a row the whole row is in view below the "Changes in" heading`, s.row[0] >= s.head && s.row[1] <= s.panel[1], JSON.stringify(s))
+      await p.context().close()
+    }
   }
   // ======== end round seven page
 
