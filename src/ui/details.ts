@@ -51,6 +51,21 @@ function inside(ctx: Ctx, d: NodeData) {
   })))
 }
 
+/**
+ * An epic's open items that sit in other horizons than its home, drawn there under the epic's part: one row each,
+ * like Inside, that flies to the item where it is. The map's foot counts them ("1 elsewhere").
+ */
+function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
+  const bl = ctx.backlog
+  const away = st.items.filter(c => c.parentId === epic.id && c.status === 'open' && c.horizon !== epic.horizon)
+    .map(c => bl.tree.byId.get(itemId(c.id))).filter((i): i is number => i != null).map(i => bl.data[i])
+  if (!away.length) return null
+  return field(`Elsewhere · ${away.length}`, h('ul', { class: 'plain inside' }, ...away.map(k =>
+    h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
+      h('span', { class: 'i-title' }, k.title),
+      h('span', { class: 'i-meta' }, cardWords(k)))))))
+}
+
 function itemLink(ctx: Ctx, st: ProductState, id: string) {
   const it = st.items.find(i => i.id === id)
   if (!it) return h('span', { class: 'muted' }, id)
@@ -127,9 +142,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     title,
     note,
     h('div', { class: 'row' }, edit),
-    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: ${horizonName(it.horizon)}`),
+    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: `,
+      h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon))),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
+    !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
     actions,
     it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),

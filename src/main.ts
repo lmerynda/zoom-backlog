@@ -261,8 +261,10 @@ class App implements Ctx {
     const dot = $('live')
     const es = new EventSource('/api/events')
     const timers = new Map<string, number>()
-    es.onopen = () => { dot.dataset.state = 'on'; dot.title = 'Live: changes appear as they are made' }
-    es.onerror = () => { dot.dataset.state = 'off'; dot.title = 'Offline: reconnecting' }
+    // The dot's tooltip and its accessible name say the same: live or offline.
+    const say = (state: 'on' | 'off', words: string) => { dot.dataset.state = state; dot.title = words; dot.setAttribute('aria-label', words) }
+    es.onopen = () => say('on', 'Live: changes appear as they are made')
+    es.onerror = () => say('off', 'Offline: reconnecting')
     es.onmessage = ev => {
       try {
         const { productId, seq } = JSON.parse(ev.data) as { productId: string; seq: number }

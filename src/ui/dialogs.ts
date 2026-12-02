@@ -18,15 +18,16 @@ export function addMaterialDialog(product: Product, done: () => void, notice: (t
     h('option', { value: 'transcript' }, 'Meeting transcript'), h('option', { value: 'notes' }, 'Notes'), h('option', { value: 'document' }, 'Document'))
   const title = h('input', { name: 'title', type: 'text', required: true, placeholder: 'Planning call' })
   const date = h('input', { name: 'occurredOn', type: 'date', required: true, value: today() })
-  const text = h('textarea', { name: 'text', rows: 9, placeholder: 'Paste the text here, or choose a file below.' })
+  const PASTE = 'Paste the text here, or choose a file below.'
+  const text = h('textarea', { name: 'text', rows: 9, placeholder: PASTE })
   const file = h('input', { name: 'file', type: 'file', accept: '.txt,.md,.vtt,.srt' })
   const err = h('p', { class: 'form-error', role: 'alert' })
+  // A chosen file stands in for the pasted text; clearing the choice gives the paste box back.
   file.addEventListener('change', () => {
     const f = file.files?.[0]
-    if (!f) return
-    if (!title.value) title.value = f.name.replace(/\.[^.]+$/, '')
-    text.disabled = true
-    text.placeholder = `${f.name} will be uploaded.`
+    if (f && !title.value) title.value = f.name.replace(/\.[^.]+$/, '')
+    text.disabled = !!f
+    text.placeholder = f ? `${f.name} will be uploaded.` : PASTE
   })
   const submit = h('button', { type: 'submit', 'data-act': 'save-material' }, 'Add material')
   const form = h('form', { method: 'dialog', class: 'form' },

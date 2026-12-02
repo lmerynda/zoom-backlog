@@ -40,12 +40,16 @@ function setSheet(open: boolean) {
 }
 grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
 
-// The grip names what Details shows: the selected card, or the portfolio.
+// The grip names what Details shows: the selected card, or the portfolio with how many products it holds, so a
+// phone that shows two of three knows more lie below.
 const details = $('details')
 const name = () => {
   const t = details.querySelector('.title')
   const input = t?.querySelector('input')
-  gripName.textContent = (input ? input.value : t?.textContent)?.trim() || 'Portfolio'
+  const words = (input ? input.value : t?.textContent)?.trim() || 'Portfolio'
+  // Only the portfolio's Inside list holds products.
+  const n = details.querySelectorAll('.inside [data-node^="p:"]').length
+  gripName.textContent = n ? `Portfolio · ${n} ${n === 1 ? 'product' : 'products'}` : words
 }
 new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true })
 name()
