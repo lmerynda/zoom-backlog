@@ -166,6 +166,8 @@ export class Renderer {
    */
   chips: { x: number; y: number; w: number; h: number; id: string; text: string; near: string; exit: [number, number]; leader: boolean }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
+  /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
+  private moreLines: { box: [number, number, number, number]; node: number }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
   private resting = true
@@ -198,6 +200,14 @@ export class Renderer {
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
+    // The place carries over to the new tree by id, as far down as each card is still inside the one before, so
+    // findHere's hold on it survives a live change.
+    const here = [0]
+    for (const i of this.tree ? this.here.slice(1) : []) {
+      const n = tree.byId.get(this.data[i].id)
+      if (n == null || tree.parent[n] !== here.at(-1)) break
+      here.push(n)
+    }
     this.tree = tree; this.data = data; this.world = world
     this.router = new EdgeRouter(tree, world)
     const n = tree.size
@@ -208,7 +218,7 @@ export class Renderer {
     this.labelNode.clear()
     for (const s of this.iconSprites.values()) s.destroy()
     this.labels.clear(); this.iconSprites.clear(); this.shown = []
-    this.selected = -1; this.hover = -1; this.here = [0]; this.relatedFor = -2
+    this.selected = -1; this.hover = -1; this.here = here; this.tall = null; this.relatedFor = -2
   }
 
   /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
@@ -221,7 +231,29 @@ export class Renderer {
 
   screenRect(i: number): [number, number, number, number] {
     const r = this.world.rect, z = this.cam.z
-    return [(r[i * 4] - this.cam.x) * z + this.cam.w / 2, (r[i * 4 + 1] - this.cam.y) * z + this.cam.h / 2, r[i * 4 + 2] * z, r[i * 4 + 3] * z]
+    return [(r[i * 4] - this.cam.x) * z + this.cam.w / 2, (r[i * 4 + 1] - this.cam.y) * z + this.cam.h / 2, r[i * 4 + 2] * z, this.tall?.node === i ? this.tall.h : r[i * 4 + 3] * z]
+  }
+
+  /** This frame's tall item (tallItem): drawn, picked and measured down to the bottom of the clear area. */
+  private tall: { node: number; h: number } | null = null
+  /** The card the page says the view is in (main.ts where(): a go-to's destination while the view rests on it). */
+  place = 0
+
+  /**
+   * On a portrait map (a phone), the item that is the place (gone into), its open face whole: it is drawn down to the
+   * bottom of what is clear below it (above Fit or a sheet), so its face has the map's height for its quotes instead
+   * of its card's shape. The cards it then lies over are not drawn (drawChildren). It stays tall while the view moves
+   * within a card holding it (a wheel turned over its lower part leaves the view's centre in the column), so the card
+   * under the pointer does not change mid-zoom.
+   */
+  private tallItem(was: number): { node: number; h: number } | null {
+    const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
+    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
+    const [x, y, w, h] = this.screenRect(i)
+    if (w < itemOpenAt(this.cam.w)[1]) return null
+    const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
+    const bottom = Math.min(this.cam.h, ...below) - 12
+    return bottom - y > h ? { node: i, h: bottom - y } : null
   }
 
   private onScreen(i: number, margin = 0) {
@@ -328,6 +360,17 @@ export class Renderer {
     return this.chips.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)?.id ?? null
   }
 
+  /** The id of the item whose "N quotes in the details panel" line is under a screen point; null when none is. */
+  pickMore(sx: number, sy: number): string | null {
+    const m = this.moreLines.find(({ box: [x, y, w, h] }) => sx >= x && sy >= y && sx <= x + w && sy <= y + h)
+    return m ? this.data[m.node].id : null
+  }
+
+  /** Screen rects of the "N quotes in the details panel" lines drawn, and their items, for tests. */
+  moreRects(): { id: string; box: [number, number, number, number] }[] {
+    return this.moreLines.map(m => ({ id: this.data[m.node].id, box: m.box }))
+  }
+
   /** Screen rects of the link chips drawn and the card each names, for tests. */
   chipRects(): { id: string; box: [number, number, number, number] }[] {
     return this.chips.map(c => ({ id: c.id, box: [c.x, c.y, c.w, c.h] }))
@@ -352,6 +395,11 @@ export class Renderer {
 
   /** Deepest drawn node under a screen point: a card on screen with its name is one you can click. */
   pick(sx: number, sy: number): number {
+    // A tall item (tallItem) reaches below the cards holding it: the part of it past them is still it.
+    if (this.tall) {
+      const [x, y, w, h] = this.screenRect(this.tall.node)
+      if (sx >= x && sy >= y && sx <= x + w && sy <= y + h) return this.tall.node
+    }
     let cur = 0
     for (;;) {
       if (this.innerShown(cur) <= 0) return cur
@@ -371,22 +419,31 @@ export class Renderer {
    * half of it on one axis (as going into it lands it), or it spans nine tenths of the view on one axis and nearly
    * half on the other (a card zoomed past the view's edges). A column that runs off the top and bottom of a view
    * showing its neighbours too (a product landed larger than the view, at 200%) does not take the product's place.
+   * Once a child of a card is here, the place holds (hysteresis): that child, or a sibling the view's centre moves on
+   * to, stays here while it spans half the view on one axis and, on the other, three tenths of the view or half of
+   * itself (a narrow column); the held child stays so too while the centre is on a gap or on a sibling that does not
+   * qualify. So wheeling into a product, or dragging it part way off, never flips the place out and back.
    */
   private findHere(): number[] {
-    const out = [0]
+    const out = [0], was = this.here
     let cur = 0
     const W = this.cam.w, H = this.cam.h, cx = W / 2, cy = H / 2
+    const seen = (c: number) => {
+      const [x, y, w, h] = this.screenRect(c)
+      const vw = Math.min(x + w, W) - Math.max(x, 0), vh = Math.min(y + h, H) - Math.max(y, 0)
+      return { centre: cx >= x && cy >= y && cx <= x + w && cy <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h }
+    }
+    const enters = (v: ReturnType<typeof seen>) => (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45)
+    const holds = (v: ReturnType<typeof seen>) => Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
     for (;;) {
       if (this.open(cur) <= 0.3) break
       const [px, py, pw, ph] = this.screenRect(cur)
       if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
-      const next = this.tree.children[cur].find(c => {
-        const [x, y, w, h] = this.screenRect(c)
-        if (cx < x || cy < y || cx > x + w || cy > y + h) return false
-        const fits = x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1
-        const sw = (Math.min(x + w, W) - Math.max(x, 0)) / W, sh = (Math.min(y + h, H) - Math.max(y, 0)) / H
-        return fits ? Math.max(sw, sh) >= 0.5 : Math.max(sw, sh) >= 0.9 && Math.min(sw, sh) >= 0.45
-      })
+      const held = was[out.length - 1] === cur && out.length < was.length ? was[out.length] : -1
+      const kids = this.tree.children[cur].map(c => ({ c, v: seen(c) }))
+      const atCentre = kids.find(k => k.v.centre)
+      let next = atCentre && (enters(atCentre.v) || (held > 0 && holds(atCentre.v))) ? atCentre.c : undefined
+      if (next == null && held > 0 && this.tree.parent[held] === cur && holds(seen(held))) next = held
       if (next == null) break
       out.push(next); cur = next
     }
@@ -600,9 +657,13 @@ export class Renderer {
     this.shown = []
     this.quoteCards = []
     this.cards = []
+    this.moreLines = []
     this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
+    const was = this.tall?.node ?? -1
+    this.tall = null
+    this.tall = this.tallItem(was)
     this.relate()
     this.drawGrid()
     // Each changed card glows where it is drawn: itself, or the card that holds it at this zoom.
@@ -644,8 +705,10 @@ export class Renderer {
   private drawChildren(parent: number, alpha: number) {
     const t = parent === 0 ? 1 : this.innerShown(parent)
     const diag = Math.hypot(this.cam.w, this.cam.h)
+    const tall = this.tall ? this.screenRect(this.tall.node) : null
     for (const c of this.tree.children[parent]) {
       if (!this.onScreen(c, 4)) continue
+      if (tall && c !== this.tall!.node && !this.tree.isAncestor(c, this.tall!.node) && overlap(this.screenRect(c), tall)) continue
       // An opening container's children arrive as a wave outward from where the zoom is aimed.
       let r = t
       if (t < 1) {
@@ -802,7 +865,8 @@ export class Renderer {
     if (size * kk < TITLE_PX) return false
     const p = this.facePlan(d, w, h, kk, two), { wrap, bottom, n, cols, qw, qtext, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
-    let y = 18 + p.lift
+    // A tall item (a phone's open item, drawn to the map's clear height) reads from its top; the room left goes below.
+    let y = 18 + (this.tall?.node === i ? 0 : p.lift)
     const lead = size * (ICON + ICON_GAP)
     const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true, lead }) * size * 1.2 + 8 + p.air
@@ -853,7 +917,9 @@ export class Renderer {
       }
     }
     const rest = n - shown
+    const drawn = this.words.length
     if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
+    if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
 

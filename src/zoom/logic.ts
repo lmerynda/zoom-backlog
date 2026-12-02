@@ -78,8 +78,9 @@ export function readingOrder(slots: Slot[]): Slot[] {
 
 /**
  * The sibling an arrow key moves to from card `from`: the nearest one lying that way, past the edge of
- * the card it leaves and, for left and right, in its row (the sideways offset counts twice); with none that way, the next (right, down) or
- * previous (left, up) card in reading order. -1 at either end, or when `from` is not among them.
+ * the card it leaves and, for left and right, in its row (the sideways offset counts twice); with none that way, left
+ * and right go on to the previous or next card in reading order (the row before or after), while up and down stay put:
+ * a card that is not below is never what Down selects. -1 at either end, or when `from` is not among them.
  */
 export function neighbour(slots: Slot[], from: number, dir: Dir): number {
   const a = slots.find(s => s.i === from)
@@ -94,10 +95,12 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
     if (along <= (horizontal ? a.w : a.h) / 2) continue
     // Left and right stay in the row: the card must overlap this one's height.
     if (horizontal && (s.y >= a.y + a.h || s.y + s.h <= a.y)) continue
+    // Up and down go to a card past this one's middle: a taller card beside it, tops in line, is not below it.
+    if (!horizontal && (sign > 0 ? s.y < a.y + a.h / 2 : s.y + s.h > a.y + a.h / 2)) continue
     const score = along + 2 * across
     if (score < bestScore) { bestScore = score; best = s.i }
   }
-  if (best >= 0) return best
+  if (best >= 0 || !horizontal) return best
   const order = readingOrder(slots), k = order.findIndex(s => s.i === from)
   return order[k + sign]?.i ?? -1
 }
@@ -204,6 +207,45 @@ export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill =
   // A height of 0 fits the width alone.
   const z = fitZoom(card[2], 0, stage, fill)
   return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
+}
+
+/** The most of the header band of the card holding a landed card that may show above it, in CSS px. */
+export const BAND_SHOWN_PX = 48
+
+/**
+ * A landing `view` of `card`, moved so no more than BAND_SHOWN_PX of `band` (the header band of the card holding it,
+ * world units) shows above it: a wordless slab of the parent's colour over an epic or item is pushed up off the stage.
+ * The card, below the band, stays at least that far from the stage's top. The zoom is kept.
+ */
+export function underBand(view: [number, number, number], card: Rect, band: Rect, stage: Stage): [number, number, number] {
+  const [cx, cy, z] = view
+  const sy = (wy: number) => (wy - cy) * z + stage.h / 2
+  const top = sy(card[1]), shown = Math.min(sy(band[1] + band[3]), top) - Math.max(0, sy(band[1]))
+  const d = shown - BAND_SHOWN_PX
+  return d > 0 ? [cx, cy + d / z, z] : view
+}
+
+/** The least on-screen width (CSS px) at which a card the user just moved is followed at the zoom the view has. */
+export const FOLLOW_PX = 60
+
+/**
+ * Where the view goes after the user moves a card (a move, Mark done, Reopen), measured on the new layout: it holds
+ * where the card is drawn whole in a clear area at this zoom (it glows there); pans at this zoom, the card in the
+ * middle of the clear area, where it is drawn, FOLLOW_PX wide or more and fits a clear area at this zoom; else (too
+ * small, too large, or inside a card too closed to draw it) it goes into the card, as a dive does. `view` is the
+ * camera's centre and zoom, `card` world units.
+ */
+export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
+  const z = view[2], sw = card[2] * z, sh = card[3] * z
+  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
+  if (wholeInView(card, view, stage)) return { kind: 'hold' }
+  return areas(stage).some(a => sw <= a[2] && sh <= a[3]) ? { kind: 'pan', view: diveView(card, stage, 1, z, z) } : { kind: 'dive' }
+}
+
+/** Whether a card (world units) is whole in one of the stage's clear areas with the camera at `view` (centre and zoom). */
+export function wholeInView(card: Rect, [cx, cy, z]: [number, number, number], stage: Stage): boolean {
+  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sw = card[2] * z, sh = card[3] * z
+  return areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
 }
 
 /**

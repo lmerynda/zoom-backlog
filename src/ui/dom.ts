@@ -39,6 +39,8 @@ export interface Ctx {
   backlog: Backlog
   /** Select a card by node id (and fly to it when `fly`). */
   select(nodeId: string | null, fly?: boolean): void
+  /** After the user moved a card (a move, Mark done, Reopen): selects it and shows it where it went, keeping the zoom where it can. */
+  followMove(nodeId: string): void
   fly(nodeId: string): void
   openReader(productId: ProductId, ev: Evidence): void
   openSource(productId: ProductId, sourceId: string): void

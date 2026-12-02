@@ -42,6 +42,16 @@ describe('arrow keys between siblings', () => {
   it('goes down to the short last row from a column it does not reach', () => {
     expect(neighbour(grid, 5, 'down')).toBe(12)
   })
+  it('moves up or down only to a card that lies that way: from This month, beside a taller Later, Down selects nothing', () => {
+    // A product's row of columns, tops in line, This month (20) shorter than This week (10) and Later (30), Done (50) under This week only.
+    const columns: Slot[] = [
+      { i: 10, x: 0, y: 150, w: 197, h: 349 }, { i: 20, x: 215, y: 150, w: 197, h: 200 }, { i: 30, x: 430, y: 150, w: 197, h: 420 },
+    ]
+    expect(neighbour(columns, 20, 'down')).toBe(-1)
+    expect(neighbour(columns, 20, 'up')).toBe(-1)
+    expect(neighbour(columns, 20, 'right')).toBe(30)
+    expect(neighbour([...columns, { i: 50, x: 0, y: 600, w: 197, h: 90 }], 20, 'down')).toBe(50)
+  })
   it('stops at either end of the order', () => {
     expect(neighbour(grid, 1, 'left')).toBe(-1)
     expect(neighbour(grid, 1, 'up')).toBe(-1)

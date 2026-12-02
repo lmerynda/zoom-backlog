@@ -118,8 +118,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   else editing = null
 
   const actions = h('div', { class: 'actions' })
-  // Done and Reopen move the card to Done or back, as a move to another horizon does: the view flies to it there.
-  const goTo = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
+  // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
+  const goTo = (ok: boolean) => { if (ok) ctx.followMove(itemId(it.id)) }
   if (it.status === 'open') {
     actions.append(
       h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(goTo) }, 'Mark done'),
@@ -136,8 +136,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     if (to === it.horizon) return
     const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
-    // Once moved, the view flies to the card in its new place, where it glows; focus stays on this control.
-    const follow = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
+    // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
+    const follow = (ok: boolean) => { if (ok) ctx.followMove(itemId(it.id)) }
     if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
@@ -187,6 +187,13 @@ function lightFound(root: HTMLElement, d: NodeData | null) {
     if (r.bottom > b.bottom - 24 || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
   }
   found.shown = true
+}
+
+/** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
+export function focusFirstQuote(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote')
+  q?.focus()
+  return !!q
 }
 
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {

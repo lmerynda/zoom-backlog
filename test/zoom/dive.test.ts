@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearAreas, diveView, fitZoom, leafWidth, portfolioZoom, spanZoom, type Rect, type Stage } from '../../src/zoom/logic.ts'
+import { clearAreas, diveView, fitZoom, followMove, underBand, leafWidth, portfolioZoom, spanZoom, type Rect, type Stage } from '../../src/zoom/logic.ts'
 
 const bare = (w: number, h: number): Stage => ({ w, h, clear: [] })
 /** Where a world rect sits on the stage when the camera is at view v. */
@@ -143,5 +143,57 @@ describe('the most a card read across its width is zoomed', () => {
   })
   it('is zero, not negative, on a stage narrower than its margins', () => {
     expect(spanZoom(100, bare(8, 8))).toBe(0)
+  })
+})
+
+describe('where the view goes after the user moves a card', () => {
+  // A 1000 x 800 stage with a minimap in the bottom right: clear above it and left of it.
+  const stage: Stage = { w: 1000, h: 800, clear: clearAreas(1000, 800, [[800, 650, 180, 130]]) }
+  const view: [number, number, number] = [500, 400, 1]
+  it('holds where the card is drawn whole in a clear area at this zoom', () => {
+    expect(followMove([100, 100, 200, 120], view, stage, true)).toEqual({ kind: 'hold' })
+  })
+  it('pans at the same zoom where the card is cut by the map edge, landing it whole in a clear area', () => {
+    const f = followMove([1500, 300, 200, 120], view, stage, true)
+    expect(f).toMatchObject({ kind: 'pan', view: [expect.any(Number), expect.any(Number), 1] })
+    const r = onScreen([1500, 300, 200, 120], (f as { view: [number, number, number] }).view, stage)
+    expect(stage.clear.some(a => inside(r, a))).toBe(true)
+  })
+  it('pans where the card is under the minimap, though it is on the stage', () => {
+    expect(followMove([830, 680, 100, 60], view, stage, true).kind).toBe('pan')
+  })
+  it('goes in where the card would be under 60 px wide at this zoom, or is not drawn', () => {
+    expect(followMove([100, 100, 59, 40], view, stage, true)).toEqual({ kind: 'dive' })
+    expect(followMove([100, 100, 60, 40], view, stage, true)).toEqual({ kind: 'hold' })
+    expect(followMove([100, 100, 200, 120], view, stage, false)).toEqual({ kind: 'dive' })
+    expect(followMove([100, 100, 0, 0], view, stage, true)).toEqual({ kind: 'dive' })
+  })
+  it('goes in where the card is larger than any clear area at this zoom, so a pan could not show it whole', () => {
+    expect(followMove([1500, 300, 1001, 120], view, stage, true)).toEqual({ kind: 'dive' })
+    expect(followMove([1500, 300, 200, 801], view, stage, true)).toEqual({ kind: 'dive' })
+  })
+  it('measures the card at the view\'s zoom: 30 units at zoom 2 is 60 px', () => {
+    expect(followMove([500, 400, 30, 20], [500, 400, 2], stage, true)).toEqual({ kind: 'hold' })
+  })
+})
+
+describe('a landing under the header band of the card holding it', () => {
+  const stage = bare(1000, 800)
+  // The card at world y 200, 400 high; its parent's band from y 0 to 180. At zoom 1 centred on (500, 400) the card's
+  // top is at 200 on the stage and the band shows from 0 to 180.
+  const card: Rect = [100, 200, 800, 400], band: Rect = [0, 0, 1000, 180]
+  it('moves the view so 48 px of the band show above the card, at the same zoom', () => {
+    const v = underBand([500, 400, 1], card, band, stage)
+    expect(v[2]).toBe(1)
+    const bandBottom = (180 - v[1]) * v[2] + 400, top = (200 - v[1]) * v[2] + 400
+    expect(bandBottom).toBeCloseTo(48)
+    expect(top).toBeCloseTo(68)
+  })
+  it('keeps a view that shows 48 px or less as it is', () => {
+    expect(underBand([500, 532, 1], card, band, stage)).toEqual([500, 532, 1])
+  })
+  it('where the band runs down to the card, the card sits 48 px down', () => {
+    const v = underBand([500, 400, 1], [100, 180, 800, 400], [0, 0, 1000, 180], stage)
+    expect((180 - v[1]) + 400).toBeCloseTo(48)
   })
 })
