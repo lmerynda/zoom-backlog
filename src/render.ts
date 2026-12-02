@@ -699,11 +699,16 @@ export class Renderer {
     }
     const f0 = this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
     if (flash > 0.02) {
-      // One soft halo outside the card, over its shadow and under its body: twelve rings 2 px apart easing to nothing,
-      // that breathe twice in the first 1.6 s and then fade with the glow.
-      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.4 * Math.sin((Math.PI * t) / 800) ** 2 : 1
-      const color = mix(tone, 0xffffff, 0.5), peak = 0.75 * flash * breath * alpha
-      for (let s = 1; s <= 12; s++) g.roundRect(x - 2 * s + 1, y - 2 * s + 1, w + 4 * s - 2, h + 4 * s - 2, r + 2 * s).stroke({ width: 2.2, color, alpha: peak * (1 - s / 13) ** 1.6 })
+      // One soft halo outside the card, over its shadow and under its body, 18 to 28 px wide by the card's size: filled
+      // layers under 2 px apart, each faint, stacked so it is near full strength at the card's edge and eases to nothing
+      // with no step between layers. It breathes twice in the first 1.6 s and then fades with the glow.
+      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.25 * Math.sin((Math.PI * t) / 800) ** 2 : 1
+      const color = mix(tone, 0xffffff, 0.6), a = 0.16 * flash * breath * alpha
+      const E = Math.min(28, Math.max(18, Math.min(w, h) * 0.14)), n = 16
+      for (let j = 0; j < n; j++) {
+        const e = (E * (n - j)) / n
+        g.roundRect(x - e, y - e, w + 2 * e, h + 2 * e, r + e).fill({ color, alpha: a * Math.min(1, (j + 1) / (n * 0.45)) })
+      }
     }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })

@@ -2066,6 +2066,56 @@ try {
       await p.context().close()
     }
 
+    // C13: a groomer's change lands with a clearly visible, soft halo: bright at the card's edge, wide, easing outward with
+    // no rings, held through the first second and fading by the end. Read on a paused page clock, so frame times are exact.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.clock.install()
+      await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest5(p)
+      // The first Harbor item drawn whole on the map with room left of it (earlier steps may have moved sync-queue).
+      const { id, r } = await p.evaluate(() => {
+        const s = document.querySelector('#stage').getBoundingClientRect()
+        const c = window.__zbCards().find(c => /^i:[^@]+$/.test(c.id) && c.box[0] >= 40 && c.box[1] >= 0 && c.box[0] + c.box[2] <= s.width && c.box[1] + c.box[3] <= s.height)
+        return { id: c?.id.slice(2), r: c?.box }
+      })
+      check('R5 C13 1440 This week: an item is drawn whole to light', !!id, 'none')
+      const box = await p.locator('#canvas').boundingBox()
+      /** Luminance of the 24 px left of the card at its middle, nearest first. */
+      const row = async () => {
+        const png = (await p.screenshot({ clip: { x: box.x + r[0] - 24, y: box.y + r[1] + r[3] / 2, width: 24, height: 1 } })).toString('base64')
+        return p.evaluate(async src => {
+          const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode()
+          const c = document.createElement('canvas'); c.width = img.width; c.height = 1
+          const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+          const d = x.getImageData(0, 0, c.width, 1).data, out = []
+          for (let k = c.width - 1; k >= 0; k--) out.push(0.2126 * d[k * 4] + 0.7152 * d[k * 4 + 1] + 0.0722 * d[k * 4 + 2])
+          return out
+        }, png)
+      }
+      const still = await row()
+      const q = (await api('/api/products/harbor')).items.find(i => i.id === id)
+      const change = (before, after) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r5-glow', reason: 'R5 glow', ops: [{ op: 'item.update', id, before: { summary: before }, after: { summary: after } }] }) })
+      await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 1000)
+      await change(q.summary, `${q.summary} Glow.`)
+      for (let k = 0; k < 500 && !(await p.evaluate(id => window.__zb.lit().includes(`i:${id}`), id)); k++) await p.clock.runFor(4)
+      const gain = {}
+      let at = 0
+      for (const t of [150, 1200, 3000]) { await p.clock.runFor(t - at); at = t; gain[t] = (await row()).map((v, k) => Math.round(v - still[k])) }
+      // From 1 px out: the card's own edge stroke is at 0.
+      const halo = gain[150].slice(1, 20), peak = t => Math.max(...gain[t].slice(1, 4))
+      const wide = halo.filter(v => v >= 40).length, rises = halo.slice(1).filter((v, k) => v > halo[k] + 1 || halo[k] - v > 20).length
+      check('R5 C13 1440: a live change lands with a bright halo at the card\'s edge (luminance +140 or more)', peak(150) >= 140, gain[150].join(' '))
+      check('R5 C13 1440: the halo is wide, +40 or more for 12 px or more outward', wide >= 12, `${wide} px: ${halo.join(' ')}`)
+      check('R5 C13 1440: the halo eases outward with no rings or steps', rises === 0, halo.join(' '))
+      check('R5 C13 1440: it holds through the first second and fades by the end', peak(1200) >= 100 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
+      await ctx.close()
+      await change(`${q.summary} Glow.`, q.summary)
+    }
+
     // C2: an open face never shows a heading with no quote under it, its "in the details panel" line sits inside the card,
     // and a neighbour less than half on the map keeps its closed face.
     for (const [vp, extra, q, name] of [
