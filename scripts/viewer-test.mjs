@@ -1169,6 +1169,28 @@ try {
     await ctx.close()
   }
 
+  // ======== Round three canvas: the product's layout, text floors, open faces, band text and arrows at depth
+  {
+    const open3 = async (viewport, q, extra = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
+
+    // C9: a product landed larger than a 200% map is still the place, not the column under the map's centre.
+    {
+      const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
+      const h = await p.evaluate(() => window.__zb.here())
+      check('C9 200%: ?in=p:harbor is Harbor Notes, not This week', h.at(-1) === 'p:harbor', h.join(' > '))
+      await p.context().close()
+    }
+  }
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

@@ -234,8 +234,10 @@ export class Renderer {
 
   /**
    * The deepest card that fills the view, and those holding it. A child is "here" when it covers the view's centre,
-   * spans half the view on one axis, and its container does not fit in the view: while the whole product is in
-   * view the product is here, even though its full-height columns are each over half the view tall.
+   * its container does not fit in the view, and the child is what the view is about: it fits in the view and spans
+   * half of it on one axis (as going into it lands it), or it spans nine tenths of the view on one axis and nearly
+   * half on the other (a card zoomed past the view's edges). A column that runs off the top and bottom of a view
+   * showing its neighbours too (a product landed larger than the view, at 200%) does not take the product's place.
    */
   private findHere(): number[] {
     const out = [0]
@@ -247,7 +249,10 @@ export class Renderer {
       if (px >= -1 && py >= -1 && px + pw <= W + 1 && py + ph <= H + 1) break
       const next = this.tree.children[cur].find(c => {
         const [x, y, w, h] = this.screenRect(c)
-        return cx >= x && cy >= y && cx <= x + w && cy <= y + h && (w >= W * 0.5 || h >= H * 0.5)
+        if (cx < x || cy < y || cx > x + w || cy > y + h) return false
+        const fits = x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1
+        const sw = (Math.min(x + w, W) - Math.max(x, 0)) / W, sh = (Math.min(y + h, H) - Math.max(y, 0)) / H
+        return fits ? Math.max(sw, sh) >= 0.5 : Math.max(sw, sh) >= 0.9 && Math.min(sw, sh) >= 0.45
       })
       if (next == null) break
       out.push(next); cur = next
