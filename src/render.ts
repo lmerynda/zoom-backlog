@@ -1177,15 +1177,42 @@ export class Renderer {
   }
 
   /**
+   * How far down its forms (footNotes) the tally on every closed card of this kind on the map goes this frame: the
+   * furthest any of them must go to fit its line at its full size, so one view says one form.
+   */
+  private footLevel(kind: string): number {
+    if (this.levelMemo.frame !== this.frameNo) {
+      const levels = new Map<string, number>()
+      const walk = (parent: number) => {
+        for (const c of this.tree.children[parent]) {
+          if (!this.onScreen(c, 4)) continue
+          if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
+          const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c) : null
+          if (!part) continue
+          const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
+          const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
+          const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * full) / FONT_PX <= W)
+          levels.set(d.kind, Math.max(levels.get(d.kind) ?? 0, at < 0 ? notes.length - 1 : at))
+        }
+      }
+      walk(0)
+      this.levelMemo = { frame: this.frameNo, levels }
+    }
+    return this.levelMemo.levels.get(kind) ?? 0
+  }
+  private levelMemo = { frame: -1, levels: new Map<string, number>() }
+
+  /**
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done", "0/5 · 3 elsewhere" for "0 of 5 done · 3 elsewhere" (footNotes), then shrinks toward its
-    // floor; where even that does not fit beside new material, the alert takes the line above the progress bar.
-    const notes = footNotes(d.progress, d.foot)
+    // "3 of 48 items done", "0 of 5 · 3 elsewhere" for "0 of 5 done · 3 elsewhere" (footNotes), then shrinks toward its
+    // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
+    // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
+    const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(d.kind), all.length - 1))
     const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
     let pick: { note: string; size: number; above: boolean; alone?: boolean } = { note: notes[0], size: full, above: false }

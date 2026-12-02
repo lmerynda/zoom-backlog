@@ -116,13 +116,13 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0/5 · 3 elsewhere", keeping the count of its items in other
- * horizons, before "0 of 5 done".
+ * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 · 3 elsewhere", keeping the count of its items in other
+ * horizons, before "0 of 5 done". A count is always "X of Y", never "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
   if (!progress || !foot) return [foot]
   const away = / · (\d+ elsewhere)$/.exec(foot)?.[1]
-  return [...new Set([foot, ...(away && progress[1] ? [`${progress[0]}/${progress[1]} · ${away}`] : []), tallyText(progress, foot)])]
+  return [...new Set([foot, ...(away && progress[1] ? [`${progress[0]} of ${progress[1]} · ${away}`] : []), tallyText(progress, foot)])]
 }
 
 /** What Done holds, by kind: "3 items and 1 epic finished". */

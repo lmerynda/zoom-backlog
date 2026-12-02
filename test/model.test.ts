@@ -366,9 +366,10 @@ describe('roadmap quarters', () => {
 
 // Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
 describe('footNotes', () => {
-  it('shortens an epic foot to "0/5 · 3 elsewhere" before "0 of 5 done"', () => {
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0/5 · 3 elsewhere', '0 of 5 done'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12/120 · 14 elsewhere', '12 of 120 done'])
+  it('shortens an epic foot to "0 of 5 · 3 elsewhere" before "0 of 5 done", never to a slash', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 · 14 elsewhere', '12 of 120 done'])
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').some(n => n.includes('/'))).toBe(false)
   })
   it('shortens a product tally without inventing an elsewhere count', () => {
     expect(footNotes([3, 51], '3 of 51 items done')).toEqual(['3 of 51 items done', '3 of 51 done'])
