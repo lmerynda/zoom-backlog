@@ -4295,7 +4295,8 @@ try {
     // L7: a band the map's top edge cuts keeps its name, pinned as a 13 px label at the top of the part that shows (wheeled
     // into a column, its band and its neighbours' were nameless colour blocks).
     for (const [vp, opt, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
-      const p = await open8(vp, '?in=p:harbor', opt)
+      // At 200% Harbor is read by width (round eight shape), its Later column below the map's foot: the wheel starts on Later's landing.
+      const p = await open8(vp, name === '1440' ? '?in=p:harbor' : '?in=h:harbor:later', opt)
       const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:later'))
       await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] * 0.6)
       const bad = []

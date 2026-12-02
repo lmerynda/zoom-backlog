@@ -1733,12 +1733,13 @@ export class Renderer {
         this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
       }
     }
-    // A band the map's top edge cuts, its name gone with the part above the edge, keeps its name as a small label pinned at
-    // the top of the part that shows: no coloured band on the map is nameless (a column wheeled into and panned).
-    const shown = Math.min(fy + bh, this.cam.h)
-    if (fy < 0 && !this.shows(i, 'htitle') && shown >= 4 + PARENT_PX * 1.2 + 2) {
+    // A band an edge of the map cuts, its name gone with the part past the edge or too long for the part that shows, keeps
+    // its name as a small label pinned at the top of the part that shows: no coloured band on the map is nameless (a column
+    // wheeled into and panned; a 320 phone's epic band wider than the map).
+    const top = Math.max(fy, 0), shown = Math.min(fy + bh, this.cam.h), cut = fy < 0 || fx < 0 || fx + w > this.cam.w
+    if (cut && !this.shows(i, 'htitle') && shown - top >= 4 + PARENT_PX * 1.2 + 2) {
       const left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
-      this.text(i, 'hsticky', d.title, { k: 1, x: left, y: 4, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: this.titleColor(o), wrap: right - left, whole: true, bold: true })
+      this.text(i, 'hsticky', d.title, { k: 1, x: left, y: top + 4, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: this.titleColor(o), wrap: right - left, whole: true, bold: true })
     }
   }
 
