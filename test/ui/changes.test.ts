@@ -1,34 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import type { Change } from '../../src/core/types.ts'
-import { cardsTouched, changedSpan, undoWords } from '../../src/ui/changes.ts'
+import type { Change, ProductState } from '../../src/core/types.ts'
+import { cardsTouched, chainWords, foldLog, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
 
-describe('the changed part of a long text', () => {
+/** A diff as text: removed words in [-…], added words in [+…]. */
+const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : `[+${g.t}]`)).join('')
+
+describe('the words a text edit changed', () => {
   const head = 'The queue survives a restart or a crash. Done when airplane-mode edits are still there after killing the app.'
-  it('shows a short text whole', () => {
-    expect(changedSpan('Sync', 'Sync you can trust')).toEqual(['Sync', 'Sync you can trust'])
-    expect(changedSpan('', 'x')).toEqual(['', 'x'])
+  it('marks a removed word in a short text, the rest kept whole', () => {
+    expect(show(wordDiff('Persist the unsent edit queue', 'Persist the edit queue'))).toBe('Persist the [-unsent ]edit queue')
   })
-  it('shows the end that changed, not the common opening', () => {
-    const [b, a] = changedSpan(head, `${head} Now with a journal.`)
-    expect(b.startsWith('…')).toBe(true)
-    expect(a).toContain('Now with a journal.')
-    expect(b).not.toContain('The queue survives')
+  it('marks words added at the end, and a text from nothing or to nothing', () => {
+    expect(show(wordDiff('Sync', 'Sync you can trust'))).toBe('Sync[+ you can trust]')
+    expect(show(wordDiff('', 'x'))).toBe('[+x]')
+    expect(show(wordDiff('x', ''))).toBe('[-x]')
+    expect(show(wordDiff('same words', 'same words'))).toBe('same words')
   })
-  it('shows a change in the middle with a little either side', () => {
-    const [b, a] = changedSpan(head, head.replace('airplane-mode', 'offline'))
-    expect(b).toContain('airplane-mode')
-    expect(a).toContain('offline')
-    expect(b.startsWith('…') && b.endsWith('…')).toBe(true)
+  it('shows only the end of a long text edited at its end, never the whole of either sentence', () => {
+    const d = show(wordDiff(head, `${head} Now with a journal.`))
+    expect(d).toBe('…killing the app.[+ Now with a journal.]')
   })
-  it('keeps a long rewrite within its room', () => {
-    const [b, a] = changedSpan('a'.repeat(200), 'b'.repeat(200))
-    expect([...b].length).toBeLessThanOrEqual(61)
-    expect(a.endsWith('…')).toBe(true)
+  it('shows a change in the middle with three words either side', () => {
+    expect(show(wordDiff(head, head.replace('airplane-mode', 'offline')))).toBe('…crash. Done when [-airplane-mode][+offline] edits are still…')
   })
-  it('counts characters, never splitting one in two', () => {
-    const long = `${'é'.repeat(70)}🙂`
-    const [, a] = changedSpan(long, `${'é'.repeat(70)}🙃`)
-    expect(a.endsWith('🙃')).toBe(true)
+  it('reads words replaced side by side as one replacement', () => {
+    expect(show(wordDiff('one two three four five six seven eight', 'one two three nine ten six seven eight'))).toBe('one two three [-four five][+nine ten] six seven eight')
+  })
+  it('cuts a long kept run between two changes to its ends', () => {
+    expect(show(wordDiff('a b c d e f g h i j', 'X b c d e f g h i Y'))).toBe('[-a][+X] b c d … g h i [-j][+Y]')
+  })
+  it('compares whole words, keeping non-ASCII and emoji intact', () => {
+    expect(show(wordDiff('Café crème 🙂 ok', 'Café noir 🙃 ok'))).toBe('Café [-crème 🙂][+noir 🙃] ok')
+  })
+  it('handles a rewrite too long to compare word by word as one removal and one addition', () => {
+    const a = Array.from({ length: 300 }, (_, k) => `a${k}`).join(' '), b = Array.from({ length: 300 }, (_, k) => `b${k}`).join(' ')
+    const d = wordDiff(a, b)
+    expect(d.map(g => g.k)).toEqual(['del', 'ins'])
   })
 })
 
@@ -61,5 +68,34 @@ describe('undo button words', () => {
   })
   it('stops at a change no longer in the log', () => {
     expect(undoWords(ch(30, 'Undo of change 2: Moved', 2), log)).toEqual({ word: 'Undo', label: 'Undo #30: Undo of change 2: Moved' })
+  })
+})
+
+describe('the log folds a chain of undos and redos into the change it starts from', () => {
+  const st = (changes: Change[]) => ({ changes }) as unknown as ProductState
+  const entry = (c: Change, s: ProductState): LogEntry => ({ productId: 'harbor', productName: 'Harbor Notes', change: c, state: s })
+  const chained = () => {
+    const log = [ch(9, 'Moved "Ünïcode ✓" to This month'), ch(10, 'Undo of change 9: Moved', 9), ch(11, 'Redo of change 9: Moved', 10), ch(12, 'Undo of change 9: Moved', 11), ch(13, 'Renamed')]
+    for (const c of log) c.undoneBy = log.find(x => x.undoes === c.seq)?.seq ?? null
+    return log
+  }
+  it('gives one row per chain, where its newest step stands, newest first', () => {
+    const log = chained(), s = st(log)
+    const rows = foldLog([...log].reverse().map(c => entry(c, s)))
+    expect(rows.map(r => [r.root.seq, r.chain.map(c => c.seq)])).toEqual([[13, []], [9, [10, 11, 12]]])
+  })
+  it('starts a chain from its oldest step still in the log', () => {
+    const log = chained().slice(2), s = st(log)
+    expect(foldLog([...log].reverse().map(c => entry(c, s))).map(r => [r.root.seq, r.chain.map(c => c.seq)])).toEqual([[13, []], [11, [12]]])
+  })
+  it("keeps two products' changes with the same number apart", () => {
+    const a = ch(5, 'A'), b = ch(5, 'B')
+    expect(foldLog([entry(a, st([a])), { ...entry(b, st([b])), productId: 'ledgerly' }]).length).toBe(2)
+  })
+  it('is empty for no entries', () => { expect(foldLog([])).toEqual([]) })
+  it('words the steps, naming the groomer when it took one', () => {
+    const log = chained()
+    expect(chainWords(log[0], log.slice(1, 4))).toBe('undone #10, redone #11, undone #12')
+    expect(chainWords(log[0], [{ ...log[1], actor: 'groomer' }])).toBe('undone by the groomer #10')
   })
 })
