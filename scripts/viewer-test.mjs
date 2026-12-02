@@ -2059,6 +2059,25 @@ try {
       await shot('K3-1440-overview-move')
       await p.context().close()
     }
+
+    // K2: the first visit at 200% names every product drawn whole; the first key takes the line away and the portfolio
+    // is fitted again into the room it leaves.
+    for (const [vp, opts, name] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390']]) {
+      const p = await open5(vp, '', { ...opts, welcomed: false })
+      const look = () => p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect()
+        const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title').map(t => t.text.replace(/\n/g, ' '))
+        const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
+        return { whole: cards.length, unnamed: cards.filter(c => !names.includes(c.title)).map(c => c.title), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), welcome: !document.getElementById('welcome').hidden }
+      })
+      const first = await look()
+      check(`K2 ${name} first visit: the line shows and every product drawn whole is named`, first.welcome && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
+      await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
+      const after = await look()
+      check(`K2 ${name}: the first key takes the line away and the portfolio moves up into its room, every whole product named`, !after.welcome && after.top < first.top - 12 && after.whole >= first.whole && !after.unnamed.length, `${JSON.stringify(after)} from top ${Math.round(first.top)}`)
+      await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
+      await p.context().close()
+    }
   }
   // ======== end round five camera
 

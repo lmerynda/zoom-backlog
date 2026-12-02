@@ -111,9 +111,11 @@ class App implements Ctx {
       if (ids && (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth))
         void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
     }).observe(this.stageEl)
-    // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
+    // What floats over the map changes size on its own (the Fit button once its font loads, the first-visit line going
+    // at the first key or click): a landing still on its way, or one shown at once and not moved since (the first
+    // load's portfolio, a link's place), is aimed again, so the portfolio takes the room the line leaves.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
-    for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
+    for (const id of ['minimap', 'zoomctl', 'welcome']) overlays.observe($(id))
     await this.loadAll(true)
     this.live()
     let last = performance.now()
