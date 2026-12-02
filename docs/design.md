@@ -159,7 +159,10 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   outward from where the zoom is aimed.
 - One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
   quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
-- Words on the map are drawn whole or not at all once the view rests: card text under 7.5 px is not drawn, and a fade
+- Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
+  (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
+  drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units so it clears 10 px at a product's
+  fit at 1440. A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
 - The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is

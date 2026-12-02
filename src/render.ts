@@ -57,10 +57,13 @@ const ITEM_TEXT_K = 1.25
 /** An open item's text is never larger than leaves a face this many units wide and tall: room for a quote. */
 const OPEN_FACE: [number, number] = [460, 300]
 /**
- * Card text under this many CSS px high is not drawn; at or above it, it is drawn at full strength once the view
- * rests (a fade is only ever seen in motion), so no settled frame shows faint, sub-AA text.
+ * Card text under its floor in CSS px is not drawn; at or above it, it is drawn at full strength once the view rests
+ * (a fade is only ever seen in motion), so no settled frame shows faint or tiny text. A name's floor is TITLE_PX, a
+ * card's secondary line (a count, a date, a goal, a summary, a quote) META_PX, and an open container's band BAND_PX.
  */
-export const LEGIBLE_PX = 7.5
+export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
+/** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
+const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** A glyph under this many px is not drawn. */
 const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
@@ -325,7 +328,7 @@ export class Renderer {
 
   /**
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
-   * Returns the lines it used. A label under LEGIBLE_PX high is not drawn; at rest one is drawn whole or not at all.
+   * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
   private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean }): number {
     if (!str) return 0
@@ -339,6 +342,7 @@ export class Renderer {
         const t = new BitmapText({ text: '', style: { fontFamily: bold ? 'BL-Bold' : 'BL-Regular', fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
         t.visible = false
         this.texts.addChild(t)
+        t.label = role
         l = { t, sig, lines: lines.length }
         this.labels.set(key, l)
       }
@@ -346,7 +350,7 @@ export class Renderer {
       l.sig = sig; l.lines = lines.length
     }
     const px = o.size * o.k
-    if (px < LEGIBLE_PX) return l.lines
+    if (px < floorOf(role)) return l.lines
     const a = this.settle(o.alpha)
     if (a <= 0.01) return l.lines
     const t = l.t
@@ -381,8 +385,8 @@ export class Renderer {
   private settle(a: number) { return this.resting ? (a >= 0.5 ? 1 : 0) : a }
 
   /** Labels drawn this frame with their on-screen size and strength, for tests. */
-  shownText(): { text: string; px: number; alpha: number }[] {
-    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => ({ text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha }))
+  shownText(): { text: string; px: number; alpha: number; floor: number }[] {
+    return this.shown.filter((t): t is BitmapText => t instanceof BitmapText).map(t => ({ text: t.text, px: t.scale.y * FONT_PX, alpha: t.alpha, floor: floorOf(t.label) }))
   }
 
   // ----- drawing -----
@@ -622,7 +626,7 @@ export class Renderer {
       }
       case 'horizon':
         titled(26, 10, 1, light)
-        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 14, color: metaColor(tone), ly: 44 })
+        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: 43 })
         this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4 })
         this.foot(i, d, tone, base, fh, lw)
         break
@@ -638,7 +642,7 @@ export class Renderer {
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number }, fh: number, lw: number) {
-    const ly = fh - 26, size = 14
+    const ly = fh - 27, size = 15.5
     let lx = base.lx
     if (d.blockers) {
       const s = `blocked by ${d.blockers}`

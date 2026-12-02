@@ -594,8 +594,8 @@ try {
 
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
-    // Round two (R12): the columns are as tall as the fullest one needs, all one height, side by side.
-    check('product level: horizons are columns of one height, taller than wide', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every(c => Math.abs(c[3] - r[0][3]) < 0.5 && c[3] > c[2] && c[1] === r[0][1]) }))
+    // Round three (C1): the columns sit side by side, tops aligned, each as tall as its own cards.
+    check('product level: horizons are columns side by side with their tops aligned', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every((c, k) => Math.abs(c[1] - r[0][1]) < 0.5 && (k === 0 || c[0] > r[k - 1][0] + r[k - 1][2])) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -644,9 +644,9 @@ try {
 
     // R5: at rest no card text is drawn below a legible size or at part strength, on a phone's cold portfolio or
     // anywhere on the way into an item.
-    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < 7.5 || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
+    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < t.floor || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
     const phone = await at({ width: 320, height: 568 }, '', { hasTouch: true, isMobile: true })
-    check('R5 phone 320 at rest: no card text under 7.5 px or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
+    check('R5 phone 320 at rest: no card text under its floor (9, 10 or 10.5 px) or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
     await phone.context().close()
     const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
     const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
@@ -971,7 +971,7 @@ try {
     {
       const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && wk[3] >= cv[1] * 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
       check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
       await SHOT(p, 'r14-link')
@@ -1155,9 +1155,9 @@ try {
     await p.goto(`${BASE}/?in=p:trailhead`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300)
     const cols = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
     check('quarters: Trailhead\'s columns run week, month, next quarter, Later', cols.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:later`, cols.join(','))
-    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= 7.5 && t.alpha > 0.99), qname(1)), qname(1))
+    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= t.floor && t.alpha > 0.99), qname(1)), qname(1))
     const rects = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), cols)
-    check('quarters: the columns sit left to right in time order', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0]))
+    check('quarters: the columns read in time order, left to right and then the next row', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0] || r[1] > rects[k - 1][1] + rects[k - 1][3]))
     await p.goto(`${BASE}/?at=i:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     const options = await p.locator('#details select[data-act=move] option').allTextContents()
     check('quarters: Move offers week, month, eight quarters from this one, Later', options.length === 11 && options[2] === qname(0) && options[9] === qname(7) && options[10] === 'Later', options.join(' | '))
@@ -1198,15 +1198,23 @@ try {
       const geo = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), cards: window.__zb.children(id).map(c => window.__zb.cardRect(c.id)) })), cols)
       const cards = geo.flatMap(g => g.cards)
       check('C1 every card in Harbor\'s columns is drawn at one size', cards.length >= 10 && cards.every(r => Math.abs(r[2] - cards[0][2]) < 0.5 && Math.abs(r[3] - cards[0][3]) < 0.5), cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' '))
-      const later = geo.find(g => g.id === 'h:harbor:later'), done = geo.find(g => g.id === 'd:harbor')
-      const gaps = later.cards.slice(1).map((r, k) => r[1] - (later.cards[k][1] + later.cards[k][3]))
-      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length === 3 && gaps.every(g => g > 0 && g < 0.25 * later.cards[0][3]), gaps.map(Math.round).join(','))
-      check('C1 each column is as tall as its own cards: Done (1) is shorter than This week (3), shorter than Later (4)', done.r[3] < geo[0].r[3] && geo[0].r[3] < later.r[3], geo.map(g => Math.round(g.r[3])).join(','))
+      // Earlier checks moved items about: measure against what each column holds now.
+      const tallest = geo.reduce((a, g) => (g.cards.length > a.cards.length ? g : a))
+      const lane = tallest.cards.filter(r => Math.abs(r[0] - tallest.cards[0][0]) < 1).sort((a, b) => a[1] - b[1])
+      const gaps = lane.slice(1).map((r, k) => r[1] - (lane[k][1] + lane[k][3]))
+      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && g < 0.25 * lane[0][3]), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
+      const rowsOf = g => new Set(g.cards.map(r => Math.round(r[1]))).size
+      check('C1 each column is as tall as its own rows of cards', geo.every(g => geo.every(o => rowsOf(g) <= rowsOf(o) ? g.r[3] <= o.r[3] + 0.5 : g.r[3] > o.r[3])), geo.map(g => `${g.id} ${rowsOf(g)} rows ${Math.round(g.r[3])}`).join(', '))
       const w = await words(p)
       const name = w.find(t => t.text === 'Harbor Notes'), col = w.find(t => t.text === 'This week')
       check('C1 the product\'s name is at most 2.2 times a column\'s name', name && col && name.px <= 2.2 * col.px + 0.5, `${name?.px.toFixed(1)} vs ${col?.px.toFixed(1)}`)
       check('C1 the product band is about a tenth of the product', await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), c = window.__zb.cardRect('h:harbor:week'); return (c[1] - r[1]) / r[3] < 0.2 }))
-      check('C8 Later says how much it holds', w.some(t => t.text === '4 wanted, not scheduled'), w.filter(t => t.text.includes('wanted') || t.text.includes('planned')).map(t => t.text).join(' | '))
+      const nLater = (await p.evaluate(() => window.__zb.children('h:harbor:later'))).length
+      check('C8 Later says how much it holds', nLater > 0 && w.some(t => t.text === `${nLater} wanted, not scheduled`),w.filter(t => t.text.includes('wanted') || t.text.includes('planned')).map(t => t.text).join(' | '))
+      // C2: at the product's fit every card's foot line is drawn, at 10 px or more, and band words at 10.5 or more.
+      const all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      check('C2 Harbor at fit: no word under its floor (names 9, card lines 10, bands 10.5 px)', all.every(t => t.px >= t.floor - 0.01) && all.some(t => t.floor === 10.5), all.filter(t => t.px < t.floor).map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      check('C2 Harbor at fit: the blocked card in a full Later still says "blocked by 1", every card its foot', all.some(t => t.text === 'blocked by 1' && t.px >= 10) && all.filter(t => /^\d+ quotes?$|done/.test(t.text)).length >= 8, all.filter(t => t.floor === 10).map(t => t.text).join(' | '))
       await p.context().close()
     }
   }
