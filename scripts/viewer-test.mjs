@@ -3412,12 +3412,13 @@ try {
 
     // C3: a column's date window shows beside its name wherever it fits at 11 px with 6 px clear of its name, at most 0.6 of
     // the name's size and 16 px in from the band's edge (round eight L7): beside a name under 18.4 px it is left to Details.
+    // In a band too narrow for 16 px it sits as far in as the name does from the other edge.
     for (const [vp, name] of [[{ width: 1440, height: 900 }, '1440'], [{ width: 1920, height: 1080 }, '1920']]) {
       const p = await open6(vp, '?in=p:harbor')
       const v = await look6(p), band = await p.evaluate(() => window.__zbBand('h:harbor:week'))
       const t = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'htitle'), s = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'hsub')
-      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 15.5
-      check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") where 0.6 of its name is 11 px or more, clear of its name, 16 px from its edge`, !!t && (0.6 * t.px < 11 - 0.05 ? !s : shown), s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name ${t.px.toFixed(1)} to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : `no window beside a ${t?.px.toFixed(1)} px name`)
+      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 6.5
+      check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") where 0.6 of its name is 11 px or more, clear of its name, 16 px from its edge where the band has room, else as far in as its name`, !!t && (0.6 * t.px < 11 - 0.05 ? !s : shown), s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name ${t.px.toFixed(1)} to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : `no window beside a ${t?.px.toFixed(1)} px name`)
       await p.context().close()
     }
 

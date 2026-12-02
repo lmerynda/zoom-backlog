@@ -1636,10 +1636,12 @@ export class Renderer {
         const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
-        // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge; else the band leaves
-        // it to the column's closed face and Details.
-        const gap = Math.min(9, 6 / o.k), pad = Math.max(9, SUB_PAD_PX / o.k), avail = LW - pad - (9 + used + gap)
-        const subAt = d.sub ? Math.floor(Math.min(subS, name * SUB_K, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
+        // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
+        // narrow for that, as far in as the name is from the other edge (9 units: Harbor's This week at 1440); else the band
+        // leaves it to the column's closed face and Details.
+        const gap = Math.min(9, 6 / o.k)
+        const at = (pad: number) => ({ pad, size: d.sub ? Math.floor(Math.min(subS, name * SUB_K, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0 })
+        const wide = at(Math.max(9, SUB_PAD_PX / o.k)), { pad, size: subAt } = wide.size >= Math.max(fl, 11 / o.k) ? wide : at(9)
         if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
         // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
