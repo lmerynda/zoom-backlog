@@ -3952,6 +3952,23 @@ try {
       }
     }
 
+    // S5 (K3): the 200% program portfolio fits whole rows beside Fit: no product under Fit's corner, and no row cut at the
+    // map's foot beyond a sliver; 1440 and 1920 keep their whole portfolio.
+    {
+      const p = await open8({ width: 720, height: 450 }, '', { dpr: 2 })
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, f = document.getElementById('zoom-fit').getBoundingClientRect(), sb = s.getBoundingClientRect()
+        const fit = [f.left - sb.left, f.top - sb.top, f.width, f.height]
+        const cards = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) }))
+        const under = cards.filter(({ r }) => r[0] < fit[0] + fit[2] && r[0] + r[2] > fit[0] && r[1] < fit[1] + fit[3] && r[1] + r[3] > fit[1]).map(c => c.id)
+        const cut = cards.filter(({ r }) => r[1] < H && r[1] + r[3] > H + 0.5 && H - r[1] > 8).map(c => `${c.id} ${Math.round(H - c.r[1])} px`)
+        const whole = cards.filter(({ r }) => r[1] >= -0.5 && r[1] + r[3] <= H + 0.5).length
+        return { under, cut, whole }
+      })
+      check('R8 S5 200% program portfolio: whole rows beside Fit, none under its corner, none cut at the map\'s foot', v.under.length === 0 && v.cut.length === 0 && v.whole >= 12, JSON.stringify(v))
+      await shot8(p, 'S5-200-program-portfolio')
+      await p.context().close()
+    }
   }
   // ======== end round eight shape
 
