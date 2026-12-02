@@ -1027,24 +1027,35 @@ class App implements Ctx {
     // touch-action: none while folded): fingers on it count as fingers on the map, so two pinch the map, with a finger on
     // the map or both on the grip, never the page. One finger alone on it only taps it.
     const grip = $('sheet-grip')
-    let gripPinch = -Infinity
+    // A tap on the folded grip opens the sheet on its own lift, not on the browser's click: after a pinch a touch
+    // screen may send no click for the next tap, which would then take two. The click that may still follow is swallowed,
+    // as is one after a pinch that ends on the grip.
+    let gripTap: { id: number; x: number; y: number } | null = null, swallowAt = -Infinity
     grip.addEventListener('pointerdown', e => {
       if (e.pointerType !== 'touch' || sheetState().open) return
       pts.set(e.pointerId, local(e))
       this.pointers = pts.size
       if (pts.size === 1) pinched = false
+      gripTap = pts.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
       if (pts.size === 2) { this.cam.stop(); startPinch() }
     })
     grip.addEventListener('pointermove', e => {
       if (!pts.has(e.pointerId)) return
       pts.set(e.pointerId, local(e))
+      if (gripTap?.id === e.pointerId && Math.hypot(e.clientX - gripTap.x, e.clientY - gripTap.y) > 10) gripTap = null
       if (pinch && pts.size >= 2) pinchMove(pinch)
     })
-    const gripUp = (e: PointerEvent) => { if (pts.has(e.pointerId)) { if (pinched) gripPinch = e.timeStamp; up(e) } }
+    const gripUp = (e: PointerEvent) => {
+      if (!pts.has(e.pointerId)) return
+      const tap = e.type === 'pointerup' && gripTap?.id === e.pointerId && !pinched
+      gripTap = null
+      if (pinched || tap) swallowAt = e.timeStamp
+      up(e)
+      if (tap) openSheet()
+    }
     grip.addEventListener('pointerup', gripUp)
     grip.addEventListener('pointercancel', gripUp)
-    // A pinch that ends on the grip does not also open the sheet.
-    grip.addEventListener('click', e => { if (e.timeStamp - gripPinch < 500) e.stopImmediatePropagation() }, true)
+    grip.addEventListener('click', e => { if (e.timeStamp - swallowAt < 500) e.stopImmediatePropagation() }, true)
     canvas.addEventListener('pointerleave', () => {
       if (this.renderer.pointAt(null)) this.dirty = true
       if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }
