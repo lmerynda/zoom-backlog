@@ -132,6 +132,21 @@ export const COLUMN_READ_PX = 100
 /** The row card width at which a product's inside, its band and columns, is drawn whole (render.ts INNER_FULL, 0.6 open). */
 export const PRODUCT_INNER_PX = 95
 
+/** How much one wheel notch zooms: about an eighth. */
+export const NOTCH = Math.exp(0.12)
+
+/**
+ * The zoom factor of one wheel event, `dy` its deltaY in CSS px (a line's delta already times 16). A mouse notch is
+ * 100 px at 100% and 50 px at 200% (the browser scales its delta down by the page's zoom), so a delta of 33 px or more
+ * counts as whole notches (to the nearest hundred, at least one) and zooms the same step at every page zoom and screen.
+ * A trackpad's small deltas zoom in proportion, and its pinch (`ctrl`) follows the fingers faster.
+ */
+export function wheelFactor(dy: number, ctrl: boolean): number {
+  if (ctrl) return Math.exp(-dy * 0.01)
+  if (Math.abs(dy) < 33) return Math.pow(NOTCH, -dy / 100)
+  return Math.pow(NOTCH, -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)))
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 

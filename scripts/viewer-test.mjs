@@ -2960,6 +2960,22 @@ try {
       await p.keyboard.press('Control+z'); await done(false); await rest7(p)
       await p.context().close()
     }
+
+    // K7: one wheel notch zooms the same step at 1440, 1920 and 200% (where the browser halves a notch's delta).
+    {
+      const steps = {}
+      for (const [vp, dpr] of [[{ width: 1440, height: 900 }, 1], [{ width: 1920, height: 1080 }, 1], [{ width: 720, height: 450 }, 2]]) {
+        const p = await open7(vp, '', { dpr })
+        const c = await at7(p, 'p:harbor')
+        await p.mouse.move(c.x, c.y)
+        const z0 = await p.evaluate(() => window.__zb.zoom())
+        for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -100); await rest7(p) }
+        steps[vp.width] = Math.pow((await p.evaluate(() => window.__zb.zoom())) / z0, 1 / 3)
+        await p.context().close()
+      }
+      const all = Object.values(steps)
+      check('R7 K7: one wheel notch is the same step (about 1.13) at 1440, 1920 and 200%', all.every(s => Math.abs(s - 1.1275) < 0.005), JSON.stringify(steps))
+    }
   }
   // ======== end round seven camera
 
