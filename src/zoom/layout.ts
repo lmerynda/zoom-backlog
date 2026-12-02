@@ -175,6 +175,8 @@ export function headerShare(tree: Tree, i: number): number {
 
 /** A product's name on its closed face is 30 of the card's 240 units: on a card this wide on screen (CSS px) it reads at 14 px. */
 export const PORTFOLIO_NAME_PX = 112
+/** How much larger by width than whole a portfolio's cards must draw for it to be read by width, top first. */
+const BY_WIDTH = 1.1
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
 
@@ -206,9 +208,10 @@ export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGr
   if (whole(best) >= NAME_READ_PX) return { cols: best, gap, byWidth: false }
   let cols = 1
   for (let c = Math.max(1, n); c >= 1; c--) if (wide(c) >= PORTFOLIO_NAME_PX) { cols = c; break }
-  if (whole(best) >= PORTFOLIO_NAME_PX && wide(cols) < 1.25 * whole(best)) return { cols: best, gap, byWidth: false }
-  // Read by width where its width alone draws the cards 1.15 times their whole size.
-  return { cols, gap, byWidth: wide(cols) >= whole(cols) * 1.15 }
+  // Below NAME_READ_PX whole, a tenth larger by width is worth reading top first: a dozen products on a 390 phone fill its
+  // width at 153 px with their goals (137 whole), and at 200% their names reach 12 px.
+  if (whole(best) >= PORTFOLIO_NAME_PX && wide(cols) < BY_WIDTH * whole(best)) return { cols: best, gap, byWidth: false }
+  return { cols, gap, byWidth: wide(cols) >= whole(cols) * BY_WIDTH }
 }
 
 /**

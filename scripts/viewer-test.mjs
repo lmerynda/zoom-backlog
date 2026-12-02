@@ -2674,6 +2674,26 @@ try {
       await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
       await p.context().close()
     }
+
+    // C8: the program's portfolio on a 390 phone fills the width, two across at about 153 px with every goal; at 200% every
+    // product name on the map reads at 12 px or more.
+    {
+      const p = await open6({ width: 390, height: 844 }, '', { touch: true })
+      const v = await look6(p)
+      const prods = v.cards.filter(c => c.id.startsWith('p:'))
+      const named = v.words.filter(t => t.id.startsWith('p:') && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
+      check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each named one with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 10 && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
+      await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
+      await p.context().close()
+    }
+    {
+      const p = await open6({ width: 720, height: 450 }, '', { dpr: 2 })
+      const v = await look6(p)
+      const named = v.words.filter(t => t.id.startsWith('p:') && t.role === 'title')
+      check('R6 C8 200% program portfolio: every product name on the map is 12 px or more', named.length >= 9 && named.every(t => t.px >= 12), named.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(', '))
+      await p.screenshot({ path: `${SHOTS}/R6-C8-200-portfolio.png` })
+      await p.context().close()
+    }
   }
   // ======== end round six canvas
 

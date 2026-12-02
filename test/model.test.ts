@@ -227,6 +227,25 @@ describe('the portfolio grid (council round four C8, C11)', () => {
     expect(g.cols).toBe(3)
     expect(byWidth(g, 464)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
   })
+  // Round six C8: a tenth larger by width is worth reading top first below NAME_READ_PX whole.
+  it('fills a 390 phone\'s width with a dozen products, two across at 153 px rather than 137 px whole', () => {
+    const g = portfolioGrid(12, [[390, 678]])
+    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
+    expect(byWidth(g, 390)).toBeGreaterThan(152)
+    expect(whole(g, 12, [390, 678])).toBeLessThan(137)
+  })
+  it('reads a dozen products by width at 200%, so a two-line name at 24 of 240 units is 12 px or more', () => {
+    // A 720 x 450 window at 200%: a 464 x 375 map beside the dock.
+    const g = portfolioGrid(12, [[464, 375]])
+    expect(g).toEqual({ cols: 3, gap: 28, byWidth: true })
+    expect((byWidth(g, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
+    expect((whole(g, 12, [464, 375]) * 24) / 240).toBeLessThan(12)
+  })
+  it('keeps the whole grid where the width draws its cards less than a tenth larger', () => {
+    // A tall 640 px map: a dozen whole in two columns, by width hardly larger.
+    const g = portfolioGrid(12, [[640, 900]])
+    expect(g.byWidth).toBe(false)
+  })
   it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
     const area: [number, number] = [1050, 760]
     const g = portfolioGrid(12, [area])
