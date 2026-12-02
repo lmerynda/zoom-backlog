@@ -2525,6 +2525,80 @@ try {
   }
   // ======== end round five camera
 
+  // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
+  // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const look6 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect()
+      return { W: s.width, H: s.height, words: window.__zbText().filter(t => t.alpha > 0.5), bars: window.__zbBars(), cards: window.__zbCards(), chips: window.__zbChips(), stubs: window.__zbStubs(), ring: window.__zbRing(), here: window.__zb.here(), sel: window.__zb.selected() }
+    })
+    const hit6 = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m
+    const one = t => t.text.replace(/\n/g, ' / ')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) {
+      const { execFileSync } = await import('node:child_process')
+      execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    }
+
+    // C1: a card is one stack, the map's edge or an overlay cutting it or not: its name first; its foot (and bar) only under
+    // the name's last line, never larger than the name; a bar never without its name; a name never one word per line.
+    /** What breaks the stack on a view: a foot over or larger than its name, a bar without a name or over a word. */
+    const stack6 = v => {
+      const bad = []
+      for (const t of v.words.filter(w => ['foot', 'block', 'alert'].includes(w.role))) {
+        const name = v.words.find(w => w.id === t.id && w.role === 'title')
+        if (!name) bad.push(`${t.id}: ${one(t)} with no name`)
+        else if (t.px > name.px + 0.05) bad.push(`${t.id}: ${one(t)} ${t.px.toFixed(1)} px under a ${name.px.toFixed(1)} px name`)
+        else if (t.box[1] < name.box[1] + name.box[3] + 1) bad.push(`${t.id}: ${one(t)} at y ${Math.round(t.box[1])} over its name to ${Math.round(name.box[1] + name.box[3])}`)
+      }
+      for (const b of v.bars) {
+        const name = v.words.find(w => w.id === b.id && w.role === 'title')
+        if (!name) bad.push(`${b.id}: a bar with no name`)
+        else if (v.words.some(w => w.id === b.id && hit6(w.box, b.box))) bad.push(`${b.id}: its bar crosses its words`)
+      }
+      for (const t of v.words.filter(w => w.role === 'title')) {
+        const lines = t.text.split('\n')
+        if (lines.length >= 3 && lines.every(l => !l.trim().includes(' '))) bad.push(`${t.id}: one word per line: ${one(t)}`)
+      }
+      return bad
+    }
+    for (const [vp, q, opt, name, sheet] of [
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:e-sync&at=i:e-sync', {}, '1440 epic'],
+      [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'],
+      [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
+      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      if (sheet) { await p.locator('#sheet-grip').click(); await rest6(p) }
+      const v = await look6(p)
+      const bad = stack6(v)
+      check(`R6 C1 ${name}: every card is one stack, its foot and bar under its name and never larger, no bar without a name`, bad.length === 0 && v.words.some(w => w.role === 'title'), bad.slice(0, 4).join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-C1-${name.replace(/\W+/g, '-')}.png` })
+      await p.context().close()
+    }
+    {
+      // At 200% Harbor's This month is cut by the dock: its middle card names itself in the part that shows.
+      const p = await open6({ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 })
+      const v = await look6(p)
+      const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
+      check('R6 C1 200% Harbor: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      await p.context().close()
+    }
+  }
+  // ======== end round six canvas
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

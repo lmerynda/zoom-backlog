@@ -82,6 +82,8 @@ const NARROW_FACE = 300
 export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
 /** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
 const SHRUNK_TITLE_PX = 11
+/** A card cut by the map's edge or an overlay may shrink its name to this many CSS px to name itself in the part that shows. */
+const CUT_TITLE_PX = 9.5
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** A glyph under this many px is not drawn. */
@@ -127,6 +129,8 @@ export class Renderer {
   private ring: { id: string; dashed: boolean } | null = null
   /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
   private stubs = 0
+  /** The progress bars on closed faces this frame, with their card, in screen coordinates, for tests. */
+  private bars: { id: string; box: [number, number, number, number] }[] = []
   private shown: (BitmapText | Sprite)[] = []
   private glyphTex = new Map<Glyph, Texture>()
   private iconSprites = new Map<string, Sprite>()
@@ -196,7 +200,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbBars: () => this.bars, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -669,6 +673,7 @@ export class Renderer {
     this.cards = []
     this.moreLines = []
     this.words = []
+    this.bars = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     const was = this.tall?.node ?? -1
@@ -798,7 +803,7 @@ export class Renderer {
       // A card the map's edge or an overlay cuts lays its face out in its clear part: its name wraps to what shows of it
       // rather than leave a large blank box; only a part too small for the name whole stays bare.
       const [cx, cy, cw, ch] = clearPart([x, y, w, h], this.cam.w, this.cam.h, this.avoid)
-      if (cw > 0 && ch > 0) this.face(i, d, tone, { ...o, x: cx, y: cy, alpha: alpha * faceA }, lw - (w - cw) / k, lh - (h - ch) / k, cw < w - 1 || ch < h - 1)
+      if (cw > 0 && ch > 0) this.face(i, d, tone, { ...o, x: cx, y: cy, alpha: alpha * faceA }, lw - (w - cw) / k, lh - (h - ch) / k, facePads(k, { l: cx > x + 0.5, t: cy > y + 0.5, r: cx + cw < x + w - 0.5, b: cy + ch < y + h - 0.5 }))
     }
     const inner = this.innerShown(i)
     if (inner > 0.02) {
@@ -944,7 +949,7 @@ export class Renderer {
   }
 
   /** A bar of finished work: a dark track with a light outline (3:1 against the card), the done share in green. In local units of the card. */
-  private progress(d: NodeData, tone: number, o: Box & { lx: number; ly: number; len: number; th: number }) {
+  private progress(d: NodeData, tone: number, o: Box & { lx: number; ly: number; len: number; th: number; face?: boolean }) {
     if (!d.progress || d.progress[1] === 0) return
     const [done, total] = d.progress
     const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k, w = o.len * o.k, h = Math.max(3, o.th * o.k)
@@ -952,6 +957,7 @@ export class Renderer {
     const g = this.bodies
     g.roundRect(x, y, w, h, h / 2).fill({ color: 0x000000, alpha: 0.5 * o.alpha }).stroke({ width: 1, color: trackEdge(tone), alpha: o.alpha, alignment: 1 })
     if (done > 0) g.roundRect(x, y, Math.max(h, (w * done) / total), h, h / 2).fill({ color: COLORS.done, alpha: o.alpha })
+    if (o.face && o.alpha > 0.5) this.bars.push({ id: d.id, box: [x, y, w, h] })
   }
 
   /** The title colour: a dimmed card's title steps down to the body colour, still above 4.5:1 on its fill. */
@@ -961,21 +967,31 @@ export class Renderer {
    * An item's or epic's name on its closed face at local scale k: it has the card down to its bar, or to its foot when it
    * has none, and takes the lines that room holds (`lines`), then shrinks (to 0.85, then 0.72 of its size, and on while it
    * would still be over 18 px on screen) before it is cut short: no card cuts its name while it has room, and no cut name
-   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does. A `cut` card's name (laid
-   * out in the part the map shows) shrinks on to 11 px, as it is drawn whole or not at all.
+   * is drawn large. `size` is the largest that fits it whole, or the smallest when none does. A cut card's name (laid
+   * out in the part the map shows, `p`) comes first: where it is not whole above its foot it takes the whole part, its
+   * foot then left out, and shrinks on to CUT_TITLE_PX over at most three lines; never where a line holds fewer than
+   * a dozen letters (a sliver stacking one word per line), as it is drawn whole or not at all.
    */
-  private nameFit(i: number, k: number, [lw, lh]: [number, number], cut: boolean): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
+  private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
     const d = this.data[i]
-    const W = lw - 32, fh = Math.min(lh, CARD_H)
-    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
-    const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - 10) - 14
+    const W = lw - p.l - p.r, fh = Math.min(lh, CARD_H)
+    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
-    const least = Math.max(TITLE_PX, SHRUNK_TITLE_PX) / k, ladder = [23, 23 * 0.85, 23 * 0.72]
-    for (let s = 23 * 0.72 * 0.9; s * k > (cut ? Math.max(TITLE_PX, SHRUNK_TITLE_PX) : 18); s *= 0.9) ladder.push(s)
+    const floor = p.cut ? CUT_TITLE_PX : SHRUNK_TITLE_PX
+    const least = floor / k, ladder = [23, 23 * 0.85, 23 * 0.72]
+    for (let s = 23 * 0.72 * 0.9; s * k > (p.cut ? floor : 18); s *= 0.9) ladder.push(s)
     const sizes = ladder.filter(s => s >= least)
     if (least < 23 && least > Math.min(...ladder)) sizes.push(least)
-    const lines = (s: number) => Math.max(1, Math.floor(room / (s * 1.2)))
-    const whole = (s: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)).some(l => l.endsWith('…'))
+    const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
+    const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
+    const wide = (s: number) => W - s * (ICON + ICON_GAP) >= (this.width('abcdefghijkl', true) * s) / FONT_PX
+    // Over its foot where it fits there; else, on a cut card, in all the part that shows, three lines at most below 11 px.
+    const lines = (s: number) => {
+      const n = fit(s, room)
+      return !p.cut || fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
+    }
+    const whole = (s: number) => (!p.cut || wide(s)) && fits(s, lines(s))
     return { size: sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole }
   }
 
@@ -994,37 +1010,54 @@ export class Renderer {
       const kind = this.data[c].kind
       if (kind !== 'item' && kind !== 'epic') continue
       const [lw, lh] = cardSize(this.tree, c), k = Math.min((r[c * 4 + 2] * z) / lw, (r[c * 4 + 3] * z) / lh)
-      share = Math.min(share, Math.max(this.nameFit(c, k, [lw, lh], false).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
+      share = Math.min(share, Math.max(this.nameFit(c, k, [lw, lh], WHOLE_PADS).size, Math.min(23, Math.max(23 * 0.8, 12 / k))))
     }
     this.shareMemo.set(p, [key, share])
     return share
   }
 
-  /** What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide. */
-  private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, cut: boolean) {
+  /**
+   * What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide.
+   * One stack from the top: the name, then its goal or window, then the foot and its bar at the bottom only where they
+   * fit under the words above with 4 px between, the foot never larger than the name. A card the map's edge or an overlay
+   * cuts is laid out in the part that shows (`lw` x `lh` units), inset only CUT_PAD_PX on a cut side (`p`).
+   */
+  private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, p: Pads) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
-    const pad = 16, W = lw - 2 * pad, fh = Math.min(lh, CARD_H)
+    const W = lw - p.l - p.r, fh = Math.min(lh, CARD_H), cut = p.cut
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
-    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4)), footY = fh - 8 - footS * 1.2, BAR_Y = footY - 8
-    const base = { ...o, lx: pad, wrap: W, whole: cut }
+    const footS = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4)), BAR_Y = fh - p.b - footS * 1.2 - 8
+    const base = { ...o, lx: p.l, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
+    /** The bottom of the words drawn so far, in units. */
+    let low = 0
+    const below = (role: string, ly: number, size: number, lines: number) => { if (this.shows(i, role)) low = Math.max(low, ly + lines * size * 1.2) }
     // Title with its icon beside the first line.
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      const lines = this.text(i, 'title', d.title, { ...base, lx: pad + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut })
+      const lines = this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
-      if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: pad, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      below('title', ly, size, lines)
       return lines
+    }
+    // The foot and its bar go together: both under the words above, clear of them by 4 px (or the 4 units a whole card
+    // keeps for them, less on a small card), or neither.
+    const tail = (name: number, bar: boolean) => {
+      if (!this.shows(i, 'title')) return
+      const fs = Math.min(footS, name), fy = fh - p.b - fs * 1.2, by = fy - 8
+      if (fs * o.k < META_PX - 0.01 || (bar && d.progress ? by : fy) < low + Math.min(4, 4 / o.k) - 1e-6) return
+      if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: by, len: W, th: 4, face: true })
+      this.foot(i, d, tone, base, fy, fs, lw - p.r, low + Math.min(4, 4 / o.k))
     }
     switch (d.kind) {
       case 'item':
       case 'epic': {
         // At its own size (nameFit), or the size its siblings share where that is smaller (columnName).
-        const fit = this.nameFit(i, o.k, [lw, lh], cut), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
-        titled(size, 14, fit.lines(size), this.titleColor(o))
-        if (d.progress) this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
-        if (this.shows(i, 'title')) this.foot(i, d, tone, base, footY, footS, lw)
+        const fit = this.nameFit(i, o.k, [lw, lh], p), share = this.columnName(i), size = fit.whole(share) ? share : fit.size
+        titled(size, p.t, fit.lines(size), this.titleColor(o))
+        tail(size, true)
         break
       }
       case 'product': {
@@ -1035,28 +1068,32 @@ export class Renderer {
         while (size > 24 && !fits(size)) size -= 1
         // A name that still does not fit takes two lines and the goal one: cut to one line, products that share a
         // prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
-        const two = !fits(size)
-        titled(size, two ? 10 : 12 + (30 - size) * 0.6, two ? 2 : 1, this.titleColor(o))
-        this.progress(d, tone, { ...o, lx: pad, ly: BAR_Y, len: W, th: 4 })
+        const two = !fits(size), top = p.t - 14
+        titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         if (!this.shows(i, 'title')) break
-        const gy = two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6
+        const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6)
         // The goal grows up to a fifth where that lifts it to its floor (a product on a phone's portfolio), as a foot does.
         const gs = Math.min(19, Math.max(16, Math.ceil((META_PX / o.k) * 4) / 4))
-        this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: two ? 1 : Math.max(2, Math.min(3, Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)))), whole: cut })
-        this.foot(i, d, tone, base, footY, footS, lw)
+        // A cut card's goal takes the lines left above its bar, or none: it never runs under the bar.
+        const room = Math.floor((BAR_Y - 6 - gy) / (gs * 1.2)), lines = two ? 1 : cut ? Math.min(3, room) : Math.max(2, Math.min(3, room))
+        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        tail(size, true)
         break
       }
-      case 'horizon':
-        titled(26, 10, 1, light)
+      case 'horizon': {
+        titled(26, p.t - 4, 1, light)
         if (!this.shows(i, 'title')) break
-        if (d.sub) this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: 43 })
-        this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: d.sub ? 64 : 48, maxLines: d.sub ? 3 : 4, whole: cut })
-        this.foot(i, d, tone, base, footY, footS, lw)
+        if (d.sub) below('sub', p.t + 29, 15.5, this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: p.t + 29 }))
+        const gy = p.t + (d.sub ? 50 : 34)
+        // A cut column's goal takes the lines its part holds above the foot, whole or not at all.
+        const lines = cut ? Math.min(d.sub ? 3 : 4, Math.floor((fh - p.b - footS * 1.2 - 4 - gy) / (16 * 1.2))) : d.sub ? 3 : 4
+        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        tail(26, false)
         break
+      }
       case 'done':
-        titled(26, 10, 1, light)
-        if (!this.shows(i, 'title')) break
-        this.foot(i, d, tone, base, footY, footS, lw)
+        titled(26, p.t - 4, 1, light)
+        tail(26, false)
         break
     }
   }
@@ -1065,7 +1102,7 @@ export class Renderer {
    * The foot line: a blocked card's "blocked by N" in amber (the lock is its icon), then the neutral note (a count of
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
-  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, lw: number) {
+  private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" or "0 of 5 done · 3 elsewhere", then shrinks toward its floor; where even that does not fit
@@ -1073,21 +1110,22 @@ export class Renderer {
     const notes = [d.foot, d.progress && d.foot ? tallyText(d.progress, d.foot) : d.foot]
     const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
-    let pick = { note: notes[0], size: full, above: false }
+    let pick: { note: string; size: number; above: boolean; alone?: boolean } = { note: notes[0], size: full, above: false }
     if (need(notes[0], d.alert, full) > base.wrap) {
       const fit = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false }))).find(c => need(c.note, d.alert, c.size) <= base.wrap)
-      pick = fit ?? (d.alert ? { note: notes[0], size: full, above: true } : { note: notes[1], size: least, above: false })
+      // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
+      pick = fit ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes[1], size: least, above: false, alone: !!d.alert })
     }
-    const { note, size, above } = pick
+    const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
     let lx = base.lx
     if (blocked) {
       this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly, bold: true })
       lx += (this.width(`${blocked}  ·  `, true) * size) / FONT_PX
     }
     // The note ends short of the new-material alert on the right, so the two never run into each other.
-    const alertW = d.alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
+    const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
     if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly })
-    if (d.alert) this.text(i, 'alert', d.alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: lw - 16, bold: true })
+    if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
   }
 
   /**
@@ -1405,6 +1443,17 @@ function clearPart(r: [number, number, number, number], w: number, h: number, ov
   }
   return c
 }
+
+/** A closed face's insets in its card's units, and whether the map's edge or an overlay cuts it. */
+type Pads = { l: number; t: number; r: number; b: number; cut: boolean }
+/** On a side the map's edge or an overlay cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
+const CUT_PAD_PX = 6
+/** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
+function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
+  const c = CUT_PAD_PX / k
+  return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b }
+}
+const WHOLE_PADS: Pads = { l: 16, t: 14, r: 16, b: 8, cut: false }
 
 /** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
 function roundRectPath(x: number, y: number, w: number, h: number, r: number): number[] {
