@@ -1574,6 +1574,16 @@ try {
       check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 1 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
       await p.context().close()
     }
+    /** C4: a product's column goals read at one size, whole, on one line or two. */
+    const goalsAgree = async (p, name) => {
+      const goals = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'hgoal'))
+      check(`C4 ${name}: every column's goal is whole and at one size`, goals.length >= 2 && goals.every(t => !t.text.includes('…') && Math.abs(t.px - goals[0].px) < 0.05), goals.map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
+    }
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      const p = await open4(vp, '?in=p:harbor')
+      await goalsAgree(p, `${vp.width} Harbor`)
+      await p.context().close()
+    }
 
     // The twelve-team program, seeded into this server beside the samples: fifteen products.
     {
@@ -1601,6 +1611,7 @@ try {
       const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
       const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
       check('C5 program 1440 Atlas Payments: every card\'s name at 10.5 px or more, and its foot drawn', names.length === kids.length && names.every(t => t.px >= 10.5) && feet.length === kids.length, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
+      await goalsAgree(p, 'program 1440 Atlas Payments')
       await p.context().close()
     }
     // C8, C11: fifteen products on a phone or a 200% map land with their names readable, two or three across, the grid as

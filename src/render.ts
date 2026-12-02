@@ -31,7 +31,7 @@ const OPEN_A = 105, OPEN_B = 165
  */
 const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 105
 /**
- * A column's band: its name and, in a smaller size, its dates and goal, in its own units (model.ts COLUMN_BAND is 72):
+ * A column's band: its name and, in a smaller size, its dates and goal, in its own units (model.ts COLUMN_BAND is 80):
  * large against its cards, so a program's column names read near 12 px and its goals at their floor at its whole fit.
  */
 const COLUMN_TITLE = 26, COLUMN_SUB = 22
@@ -152,6 +152,8 @@ export class Renderer {
   private resting = true
   /** The links drawn last frame: a blocker arrow, or the dashed line between an epic's home card and its copy. */
   private edgesDrawn: { s: number; t: number; kind: 'blocks' | 'continues' }[] = []
+  /** This frame's goal size for one product's columns (bandGoal), by product and band. */
+  private goalMemo = { frame: -1, key: '', size: 0 }
   private measureCtx = document.createElement('canvas').getContext('2d')!
   private widths = new Map<string, number>()
 
@@ -383,6 +385,35 @@ export class Renderer {
     }
     // A single word longer than the line is cut, not left to run over the card.
     return out.map(l => { while (l.length > 1 && this.width(l, bold) > limit) l = l.slice(0, -2) + '…'; return l })
+  }
+
+  /** How many lines `text` wraps to at `size` in `room` units (bold off). */
+  private fitsLines(text: string, size: number, room: number): number {
+    return this.wrap(text, size, false, room, 99).length
+  }
+
+  /**
+   * The size every horizon column of `product` draws its goal at, in their bands `band` units tall: for each, the
+   * largest size up to `top` its goal fits whole at, on one line or, where the band holds two at its floor `fl` or
+   * more, two; then the smallest of those, never under `fl`. So sibling columns' goals read at one size.
+   */
+  private bandGoal(product: number, top: number, fl: number, band: number): number {
+    const key = `${product}|${top}|${fl}|${band}`
+    if (this.goalMemo.frame === this.frameNo && this.goalMemo.key === key) return this.goalMemo.size
+    const two = (band - 38 - 2) / 2.4
+    let size = top
+    for (const c of this.tree.children[product]) {
+      const d = this.data[c]
+      if (d.kind !== 'horizon' || !d.goal) continue
+      const room = cardSize(this.tree, c)[0] - 18
+      // One line, as large as fits; or two, the largest size in quarter units its goal wraps whole into: whichever is larger.
+      let s = Math.min(top, (room * FONT_PX) / Math.max(1, this.width(d.goal, false)))
+      for (let t = Math.floor(Math.min(top, two) * 4) / 4; t > s && t >= fl; t -= 0.25) if (this.fitsLines(d.goal, t, room) <= 2) { s = t; break }
+      size = Math.min(size, Math.max(fl, s))
+    }
+    size = Math.max(fl, Math.floor(size * 4) / 4)
+    this.goalMemo = { frame: this.frameNo, key, size }
+    return size
   }
 
   /**
@@ -862,8 +893,9 @@ export class Renderer {
       const two = !fits(v) && room >= 2 * v * 1.2
       if (two) ly = Math.max(1, ly - v * 0.6)
       const lead = v * (ICON + ICON_GAP)
-      this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
       this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1 })
+      // The icon goes with its name: a name cut by the map's edge leaves no lone icon behind.
+      if (this.labels.get(`${i}|htitle`)?.t.visible) this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
       // The width the name takes, icon included, in band units.
       return lead + Math.min(wrap - lead, (this.width(d.title, true) * v) / FONT_PX)
     }
@@ -887,16 +919,17 @@ export class Renderer {
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
       // product's fit (a 1440 screen draws a column at about two thirds of a px per unit).
       case 'horizon': {
-        // The window ("30 Nov to 6 Dec") sits right of the name where it fits whole beside it; else the band leaves it to
-        // the column's closed face and Details, and the goal keeps its line.
+        // Every column of a product draws its goal at one size: the largest every one of them fits whole at, on one line
+        // or two, not under its floor (bandGoal).
         const used = titled(z(COLUMN_TITLE), 4, LW - 18)
         const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
-        const subW = d.sub ? (this.width(d.sub, false) * subS) / FONT_PX : 0
-        const beside = !!d.sub && 9 + used + 12 + subW <= LW - 9
-        if (beside) this.text(i, 'hsub', d.sub, { ...base, size: subS, color: meta, ly: 4 + (z(COLUMN_TITLE) - subS) * 0.7, right: true, lx: LW - 9, wrap: subW + 4 })
-        // A goal a little too long for its line shrinks toward its floor before it is cut short.
-        const goalS = Math.max(Math.min(subS, Math.ceil((BAND_PX / o.k) * 4) / 4), Math.min(subS, ((LW - 18) * FONT_PX) / Math.max(1, this.width(d.goal, false))))
-        this.text(i, 'hgoal', d.goal, { ...base, size: goalS, color: COLORS.body, ly: 38 + (subS - goalS) * 0.6, maxLines: 1 })
+        const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
+        // The window ("30 Nov–6 Dec") sits right of the name where it fits whole beside it, at its own size or the goal's;
+        // else the band leaves it to the column's closed face and Details.
+        const subAt = [subS, s].find(v => !!d.sub && 9 + used + 12 + (this.width(d.sub, false) * v) / FONT_PX <= LW - 9)
+        if (subAt) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - 9, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        const lines = this.fitsLines(d.goal, s, LW - 18) <= 1 ? 1 : 2
+        this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
         break
       }
       case 'done':
@@ -904,7 +937,8 @@ export class Renderer {
         titled(z(COLUMN_TITLE), 4, LW - 18)
         // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
         {
-          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s0 = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
+          // At the size its sibling columns draw their goals.
+          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s0 = this.bandGoal(this.tree.parent[i], Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl, hh)
           const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)
           this.text(i, 'hfoot', note, { ...base, size: s, color: meta, ly: 38 + (s0 - s) * 0.6 })
         }

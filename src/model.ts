@@ -70,7 +70,7 @@ export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
  * filled row by row in rank order: a two-year roadmap's Later keeps readable cards. Many columns wrap into rows that
  * read like text, as many per row as draws them largest in the product (layout.ts wrapColumns).
  */
-const COLUMN_BAND = 72
+export const COLUMN_BAND = 80
 /** How many lanes a column of this many cards takes. */
 export const columnLanes = (cards: number) => (cards <= 5 ? 1 : cards <= 10 ? 2 : 3)
 /** A column's size for its cards: their rows in its lanes, or a card's room when it is empty. */
@@ -97,10 +97,12 @@ export function productColumns(counts: number[], done: number): { sizes: [number
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** "1 Dec - 7 Dec" from two ISO dates. */
+/** "30 Nov–6 Dec" from two ISO dates, or "1–7 Dec" within one month: short enough to sit beside a column's name. */
 export function windowText(from: string, to: string): string {
-  const f = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-  return `${f(from)} to ${f(to)}`
+  const day = (s: string) => new Date(`${s}T00:00:00`)
+  const f = (s: string) => day(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const a = day(from), b = day(to)
+  return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? `${a.getDate()}–${f(to)}` : `${f(from)}–${f(to)}`
 }
 
 /** Done against all of a set of items; dropped items are neither. */
