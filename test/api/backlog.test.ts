@@ -247,6 +247,15 @@ describe('undo', () => {
     expect((await api.state(id)).changes).toHaveLength(3)
   })
 
+  it('logs an undo by the change it undoes, and a redo by the first change, never a nested chain', async () => {
+    const id = await api.product('Undo Words')
+    await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001') }])
+    expect((await api.call('POST', `/api/products/${id}/changes`, { actor: 'user', runId: null, reason: `Renamed "${POLISH}"`, ops: [{ op: 'item.update', id: 'it-a00001', before: { title: 'Title it-a00001' }, after: { title: POLISH } }] })).status).toBe(200)
+    for (const seq of [2, 3, 4]) expect((await api.undo(id, seq)).status).toBe(200)
+    const reasons = (await api.state(id)).changes.slice(2).map(c => c.reason)
+    expect(reasons).toEqual([`Undo of change 2: Renamed "${POLISH}"`, `Redo of change 2: Renamed "${POLISH}"`, `Undo of change 2: Renamed "${POLISH}"`])
+  })
+
   it('undoes an item.create by dropping the item', async () => {
     const id = await api.product('Undo Create')
     await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-a00001') }])

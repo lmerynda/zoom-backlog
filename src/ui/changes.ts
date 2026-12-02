@@ -1,6 +1,6 @@
 // The change log panel: newest first, who and why, a short readable diff per op, Undo.
 import type { Change, Op, ProductState } from '../core/types.ts'
-import { invert } from '../core/undo.ts'
+import { invert, undoRoot } from '../core/undo.ts'
 import { horizonNodeId, itemId, productNodeId } from '../model.ts'
 import { horizonName, isHorizon } from '../core/horizon.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
@@ -81,12 +81,7 @@ export function describeOp(op: Op, st: ProductState): string[] {
  * says Redo; the label names the change it acts on ("Undo #9: Moved …", "Redo #9: Moved …").
  */
 export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'; label: string } {
-  let root = c, depth = 0
-  for (let x = c; x.undoes != null; depth++) {
-    const prev = changes.find(y => y.seq === x.undoes)
-    if (!prev) break
-    root = x = prev
-  }
+  const { root, depth } = undoRoot(c, changes)
   const word = depth % 2 ? 'Redo' : 'Undo'
   return { word, label: `${word} #${root.seq}: ${root.reason}` }
 }
