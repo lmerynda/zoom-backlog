@@ -5,10 +5,10 @@ import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
+import { CARD_W, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -105,9 +105,11 @@ class App implements Ctx {
         else this.cam.set(...diveView(this.rectOf(i), this.stage(), 1, was.z, was.z))
       } else if (w !== was.w && !this.cam.flying && ids) this.refit(...ids)
       this.dirty = true
-      // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
-      // (The window's shape, not the stage's: a phone's sheet opening halves the stage but turns nothing.)
-      if (ids && innerWidth < innerHeight !== this.laidPortrait) void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
+      // A map turned, or zoomed to 200%, whose portfolio wants another grid: the portfolio is laid out again for it, and
+      // the place refitted on it. (A phone's sheet opening halves the stage's height and is no reason: see layoutGrid.)
+      const g = this.world && w !== was.w ? this.layoutGrid() : this.grid
+      if (ids && (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth))
+        void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
     }).observe(this.stageEl)
     // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
@@ -168,8 +170,18 @@ class App implements Ctx {
     await this.relayout(false)
   }
 
-  /** Whether the last layout was for a portrait map (the portfolio is packed toward the map's shape). */
-  private laidPortrait = false
+  /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
+  private grid: PortfolioGrid = { cols: 1, gap: 0, byWidth: false }
+
+  /**
+   * The grid the portfolio wants on this map: for its clear areas without the first-visit line, which goes. It is asked
+   * when the map's width changes, never its height alone: a phone's sheet opening lays nothing out again.
+   */
+  private layoutGrid(): PortfolioGrid {
+    const s = this.stageEl.getBoundingClientRect()
+    const areas = clearAreas(s.width, s.height, this.overlays(false))
+    return portfolioGrid(this.backlog.tree.children[0].length, areas.map(a => [a[2], a[3]]))
+  }
 
   /** The place the view is in and the selection, by id, to refit after the layout changes. */
   private placeIds(): [string, string | null] {
@@ -200,11 +212,9 @@ class App implements Ctx {
       do {
         this.rebuildAgain = false
         const bl = this.backlog
-        // The portfolio packs its products toward the map's shape: a portrait phone stacks them.
-        // Its shape is the map's with a phone's sheet folded: from the stage's top to the window's foot.
-        this.laidPortrait = innerWidth < innerHeight
-        const s = this.stageEl.getBoundingClientRect()
-        const local = await runLayout(layoutJobs(bl.tree, s.width / Math.max(1, innerHeight - s.top)))
+        // The portfolio's grid follows the map (layoutGrid): a phone lays a dozen products two across.
+        this.grid = this.layoutGrid()
+        const local = await runLayout(layoutJobs(bl.tree, this.grid))
         if (bl !== this.backlog) continue
         this.swap(bl, placeWorld(bl.tree, local), first)
         first = false
@@ -568,10 +578,16 @@ class App implements Ctx {
     return v
   }
 
-  /** The whole portfolio, clear of the overlays, or across its width where its products are too small to read whole (portfolioZoom). */
+  /**
+   * The whole portfolio, clear of the overlays; where its grid is laid out to be read by width (layout.ts portfolioGrid:
+   * a dozen products two across on a phone), across its width, top first, to be read by panning down.
+   */
   private portfolioView(): [number, number, number] {
-    const widths = this.backlog.tree.children[0].map(k => this.rectOf(k)[2])
-    return portfolioZoom(this.rectOf(0), this.stage(), widths.length ? NAME_READ_PX / Math.min(...widths) : 0)
+    const card = this.rectOf(0), stage = this.stage()
+    if (!this.grid.byWidth) return diveView(card, stage, 0.92)
+    // A height of 0 fits the width alone.
+    const z = fitZoom(card[2], 0, stage, 0.92)
+    return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * 0.92 >= card[2] * z - 1e-6) }, 0.92, z, z)
   }
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
@@ -601,9 +617,9 @@ class App implements Ctx {
    * What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it, and the
    * first-visit line while it shows (a landing fits below it; once it goes, the room it leaves is the map's).
    */
-  private overlays(): Rect[] {
+  private overlays(welcome = true): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock, $('welcome')]) {
+    for (const el of [$('minimap'), $('zoomctl'), this.dock, ...(welcome ? [$('welcome')] : [])]) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }
@@ -847,6 +863,7 @@ class App implements Ctx {
         if (pinched) return
         const sx = e.clientX - r.left, sy = e.clientY - r.top, i = this.renderer.pick(sx, sy)
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
+        if (this.renderer.pointAt(sx, sy)) this.dirty = true
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
         canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) ? 'pointer' : 'grab'
@@ -878,7 +895,10 @@ class App implements Ctx {
     }
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
-    canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
+    canvas.addEventListener('pointerleave', () => {
+      if (this.renderer.pointAt(null)) this.dirty = true
+      if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }
+    })
     // A touch double tap is handled above; the browser's own dblclick after it would dive twice.
     canvas.addEventListener('dblclick', e => { if (lastType === 'mouse') { const { x, y } = local(e); this.dive(x, y) } })
   }

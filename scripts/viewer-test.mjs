@@ -1821,6 +1821,179 @@ try {
     await ctx.close()
   }
 
+  // ======== Round four canvas: link chips, card words, the portfolio on small screens
+  {
+    const open4 = async (viewport, q, extra = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const phone = { hasTouch: true, isMobile: true }
+    const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    /** The chips drawn and those lying on any word of the map. */
+    const chipWords = p => p.evaluate(() => {
+      const t = window.__zbText().filter(w => w.alpha > 0.5 && w.role !== 'chip'), chips = window.__zbChips()
+      const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      return { chips, clash: chips.filter(c => t.some(w => hit([c.x, c.y, c.w, c.h], w.box))).map(c => c.text) }
+    })
+
+    // C1: a link's chip names the card the link ends at (not the column it is lifted to off the map), carries that card's
+    // id for a click, and never lies on a word, on a phone, at 200% or at 1440.
+    {
+      const st = await api('/api/products/harbor')
+      const byTitle = t => st.items.find(i => i.title === t.replace(/^(blocks|waits on): /, '').replace(/ \+\d+$/, ''))
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
+      const { chips, clash } = await chipWords(p)
+      check('C1 1440 item: no chip names a column ("This month"): each names the card its link ends at', chips.length >= 1 && chips.every(c => !/This (week|month)|Later|Done/.test(c.text)) && chips.every(c => byTitle(c.text)), chips.map(c => c.text).join(' | '))
+      check('C1 1440 item: each chip carries the id of the card it names', chips.length >= 1 && chips.every(c => c.id === `i:${byTitle(c.text)?.id}`), chips.map(c => `${c.text} -> ${c.id}`).join(' | '))
+      check('C1 1440 item: no chip lies on a word', clash.length === 0, clash.join(' | '))
+      await p.context().close()
+    }
+    for (const [vp, extra, q, name] of [
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 product'], [{ width: 320, height: 568 }, phone, '?in=p:harbor', 'phone 320 product'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 week'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'],
+      [{ width: 320, height: 568 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 320 item'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const { chips, clash } = await chipWords(p)
+      check(`C1 ${name}: no chip lies on a card's words`, clash.length === 0, `${chips.map(c => c.text).join(' | ')}; on words: ${clash.join(' | ')}`)
+      await p.context().close()
+    }
+    // C2: a tally is never cut: beside new material a product says "3 of 48 done", and Done says how much it holds whole.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const tallies = w.filter(t => t.role === 'foot')
+      check('C2 1440 portfolio: every product\'s tally is whole beside its new material', tallies.length === 3 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && w.some(t => t.role === 'alert'), tallies.map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+    // C3: a card's name takes more lines and a smaller size before it is cut: Harbor's columns cut no name.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1440, height: 900 }, {}, '?in=p:harbor', '1440 Harbor'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'],
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'], [{ width: 320, height: 568 }, phone, '?in=p:harbor', 'phone 320 Harbor'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
+      check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 1 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+    // C7: no word is drawn under the minimap or the map buttons, on a phone, at 200% or at 1440.
+    const underHud = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect()
+      const huds = ['#minimap', '#zoomctl'].map(q => document.querySelector(q).getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
+      const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      return window.__zbText().filter(t => t.alpha > 0.5 && huds.some(h => hit(t.box, h))).map(t => t.text.replace(/\n/g, ' '))
+    })
+    for (const [vp, extra, q, name] of [
+      [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'], [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'],
+      [{ width: 720, height: 450 }, {}, '?in=i:sync-queue&at=i:sync-queue', '200% item'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const hidden = await underHud(p)
+      check(`C7 ${name}: no word is drawn under the minimap or the map buttons`, hidden.length === 0, hidden.join(' | '))
+      // An icon goes with its name: every icon drawn has words starting just right of it, on its line.
+      const lone = await p.evaluate(() => {
+        const words = window.__zbText().filter(t => t.alpha > 0.5).map(t => t.box)
+        return window.__zbIcons().filter(([x, y, w, h]) => !words.some(([wx, wy, , wh]) => wx >= x + w - 1 && wx <= x + w + 1.2 * h && wy < y + h && y < wy + wh)).map(r => r.map(Math.round).join(','))
+      })
+      check(`C7 ${name}: no icon is drawn without its name`, lone.length === 0, lone.join(' | '))
+      await p.context().close()
+    }
+    // C10: the quote under the pointer brightens, and goes back when the pointer leaves it.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
+      const [q] = await p.evaluate(() => window.__zb.quoteRects('i:sync-queue')), box = await p.locator('#canvas').boundingBox()
+      const clip = { x: box.x + q[0] + q[2] / 2, y: box.y + q[1] + q[3] - 5, width: 24, height: 3 }
+      const look = async () => { await p.waitForTimeout(150); return (await p.screenshot({ clip })).toString('base64') }
+      await p.mouse.move(box.x + 5, box.y + box.height - 5)
+      const before = await look()
+      await p.mouse.move(box.x + q[0] + q[2] / 2, box.y + q[1] + q[3] / 2)
+      const lit = await look()
+      await p.mouse.move(box.x + 5, box.y + box.height - 5)
+      const after = await look()
+      check('C10 1440 item: a quote brightens under the pointer and settles back when it leaves', before !== lit && after === before, `lit differs ${before !== lit}, back ${after === before}, quote ${q.map(Math.round)}`)
+      await p.context().close()
+    }
+    /** C4: a product's column goals read at one size, whole, on one line or two. */
+    const goalsAgree = async (p, name) => {
+      const goals = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'hgoal'))
+      check(`C4 ${name}: every column's goal is whole and at one size`, goals.length >= 2 && goals.every(t => !t.text.includes('…') && Math.abs(t.px - goals[0].px) < 0.05), goals.map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
+    }
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      const p = await open4(vp, '?in=p:harbor')
+      await goalsAgree(p, `${vp.width} Harbor`)
+      await p.context().close()
+    }
+
+    // The twelve-team program, seeded into this server beside the samples: fifteen products.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    }
+    {
+      const p = await open4({ width: 1440, height: 900 }, '')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const tallies = w.filter(t => t.role === 'foot'), alerts = w.filter(t => t.role === 'alert')
+      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
+      await p.context().close()
+    }
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=p:atlas-payments')
+      const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      const done = w.filter(t => t.role === 'hfoot')
+      check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      // C5: the program's product uses its card: its columns run across nine tenths of it, hung from its band, their cards'
+      // names at 10.5 px or more and every card's foot drawn.
+      const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments').map(c => window.__zb.cardRect(c.id)))
+      const prod = await p.evaluate(() => window.__zb.cardRect('p:atlas-payments'))
+      const span = Math.max(...cols.map(r => r[0] + r[2])) - Math.min(...cols.map(r => r[0]))
+      check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
+      const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
+      const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
+      check('C5 program 1440 Atlas Payments: every card\'s name at 10.5 px or more, and its foot drawn', names.length === kids.length && names.every(t => t.px >= 10.5) && feet.length === kids.length, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
+      await goalsAgree(p, 'program 1440 Atlas Payments')
+      await p.context().close()
+    }
+    // C8, C11: fifteen products on a phone or a 200% map land with their names readable, two or three across, the grid as
+    // wide as the map, later rows below to pan to; at 1440 they all land whole.
+    // C6: a card at rest shows its closed face or its inside, never its face over wordless children: in the program's
+    // This week at 1440, each card with cards inside is closed, or open with every card in it named.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=h:atlas-payments:week')
+      const cards = await p.evaluate(() => window.__zb.children('h:atlas-payments:week').map(c => ({ ...c, inside: window.__zbInside(c.id), kids: window.__zb.children(c.id).map(k => k.title) })))
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /title$/.test(t.role)).map(t => t.text.replace(/\n/g, ' ')))
+      const holders = cards.filter(c => c.kids.length)
+      check('C6 program 1440 This week: a card holding cards is closed, or open with each card in it named', holders.length >= 1 && holders.every(c => c.inside === 0 || (c.inside === 1 && c.kids.every(k => names.some(n => n.startsWith(k.slice(0, 10)))))), holders.map(c => `${c.title}: inside ${c.inside}`).join(' | '))
+      // C9: what is not drawn is not hovered or picked: a click on a closed card picks it, not a card inside it.
+      const closed = holders.find(c => c.inside === 0)
+      const r = await p.evaluate(id => window.__zb.cardRect(id), closed.id), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.click(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] * 0.6)
+      await p.waitForFunction(() => window.__zb.settled())
+      check('C9 program 1440 This week: a click on a closed card selects it, not a card drawn nowhere inside it', (await p.evaluate(() => window.__zb.selected())) === closed.id, `${await p.evaluate(() => window.__zb.selected())} for ${closed.id}`)
+      await p.context().close()
+    }
+    for (const [vp, extra, name, across, share] of [
+      [{ width: 320, height: 568 }, phone, 'phone 320', [2], 0.8], [{ width: 390, height: 844 }, phone, 'phone 390', [2], 0.8],
+      [{ width: 720, height: 450 }, {}, '200%', [2, 3], 0.8], [{ width: 1440, height: 900 }, {}, '1440', [3, 4, 5], 0.5],
+    ]) {
+      const p = await open4(vp, '', extra)
+      const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
+      const cards = await p.evaluate(() => window.__zb.children('').map(c => window.__zb.cardRect(c.id)))
+      const cols = new Set(cards.map(r => Math.round(r[0]))).size
+      const stageW = await p.evaluate(() => document.querySelector('#stage').getBoundingClientRect().width)
+      const row = cards.filter(r => Math.abs(r[1] - cards[0][1]) < 1), span = Math.max(...row.map(r => r[0] + r[2])) - Math.min(...row.map(r => r[0]))
+      check(`C8 ${name}: the portfolio lands with at least six product names, none under 12 px (a long name shrinks to fit its card)`, names.length >= 6 && names.every(t => t.px >= 12), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
+      check(`C8 ${name}: ${across.join(' or ')} products across`, across.includes(cols), `${cols} across`)
+      check(`C8 ${name}: the grid's first row takes ${share * 100}% of the map's width or more`, span >= share * stageW, `${Math.round(span)} of ${Math.round(stageW)} px`)
+      await p.context().close()
+    }
+  }
+  // ======== end round four canvas
+
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++

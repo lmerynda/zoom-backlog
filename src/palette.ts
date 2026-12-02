@@ -52,6 +52,8 @@ export const metaColor = (tone: number) => mix(tone, 0xffffff, 0.72)
 
 /** A quote card inside an open item: violet edge, a dark violet body. */
 export const quoteFill = mix(COLORS.quote, COLORS.base, 0.8)
+/** A quote card under the pointer: its body a step lighter (its violet edge thickens), its words still at AA. */
+export const quoteHotFill = mix(quoteFill, 0xffffff, 0.07)
 
 /** A progress bar's track: dark inside, its outline the card's meta colour, so the empty bar reads as a bar. */
 export const trackEdge = (tone: number) => mix(tone, 0xffffff, 0.35)
