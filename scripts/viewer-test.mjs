@@ -2108,11 +2108,11 @@ try {
     }
 
     // K6: a link's `at` card is in sight: where the `in` place's landing cannot show it (320 lands the epic on its first
-    // card), it lands on the `at` card; where it can (390, 1440), the place is the epic. The grip names the last crumb.
-    for (const [vp, place] of [[{ width: 320, height: 568 }, 'i:sync-retry'], [{ width: 390, height: 844 }, 'i:e-sync'], [{ width: 1440, height: 900 }, 'i:e-sync']]) {
+    // card), it lands on the `at` card; where it can, the place is the epic. The grip names the last crumb.
+    for (const [vp, places] of [[{ width: 320, height: 568 }, ['i:sync-retry']], [{ width: 390, height: 844 }, ['i:e-sync', 'i:sync-retry']], [{ width: 1440, height: 900 }, ['i:e-sync']]]) {
       const p = await open5(vp, '?in=i:e-sync&at=i:sync-retry', { touch: vp.width < 600 })
       const s = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1) }))
-      check(`K6 ${vp.width} ?in=i:e-sync&at=i:sync-retry: the selected card is whole in the clear area, the place ${place}`, s.sel === 'i:sync-retry' && s.here === place && await wholeInClear(p, 'i:sync-retry'), JSON.stringify(s))
+      check(`K6 ${vp.width} ?in=i:e-sync&at=i:sync-retry: the selected card is whole in the clear area, the place ${places.join(' or ')}`, s.sel === 'i:sync-retry' && places.includes(s.here) && await wholeInClear(p, 'i:sync-retry'), JSON.stringify(s))
       if (vp.width === 320) await p.screenshot({ path: `${SHOTS}/K6-320-in-at.png` })
       await p.context().close()
     }

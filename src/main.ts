@@ -792,8 +792,8 @@ class App implements Ctx {
 
   /**
    * A link's `in` and `at` words open the view there, with no flight: fitted to the place `in` names (else to the `at`
-   * card), with the `at` card selected; where that place's landing does not show the `at` card whole (a phone lands an
-   * epic on its first card), it lands on the `at` card instead, so the selection is in sight.
+   * card), with the `at` card selected; where the `at` card is inside that place but its landing does not show it whole
+   * (a phone lands an epic on its first card), it lands on the `at` card instead, so the selection is in sight.
    */
   private fromAddress() {
     const q = new URLSearchParams(location.search)
@@ -801,7 +801,7 @@ class App implements Ctx {
     const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
     if (place <= 0) return
     let land = this.landing(place)
-    if (inn > 0 && at > 0 && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
+    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
     // The crumbs' row or the welcome may yet change the stage: until the view is moved, the link's place is fitted again.
     this.aim = { node: land.node, view: () => this.landing(land.node).view, flight: null, end: land.view, address: true }
