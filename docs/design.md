@@ -104,15 +104,26 @@ month goals), each with evidence and a reason, and finally marks the sources gro
 standing automation and waits for the user's go.
 
 ## Zoom levels
-1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
+1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed. The products are
+   packed toward the map's shape (`layoutJobs`'s stage aspect), so a portrait phone shows two columns of them, names
+   about 14 px, instead of a wide grid in a strip of its screen.
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
-   each with its goal in its band (a quarter's band names its epics), and Done as a slimmer last column whose band counts its finished items. Every column of a product is as tall as its fullest
-   column needs (up to five cards), so little work leaves no tall empty trays. A column stacks up to five cards one
-   wide as row cards (240 x 110 units) from its top, as wide as the column allows, and packs more as base cards. Every
-   column opens by its own width on screen, so all of a product's columns open together: at 1440 x 900 with the dock
-   they are all open at the product's fit, titles at 11 to 14 px. The product's sources are in the details panel.
+   each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
+   scheduled", and "Not planned yet." only while empty), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
+   51 items done": it counts items, not epics) (council
+   round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
+   whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
+   three up to fifteen), and more than fifteen are packed as base cards. Each column is as tall as its own cards need
+   (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
+   wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
+   product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
+   2.2 times a column's name and new material sits on the band's second line at a column's date size. Every column
+   opens by its cards' width on screen, so all of a product's columns open together: at 1440 x 900 with the dock they
+   are all open at the product's fit. The product's sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
-4. Epic: its items; `blockedBy` drawn as edges, as at every depth. An item keeps its own horizon (the owner,
+4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
+   every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
+   edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
@@ -120,9 +131,12 @@ standing automation and waits for the user's go.
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times
    a card's base size, and is never larger than leaves a face 460 x 300 units, so zooming further gives the quotes room
-   and a small open card is not crowded; the open face is laid out in the part of the card on screen. Room for one
-   quote, and a line counting the rest, is kept before the summary takes its lines; when none fits, a line says how
-   many quotes are in the details panel. A double-click on a quote card opens the
+   and a small open card is not crowded; on a map narrower than 300 px of face it is laid out at the width it has,
+   so quotes stay near 14 px. The open face is laid out in the part of the card on screen. Each quote card is as tall
+   as its quote's lines, two abreast when the face is wide; room for one row, and a line counting the rest, is kept
+   before the summary takes its lines, and quotes fill the face before that line. A quote card is drawn only with its
+   words: where they would be under their floor, a line says how many quotes are in the details panel, and a card
+   whose open name would be under 9 px (a neighbour cut by the map's edge) keeps its closed face. A double-click on a quote card opens the
    reader at its lines (`Renderer.pickQuote`).
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
@@ -150,10 +164,15 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
 - Cards tinted from their colour into the dark with a lighter edge, a soft shadow, and an icon for what they are
   (bolt for this week, calendar for this month, hourglass for later, a check for done, layers for an epic, a quest
   marker for an item, a lock for a blocked one). An open container has a header band; its children arrive as a wave
-  outward from where the zoom is aimed.
+  outward from where the zoom is aimed. A band's name is never drawn over 40 px (its other words in step), a name that
+  does not fit shrinks to four fifths, then takes a second line where the band has room, before it is cut short; band
+  words cut by the map's edge are not drawn, and once a card inside is the place, the bands around it lose their words.
 - One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
   quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
-- Words on the map are drawn whole or not at all once the view rests: card text under 7.5 px is not drawn, and a fade
+- Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
+  (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
+  drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units so it clears 10 px at a product's
+  fit at 1440. A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
 - The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is

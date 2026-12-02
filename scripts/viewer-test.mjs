@@ -594,8 +594,8 @@ try {
 
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
-    // Round two (R12): the columns are as tall as the fullest one needs, all one height, side by side.
-    check('product level: horizons are columns of one height, taller than wide', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every(c => Math.abs(c[3] - r[0][3]) < 0.5 && c[3] > c[2] && c[1] === r[0][1]) }))
+    // Round three (C1): the columns sit side by side, tops aligned, each as tall as its own cards.
+    check('product level: horizons are columns side by side with their tops aligned', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every((c, k) => Math.abs(c[1] - r[0][1]) < 0.5 && (k === 0 || c[0] > r[k - 1][0] + r[k - 1][2])) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -644,9 +644,9 @@ try {
 
     // R5: at rest no card text is drawn below a legible size or at part strength, on a phone's cold portfolio or
     // anywhere on the way into an item.
-    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < 7.5 || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
+    const faint = p => p.evaluate(() => window.__zbText().filter(t => t.px < t.floor || (t.alpha > 0.01 && t.alpha < 0.999)).map(t => `${t.text.slice(0, 20)} ${t.px.toFixed(1)}px a${t.alpha.toFixed(2)}`))
     const phone = await at({ width: 320, height: 568 }, '', { hasTouch: true, isMobile: true })
-    check('R5 phone 320 at rest: no card text under 7.5 px or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
+    check('R5 phone 320 at rest: no card text under its floor (9, 10 or 10.5 px) or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
     await phone.context().close()
     const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
     const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
@@ -686,7 +686,7 @@ try {
     }))
     check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
-    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 finished item')))
+    check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
@@ -1125,7 +1125,7 @@ try {
     {
       const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && wk[3] >= cv[1] * 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
       check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
       await SHOT(p, 'r14-link')
@@ -1230,7 +1230,7 @@ try {
       await p.waitForFunction(() => window.__zb?.ready())
       await still(p)
       const live = await p.locator('#map-status').innerText()
-      check('R17 the live line says the Done column once', /Selected: Done, \d+ finished items?\./.test(live) && !live.includes('Done, Done'), live)
+      check('R17 the live line says the Done column once', /Selected: Done, \d+ (items?|epics?)( and \d+ epics?)? finished\./.test(live) && !live.includes('Done, Done'), live)
       await p.context().close()
     }
 
@@ -1309,9 +1309,9 @@ try {
     await p.goto(`${BASE}/?in=p:trailhead`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300)
     const cols = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
     check('quarters: Trailhead\'s columns run week, month, next quarter, Later', cols.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:later`, cols.join(','))
-    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= 7.5 && t.alpha > 0.99), qname(1)), qname(1))
+    check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= t.floor && t.alpha > 0.99), qname(1)), qname(1))
     const rects = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), cols)
-    check('quarters: the columns sit left to right in time order', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0]))
+    check('quarters: the columns read in time order, left to right and then the next row', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0] || r[1] > rects[k - 1][1] + rects[k - 1][3]))
     await p.goto(`${BASE}/?at=i:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     const options = await p.locator('#details select[data-act=move] option').allTextContents()
     check('quarters: Move offers week, month, eight quarters from this one, Later', options.length === 11 && options[2] === qname(0) && options[9] === qname(7) && options[10] === 'Later', options.join(' | '))
@@ -1321,6 +1321,86 @@ try {
     check('quarters: moving an item into a later quarter adds that column in its place', after.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:${qid(3)},h:trailhead:later`, after.join(','))
     check('quarters: the change log says where it went', (await p.locator('#log li.change').first().textContent()).includes(qname(3)))
     await ctx.close()
+  }
+
+  // ======== Round three canvas: the product's layout, text floors, open faces, band text and arrows at depth
+  {
+    const open3 = async (viewport, q, extra = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
+
+    // C9: a product landed larger than a 200% map is still the place, not the column under the map's centre.
+    {
+      const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
+      const h = await p.evaluate(() => window.__zb.here())
+      check('C9 200%: ?in=p:harbor is Harbor Notes, not This week', h.at(-1) === 'p:harbor', h.join(' > '))
+      await p.context().close()
+    }
+
+    // C1, C8: one card size across the product's columns, cards close together, each column as tall as its cards, a
+    // band sized to its columns; Later says how much it holds.
+    {
+      const p = await open3({ width: 1440, height: 900 }, '?in=p:harbor')
+      const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
+      const geo = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), cards: window.__zb.children(id).map(c => window.__zb.cardRect(c.id)) })), cols)
+      const cards = geo.flatMap(g => g.cards)
+      check('C1 every card in Harbor\'s columns is drawn at one size', cards.length >= 10 && cards.every(r => Math.abs(r[2] - cards[0][2]) < 0.5 && Math.abs(r[3] - cards[0][3]) < 0.5), cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' '))
+      // Earlier checks moved items about: measure against what each column holds now.
+      const tallest = geo.reduce((a, g) => (g.cards.length > a.cards.length ? g : a))
+      const lane = tallest.cards.filter(r => Math.abs(r[0] - tallest.cards[0][0]) < 1).sort((a, b) => a[1] - b[1])
+      const gaps = lane.slice(1).map((r, k) => r[1] - (lane[k][1] + lane[k][3]))
+      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && g < 0.25 * lane[0][3]), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
+      const rowsOf = g => new Set(g.cards.map(r => Math.round(r[1]))).size
+      check('C1 each column is as tall as its own rows of cards', geo.every(g => geo.every(o => rowsOf(g) <= rowsOf(o) ? g.r[3] <= o.r[3] + 0.5 : g.r[3] > o.r[3])), geo.map(g => `${g.id} ${rowsOf(g)} rows ${Math.round(g.r[3])}`).join(', '))
+      const w = await words(p)
+      const name = w.find(t => t.text === 'Harbor Notes'), col = w.find(t => t.text === 'This week')
+      check('C1 the product\'s name is at most 2.2 times a column\'s name', name && col && name.px <= 2.2 * col.px + 0.5, `${name?.px.toFixed(1)} vs ${col?.px.toFixed(1)}`)
+      check('C1 the product band is about a tenth of the product', await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), c = window.__zb.cardRect('h:harbor:week'); return (c[1] - r[1]) / r[3] < 0.2 }))
+      const nLater = (await p.evaluate(() => window.__zb.children('h:harbor:later'))).length
+      check('C8 Later says how much it holds', nLater > 0 && w.some(t => t.text === `${nLater} wanted, not scheduled`),w.filter(t => t.text.includes('wanted') || t.text.includes('planned')).map(t => t.text).join(' | '))
+      // C2: at the product's fit every card's foot line is drawn, at 10 px or more, and band words at 10.5 or more.
+      const all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      check('C2 Harbor at fit: no word under its floor (names 9, card lines 10, bands 10.5 px)', all.every(t => t.px >= t.floor - 0.01) && all.some(t => t.floor === 10.5), all.filter(t => t.px < t.floor).map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      check('C2 Harbor at fit: the blocked card in a full Later still says "blocked by 1", every card its foot', all.some(t => t.text === 'blocked by 1' && t.px >= 10) && all.filter(t => /^\d+ quotes?$|done/.test(t.text)).length >= 8, all.filter(t => t.floor === 10).map(t => t.text).join(' | '))
+      check('C10 the product counts items and says so; Done counts by kind', all.some(t => /^\d+ of \d+ items done$/.test(t.text)) && all.some(t => /^\d+ (items?|epics?)( and \d+ epics?)? finished$/.test(t.text)), all.filter(t => /done|finished/.test(t.text)).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C3, C4, C5: at an epic and an item, a quote card is drawn only with its words, a parent's band words are gone,
+    // band words stay under 40 px and inside the map, and a link leaving the map ends in a chip naming its far card.
+    for (const [q, name] of [['?in=i:e-sync&at=i:e-sync', 'epic'], ['?in=i:sync-queue&at=i:sync-queue', 'item']]) {
+      const p = await open3({ width: 1440, height: 900 }, q)
+      const w = await words(p), all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
+      // Earlier checks may have moved the queue item out of its epic: count its frames by id too.
+      const ids = [...new Set([...(await p.evaluate(() => window.__zb.children('i:e-sync').map(c => c.id))), 'i:sync-queue', 'i:sync-retry'])]
+      const frames = (await p.evaluate(ids => ids.map(id => window.__zb.quoteRects(id).length), ids)).reduce((a, b) => a + b, 0)
+      check(`C3 ${name}: every quote card drawn carries its quote`, frames === w.filter(t => t.text.startsWith('“')).length, `${frames} frames, ${w.filter(t => t.text.startsWith('“')).length} quotes`)
+      check(`C4 ${name}: This week's goal is not drawn behind a deeper place`, !w.some(t => t.text.includes('Nobody loses a note offline')), w.filter(t => t.px > 30).map(t => t.text).join(' | '))
+      const band = all.filter(t => t.floor === 10.5)
+      check(`C4 ${name}: band words are at most 40 px`, band.every(t => t.px <= 40.5), band.map(t => `${t.text}@${t.px.toFixed(0)}`).join(' | '))
+      check(`C5 ${name}: a blocker arrow leaving the map ends in a chip naming its far card`, w.some(t => /^(blocks|waits on): /.test(t.text)), w.filter(t => t.text.includes(':')).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
+
+    // C6: on a 390 phone the deepest zoom lays the open face out at the width it has: quotes near 14 px, sources 12 or more.
+    {
+      const p = await open3({ width: 390, height: 844 }, '?at=i:sync-queue', { hasTouch: true, isMobile: true })
+      const b = await p.locator('#canvas').boundingBox()
+      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+      for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400)
+      const w = await words(p)
+      const quote = w.find(t => t.text.startsWith('“')), cite = w.find(t => t.text.startsWith('Planning call'))
+      check('C6 phone 390: an open quote reads at 13 px or more, its source at 11.5 or more', quote?.px >= 13 && cite?.px >= 11.5, `${quote?.px.toFixed(1)} / ${cite?.px.toFixed(1)}`)
+      await p.context().close()
+    }
   }
 
 } catch (e) {
