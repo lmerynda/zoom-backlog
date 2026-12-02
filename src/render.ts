@@ -629,8 +629,10 @@ export class Renderer {
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
       : n && 13.5 * kk >= META_PX && y + moreH <= bottom ? 1 : 0
     // Room left when everything fits, spread as up to FACE_AIR units under the name, under the summary and between quotes.
+    // Room past that (a very large face) sits half above the name and half under the last quote: the face is centred.
     const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
-    return { wrap, bottom, status, n, cols, qw, qtext, rowH, level, air }
+    const lift = level === 3 ? Math.max(0, (bottom - need - air * gaps - 1) / 2) : 0
+    return { wrap, bottom, status, n, cols, qw, qtext, rowH, level, air, lift }
   }
 
   private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number): boolean {
@@ -646,7 +648,7 @@ export class Renderer {
     if (size * kk < TITLE_PX) return false
     const p = this.facePlan(d, w, h, kk, two), { wrap, bottom, n, cols, qw, qtext, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
-    let y = 18
+    let y = 18 + p.lift
     const lead = size * (ICON + ICON_GAP)
     this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8 + p.air

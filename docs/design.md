@@ -140,7 +140,8 @@ standing automation and waits for the user's go.
    units: everything with quotes at 13 px or more, else one row of quotes at that size (a phone's short face drops the
    summary and the quotes' heading before a whole quote, so at 390 a quote reads at 14.5 px and its citation at 13),
    else everything smaller, else the line counting the quotes. Where everything fits with room over, the room is
-   spread under the name, the summary and each quote, so a 1440 face is not half empty (council round three). The
+   spread under the name, the summary and each quote, and past that the face is centred, so a 1440 or 1920 face is
+   not half empty (council round three). The
    open face is laid out in the part of the card on screen. Each quote card is as tall as its quote's lines, stacked,
    or two abreast where that fits more; quotes fill the face before a line counts the rest. A quote card is drawn only with its
    words: where they would be under their floor, a line says how many quotes are in the details panel, and a card
