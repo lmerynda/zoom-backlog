@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -385,6 +385,24 @@ class App implements Ctx {
     const i = t.byId.get(id)!, [x, y, w, hh] = this.renderer.screenRect(i)
     const whole = this.renderer.inner(t.parent[i]) > 0.5 && x >= 0 && y >= 0 && x + w <= this.cam.w && y + hh <= this.cam.h
     this.select(id, !whole)
+  }
+
+  /**
+   * After the user's own move, Mark done or Reopen (details.ts), on the new layout: the card is selected, and the view
+   * holds where it is whole in the clear area (it glows there), pans at this zoom where it is cut or under an overlay,
+   * and goes into it only where it would be too small to see at this zoom (logic.ts followMove). A move from the
+   * product's overview keeps the overview.
+   */
+  followMove(nodeId: string) {
+    const t = this.backlog.tree, i = t.byId.get(nodeId) ?? -1
+    if (i <= 0) return
+    const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
+    if (f.kind === 'dive') { this.select(nodeId, true); return }
+    this.select(nodeId)
+    if (f.kind === 'pan') {
+      const from = this.view(), [x, y, z] = this.flyToView(f.view)
+      this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
+    }
   }
 
   addMaterial(productId: ProductId) {

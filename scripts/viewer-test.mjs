@@ -1808,12 +1808,14 @@ try {
     await p.goto(`${BASE}/?in=h:ledgerly:week&at=i:${loose.id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest()
     const seen = () => p.evaluate(id => {
       const r = window.__zb.cardRect(id), s = document.getElementById('stage')
-      return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), on: !!r && r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.clientWidth && r[1] + r[3] <= s.clientHeight, here: window.__zb.here().at(-1) }
+      return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), on: !!r && r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.clientWidth && r[1] + r[3] <= s.clientHeight, z: window.__zb.zoom() }
     }, `i:${loose.id}`)
+    const z0 = await p.evaluate(() => window.__zb.zoom())
     await p.locator('#details [data-act="done"]').click()
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const done = await seen()
-    check('K4 Mark done: the view flies to the card in Done, still selected and whole on screen', done.sel === `i:${loose.id}` && done.drawn && done.on && done.here === `i:${loose.id}`, JSON.stringify(done))
+    // The card is large enough to read at the column's zoom: the view pans to it in Done at that zoom (round five K3).
+    check('K4 Mark done: the view goes to the card in Done at the same zoom, still selected and whole on screen', done.sel === `i:${loose.id}` && done.drawn && done.on && Math.abs(Math.log(done.z / z0)) < 0.01, JSON.stringify(done))
     await p.locator('#details [data-act="reopen"]').click()
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const back = await seen()
@@ -2036,6 +2038,25 @@ try {
       await rest5(p)
       const after = await p.evaluate(() => window.__zb.here()), r = await p.evaluate(() => window.__zb.cardRect('p:harbor'))
       check('K1 1440: a 283 px drag in Harbor keeps Harbor the place', before.includes('p:harbor') && after.includes('p:harbor'), `${before.join('>')} then ${after.join('>')} at ${r.map(Math.round)}`)
+      await p.context().close()
+    }
+
+    // K3: a move, Mark done or Reopen from the product's overview keeps the overview: the card glows where it went, at this zoom.
+    {
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
+      const card = 'i:dark-flash'
+      const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
+      const z0 = (await state()).z
+      const act = async (name, run) => {
+        await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
+        const s = await state(), whole = await wholeInClear(p, card)
+        check(`K3 1440 Harbor overview, ${name}: the zoom is kept, the card selected and whole in the clear area, Harbor still the place`, Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here === 'p:harbor', `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+      }
+      await act('moved to Later', () => p.locator('#details [data-act="move"]').selectOption('later'))
+      await act('marked done', () => p.locator('#details [data-act="done"]').click())
+      await act('reopened', () => p.locator('#details [data-act="reopen"]').click())
+      await act('moved back to This week', () => p.locator('#details [data-act="move"]').selectOption('week'))
+      await shot('K3-1440-overview-move')
       await p.context().close()
     }
   }

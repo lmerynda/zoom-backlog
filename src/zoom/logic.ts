@@ -206,6 +206,23 @@ export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill =
   return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
 }
 
+/** The least on-screen width (CSS px) at which a card the user just moved is followed at the zoom the view has. */
+export const FOLLOW_PX = 60
+
+/**
+ * Where the view goes after the user moves a card (a move, Mark done, Reopen), measured on the new layout: it holds
+ * where the card is drawn whole in a clear area at this zoom (it glows there); pans at this zoom, the card in the
+ * middle of the clear area, where it is drawn and FOLLOW_PX wide or more; else (too small, or inside a card too
+ * closed to draw it) it goes into the card, as a dive does. `view` is the camera's centre and zoom, `card` world units.
+ */
+export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
+  const [cx, cy, z] = view
+  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sw = card[2] * z, sh = card[3] * z
+  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
+  const whole = areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
+  return whole ? { kind: 'hold' } : { kind: 'pan', view: diveView(card, stage, 1, z, z) }
+}
+
 /**
  * How wide (CSS px) going into an item lands it: wide enough for its open face, and never wider than the stage's
  * clear width less a 12 px margin each side, so the open face and its ring are whole on a phone or at 200%.
