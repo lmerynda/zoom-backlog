@@ -153,29 +153,39 @@ The change log is a side panel at every level, filtered to what is in view, with
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
-line says where you are and what is selected.
+line says where you are and what is selected. The first arrow in a place selects its first card in reading order (rows
+by their tops, so a product starts at This week, not its short Done column), and Enter on the place itself does the same.
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
 lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
 minimap, the map buttons, a sheet laid over it, and the first-visit line while it shows, so on a phone it covers no product), as a band across above and below them or a band down beside them,
-whichever shows the card larger (council round three; `clearAreas` and `diveView` in `src/zoom/logic.ts`, `landing`
-in `src/main.ts`, measured from the page). An item fits 0.8 of that area and is 520 px wide where there is room, and
-never wider than the clear width less 12 px a side, so its open face and ring are whole on a phone or at 200% (it
+whichever shows the card larger, and of those showing it about as large (within a tenth) the one that puts it nearest
+the stage's middle; in its area the card sits as near the stage's middle as the area allows, and on a portrait map (a
+phone) at the area's top, so what follows it fills the rest rather than the wordless bands holding it (council rounds
+three and four; `clearAreas` and `diveView` in `src/zoom/logic.ts`, `landing` in `src/main.ts`, measured from the
+page). An item fits 0.8 of that area and is 520 px wide where there is room, never more than it is whole in (a phone
+with its sheet open), and never wider than the clear width less 12 px a side, so its open face and ring are whole on a phone or at 200% (it
 opens at 0.8 of a narrow map); the wheel's ceiling for an item is the larger of 0.95 of the map and 520 px, so a phone
 zooms on to give the open face's quotes their room, and reaching it says once "Nothing further in here". A container
 lands whole where its cards are about nine tenths open there (a product where it is open, its columns drawn whole,
 and its first column's cards are about nine tenths open; a column reads at 100 px of row card); else across its whole width, top first, where they are open that way; else (a
 product on a phone, a program's roadmap on a small window) on its first column, which is then selected, so the
-crumbs and Details name it. The card a go-to lands on is the place the crumbs, Details and the live line name until
-the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
+crumbs and Details name it; a card whose first card has none of its own (an epic on a phone) lands across the clear
+width less 6 px a side where its inside is drawn about three quarters there (390 px), else on its first card (320 px),
+never wider than the map. A product named outright (a search pick, its crumb, an Inside row) is the place even where
+its columns cannot be read: it lands whole, and on a phone the sheet opens on its Details, whose Inside list names its
+horizons (council round four). The card a go-to lands on is the place the crumbs, Details and the live line name
+while it flies and until the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
 crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed again; a link's place, until moved.
-Escape steps over a level whose view is the one already shown, and a product that cannot open whole. Fit shows the
+When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
+Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
 whole product the view is in (its label says "Show the whole product"), then the whole portfolio ("Show everything").
-The portfolio fits whole, or, where that leaves its product cards under 160 px and its width alone does not, across
-its width, top first, to be read by panning down. Arrows select only cards that are drawn. A link's `in` is the place
+The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at
+least 1.15 times larger, across its width, top first, to be read by panning down. Arrows select only cards that are
+drawn. A click on a link's chip at the map's edge goes to the card it names. A link's `in` is the place
 fitted and its `at` the card selected (with `at` alone, a place too large to read lands on its first column,
 selected). Turning a phone lays the portfolio out again toward the map's new shape (`layoutJobs` takes the map's
-aspect) and refits the place. A move holds the view on the nearest card that stayed put; a move, undo
+aspect) and refits the place. A move holds the view on the nearest card that stayed put; a move, Mark done, Reopen, undo
 or redo the user makes then flies to the card it changed (the selection when it was one of them) unless it is whole
 on screen already, a groomer's does not. A wheel notch zooms by about an eighth. A short or narrow map (under 520 px
 tall or 600 px wide) keeps only Fit of the map buttons, as a touch phone does. While the reader or a dialog is open, no global
