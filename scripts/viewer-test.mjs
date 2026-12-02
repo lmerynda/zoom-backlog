@@ -2796,7 +2796,7 @@ try {
       for (let h = 30; h <= 150; h += 10) { await touch('touchMove', h); await p.waitForTimeout(16) }
       await touch('touchEnd', 150); await p.waitForTimeout(300)
       const scale = await p.evaluate(() => visualViewport.scale)
-      await p.evaluate(() => document.getElementById('sheet-grip').click()); await p.waitForTimeout(250)
+      await p.touchscreen.tap(cx, cy); await p.waitForTimeout(250)
       const open = await p.evaluate(() => [document.getElementById('sheet-grip').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('sheet-grip')).touchAction])
       check(`R7 P5 phone ${vp.width}: a pinch on the folded sheet's grip leaves the page unzoomed; the grip takes no browser gesture while folded`, folded === 'none' && scale === 1 && open.join() === 'true,auto', `folded ${folded}, page scale ${scale}, open ${open}`)
       await p.context().close()
@@ -3779,7 +3779,7 @@ try {
     for (const [vp, q, opt, name] of [
       [{ width: 720, height: 450 }, '', { dpr: 2 }, '200% program portfolio'], [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'],
       [{ width: 1440, height: 900 }, '', {}, '1440 program portfolio'], [{ width: 390, height: 844 }, '', { touch: true }, 'phone 390 program portfolio'],
-      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=h:atlas-payments:week', { dpr: 2 }, '200% Atlas Payments This week'],
     ]) {
       const p = await open7(vp, q, opt)
       const feet = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/\n/g, ' ') })))
@@ -3813,8 +3813,8 @@ try {
     // C7: a product's row of columns names them at one size (200%: Later cut by the dock at 11 px beside 16 px); a column the
     // map cuts keeps that size or leaves its name out.
     for (const [vp, q, opt, name] of [
-      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
-      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
+      [{ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 }, '200% Harbor This week'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=h:atlas-payments:week', { dpr: 2 }, '200% Atlas Payments This week'],
     ]) {
       const p = await open7(vp, q, opt)
       const bands = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'htitle' && /^[hd]:/.test(t.id)).map(t => [t.id, t.px]))
