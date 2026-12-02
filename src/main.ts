@@ -103,6 +103,8 @@ class App implements Ctx {
         return
       }
       at = s
+      // Fit's words follow the sheet (refreshBar) before anything is fitted to what the overlays leave clear.
+      if (this.world) this.refreshBar()
       const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
       // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
       const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
@@ -559,10 +561,12 @@ class App implements Ctx {
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
     }
     // Fit says what it will show: the product the view is in, or everything. On a touch phone, where it has no hover
-    // title, its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them.
+    // title, its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; with the
+    // sheet open (Details names the card, the map is short) it keeps to "Fit", so its corner stays 44 px and an open
+    // item beside it keeps the width its quotes need.
     if (this.world) {
       const fit = $('zoom-fit'), product = !!this.fitTarget()
-      const words = matchMedia(`${PHONE} and (pointer: coarse)`).matches ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      const words = matchMedia(`${PHONE} and (pointer: coarse)`).matches && !sheetState().open ? (product ? 'Fit product' : 'Fit all') : 'Fit'
       const say = `${words}: ${product ? 'show this product' : 'show everything'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }

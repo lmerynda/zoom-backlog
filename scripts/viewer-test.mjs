@@ -1092,10 +1092,11 @@ try {
     })
     const atItem = await chipClash()
     check('K6 200% zoom: link chips stay clear of the Fit button and the open item\'s words', atItem.chips >= 1 && atItem.clash.length === 0, JSON.stringify(atItem))
-    // K1: Harbor's columns cannot be read whole on a 420 px map: a link into it lands on its first column, whole and selected.
+    // K1: Harbor's columns cannot be read whole on a 420 px map, yet a link naming it lands on it whole, as a search pick
+    // does (round seven K3): the place, named in Details, whose Inside list goes on to its horizons.
     await short.goto(`${BASE}/?in=p:harbor`)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
-    check('K1 200% zoom: a product too large to read lands on its first column, whole and named in Details', (await short.evaluate(() => window.__zb.selected())) === 'h:harbor:week' && await wholeInClear(short, 'h:harbor:week') && (await short.locator('#details .title').innerText()) === 'This week', JSON.stringify(await short.evaluate(() => [window.__zb.selected(), window.__zb.cardRect('h:harbor:week')])))
+    check('K1 200% zoom: a link to a product too large to read lands on it whole, the place named in Details', (await short.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && await wholeInClear(short, 'p:harbor') && (await short.locator('#details .title').innerText()) === 'Harbor Notes', JSON.stringify(await short.evaluate(() => [window.__zb.here(), window.__zb.cardRect('p:harbor')])))
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
@@ -1805,11 +1806,11 @@ try {
     }
     const words = p => p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ text: t.text.replace(/\n/g, ' '), px: t.px })))
 
-    // C9: a product too large to read on a 200% map lands on its first column (K1): the place and the selection agree.
+    // C9: a product too large to read on a 200% map, linked, lands whole (round seven K3): the crumbs and Details agree.
     {
       const p = await open3({ width: 720, height: 450 }, '?in=p:harbor')
-      const h = await p.evaluate(() => window.__zb.here()), s = await p.evaluate(() => window.__zb.selected())
-      check('C9 200%: ?in=p:harbor is the place the crumbs and Details both name', h.at(-1) === s && h.includes('p:harbor'), `${h.join(' > ')} / ${s}`)
+      const h = await p.evaluate(() => window.__zb.here()), s = await p.locator('#details .title').innerText(), c = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node)
+      check('C9 200%: ?in=p:harbor is the place the crumbs and Details both name', h.at(-1) === 'p:harbor' && c === 'p:harbor' && s === 'Harbor Notes', `${h.join(' > ')} / ${c} / ${s}`)
       await p.context().close()
     }
 
@@ -2890,19 +2891,23 @@ try {
     }
 
     // K2: wheeling into an item to its limit with the pointer near its far corner (the item cropped on two sides, half the
-    // map's width shown) makes it the place: the crumbs, Details and Mark done are its own; a selection made first is kept.
+    // map's width shown) makes it the place: the crumbs, Details and Mark done are its own; a selection made first (the
+    // epic, by its band) is kept. The item is the epic's first, whichever the suite's earlier steps leave there.
     for (const [vp, dpr, selectFirst] of [[{ width: 1440, height: 900 }, 1, false], [{ width: 720, height: 450 }, 2, false], [{ width: 1440, height: 900 }, 1, true]]) {
       const p = await open7(vp, '?in=i:e-sync', { dpr })
-      const id = 'i:sync-queue', other = (await p.evaluate(() => window.__zb.children('i:e-sync'))).map(c => c.id).find(c => c !== id)
-      if (selectFirst) { const o = await at7(p, other); await p.mouse.click(o.x, o.y); await rest7(p) }
+      const id = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0].id, other = 'i:e-sync'
+      // Deterministic selection first: the epic by its band, or the item clicked and let go with Escape (nothing selected).
+      if (selectFirst) { const o = await at7(p, other); await p.mouse.click(o.box.x + o.r[0] + 40, o.box.y + o.r[1] + 12); await rest7(p) }
+      else { const o = await at7(p, id); await p.mouse.click(o.x, o.y); await p.keyboard.press('Escape'); await rest7(p) }
+      const sel0 = await p.evaluate(() => window.__zb.selected())
       const c = await at7(p, id)
       await p.mouse.move(c.box.x + c.r[0] + c.r[2] * 0.9, c.box.y + c.r[1] + c.r[3] * 0.9)
       for (let k = 0; k < 40; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
       await rest7(p)
       const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
       await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
-      if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && s.sel === other, JSON.stringify(s))
-      else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && s.details === s.title && s.r[0] < 0 && s.sel === null, JSON.stringify(s))
+      if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && sel0 === other && s.sel === other, JSON.stringify(s))
+      else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] < 0, `${JSON.stringify(s)}, selected first ${sel0}`)
       await p.context().close()
     }
 
@@ -3038,6 +3043,12 @@ try {
       const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await fit()
       await p.screenshot({ path: `${SHOTS}/R7-K10-${vp.width}-product.png` })
       check(`R7 K10 ${vp.width}: Fit reads "${product}" in This week and "${all}" on Harbor, its name beginning with its words, the words whole on the button`, a.text === product && a.name.startsWith(`${product}:`) && here === 'p:harbor' && b.text === all && b.name.startsWith(`${all}:`) && a.whole && b.whole, `${JSON.stringify(a)} -> ${here} ${JSON.stringify(b)}`)
+      if (touch) {
+        // With the sheet open the map is short and Details names the card: Fit keeps to its 44 px corner.
+        await p.locator('#sheet-grip').tap(); await p.waitForTimeout(400); await rest7(p)
+        const c = await fit(), w = await p.evaluate(() => document.getElementById('zoom-fit').getBoundingClientRect().width)
+        check(`R7 K10 ${vp.width}: with the sheet open Fit reads "Fit", 44 px wide`, c.text === 'Fit' && c.name.startsWith('Fit:') && Math.abs(w - 44) < 1, `${JSON.stringify(c)} ${w}px`)
+      }
       await p.context().close()
     }
   }
@@ -3110,11 +3121,11 @@ try {
       await p.context().close()
     }
     {
-      // At 200% Harbor's This month is cut by the dock: its middle card names itself in the part that shows.
-      const p = await open6({ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 })
+      // At 200% This week's landing cuts This month at the dock: its middle card names itself in the part that shows.
+      const p = await open6({ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 })
       const v = await look6(p)
       const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
-      check('R6 C1 200% Harbor: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      check('R6 C1 200% This week: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
       await p.context().close()
     }
 
@@ -3148,7 +3159,7 @@ try {
     for (const [vp, q, opt, name] of [
       [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'], [{ width: 1920, height: 1080 }, '?in=p:harbor', {}, '1920 Harbor'],
       [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=h:harbor:month', {}, '1920 This month'],
-      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
+      [{ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 }, '200% This week'], [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
       [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
     ]) {
       const p = await open6(vp, q, opt)
