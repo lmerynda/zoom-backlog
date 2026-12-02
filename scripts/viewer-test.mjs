@@ -3900,6 +3900,50 @@ try {
       }
     }
 
+    // L7: a column's window is at most 0.6 of its name, 16 px or more in from its band's right edge ("Jul to Sep" was 34 px
+    // beside a 40 px "Q3 2027", "30 Nov–6 Dec" 6 px from the edge).
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=h:atlas-payments:2027-Q3', {}, '1440 program quarter'], [{ width: 1440, height: 900 }, '?in=h:harbor:week', {}, '1440 This week'],
+      [{ width: 1920, height: 1080 }, '?in=h:atlas-payments:week', {}, '1920 program This week'], [{ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true }, 'phone 390 This week'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), subs = v.words.filter(t => t.role === 'hsub'), bad = []
+      for (const s of subs) {
+        const t = v.words.find(w => w.id === s.id && w.role === 'htitle'), band = await p.evaluate(i => window.__zbBand(i), s.id)
+        if (!t || s.px > 0.6 * t.px + 0.05) bad.push(`${s.id} "${s.text}" ${s.px.toFixed(1)} beside ${t?.px.toFixed(1)}`)
+        const right = Math.min(band[0] + band[2], v.W) - (s.box[0] + s.box[2])
+        if (right < 16 - 0.5) bad.push(`${s.id} "${s.text}" ${right.toFixed(1)} px from the band's edge`)
+      }
+      check(`R8 L7 ${name}: every window is at most 0.6 of its column's name, 16 px in from the band's edge`, subs.length >= 1 && bad.length === 0, `${subs.length} windows; ${bad.slice(0, 4).join(' | ')}`)
+      await shot8(p, `L7-window-${name}`)
+      await p.context().close()
+    }
+
+    // L7: a band the map's top edge cuts keeps its name, pinned as a 13 px label at the top of the part that shows (wheeled
+    // into a column, its band and its neighbours' were nameless colour blocks).
+    for (const [vp, opt, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '?in=p:harbor', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:later'))
+      await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] * 0.6)
+      const bad = []
+      let cut = 0
+      for (let k = 0; k < 8; k++) {
+        await p.mouse.wheel(0, -100); await rest8(p)
+        const v = await look8(p)
+        for (const id of ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor']) {
+          const band = await p.evaluate(i => window.__zbBand(i), id), inside = await p.evaluate(i => window.__zbInside(i), id)
+          if (!band || inside < 0.5 || band[1] >= 0 || band[1] + band[3] < 24 || band[0] + band[2] < 40 || band[0] > v.W - 40) continue
+          cut++
+          const named = v.words.filter(t => t.id === id && (t.role === 'htitle' || t.role === 'hsticky'))
+          if (!named.length) bad.push(`notch ${k + 1}: ${id} band ${band.map(Math.round)} nameless`)
+          else if (named[0].role === 'hsticky' && (named[0].px < 12.9 || named[0].box[1] > 8)) bad.push(`notch ${k + 1}: ${id} label ${one8(named[0])} at y ${named[0].box[1]}`)
+        }
+      }
+      check(`R8 L7 ${name} wheeled into Later: every band the map's top cuts is named, pinned at the top`, cut >= 1 && bad.length === 0, `${cut} cut bands; ${bad.slice(0, 3).join(' | ')}`)
+      await shot8(p, `L7-sticky-${name}`)
+      await p.context().close()
+    }
+
     // L8: a name's size follows its card's size and the zoom, never where the map's edge is: wheeled into Harbor's Later from
     // the portfolio and dragged at the same zoom (1440: 200 px), every name drawn before and after keeps its size (it was 29.1 -> 24.6 px,
     // and a cut column's names shrank to 10.6 px over four lines); a cut card too small for its name at that size is bare.

@@ -38,6 +38,8 @@ const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 105
  * large against its cards, so a program's column names read near 12 px and its goals at their floor at its whole fit.
  */
 const COLUMN_TITLE = 26, COLUMN_SUB = 22
+/** A column band's window ("30 Nov–6 Dec") is at most this share of its name's size, this many CSS px in from the band's right edge. */
+const SUB_K = 0.6, SUB_PAD_PX = 16
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
@@ -1611,16 +1613,17 @@ export class Renderer {
         // Every column of a product draws its goal at one size: the largest every one of them fits whole at, on one line
         // or two, not under its floor (bandGoal).
         // At the size the product's row of columns shares (bandRow): a column the map cuts keeps it, whole or not at all.
-        const used = titled(this.bandRow(i) / o.k, 4, LW - 18, undefined, true)
+        const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
         if (!this.shows(i, 'htitle')) break
         const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
         const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
-        // The window ("30 Nov–6 Dec") sits right of the name, sized to the room left beside it up to its own size, where
-        // that is at least its floor and 11 px, 6 px clear of the name and the band's edge; else the band leaves it to the
-        // column's closed face and Details.
-        const gap = Math.min(9, 6 / o.k), avail = LW - gap - (9 + used + gap)
-        const subAt = d.sub ? Math.floor(Math.min(subS, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
-        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - gap, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
+        // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
+        // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge; else the band leaves
+        // it to the column's closed face and Details.
+        const gap = Math.min(9, 6 / o.k), pad = Math.max(9, SUB_PAD_PX / o.k), avail = LW - pad - (9 + used + gap)
+        const subAt = d.sub ? Math.floor(Math.min(subS, name * SUB_K, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
+        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
         // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
         if (need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
@@ -1648,6 +1651,13 @@ export class Renderer {
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(8)) / FONT_PX > LW - 9) break
         this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: 100, bold: !!d.blockers })
       }
+    }
+    // A band the map's top edge cuts, its name gone with the part above the edge, keeps its name as a small label pinned at
+    // the top of the part that shows: no coloured band on the map is nameless (a column wheeled into and panned).
+    const shown = Math.min(fy + bh, this.cam.h)
+    if (fy < 0 && !this.shows(i, 'htitle') && shown >= 4 + PARENT_PX * 1.2 + 2) {
+      const left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
+      this.text(i, 'hsticky', d.title, { k: 1, x: left, y: 4, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: this.titleColor(o), wrap: right - left, whole: true, bold: true })
     }
   }
 
