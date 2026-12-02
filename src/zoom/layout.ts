@@ -155,16 +155,77 @@ export function wrapColumns(sizes: [number, number][], aspect: (rows: number) =>
   return { cells: best, scale }
 }
 
-/** Whether container i stacks its cards: a product's column (the one card with a size of its own) with up to STACK_MAX cards. */
-export function stacked(tree: Tree, i: number): boolean {
-  const own = tree.nodes[i]?.size
-  return !!own && tree.children[i].length > 0 && tree.children[i].length <= STACK_MAX
+/** A column's name (render.ts COLUMN_TITLE) and a row card's name (render.ts NAME_UNITS.item), in a column's own units. */
+export const COLUMN_NAME_UNITS = 26, CARD_NAME_UNITS = 23
+/** The least a product read by width draws its columns' names (This week, This month) and its cards' names, in CSS px. */
+export const COLUMN_NAME_PX = 14, CARD_NAME_PX = 12
+/** The share of the clear width a product read by width spans (main.ts landing). */
+export const PRODUCT_FILL = 0.94
+/** From this clear width (CSS px) a landscape map reads a product whole, its columns in rows across its card (wrapColumns). */
+export const WIDE_MAP_PX = 1000
+
+/**
+ * How a map narrower than a desktop's reads a product: fitted by width to `width` CSS px of clear map, its columns in
+ * rows top-down, at most `across` side by side (two on a portrait map). The rest are read by panning down.
+ */
+export interface ReadShape { width: number; across: number }
+
+/**
+ * The read shape of a map `stageW` x `stageH` whose widest clear part is `clearW` px across: none on a landscape map
+ * WIDE_MAP_PX or wider (a desktop keeps its products' landscape rows); else read by that width, two columns across at
+ * most on a portrait map or one under 640 px (a phone, its sheet open or not; a tablet held upright), as many as stay
+ * readable on a wider landscape one (200% zoom).
+ */
+export function readShape(stageW: number, stageH: number, clearW: number): ReadShape | null {
+  const landscape = stageW > stageH
+  return landscape && clearW >= WIDE_MAP_PX ? null : { width: clearW, across: landscape && stageW >= 640 ? Infinity : 2 }
 }
 
-/** A card's size in its container's local units: its own when it has a cell and a size, a row card in a stack, else the base card. */
+/**
+ * A product's columns (their sizes, in time order) as a map `width` px across reads them: in rows of as many across,
+ * up to `most`, as draw their names at COLUMN_NAME_PX and their cards' names at CARD_NAME_PX or more when the product
+ * spans PRODUCT_FILL of that width, filled left to right and then down; one across where even that is too small.
+ */
+export function stackColumns(sizes: [number, number][], width: number, most: number): [number, number][] {
+  const cells = (n: number) => sizes.map((_, k): [number, number] => [k % n, Math.floor(k / n)])
+  for (let n = Math.min(most, sizes.length); n > 1; n--) {
+    // As placeWorld fits a product read by width: its cards' box with half a gap each side across its content width.
+    const s = (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells(n), sizes, COLUMN_GAP).w - COLUMN_GAP)
+    if (s * COLUMN_NAME_UNITS >= COLUMN_NAME_PX && s * CARD_NAME_UNITS >= CARD_NAME_PX) return cells(n)
+  }
+  return cells(1)
+}
+
+/** A product read by width draws its band this many CSS px tall at least: its name (half of it) at 16 px. */
+export const READ_BAND_PX = 32
+
+/**
+ * The band of a product read by `read`, in units: a landscape product's (`band`), or more where that would draw it under
+ * READ_BAND_PX when the product spans PRODUCT_FILL of the read width (a phone: else its name is under its floor).
+ */
+export const readBand = (read: ReadShape, band: number) => Math.max(band, (READ_BAND_PX * CARD_W) / Math.max(1, read.width * PRODUCT_FILL))
+
+/**
+ * The card of a product read by width: the base card's width, and as tall as its columns in `cells` need at that width
+ * with a band `band` units tall (readBand); the band as a share of that height.
+ */
+export function readCard(sizes: [number, number][], cells: [number, number][], band: number): { size: [number, number]; header: number } {
+  const g = gridPlace(cells, sizes, COLUMN_GAP), pad = PRODUCT_PAD * CARD_W
+  // placeWorld's contentBox: the band, then half an inset, the columns at the width's scale, an inset and a half below.
+  const h = band + 1.5 * pad + ((CARD_W - 2 * pad) / (g.w - COLUMN_GAP)) * (g.h - COLUMN_GAP)
+  return { size: [CARD_W, h], header: band / h }
+}
+
+/** Whether container i stacks its cards: a product's column (a card with a cell and a size) with up to STACK_MAX cards. */
+export function stacked(tree: Tree, i: number): boolean {
+  const n = tree.nodes[i]
+  return !!n?.cell && !!n.size && tree.children[i].length > 0 && tree.children[i].length <= STACK_MAX
+}
+
+/** A card's size in its container's local units: its own when it has one (a column, a product read by width), a row card in a stack, else the base card. */
 export function cardSize(tree: Tree, i: number): [number, number] {
   const n = tree.nodes[i]
-  if (n.cell && n.size) return n.size
+  if (n.size) return n.size
   return i > 0 && stacked(tree, tree.parent[i]) ? [CARD_W, ROW_H] : [CARD_W, CARD_H]
 }
 

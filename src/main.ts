@@ -5,7 +5,7 @@ import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
+import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { arrowTarget, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
@@ -30,8 +30,23 @@ const ROW_GLOW_MS = 3000
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
+/** A laid-out backlog: the model's tree with its cards placed. */
+type Build = { backlog: Backlog; world: World }
+/** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
+const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
+
 class App implements Ctx {
-  backlog: Backlog = buildBacklog([], new Map(), today())
+  /** The backlog the map shows: the model laid out as the portfolio or as products read by width (useBuild). */
+  backlog: Backlog = buildBacklog([], new Map(), today(), null)
+  /** The latest model, its products as landscape cards: what the next layout lays out (relayout). */
+  private model: Backlog = this.backlog
+  /**
+   * The model's layouts: the portfolio's, its products landscape cards; and, on a map that reads products by width
+   * (layout.ts readShape: a phone, 200%), each product as tall as its columns stacked to be read across the map. The
+   * view is in the second inside a product and in the first at the portfolio, so a phone's portfolio keeps its dozen
+   * compact cards and the product gone into unfolds to the map's shape (useBuild).
+   */
+  private builds: { flat: Build; read: Build | null } | null = null
   world!: World
   readonly cam = new Camera()
   renderer!: Renderer
@@ -48,6 +63,8 @@ class App implements Ctx {
   private noticeTimer = 0
   /** The view was at rest on the last frame, and the address and history were brought up to it. */
   private placed = false
+  /** The view's rest has been handled (atRest) since it last moved. */
+  private rested = false
   /** Cards the changes just fetched touched, to light when their layout is swapped in. */
   private pendingFlash: string[] = []
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
@@ -98,8 +115,7 @@ class App implements Ctx {
         if (a) this.renderer.anchor = [a[0] - (s.left - at.left), a[1] - (s.top - at.top)]
         this.cam.pin(s.left - at.left, s.top - at.top, w, hh); at = s
         this.dirty = true
-        const g = this.world ? this.layoutGrid() : this.grid
-        if (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth) void this.relayout(false)
+        if (this.world && this.reshaped()) void this.relayout(false)
         return
       }
       at = s
@@ -124,8 +140,7 @@ class App implements Ctx {
       this.dirty = true
       // A map turned, or zoomed to 200%, whose portfolio wants another grid: the portfolio is laid out again for it, and
       // the place refitted on it. (A phone's sheet opening halves the stage's height and is no reason: see layoutGrid.)
-      const g = this.world && w !== was.w ? this.layoutGrid() : this.grid
-      if (ids && (g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth))
+      if (ids && w !== was.w && this.reshaped())
         void this.relayout(false).then(() => { if (!this.cam.flying && !this.gesturing()) this.refit(...ids) })
     }).observe(this.stageEl)
     // A map button changes size on its own (the Fit button once its font loads): a landing still on its way, or one
@@ -149,7 +164,11 @@ class App implements Ctx {
         this.renderer.avoid = this.overlays()
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
-        this.renderer.place = this.where().at(-1)!
+        const place = this.where()
+        this.renderer.place = place.at(-1)!
+        // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
+        // card held from before it (a column that spans a phone's width, held after its product's crumb was tapped).
+        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = place
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
@@ -157,6 +176,9 @@ class App implements Ctx {
       } else if (!this.placed) this.afterDraw()
       // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
       this.placed = this.cam.settled && !moving
+      // Once at rest and no finger, pointer or wheel is on the map, the view is put in its place's layout (atRest).
+      if (!this.placed) this.rested = false
+      else if (!this.rested && this.world && !this.gesturing()) { this.rested = true; this.atRest() }
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -170,7 +192,7 @@ class App implements Ctx {
     const states = await Promise.all(list.map(s => api.product(s.product.id)))
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
-    this.backlog = buildBacklog(list.map(s => s.product), map, today())
+    this.model = buildBacklog(list.map(s => s.product), map, today(), null)
     await this.relayout(first)
     this.$empty()
   }
@@ -178,7 +200,7 @@ class App implements Ctx {
   async refreshProduct(id: ProductId, seq?: number) {
     // Already fetched (the live event beat the reply): wait for that fetch's layout, so the caller sees the change drawn.
     if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) { await this.building; return }
-    if (!this.backlog.states.has(id)) { await this.loadAll(); return }
+    if (!this.model.states.has(id)) { await this.loadAll(); return }
     const st = await api.product(id)
     const seen = this.lastSeq.get(id) ?? 0
     this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
@@ -186,23 +208,32 @@ class App implements Ctx {
     const fresh = st.changes.filter(c => c.seq > seen)
     for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
     this.pendingFlash.push(...cardsTouched(id, fresh))
-    const states = new Map(this.backlog.states).set(id, st)
-    const products = this.backlog.products.map(p => (p.id === id ? st.product : p))
-    this.backlog = buildBacklog(products, states, today())
+    const states = new Map(this.model.states).set(id, st)
+    const products = this.model.products.map(p => (p.id === id ? st.product : p))
+    this.model = buildBacklog(products, states, today(), null)
     await this.relayout(false)
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
   private grid: PortfolioGrid = { cols: 1, gap: 0, byWidth: false }
+  /** How the last layout reads a product (layout.ts readShape): by the map's width, or (null) as a landscape card. */
+  private read: ReadShape | null = null
 
   /**
-   * The grid the portfolio wants on this map, for its clear areas (the same the portfolio is fitted in). It is asked
-   * when the map's width changes, never its height alone: a phone's sheet opening lays nothing out again.
+   * The grid the portfolio wants on this map, for its clear areas (the same the portfolio is fitted in), and how it
+   * reads a product. It is asked when the map's width changes, never its height alone: a phone's sheet opening lays
+   * nothing out again.
    */
-  private layoutGrid(): PortfolioGrid {
+  private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null } {
     const s = this.stageEl.getBoundingClientRect()
     const areas = clearAreas(s.width, s.height, this.overlays())
-    return portfolioGrid(this.backlog.tree.children[0].length, areas.map(a => [a[2], a[3]]))
+    return { grid: portfolioGrid(this.model.tree.children[0].length, areas.map(a => [a[2], a[3]])), read: readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2]))) }
+  }
+
+  /** Whether the map now wants another layout than the last (layoutShape): another grid, or another read shape. */
+  private reshaped(): boolean {
+    const { grid: g, read: r } = this.layoutShape(), was = this.read
+    return g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth || !r !== !was || (!!r && !!was && (r.width !== was.width || r.across !== was.across))
   }
 
   /** The place the view is in and the selection, by id, to refit after the layout changes. */
@@ -219,6 +250,7 @@ class App implements Ctx {
     this.renderer.anchor = null
     const t = this.backlog.tree, p = t.byId.get(place) ?? 0, s = selected ? t.byId.get(selected) ?? -1 : -1
     const i = s > 0 && (s === p || t.isAncestor(s, p)) ? s : p
+    this.ensureFor(i)
     if (i > 0) {
       const v = this.upView(i) ?? this.landing(i).view
       this.cam.set(...v)
@@ -234,24 +266,32 @@ class App implements Ctx {
     this.building = (async () => {
       do {
         this.rebuildAgain = false
-        const bl = this.backlog
-        // The portfolio's grid follows the map (layoutGrid): a phone lays a dozen products two across.
-        this.grid = this.layoutGrid()
-        const local = await runLayout(layoutJobs(bl.tree, this.grid))
-        if (bl !== this.backlog) continue
-        this.swap(bl, placeWorld(bl.tree, local), first)
+        const bl = this.model
+        // The portfolio's grid follows the map (layoutShape): a phone lays a dozen products two across; and a map that
+        // reads products by width lays them out a second time, each tall, its columns stacked to that width.
+        const { grid, read } = this.layoutShape()
+        this.grid = grid; this.read = read
+        const tall = read ? buildBacklog(bl.products, bl.states, today(), read) : null
+        const [local, tallLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null])
+        if (bl !== this.model) continue
+        this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, read: tall && tallLocal ? { backlog: tall, world: placeWorld(tall.tree, tallLocal) } : null }, first)
         first = false
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
     return this.building
   }
 
-  private swap(bl: Backlog, world: World, first: boolean) {
+  /** Swaps new layouts in, the view staying in the one it was in (the portfolio's, or products read by width) where it can. */
+  private swap(builds: { flat: Build; read: Build | null }, first: boolean) {
+    const wasRead = !!this.builds?.read && this.backlog === this.builds.read.backlog
+    this.builds = builds
+    const { backlog: bl, world } = wasRead && builds.read ? builds.read : builds.flat
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.where(), data: this.renderer.data, selected: this.renderer.selected } : null
     // The last go-to names cards by their place in the old tree: a new layout ends it, except that a place the view
     // rests on stays the place once the view is kept on it below.
     const pinned = old && this.atAim() ? (this.aim!.node === 0 ? 0 : old.tree.nodes[this.aim!.node].id) : null
     if (old) this.aim = null
+    this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
     if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
@@ -288,9 +328,56 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
+  /**
+   * Puts the view in the layout that suits card `target`: inside a product (target > 0) a map that reads products by
+   * width shows them tall, their columns stacked to its width; at the portfolio (0) its compact grid. A card in view
+   * keeps its spot and width on screen: going in, the place's deepest card (else `target`'s product); going out, the
+   * product the view is in (else the one nearest the view's centre). So a product unfolds, or folds back, where it
+   * stands, and the cards round it move.
+   */
+  private ensureFor(target: number) {
+    const read = this.builds?.read
+    if (!read) return
+    const b = target > 0 ? read : this.builds!.flat
+    if (b.backlog === this.backlog) return
+    const here = this.where()
+    const anchor = target > 0 ? (here.length > 1 ? here.at(-1)! : this.chain(target)[1]) : here[1] ?? this.nearestProduct()
+    this.useBuild(b, anchor)
+  }
+
+  /** The product whose card is nearest the view's centre (on it, 0 away), or the portfolio when there is none. */
+  private nearestProduct(): number {
+    const [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2)
+    const away = (i: number) => { const [x, y, w, h] = this.rectOf(i); return Math.hypot(Math.max(x - cx, 0, cx - x - w), Math.max(y - cy, 0, cy - y - h)) }
+    return this.backlog.tree.children[0].reduce((b, i) => (b === 0 || away(i) < away(b) ? i : b), 0)
+  }
+
+  /** Shows layout `b` in place of the current one, card `anchor` keeping its spot and width on screen. */
+  private useBuild(b: Build, anchor: number) {
+    const r = this.renderer, selected = r.selected
+    const [ox, oy, ow] = this.rectOf(anchor)
+    this.backlog = b.backlog; this.world = b.world
+    r.setWorld(b.backlog.tree, b.backlog.data, b.world)
+    r.selected = selected
+    this.minimap.tree = b.backlog.tree; this.minimap.world = b.world
+    const n = b.world.rect, nx = n[anchor * 4], ny = n[anchor * 4 + 1], k = n[anchor * 4 + 2] / ow
+    this.cam.remap(ox, oy, nx, ny, k)
+    if (this.aim) { const [x, y, z] = this.aim.end; this.aim.end = [nx + (x - ox) * k, ny + (y - oy) * k, z / k] }
+    this.herePath = ''
+    this.dirty = true
+  }
+
+  /**
+   * The view came to rest after a gesture or a flight: it is put in the layout its place suits (ensureFor: a product
+   * unfolds to the map's shape once a pinch or the wheel rests in it).
+   */
+  private atRest() {
+    this.ensureFor(this.where().at(-1)!)
+  }
+
   private $empty() {
     const empty = $('empty')
-    empty.hidden = this.backlog.products.length > 0
+    empty.hidden = this.model.products.length > 0
   }
 
   /** Server-sent events: refetch the product that changed; the camera stays where it is. */
@@ -448,14 +535,14 @@ class App implements Ctx {
   /** Ctrl+Z: undoes your latest change in the products the log shows (core/undo.ts keyUndoTarget); with `redo`, redoes your last undo. */
   private undoKey(redo: boolean) {
     const pid = this.contextProduct()
-    const logs = [...this.backlog.states.values()].filter(st => !pid || st.product.id === pid).map(st => ({ productId: st.product.id, changes: st.changes }))
+    const logs = [...this.model.states.values()].filter(st => !pid || st.product.id === pid).map(st => ({ productId: st.product.id, changes: st.changes }))
     const t = keyUndoTarget(logs, redo)
     if (t) void this.undo(t.productId, t.seq)
     else this.notice(redo ? 'Nothing to redo.' : 'Nothing of yours to undo here.')
   }
 
   addMaterial(productId: ProductId) {
-    const p = this.backlog.products.find(x => x.id === productId)
+    const p = this.model.products.find(x => x.id === productId)
     if (p) addMaterialDialog(p, () => void this.refreshProduct(productId), t => this.notice(t))
   }
 
@@ -554,7 +641,7 @@ class App implements Ctx {
 
   private refreshBar() {
     const pid = this.contextProduct()
-    $<HTMLButtonElement>('btn-material').disabled = !pid && this.backlog.products.length !== 1
+    $<HTMLButtonElement>('btn-material').disabled = !pid && this.model.products.length !== 1
     // Back steps back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
     if (this.places) {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.where().length <= 1
@@ -615,7 +702,7 @@ class App implements Ctx {
     if (into < 0) while (from > 0 && !drawn(from)) from = tree.parent[from]
     // A selection out of sight: the first arrow selects the drawn card holding it, so the ring is seen before moving on.
     if (into < 0 && from !== r.selected) { if (from > 0) this.select(this.backlog.data[from].id); return }
-    const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].size }
+    const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].cell }
     let next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? arrowTarget(cards, from, dir) : -1
     // A card the step lands on in a column too closed to show it stands for its drawn holder.
     if (into < 0) while (next > 0 && !drawn(next)) next = tree.parent[next]
@@ -652,6 +739,7 @@ class App implements Ctx {
   /** Shows the whole portfolio, clear of the map's overlays: at once on the first load, else as a flight; returns where the view ends. */
   private fitAll(instant: boolean): [number, number, number] {
     if (!instant) return this.aimAt(0, () => this.portfolioView())
+    this.ensureFor(0)
     this.renderer.anchor = null
     const v = this.portfolioView()
     this.cam.set(...v)
@@ -710,8 +798,9 @@ class App implements Ctx {
    * larger than the stage's clear area: an item lands at most of it and wide enough for its open face where there
    * is room; a container lands whole where its cards can be read so, else across its whole width, top first, where
    * they can be read that way, else (a product on a phone or a program's roadmap on a small window) on its first
-   * column, which is then the place. A product `named` outright (a search pick, its crumb, an Inside row) is the place
-   * even where its columns cannot be read: it lands whole, and its Details list its horizons to go on to. Whatever
+   * column, which is then the place. A product read by width (a phone, 200%) lands across the clear width, top first.
+   * A product `named` outright (a search pick, its crumb, an Inside row) is the place even where its columns cannot be
+   * read: it lands whole, and its Details list its horizons to go on to. Whatever
    * lands shows no more than a strip of the header band of the card holding it (logic.ts underBand).
    */
   private landing(i: number, named = false): { node: number; view: [number, number, number] } {
@@ -725,11 +814,18 @@ class App implements Ctx {
     if (!t.children[i].length) return { node: i, view: band(diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i), CHIP_ROOM)) }
     // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
     // drawn whole), and its first column's cards to be read.
-    const first = t.children[i][0], columns = !!t.nodes[first].size
+    const first = t.children[i][0], columns = !!t.nodes[first].cell
     const minZ = columns ? Math.max(this.readZ(i, PRODUCT_INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
     // A product's first column (This week) lands at the clear area's left margin, not in the middle: nothing is left of
     // it, and the room goes to the column after it, which then shows whole where it fits.
-    const lead = (v: [number, number, number]) => (p > 0 && t.nodes[i].size && t.children[p][0] === i && t.children[p].length > 1 ? leftAligned(v, card, stage, this.rectOf(t.children[p][1]), minZ) : v)
+    const lead = (v: [number, number, number]) => (p > 0 && t.nodes[i].cell && t.children[p][0] === i && t.children[p].length > 1 ? leftAligned(v, card, stage, this.rectOf(t.children[p][1]), minZ) : v)
+    // A product read by width (a phone, 200%: layout.ts readShape) lands across the clear width, top first: its first row
+    // of columns (This week, This month) at the top, their names and their cards' names readable, the rest read by
+    // panning down.
+    if (t.nodes[i].kind === 'product' && t.nodes[i].size) {
+      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL)
+      return { node: i, view: diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z) }
+    }
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
@@ -754,7 +850,7 @@ class App implements Ctx {
     const l = this.landing(i, true)
     if (l.node === i) return l.view
     const whole = diveView(this.rectOf(i), this.stage(), 0.9)
-    const columns = !!this.backlog.tree.nodes[this.backlog.tree.children[i][0]]?.size
+    const columns = !!this.backlog.tree.nodes[this.backlog.tree.children[i][0]]?.cell
     return whole[2] >= this.readZ(i, columns ? PRODUCT_INNER_PX : INNER_PX) ? whole : null
   }
 
@@ -764,8 +860,8 @@ class App implements Ctx {
    * read at COLUMN_READ_PX whichever is asked.
    */
   private readZ(i: number, px: number): number {
-    const size = this.backlog.tree.nodes[i].size
-    return size ? (COLUMN_READ_PX * size[0]) / (this.world.rect[i * 4 + 2] * CARD_W) : px / (CARD_W * openScale(this.world, i))
+    const { cell, size } = this.backlog.tree.nodes[i]
+    return cell && size ? (COLUMN_READ_PX * size[0]) / (this.world.rect[i * 4 + 2] * CARD_W) : px / (CARD_W * openScale(this.world, i))
   }
 
   /** Flies to a view given as its centre and zoom; returns where it lands. */
@@ -776,6 +872,7 @@ class App implements Ctx {
 
   /** Flies into a card (see landing); returns the card landed on, which the caller selects. */
   private flyToNode(i: number, record: boolean, named = false): number {
+    this.ensureFor(i)
     const { node } = this.landing(i, named)
     this.flyToPlace(node, () => this.landing(node, named).view, record)
     return node
@@ -800,6 +897,7 @@ class App implements Ctx {
 
   /** Starts the flight to card i's view, kept so a stage that changes on the way (resize observer) can aim it again. */
   private aimAt(i: number, view: () => [number, number, number]): [number, number, number] {
+    this.ensureFor(i)
     this.renderer.anchor = null
     const end = this.flyToView(view())
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
@@ -860,8 +958,10 @@ class App implements Ctx {
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
     if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
-    // A product the link names is named outright, as a search pick is: it lands whole, and its address stays its own.
+    // A product the link names is named outright, as a search pick is: it is the place it lands on (whole, or read by
+    // width on a phone or at 200%), and its address stays its own.
     const named = this.backlog.tree.nodes[place].kind === 'product'
+    this.ensureFor(place)
     let land = this.landing(place, named)
     if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
@@ -1116,9 +1216,14 @@ class App implements Ctx {
   /** Works out card i's view going up to it, for a flight there (aimAt); a stage that cannot show it whole any more lands as going in would. */
   private upAim(i: number): () => [number, number, number] { return () => this.upView(i) ?? this.landing(i).view }
 
-  /** Card i's view going up to it (upView), when that is not the view already shown; else null. */
+  /**
+   * Card i's view going up to it (upView), when that is not the view already shown; else null. A product the view is
+   * inside but not at is always shown (a phone or 200% reads This week across about the product's own view): going up
+   * there makes the product the place, never skips it for the portfolio.
+   */
   private shows(i: number): [number, number, number] | null {
     const v = this.upView(i), now = this.view()
+    if (v && this.backlog.tree.nodes[i].kind === 'product' && this.where().at(-1) !== i) return v
     return v && !same(now, { x: v[0], y: v[1], z: v[2], selected: now.selected }, this.cam.w) ? v : null
   }
 
@@ -1158,7 +1263,7 @@ class App implements Ctx {
     $('btn-forward').addEventListener('click', () => this.places.forward())
     $('btn-product').addEventListener('click', () => newProductDialog(async id => { await this.loadAll(); this.select(`p:${id}`, true) }))
     $('btn-material').addEventListener('click', () => {
-      const pid = this.contextProduct() ?? (this.backlog.products.length === 1 ? this.backlog.products[0].id : null)
+      const pid = this.contextProduct() ?? (this.model.products.length === 1 ? this.model.products[0].id : null)
       if (pid) this.addMaterial(pid)
       else this.notice('Zoom into a product first, or select one.')
     })

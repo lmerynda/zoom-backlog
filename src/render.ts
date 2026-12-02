@@ -293,13 +293,14 @@ export class Renderer {
   open(i: number): number {
     if (i === 0) return 1
     if (this.openStamp[i] === this.frameNo) return this.openMemo[i]
-    const size = this.tree.nodes[i].size, kind = this.tree.nodes[i].kind
-    const card = size ? (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / size[0] : CARD_W * openScale(this.world, i) * this.cam.z
-    let v = !this.tree.children[i].length ? 0
-      : size ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card)
+    const node = this.tree.nodes[i], kind = node.kind, column = !!node.cell && !!node.size
+    const card = column ? (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / node.size![0] : CARD_W * openScale(this.world, i) * this.cam.z
+    const kids = this.tree.children[i]
+    let v = !kids.length ? 0
+      : column ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card)
       : kind === 'product' ? this.productOpen(i)
       : smooth(OPEN_A, OPEN_B, card)
-    if (v < 1 && this.tree.children[i].length) {
+    if (v < 1 && kids.length) {
       // The place (and what holds it) opens at a column's smaller cards: the view is about it, so it is not left a giant
       // closed card while a neighbour the same size is open (Harbor at 200%, the place from the fourth notch).
       if (this.here.includes(i) || i === this.place || (this.place > 0 && this.tree.isAncestor(i, this.place))) v = Math.max(v, smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card))

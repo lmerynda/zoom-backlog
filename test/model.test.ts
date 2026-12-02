@@ -24,7 +24,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29')
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null)
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)
@@ -326,12 +326,12 @@ describe('roadmap quarters', () => {
 
   it('give a roadmap\'s Done of four or more cards two lanes where that draws the product larger (council round four C5)', () => {
     // The 12-team program's Atlas Payments: ten horizons, then Done with four cards, in two rows.
-    const { sizes, cells } = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4)
+    const { sizes, cells } = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4, null)
     expect(Math.max(...cells.map(c => c[1]))).toBe(1)
     expect(sizes.at(-1)).toEqual(stackSize(2, 2, 80))
     // Three cards stay one lane.
-    expect(productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 3).sizes.at(-1)).toEqual(columnSize(3))
-    expect(productColumns([], 0)).toEqual({ sizes: [], cells: [] })
+    expect(productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 3, null).sizes.at(-1)).toEqual(columnSize(3))
+    expect(productColumns([], 0, null)).toEqual({ sizes: [], cells: [] })
   })
 
   it('wrap by the product\'s shape: a few columns in one row, a two-year roadmap in rows read like text', () => {
@@ -340,7 +340,7 @@ describe('roadmap quarters', () => {
     // A product of week, month, Later and Done (two to four cards each) keeps one row.
     expect(wrapColumns([3, 3, 4, 1].map(columnSize), aspect).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
     // The 12-team stress program's product: eleven columns, most with one or two cards, wraps into two rows, six and five.
-    const program = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4).cells
+    const program = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4, null).cells
     expect(rowsOf(program)).toBe(2)
     expect(program.slice(5, 7)).toEqual([[5, 0], [0, 1]])
     // Every wrap reads like text: the k-th column is at (k mod n, k div n).
