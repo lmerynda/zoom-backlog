@@ -509,8 +509,10 @@ try {
   check('P2 a source title is a result of its own, in its product\'s material', p2src.some(l => l.startsWith('Planning call, 24 Nov, Material, Harbor Notes')), p2src.join(' | '))
   await page.locator('#search li[role=option]', { hasText: 'Material, Harbor Notes' }).first().click()
   await settle()
-  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent) }))
-  check('P2 picking it goes to the product and lights the source in Material', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+  const p2mat = await page.evaluate(() => ({ sel: window.__zb.selected(), found: [...document.querySelectorAll('#details .found')].map(e => e.textContent), reader: document.getElementById('reader').hidden ? null : document.getElementById('reader-title')?.textContent }))
+  check('P2 picking it goes to the product, lights the source in Material and opens it in the reader', p2mat.sel === 'p:harbor' && p2mat.found.join() === 'Planning call, 24 Nov' && p2mat.reader === 'Planning call, 24 Nov', JSON.stringify(p2mat))
+  await page.keyboard.press('Escape')
   await page.locator('#search input').waitFor({ state: 'hidden' })
 
   // ---- B9: Undo buttons say what they undo, an undo's button says Redo; Back and Forward disabled with nowhere to go
@@ -2576,6 +2578,30 @@ try {
       await p.keyboard.press('Shift'); await p.waitForTimeout(200)
       const t = await look()
       check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
+      await p.context().close()
+    }
+
+    // P3: Enter on a material result ("Planning call, 24 Nov") opens it in the reader; Close gives focus to its button in
+    // Details' Material list, the whole row (its kind, date and pill) in sight above the panel's foot fade.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      await p.locator('#btn-search').click()
+      await p.locator('#search input').fill('planning call')
+      const active = await p.evaluate(() => document.querySelector('#search li.on')?.getAttribute('aria-label'))
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      await rest6(p)
+      const reader = await p.evaluate(() => document.getElementById('reader').hidden ? null : document.getElementById('reader-title').textContent)
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-reader.png` })
+      await p.locator('#reader [data-act="close-reader"]').click()
+      await p.waitForTimeout(200)
+      const back = await p.evaluate(() => {
+        const a = document.activeElement, row = a?.closest('li')?.getBoundingClientRect(), panel = document.getElementById('panel-details').getBoundingClientRect()
+        return { focus: a?.matches('#details .sources button[data-source]') ? a.textContent : a?.id || a?.className, row: row && [row.top, row.bottom].map(Math.round), panel: [panel.top, panel.bottom].map(Math.round), vh: innerHeight, sheet: document.getElementById('sheet-grip').getAttribute('aria-expanded') }
+      })
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-closed.png` })
+      check(`P3 ${vp.width}x${vp.height}: Enter on the material result opens it in the reader`, active?.startsWith('Planning call, 24 Nov, Material') && reader === 'Planning call, 24 Nov', `${active} / ${reader}`)
+      check(`P3 ${vp.width}x${vp.height}: Close gives focus to its button in Details, the whole row in sight`, back.focus === 'Planning call, 24 Nov' && !!back.row && back.row[0] >= back.panel[0] && back.row[1] <= back.panel[1] - 24 && back.panel[1] <= back.vh && (vp.width >= 700 || back.sheet === 'true'), JSON.stringify(back))
       await p.context().close()
     }
   }
