@@ -125,6 +125,7 @@ class App implements Ctx {
       }
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
+        this.renderer.avoid = this.overlays()
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
@@ -583,12 +584,17 @@ class App implements Ctx {
    * else laid over it (a sheet) leave clear. Measured from the page, so it follows the stylesheet's layouts.
    */
   private stage(): Stage {
-    const s = this.stageEl.getBoundingClientRect(), overlays: Rect[] = []
+    return { w: this.cam.w, h: this.cam.h, clear: clearAreas(this.cam.w, this.cam.h, this.overlays()) }
+  }
+
+  /** What the page lays over the map, as rects on the stage: the minimap, the map buttons, a sheet over it. */
+  private overlays(): Rect[] {
+    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
     for (const el of [$('minimap'), $('zoomctl'), this.dock]) {
       const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0) overlays.push([r.left - s.left, r.top - s.top, r.width, r.height])
+      if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }
-    return { w: this.cam.w, h: this.cam.h, clear: clearAreas(this.cam.w, this.cam.h, overlays) }
+    return out
   }
 
   /**

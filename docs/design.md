@@ -123,7 +123,8 @@ standing automation and waits for the user's go.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
-   edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"). An item keeps its own horizon (the owner,
+   edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
+   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.

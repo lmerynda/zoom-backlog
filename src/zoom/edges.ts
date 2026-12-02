@@ -183,3 +183,25 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
   }
   return out
 }
+
+/**
+ * Where a link's chip, w x h and first placed at (x0, y0) inside a W x H map 6 px in from its edges, is drawn: there,
+ * or slid along the edge it sits on (up and down a side, across the top or bottom) to the nearest spot clear of every
+ * rect in the first of `layers` it can be clear of (the first layer holds everything to keep off, the next less);
+ * null when no spot on that edge is clear of the last layer.
+ */
+export function chipSpot(x0: number, y0: number, w: number, h: number, W: number, H: number, layers: [number, number, number, number][][]): [number, number] | null {
+  const m = 6, side = x0 <= m + 0.5 || x0 + w >= W - m - 0.5
+  const hit = (x: number, y: number, rs: [number, number, number, number][]) => rs.some(([rx, ry, rw, rh]) => x < rx + rw + 4 && rx < x + w + 4 && y < ry + rh + 4 && ry < y + h + 4)
+  const step = (side ? h : w) + 6, span = side ? H : W
+  for (const rs of layers) {
+    for (let k = 0; k * step < span; k++) {
+      for (const d of k ? [k * step, -k * step] : [0]) {
+        const x = side ? x0 : x0 + d, y = side ? y0 + d : y0
+        if (x < m - 1e-9 || y < m - 1e-9 || x + w > W - m + 1e-9 || y + h > H - m + 1e-9) continue
+        if (!hit(x, y, rs)) return [x, y]
+      }
+    }
+  }
+  return null
+}

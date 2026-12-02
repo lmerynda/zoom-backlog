@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
+import { chipSpot, clipPolyline, dashSegments, EdgeRouter } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -119,6 +119,13 @@ export class Renderer {
   private flashes = new Map<string, number>()
   private glow = new Map<number, number>()
   /** This frame's quote cards inside open items, in screen coordinates, for pickQuote. */
+  /**
+   * Screen rects the page lays over the map (the minimap, the map buttons, a first-visit line), set by the page before
+   * each frame: a link's chip keeps out of them.
+   */
+  avoid: [number, number, number, number][] = []
+  /** This frame's open item faces with words on them, in screen coordinates: a chip keeps off them where it can. */
+  private faces: [number, number, number, number][] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
@@ -435,6 +442,7 @@ export class Renderer {
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.quoteCards = []
+    this.faces = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     this.relate()
@@ -613,6 +621,7 @@ export class Renderer {
     const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
     if (w < 120 || h < 80) return false
     const o = { ...card, x: x0, y: y0 }
+    if (card.alpha > 0.3) this.faces.push([x0, y0, w, h])
     const { kk, level, two } = this.faceScale(d, w, h, o.k)
     const size = 24
     // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
@@ -882,11 +891,16 @@ export class Renderer {
   /** A small chip where a link leaves the map, inside its edge, naming the card at the link's far end. */
   private drawChips(chips: Map<number, { x: number; y: number; color: number; alpha: number; text: string }>) {
     const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4, m = 6
+    const placed: [number, number, number, number][] = []
     for (const [far, c] of chips) {
       if (c.alpha < 0.3) continue
       const [line] = this.wrap(c.text, size, false, 220, 1)
       const tw = (this.width(line, false) * size) / FONT_PX, bw = tw + 2 * padX, bh = size * 1.2 + 2 * padY
-      const x = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
+      const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
+      const at = chipSpot(x0, y0, bw, bh, W, H, [[...this.avoid, ...this.faces, ...placed], [...this.avoid, ...placed]])
+      if (!at) continue
+      const [x, y] = at
+      placed.push([x, y, bw, bh])
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: 0.92 * c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
       this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
     }

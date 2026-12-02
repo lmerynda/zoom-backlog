@@ -872,6 +872,16 @@ try {
     check('200% zoom: no minimap; Details gets the dock, Changes behind its tab', await short.evaluate(() =>
       !document.getElementById('minimap').offsetHeight && !document.getElementById('panel-log').offsetHeight && document.getElementById('panel-details').offsetHeight > 250))
     check('200% zoom: nothing runs off screen', await noOverflow(short))
+    // A link's chip at the map's edge keeps out from under the Fit button and off the open item's words
+    // (test/zoom/chips.test.ts slides one along the bottom edge out from under Fit).
+    const chipClash = () => short.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), f = document.getElementById('zoomctl').getBoundingClientRect()
+      const fit = [f.left - s.left, f.top - s.top, f.width, f.height], t = window.__zbText(), hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      const chips = t.filter(c => c.role === 'chip'), words = t.filter(w => /^(o|q)/.test(w.role)).map(w => w.box)
+      return { chips: chips.length, clash: chips.filter(c => hit(c.box, fit) || words.some(w => hit(c.box, w))).map(c => c.text) }
+    })
+    const atItem = await chipClash()
+    check('K6 200% zoom: link chips stay clear of the Fit button and the open item\'s words', atItem.chips >= 1 && atItem.clash.length === 0, JSON.stringify(atItem))
     // K1: Harbor's columns cannot be read whole on a 420 px map: a link into it lands on its first column, whole and selected.
     await short.goto(`${BASE}/?in=p:harbor`)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
