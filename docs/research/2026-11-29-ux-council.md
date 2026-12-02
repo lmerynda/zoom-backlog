@@ -160,3 +160,44 @@ reduced motion) pass on the combined build, and the live app shows it on the own
   px at 1440; a column of five cards draws titles near 9 px, and there is no "+N more" (cards stay on the map).
 - An empty horizon stays a closed "Not planned yet" card beside open columns: kept on purpose, it says there is
   nothing there.
+
+# Round three, 2026-11-30: four seats, scored out of 10
+
+The owner set the bar at 9 out of 10 from every seat. Four seats: Opus 5.5 and Fable 5.2 (driving their own stacks),
+GPT-6.2 Astra (Codex, driving its own stack) and Gemini 4 Neon (Antigravity, screenshots and source only).
+
+## Scores
+Opus 7, Fable 7, Neon 7, Astra 7.5. What all four named:
+- the 12-team product landed larger than the stage under a huge header;
+- tiny or clipped text;
+- phone and 200% views cut off;
+- no visible focus on the map;
+- a squeezed Details panel;
+- undo stranding the camera.
+
+## Status, round three (after the build)
+Fixed in three streams (canvas, camera, page) and an integration pass:
+- Landings fit the area nothing floats over: the dock, minimap, map buttons and phone sheet.
+- Each product uses one card size, its band is about 0.1 of its height, and text has floors (9 / 10 / 10.5 px) and
+  shrinks to them before it is cut.
+- Links are at most 2 px and end in a chip at the map edge.
+- An open item's face is laid out at the size that fits the most of it.
+- A click on a quote opens a modal reader.
+- Your own undo and redo fly to the change.
+- A focus ring shows on the map, Details has room, search shows counts, and tallies say what they count.
+
+# Round four, 2026-12-02
+
+## Scores
+Opus 7.5, Fable 7.5, Neon 8, Astra 8. Look and feel now scores 8.5 to 9; small screens (6.5 to 7) hold the scores
+down. What the seats named:
+- link chips sitting on card words and drifting from their lines;
+- the portfolio tally cut beside "1 new source";
+- names cut with "…" at large sizes;
+- an epic landing wider than a phone;
+- the 12-team portfolio wordless at 320 and 200%;
+- the program roadmap using 40% of the stage at 1440;
+- search at 200% selecting a row out of view;
+- the product hard to reach as a place on narrow maps.
+
+Fix list and reports: the council folder's round4.
