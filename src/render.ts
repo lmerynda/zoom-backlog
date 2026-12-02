@@ -199,7 +199,7 @@ export class Renderer {
     for (const l of this.labels.values()) l.t.destroy()
     for (const s of this.iconSprites.values()) s.destroy()
     this.labels.clear(); this.iconSprites.clear(); this.shown = []
-    this.selected = -1; this.hover = -1; this.here = here; this.relatedFor = -2
+    this.selected = -1; this.hover = -1; this.here = here; this.tall = null; this.relatedFor = -2
   }
 
   /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
@@ -223,10 +223,12 @@ export class Renderer {
   /**
    * On a portrait map (a phone), the item that is the place (gone into), its open face whole: it is drawn down to the
    * bottom of what is clear below it (above Fit or a sheet), so its face has the map's height for its quotes instead
-   * of its card's shape. The cards it then lies over are not drawn (drawChildren).
+   * of its card's shape. The cards it then lies over are not drawn (drawChildren). It stays tall while the view moves
+   * within a card holding it (a wheel turned over its lower part leaves the view's centre in the column), so the card
+   * under the pointer does not change mid-zoom.
    */
-  private tallItem(): { node: number; h: number } | null {
-    const i = this.place
+  private tallItem(was: number): { node: number; h: number } | null {
+    const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
     if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
     const [x, y, w, h] = this.screenRect(i)
     if (w < itemOpenAt(this.cam.w)[1]) return null
@@ -615,8 +617,9 @@ export class Renderer {
     this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
+    const was = this.tall?.node ?? -1
     this.tall = null
-    this.tall = this.tallItem()
+    this.tall = this.tallItem(was)
     this.relate()
     this.drawGrid()
     // Each changed card glows where it is drawn: itself, or the card that holds it at this zoom.
