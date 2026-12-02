@@ -2692,6 +2692,8 @@ try {
       const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
       await tap('#details [data-act="drop"]')
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      // The keyboard on its Undo holds the notice while the landing settles and it is measured (a loaded run takes over 5 s).
+      await p.locator('#undo-note [data-act="undo-note"]').focus()
       await rest7(p)
       const n = await noteBox(p)
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
@@ -2709,7 +2711,6 @@ try {
       await p.locator('#details [data-act="done"]').click()
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
       const t0 = Date.now()
-      await rest7(p)
       const n = await noteBox(p)
       await p.screenshot({ path: `${SHOTS}/R7-P3-1440-marked-done.png` })
       await p.waitForTimeout(Math.max(0, 4200 - (Date.now() - t0)))
@@ -3328,6 +3329,8 @@ try {
   }
   // ======== end round six canvas
 
+  // The check above covers the suite's first steps; every later page reports its errors into the same list.
+  check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++
