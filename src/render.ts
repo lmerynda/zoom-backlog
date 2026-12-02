@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, strayLink, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
@@ -1357,6 +1357,8 @@ export class Renderer {
       const first = parts[0], last = parts[parts.length - 1]
       const startIn = first[0] === full[0] && first[1] === full[1]
       const endIn = last[last.length - 2] === full[full.length - 2] && last[last.length - 1] === full[full.length - 1]
+      // A link with both ends off the map is drawn only where it crosses the map: a short piece down its edge names nothing.
+      if (!startIn && !endIn && strayLink(parts, this.cam.w, this.cam.h)) continue
       // Both ends lifted onto one epic (its home card and its copy in another horizon): the work blocks work inside
       // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
       const ds = this.data[e.s], dt = this.data[e.t]
@@ -1424,10 +1426,12 @@ export class Renderer {
    * A small chip where a link leaves the map, inside its edge, naming the card at the link's far end. It sits only in a
    * gutter or the map's edge strip: off every card (open or closed, the one its line leaves included), every open
    * container's band and edges, every word, overlay, quote and other chip. Its whole label near its line first, then
-   * anywhere along its edge with a leader; on a phone two whole lines before a cut one; then shortened; then the same
-   * 2 px from the edge and 1 px off what it avoids; and only then a stub, which still names the card in its hit box and
-   * flies there. Its line ends at it. It is opaque, and drawn only with its words: a dimmed chip at rest, whose words
-   * would not be drawn, is not drawn at all (its line is).
+   * anywhere along its edge with a leader; on a phone two whole lines before a cut one; then whole on the edge beside its
+   * line's, from the corner they share, its leader turned round that corner (the bottom gutter under an item at 200%);
+   * then shortened; then the same 2 px from the edge and 1 px off what it avoids; and only then a stub: a small pill in
+   * the edge strip still naming the card, short, with a 44 px hit area inside the map that flies there. Its line ends at
+   * it. It is opaque, and drawn only with its words: a dimmed chip at rest, whose words would not be drawn, is not drawn at
+   * all (its line is).
    */
   private drawChips(chips: Map<number, Chip>) {
     const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4
@@ -1437,9 +1441,12 @@ export class Renderer {
     const narrow = W < 600
     this.chips = []
     this.stubs = 0
-    // Where it may go, in order: [reach along its edge, room for its label, lines], each 6 px in and 4 px clear, then 2 and 1.
+    // Where it may go, in order: [reach along its edge, room for its label, lines], each 6 px in and 4 px clear, then 2
+    // and 1. With no reach limit, the spot along its edge or along the edge beside it (from the corner the two share),
+    // whichever its leader reaches sooner.
     const shapes: [number, number, number][] = [[CHIP_REACH, 360, 1], [Infinity, 360, 1], [CHIP_REACH, 220, 1], [Infinity, 220, 1], ...(narrow ? [[CHIP_REACH, 150, 2], [Infinity, 150, 2]] as [number, number, number][] : []), [CHIP_REACH, 150, 1], [Infinity, 150, 1], [CHIP_REACH, 100, 1], [Infinity, 100, 1]]
     const tries = [...shapes.map(s => [...s, 6, 4]), ...shapes.filter(s => s[0] === Infinity).map(s => [...s, 2, 1])]
+    const reachOf = (c: Chip, box: [number, number, number, number], turn: boolean) => { const p = leaderPath([c.x, c.y], box, W, H, turn); let n = 0; for (let k = 2; k < p.length; k += 2) n += Math.abs(p[k] - p[k - 2]) + Math.abs(p[k + 1] - p[k - 1]); return n }
     // Each spot in turn for every chip still without one, so one chip's far spot never takes another's near one.
     const left: [number, Chip][] = []
     for (const [far, c] of chips) {
@@ -1447,22 +1454,39 @@ export class Renderer {
       else c.draw(c.part)
     }
     for (const [reach, room, lines, m, pad] of tries) {
-      for (let j = 0; j < left.length; j++) {
-        const [far, c] = left[j], a = this.settle(c.alpha)
+      // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
+      // shortest is placed first (a line that passes right by a spot takes it before another's slides there), then again.
+      const find = (c: Chip) => {
         const taken = [...this.avoid, ...this.words, ...quotes, ...placed, ...cards, ...this.frames]
         const full = `${c.prefix}${c.title}${c.more > 0 ? ` +${c.more}` : ''}`
         // The count of further cards ("+1") is kept whole: only the name is shortened; two lines only where both are whole.
         const text = lines === 1 ? [chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX)] : this.wrap(full, size, false, room, 2)
-        if (lines === 2 && (text.length < 2 || text.some(l => l.endsWith('…')) || text.join(' ') !== full)) continue
+        if (lines === 2 && (text.length < 2 || text.some(l => l.endsWith('…')) || text.join(' ') !== full)) return null
         const tw = Math.max(...text.map(l => (this.width(l, false) * size) / FONT_PX)), bw = tw + 2 * padX, bh = text.length * size * 1.2 + 2 * padY
-        const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
-        const at = chipSpot(x0, y0, bw, bh, W, H, [taken], reach, m, pad)
-        if (!at) continue
-        const [x, y] = at
+        const spots: { at: [number, number]; turn: boolean }[] = []
+        const own = chipSpot(Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), Math.min(H - m - bh, Math.max(m, c.y - bh / 2)), bw, bh, W, H, [taken], reach, m, pad)
+        if (own) spots.push({ at: own, turn: false })
+        if (reach === Infinity) {
+          // The edges beside its line's, each from the corner the two share.
+          const side = c.x <= 2 || c.x >= W - 2
+          const starts: [number, number][] = side
+            ? [[c.x <= 2 ? m : W - m - bw, m], [c.x <= 2 ? m : W - m - bw, H - m - bh]]
+            : [[m, c.y <= 2 ? m : H - m - bh], [W - m - bw, c.y <= 2 ? m : H - m - bh]]
+          for (const [x0, y0] of starts) { const at = chipSpot(x0, y0, bw, bh, W, H, [taken], Infinity, m, pad, side ? 'x' : 'y'); if (at) spots.push({ at, turn: true }) }
+        }
+        if (!spots.length) return null
+        const best = spots.map(o => ({ ...o, run: reachOf(c, [...o.at, bw, bh], o.turn) })).reduce((b, o) => (o.run < b.run - 1 ? o : b))
+        return { ...best, text, full, bw, bh }
+      }
+      for (;;) {
+        const found = left.flatMap(([, c], j) => { const f = find(c); return f ? [{ j, f }] : [] })
+        if (!found.length) break
+        const { j, f } = found.reduce((b, o) => (o.f.run < b.f.run ? o : b))
+        const [far, c] = left[j], a = this.settle(c.alpha), { text, full, bw, bh, turn } = f, [x, y] = f.at
         placed.push([x, y, bw, bh])
-        left.splice(j--, 1)
+        left.splice(j, 1)
         // The line ends at the chip where it passes near it, joined to it; else it runs to the edge and a leader along
-        // the edge joins the two.
+        // the edge (round the corner, for a chip turned onto the edge beside) joins the two.
         const trim = trimToChip(c.part, c.exitAtStart, [x, y, bw, bh], LEADER)
         let leader = false
         if (trim) {
@@ -1471,39 +1495,43 @@ export class Renderer {
           if (Math.hypot(trim.to[0] - ex, trim.to[1] - ey) > 1.5) { g.moveTo(ex, ey).lineTo(trim.to[0], trim.to[1]).stroke({ width: 1.5, color: c.color, alpha: a, cap: 'round' }); leader = true }
         } else {
           c.draw(c.part)
-          leader = this.leader(c, x, y, bw, bh, a)
+          leader = this.leader(c, [x, y, bw, bh], turn, a)
         }
         g.roundRect(x, y, bw, bh, Math.min(bh / 2, 11)).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
         this.text(far, 'chip', text.length === 2 ? full : text[0], { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: text.length === 2 ? room : 1000, maxLines: text.length })
         this.chips.push({ x, y, w: bw, h: bh, id: c.id, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], leader, stub: false })
       }
     }
-    // No room anywhere on its edge: a stub where the line leaves says it goes on; a tap on it still flies to the card.
-    for (const [, c] of left) {
+    // No room anywhere on either edge: a stub where the line leaves, a small pill in the edge strip that still names the
+    // card, short ("Merge ed…", or "+1" with no room for a word); its hit area 44 px square inside the map flies there.
+    for (const [far, c] of left) {
       c.draw(c.part)
       this.stubs++
-      const sx = Math.min(W - 4, Math.max(4, c.x)), sy = Math.min(H - 4, Math.max(4, c.y))
-      g.circle(sx, sy, 3.5).fill({ color: c.color, alpha: c.alpha }).stroke({ width: 1.5, color: COLORS.base, alpha: c.alpha })
-      this.chips.push({ x: sx - 16, y: sy - 16, w: 32, h: 32, id: c.id, text: '', near: this.data[c.near].id, exit: [c.x, c.y], leader: false, stub: true })
+      const s = 11, px = 5, py = 2, measure = (t: string) => (this.width(t, false) * s) / FONT_PX
+      const label = measure(chipLabel('', c.title, c.more, 64, measure)) <= 64 && c.title.length > 1 ? chipLabel('', c.title, c.more, 64, measure) : `+${c.more + 1}`
+      const bw = measure(label) + 2 * px, bh = s * 1.2 + 2 * py
+      const x0 = Math.min(W - 2 - bw, Math.max(2, c.x - bw / 2)), y0 = Math.min(H - 2 - bh, Math.max(2, c.y - bh / 2))
+      const [x, y] = chipSpot(x0, y0, bw, bh, W, H, [placed], Infinity, 2, 1) ?? [x0, y0]
+      placed.push([x, y, bw, bh])
+      g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
+      this.text(far, 'chip', label, { k: 1, x: x + px, y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
+      const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
+      this.chips.push({ x: hx, y: hy, w: Math.min(44, W), h: Math.min(44, H), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: false, stub: true })
     }
   }
 
   /**
    * A chip slid more than LEADER px from where its line leaves the map is joined to it by a thin leader along the map's
-   * edge, in the line's colour, so the chip never reads as another line's.
+   * edge (leaderPath), in the line's colour, so the chip never reads as another line's; a chip `turned` onto the edge
+   * beside its line's always is, round the corner the two edges share.
    */
-  private leader(c: Chip, x: number, y: number, w: number, h: number, alpha: number): boolean {
-    const W = this.cam.w, H = this.cam.h, e = 3
+  private leader(c: Chip, box: [number, number, number, number], turned: boolean, alpha: number): boolean {
+    const [x, y, w, h] = box
     const nx = Math.min(x + w, Math.max(x, c.x)), ny = Math.min(y + h, Math.max(y, c.y))
-    if (Math.hypot(nx - c.x, ny - c.y) <= LEADER) return false
-    const g = this.marks
-    if (c.x <= 2 || c.x >= W - 2) {
-      const ex = c.x <= 2 ? e : W - e
-      g.moveTo(c.x, c.y).lineTo(ex, c.y).lineTo(ex, ny).lineTo(c.x <= 2 ? x : x + w, ny)
-    } else {
-      const ey = c.y <= 2 ? e : H - e
-      g.moveTo(c.x, c.y).lineTo(c.x, ey).lineTo(nx, ey).lineTo(nx, c.y <= 2 ? y : y + h)
-    }
+    if (!turned && Math.hypot(nx - c.x, ny - c.y) <= LEADER) return false
+    const g = this.marks, pts = leaderPath([c.x, c.y], box, this.cam.w, this.cam.h, turned)
+    g.moveTo(pts[0], pts[1])
+    for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1])
     g.stroke({ width: 1.5, color: c.color, alpha, cap: 'round', join: 'round' })
     return true
   }

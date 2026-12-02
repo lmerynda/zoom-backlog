@@ -224,6 +224,9 @@ export function fitZoom(w: number, h: number, stage: Stage, fill: number): numbe
   return best
 }
 
+/** The room a leaf's landing on a portrait stage leaves over it: a link chip (22 px) 6 px in and 4 px clear of the card (main.ts landing). */
+export const CHIP_ROOM = 34
+
 /**
  * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the stage's clear area it is
  * largest in, zoomed in further when that is short of `minZ` (where the card is open enough to read), and never past
@@ -232,7 +235,7 @@ export function fitZoom(w: number, h: number, stage: Stage, fill: number): numbe
  * header, its first cards) with a small margin, in the clear area that shows the most of it. Of the areas that show
  * the card about as large (within a tenth of the largest), the one that puts it nearest the stage's centre wins.
  */
-export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
+export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ = Infinity, top = 0): [number, number, number] {
   const [x, y, w, h] = card
   const near = (c: number, lo: number, hi: number) => Math.min(Math.max(c, lo), hi)
   const options = areas(stage).map(([ax, ay, aw, ah]) => {
@@ -240,9 +243,9 @@ export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ 
     const seen = Math.min(1, aw / (w * z)) * Math.min(1, ah / (h * z))
     const cw = w * z, ch = h * z, m = Math.min(24, aw * 0.04)
     // Where the card's centre goes on the stage. On a portrait stage (a phone) a card sits at the top too: what follows
-    // it fills the rest, not the wordless bands of the cards holding it.
+    // it fills the rest, not the wordless bands of the cards holding it; at least `top` px under the area's top.
     const sx = cw <= aw ? near(stage.w / 2, ax + cw / 2, ax + aw - cw / 2) : ax + m + cw / 2
-    const sy = ch <= ah && stage.h <= stage.w * 1.25 ? near(stage.h / 2, ay + ch / 2, ay + ah - ch / 2) : ay + m + ch / 2
+    const sy = ch <= ah && stage.h <= stage.w * 1.25 ? near(stage.h / 2, ay + ch / 2, ay + ah - ch / 2) : ay + Math.max(m, stage.h > stage.w * 1.25 ? top : 0) + ch / 2
     return { z, seen, sx, sy, off: Math.hypot(sx - stage.w / 2, sy - stage.h / 2) }
   })
   const best = options.reduce((b, o) => (o.seen > b.seen + 1e-9 || (o.seen > b.seen - 1e-9 && o.z > b.z) ? o : b))

@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { CHIP_ROOM, clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, leftAligned, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -692,7 +692,7 @@ class App implements Ctx {
       return underBand(v, card, [x, y, w, headerShare(t, p) * h], stage)
     }
     // An item: wide enough for its open face, but never more than it is whole in (a phone with its sheet open).
-    if (!t.children[i].length) return { node: i, view: band(diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i))) }
+    if (!t.children[i].length) return { node: i, view: band(diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i), CHIP_ROOM)) }
     // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
     // drawn whole), and its first column's cards to be read.
     const first = t.children[i][0], columns = !!t.nodes[first].size

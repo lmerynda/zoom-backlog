@@ -201,10 +201,11 @@ export function chipLabel(prefix: string, title: string, more: number, room: num
  * or slid along the edge it sits on (up and down a side, across the top or bottom), at most `reach` px, to the nearest
  * spot `pad` px clear of every rect in the first of `layers` it can be clear of (the first layer holds everything to
  * keep off, the next less); null when no spot within reach is clear of the last layer. So a chip stays beside the line
- * it names. A tight map tries again with m 2 and pad 1 before it gives a link only a stub.
+ * it names. A tight map tries again with m 2 and pad 1 before it gives a link only a stub. `along` sets the axis it slides
+ * on where it is not the edge it was placed at (a chip turned onto the edge beside its line's, from the corner).
  */
-export function chipSpot(x0: number, y0: number, w: number, h: number, W: number, H: number, layers: [number, number, number, number][][], reach = Infinity, m = 6, pad = 4): [number, number] | null {
-  const side = x0 <= m + 0.5 || x0 + w >= W - m - 0.5, step = 4
+export function chipSpot(x0: number, y0: number, w: number, h: number, W: number, H: number, layers: [number, number, number, number][][], reach = Infinity, m = 6, pad = 4, along?: 'x' | 'y'): [number, number] | null {
+  const side = along ? along === 'y' : x0 <= m + 0.5 || x0 + w >= W - m - 0.5, step = 4
   const hit = (x: number, y: number, rs: [number, number, number, number][]) => rs.some(([rx, ry, rw, rh]) => x < rx + rw + pad && rx < x + w + pad && y < ry + rh + pad && ry < y + h + pad)
   const span = Math.min(reach, side ? H : W)
   for (const rs of layers) {
@@ -247,4 +248,40 @@ export function trimToChip(sp: number[], exitAtStart: boolean, box: [number, num
   if (kept.length < 2) kept.push(stop.p)
   if (exitAtStart) kept.reverse()
   return { pts: kept.flat(), to: near(stop.p) }
+}
+
+/**
+ * Whether the parts on a W x H map of a link with both ends off it (`parts`, x, y pairs each) say nothing: shorter than
+ * `least` px in all, or each running only along the map's edge, within `edge` px of it (a short stub at the left edge
+ * above the minimap). Such a link names neither end and reads as a stray mark, so it is not drawn.
+ */
+export function strayLink(parts: number[][], W: number, H: number, edge = 16, least = 48): boolean {
+  let len = 0, inner = false
+  for (const sp of parts) {
+    for (let k = 0; k + 3 < sp.length; k += 2) len += Math.hypot(sp[k + 2] - sp[k], sp[k + 3] - sp[k + 1])
+    for (let k = 0; k + 1 < sp.length; k += 2) if (sp[k] > edge && sp[k] < W - edge && sp[k + 1] > edge && sp[k + 1] < H - edge) inner = true
+    // A segment crossing the inside between two points in the edge strip (one side to the other) is inside too.
+    for (let k = 0; k + 3 < sp.length; k += 2) { const mx = (sp[k] + sp[k + 2]) / 2, my = (sp[k + 1] + sp[k + 3]) / 2; if (mx > edge && mx < W - edge && my > edge && my < H - edge) inner = true }
+  }
+  return len < least || !inner
+}
+
+/**
+ * The leader joining a link's exit from a W x H map, (x, y) on its edge, to its chip `box`, as a polyline along the map's
+ * edge `e` px in: along the exit's edge to the chip, or, for a chip turned onto the edge beside it (`turned`), along the
+ * exit's edge to the corner they share, round it and along the chip's edge to the chip. So a chip in the bottom gutter
+ * still reads as its line's, never as another's.
+ */
+export function leaderPath([x, y]: [number, number], [bx, by, bw, bh]: [number, number, number, number], W: number, H: number, turned: boolean, e = 3): number[] {
+  const near = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+  if (x <= 2 || x >= W - 2) {
+    const ex = x <= 2 ? e : W - e
+    if (!turned) { const ny = near(y, by, by + bh); return [x, y, ex, y, ex, ny, x <= 2 ? bx : bx + bw, ny] }
+    const top = by + bh / 2 < H / 2, cy = top ? e : H - e, nx = near(ex, bx, bx + bw)
+    return [x, y, ex, y, ex, cy, nx, cy, nx, top ? by : by + bh]
+  }
+  const ey = y <= 2 ? e : H - e
+  if (!turned) { const nx = near(x, bx, bx + bw); return [x, y, x, ey, nx, ey, nx, y <= 2 ? by : by + bh] }
+  const left = bx + bw / 2 < W / 2, cx = left ? e : W - e, ny = near(ey, by, by + bh)
+  return [x, y, x, ey, cx, ey, cx, ny, left ? bx : bx + bw, ny]
 }
