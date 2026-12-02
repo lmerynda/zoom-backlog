@@ -1255,10 +1255,11 @@ export class Renderer {
         const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
         const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, s = this.bandGoal(this.tree.parent[i], subS, fl, hh)
         // The window ("30 Nov–6 Dec") sits right of the name, sized to the room left beside it up to its own size, where
-        // that is at least its floor and 11 px; else the band leaves it to the column's closed face and Details.
-        const avail = LW - 9 - (9 + used + 12)
+        // that is at least its floor and 11 px, 6 px clear of the name and the band's edge; else the band leaves it to the
+        // column's closed face and Details.
+        const gap = Math.min(9, 6 / o.k), avail = LW - gap - (9 + used + gap)
         const subAt = d.sub ? Math.floor(Math.min(subS, (avail * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0
-        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - 9, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (z(COLUMN_TITLE) - subAt) * 0.7, right: true, lx: LW - gap, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
         // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
         if (need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
