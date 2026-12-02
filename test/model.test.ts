@@ -158,12 +158,12 @@ describe('a product\'s columns (council R12)', () => {
   it('are each as tall as their own cards need, Done included, and an empty one a card\'s room', () => {
     const { bl, node } = build([...many(2), ...many(4, 'later'), item('d', { status: 'done' })])
     const sizes = ['h:p:week', 'h:p:month', 'h:p:later', 'd:p'].map(id => bl.tree.nodes[node(id).i].size)
-    // 14 around the cards, 110 per row card, 22 between, under a 52-unit band.
-    expect(sizes).toEqual([[268, 322], [268, 190], [268, 586], [268, 190]])
+    // 14 around the cards, 110 per row card, 22 between, under a 72-unit band.
+    expect(sizes).toEqual([[268, 342], [268, 210], [268, 606], [268, 210]])
     expect(sizes.map(s => s![1])).toEqual([0, 1, 2, 3].map(k => columnSize([2, 0, 4, 1][k])[1]))
     expect(columnSize(0)).toEqual(columnSize(1))
-    // The band is the same 52 units in every column, whatever its height.
-    expect(['h:p:week', 'h:p:later'].map(id => bl.tree.nodes[node(id).i].header * bl.tree.nodes[node(id).i].size![1])).toEqual([52, 52])
+    // The band is the same 72 units in every column, whatever its height.
+    expect(['h:p:week', 'h:p:later'].map(id => bl.tree.nodes[node(id).i].header * bl.tree.nodes[node(id).i].size![1])).toEqual([72, 72])
   })
 
   it('draw every stacked card at one size, the column\'s own scale, so a fourth card shrinks nothing', () => {
@@ -176,7 +176,7 @@ describe('a product\'s columns (council R12)', () => {
       expect(job.gap).toBe(22)
       expect(job.sizes.every(([w, h]) => w === 240 && h === ROW_H)).toBe(true)
       const lanes = Math.max(...job.cells!.map(c => c[0])) + 1, rows = Math.max(...job.cells!.map(c => c[1])) + 1
-      expect(sizes.get(id)).toEqual([28 + lanes * 240 + (lanes - 1) * 22, 52 + 28 + rows * ROW_H + (rows - 1) * 22])
+      expect(sizes.get(id)).toEqual([28 + lanes * 240 + (lanes - 1) * 22, 72 + 28 + rows * ROW_H + (rows - 1) * 22])
     }
     expect(jobs.find(j => j.id === node('p:p').i)!.gap).toBe(24)
   })

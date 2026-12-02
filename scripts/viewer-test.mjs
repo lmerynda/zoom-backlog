@@ -727,8 +727,8 @@ try {
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
     check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     // The product here holds a new source and a column of five; its band lines and a blocked card's foot still draw.
-    const kept = await prod.evaluate(() => ['1 new source', '30 Nov to 6 Dec', 'Nobody loses a note offline.', 'blocked by 1'].filter(w => !window.__zbText().some(t => t.text === w && t.px >= t.floor)))
-    check('R12 1440: at the product\'s whole fit its alert, dates, goals and "blocked by" are drawn', kept.length === 0, kept.join(' | '))
+    const kept = await prod.evaluate(() => ['1 new source', 'Nobody loses a note offline.', 'blocked by 1'].filter(w => !window.__zbText().some(t => t.text === w && t.px >= t.floor)))
+    check('R12 1440: at the product\'s whole fit its alert, goals and "blocked by" are drawn', kept.length === 0, kept.join(' | '))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
       edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
@@ -1234,7 +1234,7 @@ try {
     {
       const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.85, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && await wholeInClear(p, 'h:harbor:week') && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.72, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
       check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
       await SHOT(p, 'r14-link')

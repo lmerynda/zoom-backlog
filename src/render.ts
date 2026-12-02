@@ -22,13 +22,19 @@ export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, 
 
 const OPEN_A = 105, OPEN_B = 165
 /**
- * A product's horizon column (a card with a size of its own) opens by the width on screen of the row cards it stacks
- * (240 of its units: every column draws them at one size), so every column of a product (Done included) opens at the
- * same zoom whatever it holds: at the product's fit at 1440 x 900 with the dock all are open.
+ * A product's horizon columns (a card with a size of its own) open by the width on screen of the row cards they stack
+ * (240 of their units: every column of a product draws them at one size), so all of a product's columns (Done
+ * included) open together, whatever each holds; a product in view opens at the same widths (productOpen). They open
+ * at a smaller card than other containers: a roadmap is read by its columns' bands and its cards' names, and a row
+ * card's name (23 units) clears its 9 px floor by the time the inside is drawn whole (about 94 px): a twelve-team
+ * program's product of eleven columns opens whole at 1440 x 900 with the dock, Harbor at 1440 and both at 1920.
  */
-const COLUMN_OPEN_A = 100, COLUMN_OPEN_B = 145
-/** A column's band: its name and, in a smaller size, its dates and goal, in its own units (model.ts COLUMN_BAND is 52). */
-const COLUMN_TITLE = 18.5, COLUMN_SUB = 16
+const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 105
+/**
+ * A column's band: its name and, in a smaller size, its dates and goal, in its own units (model.ts COLUMN_BAND is 72):
+ * large against its cards, so a program's column names read near 12 px and its goals at their floor at its whole fit.
+ */
+const COLUMN_TITLE = 26, COLUMN_SUB = 22
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
@@ -193,10 +199,22 @@ export class Renderer {
     const size = this.tree.nodes[i].size
     const v = !this.tree.children[i].length ? 0
       : size ? smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, (this.world.rect[i * 4 + 2] * this.cam.z * CARD_W) / size[0])
+      : this.tree.nodes[i].kind === 'product' ? this.productOpen(i)
       : smooth(OPEN_A, OPEN_B, CARD_W * openScale(this.world, i) * this.cam.z)
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
+  }
+
+  /**
+   * A product opens as other containers do, by its cards' width on screen (OPEN_A..B); and once it spans half the view
+   * on one axis (the view is about it, not the portfolio) already at COLUMN_OPEN_A..B, so a roadmap of eleven columns
+   * opens whole at 1440 while the portfolio's products stay closed faces with their names.
+   */
+  private productOpen(i: number): number {
+    const card = CARD_W * openScale(this.world, i) * this.cam.z, z = this.cam.z, r = this.world.rect
+    const span = Math.max((r[i * 4 + 2] * z) / this.cam.w, (r[i * 4 + 3] * z) / this.cam.h)
+    return Math.max(smooth(OPEN_A, OPEN_B, card), Math.min(smooth(COLUMN_OPEN_A, COLUMN_OPEN_B, card), smooth(0.4, 0.55, span)))
   }
 
   /** How strongly container i's inside (its band, children and the arrows between them) is drawn: none until INNER_FROM open. */
@@ -784,32 +802,43 @@ export class Renderer {
       const lead = v * (ICON + ICON_GAP)
       this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: 9, ly: ly + (v * 1.2 - v * ICON) / 2, size: v * ICON })
       this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size: v, color: this.titleColor(o), ly, bold: true, maxLines: two ? 2 : 1 })
+      // The width the name takes, icon included, in band units.
+      return lead + Math.min(wrap - lead, (this.width(d.title, true) * v) / FONT_PX)
     }
     switch (d.kind) {
       case 'product': {
         // Sized against its columns' bands, not its own: the name at most COLUMN_TITLE_K times a column's name, its
         // tally at a column's name size, and new material on a second line at a column's date size.
         const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
+        // The name centred in the band on the left; the tally over the new-material alert, centred on the right.
         const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / o.k), small = Math.min(COLUMN_TITLE * r, Math.max(COLUMN_SUB * r, BAND_PX / o.k))
-        const top = Math.max(1, (hh - 1.6 - t * 1.2 - (d.alert ? small * 1.3 : 0)) / 2)
-        const tally = (this.width(d.foot, false) * COLUMN_TITLE * r) / FONT_PX
-        titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top - (d.alert ? small * 1.3 : 0))
-        this.text(i, 'hfoot', d.foot, { ...base, size: COLUMN_TITLE * r, color: COLORS.body, ly: top + (t - COLUMN_TITLE * r) * 0.6, right: true, lx: LW - 9, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: top + t * 1.2 + small * 0.1, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
+        const top = Math.max(1, (hh - 1.6 - t * 1.2) / 2), rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert ? 2 : 1)) / 2)
+        const tally = (Math.max(this.width(d.foot, false), d.alert ? this.width(d.alert, true) : 0) * small) / FONT_PX
+        titled(t, top, LW - 18 - tally - 2 * t, hh - 1.6 - top)
+        this.text(i, 'hfoot', d.foot, { ...base, size: small, color: COLORS.body, ly: rtop, right: true, lx: LW - 9, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: rtop + small * 1.2, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
       // product's fit (a 1440 screen draws a column at about two thirds of a px per unit).
-      case 'horizon':
-        titled(z(COLUMN_TITLE), 4, Math.max(130, LW * 0.55))
-        this.text(i, 'hsub', d.sub, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: COLORS.body, ly: 28, maxLines: 1 })
+      case 'horizon': {
+        // The window ("30 Nov to 6 Dec") sits right of the name where it fits whole beside it; else the band leaves it to
+        // the column's closed face and Details, and the goal keeps its line.
+        const used = titled(z(COLUMN_TITLE), 4, LW - 18)
+        const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
+        const subW = d.sub ? (this.width(d.sub, false) * subS) / FONT_PX : 0
+        const beside = !!d.sub && 9 + used + 12 + subW <= LW - 9
+        if (beside) this.text(i, 'hsub', d.sub, { ...base, size: subS, color: meta, ly: 4 + (z(COLUMN_TITLE) - subS) * 0.7, right: true, lx: LW - 9, wrap: subW + 4 })
+        // A goal a little too long for its line shrinks toward its floor before it is cut short.
+        const goalS = Math.max(Math.min(subS, Math.ceil((BAND_PX / o.k) * 4) / 4), Math.min(subS, ((LW - 18) * FONT_PX) / Math.max(1, this.width(d.goal, false))))
+        this.text(i, 'hgoal', d.goal, { ...base, size: goalS, color: COLORS.body, ly: 38 + (subS - goalS) * 0.6, maxLines: 1 })
         break
+      }
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
         titled(z(COLUMN_TITLE), 4, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 28 })
+        this.text(i, 'hfoot', d.foot, { ...base, size: z(COLUMN_SUB), upTo: z(COLUMN_TITLE), color: meta, ly: 38 })
         break
       default:
         titled(z(10.5), 5.5, 130, hh - 2)

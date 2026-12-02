@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -613,7 +613,7 @@ class App implements Ctx {
     // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
     // drawn whole), and its first column's cards to be read.
     const first = t.children[i][0], columns = !!t.nodes[first].size
-    const minZ = columns ? Math.max(this.readZ(i, INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
+    const minZ = columns ? Math.max(this.readZ(i, PRODUCT_INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ) return { node: i, view: diveView(card, stage, 0.9) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
@@ -632,7 +632,8 @@ class App implements Ctx {
     const l = this.landing(i)
     if (l.node === i) return l.view
     const whole = diveView(this.rectOf(i), this.stage(), 0.9)
-    return whole[2] >= this.readZ(i, INNER_PX) ? whole : null
+    const columns = !!this.backlog.tree.nodes[this.backlog.tree.children[i][0]]?.size
+    return whole[2] >= this.readZ(i, columns ? PRODUCT_INNER_PX : INNER_PX) ? whole : null
   }
 
   /**

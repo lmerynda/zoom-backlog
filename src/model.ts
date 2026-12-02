@@ -70,7 +70,7 @@ export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
  * filled row by row in rank order: a two-year roadmap's Later keeps readable cards. Many columns wrap into rows that
  * read like text, as many per row as draws them largest in the product (layout.ts wrapColumns).
  */
-const COLUMN_BAND = 52
+const COLUMN_BAND = 72
 /** How many lanes a column of this many cards takes. */
 export const columnLanes = (cards: number) => (cards <= 5 ? 1 : cards <= 10 ? 2 : 3)
 /** A column's size for its cards: their rows in its lanes, or a card's room when it is empty. */

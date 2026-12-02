@@ -117,9 +117,14 @@ standing automation and waits for the user's go.
    (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
    wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
    product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
-   2.2 times a column's name and new material sits on the band's second line at a column's date size. Every column
-   opens by its cards' width on screen, so all of a product's columns open together: at 1440 x 900 with the dock they
-   are all open at the product's fit. The product's sources are in the details panel.
+   2.2 times a column's name, and its tally sits over its new material on the right. A column's band is 72 of its units:
+   its name at 26, its goal at 22 (shrinking toward its floor before it is cut short), its window beside the name
+   where it fits whole (else only on the closed face and in Details). Every column opens by its cards' width on screen,
+   so all of a product's columns open together, and a product that spans half the view opens at the same widths:
+   80..105 px of row card, smaller than other containers, as a roadmap is read by its bands and its cards' names (9 px
+   and up by then). So the twelve-team program's product of eleven columns opens whole at 1440 x 900 with the dock
+   (column names near 11 px, goals at 10.5, card names near 10), and Fit and Escape step through it; the portfolio's
+   products stay closed faces until one fills half the view (council round three). The product's sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
@@ -158,7 +163,7 @@ never wider than the clear width less 12 px a side, so its open face and ring ar
 opens at 0.8 of a narrow map); the wheel's ceiling for an item is the larger of 0.95 of the map and 520 px, so a phone
 zooms on to give the open face's quotes their room, and reaching it says once "Nothing further in here". A container
 lands whole where its cards are about nine tenths open there (a product where it is open, its columns drawn whole,
-and its first column's cards are about nine tenths open; a column reads at 140 px); else across its whole width, top first, where they are open that way; else (a
+and its first column's cards are about nine tenths open; a column reads at 100 px of row card); else across its whole width, top first, where they are open that way; else (a
 product on a phone, a program's roadmap on a small window) on its first column, which is then selected, so the
 crumbs and Details name it. The card a go-to lands on is the place the crumbs, Details and the live line name until
 the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
