@@ -2078,6 +2078,23 @@ try {
       await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
       await p.context().close()
     }
+
+    // K8: a chip is drawn over everything, so a click anywhere on its pill goes to the card it names, even where it lies
+    // over a quote card (1440: the left end of "blocks: Retry sends…" over the first quote opened the transcript).
+    for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]]) {
+      const ends = []
+      for (const where of ['left', 'middle', 'right']) {
+        const p = await open5(vp, '?in=i:sync-queue', { touch })
+        const chip = (await p.evaluate(() => window.__zb.chipRects())).find(c => c.id === 'i:sync-retry')
+        const box = await p.locator('#canvas').boundingBox(), [x, y, w, h] = chip.box
+        const at = { x: box.x + (where === 'left' ? x + 4 : where === 'middle' ? x + w / 2 : x + w - 4), y: box.y + y + h / 2 }
+        if (touch) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y)
+        await rest5(p)
+        ends.push(`${where}: ${await p.evaluate(() => window.__zb.selected())}, reader ${await p.evaluate(() => !document.getElementById('reader').hidden)}`)
+        await p.context().close()
+      }
+      check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => e.endsWith('i:sync-retry, reader false')), ends.join(' | '))
+    }
   }
   // ======== end round five camera
 

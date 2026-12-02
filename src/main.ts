@@ -919,25 +919,28 @@ class App implements Ctx {
     canvas.addEventListener('dblclick', e => { if (lastType === 'mouse') { const { x, y } = local(e); this.dive(x, y) } })
   }
 
-  /** Into the card at a screen point: a quote card inside an open item opens its source at the cited line; any other card is selected and flown to. */
+  /**
+   * Into the card at a screen point: a link's chip (drawn over everything) goes to the card it names; a quote card
+   * inside an open item opens its source at the cited line; any other card is selected and flown to.
+   */
   private dive(sx: number, sy: number) {
-    const q = this.renderer.pickQuote(sx, sy)
-    if (q) { void this.openReader(q.productId, q.evidence); return }
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.select(chip, true); return }
+    const q = this.renderer.pickQuote(sx, sy)
+    if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
     if (i > 0) this.select(this.backlog.data[i].id, true)
   }
 
   /**
-   * A click or tap: a quote card inside an open item opens its source at the cited line; a link's chip at the map's
-   * edge goes to the card it names; elsewhere the card under it is selected.
+   * A click or tap: a link's chip goes to the card it names, over anything under it (it is drawn on top); a quote card
+   * inside an open item opens its source at the cited line; elsewhere the card under it is selected.
    */
   private clickAt(sx: number, sy: number) {
-    const q = this.renderer.pickQuote(sx, sy)
-    if (q) { void this.openReader(q.productId, q.evidence); return }
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.select(chip, true); return }
+    const q = this.renderer.pickQuote(sx, sy)
+    if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
     this.select(i > 0 ? this.backlog.data[i].id : null)
   }
