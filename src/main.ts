@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, type PortfolioGrid, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, underBand, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -780,13 +780,18 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
-  /** A link's `in` and `at` words open the view there, with no flight: fitted to the place `in` names (else to the `at` card), with the `at` card selected. */
+  /**
+   * A link's `in` and `at` words open the view there, with no flight: fitted to the place `in` names (else to the `at`
+   * card), with the `at` card selected; where that place's landing does not show the `at` card whole (a phone lands an
+   * epic on its first card), it lands on the `at` card instead, so the selection is in sight.
+   */
   private fromAddress() {
     const q = new URLSearchParams(location.search)
     const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
     const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
     if (place <= 0) return
-    const land = this.landing(place)
+    let land = this.landing(place)
+    if (inn > 0 && at > 0 && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
     // The crumbs' row or the welcome may yet change the stage: until the view is moved, the link's place is fitted again.
     this.aim = { node: land.node, view: () => this.landing(land.node).view, flight: null, end: land.view, address: true }

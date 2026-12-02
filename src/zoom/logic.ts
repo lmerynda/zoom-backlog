@@ -232,11 +232,14 @@ export const FOLLOW_PX = 60
  * closed to draw it) it goes into the card, as a dive does. `view` is the camera's centre and zoom, `card` world units.
  */
 export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
-  const [cx, cy, z] = view
+  if (!drawn || card[2] * view[2] < FOLLOW_PX) return { kind: 'dive' }
+  return wholeInView(card, view, stage) ? { kind: 'hold' } : { kind: 'pan', view: diveView(card, stage, 1, view[2], view[2]) }
+}
+
+/** Whether a card (world units) is whole in one of the stage's clear areas with the camera at `view` (centre and zoom). */
+export function wholeInView(card: Rect, [cx, cy, z]: [number, number, number], stage: Stage): boolean {
   const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sw = card[2] * z, sh = card[3] * z
-  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
-  const whole = areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
-  return whole ? { kind: 'hold' } : { kind: 'pan', view: diveView(card, stage, 1, z, z) }
+  return areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
 }
 
 /**
