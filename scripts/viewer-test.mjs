@@ -3935,6 +3935,16 @@ try {
       check('P3 Help says the arrows stay in the product and Down on a column selects its first card', /inside the product/.test(help) && /column selects its first card/.test(help), help.slice(0, 200))
       await p.context().close()
     }
+
+    // K7: a tap on a breadcrumb on a phone moves the map and nothing else: the sheet stays folded.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open8(vp, '?in=h:harbor:week', { touch: true, dpr: 2 })
+      await p.locator('#crumbs .crumb[data-node="p:harbor"]').tap(); await p.waitForTimeout(300); await rest8(p)
+      const s = await p.evaluate(() => ({ open: document.getElementById('dock').classList.contains('open'), dock: Math.round(document.getElementById('dock').getBoundingClientRect().height), here: window.__zb.here().at(-1) }))
+      await shot8(p, `K7-crumb-${vp.width}`)
+      check(`R8 K7 phone ${vp.width}: a tap on the Harbor Notes crumb goes to Harbor and leaves the sheet folded`, !s.open && s.dock <= 56 && s.here === 'p:harbor', JSON.stringify(s))
+      await p.context().close()
+    }
   }
   // ======== end round eight interaction
 

@@ -323,15 +323,18 @@ class App implements Ctx {
     this.refreshPanels()
   }
 
-  /** Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the page. */
-  fly(nodeId: string) {
+  /**
+   * Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the
+   * page. With `sheet` false (a crumb) the map moves and nothing else: the phone's sheet stays folded or on its tab.
+   */
+  fly(nodeId: string, sheet = true) {
     this.select(nodeId, true, true)
     // A product too large to read on a phone lands whole as the place: the sheet opens on its Details, whose Inside
     // list names its horizons to go on to.
     const i = this.renderer.selected
-    if (matchMedia(PHONE).matches && i > 0 && this.backlog.tree.nodes[i].kind === 'product' && this.landing(i).node !== i) openSheet('details')
+    if (sheet && matchMedia(PHONE).matches && i > 0 && this.backlog.tree.nodes[i].kind === 'product' && this.landing(i).node !== i) openSheet('details')
     // On a phone with the sheet folded, Details is out of sight: focus goes to the grip that names the card and opens it.
-    if (matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
+    if (matchMedia(PHONE).matches && (!sheetState().open || (!sheet && sheetState().tab === 'log'))) { focusGrip(); return }
     // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
     if (sheetState().tab === 'log') openSheet('details')
     this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
@@ -600,7 +603,7 @@ class App implements Ctx {
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...this.where().flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
-        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id)) }, i === 0 ? 'Portfolio' : r.data[i].title),
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id, false)) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
