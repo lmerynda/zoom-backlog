@@ -190,7 +190,7 @@ export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
  * dozen products on a phone or at 200%) in the most columns whose cards are PORTFOLIO_NAME_PX wide when the grid fits
  * the map's width (two on a phone), its later rows below the view, unless the whole grid already draws its cards that
  * wide and the width would draw them less than a quarter larger. A narrow map (under 640 px) keeps half a gutter
- * between products, so its cards take the width.
+ * between products, so its cards take the width; on a portrait one three or fewer products go one across.
  */
 export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
   const narrow = Math.max(0, ...areas.map(a => a[0])) < 640, gap = narrow ? GUTTER / 2 : GUTTER
@@ -198,6 +198,9 @@ export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGr
   /** A card's width on screen when the grid fits an area whole, or across its width alone. */
   const whole = (cols: number) => { const [gw, gh] = size(cols); return Math.max(0, ...areas.map(([aw, ah]) => Math.min(aw / gw, ah / gh))) * PORTFOLIO_FILL * CARD_W }
   const wide = (cols: number) => Math.max(0, ...areas.map(([aw]) => aw / size(cols)[0])) * PORTFOLIO_FILL * CARD_W
+  // Three or fewer products on a portrait phone take its width, one across, read top first where that draws them a
+  // good deal larger than whole: not three small cards in the middle of the screen.
+  if (narrow && n <= 3 && areas.some(([aw, ah]) => ah > aw)) return { cols: 1, gap, byWidth: wide(1) >= whole(1) * 1.15 }
   let best = 1
   for (let c = 1; c <= Math.max(1, n); c++) if (whole(c) > whole(best) * 1.0001) best = c
   if (whole(best) >= NAME_READ_PX) return { cols: best, gap, byWidth: false }
