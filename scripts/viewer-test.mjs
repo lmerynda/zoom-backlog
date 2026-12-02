@@ -2282,7 +2282,8 @@ try {
       check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
       const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
       const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
-      check('C5 program 1440 Atlas Payments: every card\'s name at 10.5 px or more, and its foot drawn', names.length === kids.length && names.every(t => t.px >= 10.5) && feet.length === kids.length, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
+      // A name longer than two lines wraps into its foot's room rather than be cut (round six C2).
+      check('C5 program 1440 Atlas Payments: every card\'s name whole at 10.5 px or more, and its foot drawn under a name of two lines or fewer', names.length === kids.length && names.every(t => t.px >= 10.5 && !t.text.includes('…')) && names.filter(t => t.text.split('\n').length <= 2).every(t => feet.some(f => f.id === t.id)) && feet.length >= kids.length - 2, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
       await goalsAgree(p, 'program 1440 Atlas Payments')
       await p.context().close()
     }
@@ -2533,6 +2534,85 @@ try {
   }
   // ======== end round five camera
 
+  // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
+  {
+    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(w => {
+        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
+        // Every size the stage takes from the first paint on.
+        window.__stageSizes = []
+        addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
+      }, welcomed)
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest6(p)
+      return p
+    }
+    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const stageBox = p => p.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round) })
+
+    // P2: on the phone and 200% layouts the crumbs' row is there from the first paint, "Portfolio" at the top, so going
+    // into a product and out again never changes the stage's size (a wheel notch or a pinch mid-way once jumped).
+    for (const [vp, opts] of [[{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], [{ width: 720, height: 450 }, { dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      const s0 = await stageBox(p)
+      const crumb0 = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.textContent))
+      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
+      await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest6(p)
+      const s1 = await stageBox(p), here = await p.evaluate(() => window.__zb.here())
+      await p.screenshot({ path: `${SHOTS}/P2-${vp.width}-in-harbor.png` })
+      await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await rest6(p)
+      const s2 = await stageBox(p), sizes = await p.evaluate(() => window.__stageSizes)
+      check(`P2 ${vp.width}x${vp.height}: the crumbs' row shows "Portfolio" at the top`, crumb0.length === 1 && crumb0[0] === 'Portfolio', JSON.stringify(crumb0))
+      check(`P2 ${vp.width}x${vp.height}: going into Harbor and out again never resizes the stage`, here.includes('p:harbor') && s1.join() === s0.join() && s2.join() === s0.join() && sizes.length === 1, `${here.join('>')}: ${s0} then ${s1} then ${s2}; sizes ${JSON.stringify(sizes)}`)
+      await p.context().close()
+    }
+
+    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
+    // 600 px tall it is not shown at all, and a key there does not count as having seen it.
+    for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
+      const p = await open6(vp, '', { ...opts, welcomed: false })
+      const look = () => p.evaluate(() => {
+        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
+        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
+      })
+      const s = await look()
+      await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
+      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      await p.keyboard.press('Shift'); await p.waitForTimeout(200)
+      const t = await look()
+      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
+      await p.context().close()
+    }
+
+    // P3: Enter on a material result ("Planning call, 24 Nov") opens it in the reader; Close gives focus to its button in
+    // Details' Material list, the whole row (its kind, date and pill) in sight above the panel's foot fade.
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const p = await open6(vp, '', opts)
+      await p.locator('#btn-search').click()
+      await p.locator('#search input').fill('planning call')
+      const active = await p.evaluate(() => document.querySelector('#search li.on')?.getAttribute('aria-label'))
+      await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      await rest6(p)
+      const reader = await p.evaluate(() => document.getElementById('reader').hidden ? null : document.getElementById('reader-title').textContent)
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-reader.png` })
+      await p.locator('#reader [data-act="close-reader"]').click()
+      await p.waitForTimeout(200)
+      const back = await p.evaluate(() => {
+        const a = document.activeElement, row = a?.closest('li')?.getBoundingClientRect(), panel = document.getElementById('panel-details').getBoundingClientRect()
+        return { focus: a?.matches('#details .sources button[data-source]') ? a.textContent : a?.id || a?.className, row: row && [row.top, row.bottom].map(Math.round), panel: [panel.top, panel.bottom].map(Math.round), vh: innerHeight, sheet: document.getElementById('sheet-grip').getAttribute('aria-expanded') }
+      })
+      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-closed.png` })
+      check(`P3 ${vp.width}x${vp.height}: Enter on the material result opens it in the reader`, active?.startsWith('Planning call, 24 Nov, Material') && reader === 'Planning call, 24 Nov', `${active} / ${reader}`)
+      check(`P3 ${vp.width}x${vp.height}: Close gives focus to its button in Details, the whole row in sight`, back.focus === 'Planning call, 24 Nov' && !!back.row && back.row[0] >= back.panel[0] && back.row[1] <= back.panel[1] - 24 && back.panel[1] <= back.vh && (vp.width >= 700 || back.sheet === 'true'), JSON.stringify(back))
+      await p.context().close()
+    }
+  }
+  // ======== end round six page
+
   // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
   // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
   {
@@ -2552,10 +2632,13 @@ try {
     })
     const hit6 = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m
     const one = t => t.text.replace(/\n/g, ' / ')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) {
-      const { execFileSync } = await import('node:child_process')
-      execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
-    }
+    // These checks read the samples as they ship, with the program beside them: a fresh fake server on the same port, after
+    // every block that changes the backlog has run.
+    const server = children.find(c => c.spawnargs.includes('scripts/fake-server.mjs'))
+    await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
+    await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
+    const { execFileSync } = await import('node:child_process')
+    execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
 
     // C1: a card is one stack, the map's edge or an overlay cutting it or not: its name first; its foot (and bar) only under
     // the name's last line, never larger than the name; a bar never without its name; a name never one word per line.
@@ -2747,6 +2830,10 @@ try {
       const whole = new Set(prods.filter(c => c.box[1] >= 0 && c.box[1] + c.box[3] <= foot).map(c => c.id))
       const named = v.words.filter(t => whole.has(t.id) && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
       check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each whole one named with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 8 && named.length === whole.size && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
+      // A card Fit cuts at its corner still names itself in the part beside it (two lines, shrunk to fit).
+      const sheetTop = await p.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top)
+      const bare = prods.filter(c => c.box[1] >= 0 && c.box[1] + 80 <= sheetTop && !v.words.some(t => t.id === c.id && t.role === 'title')).map(c => c.id)
+      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, a cut one in its clear part', bare.length === 0, bare.join(', '))
       await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
       await p.context().close()
     }
@@ -2796,85 +2883,6 @@ try {
     }
   }
   // ======== end round six canvas
-
-  // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
-  {
-    const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
-      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(w => {
-        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
-        // Every size the stage takes from the first paint on.
-        window.__stageSizes = []
-        addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
-      }, welcomed)
-      const p = await ctx.newPage()
-      p.on('pageerror', e => errors.push(e.message))
-      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
-      await rest6(p)
-      return p
-    }
-    const rest6 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
-    const stageBox = p => p.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.top, r.width, r.height].map(Math.round) })
-
-    // P2: on the phone and 200% layouts the crumbs' row is there from the first paint, "Portfolio" at the top, so going
-    // into a product and out again never changes the stage's size (a wheel notch or a pinch mid-way once jumped).
-    for (const [vp, opts] of [[{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], [{ width: 720, height: 450 }, { dpr: 2 }]]) {
-      const p = await open6(vp, '', opts)
-      const s0 = await stageBox(p)
-      const crumb0 = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.textContent))
-      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
-      await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest6(p)
-      const s1 = await stageBox(p), here = await p.evaluate(() => window.__zb.here())
-      await p.screenshot({ path: `${SHOTS}/P2-${vp.width}-in-harbor.png` })
-      await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await rest6(p)
-      const s2 = await stageBox(p), sizes = await p.evaluate(() => window.__stageSizes)
-      check(`P2 ${vp.width}x${vp.height}: the crumbs' row shows "Portfolio" at the top`, crumb0.length === 1 && crumb0[0] === 'Portfolio', JSON.stringify(crumb0))
-      check(`P2 ${vp.width}x${vp.height}: going into Harbor and out again never resizes the stage`, here.includes('p:harbor') && s1.join() === s0.join() && s2.join() === s0.join() && sizes.length === 1, `${here.join('>')}: ${s0} then ${s1} then ${s2}; sizes ${JSON.stringify(sizes)}`)
-      await p.context().close()
-    }
-
-    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
-    // 600 px tall it is not shown at all, and a key there does not count as having seen it.
-    for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
-      const p = await open6(vp, '', { ...opts, welcomed: false })
-      const look = () => p.evaluate(() => {
-        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
-        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
-      })
-      const s = await look()
-      await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
-      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
-      await p.keyboard.press('Shift'); await p.waitForTimeout(200)
-      const t = await look()
-      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
-      await p.context().close()
-    }
-
-    // P3: Enter on a material result ("Planning call, 24 Nov") opens it in the reader; Close gives focus to its button in
-    // Details' Material list, the whole row (its kind, date and pill) in sight above the panel's foot fade.
-    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
-      const p = await open6(vp, '', opts)
-      await p.locator('#btn-search').click()
-      await p.locator('#search input').fill('planning call')
-      const active = await p.evaluate(() => document.querySelector('#search li.on')?.getAttribute('aria-label'))
-      await p.keyboard.press('Enter')
-      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
-      await rest6(p)
-      const reader = await p.evaluate(() => document.getElementById('reader').hidden ? null : document.getElementById('reader-title').textContent)
-      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-reader.png` })
-      await p.locator('#reader [data-act="close-reader"]').click()
-      await p.waitForTimeout(200)
-      const back = await p.evaluate(() => {
-        const a = document.activeElement, row = a?.closest('li')?.getBoundingClientRect(), panel = document.getElementById('panel-details').getBoundingClientRect()
-        return { focus: a?.matches('#details .sources button[data-source]') ? a.textContent : a?.id || a?.className, row: row && [row.top, row.bottom].map(Math.round), panel: [panel.top, panel.bottom].map(Math.round), vh: innerHeight, sheet: document.getElementById('sheet-grip').getAttribute('aria-expanded') }
-      })
-      await p.screenshot({ path: `${SHOTS}/P3-${vp.width}-closed.png` })
-      check(`P3 ${vp.width}x${vp.height}: Enter on the material result opens it in the reader`, active?.startsWith('Planning call, 24 Nov, Material') && reader === 'Planning call, 24 Nov', `${active} / ${reader}`)
-      check(`P3 ${vp.width}x${vp.height}: Close gives focus to its button in Details, the whole row in sight`, back.focus === 'Planning call, 24 Nov' && !!back.row && back.row[0] >= back.panel[0] && back.row[1] <= back.panel[1] - 24 && back.panel[1] <= back.vh && (vp.width >= 700 || back.sheet === 'true'), JSON.stringify(back))
-      await p.context().close()
-    }
-  }
-  // ======== end round six page
 
 } catch (e) {
   console.log('FAIL  test crashed:', e.stack ?? e)

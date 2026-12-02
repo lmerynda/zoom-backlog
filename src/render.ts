@@ -1165,6 +1165,10 @@ export class Renderer {
         // A name that still does not fit takes two lines and the goal one: cut to one line, products that share a
         // prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const two = !fits(size), top = p.t - 14
+        // A cut card's two lines shrink on toward CUT_TITLE_PX until they hold the name whole: the part beside Fit still
+        // names "Atlas Warehouse Ops".
+        const whole2 = (s: number) => !this.wrap(d.title, s, true, W - lead(s), 2).some(l => l.endsWith('…'))
+        if (cut && two) while (size > CUT_TITLE_PX / o.k && !whole2(size)) size = Math.max(CUT_TITLE_PX / o.k, size - 0.5)
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         if (!this.shows(i, 'title')) break
         const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6)
