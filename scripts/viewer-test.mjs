@@ -1574,6 +1574,37 @@ try {
       check(`C3 ${name}: no card's name is cut short while the card has room`, names.length >= 1 && names.every(t => !t.text.includes('…')), names.map(t => `${t.text.replace(/\n/g, ' ')}@${t.px.toFixed(1)}`).join(' | '))
       await p.context().close()
     }
+    // C7: no word is drawn under the minimap or the map buttons, on a phone, at 200% or at 1440.
+    const underHud = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect()
+      const huds = ['#minimap', '#zoomctl'].map(q => document.querySelector(q).getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
+      const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      return window.__zbText().filter(t => t.alpha > 0.5 && huds.some(h => hit(t.box, h))).map(t => t.text.replace(/\n/g, ' '))
+    })
+    for (const [vp, extra, q, name] of [
+      [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'], [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'],
+      [{ width: 720, height: 450 }, {}, '?in=i:sync-queue&at=i:sync-queue', '200% item'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
+    ]) {
+      const p = await open4(vp, q, extra)
+      const hidden = await underHud(p)
+      check(`C7 ${name}: no word is drawn under the minimap or the map buttons`, hidden.length === 0, hidden.join(' | '))
+      await p.context().close()
+    }
+    // C10: the quote under the pointer brightens, and goes back when the pointer leaves it.
+    {
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
+      const [q] = await p.evaluate(() => window.__zb.quoteRects('i:sync-queue')), box = await p.locator('#canvas').boundingBox()
+      const clip = { x: box.x + q[0] + q[2] / 2, y: box.y + q[1] + q[3] - 5, width: 24, height: 3 }
+      const look = async () => { await p.waitForTimeout(150); return (await p.screenshot({ clip })).toString('base64') }
+      await p.mouse.move(box.x + 5, box.y + box.height - 5)
+      const before = await look()
+      await p.mouse.move(box.x + q[0] + q[2] / 2, box.y + q[1] + q[3] / 2)
+      const lit = await look()
+      await p.mouse.move(box.x + 5, box.y + box.height - 5)
+      const after = await look()
+      check('C10 1440 item: a quote brightens under the pointer and settles back when it leaves', before !== lit && after === before, `lit differs ${before !== lit}, back ${after === before}, quote ${q.map(Math.round)}`)
+      await p.context().close()
+    }
     /** C4: a product's column goals read at one size, whole, on one line or two. */
     const goalsAgree = async (p, name) => {
       const goals = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'hgoal'))

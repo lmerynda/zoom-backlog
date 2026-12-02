@@ -1,7 +1,7 @@
 // Every small text the canvas draws on a card or band reads at WCAG AA (4.5:1) against each fill it can sit on,
 // in every state: normal, hovered, selected (keeps its fill), dimmed (a thinner body over the dark), lit by a change.
 import { describe, expect, it } from 'vitest'
-import { bandFill, cardFill, COLORS, contrast, metaColor, mix, quoteFill, trackEdge, type Tone } from '../src/palette.ts'
+import { bandFill, cardFill, COLORS, contrast, metaColor, mix, quoteFill, quoteHotFill, trackEdge, type Tone } from '../src/palette.ts'
 
 const TONES: Tone[] = ['week', 'month', 'quarter', 'later', 'done', 'product']
 const steps = [0, 0.25, 0.5, 0.75, 1]
@@ -39,6 +39,12 @@ describe('small text on the canvas meets AA', () => {
   it('a quote card\'s quote and citation read on its violet body', () => {
     expect(contrast(COLORS.body, quoteFill)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(metaColor(COLORS.quote), quoteFill)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('a quote card under the pointer is lighter and still reads at AA', () => {
+    expect(contrast(quoteHotFill, COLORS.base)).toBeGreaterThan(contrast(quoteFill, COLORS.base))
+    expect(contrast(COLORS.body, quoteHotFill)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(metaColor(COLORS.quote), quoteHotFill)).toBeGreaterThanOrEqual(4.5)
   })
 })
 

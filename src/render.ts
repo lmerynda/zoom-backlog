@@ -14,7 +14,7 @@ import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, tallyText, type NodeData } from './model.ts'
-import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, trackEdge } from './palette.ts'
+import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
 
@@ -292,6 +292,17 @@ export class Renderer {
     return this.chips.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)?.id ?? null
   }
 
+  /** Where the pointer is over the map (CSS px), or null once it leaves: a quote card under it is drawn lit. */
+  private pointer: [number, number] | null = null
+
+  /** Moves the pointer (null: it left the map); returns whether the quote under it changed, so the map is drawn again. */
+  pointAt(sx: number | null, sy = 0): boolean {
+    const under = () => (this.pointer ? this.quoteCards.findIndex(c => this.pointer![0] >= c.x && this.pointer![1] >= c.y && this.pointer![0] <= c.x + c.w && this.pointer![1] <= c.y + c.h) : -1)
+    const before = under()
+    this.pointer = sx == null ? null : [sx, sy]
+    return under() !== before
+  }
+
   /** Screen rects of the quote cards drawn inside a node, for tests. */
   quoteRects(id: string): [number, number, number, number][] {
     const i = this.tree.byId.get(id)
@@ -475,6 +486,8 @@ export class Renderer {
     const left = o.right ? x - tw : x, box: [number, number, number, number] = [left, y, tw, l.lines * px * 1.2]
     // A band's words cut by the map's edge are not drawn: half a goal under the top bar reads as noise.
     if (role[0] === 'h' && (y < -1 || y + box[3] > this.cam.h + 1 || left < -1 || left + tw > this.cam.w + 1)) return l.lines
+    // Words the minimap, the map buttons or a sheet lie over are not drawn: no name reads half hidden under Fit.
+    if (role !== 'chip' && this.avoid.some(r => overlap(box, r))) return l.lines
     if (role !== 'chip') this.words.push(box)
     const t = l.t
     t.tint = o.color
@@ -755,7 +768,11 @@ export class Renderer {
         for (let k = r * cols; k < Math.min(n, (r + 1) * cols); k++) {
           const q = d.quotes[k], lx = pad + (k % cols) * (qw + gap)
           const sx = o.x + lx * kk, sy = o.y + y * kk, sw = qw * kk, sh = rh * kk, rr = 6 * kk
-          g.roundRect(sx, sy, sw, sh, rr).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
+          // A quote the minimap or a map button lies over is left to the details panel, not drawn half hidden.
+          if (this.avoid.some(r => overlap([sx, sy, sw, sh], r))) continue
+          // The quote under the pointer brightens: a click opens it.
+          const hot = !!this.pointer && this.pointer[0] >= sx && this.pointer[1] >= sy && this.pointer[0] <= sx + sw && this.pointer[1] <= sy + sh
+          g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 3 : 1.5, color: COLORS.quote, alpha: o.alpha })
           g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
           this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
           this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - CS * 1.2, wrap: qw - 24, size: CS, color: metaColor(COLORS.quote), bold: true })

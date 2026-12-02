@@ -832,6 +832,7 @@ class App implements Ctx {
         if (pinched) return
         const sx = e.clientX - r.left, sy = e.clientY - r.top, i = this.renderer.pick(sx, sy)
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
+        if (this.renderer.pointAt(sx, sy)) this.dirty = true
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
         canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) ? 'pointer' : 'grab'
@@ -863,7 +864,10 @@ class App implements Ctx {
     }
     canvas.addEventListener('pointerup', up)
     canvas.addEventListener('pointercancel', up)
-    canvas.addEventListener('pointerleave', () => { if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true } })
+    canvas.addEventListener('pointerleave', () => {
+      if (this.renderer.pointAt(null)) this.dirty = true
+      if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }
+    })
     // A touch double tap is handled above; the browser's own dblclick after it would dive twice.
     canvas.addEventListener('dblclick', e => { if (lastType === 'mouse') { const { x, y } = local(e); this.dive(x, y) } })
   }
