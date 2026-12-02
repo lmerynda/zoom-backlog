@@ -150,6 +150,16 @@ try {
       await p.context().close()
     }
 
+    // K2: a double-click on an open container's header band goes into that container (an epic open in its column).
+    {
+      const p = await open4({ width: 1920, height: 1080 }, '?in=h:harbor:week')
+      const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
+      const open = await p.evaluate(() => window.__zb.open('i:e-sync'))
+      await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest(p)
+      check('K2 a double-click on an open epic\'s header band goes into the epic', open > 0.9 && (await p.evaluate(() => window.__zb.here())).at(-1) === 'i:e-sync', `open ${open.toFixed(2)}, here ${(await p.evaluate(() => window.__zb.here())).join(' > ')}`)
+      await p.context().close()
+    }
+
     // K5: the keyboard starts at a place's first card in reading order, and Enter on the place goes on to it.
     {
       const p = await open4({ width: 1440, height: 900 }, '?in=p:harbor')
