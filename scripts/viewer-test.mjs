@@ -2577,7 +2577,7 @@ try {
       [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'],
       [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'],
       [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
-      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'],
+      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'], [{ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false }, 'phone 390 program first visit'],
       [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'],
     ]) {
       const p = await open6(vp, q, opt)
@@ -2709,6 +2709,25 @@ try {
       const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
       check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.length >= 2, `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
+      await p.context().close()
+    }
+
+    // A card cut to a sliver by the map's edge keeps its words in the part that shows: at 200% a search landing on Atlas
+    // Platform Core drew Harbor Notes' name and goal, from the strip of Harbor left at the top, over Platform Core.
+    for (const [vp, q, opt, name, find] of [
+      [{ width: 720, height: 450 }, '', { dpr: 2 }, '200% program search', 'Atlas Platform Core'],
+      [{ width: 390, height: 844 }, '', { touch: true }, 'phone 390 program search', 'Atlas Search'],
+      [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 program search', 'Atlas Payments'],
+    ]) {
+      const p = await open6(vp, q, opt)
+      await p.keyboard.press('/'); await p.locator('#search input').fill(find); await p.keyboard.press('Enter'); await rest6(p)
+      await p.keyboard.press('Escape'); await rest6(p)
+      const v = await look6(p)
+      const faceWords = v.words.filter(t => ['title', 'goal', 'sub', 'foot', 'block', 'alert'].includes(t.role))
+      const rects = await p.evaluate(ids => Object.fromEntries(ids.map(id => [id, window.__zb.cardRect(id)])), [...new Set(faceWords.map(t => t.id))])
+      const out = faceWords.filter(t => { const r = rects[t.id]; return !r || t.box[0] < r[0] - 1 || t.box[1] < r[1] - 1 || t.box[0] + t.box[2] > r[0] + r[2] + 1 || t.box[1] + t.box[3] > r[1] + r[3] + 1 }).map(t => `${t.id}/${t.role}: ${one(t)}`)
+      check(`R6 ${name}: every card's words lie inside the card`, out.length === 0 && faceWords.length >= 3, out.slice(0, 4).join(' | '))
+      await p.screenshot({ path: `${SHOTS}/R6-sliver-${name.replace(/\W+/g, '-')}.png` })
       await p.context().close()
     }
   }

@@ -103,8 +103,9 @@ const LEADER = 24
 interface Label { t: BitmapText; sig: string; lines: number }
 /** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
 type Chip = { x: number; y: number; color: number; alpha: number; id: string; near: number; prefix: string; title: string; more: number; part: number[]; exitAtStart: boolean; draw: (sp: number[]) => void }
-/** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection. */
-type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean }
+/** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection;
+ * `clip`, the screen rect its words must lie in (the part of a cut card that shows). */
+type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
 
 export class Renderer {
   tree!: Tree
@@ -630,6 +631,8 @@ export class Renderer {
       if (whole[0] < -1 || whole[1] < -1 || whole[0] + whole[2] > this.cam.w + 1 || whole[1] + whole[3] > this.cam.h + 1) return l.lines
       // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit.
       if (this.avoid.some(r => overlap(whole, r))) return l.lines
+      // Nor words past the part of a cut card that shows: a name never spills from a sliver onto the card below.
+      if (o.clip && (whole[0] < o.clip[0] - 1 || whole[1] < o.clip[1] - 1 || whole[0] + whole[2] > o.clip[0] + o.clip[2] + 1 || whole[1] + whole[3] > o.clip[1] + o.clip[3] + 1)) return l.lines
     }
     if (role !== 'chip') this.words.push(box)
     const t = l.t
@@ -831,7 +834,7 @@ export class Renderer {
       // A card the map's edge or an overlay cuts lays its face out in its clear part: its name wraps to what shows of it
       // rather than leave a large blank box; only a part too small for the name whole stays bare.
       const part = this.facePart(i)
-      if (part) this.face(i, d, tone, { ...o, x: part.x, y: part.y, alpha: alpha * faceA }, part.lw, part.lh, part.p)
+      if (part) this.face(i, d, tone, { ...o, x: part.x, y: part.y, alpha: alpha * faceA, clip: [part.x, part.y, part.lw * k, part.lh * k] }, part.lw, part.lh, part.p)
     }
     const inner = this.innerShown(i)
     if (inner > 0.02) {
