@@ -13,7 +13,7 @@ import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type W
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
-import { citeText, tallyText, type NodeData } from './model.ts'
+import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
 import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
@@ -1178,16 +1178,16 @@ export class Renderer {
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done" or "0 of 5 done · 3 elsewhere", then shrinks toward its floor; where even that does not fit
-    // beside new material, the alert takes the line above the progress bar.
-    const notes = [d.foot, d.progress && d.foot ? tallyText(d.progress, d.foot) : d.foot]
+    // "3 of 48 items done", "0/5 · 3 elsewhere" for "0 of 5 done · 3 elsewhere" (footNotes), then shrinks toward its
+    // floor; where even that does not fit beside new material, the alert takes the line above the progress bar.
+    const notes = footNotes(d.progress, d.foot)
     const need = (note: string, alert: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (alert ? this.width(`${alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
     let pick: { note: string; size: number; above: boolean; alone?: boolean } = { note: notes[0], size: full, above: false }
     if (need(notes[0], d.alert, full) > base.wrap) {
       const fit = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))].flatMap(size => notes.map(note => ({ note, size, above: false }))).find(c => need(c.note, d.alert, c.size) <= base.wrap)
       // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
-      pick = fit ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes[1], size: least, above: false, alone: !!d.alert })
+      pick = fit ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
     }
     const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
     let lx = base.lx

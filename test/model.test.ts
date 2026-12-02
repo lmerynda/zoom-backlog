@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnLanes, columnSize, productColumns, productHeader, windowText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, windowText, type NodeData } from '../src/model.ts'
 import { cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
@@ -361,5 +361,21 @@ describe('roadmap quarters', () => {
 
   it('leave a product with no quarters as week, month, Later', () => {
     expect(build([item('w')]).node('p:p').kids).toEqual(['h:p:week', 'h:p:month', 'h:p:later'])
+  })
+})
+
+// Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
+describe('footNotes', () => {
+  it('shortens an epic foot to "0/5 · 3 elsewhere" before "0 of 5 done"', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0/5 · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12/120 · 14 elsewhere', '12 of 120 done'])
+  })
+  it('shortens a product tally without inventing an elsewhere count', () => {
+    expect(footNotes([3, 51], '3 of 51 items done')).toEqual(['3 of 51 items done', '3 of 51 done'])
+  })
+  it('keeps a foot with no tally, an empty one and an epic with no items as they are', () => {
+    expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])
+    expect(footNotes([0, 0], '')).toEqual([''])
+    expect(footNotes([0, 0], 'No items yet')).toEqual(['No items yet'])
   })
 })

@@ -2660,6 +2660,15 @@ try {
       await p.context().close()
     }
 
+    // C4: an epic's foot keeps its count of items in other horizons on a short line: "0/5 · 3 elsewhere", not "0 of 5 done".
+    {
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
+      const v = await look6(p)
+      const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
+      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere say so on their foot', feet.every(t => /elsewhere$/.test(t)), feet.join(' | '))
+      await p.context().close()
+    }
+
     // C5: the selection's ring around a card drawn open runs under the cards inside it: at 320 with the epic selected and
     // its first item tall, no white ring line crosses the item between its quotes.
     {
