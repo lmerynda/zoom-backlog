@@ -1736,10 +1736,10 @@ try {
       await p.context().close()
     }
 
-    // R16: turning a phone refits the place, and turning it back returns to the same fit. Harbor cannot be read
-    // whole on a phone either way, so the place fitted is its first column (K1).
+    // R16: turning a phone refits the place, and turning it back returns to the same fit. Harbor's first column, linked
+    // (a product linked lands whole, round seven K3), is fitted again as itself (K1).
     {
-      const p = await mk({ width: 390, height: 844 }, { touch: true, path: '/?at=p:harbor' })
+      const p = await mk({ width: 390, height: 844 }, { touch: true, path: '/?at=h:harbor:week' })
       const r0 = await zb(p, 'cardRect', 'h:harbor:week')
       await p.setViewportSize({ width: 844, height: 390 })
       await p.waitForTimeout(400); await still(p)
@@ -2903,6 +2903,27 @@ try {
       await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
       if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && s.sel === other, JSON.stringify(s))
       else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && s.details === s.title && s.r[0] < 0 && s.sel === null, JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // K3: a product found by search, and the address that writes, reopen the product whole: the address stays the
+    // product's, and the view is the search's (on a phone the search opens the sheet, so the link is checked on its own).
+    for (const [vp, opts] of [[{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 1440, height: 900 }, {}]]) {
+      const p = await open7(vp, '', opts)
+      await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter'); await rest7(p)
+      const state = () => p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().at(-1), sel: window.__zb.selected(), url: decodeURIComponent(location.search) }))
+      const found = await state()
+      await p.reload(); await p.waitForFunction(() => window.__zb?.ready()); await rest7(p)
+      const again = await state()
+      await p.screenshot({ path: `${SHOTS}/R7-K3-${vp.width}-reloaded.png` })
+      check(`R7 K3 ${vp.width}: Harbor found by search and reloaded from its address is Harbor whole, at the search's zoom, the address still ?at=p:harbor`, found.url === '?at=p:harbor' && again.url === found.url && again.here === 'p:harbor' && again.sel === 'p:harbor' && Math.abs(again.z / found.z - 1) < 0.01, `${JSON.stringify(found)} then ${JSON.stringify(again)}`)
+      await p.context().close()
+    }
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open7(vp, '?at=p:harbor', { touch: true, dpr: 2 })
+      const s = await p.evaluate(() => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), url: decodeURIComponent(location.search), harbor: window.__zb.cardRect('p:harbor').map(Math.round), w: document.getElementById('stage').clientWidth }))
+      await p.screenshot({ path: `${SHOTS}/R7-K3-${vp.width}.png` })
+      check(`R7 K3 phone ${vp.width}: ?at=p:harbor opens Harbor whole across the map, selected, and the address stays ?at=p:harbor`, s.here === 'p:harbor' && s.sel === 'p:harbor' && s.url === '?at=p:harbor' && s.harbor[0] >= 0 && s.harbor[0] + s.harbor[2] <= s.w, JSON.stringify(s))
       await p.context().close()
     }
   }

@@ -830,11 +830,14 @@ class App implements Ctx {
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
     if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
-    let land = this.landing(place)
+    // A product the link names is named outright, as a search pick is: it lands whole, and its address stays its own.
+    const named = this.backlog.tree.nodes[place].kind === 'product'
+    let land = this.landing(place, named)
     if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
-    this.aim = { node: land.node, view: () => this.landing(land.node).view, flight: null, end: land.view, address: true }
+    const lands = land.node
+    this.aim = { node: lands, view: () => this.landing(lands, named && lands === place).view, flight: null, end: land.view, address: true }
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
     // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
