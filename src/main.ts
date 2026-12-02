@@ -383,8 +383,9 @@ class App implements Ctx {
       const c = await api.undo(productId, seq)
       await this.refreshProduct(productId, c.seq)
       this.follow(productId, c)
-      // Focus moves to the new row, on its own Undo (which redoes), so the change just made is where the keyboard is.
-      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-seq="${c.seq}"]`)
+      // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
+      // Undo (which redoes), so the change just made is where the keyboard is.
+      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
       ;(row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row)?.focus({ preventScroll: false })
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {

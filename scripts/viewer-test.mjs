@@ -2938,6 +2938,28 @@ try {
       check(`R7 K4 ${vp.width} ?in=i:sync-queue, nothing selected: Enter opens the item's first quote in the reader`, before.sel === null && before.here === 'i:sync-queue' && before.quotes > 0 && r.open && !!r.title, `${JSON.stringify(before)} ${JSON.stringify(r)}`)
       await p.context().close()
     }
+
+    // K9: Ctrl+Z and Ctrl+Shift+Z of a Mark done fold into the change's own log row, and focus goes to that row's button
+    // (Redo after an undo, Undo after a redo), scrolled into view.
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:dark-flash')
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
+      const focus = () => p.evaluate(() => {
+        const a = document.activeElement, row = a?.closest('li[data-chain]'), log = document.getElementById('log').getBoundingClientRect(), r = a?.getBoundingClientRect()
+        const latest = Math.max(...[...document.querySelectorAll('#log li[data-chain]')].flatMap(li => li.dataset.chain.split(' ').map(Number)))
+        return { act: a?.dataset.act ?? a?.tagName, text: a?.textContent, chain: row?.dataset.chain ?? null, latest, inView: !!r && r.top >= log.top - 1 && r.bottom <= log.bottom + 1 }
+      })
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      const undone = await focus()
+      check('R7 K9 Ctrl+Z of Mark done: focus on the folded row holding the undo, on its Redo, in view', undone.act === 'undo' && /redo/i.test(undone.text ?? '') && undone.chain?.split(' ').includes(String(undone.latest)) && undone.chain.split(' ').length >= 2 && undone.inView, JSON.stringify(undone))
+      await p.focus('#canvas'); await p.keyboard.press('Control+Shift+z'); await done(true); await rest7(p)
+      const redone = await focus()
+      check('R7 K9 Ctrl+Shift+Z: focus on the same row, now on its Undo, in view', redone.act === 'undo' && /undo/i.test(redone.text ?? '') && redone.chain?.split(' ').includes(String(redone.latest)) && redone.chain.split(' ')[0] === undone.chain?.split(' ')[0] && redone.inView, JSON.stringify(redone))
+      await p.screenshot({ path: `${SHOTS}/R7-K9-redone.png` })
+      await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 
