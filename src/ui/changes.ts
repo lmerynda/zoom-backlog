@@ -205,7 +205,7 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
         h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
         chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
         showProduct && h('span', { class: 'chip' }, productName)),
-      h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? '· undone' : '· redone') : null),
+      h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? 'undone' : 'redone') : null),
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
       h('div', { class: 'change-foot' }, undoButton(root, ctx, productId, tip, state)))
   })))

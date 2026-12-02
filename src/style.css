@@ -154,8 +154,10 @@ ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .diff del::before { content: " removed: "; }
 .diff .to::before { content: " to "; }
 .diff ins::before { content: " added: "; }
-/* "· undone" or "· redone" after a change's title, never struck */
-.reason .state { display: inline-block; margin-left: 0.35em; color: var(--dim); font-weight: 400; }
+/* "undone" or "redone": a small pill at the end of the title's first line, never struck, never wrapped under it */
+.reason { display: flex; align-items: flex-start; gap: 8px; }
+.reason > span:first-child { min-width: 0; }
+.reason .state { flex: none; margin-top: 1px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; line-height: 17px; font-weight: 600; color: var(--dim); }
 /* a row lit by a live change: its muted words go up to body text, so they read 4.5:1 on the amber glow */
 .change.fresh .diff, .change.fresh .muted, .change.fresh .chip { color: var(--text); }
 .change-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }

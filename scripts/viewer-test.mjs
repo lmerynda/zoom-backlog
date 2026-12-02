@@ -277,7 +277,7 @@ try {
   const after = await api('/api/products/harbor')
   check('undo restores the title', after.items.find(i => i.id === 'sync-queue').title === 'Persist the unsent edit queue to disk')
   const undoSeq = after.changes.at(-1).seq
-  check('P4 the undone change is struck through, its undo folded into it: one row, one Redo, no row of its own', (await row.locator('[data-act="undo"]').allInnerTexts()).join() === 'Redo' && (await row.getAttribute('data-chain')) === `${seqRename} ${undoSeq}` && (await page.locator(`#log li.change[data-seq="${undoSeq}"]`).count()) === 0 && /· undone$/.test(await row.locator('.reason').innerText()), await row.innerText())
+  check('P4 the undone change is struck through, its undo folded into it: one row, one Redo, no row of its own', (await row.locator('[data-act="undo"]').allInnerTexts()).join() === 'Redo' && (await row.getAttribute('data-chain')) === `${seqRename} ${undoSeq}` && (await page.locator(`#log li.change[data-seq="${undoSeq}"]`).count()) === 0 && (await row.locator('.reason .state').innerText()) === 'undone', await row.innerText())
   check('log shows newest first: the row of the newest change on top', (await page.locator('#log li.change').first().getAttribute('data-chain')).split(' ').includes(String(undoSeq)))
   await shot('07-change-log')
 
@@ -688,7 +688,7 @@ try {
   check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
   const redoRow = (await api('/api/products/harbor')).changes.find(c => c.seq === moveSeq + 2).reason
   const moveRow = page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"]`)
-  check('P4 the move, its undo and its redo are one row: "· redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && /· redone$/.test(await moveRow.locator('.reason').innerText()) && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
+  check('P4 the move, its undo and its redo are one row: "redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && (await moveRow.locator('.reason .state').innerText()) === 'redone' && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
   check('P9 the fake server logs a redo by the first change, as the server does, not a nested chain', redoRow.startsWith(`Redo of change ${moveSeq}: Moved `) && !/(Undo|Redo|Undid).*(Undo|Redo|Undid)/.test(redoRow), redoRow)
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
@@ -3985,6 +3985,26 @@ try {
       await shot8(p, `P1-notice-${vp.width}`)
       check(`R8 P1 phone ${vp.width}: with the sheet open the Undo notice docks 8 px above the sheet, at the map's foot, clear of Fit`, Math.abs(r.gap - 8) <= 1 && r.top > r.map * 0.5 && r.clearOfFit && r.right >= 8, JSON.stringify(r))
       await p.locator('#undo-note [data-act="undo-note"]').press('Enter'); await status(it.id, 'open')(p)
+      await p.context().close()
+    }
+
+    // P2: an undone change's "undone" is a pill on its title's first line, however the title wraps; never a line of its
+    // own beginning with a dot.
+    for (const [vp, opt] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).sort((a, b) => b.title.length - a.title.length)[0]
+      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
+      const since = (await harbor()).changes.at(-1).seq
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
+      const seq = (await harbor()).changes.find(c => c.seq > since && c.reason.startsWith('Marked')).seq
+      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      const r = await p.locator(`#log li.change[data-seq="${seq}"]`).evaluate(li => {
+        const t = li.querySelector('.reason > span:first-child'), s = li.querySelector('.reason .state'), lh = parseFloat(getComputedStyle(t).lineHeight), tr = t.getBoundingClientRect(), sr = s.getBoundingClientRect()
+        return { text: s.textContent, lines: Math.round(tr.height / lh), pillTop: Math.round(sr.top - tr.top), pillBelow: sr.top >= tr.top + lh, right: sr.left >= tr.left + 8 }
+      })
+      await p.locator(`#log li.change[data-seq="${seq}"]`).screenshot({ path: `${SHOTS}/R8-P2-undone-${vp.width}.png` })
+      check(`R8 P2 ${vp.width}: "undone" is a pill on the title's first line (the title on ${r.lines} lines), never a line starting with a dot`, r.text === 'undone' && !r.pillBelow && r.right && r.lines >= 2, JSON.stringify(r))
       await p.context().close()
     }
 
