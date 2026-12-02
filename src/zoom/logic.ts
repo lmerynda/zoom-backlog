@@ -59,13 +59,17 @@ export function match(query: string, text: string): number {
 export interface Slot { i: number; x: number; y: number; w: number; h: number }
 export type Dir = 'left' | 'right' | 'up' | 'down'
 
-/** Siblings in reading order: rows top to bottom (cards whose centres lie within the row's first card's half height), left to right. */
+/**
+ * Siblings in reading order: rows top to bottom, each left to right. A row is the cards whose tops lie within half
+ * the height of the shorter of them and its first card: a product's columns of different heights, tops in line, are
+ * one row, so the first is the left one (This week), not the shortest (Done).
+ */
 export function readingOrder(slots: Slot[]): Slot[] {
-  const rest = [...slots].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x)
+  const rest = [...slots].sort((a, b) => a.y - b.y || a.x - b.x)
   const out: Slot[] = []
   while (rest.length) {
-    const top = rest[0], cy = top.y + top.h / 2
-    const row = rest.filter(s => Math.abs(s.y + s.h / 2 - cy) < top.h / 2).sort((a, b) => a.x - b.x)
+    const top = rest[0]
+    const row = rest.filter(s => s.y - top.y < Math.min(top.h, s.h) / 2).sort((a, b) => a.x - b.x)
     out.push(...row)
     for (const s of row) rest.splice(rest.indexOf(s), 1)
   }
@@ -112,6 +116,12 @@ export const LEAF_OPEN_PX = 520
 export const READ_PX = 155
 /** The on-screen width of a child card at which a container's inside is drawn whole (render.ts INNER_FULL, 0.6 open). */
 export const INNER_PX = 140
+/**
+ * The on-screen width of a child card at which a container's inside is drawn at three quarters of its strength
+ * (render.ts OPEN_A..OPEN_B, INNER_FROM..INNER_FULL): the least an epic landed across a phone's clear width may show
+ * of its cards before going into it lands on its first card instead.
+ */
+export const INSIDE_PX = 136
 /** The on-screen width of a product's closed card at which its face (name, week goal, counts) reads: the portfolio fits at least this. */
 export const NAME_READ_PX = 160
 /** The row card width at which a product's columns are about nine tenths open (render.ts COLUMN_OPEN_A..B, 80..105). */
@@ -160,24 +170,42 @@ export function fitZoom(w: number, h: number, stage: Stage, fill: number): numbe
 /**
  * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the stage's clear area it is
  * largest in, zoomed in further when that is short of `minZ` (where the card is open enough to read), and never past
- * `maxZ`. A card larger than its area at that zoom is anchored at its top left (its header, its first cards) with a
- * small margin, in the clear area that shows the most of it.
+ * `maxZ`. Inside its area the card sits as near the stage's centre as the area allows, so a column beside the
+ * minimap is not pushed off to one side. A card larger than its area at that zoom is anchored at its top left (its
+ * header, its first cards) with a small margin, in the clear area that shows the most of it. Of the areas that show
+ * the card about as large (within a tenth of the largest), the one that puts it nearest the stage's centre wins.
  */
 export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
   const [x, y, w, h] = card
-  let pick: { a: Rect; z: number; seen: number } | null = null
-  for (const a of areas(stage)) {
-    const [, , aw, ah] = a
+  const near = (c: number, lo: number, hi: number) => Math.min(Math.max(c, lo), hi)
+  const options = areas(stage).map(([ax, ay, aw, ah]) => {
     const z = Math.min(maxZ, Math.max(Math.min((aw * fill) / w, (ah * fill) / h), minZ)) || 1
     const seen = Math.min(1, aw / (w * z)) * Math.min(1, ah / (h * z))
-    if (!pick || seen > pick.seen + 1e-9 || (seen > pick.seen - 1e-9 && z > pick.z)) pick = { a, z, seen }
-  }
-  const { a: [ax, ay, aw, ah], z } = pick!
-  const m = Math.min(24, aw * 0.04) / z, vw = aw / z, vh = ah / z
-  // The world point at the clear area's centre, moved to the camera's centre, which is the stage's.
-  const mx = w <= vw ? x + w / 2 : x - m + vw / 2
-  const my = h <= vh ? y + h / 2 : y - m + vh / 2
-  return [mx + (stage.w / 2 - (ax + aw / 2)) / z, my + (stage.h / 2 - (ay + ah / 2)) / z, z]
+    const cw = w * z, ch = h * z, m = Math.min(24, aw * 0.04)
+    // Where the card's centre goes on the stage. On a portrait stage (a phone) a card sits at the top too: what follows
+    // it fills the rest, not the wordless bands of the cards holding it.
+    const sx = cw <= aw ? near(stage.w / 2, ax + cw / 2, ax + aw - cw / 2) : ax + m + cw / 2
+    const sy = ch <= ah && stage.h <= stage.w * 1.25 ? near(stage.h / 2, ay + ch / 2, ay + ah - ch / 2) : ay + m + ch / 2
+    return { z, seen, sx, sy, off: Math.hypot(sx - stage.w / 2, sy - stage.h / 2) }
+  })
+  const best = options.reduce((b, o) => (o.seen > b.seen + 1e-9 || (o.seen > b.seen - 1e-9 && o.z > b.z) ? o : b))
+  const { z, sx, sy } = options.filter(o => o.seen > best.seen - 1e-9 && o.z >= best.z * 0.9).reduce((b, o) => (o.off < b.off - 1e-9 ? o : b), best)
+  // The camera's centre is the stage's: the world point that lands there.
+  return [x + w / 2 + (stage.w / 2 - sx) / z, y + h / 2 + (stage.h / 2 - sy) / z, z]
+}
+
+/**
+ * The portfolio's view (`card` is the whole portfolio): whole in the clear area where its products read there (`minZ`,
+ * the zoom at which its smallest product card's name reads); else, where fitting its width alone is at least 1.15
+ * times larger (a dozen products on a phone or at 200%), across its width, top first, to be read by panning down,
+ * even if still short of `minZ`; else whole. It depends only on the laid-out card sizes, not on how they are packed.
+ */
+export function portfolioZoom(card: Rect, stage: Stage, minZ: number, fill = 0.92): [number, number, number] {
+  const whole = fitZoom(card[2], card[3], stage, fill)
+  // A height of 0 fits the width alone.
+  const across = fitZoom(card[2], 0, stage, fill)
+  if (whole >= minZ || across < whole * 1.15) return diveView(card, stage, fill)
+  return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * across - 1e-6) }, fill, across, across)
 }
 
 /**
@@ -187,4 +215,12 @@ export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ 
 export function leafWidth(stage: Stage): number {
   const clearW = Math.max(...areas(stage).map(a => a[2]))
   return Math.max(0, Math.min(LEAF_OPEN_PX, clearW - 24))
+}
+
+/**
+ * The zoom at which a card `w` wide spans the stage's widest clear area less `margin` px each side: the most a
+ * landing may zoom a card that is read across its width, so it is never wider than what it lands in.
+ */
+export function spanZoom(w: number, stage: Stage, margin = 6): number {
+  return Math.max(0, ...areas(stage).map(a => a[2] - 2 * margin)) / w
 }

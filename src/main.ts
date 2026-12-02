@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, layoutJobs, openScale, placeWorld, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, readingOrder, READ_PX, same, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, NAME_READ_PX, neighbour, portfolioZoom, readingOrder, READ_PX, same, spanZoom, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { cardWords, renderDetails } from './ui/details.ts'
@@ -89,25 +89,25 @@ class App implements Ctx {
       this.placeButtons()
       this.app.renderer.resize(w, hh, devicePixelRatio)
       const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
+      // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
+      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
       this.cam.resize(w, hh)
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       if (this.reaim(addressed)) this.dirty = true
-      // Only the height changed (a phone's bottom sheet opening or closing): keep the zoom, and keep the
-      // selected card, else the card the view is in, in the middle of what is left.
-      else if (w === was.w && !this.cam.flying && this.world) {
+      // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
+      // again to what is left, as going into it would, so an open item stays whole; a selected card inside the place
+      // keeps the zoom, in the middle of what is left.
+      else if (w === was.w && !this.cam.flying && ids) {
         // A selected card holding the place (a product landed on its first column) gives way to the place.
-        const r = this.renderer, place = this.where().at(-1)!, i = r.selected > 0 && !this.backlog.tree.isAncestor(r.selected, place) ? r.selected : place
+        const r = this.renderer, i = r.selected > 0 && !this.backlog.tree.isAncestor(r.selected, place) ? r.selected : place
+        if (i === place) this.refit(...ids)
         // At the same zoom: a card larger than what is left keeps its top left (its header, its first cards) in view.
-        if (i > 0) this.cam.set(...diveView(this.rectOf(i), this.stage(), 1, was.z, was.z))
-        else this.cam.set(was.x, was.y, was.z)
-      } else if (w !== was.w && !this.cam.flying && this.world) this.refit(...this.placeIds())
+        else this.cam.set(...diveView(this.rectOf(i), this.stage(), 1, was.z, was.z))
+      } else if (w !== was.w && !this.cam.flying && ids) this.refit(...ids)
       this.dirty = true
       // Turned between portrait and landscape: the portfolio is packed again for the new shape, and the place refitted on it.
       // (The window's shape, not the stage's: a phone's sheet opening halves the stage but turns nothing.)
-      if (this.world && innerWidth < innerHeight !== this.laidPortrait) {
-        const ids = this.placeIds()
-        void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
-      }
+      if (ids && innerWidth < innerHeight !== this.laidPortrait) void this.relayout(false).then(() => { if (!this.cam.flying) this.refit(...ids) })
     }).observe(this.stageEl)
     // What floats over the map changes size on its own (the Fit button once its font loads): a landing still on its way, or a link's, is aimed again.
     const overlays = new ResizeObserver(() => { if (this.world && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
@@ -184,8 +184,12 @@ class App implements Ctx {
   private refit(place: string, selected: string | null) {
     const t = this.backlog.tree, p = t.byId.get(place) ?? 0, s = selected ? t.byId.get(selected) ?? -1 : -1
     const i = s > 0 && (s === p || t.isAncestor(s, p)) ? s : p
-    if (i > 0) this.cam.set(...(this.upView(i) ?? this.landing(i).view))
-    else this.fitAll(true)
+    if (i > 0) {
+      const v = this.upView(i) ?? this.landing(i).view
+      this.cam.set(...v)
+      // The place gone to stays the place, resting on its new fit.
+      if (this.aim?.node === p) this.aim.end = v
+    } else this.fitAll(true)
     this.dirty = true
   }
 
@@ -276,10 +280,11 @@ class App implements Ctx {
 
   // ----- Ctx -----
 
-  select(nodeId: string | null, fly = false) {
+  /** Selects a card, and with `fly` goes into it; `named` when it was named outright (see landing). */
+  select(nodeId: string | null, fly = false, named = false) {
     let i = nodeId ? this.backlog.tree.byId.get(nodeId) ?? -1 : -1
     // A flight may land on a card inside this one (a product too large to read whole lands on its first column): that card is selected.
-    if (fly && i > 0) i = this.flyToNode(i, true)
+    if (fly && i > 0) i = this.flyToNode(i, true, named)
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
@@ -287,7 +292,11 @@ class App implements Ctx {
 
   /** Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the page. */
   fly(nodeId: string) {
-    this.select(nodeId, true)
+    this.select(nodeId, true, true)
+    // A product too large to read on a phone lands whole as the place: the sheet opens on its Details, whose Inside
+    // list names its horizons to go on to.
+    const i = this.renderer.selected
+    if (matchMedia(PHONE).matches && i > 0 && this.backlog.tree.nodes[i].kind === 'product' && this.landing(i).node !== i) openSheet('details')
     // On a phone with the sheet folded, Details is out of sight: focus goes to the grip that names the card and opens it.
     if (matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
     // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
@@ -535,6 +544,13 @@ class App implements Ctx {
     }
   }
 
+  /** Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow would. */
+  private enter() {
+    const s = this.renderer.selected
+    if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
+    else this.select(this.renderer.data[s].id, true)
+  }
+
   // ----- camera -----
 
   view(): View {
@@ -552,18 +568,10 @@ class App implements Ctx {
     return v
   }
 
-  /**
-   * The whole portfolio, clear of the overlays; where that leaves its products too small to read (a dozen products
-   * stacked on a phone) and its width alone does not, across its width, top first, to be read by panning down.
-   */
+  /** The whole portfolio, clear of the overlays, or across its width where its products are too small to read whole (portfolioZoom). */
   private portfolioView(): [number, number, number] {
-    const card = this.rectOf(0), stage = this.stage(), first = this.backlog.tree.children[0][0]
-    const minZ = first != null ? NAME_READ_PX / this.rectOf(first)[2] : 0
-    if (fitZoom(card[2], card[3], stage, 0.92) >= minZ) return diveView(card, stage, 0.92)
-    // A height of 0 fits the width alone.
-    const z = fitZoom(card[2], 0, stage, 0.92)
-    if (z < minZ) return diveView(card, stage, 0.92)
-    return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * 0.92 >= card[2] * z - 1e-6) }, 0.92, z, z)
+    const widths = this.backlog.tree.children[0].map(k => this.rectOf(k)[2])
+    return portfolioZoom(this.rectOf(0), this.stage(), widths.length ? NAME_READ_PX / Math.min(...widths) : 0)
   }
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
@@ -607,31 +615,39 @@ class App implements Ctx {
    * larger than the stage's clear area: an item lands at most of it and wide enough for its open face where there
    * is room; a container lands whole where its cards can be read so, else across its whole width, top first, where
    * they can be read that way, else (a product on a phone or a program's roadmap on a small window) on its first
-   * column, which is then the place.
+   * column, which is then the place. A product `named` outright (a search pick, its crumb, an Inside row) is the place
+   * even where its columns cannot be read: it lands whole, and its Details list its horizons to go on to.
    */
-  private landing(i: number): { node: number; view: [number, number, number] } {
+  private landing(i: number, named = false): { node: number; view: [number, number, number] } {
     const t = this.backlog.tree, card = this.rectOf(i), stage = this.stage()
-    if (!t.children[i].length) return { node: i, view: diveView(card, stage, 0.8, leafWidth(stage) / card[2], this.leafCeiling(i)) }
+    // An item: wide enough for its open face, but never more than it is whole in (a phone with its sheet open).
+    if (!t.children[i].length) return { node: i, view: diveView(card, stage, 0.8, Math.min(leafWidth(stage) / card[2], fitZoom(card[2], card[3], stage, 0.95)), this.leafCeiling(i)) }
     // Its cards can be read from this zoom. A product's cards are its columns: it needs only to be open (its columns
     // drawn whole), and its first column's cards to be read.
     const first = t.children[i][0], columns = !!t.nodes[first].size
     const minZ = columns ? Math.max(this.readZ(i, PRODUCT_INNER_PX), t.children[first].length ? this.readZ(first, READ_PX) : 0) : this.readZ(i, READ_PX)
-    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ) return { node: i, view: diveView(card, stage, 0.9) }
+    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: diveView(card, stage, 0.9) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
       const across = stage.clear.filter(a => a[2] * 0.9 >= card[2] * minZ)
       return { node: i, view: diveView(card, { ...stage, clear: across }, 0.9, minZ, minZ) }
     }
     if (t.children[first].length) return this.landing(first)
-    return { node: i, view: diveView(card, stage, 0.9, minZ) }
+    // Never wider than the clear area: across all of it, where its inside is drawn whole there (an epic on a 390 px
+    // phone), its names below reading size but over their floor; else (a 320 px phone) on its first card.
+    const z = spanZoom(card[2], stage)
+    if (z < this.readZ(i, INSIDE_PX)) return this.landing(first)
+    const across = stage.clear.filter(a => a[2] - 12 >= card[2] * z - 1e-6)
+    return { node: i, view: diveView(card, { ...stage, clear: across }, 1, z, z) }
   }
 
   /**
    * Where stepping up to card i (Escape, Fit, a turned phone) lands: its landing; where that is a card inside it, the
-   * whole card, if it is open there (its columns drawn, if not yet readable); else null, and the step passes it by.
+   * whole card, if it is open there (its columns drawn, if not yet readable); else null, and the step passes it by. A
+   * product is a place stepping up always reaches (Fit and Escape on a phone too): it lands whole, as when named.
    */
   private upView(i: number): [number, number, number] | null {
-    const l = this.landing(i)
+    const l = this.landing(i, true)
     if (l.node === i) return l.view
     const whole = diveView(this.rectOf(i), this.stage(), 0.9)
     const columns = !!this.backlog.tree.nodes[this.backlog.tree.children[i][0]]?.size
@@ -655,9 +671,9 @@ class App implements Ctx {
   }
 
   /** Flies into a card (see landing); returns the card landed on, which the caller selects. */
-  private flyToNode(i: number, record: boolean): number {
-    const { node } = this.landing(i)
-    this.flyToPlace(node, () => this.landing(node).view, record)
+  private flyToNode(i: number, record: boolean, named = false): number {
+    const { node } = this.landing(i, named)
+    this.flyToPlace(node, () => this.landing(node, named).view, record)
     return node
   }
 
@@ -710,7 +726,11 @@ class App implements Ctx {
    * Details name; once the view is moved, the deepest card that fills it (render.ts findHere).
    */
   where(): number[] {
-    return this.atAim() ? this.chain(this.aim!.node) : this.renderer.here
+    // While a go-to flies, its destination is the place: the crumbs' row (which changes the stage's height) then
+    // stays put instead of following the cards the flight passes, which could resize the stage on every frame.
+    const a = this.aim
+    if (a && this.cam.flying && a.flight === this.cam.flight) return this.chain(a.node)
+    return this.atAim() ? this.chain(a!.node) : this.renderer.here
   }
 
   private goView(v: View) {
@@ -829,7 +849,7 @@ class App implements Ctx {
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
-        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) ? 'pointer' : 'grab'
+        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) ? 'pointer' : 'grab'
         return
       }
       const dx = e.clientX - down.px, dy = e.clientY - down.py
@@ -867,14 +887,21 @@ class App implements Ctx {
   private dive(sx: number, sy: number) {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
+    const chip = this.renderer.pickChip(sx, sy)
+    if (chip) { this.select(chip, true); return }
     const i = this.renderer.pick(sx, sy)
     if (i > 0) this.select(this.backlog.data[i].id, true)
   }
 
-  /** A click or tap: a quote card inside an open item opens its source at the cited line; elsewhere the card under it is selected. */
+  /**
+   * A click or tap: a quote card inside an open item opens its source at the cited line; a link's chip at the map's
+   * edge goes to the card it names; elsewhere the card under it is selected.
+   */
   private clickAt(sx: number, sy: number) {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
+    const chip = this.renderer.pickChip(sx, sy)
+    if (chip) { this.select(chip, true); return }
     const i = this.renderer.pick(sx, sy)
     this.select(i > 0 ? this.backlog.data[i].id : null)
   }
@@ -981,7 +1008,7 @@ class App implements Ctx {
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
     else if (onControl) return
     else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
-    else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.select(this.renderer.data[this.renderer.selected].id, true) } }
+    else if (e.key === 'Enter') { if (this.renderer.selected > 0) { e.preventDefault(); this.enter() } }
     else if (e.key.startsWith('Arrow') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.arrow(e.key.slice(5).toLowerCase() as Dir) }
     else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
     else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
@@ -1005,9 +1032,9 @@ Object.assign(window, {
     drawn: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i != null && i > 0 && app.renderer.inner(t.parent[i]) > 0.5 },
     /** Cards lit by a change in the last `ms` milliseconds. */
     lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
-    zoom: () => app.cam.z,
-    view: () => app.view(),
+    zoom: () => app.cam.z,    view: () => app.view(),
     quoteRects: (id: string) => app.renderer.quoteRects(id),
+    chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },

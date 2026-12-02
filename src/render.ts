@@ -133,6 +133,8 @@ export class Renderer {
   /** This frame's open item faces with words on them, in screen coordinates: a chip keeps off them where it can. */
   private faces: [number, number, number, number][] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
+  /** This frame's link chips at the map's edge, in screen coordinates, and the card each names, for pickChip. */
+  private chipHits: { x: number; y: number; w: number; h: number; id: string }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
   private resting = true
@@ -253,6 +255,16 @@ export class Renderer {
   pickQuote(sx: number, sy: number): { node: string; productId: ProductId; evidence: Evidence } | null {
     const q = this.quoteCards.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)
     return q ? { node: this.data[q.node].id, productId: q.productId, evidence: q.evidence } : null
+  }
+
+  /** The card a link chip under a screen point names, as last drawn; null when there is none. A click on one goes there. */
+  pickChip(sx: number, sy: number): string | null {
+    return this.chipHits.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)?.id ?? null
+  }
+
+  /** Screen rects of the link chips drawn and the card each names, for tests. */
+  chipRects(): { id: string; box: [number, number, number, number] }[] {
+    return this.chipHits.map(c => ({ id: c.id, box: [c.x, c.y, c.w, c.h] }))
   }
 
   /** Screen rects of the quote cards drawn inside a node, for tests. */
@@ -923,6 +935,7 @@ export class Renderer {
   private drawChips(chips: Map<number, { x: number; y: number; color: number; alpha: number; text: string }>) {
     const g = this.marks, W = this.cam.w, H = this.cam.h, size = 12, padX = 7, padY = 4, m = 6
     const placed: [number, number, number, number][] = []
+    this.chipHits = []
     for (const [far, c] of chips) {
       if (c.alpha < 0.3) continue
       const [line] = this.wrap(c.text, size, false, 220, 1)
@@ -932,6 +945,7 @@ export class Renderer {
       if (!at) continue
       const [x, y] = at
       placed.push([x, y, bw, bh])
+      this.chipHits.push({ x, y, w: bw, h: bh, id: this.data[far].id })
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: 0.92 * c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
       this.text(far, 'chip', line, { k: 1, x: x + padX, y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: 1000 })
     }

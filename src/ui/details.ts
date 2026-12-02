@@ -111,13 +111,15 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   else editing = null
 
   const actions = h('div', { class: 'actions' })
+  // Done and Reopen move the card to Done or back, as a move to another horizon does: the view flies to it there.
+  const goTo = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
   if (it.status === 'open') {
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }) }, 'Mark done'),
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(goTo) }, 'Mark done'),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }) }, 'Drop'),
     )
   } else {
-    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }) }, 'Reopen'))
+    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(goTo) }, 'Reopen'))
   }
 
   // An epic drawn in another horizon (a copy) is that horizon's part of it; its Horizon control still moves the epic's home.
