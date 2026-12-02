@@ -2,7 +2,7 @@
 // in a worker, then gutter routes for the level's edges. Dropped: aspect tries, lanes, coupling.
 // Added: fixed cells (a product's horizons in one row).
 import ElkModule, { type ELK as ElkInstance, type ElkNode } from 'elkjs/lib/elk.bundled.js'
-import { CARD_H, CARD_W, GUTTER, type LayoutJob, type LocalLayout } from './layout.ts'
+import { CARD_H, CARD_W, GUTTER, gridPlace, type LayoutJob, type LocalLayout } from './layout.ts'
 import { ChannelGrid } from './route.ts'
 
 const elk = new (ElkModule as unknown as new () => ElkInstance)()
@@ -33,14 +33,8 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
   packed.forEach((job, n) => elkOf.set(job.id, g.children![n]))
   return jobs.map(job => {
     let pos: number[], w: number, h: number
-    if (job.cells) {
-      // Each column is as wide as its widest card, each row as tall as its tallest.
-      const cols: number[] = [], rows: number[] = []
-      job.cells.forEach(([c, r], k) => { cols[c] = Math.max(cols[c] ?? 0, job.sizes[k][0]); rows[r] = Math.max(rows[r] ?? 0, job.sizes[k][1]) })
-      const at = (span: number[], n: number) => { let v = GUTTER; for (let q = 0; q < n; q++) v += (span[q] ?? 0) + GUTTER; return v }
-      pos = job.cells.flatMap(([c, r]) => [at(cols, c), at(rows, r)])
-      w = at(cols, cols.length); h = at(rows, rows.length)
-    } else {
+    if (job.cells) ({ pos, w, h } = gridPlace(job.cells, job.sizes, job.gap))
+    else {
       const c = elkOf.get(job.id)!
       const at = new Map(c.children!.map(k => [k.id, k]))
       pos = []
@@ -52,7 +46,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
     }
     const index = new Map(job.children.map((ch, k) => [ch, k]))
     const rect = (ch: number) => { const k = index.get(ch)!; return { x: pos[k * 2], y: pos[k * 2 + 1], w: job.sizes[k][0], h: job.sizes[k][1], header: job.headed[k] } }
-    const grid = new ChannelGrid(job.children.map(rect), GUTTER / 2)
+    const grid = new ChannelGrid(job.children.map(rect), job.gap / 2)
     // Heavy edges first, so lighter ones join their trunks. A level of few arrows keeps them apart instead.
     const used = new Set<number>()
     const few = job.edges.length <= FEW_EDGES
@@ -66,7 +60,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
       return r ? [{ s: e.s, t: e.t, ...r }] : []
     })
     if (few) separate(routes)
-    return { id: job.id, w, h, children: job.children, pos, size: job.sizes.flat(), routes }
+    return { id: job.id, w, h, children: job.children, pos, size: job.sizes.flat(), gap: job.gap, routes }
   })
 }
 

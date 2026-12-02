@@ -1,5 +1,5 @@
 // Adapted from zoom-in-architecture's spike/src/edges.ts (MIT): routes between any two shown nodes, climbing out of containers through their gutters. Changed: every card is one fixed cell.
-import { GUTTER, toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
+import { toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
 import type { Tree } from './tree.ts'
 import { ChannelGrid, simplify, type Side } from './route.ts'
 
@@ -39,7 +39,7 @@ export class EdgeRouter {
     if (!g) {
       const L = this.world.local.get(container)!
       const cards = L.children.map((c, k) => ({ x: L.pos[k * 2], y: L.pos[k * 2 + 1], w: L.size[k * 2], h: L.size[k * 2 + 1], header: this.tree.children[c].length > 0 }))
-      g = new ChannelGrid(cards, GUTTER / 2)
+      g = new ChannelGrid(cards, L.gap / 2)
       this.grids.set(container, g)
     }
     return g

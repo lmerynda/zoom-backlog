@@ -1189,6 +1189,26 @@ try {
       check('C9 200%: ?in=p:harbor is Harbor Notes, not This week', h.at(-1) === 'p:harbor', h.join(' > '))
       await p.context().close()
     }
+
+    // C1, C8: one card size across the product's columns, cards close together, each column as tall as its cards, a
+    // band sized to its columns; Later says how much it holds.
+    {
+      const p = await open3({ width: 1440, height: 900 }, '?in=p:harbor')
+      const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
+      const geo = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), cards: window.__zb.children(id).map(c => window.__zb.cardRect(c.id)) })), cols)
+      const cards = geo.flatMap(g => g.cards)
+      check('C1 every card in Harbor\'s columns is drawn at one size', cards.length >= 10 && cards.every(r => Math.abs(r[2] - cards[0][2]) < 0.5 && Math.abs(r[3] - cards[0][3]) < 0.5), cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' '))
+      const later = geo.find(g => g.id === 'h:harbor:later'), done = geo.find(g => g.id === 'd:harbor')
+      const gaps = later.cards.slice(1).map((r, k) => r[1] - (later.cards[k][1] + later.cards[k][3]))
+      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length === 3 && gaps.every(g => g > 0 && g < 0.25 * later.cards[0][3]), gaps.map(Math.round).join(','))
+      check('C1 each column is as tall as its own cards: Done (1) is shorter than This week (3), shorter than Later (4)', done.r[3] < geo[0].r[3] && geo[0].r[3] < later.r[3], geo.map(g => Math.round(g.r[3])).join(','))
+      const w = await words(p)
+      const name = w.find(t => t.text === 'Harbor Notes'), col = w.find(t => t.text === 'This week')
+      check('C1 the product\'s name is at most 2.2 times a column\'s name', name && col && name.px <= 2.2 * col.px + 0.5, `${name?.px.toFixed(1)} vs ${col?.px.toFixed(1)}`)
+      check('C1 the product band is about a tenth of the product', await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), c = window.__zb.cardRect('h:harbor:week'); return (c[1] - r[1]) / r[3] < 0.2 }))
+      check('C8 Later says how much it holds', w.some(t => t.text === '4 wanted, not scheduled'), w.filter(t => t.text.includes('wanted') || t.text.includes('planned')).map(t => t.text).join(' | '))
+      await p.context().close()
+    }
   }
 
 } catch (e) {

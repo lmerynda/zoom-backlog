@@ -106,11 +106,17 @@ standing automation and waits for the user's go.
 ## Zoom levels
 1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
-   each with its goal in its band (a quarter's band names its epics), and Done as a slimmer last column whose band counts its finished items. Every column of a product is as tall as its fullest
-   column needs (up to five cards), so little work leaves no tall empty trays. A column stacks up to five cards one
-   wide as row cards (240 x 110 units) from its top, as wide as the column allows, and packs more as base cards. Every
-   column opens by its own width on screen, so all of a product's columns open together: at 1440 x 900 with the dock
-   they are all open at the product's fit, titles at 11 to 14 px. The product's sources are in the details panel.
+   each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
+   scheduled", and "Not planned yet." only while empty), then Done, whose band counts its finished items (council
+   round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
+   whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
+   three up to fifteen), and more than fifteen are packed as base cards. Each column is as tall as its own cards need
+   (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
+   wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
+   product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
+   2.2 times a column's name and new material sits on the band's second line at a column's date size. Every column
+   opens by its cards' width on screen, so all of a product's columns open together: at 1440 x 900 with the dock they
+   are all open at the product's fit. The product's sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items; `blockedBy` drawn as edges, as at every depth. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon

@@ -22,11 +22,15 @@ export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, 
 
 const OPEN_A = 105, OPEN_B = 165
 /**
- * A product's horizon column (a card with a size of its own) opens by its own width on screen, scaled to a 240-unit
- * column, so every column of a product (Done included) opens at the same zoom whatever it holds: at the product's
- * fit at 1440 x 900 with the dock all are open.
+ * A product's horizon column (a card with a size of its own) opens by the width on screen of the row cards it stacks
+ * (240 of its units: every column draws them at one size), so every column of a product (Done included) opens at the
+ * same zoom whatever it holds: at the product's fit at 1440 x 900 with the dock all are open.
  */
-const COLUMN_OPEN_A = 120, COLUMN_OPEN_B = 170
+const COLUMN_OPEN_A = 100, COLUMN_OPEN_B = 145
+/** A column's band: its name and, in a smaller size, its dates and goal, in its own units (model.ts COLUMN_BAND is 52). */
+const COLUMN_TITLE = 18.5, COLUMN_SUB = 16
+/** An open product's name is at most this many times its columns' names. */
+const COLUMN_TITLE_K = 2.2
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
@@ -665,23 +669,30 @@ export class Renderer {
       this.text(i, 'htitle', d.title, { ...base, lx: 9 + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly, bold: true })
     }
     switch (d.kind) {
-      case 'product':
-        titled(13, 8, 140)
-        this.text(i, 'hfoot', d.foot, { ...base, size: 8.5, color: COLORS.body, ly: d.alert ? 6 : 12, right: true, lx: LW - 9, wrap: 96 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: 8.5, color: COLORS.warn, ly: 17, right: true, lx: LW - 9, wrap: 96, bold: true })
+      case 'product': {
+        // Sized against its columns' bands, not its own: the name at most COLUMN_TITLE_K times a column's name, its
+        // tally at a column's name size, and new material on a second line at a column's date size.
+        const r = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
+        const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K), small = COLUMN_SUB * r
+        const top = Math.max(1, (hh - 1.6 - t * 1.2 - (d.alert ? small * 1.3 : 0)) / 2)
+        const tally = (this.width(d.foot, false) * COLUMN_TITLE * r) / FONT_PX
+        titled(t, top, LW - 18 - tally - 2 * t)
+        this.text(i, 'hfoot', d.foot, { ...base, size: COLUMN_TITLE * r, color: COLORS.body, ly: top + (t - COLUMN_TITLE * r) * 0.6, right: true, lx: LW - 9, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: top + t * 1.2 + small * 0.1, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         this.progress(d, tone, { ...o, alpha: band, lx: 0, ly: hh - 1.6, len: LW, th: 1.6 })
         break
-      // A product's columns have a 45-unit band: type sized to it, so their names read at the product's fit (a
-      // 1440 screen draws a column at about two thirds of its units) and are not dropped as too small to read.
+      }
+      // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
+      // product's fit (a 1440 screen draws a column at about two thirds of a px per unit).
       case 'horizon':
-        titled(15, 4, Math.max(120, LW * 0.55))
-        this.text(i, 'hsub', d.sub, { ...base, size: 12, color: meta, ly: 6.5, right: true, lx: LW - 9, wrap: 110 })
-        this.text(i, 'hgoal', d.goal, { ...base, size: 12, color: COLORS.body, ly: 25, maxLines: 1 })
+        titled(COLUMN_TITLE, 4, Math.max(130, LW * 0.55))
+        this.text(i, 'hsub', d.sub, { ...base, size: COLUMN_SUB, color: meta, ly: 7, right: true, lx: LW - 9, wrap: 120 })
+        this.text(i, 'hgoal', d.goal, { ...base, size: COLUMN_SUB, color: COLORS.body, ly: 28, maxLines: 1 })
         break
       case 'done':
         // Done's band says what it holds on a line of its own: "3 finished items".
-        titled(15, 4, LW - 18)
-        this.text(i, 'hfoot', d.foot, { ...base, size: 12, color: meta, ly: 25 })
+        titled(COLUMN_TITLE, 4, LW - 18)
+        this.text(i, 'hfoot', d.foot, { ...base, size: COLUMN_SUB, color: meta, ly: 28 })
         break
       default:
         titled(10.5, 5.5, 130)

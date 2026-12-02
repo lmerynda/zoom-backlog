@@ -4,6 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
+import { contentAspect, stackSize, wrapColumns } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -62,27 +63,20 @@ export const horizonNodeId = (pid: ProductId, h: Horizon | 'done') => (h === 'do
 export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 
 /**
- * A product lays its horizons out as full-height columns across it, and Done as a slimmer last one, in the local
- * units of a 240 x 150 card: sized so the columns fill the product's content box and its horizons' work
- * reads at the product's fit. A column's header band stays as tall as a closed horizon card's. Every column of a
- * product is as tall as its fullest column needs (COLUMN_H for its rows of cards, up to five), so a product with
- * little work does not show tall empty trays. A column with more than five cards widens into lanes instead of
- * shrinking them (two lanes up to ten cards, three up to fifteen), filled row by row in rank order: a two-year
- * roadmap's Later keeps readable cards.
+ * A product lays its horizons out as columns across it, then Done, in time order: each a stack of row cards drawn at
+ * one size across the whole product (layout.ts stackSize), with a band of COLUMN_BAND units on top. A column is as
+ * tall as its own cards need, an empty one a card's room, so little work leaves no tall empty tray. A column with
+ * more than five cards widens into lanes instead of shrinking them (two lanes up to ten cards, three up to fifteen),
+ * filled row by row in rank order: a two-year roadmap's Later keeps readable cards. Many columns wrap into rows that
+ * read like text, as many per row as draws them largest in the product (layout.ts wrapColumns).
  */
-const COLUMN_W = 240, DONE_W = 200
-const COLUMN_BAND = 45, DONE_BAND = 45
-/** A product's column height for the most cards any of its columns holds. */
+const COLUMN_BAND = 52
 /** How many lanes a column of this many cards takes. */
 export const columnLanes = (cards: number) => (cards <= 5 ? 1 : cards <= 10 ? 2 : 3)
-/** A product's column height for the most rows of cards any of its columns holds. */
-export const columnHeight = (cards: number) => Math.min(430, Math.max(170, 45 + 131 * Math.min(cards, 5)))
-
-/**
- * Where a product's k-th column sits: one row for up to six columns, else rows of even length read like text, so a
- * roadmap of many quarters keeps the product's shape instead of a thin strip.
- */
-export const columnCell = (n: number) => { const per = n <= 6 ? n : Math.ceil(n / Math.ceil(n / 6)); return (k: number): [number, number] => [k % per, Math.floor(k / per)] }
+/** A column's size for its cards: their rows in its lanes, or a card's room when it is empty. */
+export const columnSize = (cards: number): [number, number] => { const lanes = columnLanes(cards); return stackSize(lanes, Math.max(1, Math.ceil(cards / lanes)), COLUMN_BAND) }
+/** A product's band as a share of its card: a tenth over one row of columns, less over more, so the columns get the room. */
+export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -127,13 +121,6 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const sourceTitle = new Map(st.sources.map(s => [s.id, s.title]))
     // A product's bar and its foot count one population: its items (not epics), dropped ones in neither.
     const productTally = tally(st.items.filter(i => i.kind === 'item'))
-    add({ id: productNodeId(pid), parent: null, kind: 'product', header: 0.2 }, {
-      ...blank, title: product.name, productId: pid, tone: 'product',
-      goal: st.plans.week?.goal ?? product.vision,
-      foot: tallyText(productTally, 'No items yet'),
-      alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
-      progress: productTally,
-    })
     const done = st.items.filter(i => i.status === 'done').sort(byRank)
     const openById = new Map(open.map(i => [i.id, i]))
     // An item sits in its epic while that epic is open: in the epic's card for the item's own horizon.
@@ -148,16 +135,26 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    const cell = columnCell(horizons.length + (done.length ? 1 : 0))
-    const colH = columnHeight(Math.max(done.length, ...counts.map(n => Math.ceil(n / columnLanes(n)))))
+    const sizes = [...counts, ...(done.length ? [done.length] : [])].map(columnSize)
+    const cells = wrapColumns(sizes, rows => contentAspect(productHeader(rows)))
+    add({ id: productNodeId(pid), parent: null, kind: 'product', header: productHeader(Math.max(...cells.map(c => c[1])) + 1) }, {
+      ...blank, title: product.name, productId: pid, tone: 'product',
+      goal: st.plans.week?.goal ?? product.vision,
+      foot: tallyText(productTally, 'No items yet'),
+      alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
+      progress: productTally,
+    })
+    const column = (k: number) => ({ cell: cells[k], size: sizes[k], header: COLUMN_BAND / sizes[k][1] })
     horizons.forEach((h, col) => {
       const plan = h === 'week' || h === 'month' ? st.plans[h] : null
       const quarter = isQuarter(h)
       const { own, visiting } = work[col]
-      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', header: COLUMN_BAND / colH, cell: cell(col), size: [COLUMN_W * columnLanes(counts[col]), colH] }, {
+      add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', ...column(col) }, {
         ...blank, title: horizonName(h), productId: pid, tone: horizonTone(h), horizon: h,
         // A quarter has no plan of its own: its epics say what it is for.
-        goal: plan?.goal ?? (quarter ? own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title).join(', ') || plural(own.length, 'item') : h === 'later' ? 'Not planned yet.' : 'No goal set yet.'),
+        // Later is wanted work with no date: it says how much, and "Not planned yet." only while it is empty.
+        goal: plan?.goal ?? (quarter ? own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title).join(', ') || plural(own.length, 'item')
+          : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : 'Not planned yet.') : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
@@ -175,7 +172,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       }
     })
     if (done.length) {
-      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', header: DONE_BAND / colH, cell: cell(horizons.length), size: [DONE_W, colH] }, {
+      add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: plural(done.length, 'finished item'),
       })
       for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))

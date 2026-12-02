@@ -11,6 +11,11 @@ export const CARD_H = 150
 export const PAD = 0.045
 /** Space between cards in a local layout; edges run along its centre line. */
 export const GUTTER = 56
+/** Space between a product's columns, and between the cards stacked in a column: a column reads as one list. */
+export const COLUMN_GAP = 24
+export const STACK_GAP = 22
+/** A stacked column's inset around its cards, in its own units: its cards are drawn at the column's own scale. */
+export const STACK_IN = 14
 
 export interface LayoutJob {
   id: number
@@ -25,6 +30,8 @@ export interface LayoutJob {
   sizes: [number, number][]
   /** Width over height the level aims for: its parent's content box. */
   aspect: number
+  /** Space between cards and around them, in local units; edges run along its centre line. */
+  gap: number
 }
 
 export interface SiblingRoute {
@@ -47,6 +54,8 @@ export interface LocalLayout {
   pos: number[]
   /** w, h per child, in `children` order. */
   size: number[]
+  /** The job's gap: routes run half of it outside each card. */
+  gap: number
   routes: SiblingRoute[]
 }
 
@@ -94,12 +103,45 @@ export function toLocal(w: World, i: number, v: number, x: boolean) {
   return v < w0 ? l0 + (v - w0) / p : v > w1 ? l1 + (v - w1) / p : l0 + (v - w0) / s
 }
 
-/** Up to this many cards, a column stacks them in lanes as wide as a card (model.ts columnLanes); more are packed by ELK. */
+/** Up to this many cards, a column stacks them in lanes (model.ts columnLanes); more are packed by ELK as base cards. */
 export const STACK_MAX = 15
 /** A stacked column's cards are row cards: as wide as a base card and this tall, so more of them fit at the column's width. */
 export const ROW_H = 110
 
-/** Whether container i stacks its cards one wide: a product's column (the one card with a size of its own) with up to STACK_MAX cards. */
+/**
+ * A stacked column's size in its own units: its band, then `rows` rows of `lanes` row cards drawn at the column's own
+ * scale, STACK_GAP apart and STACK_IN from its edges. So every stacked column of a product draws its cards at one
+ * size, and a column is as tall as its own cards need.
+ */
+export const stackSize = (lanes: number, rows: number, band: number): [number, number] =>
+  [2 * STACK_IN + lanes * CARD_W + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows * ROW_H + (rows - 1) * STACK_GAP]
+
+/** Where fixed cells put their cards: each grid column as wide as its widest card, each row as tall as its tallest, `gap` between and around them. */
+export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
+  const cols: number[] = [], rows: number[] = []
+  cells.forEach(([c, r], k) => { cols[c] = Math.max(cols[c] ?? 0, sizes[k][0]); rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
+  const at = (span: number[], n: number) => { let v = gap; for (let q = 0; q < n; q++) v += (span[q] ?? 0) + gap; return v }
+  return { pos: cells.flatMap(([c, r]) => [at(cols, c), at(rows, r)]), w: at(cols, cols.length), h: at(rows, rows.length) }
+}
+
+/**
+ * A product's columns in time order, wrapped into rows that read like text (left to right, then the next row): the
+ * row length at which the columns are largest in the product's content box, whose width over height `aspect` gives
+ * for that many rows. Fewer rows win a tie.
+ */
+export function wrapColumns(sizes: [number, number][], aspect: (rows: number) => number): [number, number][] {
+  let best: [number, number][] = [], scale = -1
+  for (let per = sizes.length; per >= 1; per--) {
+    const cells = sizes.map((_, k): [number, number] => [k % per, Math.floor(k / per)])
+    const g = gridPlace(cells, sizes, COLUMN_GAP)
+    // As placeWorld fits a product: the cards' box with half a gap around it, in a box `aspect` wide and 1 tall.
+    const s = Math.min(aspect(Math.ceil(sizes.length / per)) / (g.w - COLUMN_GAP), 1 / (g.h - COLUMN_GAP))
+    if (s > scale * 1.0001) { best = cells; scale = s }
+  }
+  return best
+}
+
+/** Whether container i stacks its cards: a product's column (the one card with a size of its own) with up to STACK_MAX cards. */
 export function stacked(tree: Tree, i: number): boolean {
   const own = tree.nodes[i]?.size
   return !!own && tree.children[i].length > 0 && tree.children[i].length <= STACK_MAX
@@ -117,7 +159,12 @@ export function headerShare(tree: Tree, i: number): number {
   return (tree.nodes[i].header * CARD_H) / (i > 0 && !tree.nodes[i].size ? cardSize(tree, i)[1] : CARD_H)
 }
 
-export function layoutJobs(tree: Tree): LayoutJob[] {
+/**
+ * One job per container. The portfolio packs its products toward `stageAspect`, the map's width over its height, so a
+ * portrait phone stacks them instead of leaving most of its screen empty. Until the camera passes it, the portfolio
+ * aims at a base card's content box, as before.
+ */
+export function layoutJobs(tree: Tree, stageAspect = contentAspect(0)): LayoutJob[] {
   const edges = tree.siblingEdges()
   const jobs: LayoutJob[] = []
   for (let i = 0; i < tree.size; i++) {
@@ -131,13 +178,14 @@ export function layoutJobs(tree: Tree): LayoutJob[] {
       else pairs.set(key, { ...e })
     }
     const own = i === 0 ? [CARD_W, CARD_H] : cardSize(tree, i)
-    // A tall column with a few cards stacks them in rank order, one wide, as row cards, so each gets the column's width.
+    // A column with a few cards stacks them in rank order as row cards, in as many lanes as it is cards wide, filled row by row.
     const stack = stacked(tree, i)
-    // Its lanes are as many as the column is card-widths wide, filled row by row in rank order.
-    const lanes = Math.max(1, Math.round(own[0] / CARD_W))
-    const cells = c.every(k => tree.nodes[k].cell) ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
+    const lanes = Math.max(1, Math.round((own[0] - 2 * STACK_IN + STACK_GAP) / (CARD_W + STACK_GAP)))
+    const fixed = c.every(k => tree.nodes[k].cell)
+    const cells = fixed ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect: contentAspect(headerShare(tree, i), own[0], own[1]) })
+    const aspect = i === 0 ? stageAspect : contentAspect(headerShare(tree, i), own[0], own[1])
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: fixed ? COLUMN_GAP : stack ? STACK_GAP : GUTTER })
   }
   return jobs
 }
@@ -159,24 +207,32 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       x0 = Math.min(x0, L.pos[k * 2]); y0 = Math.min(y0, L.pos[k * 2 + 1])
       x1 = Math.max(x1, L.pos[k * 2] + L.size[k * 2]); y1 = Math.max(y1, L.pos[k * 2 + 1] + L.size[k * 2 + 1])
     })
+    const cw = x1 - x0, ch = y1 - y0
     if (i === 0) content.set([x0, y0, 1, x0, y0, x1, y1, 1, 1, 1], 0)
-    else {
+    else if (stacked(tree, i)) {
+      // A stack's row cards are drawn at the column's own scale, from under its band down: the column was sized to hold them.
+      const [lw, lh] = tree.nodes[i].size!, s = rect[i * 4 + 2] / lw
+      content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
+    } else if (L.children.every(c => tree.nodes[c].cell && tree.nodes[c].size)) {
+      // A product's columns keep their shape: one scale, the largest that fits them with half a gap around, centred.
+      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
+      const u = Math.min(b.w / (cw + L.gap), b.h / (ch + L.gap))
+      content.set([b.x + (b.w - cw * u) / 2, b.y + (b.h - ch * u) / 2, u, x0, y0, x1, y1, u, u, u], i * PLACE)
+    } else {
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
       // The margin is half a gutter of the layout as it fits, or of a 2 x 2 grid's when it is smaller.
-      // A tall box (a product's horizon column) measures against a 1 x 3 grid instead, so its cards fill its width; a
+      // A tall box (a column packed by ELK) measures against a 1 x 3 grid instead, so its cards fill its width; a
       // wide, low one (an epic drawn as a stacked column's row card) against a 2 x 1 grid, so its items are not shrunk.
       const [gc, gr] = b.w >= b.h * 2.5 ? [2, 1] : b.w >= b.h ? [2, 2] : [1, 3]
       const grid = Math.min(b.w / (gc * CARD_W + (gc + 1) * GUTTER), b.h / (gr * CARD_H + (gr + 1) * GUTTER))
       const s = Math.min(b.w / L.w, b.h / L.h, grid)
-      const m = 0.5 * GUTTER * s, cw = x1 - x0, ch = y1 - y0
+      const m = 0.5 * GUTTER * s
       const aw = b.w - 2 * m, ah = b.h - 2 * m, u = Math.min(aw / cw, ah / ch)
       // Leaves, and a lone child, keep to a 2 x 2 grid's card: a part with one or two items does not blow them up.
       const keep = L.children.length === 1 || L.children.some(c => !tree.children[c].length)
       const top = keep ? grid : Infinity
-      // A stack's row cards take the column's width, unstretched, from the top of the column down.
-      const stack = stacked(tree, i)
-      const sx = stack ? u : Math.min(aw / cw, u * 1.4, top), sy = stack ? u : Math.min(ah / ch, u * 1.4, top)
-      content.set([b.x + (b.w - cw * sx) / 2, stack ? b.y + m : b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
+      const sx = Math.min(aw / cw, u * 1.4, top), sy = Math.min(ah / ch, u * 1.4, top)
+      content.set([b.x + (b.w - cw * sx) / 2, b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
     }
     const sx = content[i * PLACE + SX], sy = content[i * PLACE + SY]
     L.children.forEach((c, k) => {
