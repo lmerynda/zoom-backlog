@@ -3873,6 +3873,73 @@ try {
       }
       await p.context().close()
     }
+
+    // L8: a name's size follows its card's size and the zoom, never where the map's edge is: wheeled into Harbor's Later from
+    // the portfolio and dragged at the same zoom (1440: 200 px), every name drawn before and after keeps its size (it was 29.1 -> 24.6 px,
+    // and a cut column's names shrank to 10.6 px over four lines); a cut card too small for its name at that size is bare.
+    for (const [vp, opt, name, notches, drags] of [
+      [{ width: 1440, height: 900 }, {}, '1440', 7, [[-200, 0], [0, -150], [260, 0]]], [{ width: 1920, height: 1080 }, {}, '1920', 7, [[-300, 0], [0, -200]]],
+      [{ width: 720, height: 450 }, { dpr: 2 }, '200%', 7, [[-150, 0], [0, -100]]],
+    ]) {
+      const p = await open8(vp, '', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:later'))
+      await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2)
+      for (let k = 0; k < notches; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(60) }
+      await rest8(p)
+      const sizes = async () => new Map((await look8(p)).words.filter(t => t.role === 'title' || t.role === 'htitle').map(t => [`${t.id} ${t.role}`, t.px]))
+      const bad = []
+      let before = await sizes(), z0 = await p.evaluate(() => window.__zb.zoom()), seen = 0
+      for (const [dx, dy] of drags) {
+        await p.mouse.move(b.x + vp.width / 3, b.y + vp.height / 2); await p.mouse.down(); await p.mouse.move(b.x + vp.width / 3 + dx, b.y + vp.height / 2 + dy, { steps: 10 }); await p.mouse.up(); await rest8(p)
+        const after = await sizes(), z = await p.evaluate(() => window.__zb.zoom())
+        if (Math.abs(z - z0) > 1e-6) bad.push(`zoom ${z0} -> ${z}`)
+        for (const [key, px] of after) if (before.has(key)) { seen++; if (Math.abs(before.get(key) - px) > 0.05) bad.push(`${key} ${before.get(key).toFixed(1)} -> ${px.toFixed(1)} after (${dx}, ${dy})`) }
+        before = after
+      }
+      check(`R8 L8 ${name} Later wheeled into and dragged: every name keeps its size at the same zoom`, bad.length === 0 && seen >= 4, `${seen} compared; ${bad.slice(0, 4).join(' | ')}`)
+      await shot8(p, `L8-${name}-dragged`)
+      await p.context().close()
+    }
+
+    // L8: while wheeling, a neighbour's name never passes the place's (Fable: a band at 21.2 beside the place's 18.8; Opus:
+    // the frame the place changes was drawn with the place before it, and so was the last one at rest): sampled on every
+    // frame of each notch, a name outside the place is no larger than the place's own and, past its peers (cards of its
+    // kind beside it), than the names inside it.
+    for (const [vp, opt, name, id] of [
+      [{ width: 1440, height: 900 }, {}, '1440', 'p:harbor'], [{ width: 1920, height: 1080 }, {}, '1920', 'p:harbor'],
+      [{ width: 390, height: 844 }, {}, 'phone 390', 'p:harbor'], [{ width: 1440, height: 900 }, {}, '1440 program', 'p:atlas-payments'],
+    ]) {
+      const p = await open8(vp, '', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(i => window.__zb.cardRect(i), id)
+      await p.mouse.move(b.x + r[0] + r[2] * 0.3, b.y + r[1] + r[3] * 0.3)
+      const bad = []
+      let frames = 0
+      for (let k = 0; k < 22; k++) {
+        await p.mouse.wheel(0, -100)
+        for (let f = 0; f < 10; f++) {
+          const v = await p.evaluate(() => {
+            const P = window.__zb.here().at(-1) || ''
+            const words = window.__zbText().filter(t => t.alpha > 0.5), parent = i => window.__zbParent(i)
+            const up = i => { const out = []; for (let a = parent(i); a; a = parent(a)) out.push(a); return out }
+            const names = words.filter(t => ['title', 'otitle', 'htitle'].includes(t.role)), out = []
+            if (!P) return out
+            const own = names.filter(t => t.id === P).map(t => t.px), kids = names.filter(t => parent(t.id) === P).map(t => t.px)
+            const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = own.length ? Math.min(...own) : cap
+            for (const t of names) {
+              if (t.id === P || up(t.id).includes(P) || up(P).includes(t.id)) continue
+              const c = parent(t.id) === parent(P) && t.id.slice(0, 2) === P.slice(0, 2) ? ownCap : cap
+              if (t.px > c + 0.1) out.push(`${P}: ${t.id} ${t.role} ${t.px.toFixed(1)} over ${c.toFixed(1)}`)
+            }
+            return out
+          })
+          frames++
+          if (v.length) bad.push(`notch ${k + 1} frame ${f}: ${v[0]}`)
+          await p.waitForTimeout(16)
+        }
+      }
+      check(`R8 L8 ${name} wheeling into ${id}: on every frame no neighbour is named larger than the place`, bad.length === 0, `${frames} frames; ${bad.slice(0, 3).join(' | ')}`)
+      await p.context().close()
+    }
   }
   // ======== end round eight canvas
 
