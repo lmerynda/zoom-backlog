@@ -859,6 +859,47 @@ try {
   }
   // ======== end round two page
 
+  // ======== Round three page (council P1-P9): focus rings, the dock's split, crumbs, legend, search, reader, dialog, live dot, Forward
+  {
+    const mk = async (viewport, touch, path = '/') => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}${path}`)
+      await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled())
+      await p.waitForTimeout(300)
+      return p
+    }
+    const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+
+    // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
+    await p.locator('#canvas').focus()
+    await p.keyboard.press('ArrowRight')
+    const ring = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('#canvas')); return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}` })
+    check('P1 the focused map shows its ring inside the stage', ring === 'solid 2px -3px', ring)
+
+    // P7 and P1: Add material's file button is the page's dark, and its fields keep the white focus ring
+    await p.goto(`${BASE}/?at=p:harbor`)
+    await p.waitForFunction(() => window.__zb?.ready())
+    await p.locator('#details [data-act="add-material"]').click()
+    await p.waitForSelector('#dlg-material[open]')
+    const dlg = await p.evaluate(() => {
+      const t = document.querySelector('#dlg-material input[name=title]'), s = getComputedStyle(t)
+      const fb = getComputedStyle(document.querySelector('#dlg-material input[type=file]'), '::file-selector-button').backgroundColor
+      return { focused: document.activeElement === t, ring: `${s.outlineStyle} ${s.outlineWidth}`, fb }
+    })
+    // The button's fill as it shows: its colour at its alpha over the dialog's near-black field.
+    const [fr, fg, fbl, fa = 1] = dlg.fb.match(/[\d.]+/g).map(Number)
+    const light = ((fr + fg + fbl) / 3) * fa + 10 * (1 - fa)
+    check('P1 a focused dialog field shows the white ring', dlg.focused && dlg.ring === 'solid 2px', JSON.stringify(dlg))
+    check('P7 the file button is dark, not the browser\'s light one', light < 80, dlg.fb)
+    await p.screenshot({ path: `${SHOTS}/r3-material-1440.png` })
+    await p.context().close()
+  }
+  // ======== end round three page
+
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
   {
