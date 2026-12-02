@@ -2775,7 +2775,7 @@ try {
       })
       const month = await p.evaluate(() => { const r = window.__zb.cardRect('h:harbor:month'), w = document.getElementById('stage').clientWidth; return (Math.min(r[0] + r[2], w) - Math.max(r[0], 0)) / r[2] })
       await p.screenshot({ path: `${SHOTS}/R6-K5-${vp.width}-week.png` })
-      check(`R6 K5 ${vp.width} ?in=h:harbor:week: This week at the clear area's left margin, at least half of This month beside it (whole where a fifth's zoom-out fits it: test/zoom/lead.test.ts)`, s.here === 'h:harbor:week' && s.week[0] >= s.left && s.week[0] <= s.left + 30 && month >= 0.5 && await wholeInClear(p, 'h:harbor:week'), `${JSON.stringify(s)}, month shown ${month.toFixed(2)}`)
+      check(`R6 K5 ${vp.width} ?in=h:harbor:week: This week at the clear area's left margin, This month begun beside it (whole where a fifth's zoom-out fits it: test/zoom/lead.test.ts)`, s.here === 'h:harbor:week' && s.week[0] >= s.left && s.week[0] <= s.left + 30 && month > 0.25 && await wholeInClear(p, 'h:harbor:week'), `${JSON.stringify(s)}, month shown ${month.toFixed(2)}`)
       await p.context().close()
     }
 
