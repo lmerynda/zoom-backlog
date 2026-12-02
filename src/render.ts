@@ -307,13 +307,32 @@ export class Renderer {
   private innerShown(i: number): number {
     const v = this.inner(i)
     if (!this.resting || i === 0) return v
-    return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
+    return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && this.bandNamed(i) && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
   }
 
   /**
    * Whether every card inside container i that is on the map would show its name (its closed face's name at least
    * TITLE_PX on screen): a neighbour whose cards would be wordless boxes keeps its closed face, and its hit target.
    */
+  /**
+   * Whether container i's band, drawn open, would carry its name (at BAND_PX or more): a neighbour whose band would be a
+   * blank strip over its named cards (Trailhead under Harbor on a phone) keeps its closed face and its name. Its cards
+   * that open do so by the same rule, so every band on the map is named.
+   */
+  private bandNamed(i: number): boolean {
+    const [, , w, h] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(w / lw, h / lh), kind = this.data[i].kind
+    if (kind === 'product') {
+      const hh = (headerShare(this.tree, i) * h) / k, r = (this.world.content[i * PLACE + 7] * this.cam.z) / k
+      const t = Math.min(hh * 0.5, COLUMN_TITLE * r * COLUMN_TITLE_K, BAND_TITLE_PX / k) * k
+      if (t < BAND_PX - 0.01) return false
+      // Its name on one line at the least it shrinks to, beside its tally on the right.
+      const d = this.data[i], v = Math.max(t * 0.8, BAND_PX), small = Math.max(BAND_PX, Math.min(COLUMN_TITLE * r * k, BAND_PX))
+      const tally = d.progress ? (this.width(tallyText(d.progress, d.foot), false) * small) / FONT_PX : 0
+      return (this.width(d.title, true) * v) / FONT_PX + v * (ICON + ICON_GAP) <= w - 18 * k - tally - 2 * t
+    }
+    return Math.min((kind === 'horizon' || kind === 'done' ? COLUMN_TITLE : 10.5) * k, BAND_TITLE_PX) >= BAND_PX - 0.01
+  }
+
   private nameable(i: number): boolean {
     if (this.nameStamp[i] === this.frameNo) return this.nameMemo[i] === 1
     const ok = this.tree.children[i].every(c => {

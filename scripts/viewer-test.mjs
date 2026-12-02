@@ -2694,6 +2694,23 @@ try {
       await p.screenshot({ path: `${SHOTS}/R6-C8-200-portfolio.png` })
       await p.context().close()
     }
+
+    // C7: on a phone, Escape from Harbor's week leaves its neighbours identifiable: a card opens only where its band and the
+    // bands inside it carry their names, so no named item sits under a blank product or column band.
+    {
+      const p = await open6({ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true })
+      await p.locator('#canvas').focus(); await p.keyboard.press('Escape'); await rest6(p)
+      const v = await look6(p)
+      // The cards holding a drawn card are drawn open; each but the frames around the place carries its name on its band.
+      const holders = await p.evaluate(ids => [...new Set(ids.map(id => window.__zbParent(id)).filter(Boolean))], v.cards.map(c => c.id))
+      const open = holders.filter(id => !v.here.slice(0, -1).includes(id))
+      const blank = open.filter(id => !v.words.some(t => t.id === id && t.role === 'htitle'))
+      const products = [...new Set(v.cards.map(c => c.id).concat(holders))].filter(id => id.startsWith('p:'))
+      const unnamed = products.filter(id => !v.words.some(t => t.id === id && (t.role === 'title' || t.role === 'htitle')))
+      check('R6 C7 phone 390 Escape from Harbor\'s week: every neighbour product is named and no open band is blank', blank.length === 0 && unnamed.length === 0 && products.length >= 2, `open ${open.join(', ')}; blank ${blank.join(', ')}; unnamed ${unnamed.join(', ')}`)
+      await p.screenshot({ path: `${SHOTS}/R6-C7-390-escape.png` })
+      await p.context().close()
+    }
   }
   // ======== end round six canvas
 
