@@ -1113,6 +1113,9 @@ class App implements Ctx {
     grip.addEventListener('pointerup', gripUp)
     grip.addEventListener('pointercancel', gripUp)
     grip.addEventListener('click', e => { if (e.timeStamp - swallowAt < 500) e.stopImmediatePropagation() }, true)
+    // The sheet opened under the finger: the tap's own click, hit-tested after the lift, would land on whatever the open
+    // sheet put there (Drop, Mark done). A tap or pinch that ended on the grip sends no click at all.
+    grip.addEventListener('touchend', e => { if (e.timeStamp - swallowAt < 500) e.preventDefault() }, { passive: false })
     canvas.addEventListener('pointerleave', () => {
       if (this.renderer.pointAt(null)) this.dirty = true
       if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }

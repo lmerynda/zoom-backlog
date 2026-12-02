@@ -3969,6 +3969,25 @@ try {
       await p.context().close()
     }
 
+    // P1: with the phone's sheet open, the notice after Mark done docks at the map's foot, 8 px above the sheet, beside Fit
+    // and clear of it, never across the middle of the half-height map.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8(vp, `?in=i:${it.id}`, { touch: true, dpr: 2 })
+      const before = (await harbor()).changes.at(-1).seq
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(600)
+      // The tap that opens the sheet sends no click on to what the open sheet puts under the finger (it dropped the item).
+      const ghost = { open: await p.evaluate(() => document.getElementById('dock').classList.contains('open')), changes: (await harbor()).changes.at(-1).seq - before, note: await p.locator('#undo-note').isVisible() }
+      check(`R8 phone ${vp.width}: a tap on the folded grip opens the sheet and nothing under the finger once it is open`, ghost.open && ghost.changes === 0 && !ghost.note, JSON.stringify(ghost))
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'); return { gap: Math.round(d.top - n.bottom), top: Math.round(n.top - s.top), map: Math.round(s.height), clearOfFit: n.left >= f.right + 4 || n.bottom <= f.top - 4, right: Math.round(s.right - n.right) } })
+      await shot8(p, `P1-notice-${vp.width}`)
+      check(`R8 P1 phone ${vp.width}: with the sheet open the Undo notice docks 8 px above the sheet, at the map's foot, clear of Fit`, Math.abs(r.gap - 8) <= 1 && r.top > r.map * 0.5 && r.clearOfFit && r.right >= 8, JSON.stringify(r))
+      await p.locator('#undo-note [data-act="undo-note"]').press('Enter'); await status(it.id, 'open')(p)
+      await p.context().close()
+    }
+
     // K8: a pinch stopped at the 320 ceiling in the gutter right of This week eases onto This week, which then covers
     // the map edge to edge (it rested at zoom 9.7 with the gutter and slivers of two columns); eight wheel notches out from
     // the portfolio's fit ease back to that fit (it rested at 0.97 for a fit of 1.39), as a pinch out does.
