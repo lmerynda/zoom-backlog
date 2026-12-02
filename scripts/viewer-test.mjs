@@ -2774,6 +2774,24 @@ try {
       check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-more,btn-more' : 'btn-material,btn-product'), got.join())
       await p.context().close()
     }
+
+    // P5: a pinch that starts on the folded sheet's grip never zooms the page (it is the map's to take, K8): the folded
+    // grip takes no browser gesture; open, the sheet scrolls as before.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open7(vp, '?in=p:harbor', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p)
+      const g = await p.locator('#sheet-grip').boundingBox(), cx = g.x + g.width / 2, cy = g.y + g.height / 2
+      const folded = await p.evaluate(() => getComputedStyle(document.getElementById('sheet-grip')).touchAction)
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - half, y: cy, id: 1 }, { x: cx + half, y: cy, id: 2 }] })
+      await touch('touchStart', 20)
+      for (let h = 30; h <= 150; h += 10) { await touch('touchMove', h); await p.waitForTimeout(16) }
+      await touch('touchEnd', 150); await p.waitForTimeout(300)
+      const scale = await p.evaluate(() => visualViewport.scale)
+      await p.evaluate(() => document.getElementById('sheet-grip').click()); await p.waitForTimeout(250)
+      const open = await p.evaluate(() => [document.getElementById('sheet-grip').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('sheet-grip')).touchAction])
+      check(`R7 P5 phone ${vp.width}: a pinch on the folded sheet's grip leaves the page unzoomed; the grip takes no browser gesture while folded`, folded === 'none' && scale === 1 && open.join() === 'true,auto', `folded ${folded}, page scale ${scale}, open ${open}`)
+      await p.context().close()
+    }
     check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))
   }
   // ======== end round seven page
