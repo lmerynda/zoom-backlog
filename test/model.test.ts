@@ -237,12 +237,17 @@ describe('the portfolio grid (council round four C8, C11)', () => {
     // A wider, lower map takes four across rather than three.
     expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
   })
-  it('shows three products whole on a phone, one across, close together, so they take the width', () => {
+  it('shows three products one across on a portrait phone, close together, taking its width', () => {
     const g = portfolioGrid(3, [[374, 650]])
     expect(g).toEqual({ cols: 1, gap: 28, byWidth: false })
     expect(whole(g, 3, [374, 650]) / 374).toBeGreaterThan(0.6)
-    // A 320 phone: one across, whole, rather than two across and half the width.
-    expect(portfolioGrid(3, [[320, 405]])).toEqual({ cols: 1, gap: 28, byWidth: false })
+    // A 320 phone: one across at the map's width (cards near 240 px, not 159 px whole), the third below to pan to.
+    const small = portfolioGrid(3, [[320, 405]])
+    expect(small).toEqual({ cols: 1, gap: 28, byWidth: true })
+    expect(byWidth(small, 320)).toBeGreaterThan(0.7 * 320)
+    // Two or one product too; a short, wide map (a phone turned) keeps the whole grid's choice.
+    expect(portfolioGrid(1, [[320, 405]]).cols).toBe(1)
+    expect(portfolioGrid(3, [[560, 300]]).cols).toBeGreaterThan(1)
   })
   it('handles no products and a zero-sized map with one column', () => {
     expect(portfolioGrid(0, [[1050, 760]]).cols).toBe(1)
