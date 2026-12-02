@@ -368,13 +368,13 @@ class App implements Ctx {
     try {
       const c = await api.change(productId, req)
       await this.refreshProduct(productId, c.seq)
-      return true
+      return c
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.notice('That changed while you were looking. It is refreshed: check it and try again.')
         await this.refreshProduct(productId).catch(() => {})
       } else this.notice(e instanceof ApiError ? `Not saved: ${e.message}` : 'Could not reach the server.')
-      return false
+      return null
     }
   }
 

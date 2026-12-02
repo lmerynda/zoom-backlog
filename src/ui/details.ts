@@ -1,8 +1,9 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
-import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
+import type { Change, Evidence, Horizon, Item, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { horizonName, isQuarter, moveTargets, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
+import { undoNotice } from './undonote.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -119,11 +120,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 
   const actions = h('div', { class: 'actions' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
-  const goTo = (ok: boolean) => { if (ok) ctx.followMove(itemId(it.id)) }
+  const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
+  // Mark done and Drop take one tap and sit side by side: each says what it did, with an Undo, over the map.
+  const offerUndo = (did: string) => (c: Change | null) => { if (c) undoNotice(did, it.title, () => void ctx.undo(pid, c.seq)) }
   if (it.status === 'open') {
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(goTo) }, 'Mark done'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }) }, 'Drop'),
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo('Marked done')(c) }) }, 'Mark done'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(offerUndo('Dropped')) }, 'Drop'),
     )
   } else {
     actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(goTo) }, 'Reopen'))
@@ -137,10 +140,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
     // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
-    const follow = (ok: boolean) => { if (ok) ctx.followMove(itemId(it.id)) }
-    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(goTo); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(goTo)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')

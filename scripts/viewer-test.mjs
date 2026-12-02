@@ -2663,6 +2663,61 @@ try {
       check('R7 P1 an undone row strikes its title only; its diff is muted, not struck', u.title === 'line-through' && u.reason === 'none' && u.state === 'none' && u.diff === 'none' && u.lines.every(l => l === 'none'), JSON.stringify(u))
       await p.context().close()
     }
+
+    // P3: Drop (8 px from Mark done) and Mark done each say what they did over the map for five seconds, with an Undo that
+    // undoes that change; the notice floats over the map's foot, clear of the minimap, the map buttons and the dock.
+    const status = async id => (await api('/api/products/harbor')).items.find(i => i.id === id).status
+    const noteBox = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }
+      const shown = !n.hidden && n.getClientRects().length > 0, b = box(n), s = box(document.getElementById('stage'))
+      const hit = ['minimap', 'zoomctl', 'dock'].filter(id => { const e = document.getElementById(id); if (!e.getClientRects().length) return false; const o = box(e); return o[2] > o[0] && o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3] })
+      return { shown, text: n.innerText.replace(/\s+/g, ' ').trim(), float: n.classList.contains('float'), inStage: b[0] >= s[0] && b[2] <= s[2] && b[1] >= s[1] && b[3] <= s[3], hit, button: Math.round(n.querySelector('button')?.getBoundingClientRect().height ?? 0) }
+    })
+    for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 1920, height: 1080 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const it = await looseItem()
+      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
+      await tap('#details [data-act="drop"]')
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await rest7(p)
+      const n = await noteBox(p)
+      await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
+      const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map, clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && n.inStage && n.hit.length === 0 && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden)
+      await rest7(p)
+      check(`R7 P3 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice goes`, (await status(it.id)) === 'open' && !(await noteBox(p)).shown, await status(it.id))
+      await p.context().close()
+    }
+    {
+      const it = await looseItem()
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      const t0 = Date.now()
+      await rest7(p)
+      const n = await noteBox(p)
+      await p.screenshot({ path: `${SHOTS}/R7-P3-1440-marked-done.png` })
+      await p.waitForTimeout(Math.max(0, 4200 - (Date.now() - t0)))
+      const at4 = (await noteBox(p)).shown
+      await p.waitForTimeout(Math.max(0, 5600 - (Date.now() - t0)))
+      const at6 = (await noteBox(p)).shown
+      check('R7 P3 Mark done says \'Marked done "…" · Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" · Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
+      // A notice under the pointer waits for it to leave.
+      await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
+      await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
+      await rest7(p)
+      await p.locator('#details [data-act="drop"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#undo-note .what').hover()
+      await p.waitForTimeout(6000)
+      const held = (await noteBox(p)).shown
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
+      check('R7 P3 the notice waits while the pointer is on it, and its Undo still undoes', held && (await status(it.id)) === 'open', `held ${held}, ${await status(it.id)}`)
+      await p.context().close()
+    }
   }
   // ======== end round seven page
 

@@ -213,6 +213,16 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .results .dot.tone-product, .results .dot.tone-root { background: var(--product); }
 #notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--panel); color: var(--title); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 9px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }
 #notice[hidden] { display: none; }
+/*
+ * After Drop or Mark done: 'Dropped "…" · Undo' over the map's foot, between the minimap and the map buttons, never
+ * over them or the dock. It floats (.float): landings and fits leave it out.
+ */
+#undo-note { position: absolute; --l: 224px; --r: 62px; bottom: 12px; left: var(--l); right: var(--r); margin: 0 auto; width: fit-content; max-width: calc(100% - var(--l) - var(--r)); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; background: var(--panel); color: var(--title); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+#undo-note[hidden] { display: none; }
+#undo-note .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#undo-note .sep { color: var(--dim); }
+#undo-note button { flex: none; min-height: 32px; padding: 0 14px; background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 7px; font-weight: 700; }
+#undo-note button:hover { background: #fff; }
 
 /* the dock's tabs, the phone's sheet grip and More menu: only on narrow or short screens (src/ui/layout.ts) */
 .grip, .tabs, .more { display: none; }
@@ -307,6 +317,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
  */
 @media (max-width: 699px), (max-height: 599px) {
   #minimap { display: none; }
+  #undo-note { --l: 12px; }
   .tabs { display: flex; }
   #dock[data-tab="details"] #panel-log, #dock[data-tab="log"] #panel-details { display: none; }
   #dock { gap: 8px; }
@@ -356,6 +367,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock select, #dock input { min-height: 44px; }
   #zoomctl { left: 10px; right: auto; bottom: 10px; }
   #zoomctl button { width: 44px; height: 44px; }
+  /* beside the map buttons, which move to the left on a phone */
+  #undo-note { --l: 62px; --r: 10px; bottom: 10px; }
+  #undo-note button { min-height: 44px; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
   #reader .reader-head .title { font-size: 17px; }
@@ -373,5 +387,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #notice { bottom: 60px; }
 }
 /* A touch screen pinches: only Fit stays, in the corner away from the selected card */
-@media (max-width: 699px) and (pointer: coarse) { #zoom-in, #zoom-out { display: none; } #zoomctl button { width: auto; min-width: 44px; padding: 0 12px; } }
+@media (max-width: 699px) and (pointer: coarse) {
+  #zoom-in, #zoom-out { display: none; }
+  #zoomctl button { width: auto; min-width: 44px; padding: 0 12px; }
+  /* Fit alone, as wide as its name: the notice sits above it, across the map */
+  #undo-note { --l: 10px; bottom: 64px; }
+}
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
