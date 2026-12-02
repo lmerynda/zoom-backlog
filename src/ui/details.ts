@@ -161,6 +161,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 /** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
 let shownId: string | null = null
 
+/** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
+export function focusFirstQuote(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote')
+  q?.focus()
+  return !!q
+}
+
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   const id = d?.id ?? ''

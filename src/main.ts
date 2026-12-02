@@ -12,7 +12,7 @@ import { clearAreas, COLUMN_READ_PX, PRODUCT_INNER_PX, diveView, fitZoom, follow
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
-import { cardWords, renderDetails } from './ui/details.ts'
+import { cardWords, focusFirstQuote, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
@@ -903,7 +903,7 @@ class App implements Ctx {
         if (this.renderer.pointAt(sx, sy)) this.dirty = true
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
-        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) ? 'pointer' : 'grab'
+        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) || this.renderer.pickMore(sx, sy) ? 'pointer' : 'grab'
         return
       }
       const dx = e.clientX - down.px, dy = e.clientY - down.py
@@ -960,10 +960,23 @@ class App implements Ctx {
   private clickAt(sx: number, sy: number) {
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.select(chip, true); return }
+    const more = this.renderer.pickMore(sx, sy)
+    if (more) { this.toQuotes(more); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
     this.select(i > 0 ? this.backlog.data[i].id : null)
+  }
+
+  /**
+   * A click or tap on an open item's "N quotes in the details panel" line: the item selected, Details brought forward
+   * (a phone's sheet opened on it) and focus on its first quote, the way on to the quotes the face had no room for.
+   */
+  private toQuotes(id: string) {
+    if (this.view().selected !== id) this.select(id)
+    if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
+    // After the tap's own mouse events, which would focus the map again.
+    setTimeout(() => focusFirstQuote(this.details), 0)
   }
 
   private openSearch() { this.search.open() }
@@ -1098,6 +1111,7 @@ Object.assign(window, {
     lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     zoom: () => app.cam.z,    view: () => app.view(),
     quoteRects: (id: string) => app.renderer.quoteRects(id),
+    moreRects: () => app.renderer.moreRects(),
     chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,

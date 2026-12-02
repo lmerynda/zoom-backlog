@@ -149,6 +149,8 @@ export class Renderer {
    */
   chips: { x: number; y: number; w: number; h: number; id: string; text: string }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
+  /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
+  private moreLines: { box: [number, number, number, number]; node: number }[] = []
   private now = 0
   /** Whether this frame is drawn with the view at rest. */
   private resting = true
@@ -298,6 +300,17 @@ export class Renderer {
    */
   pickChip(sx: number, sy: number): string | null {
     return this.chips.find(c => sx >= c.x && sy >= c.y && sx <= c.x + c.w && sy <= c.y + c.h)?.id ?? null
+  }
+
+  /** The id of the item whose "N quotes in the details panel" line is under a screen point; null when none is. */
+  pickMore(sx: number, sy: number): string | null {
+    const m = this.moreLines.find(({ box: [x, y, w, h] }) => sx >= x && sy >= y && sx <= x + w && sy <= y + h)
+    return m ? this.data[m.node].id : null
+  }
+
+  /** Screen rects of the "N quotes in the details panel" lines drawn, and their items, for tests. */
+  moreRects(): { id: string; box: [number, number, number, number] }[] {
+    return this.moreLines.map(m => ({ id: this.data[m.node].id, box: m.box }))
   }
 
   /** Screen rects of the link chips drawn and the card each names, for tests. */
@@ -572,6 +585,7 @@ export class Renderer {
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.quoteCards = []
+    this.moreLines = []
     this.faces = []
     this.words = []
     this.bodies.clear(); this.lines.clear(); this.marks.clear()
@@ -808,7 +822,9 @@ export class Renderer {
       }
     }
     const rest = n - shown
+    const drawn = this.words.length
     if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y })
+    if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
 
