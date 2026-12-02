@@ -169,7 +169,7 @@ describe('a product\'s columns (council R12)', () => {
   it('draw every stacked card at one size, the column\'s own scale, so a fourth card shrinks nothing', () => {
     const { bl, node } = build([...many(1), ...many(4, 'later'), ...many(7, 'month')])
     const sizes = new Map(bl.tree.nodes.map(n => [n.id, n.size]))
-    const jobs = layoutJobs(bl.tree)
+    const jobs = layoutJobs(bl.tree, 1.6)
     // Each stack lays its row cards out unscaled, 22 apart: the column's size holds exactly that.
     for (const id of ['h:p:week', 'h:p:later', 'h:p:month']) {
       const job = jobs.find(j => j.id === node(id).i)!
@@ -191,7 +191,7 @@ describe('a product\'s columns (council R12)', () => {
     expect(stacked(bl.tree, later)).toBe(true)
     expect(bl.tree.nodes[later].size![0]).toBe(530)
     expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, ROW_H])
-    const job = layoutJobs(bl.tree).find(j => j.id === later)!
+    const job = layoutJobs(bl.tree, 1.6).find(j => j.id === later)!
     expect(job.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
     // Sixteen: past three lanes, packed as base cards.
     expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)

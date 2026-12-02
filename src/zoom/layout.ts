@@ -161,10 +161,9 @@ export function headerShare(tree: Tree, i: number): number {
 
 /**
  * One job per container. The portfolio packs its products toward `stageAspect`, the map's width over its height, so a
- * portrait phone stacks them instead of leaving most of its screen empty. Until the camera passes it, the portfolio
- * aims at a base card's content box, as before.
+ * portrait phone stacks them instead of leaving most of its screen empty.
  */
-export function layoutJobs(tree: Tree, stageAspect = contentAspect(0)): LayoutJob[] {
+export function layoutJobs(tree: Tree, stageAspect: number): LayoutJob[] {
   const edges = tree.siblingEdges()
   const jobs: LayoutJob[] = []
   for (let i = 0; i < tree.size; i++) {
