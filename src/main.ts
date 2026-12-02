@@ -543,7 +543,7 @@ class App implements Ctx {
     }
     // Fit says what it will show: the product the view is in, or everything.
     if (this.world) {
-      const fit = $('zoom-fit'), say = this.fitTarget() ? 'Fit: show the whole product' : 'Fit: show everything'
+      const fit = $('zoom-fit'), say = this.fitTarget() ? 'Fit: show this product' : 'Fit: show everything'
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
     }
   }

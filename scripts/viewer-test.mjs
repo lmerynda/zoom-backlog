@@ -361,7 +361,7 @@ try {
   // ---- K1: Fit inside a product shows the whole product, and says so; pressed again, the whole portfolio
   const nameHoldsLabel = await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].filter(b => b.offsetWidth && /\p{L}/u.test(b.textContent)).map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')]).filter(([t, l]) => !l.toLowerCase().startsWith(t.toLowerCase())))
   check('P1 every labelled button with words is named starting with the words it shows (WCAG 2.5.3)', nameHoldsLabel.length === 0, JSON.stringify(nameHoldsLabel))
-  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show the whole product')
+  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show this product')
   await page.locator('#zoom-fit').click()
   await settle()
   check('K1 Fit inside a product shows the product whole', (await here()).join() === ',p:harbor' && await wholeInClear(page, 'p:harbor'), (await here()).join())
@@ -2635,12 +2635,12 @@ try {
       const names = window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title')
       const px = title => names.find(n => n.text.replace(/\n/g, ' ') === title)?.px ?? 0
       const cards = window.__zb.children('').map(c => ({ title: c.title, r: window.__zb.cardRect(c.id) })).filter(c => c.r[0] >= 0 && c.r[1] >= 0 && c.r[0] + c.r[2] <= s.width && c.r[1] + c.r[3] <= s.height)
-      return { z: window.__zb.zoom(), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), whole: cards.length, unnamed: cards.filter(c => !px(c.title)).map(c => c.title), small: cards.filter(c => px(c.title) && px(c.title) < 12).map(c => `${c.title}@${px(c.title).toFixed(1)}`), welcome: !document.getElementById('welcome').hidden }
+      return { z: window.__zb.zoom(), top: Math.min(...window.__zb.children('').map(c => window.__zb.cardRect(c.id)[1])), whole: cards.length, unnamed: cards.filter(c => !px(c.title)).map(c => c.title), small: cards.filter(c => px(c.title) && px(c.title) < 12).map(c => `${c.title}@${px(c.title).toFixed(1)}`), welcome: document.getElementById('welcome').getClientRects().length > 0 }
     })
 
-    // K1: a first visit is fitted exactly as a return visit (the line is no part of the fit); at 200% the program's portfolio
-    // names a dozen products drawn whole, every name 12 px or more.
-    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 12], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 12], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 8], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
+    // K1: a first visit is fitted exactly as a return visit (the line is no part of the fit); at 200% (fifteen products, three
+    // rows whole under the reserved crumbs row) every product drawn whole is named, every name 12 px or more.
+    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 9], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 12], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 8], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
       const back = await open6(vp, '', opts), again = await portfolio6(back)
       await back.context().close()
       const p = await open6(vp, '', { ...opts, welcomed: false }), first = await portfolio6(p)
@@ -2655,7 +2655,7 @@ try {
       const p = await open6(vp, '', { touch: true, dpr: 2, welcomed: false })
       const c = await at6(p, id)
       await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(400); await rest6(p)
-      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), welcome: !document.getElementById('welcome').hidden }))
+      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), welcome: document.getElementById('welcome').getClientRects().length > 0 }))
       check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it`, s.sel === id && !s.welcome, JSON.stringify(s))
       await p.context().close()
     }
@@ -2759,6 +2759,18 @@ try {
       const p = await open6(vp, q, { touch: true })
       const s = await p.evaluate(() => { const c = [...document.querySelectorAll('#crumbs .crumb')].at(-1); return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), grip: document.getElementById('grip-name').innerText, crumb: c?.dataset.node, crumbText: c?.textContent } })
       check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name ${want}`, s.here === want && s.sel === want && s.crumb === want && s.grip === s.crumbText, JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
+    // Fit then says "Fit: show everything".
+    for (const [vp, q, touch] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false], [{ width: 390, height: 844 }, '?in=i:e-sync', true]]) {
+      const p = await open6(vp, q, { touch })
+      const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
+      const a = await label()
+      await p.locator('#zoom-fit').click(); await rest6(p)
+      const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await label()
+      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === 'Fit: show this product' && here === 'p:harbor' && b === 'Fit: show everything', `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
   }
