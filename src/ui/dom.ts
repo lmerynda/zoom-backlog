@@ -42,6 +42,8 @@ export interface Ctx {
   /** After the user moved a card (a move, Mark done, Reopen): selects it and shows it where it went, keeping the zoom where it can. */
   followMove(nodeId: string): void
   fly(nodeId: string): void
+  /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
+  leave(nodeId: string): () => void
   openReader(productId: ProductId, ev: Evidence): void
   openSource(productId: ProductId, sourceId: string): void
   /** Sends a user change; resolves to the change once applied, or null when it was not (a 409 or 422 shows a one-line notice). */

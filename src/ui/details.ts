@@ -126,7 +126,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   if (it.status === 'open') {
     actions.append(
       h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo('Marked done')(c) }) }, 'Mark done'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(offerUndo('Dropped')) }, 'Drop'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { if (c) away(); offerUndo('Dropped')(c) }) } }, 'Drop'),
     )
   } else {
     actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(goTo) }, 'Reopen'))

@@ -283,7 +283,7 @@ try {
   const after = await api('/api/products/harbor')
   check('undo restores the title', after.items.find(i => i.id === 'sync-queue').title === 'Persist the unsent edit queue to disk')
   const undoSeq = after.changes.at(-1).seq
-  check('P4 the undone change is struck through, its undo folded into it: one row, one Redo, no row of its own', (await row.locator('[data-act="undo"]').allInnerTexts()).join() === 'Redo' && (await row.getAttribute('data-chain')) === `${seqRename} ${undoSeq}` && (await page.locator(`#log li.change[data-seq="${undoSeq}"]`).count()) === 0 && /· undone$/.test(await row.locator('.reason').innerText()), await row.innerText())
+  check('P4 the undone change is struck through, its undo folded into it: one row, one Redo, no row of its own', (await row.locator('[data-act="undo"]').allInnerTexts()).join() === 'Redo' && (await row.getAttribute('data-chain')) === `${seqRename} ${undoSeq}` && (await page.locator(`#log li.change[data-seq="${undoSeq}"]`).count()) === 0 && (await row.locator('.reason .state').innerText()) === 'undone', await row.innerText())
   check('log shows newest first: the row of the newest change on top', (await page.locator('#log li.change').first().getAttribute('data-chain')).split(' ').includes(String(undoSeq)))
   await shot('07-change-log')
 
@@ -694,7 +694,7 @@ try {
   check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
   const redoRow = (await api('/api/products/harbor')).changes.find(c => c.seq === moveSeq + 2).reason
   const moveRow = page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"]`)
-  check('P4 the move, its undo and its redo are one row: "· redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && /· redone$/.test(await moveRow.locator('.reason').innerText()) && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
+  check('P4 the move, its undo and its redo are one row: "redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && (await moveRow.locator('.reason .state').innerText()) === 'redone' && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
   check('P9 the fake server logs a redo by the first change, as the server does, not a nested chain', redoRow.startsWith(`Redo of change ${moveSeq}: Moved `) && !/(Undo|Redo|Undid).*(Undo|Redo|Undid)/.test(redoRow), redoRow)
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
@@ -3091,7 +3091,7 @@ try {
     /** Card names drawn on the stage at full strength. */
     const named7 = p => p.evaluate(() => {
       const s = document.getElementById('stage')
-      return window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title' && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
+      return window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle') && t.box[0] + t.box[2] > 0 && t.box[1] + t.box[3] > 0 && t.box[0] < s.clientWidth && t.box[1] < s.clientHeight).length
     })
     /** Two fingers on the page `half` px either side of (x, y), spread to `to` and lifted. */
     const pinch7 = async (p, cdp, x, y, from, to) => {
@@ -3957,6 +3957,207 @@ try {
 
   }
   // ======== end round eight shape
+
+  // ======== Round eight interaction (council K4-K9, P1-P3): a spreading pinch never zooms out, undo and edits keep the
+  // place, arrows stay in the product, a crumb only moves the map, ceilings and wheel-out ease, undo focus, the notice
+  {
+    const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest8(p)
+      return p
+    }
+    const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-${name.replace(/\W+/g, '-')}.png` })
+
+    // K4: two fingers spreading on the folded sheet's grip from 100 to 220 px apart never zoom out at any step: the pinch is
+    // anchored on the place (the item), not on the blank strip below it, and ends zoomed in on the same item.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open8(vp, '?in=i:sync-queue', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), g = await p.locator('#sheet-grip').boundingBox(), z0 = await p.evaluate(() => window.__zb.zoom())
+      const x = vp.width / 2, y = g.y + g.height / 2
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      const zs = []
+      await touch('touchStart', 50)
+      for (const half of [51, 53, 56, 60, 65, 75, 90, 110]) { await touch('touchMove', half); await p.waitForTimeout(20); zs.push(await p.evaluate(() => window.__zb.zoom())) }
+      await touch('touchEnd', 110); await rest8(p)
+      const s = await p.evaluate(() => ({ here: window.__zb.here().at(-1), open: document.getElementById('dock').classList.contains('open') }))
+      await shot8(p, `K4-grip-spread-${vp.width}`)
+      check(`R8 K4 phone ${vp.width}: a spread on the folded grip never zooms out, and zooms in on the item it began on`, zs.every(z => z >= z0 * 0.999) && zs.at(-1) > z0 * 1.2 && s.here === 'i:sync-queue' && !s.open, `z0 ${z0.toFixed(2)}, steps ${zs.map(z => z.toFixed(2)).join(' ')}, ${JSON.stringify(s)}`)
+      await p.context().close()
+    }
+
+    const harbor = () => api('/api/products/harbor')
+    // The server has the change and the page has laid it out: the item is drawn where its status puts it (Done, its own
+    // column, or nowhere once dropped). A page under load can take a second or more after the server to lay a change out.
+    const status = (id, s) => async p => {
+      for (let k = 0; k < 50 && (await harbor()).items.find(i => i.id === id).status !== s; k++) await p.waitForTimeout(100)
+      await p.waitForFunction(([i, st]) => { const t = window.__zb.children; const inDone = t('d:harbor').some(c => c.id === `i:${i}`), drawn = window.__zb.cardRect(`i:${i}`) != null; return st === 'done' ? inDone : st === 'dropped' ? !drawn : drawn && !inDone }, [id, s], { timeout: 10000 })
+      await p.waitForTimeout(300); await rest8(p)
+    }
+    const where8 = p => p.evaluate(() => ({ here: window.__zb.here(), sel: window.__zb.selected(), crumbs: [...document.querySelectorAll('#crumbs .crumb')].map(c => c.dataset.node ?? '') }))
+
+    // K5: Mark done from an item's landing lands on the item in Done with no more than 48 px of Done's band over it, and
+    // Ctrl+Z brings back the item's own landing: the item the place, the crumbs naming its column (?in=i:… alike).
+    {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
+      const id = `i:${it.id}`, z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      const d = { ...await where8(p), item: await p.evaluate(i => window.__zb.cardRect(i), id), band: await p.evaluate(() => window.__zb.bandRect('d:harbor')), z: await p.evaluate(() => window.__zb.zoom()) }
+      await shot8(p, 'K5-done-1440')
+      check('R8 K5 1440: after Mark done from an item\'s landing the item is the place in Done, at most 48 px of Done\'s band above it', d.here.at(-1) === id && d.here.includes('d:harbor') && d.item[1] >= 0 && Math.min(d.band[1] + d.band[3], d.item[1]) - Math.max(0, d.band[1]) <= 48 + 1, `${JSON.stringify(d)}`)
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await status(it.id, 'open')(p)
+      const u = { ...await where8(p), z: await p.evaluate(() => window.__zb.zoom()) }
+      await shot8(p, 'K5-undo-1440')
+      check('R8 K5 1440: Ctrl+Z of that Mark done comes back to the item\'s landing, the item the place, the crumbs naming This week', u.here.at(-1) === id && u.crumbs.join() === `,p:harbor,h:harbor:week,${id}` && Math.abs(u.z / z0 - 1) < 0.01, JSON.stringify(u))
+      await p.context().close()
+    }
+
+    // K5: Drop of an epic's item eases to the epic's landing, the epic the place, nothing selected; never left at the
+    // dropped item's zoom over the room it took. Undo puts it back.
+    {
+      const it = (await harbor()).items.find(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && i.parentId)
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
+      await p.locator('#details [data-act="drop"]').click(); await status(it.id, 'dropped')(p)
+      const d = { ...await where8(p), whole: await p.evaluate(e => { const r = window.__zb.cardRect(e), s = document.getElementById('stage').getBoundingClientRect(); return r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.width && r[1] + r[3] <= s.height }, `i:${it.parentId}`) }
+      await shot8(p, 'K5-drop-1440')
+      check('R8 K5 1440: Drop of an epic\'s item eases to the epic\'s landing, the epic whole and the place, nothing selected', d.here.at(-1) === `i:${it.parentId}` && d.sel === null && d.whole, JSON.stringify(d))
+      await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
+      await p.context().close()
+    }
+
+    // K6: the arrow keys stay in the product: Down on a column (This month, Later) selects its first card, Right from the
+    // last column and Down from a column's last card stay in Harbor. Help says so.
+    {
+      const p = await open8({ width: 1440, height: 900 }, '?in=p:harbor')
+      const sel = () => p.evaluate(() => window.__zb.selected())
+      const inHarbor = id => p.evaluate(i => { for (const c of window.__zb.children('p:harbor')) if (c.id === i || window.__zb.children(c.id).some(k => k.id === i)) return true; return false }, id)
+      await p.focus('#canvas'); await p.keyboard.press('ArrowRight')
+      const got = {}
+      for (const col of ['h:harbor:month', 'h:harbor:later']) {
+        for (let k = 0; k < 8 && (await sel()) !== col; k++) await p.keyboard.press('ArrowRight')
+        await p.keyboard.press('ArrowDown'); await rest8(p)
+        const first = (await p.evaluate(c => window.__zb.children(c), col))[0]?.id
+        got[col] = { sel: await sel(), first, here: (await p.evaluate(() => window.__zb.here()))[1] }
+        await p.keyboard.press('Escape'); await rest8(p)
+        await p.evaluate(() => document.getElementById('canvas').focus())
+        if (col === 'h:harbor:month') { await p.keyboard.press('ArrowRight') }
+      }
+      check('R8 K6 1440: Down on This month and on Later selects the column\'s first card, never another product', Object.values(got).every(g => g.sel === g.first && !!g.first && g.here === 'p:harbor'), JSON.stringify(got))
+      // From the last column, Right and Down stay in Harbor.
+      const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
+      await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
+      await p.focus('#canvas'); await p.keyboard.press('ArrowRight')
+      for (let k = 0; k < 8 && (await sel()) !== cols.at(-1); k++) await p.keyboard.press('ArrowRight')
+      const last = await sel()
+      await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowDown'); for (let k = 0; k < 12; k++) await p.keyboard.press('ArrowDown')
+      await rest8(p)
+      const end = await sel()
+      check('R8 K6 1440: Right from the last column and Down to the foot of it stay in Harbor', last === cols.at(-1) && await inHarbor(end) && (await p.evaluate(() => window.__zb.here()))[1] === 'p:harbor', `${last} -> ${end}`)
+      await p.locator('#btn-help').click()
+      const help = await p.locator('#dlg-help .keys dd.k').first().evaluate(d => d.parentElement.innerText)
+      check('P3 Help says the arrows stay in the product and Down on a column selects its first card', /inside the product/.test(help) && /column selects its first card/.test(help), help.slice(0, 200))
+      await p.context().close()
+    }
+
+    // K7: a tap on a breadcrumb on a phone moves the map and nothing else: the sheet stays folded.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open8(vp, '?in=h:harbor:week', { touch: true, dpr: 2 })
+      await p.locator('#crumbs .crumb[data-node="p:harbor"]').tap(); await p.waitForTimeout(300); await rest8(p)
+      const s = await p.evaluate(() => ({ open: document.getElementById('dock').classList.contains('open'), dock: Math.round(document.getElementById('dock').getBoundingClientRect().height), here: window.__zb.here().at(-1) }))
+      await shot8(p, `K7-crumb-${vp.width}`)
+      check(`R8 K7 phone ${vp.width}: a tap on the Harbor Notes crumb goes to Harbor and leaves the sheet folded`, !s.open && s.dock <= 56 && s.here === 'p:harbor', JSON.stringify(s))
+      await p.context().close()
+    }
+
+    // K9: Enter on the notice's Undo where the log is out of sight puts focus on the restored item's heading in Details
+    // (200%, a phone's open sheet) or on the folded sheet's grip, never on the page.
+    for (const [vp, opt, fold, want] of [
+      [{ width: 720, height: 450 }, { dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 'grip'],
+    ]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      if (fold) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300); await rest8(p) }
+      await p.locator('#undo-note [data-act="undo-note"]').focus(); await p.keyboard.press('Enter'); await status(it.id, 'open')(p)
+      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, id: e?.id, title: e?.matches('#details .title') ? e.textContent : null, open: document.getElementById('dock').classList.contains('open') } })
+      await shot8(p, `K9-undo-focus-${vp.width}${fold ? '-folded' : ''}`)
+      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo puts focus on ${want === 'grip' ? 'the folded grip' : 'the restored item\'s Details heading'}, not the page`, want === 'grip' ? a.id === 'sheet-grip' && !a.open : a.title === it.title, JSON.stringify(a))
+      await p.context().close()
+    }
+
+    // P1: with the phone's sheet open, the notice after Mark done docks at the map's foot, 8 px above the sheet, beside Fit
+    // and clear of it, never across the middle of the half-height map.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8(vp, `?in=i:${it.id}`, { touch: true, dpr: 2 })
+      const before = (await harbor()).changes.at(-1).seq
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(600)
+      // The tap that opens the sheet sends no click on to what the open sheet puts under the finger (it dropped the item).
+      const ghost = { open: await p.evaluate(() => document.getElementById('dock').classList.contains('open')), changes: (await harbor()).changes.at(-1).seq - before, note: await p.locator('#undo-note').isVisible() }
+      check(`R8 phone ${vp.width}: a tap on the folded grip opens the sheet and nothing under the finger once it is open`, ghost.open && ghost.changes === 0 && !ghost.note, JSON.stringify(ghost))
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'); return { gap: Math.round(d.top - n.bottom), top: Math.round(n.top - s.top), map: Math.round(s.height), clearOfFit: n.left >= f.right + 4 || n.bottom <= f.top - 4, right: Math.round(s.right - n.right) } })
+      await shot8(p, `P1-notice-${vp.width}`)
+      check(`R8 P1 phone ${vp.width}: with the sheet open the Undo notice docks 8 px above the sheet, at the map's foot, clear of Fit`, Math.abs(r.gap - 8) <= 1 && r.top > r.map * 0.5 && r.clearOfFit && r.right >= 8, JSON.stringify(r))
+      await p.locator('#undo-note [data-act="undo-note"]').press('Enter'); await status(it.id, 'open')(p)
+      await p.context().close()
+    }
+
+    // P2: an undone change's "undone" is a pill on its title's first line, however the title wraps; never a line of its
+    // own beginning with a dot.
+    for (const [vp, opt] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).sort((a, b) => b.title.length - a.title.length)[0]
+      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
+      const since = (await harbor()).changes.at(-1).seq
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
+      const seq = (await harbor()).changes.find(c => c.seq > since && c.reason.startsWith('Marked')).seq
+      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      const r = await p.locator(`#log li.change[data-seq="${seq}"]`).evaluate(li => {
+        const t = li.querySelector('.reason > span:first-child'), s = li.querySelector('.reason .state'), lh = parseFloat(getComputedStyle(t).lineHeight), tr = t.getBoundingClientRect(), sr = s.getBoundingClientRect()
+        return { text: s.textContent, lines: Math.round(tr.height / lh), pillTop: Math.round(sr.top - tr.top), pillBelow: sr.top >= tr.top + lh, right: sr.left >= tr.left + 8 }
+      })
+      await p.locator(`#log li.change[data-seq="${seq}"]`).screenshot({ path: `${SHOTS}/R8-P2-undone-${vp.width}.png` })
+      check(`R8 P2 ${vp.width}: "undone" is a pill on the title's first line (the title on ${r.lines} lines), never a line starting with a dot`, r.text === 'undone' && !r.pillBelow && r.right && r.lines >= 2, JSON.stringify(r))
+      await p.context().close()
+    }
+
+    // K8: a pinch stopped at the 320 ceiling in the gutter right of This week eases onto This week, which then covers
+    // the map edge to edge (it rested at zoom 9.7 with the gutter and slivers of two columns); eight wheel notches out from
+    // the portfolio's fit ease back to that fit (it rested at 0.97 for a fit of 1.39), as a pinch out does.
+    {
+      const p = await open8({ width: 320, height: 568 }, '?in=h:harbor:week', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p), box = await p.locator('#canvas').boundingBox(), w = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      const x = box.x + w[0] + w[2] + 4, y = box.y + w[1] + 60
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+      await touch('touchStart', 10)
+      for (let k = 1; k <= 40; k++) { await touch('touchMove', 10 + k * 4); await p.waitForTimeout(8) }
+      await touch('touchEnd', 170); await p.waitForTimeout(300); await rest8(p)
+      const s = await p.evaluate(() => ({ week: window.__zb.cardRect('h:harbor:week').map(Math.round), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, z: window.__zb.zoom() }))
+      await shot8(p, 'K8-ceiling-320')
+      check('R8 K8 phone 320: a pinch stopped at the ceiling in a gutter eases onto the nearest column, which covers the map', s.week[0] <= 0 && s.week[0] + s.week[2] >= s.W && s.week[1] <= 0 && s.week[1] + s.week[3] >= s.H, JSON.stringify(s))
+      await p.context().close()
+    }
+    {
+      const p = await open8({ width: 1440, height: 900 })
+      const z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move(700, 450)
+      for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, 100); await p.waitForTimeout(30) }
+      await p.waitForTimeout(900); await rest8(p)
+      const z = await p.evaluate(() => window.__zb.zoom())
+      check('R8 K8 1440: eight wheel notches out past the portfolio\'s fit ease back to the fit', Math.abs(z / z0 - 1) < 0.01, `fit ${z0.toFixed(3)}, rests at ${z.toFixed(3)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round eight interaction
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

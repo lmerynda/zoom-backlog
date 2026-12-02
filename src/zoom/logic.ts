@@ -116,6 +116,8 @@ export interface ArrowTree extends CardTree {
   parent(i: number): number
   /** A card Up and Down never leave (a product's horizon column): they stay within it. */
   column(i: number): boolean
+  /** A card no arrow leaves from a card inside it (a product): only a product selected itself steps to another. */
+  product(i: number): boolean
 }
 
 /**
@@ -124,14 +126,17 @@ export interface ArrowTree extends CardTree {
  * never out of the product), and land in that sibling on its card nearest this one's height (the sibling itself when
  * it is empty); Up and Down leave for a
  * sibling above or below of the cards holding this one inside its column (the next epic), never out of the column. With
- * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1).
+ * nowhere that way, Left and Right go on in reading order among the siblings, and Up and Down stay put (-1). Down on a
+ * column with cards selects its first card. No arrow from a card inside a product leaves it; a product selected steps
+ * to the product that way.
  */
 export function arrowTarget(t: ArrowTree, from: number, dir: Dir): number {
   const slots = (ids: readonly number[]): Slot[] => ids.map(i => { const [x, y, w, h] = t.rect(i); return { i, x, y, w, h } })
+  if (dir === 'down' && t.column(from) && t.children(from).length) return readingOrder(slots(t.children(from)))[0].i
   const p = t.parent(from), near = toward(slots(t.children(p)), from, dir)
   if (near >= 0) return near
   const horizontal = dir === 'left' || dir === 'right'
-  for (let a = p; a > 0 && (horizontal || !t.column(a)); a = t.parent(a)) {
+  for (let a = p; a > 0 && !t.product(a) && (horizontal || !t.column(a)); a = t.parent(a)) {
     const to = toward(slots(t.children(t.parent(a))), a, dir)
     if (to < 0) { if (t.column(a)) break; continue }
     const inside = t.children(to)
@@ -216,6 +221,33 @@ export function ceilingCard(t: CardTree, wx: number, wy: number): number {
     if (d > 0) return best
     cur = best
   }
+}
+
+/**
+ * The screen point a pinch zooms about, for fingers whose midpoint is `at` on a map w x h: the midpoint itself where it
+ * is on the map; off it (two fingers on the folded sheet's grip, below the map), the nearest point of `place` (the
+ * place's card on screen) on the map, else the nearest point of the map. A pinch is never anchored where no card is.
+ */
+export function anchorOnMap([x, y]: [number, number], w: number, h: number, place: Rect): [number, number] {
+  if (x >= 0 && y >= 0 && x <= w && y <= h) return [x, y]
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
+  // A few px inside the place's edge, so the point is on the card, not on the gutter its edge meets.
+  const [px, py, pw, ph] = place, x0 = Math.max(0, px), y0 = Math.max(0, py), x1 = Math.min(w, px + pw), y1 = Math.min(h, py + ph)
+  if (x1 <= x0 || y1 <= y0) return [clamp(x, 0, w), clamp(y, 0, h)]
+  const ix = Math.min(8, (x1 - x0) / 2), iy = Math.min(8, (y1 - y0) / 2)
+  return [clamp(x, x0 + ix, x1 - ix), clamp(y, y0 + iy, y1 - iy)]
+}
+
+/**
+ * The least pan (screen px, to add to the card's position) that brings a card on screen (`card`, CSS px) to cover the
+ * map w x h where it is larger than it, else to lie whole on it: a zoom stopped at its ceiling in a gutter or on a card's
+ * edge eases onto the card that set the ceiling, never resting on an empty strip beside it. [0, 0] when it already does.
+ */
+export function coverPan([x, y, cw, ch]: Rect, w: number, h: number): [number, number] {
+  // Larger than the map: its near edge no further in than the map's, its far edge no further in either. Smaller: whole.
+  const axis = (a: number, size: number, span: number) =>
+    size >= span ? (a > 0 ? -a : a + size < span ? span - a - size : 0) : (a < 0 ? -a : a + size > span ? span - a - size : 0)
+  return [axis(x, cw, w), axis(y, ch, h)]
 }
 
 /**
