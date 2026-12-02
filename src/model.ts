@@ -122,14 +122,20 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 · 3 elsewhere", keeping the count of its items in other
- * horizons, before "0 of 5 done". A count is always "X of Y", never "X/Y": one form across a view.
+ * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 done · 3 elsewhere" (keeping its count of items in other
+ * horizons) then "0 of 5 done": finished work always says "done"; an epic's copy "1 of 3 here · epic in This week" then
+ * "1 of 3 here". A count is never "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
+  const here = /^(\d+ of \d+ here) · /.exec(foot)?.[1]
+  if (here) return [foot, here]
   if (!progress || !foot) return [foot]
   const away = / · (\d+ elsewhere)$/.exec(foot)?.[1]
-  return [...new Set([foot, ...(away && progress[1] ? [`${progress[0]} of ${progress[1]} · ${away}`] : []), tallyText(progress, foot)])]
+  return [...new Set([foot, ...(away && progress[1] ? [`${progress[0]} done · ${away}`] : []), tallyText(progress, foot)])]
 }
+
+/** An epic's copy's foot: how many of its items sit in this horizon, and where the epic itself is. */
+export const copyFoot = (here: number, all: number, home: Horizon) => `${here} of ${all} here · epic in ${horizonName(home)}`
 
 /** What Done holds, by kind: "3 items and 1 epic finished". */
 export const finishedText = (done: Item[]) => {
@@ -212,8 +218,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       for (const e of visiting) {
         const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16 }, {
-          ...itemData(e), title: `${e.title} · ${kids.length} of ${kidsOf(e.id).length}`, tone: horizonTone(h), horizon: h,
-          foot: `Epic in ${horizonName(e.horizon)}`, progress: null, copyOf: itemId(e.id),
+          // Named plainly, as the epic: its count of the items here goes in its foot, never "· 1 of 3" in a name.
+          ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
+          foot: copyFoot(kids.length, kidsOf(e.id).length, e.horizon), progress: null, copyOf: itemId(e.id),
         })
         for (const k of kids) addItem(k, itemId(k.id), id)
       }

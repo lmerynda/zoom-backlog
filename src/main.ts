@@ -87,6 +87,7 @@ class App implements Ctx {
     await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.stage })
     this.app.ticker.stop()
     this.renderer = new Renderer(this.app, this.cam)
+    this.renderer.placeOf = () => this.where().at(-1)!
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     this.places = new Places(v => ({ at: v.selected, in: v.here }), () => this.cam.w)
@@ -164,11 +165,9 @@ class App implements Ctx {
         this.renderer.avoid = this.overlays()
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
-        const place = this.where()
-        this.renderer.place = place.at(-1)!
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
         // card held from before it (a column that spans a phone's width, held after its product's crumb was tapped).
-        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = place
+        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = this.where()
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)

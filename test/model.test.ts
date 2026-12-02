@@ -51,11 +51,11 @@ describe('an item keeps its own horizon', () => {
     expect(home.d.copyOf).toBeNull()
     const copy = node('i:e-sync@month')
     expect(copy.parent).toBe('h:p:month')
-    expect(copy.d.title).toBe('Sync you can trust · 1 of 3')
+    expect(copy.d.title).toBe('Sync you can trust')
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    expect(copy.d.foot).toBe('Epic in This week')
+    expect(copy.d.foot).toBe('1 of 3 here · epic in This week')
     expect(copy.kids).toEqual(['i:merge'])
     expect(node('i:merge').d.tone).toBe('month')
   })
@@ -70,7 +70,7 @@ describe('an item keeps its own horizon', () => {
     expect(node('i:e').kids).toEqual([])
     expect(node('i:e').d.foot).toBe('0 of 2 done · 2 elsewhere')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect(node('i:e@later').d.title).toBe('e · 2 of 2')
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '2 of 2 here · epic in This week'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -314,7 +314,7 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('Epic in Q2 2027')
+    expect(node('i:e@2027-Q1').d.foot).toBe('1 of 2 here · epic in Q2 2027')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 
@@ -366,10 +366,14 @@ describe('roadmap quarters', () => {
 
 // Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
 describe('footNotes', () => {
-  it('shortens an epic foot to "0 of 5 · 3 elsewhere" before "0 of 5 done", never to a slash', () => {
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 · 3 elsewhere', '0 of 5 done'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 · 14 elsewhere', '12 of 120 done'])
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').some(n => n.includes('/'))).toBe(false)
+  it('shortens an epic foot to "0 done · 3 elsewhere" before "0 of 5 done", every form saying "done", never to a slash', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 done · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 done · 14 elsewhere', '12 of 120 done'])
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => n.includes('done') && !n.includes('/'))).toBe(true)
+  })
+  it('shortens an epic copy\'s foot to how many of its items are here', () => {
+    expect(footNotes(null, '1 of 3 here · epic in This week')).toEqual(['1 of 3 here · epic in This week', '1 of 3 here'])
+    expect(footNotes(null, '12 of 120 here · epic in Q2 2027')).toEqual(['12 of 120 here · epic in Q2 2027', '12 of 120 here'])
   })
   it('shortens a product tally without inventing an elsewhere count', () => {
     expect(footNotes([3, 51], '3 of 51 items done')).toEqual(['3 of 51 items done', '3 of 51 done'])

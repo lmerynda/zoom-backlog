@@ -3356,7 +3356,7 @@ try {
       if (sheet) { await p.locator('#sheet-grip').click(); await rest6(p) }
       const v = await look6(p)
       const bad = stack6(v)
-      check(`R6 C1 ${name}: every card is one stack, its foot and bar under its name and never larger, no bar without a name`, bad.length === 0 && v.words.some(w => w.role === 'title'), bad.slice(0, 4).join(' | '))
+      check(`R6 C1 ${name}: every card is one stack, its foot and bar under its name and never larger, no bar without a name`, bad.length === 0 && v.words.some(w => w.role === 'title' || w.role === 'otitle'), bad.slice(0, 4).join(' | '))
       await p.screenshot({ path: `${SHOTS}/R6-C1-${name.replace(/\W+/g, '-')}.png` })
       await p.context().close()
     }
@@ -3415,12 +3415,15 @@ try {
       await p.context().close()
     }
 
-    // C3: a column's date window shows beside its name wherever it fits at 11 px with 6 px clear on each side.
+    // C3: a column's date window shows beside its name wherever it fits at 11 px with 6 px clear of its name, at most 0.6 of
+    // the name's size and 16 px in from the band's edge (round eight L7): beside a name under 18.4 px it is left to Details.
+    // In a band too narrow for 16 px it sits as far in as the name does from the other edge.
     for (const [vp, name] of [[{ width: 1440, height: 900 }, '1440'], [{ width: 1920, height: 1080 }, '1920']]) {
       const p = await open6(vp, '?in=p:harbor')
       const v = await look6(p), band = await p.evaluate(() => window.__zbBand('h:harbor:week'))
       const t = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'htitle'), s = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'hsub')
-      check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") at 11 px or more, 6 px clear of its name and its edge`, !!t && !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 5.5, s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : 'no window')
+      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 6.5
+      check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") where 0.6 of its name is 11 px or more, clear of its name, 16 px from its edge where the band has room, else as far in as its name`, !!t && (0.6 * t.px < 11 - 0.05 ? !s : shown), s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name ${t.px.toFixed(1)} to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : `no window beside a ${t?.px.toFixed(1)} px name`)
       await p.context().close()
     }
 
@@ -3513,10 +3516,10 @@ try {
       const whole = new Set(prods.filter(c => c.box[1] >= 0 && c.box[1] + c.box[3] <= foot).map(c => c.id))
       const named = v.words.filter(t => whole.has(t.id) && t.role === 'title'), goals = new Set(v.words.filter(t => t.role === 'goal').map(t => t.id))
       check('R6 C8 phone 390 program portfolio: products two across fill the width at 150 px or more, each whole one named with its goal', prods.length >= 12 && prods.every(c => c.box[2] >= 150) && named.length >= 8 && named.length === whole.size && named.every(t => goals.has(t.id)), `${prods.length} cards, least ${Math.round(Math.min(...prods.map(c => c.box[2])))} px wide; ${named.length} named, ${named.filter(t => !goals.has(t.id)).map(t => t.id).join(', ')} without a goal`)
-      // A card Fit cuts at its corner still names itself in the part beside it (two lines, shrunk to fit).
+      // A card Fit lies over at its corner keeps its layout and its name; only the words under Fit hide.
       const sheetTop = await p.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top)
       const bare = prods.filter(c => c.box[1] >= 0 && c.box[1] + 80 <= sheetTop && !v.words.some(t => t.id === c.id && t.role === 'title')).map(c => c.id)
-      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, a cut one in its clear part', bare.length === 0, bare.join(', '))
+      check('R6 C1 phone 390 program portfolio: every card with 80 px above the sheet is named, one under the corner of Fit too', bare.length === 0, bare.join(', '))
       await p.screenshot({ path: `${SHOTS}/R6-C8-390-portfolio.png` })
       await p.context().close()
     }
@@ -3814,8 +3817,10 @@ try {
         return { whole, names: words.filter(t => t.role === 'title' && whole.includes(t.id)).map(t => [t.id, t.px]), goals: words.filter(t => t.role === 'goal' && whole.includes(t.id)).map(t => [t.id, t.px]) }
       })
       const sizes = [...new Set(v.names.map(([, px]) => px.toFixed(1)))]
-      const bare = goals ? v.whole.filter(id => !v.goals.some(([g, px]) => g === id && px >= 11 - 0.05)) : []
-      check(`R7 C6 ${name} program portfolio: one name size across the grid${goals ? ', every whole card with its goal at 11 px or more' : ''}`, v.names.length >= 3 && sizes.length === 1 && bare.length === 0, `sizes ${sizes.join(', ')}; ${v.whole.length} whole, without a goal: ${bare.join(', ')}`)
+      // Round eight L4: a goal comes after the count and new material, so every whole card shows its goal at 11 px or more,
+      // or, where one card has no line left for it, none does.
+      const bare = goals && v.goals.length ? v.whole.filter(id => !v.goals.some(([g, px]) => g === id && px >= 11 - 0.05)) : []
+      check(`R7 C6 ${name} program portfolio: one name size across the grid${goals ? ', every whole card with its goal at 11 px or more, or none' : ''}`, v.names.length >= 3 && sizes.length === 1 && bare.length === 0, `sizes ${sizes.join(', ')}; ${v.whole.length} whole, without a goal: ${bare.join(', ')}`)
       await shot7(p, `C6-${name}`)
       await p.context().close()
     }
@@ -4160,6 +4165,270 @@ try {
     }
   }
   // ======== end round eight interaction
+
+  // ======== Round eight canvas (council L3-L9): no card laid out round Fit, names sized by their cards and never by where
+  // the map's edge is, chips for the place's own links, one card layout per portfolio grid, band dates and sticky names,
+  // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
+  {
+    const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest8(p)
+      return p
+    }
+    const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-${name.replace(/\W+/g, '-')}.png` })
+    const look8 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), f = document.querySelector('#zoomctl').getBoundingClientRect()
+      return { W: s.width, H: s.height, fit: [f.left - s.left, f.top - s.top, f.width, f.height], z: window.__zb.zoom(), here: window.__zb.here(), words: window.__zbText().filter(t => t.alpha > 0.5), cards: window.__zbCards(), chips: window.__zbChips(), bars: window.__zbBars() }
+    })
+    const one8 = t => `${t.id} ${t.role} ${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`
+
+    // L3: no card's content is laid out round the Fit button (390: Atlas Analytics indented beside "Fit all", Warehouse Ops
+    // shrunk): every product's name sits the same distance in from its card's left edge, at one size; words under Fit hide.
+    for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '', opt)
+      for (const drag of [0, -110]) {
+        if (drag) { const b = await p.locator('#canvas').boundingBox(); await p.mouse.move(b.x + vp.width / 2, b.y + 200); await p.mouse.down(); await p.mouse.move(b.x + vp.width / 2, b.y + 200 + drag, { steps: 8 }); await p.mouse.up(); await rest8(p) }
+        const v = await look8(p)
+        const names = v.words.filter(t => t.role === 'title' && t.id.startsWith('p:')).map(t => ({ t, card: v.cards.find(c => c.id === t.id)?.box })).filter(n => n.card && n.card[0] >= 0 && n.card[0] + n.card[2] <= v.W)
+        const inset = names.map(n => n.t.box[0] - n.card[0])
+        check(`R8 L3 ${name} program portfolio${drag ? ' dragged up' : ''}: every product's name sits one distance in from its card's edge, at one size, Fit or not`, names.length >= 4 && inset.every(x => Math.abs(x - inset[0]) < 1) && names.every(n => Math.abs(n.t.px - names[0].t.px) < 0.05), names.map(n => `${n.t.id} +${Math.round(n.t.box[0] - n.card[0])} @${n.t.px.toFixed(1)}`).join(' | '))
+        const under = v.words.filter(t => t.box[0] < v.fit[0] + v.fit[2] && t.box[0] + t.box[2] > v.fit[0] && t.box[1] < v.fit[1] + v.fit[3] && t.box[1] + t.box[3] > v.fit[1])
+        check(`R8 L3 ${name} program portfolio${drag ? ' dragged up' : ''}: no word is drawn under Fit`, under.length === 0, under.map(one8).join(' | '))
+        await shot8(p, `L3-${name}-${drag}`)
+      }
+      await p.context().close()
+    }
+
+    // L4: one card layout per portfolio grid, in one priority order (name, count with bar, new material, goal): every card
+    // whole on the map draws its name, its count and its bar, says "N new sources" where it has them, and a goal on every
+    // card or on none (200%: Platform Core lost its count and bar, Payments its "1 new source", Warehouse Ops its goal;
+    // 390: Notifications its bar, count and new material). New material read off the 1920 portfolio, where every card has room.
+    {
+      const p = await open8({ width: 1920, height: 1080 })
+      const alerts = new Set((await look8(p)).words.filter(t => t.role === 'alert' && t.id.startsWith('p:')).map(t => t.id))
+      await p.context().close()
+      for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 1440, height: 900 }, {}, '1440']]) {
+        const p = await open8(vp, '', opt)
+        const v = await look8(p)
+        const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        const whole = v.cards.filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= v.W && c.box[1] + c.box[3] <= v.H && !hit(c.box, v.fit))
+        const has = (id, role) => v.words.some(t => t.id === id && t.role === role)
+        const bad = whole.flatMap(c => [
+          ...['title', 'foot'].filter(r => !has(c.id, r)).map(r => `${c.id} no ${r}`),
+          ...(v.bars.some(b => b.id === c.id) ? [] : [`${c.id} no bar`]),
+          ...(alerts.has(c.id) && !has(c.id, 'alert') ? [`${c.id} no new material`] : []),
+        ])
+        const goals = whole.filter(c => has(c.id, 'goal')).length
+        check(`R8 L4 ${name} program portfolio: every whole card has its name, count, bar and new material, and a goal on all or none`, whole.length >= 6 && bad.length === 0 && (goals === 0 || goals === whole.length), `${whole.length} whole, ${goals} with a goal; ${bad.slice(0, 5).join(' | ')}`)
+        await shot8(p, `L4-${name}`)
+        await p.context().close()
+      }
+    }
+
+    // L5: counts say what they count: finished work always says "done" ("0 of 5 done · 3 elsewhere", or "0 done · 3
+    // elsewhere" on a short line, never "0 of 5 · 3 elsewhere"); an epic's copy is named plainly with "3 of 5 here" in its
+    // foot, never "· 3 of 5" in its name; one form per view.
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
+      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 Harbor This month'], [{ width: 390, height: 844 }, '?in=h:atlas-payments:week', { touch: true }, 'phone 390 Atlas Payments This week'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), bad = []
+      for (const t of v.words.filter(w => w.id.startsWith('i:'))) {
+        const text = t.text.replace(/\n/g, ' ')
+        if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ here( · |$)/.test(text)) bad.push(`copy's foot "${text}"`)
+      }
+      const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
+      const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
+      check(`R8 L5 ${name}: every count says what it counts, a copy named plainly with "N of M here" in its foot, one form per view`, bad.length === 0 && away.size <= 1 && copies + away.size >= 1, `${bad.slice(0, 4).join(' | ')}; elsewhere forms ${[...away].join(' and ')}; ${copies} copies`)
+      await shot8(p, `L5-${name}`)
+      await p.context().close()
+    }
+
+    // L9: every quote card drawn says "Read ›" at the end of its citation's line, clear of it (390: absent at the queue's
+    // landing, present after a pinch); no foot is cut short ("blocked by 1 · 2…").
+    for (const [vp, q, opt, name] of [
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'],
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 cache item'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), bad = []
+      for (const t of v.words.filter(w => /^q\d+$/.test(w.role))) {
+        const k = t.role.slice(1), cite = v.words.find(w => w.id === t.id && w.role === `qc${k}`), cue = v.words.find(w => w.id === t.id && w.role === `qr${k}`)
+        if (!cite || !cue) { bad.push(`${t.id} quote ${k}: ${cite ? 'no "Read ›"' : 'no citation'}`); continue }
+        const last = cite.box[1] + cite.box[3] - cue.box[3]
+        if (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4)) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
+      }
+      const cut = v.words.filter(t => ['foot', 'hfoot', 'block'].includes(t.role) && t.text.includes('…')).map(one8)
+      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
+      await shot8(p, `L9-${name}`)
+      await p.context().close()
+    }
+
+    // L7: a column's window is at most 0.6 of its name, 16 px or more in from its band's right edge ("Jul to Sep" was 34 px
+    // beside a 40 px "Q3 2027", "30 Nov–6 Dec" 6 px from the edge).
+    for (const [vp, q, opt, name] of [
+      [{ width: 1440, height: 900 }, '?in=h:atlas-payments:2027-Q3', {}, '1440 program quarter'], [{ width: 1440, height: 900 }, '?in=h:harbor:week', {}, '1440 This week'],
+      [{ width: 1920, height: 1080 }, '?in=h:atlas-payments:week', {}, '1920 program This week'], [{ width: 390, height: 844 }, '?in=h:harbor:week', { touch: true }, 'phone 390 This week'],
+    ]) {
+      const p = await open8(vp, q, opt)
+      const v = await look8(p), subs = v.words.filter(t => t.role === 'hsub'), bad = []
+      for (const s of subs) {
+        const t = v.words.find(w => w.id === s.id && w.role === 'htitle'), band = await p.evaluate(i => window.__zbBand(i), s.id)
+        if (!t || s.px > 0.6 * t.px + 0.05) bad.push(`${s.id} "${s.text}" ${s.px.toFixed(1)} beside ${t?.px.toFixed(1)}`)
+        const right = Math.min(band[0] + band[2], v.W) - (s.box[0] + s.box[2])
+        if (right < 16 - 0.5) bad.push(`${s.id} "${s.text}" ${right.toFixed(1)} px from the band's edge`)
+      }
+      check(`R8 L7 ${name}: every window is at most 0.6 of its column's name, 16 px in from the band's edge`, subs.length >= 1 && bad.length === 0, `${subs.length} windows; ${bad.slice(0, 4).join(' | ')}`)
+      await shot8(p, `L7-window-${name}`)
+      await p.context().close()
+    }
+
+    // L7: a band the map's top edge cuts keeps its name, pinned as a 13 px label at the top of the part that shows (wheeled
+    // into a column, its band and its neighbours' were nameless colour blocks).
+    for (const [vp, opt, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '?in=p:harbor', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:later'))
+      await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] * 0.6)
+      const bad = []
+      let cut = 0
+      for (let k = 0; k < 8; k++) {
+        await p.mouse.wheel(0, -100); await rest8(p)
+        const v = await look8(p)
+        for (const id of ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor']) {
+          const band = await p.evaluate(i => window.__zbBand(i), id), inside = await p.evaluate(i => window.__zbInside(i), id)
+          if (!band || inside < 0.5 || band[1] >= 0 || band[1] + band[3] < 24 || band[0] + band[2] < 40 || band[0] > v.W - 40) continue
+          cut++
+          const named = v.words.filter(t => t.id === id && (t.role === 'htitle' || t.role === 'hsticky'))
+          if (!named.length) bad.push(`notch ${k + 1}: ${id} band ${band.map(Math.round)} nameless`)
+          else if (named[0].role === 'hsticky' && (named[0].px < 12.9 || named[0].box[1] > 8)) bad.push(`notch ${k + 1}: ${id} label ${one8(named[0])} at y ${named[0].box[1]}`)
+        }
+      }
+      check(`R8 L7 ${name} wheeled into Later: every band the map's top cuts is named, pinned at the top`, cut >= 1 && bad.length === 0, `${cut} cut bands; ${bad.slice(0, 3).join(' | ')}`)
+      await shot8(p, `L7-sticky-${name}`)
+      await p.context().close()
+    }
+
+    // L8: a name's size follows its card's size and the zoom, never where the map's edge is: wheeled into Harbor's Later from
+    // the portfolio and dragged at the same zoom (1440: 200 px), every name drawn before and after keeps its size (it was 29.1 -> 24.6 px,
+    // and a cut column's names shrank to 10.6 px over four lines); a cut card too small for its name at that size is bare.
+    for (const [vp, opt, name, notches, drags] of [
+      [{ width: 1440, height: 900 }, {}, '1440', 7, [[-200, 0], [0, -150], [260, 0]]], [{ width: 1920, height: 1080 }, {}, '1920', 7, [[-300, 0], [0, -200]]],
+      [{ width: 720, height: 450 }, { dpr: 2 }, '200%', 7, [[-150, 0], [0, -100]]],
+    ]) {
+      const p = await open8(vp, '', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:later'))
+      await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2)
+      for (let k = 0; k < notches; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(60) }
+      await rest8(p)
+      const sizes = async () => new Map((await look8(p)).words.filter(t => t.role === 'title' || t.role === 'htitle').map(t => [`${t.id} ${t.role}`, t.px]))
+      const bad = []
+      let before = await sizes(), z0 = await p.evaluate(() => window.__zb.zoom()), seen = 0
+      for (const [dx, dy] of drags) {
+        await p.mouse.move(b.x + vp.width / 3, b.y + vp.height / 2); await p.mouse.down(); await p.mouse.move(b.x + vp.width / 3 + dx, b.y + vp.height / 2 + dy, { steps: 10 }); await p.mouse.up(); await rest8(p)
+        const after = await sizes(), z = await p.evaluate(() => window.__zb.zoom())
+        if (Math.abs(z - z0) > 1e-6) bad.push(`zoom ${z0} -> ${z}`)
+        for (const [key, px] of after) if (before.has(key)) { seen++; if (Math.abs(before.get(key) - px) > 0.05) bad.push(`${key} ${before.get(key).toFixed(1)} -> ${px.toFixed(1)} after (${dx}, ${dy})`) }
+        before = after
+      }
+      check(`R8 L8 ${name} Later wheeled into and dragged: every name keeps its size at the same zoom`, bad.length === 0 && seen >= 3, `${seen} compared; ${bad.slice(0, 4).join(' | ')}`)
+      await shot8(p, `L8-${name}-dragged`)
+      await p.context().close()
+    }
+
+    // L8: while wheeling, a neighbour's name never passes the place's (Fable: a band at 21.2 beside the place's 18.8; Opus:
+    // the frame the place changes was drawn with the place before it, and so was the last one at rest): sampled on every
+    // frame of each notch, a name outside the place is no larger than the place's own and, past its peers (cards of its
+    // kind beside it), than the names inside it.
+    for (const [vp, opt, name, id] of [
+      [{ width: 1440, height: 900 }, {}, '1440', 'p:harbor'], [{ width: 1920, height: 1080 }, {}, '1920', 'p:harbor'],
+      [{ width: 390, height: 844 }, {}, 'phone 390', 'p:harbor'], [{ width: 1440, height: 900 }, {}, '1440 program', 'p:atlas-payments'],
+    ]) {
+      const p = await open8(vp, '', opt)
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(i => window.__zb.cardRect(i), id)
+      await p.mouse.move(b.x + r[0] + r[2] * 0.3, b.y + r[1] + r[3] * 0.3)
+      const bad = []
+      let frames = 0
+      for (let k = 0; k < 22; k++) {
+        await p.mouse.wheel(0, -100)
+        for (let f = 0; f < 10; f++) {
+          const v = await p.evaluate(() => {
+            const P = window.__zb.here().at(-1) || ''
+            const words = window.__zbText().filter(t => t.alpha > 0.5), parent = i => window.__zbParent(i)
+            const up = i => { const out = []; for (let a = parent(i); a; a = parent(a)) out.push(a); return out }
+            const names = words.filter(t => ['title', 'otitle', 'htitle'].includes(t.role)), out = []
+            if (!P) return out
+            const own = names.filter(t => t.id === P).map(t => t.px), kids = names.filter(t => parent(t.id) === P).map(t => t.px)
+            const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = own.length ? Math.min(...own) : cap
+            for (const t of names) {
+              if (t.id === P || up(t.id).includes(P) || up(P).includes(t.id)) continue
+              const c = parent(t.id) === parent(P) && t.id.slice(0, 2) === P.slice(0, 2) ? ownCap : cap
+              if (t.px > c + 0.1) out.push(`${P}: ${t.id} ${t.role} ${t.px.toFixed(1)} over ${c.toFixed(1)}`)
+            }
+            return out
+          })
+          frames++
+          if (v.length) bad.push(`notch ${k + 1} frame ${f}: ${v[0]}`)
+          await p.waitForTimeout(16)
+        }
+      }
+      check(`R8 L8 ${name} wheeling into ${id}: on every frame no neighbour is named larger than the place`, bad.length === 0, `${frames} frames; ${bad.slice(0, 3).join(' | ')}`)
+      await p.context().close()
+    }
+
+    // L6: an item that is the place draws only its own links (the cache item has no blockers, yet showed "waits on:
+    // Persist…", the sync epic's link, whose chip flew to the queue).
+    for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
+      const p = await open8(vp, '?in=i:tablet-crash', opt)
+      const v = await look8(p), edges = await p.evaluate(() => window.__zbEdges())
+      check(`R8 L6 ${name} cache item landing: no link but its own is drawn, no chip`, v.here.at(-1) === 'i:tablet-crash' && edges.every(e => e.s === 'i:tablet-crash' || e.t === 'i:tablet-crash') && v.chips.length === 0, `${v.here.at(-1)}; ${edges.map(e => `${e.s} -> ${e.t}`).join(' | ')}; ${v.chips.map(c => c.text).join(' | ')}`)
+      await shot8(p, `L6-cache-${name}`)
+      await p.context().close()
+    }
+
+    // L6: a chip is never drawn over words, keeps 12 px clear of Fit, and the whole painted pill takes a tap (320 with Details
+    // open: "Retry send…" lay over the summary, and taps at either end of the pill selected the card under it).
+    for (const [vp, q, opt, name, sheet] of [
+      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item, Details open', true], [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', false],
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', false], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', false],
+    ]) {
+      const p = await open8(vp, q, opt)
+      if (sheet) { await p.locator('#dock .grip').click(); await rest8(p) }
+      const v = await look8(p)
+      const labels = v.words.filter(t => t.role === 'chip'), others = v.words.filter(t => t.role !== 'chip')
+      const hit = (a, b, m = 0) => a[0] < b[0] + b[2] + m && b[0] < a[0] + a[2] + m && a[1] < b[1] + b[3] + m && b[1] < a[1] + a[3] + m
+      const over = labels.flatMap(l => others.filter(o => hit([l.box[0] - 7, l.box[1] - 4, l.box[2] + 14, l.box[3] + 8], o.box)).map(o => `"${l.text}" over ${one8(o)}`))
+      const nearFit = labels.filter(l => hit([l.box[0] - 7, l.box[1] - 4, l.box[2] + 14, l.box[3] + 8], v.fit, 12 - 0.5)).map(l => l.text)
+      check(`R8 L6 ${name}: no chip lies over a word or within 12 px of Fit`, labels.length >= 1 && over.length === 0 && nearFit.length === 0, `${labels.map(l => l.text).join(' | ')}; ${over.slice(0, 3).join(' | ')}; near Fit: ${nearFit.join(' | ')}`)
+      await shot8(p, `L6-${name}`)
+      await p.context().close()
+      // Each end of each painted pill (5 px past its words) goes to the card it names, tapped on a fresh landing.
+      const miss = []
+      for (const l of labels) {
+        const c = v.chips.find(k => k.text.replace(/\n/g, ' ') === l.text.replace(/\n/g, ' '))
+        for (const x of [l.box[0] - 5, l.box[0] + l.box[2] + 5]) {
+          const t = await open8(vp, q, opt)
+          if (sheet) { await t.locator('#dock .grip').click(); await rest8(t) }
+          const b = await t.locator('#canvas').boundingBox(), y = l.box[1] + l.box[3] / 2
+          if (opt.touch) await t.touchscreen.tap(b.x + x, b.y + y); else await t.mouse.click(b.x + x, b.y + y)
+          await rest8(t)
+          const sel = await t.evaluate(() => window.__zb.selected())
+          if (!c || sel !== c.id) miss.push(`"${l.text}" at x ${Math.round(x)}: ${sel}`)
+          await t.context().close()
+        }
+      }
+      check(`R8 L6 ${name}: a tap anywhere on a chip's pill goes to the card it names`, miss.length === 0 && labels.length >= 1, miss.join(' | '))
+    }
+  }
+  // ======== end round eight canvas
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
