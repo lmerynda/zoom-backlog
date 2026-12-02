@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearAreas, diveView, fitZoom, leafWidth, type Rect, type Stage } from '../../src/zoom/logic.ts'
+import { clearAreas, diveView, fitZoom, leafWidth, portfolioZoom, spanZoom, type Rect, type Stage } from '../../src/zoom/logic.ts'
 
 const bare = (w: number, h: number): Stage => ({ w, h, clear: [] })
 /** Where a world rect sits on the stage when the camera is at view v. */
@@ -29,6 +29,17 @@ describe('where going into a card lands', () => {
     const [x, y, z] = diveView([0, 0, 100, 400], bare(1000, 300), 0.9, 2)
     expect((0 - y) * z + 300 / 2).toBeCloseTo(24)
     expect(x).toBe(50)
+  })
+  it('sits a card at the top of a portrait area, with the margin, and centred across', () => {
+    const s = bare(390, 700), card: Rect = [0, 0, 240, 150], v = diveView(card, s, 0.9)
+    const [x, y, w] = onScreen(card, v, s)
+    expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
+    expect(x + w / 2).toBeCloseTo(195)
+  })
+  it('centres a card in an area that is not portrait, up to a quarter taller than wide', () => {
+    const s = bare(400, 500), card: Rect = [0, 0, 240, 150], [x, y, w, h] = onScreen(card, diveView(card, s, 0.9), s)
+    expect(y + h / 2).toBeCloseTo(250)
+    expect(x + w / 2).toBeCloseTo(200)
   })
   it('keeps a given zoom when the floor and the ceiling are the same', () => {
     expect(diveView([0, 0, 240, 150], bare(800, 600), 1, 1.7, 1.7)[2]).toBe(1.7)
@@ -87,5 +98,36 @@ describe('how wide an item lands', () => {
   })
   it('is never negative on a stage narrower than its margins', () => {
     expect(leafWidth(bare(10, 10))).toBe(0)
+  })
+})
+
+describe('the portfolio\'s view', () => {
+  // Twelve products packed 3 x 4 (each 300 wide) on a 390 x 700 phone: whole, a product is about 81 px; across, about 100.
+  const s = bare(390, 700), portfolio: Rect = [0, 0, 1060, 2400], minZ = 160 / 300
+  it('is whole where its smallest product reads there', () => {
+    const v = portfolioZoom(portfolio, bare(2000, 3000), minZ)
+    expect(inside(onScreen(portfolio, v, bare(2000, 3000)), [0, 0, 2000, 3000])).toBe(true)
+  })
+  it('goes across its width, top first, when that is clearly larger, even if still short of reading', () => {
+    const v = portfolioZoom(portfolio, s, minZ), [x, y, w] = onScreen(portfolio, v, s)
+    expect(v[2]).toBeCloseTo((390 * 0.92) / 1060)
+    expect(v[2]).toBeLessThan(minZ)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + w).toBeLessThanOrEqual(390 + 1e-6)
+    expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
+  })
+  it('stays whole when across is less than 1.15 times larger', () => {
+    const square: Rect = [0, 0, 1000, 1100], v = portfolioZoom(square, s, 10)
+    expect(v[2]).toBeCloseTo(fitZoom(1000, 1100, s, 0.92))
+  })
+})
+
+describe('the most a card read across its width is zoomed', () => {
+  it('spans the widest clear area less 6 px each side', () => {
+    expect(spanZoom(424, bare(390, 700))).toBeCloseTo(378 / 424)
+    expect(spanZoom(100, { w: 420, h: 398, clear: clearAreas(420, 398, [[370, 350, 38, 34]]) })).toBeCloseTo(408 / 100)
+  })
+  it('is zero, not negative, on a stage narrower than its margins', () => {
+    expect(spanZoom(100, bare(8, 8))).toBe(0)
   })
 })
