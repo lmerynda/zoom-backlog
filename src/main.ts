@@ -424,8 +424,9 @@ class App implements Ctx {
     this.select(nodeId)
     if (f.kind !== 'pan') return
     const from = this.view(), frame = this.framing(i, this.cam.z)
-    // A card holding it lands at this zoom with the card whole (an undo putting a card back into This week, landed on
-    // before): the view goes back to that landing, the place it was, not to the card centred off to one side.
+    // The card or a card holding it lands at this zoom with the card whole (an undo putting a card back into This week,
+    // landed on before; an item landed on, marked done): the view goes to that landing, which is then the place, not to
+    // the card centred off to one side under its column's band.
     if (frame) {
       const [x, y, z] = this.aimAt(frame.node, () => this.landing(frame.node).view)
       this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[frame.node].id })
@@ -435,10 +436,28 @@ class App implements Ctx {
     this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
   }
 
-  /** The nearest card holding card i whose landing is at zoom z (to a hundredth) and shows card i whole; null when none is. */
+  /**
+   * Before card `nodeId` leaves the map (Drop): once it has, the view eases to the landing of the nearest card that held
+   * it and is still there, nothing selected, as a step Back can return from; never left on the empty room it took.
+   */
+  leave(nodeId: string): () => void {
+    const t = this.backlog.tree, ids: string[] = []
+    for (let a = t.parent[t.byId.get(nodeId) ?? 0] ?? 0; a > 0; a = t.parent[a]) ids.push(t.nodes[a].id)
+    return () => {
+      const i = ids.map(id => this.backlog.tree.byId.get(id) ?? -1).find(k => k > 0)
+      if (i == null) { this.home(); return }
+      this.select(null)
+      this.flyToNode(i, true)
+    }
+  }
+
+  /**
+   * Card i itself, else the nearest card holding it, whose landing is at zoom z (to a hundredth) and shows card i whole;
+   * null when none is. An item landed on and moved (Mark done, its undo) lands on itself again, the place.
+   */
   private framing(i: number, z: number): { node: number; view: [number, number, number] } | null {
     const t = this.backlog.tree, stage = this.stage()
-    for (let a = t.parent[i]; a > 0; a = t.parent[a]) {
+    for (let a = i; a > 0; a = t.parent[a]) {
       const l = this.landing(a)
       if (l.node === a && Math.abs(Math.log(l.view[2] / z)) < 0.01 && wholeInView(this.rectOf(i), l.view, stage)) return { node: a, view: l.view }
     }

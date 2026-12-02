@@ -3867,6 +3867,40 @@ try {
       check(`R8 K4 phone ${vp.width}: a spread on the folded grip never zooms out, and zooms in on the item it began on`, zs.every(z => z >= z0 * 0.999) && zs.at(-1) > z0 * 1.2 && s.here === 'i:sync-queue' && !s.open, `z0 ${z0.toFixed(2)}, steps ${zs.map(z => z.toFixed(2)).join(' ')}, ${JSON.stringify(s)}`)
       await p.context().close()
     }
+
+    const harbor = () => api('/api/products/harbor')
+    const status = (id, s) => async p => { for (let k = 0; k < 50 && (await harbor()).items.find(i => i.id === id).status !== s; k++) await p.waitForTimeout(100); await p.waitForTimeout(300); await rest8(p) }
+    const where8 = p => p.evaluate(() => ({ here: window.__zb.here(), sel: window.__zb.selected(), crumbs: [...document.querySelectorAll('#crumbs .crumb')].map(c => c.dataset.node ?? '') }))
+
+    // K5: Mark done from an item's landing lands on the item in Done with no more than 48 px of Done's band over it, and
+    // Ctrl+Z brings back the item's own landing: the item the place, the crumbs naming its column (?in=i:… alike).
+    {
+      const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
+      const id = `i:${it.id}`, z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
+      const d = { ...await where8(p), item: await p.evaluate(i => window.__zb.cardRect(i), id), band: await p.evaluate(() => window.__zb.bandRect('d:harbor')), z: await p.evaluate(() => window.__zb.zoom()) }
+      await shot8(p, 'K5-done-1440')
+      check('R8 K5 1440: after Mark done from an item\'s landing the item is the place in Done, at most 48 px of Done\'s band above it', d.here.at(-1) === id && d.here.includes('d:harbor') && d.item[1] >= 0 && Math.min(d.band[1] + d.band[3], d.item[1]) - Math.max(0, d.band[1]) <= 48 + 1, `${JSON.stringify(d)}`)
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await status(it.id, 'open')(p)
+      const u = { ...await where8(p), z: await p.evaluate(() => window.__zb.zoom()) }
+      await shot8(p, 'K5-undo-1440')
+      check('R8 K5 1440: Ctrl+Z of that Mark done comes back to the item\'s landing, the item the place, the crumbs naming This week', u.here.at(-1) === id && u.crumbs.join() === `,p:harbor,h:harbor:week,${id}` && Math.abs(u.z / z0 - 1) < 0.01, JSON.stringify(u))
+      await p.context().close()
+    }
+
+    // K5: Drop of an epic's item eases to the epic's landing, the epic the place, nothing selected; never left at the
+    // dropped item's zoom over the room it took. Undo puts it back.
+    {
+      const it = (await harbor()).items.find(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && i.parentId)
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
+      await p.locator('#details [data-act="drop"]').click(); await status(it.id, 'dropped')(p)
+      const d = { ...await where8(p), whole: await p.evaluate(e => { const r = window.__zb.cardRect(e), s = document.getElementById('stage').getBoundingClientRect(); return r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.width && r[1] + r[3] <= s.height }, `i:${it.parentId}`) }
+      await shot8(p, 'K5-drop-1440')
+      check('R8 K5 1440: Drop of an epic\'s item eases to the epic\'s landing, the epic whole and the place, nothing selected', d.here.at(-1) === `i:${it.parentId}` && d.sel === null && d.whole, JSON.stringify(d))
+      await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
+      await p.context().close()
+    }
   }
   // ======== end round eight interaction
 
