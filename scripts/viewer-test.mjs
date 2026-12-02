@@ -2011,6 +2011,13 @@ try {
     })
     const hit5 = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     const off5 = (b, W, H) => b[0] < -1 || b[1] < -1 || b[0] + b[2] > W + 1 || b[1] + b[3] > H + 1
+    /** Words cut short ("Expl… payo…") on cards the map's edge or an overlay (`huds`) cuts: such a card shows its words whole or none. */
+    const cutShort5 = async (p, v, huds) => {
+      const ids = [...new Set(v.words.filter(t => t.role !== 'chip' && t.text.includes('…')).map(t => t.id))]
+      const rects = await p.evaluate(ids => ids.map(id => [id, window.__zb.cardRect(id)]), ids)
+      const cut = new Set(rects.filter(([, r]) => r && (off5(r, v.W, v.H) || huds.some(h => hit5(r, h)))).map(([id]) => id))
+      return v.words.filter(t => t.role !== 'chip' && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+    }
 
     // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
     // words; a name cut by the map's edge or lying under the map's buttons is not drawn, nor its icon.
@@ -2028,6 +2035,32 @@ try {
       check(`R5 C1 ${name}: a card whose name is not drawn draws none of its words`, orphan.length === 0, orphan.join(' | '))
       const lost = v.icons.filter(b => off5(b, v.W, v.H) || v.huds.some(h => hit5(b, h))).map(b => b.map(Math.round).join(','))
       check(`R5 C1 ${name}: no icon is cut by the map's edge or lies under its buttons`, lost.length === 0, lost.join(' | '))
+      await p.context().close()
+    }
+
+    // C1b: a card the map's edge or an overlay cuts sets its name in the part that shows, rather than stay a blank box;
+    // no word it draws there crosses the edge, the dock, the minimap or the map buttons.
+    for (const [vp, extra, q, name] of [
+      [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'], [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:week', '1920 This week'],
+      [{ width: 720, height: 450 }, {}, '?in=h:harbor:month', '200% This month'], [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 This week'],
+    ]) {
+      const p = await open5(vp, q, extra)
+      const v = await look5(p)
+      const huds = [...v.huds, ...(await p.evaluate(() => {
+        const s = document.querySelector('#stage').getBoundingClientRect(), r = document.querySelector('#dock').getBoundingClientRect()
+        return r.width > 0 && r.height > 0 ? [[r.left - s.left, r.top - s.top, r.width, r.height]] : []
+      }))]
+      const cap = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])]
+      const area = r => Math.max(0, r[2]) * Math.max(0, r[3])
+      const crossed = v.words.filter(t => t.role !== 'chip' && (off5(t.box, v.W, v.H) || huds.some(h => hit5(t.box.map((n, j) => n + (j < 2 ? 1 : -2)), h)))).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+      check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
+      const short = await cutShort5(p, v, huds)
+      check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
+      const blank = v.cards.filter(c => {
+        const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
+        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && t.role === 'title')
+      }).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
+      check(`R5 C1b ${name}: every card 40% or more on the clear map and 120 px wide there shows its name`, blank.length === 0, blank.join(' | '))
       await p.context().close()
     }
 
@@ -2241,6 +2274,8 @@ try {
       check(`R5 C1 ${name}: no word is cut by the map's edge`, cut.length === 0, cut.join(' | '))
       check(`R5 C1 ${name}: a card whose name is not drawn draws none of its words`, orphan.length === 0, orphan.slice(0, 4).join(' | '))
       check(`R5 C12 ${name}: every card wholly on the map and clear of its buttons is named`, bare.length === 0, bare.slice(0, 4).join(' | '))
+      const short = await cutShort5(p, v, v.huds)
+      check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.slice(0, 4).join(' | '))
       await p.context().close()
     }
   }
