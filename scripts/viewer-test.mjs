@@ -2784,7 +2784,7 @@ try {
       const card = 'i:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
       const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), done: window.__zb.children('d:harbor').some(c => c.id === id) }), card)
       const step = async (name, run, done) => {
-        await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest6(p)
+        await run(); await p.waitForFunction(([id, d]) => window.__zb.children('d:harbor').some(c => c.id === id) === d, [card, done], { timeout: 5000 }).catch(() => {}); await rest6(p)
         const s = await state(), whole = await wholeInClear(p, card)
         check(`R6 K6 1440 ${from}, ${name}: the zoom is kept, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
       }
@@ -2792,6 +2792,23 @@ try {
       await step('Ctrl+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
       await step('Ctrl+Shift+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+Shift+z') }, true)
       await step('Ctrl+Z again', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
+      await p.context().close()
+    }
+
+    // K8: a link naming a card that is not here says so; Enter on an open item opens its first quote in the reader.
+    {
+      const p = await open6({ width: 1440, height: 900 }, '?in=i:no-such-card')
+      const s = await p.evaluate(() => ({ here: window.__zb.here(), notice: document.getElementById('notice').hidden ? null : document.getElementById('notice').textContent }))
+      check('R6 K8 ?in=i:no-such-card: a notice says the link\'s card is not here, and the portfolio shows', s.here.join() === '' && /not here/.test(s.notice ?? ''), JSON.stringify(s))
+      await p.context().close()
+    }
+    for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]]) {
+      const p = await open6(vp, '?in=i:sync-queue&at=i:sync-queue', { touch })
+      const quotes = (await p.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length
+      await p.focus('#canvas'); await p.keyboard.press('Enter')
+      await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
+      const r = await p.evaluate(() => ({ open: !document.getElementById('reader').hidden, title: document.getElementById('reader-title')?.textContent, mark: document.querySelector('#reader mark, #reader .cited')?.textContent?.slice(0, 40) ?? null }))
+      check(`R6 K8 ${vp.width}: Enter on the open item opens its first quote in the reader`, quotes > 0 && r.open && !!r.title, `${quotes} quotes drawn; ${JSON.stringify(r)}`)
       await p.context().close()
     }
 

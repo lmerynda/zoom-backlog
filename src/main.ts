@@ -601,10 +601,14 @@ class App implements Ctx {
     }
   }
 
-  /** Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow would. */
+  /**
+   * Enter on the map: into the selected card; on the place itself (gone into already), on to its first card, as an arrow
+   * would; on an item open with its quotes drawn, its first quote opens in the reader, as a click on it would.
+   */
   private enter() {
-    const s = this.renderer.selected
-    if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
+    const s = this.renderer.selected, d = this.renderer.data[s]
+    if (!this.backlog.tree.children[s].length && d.productId && d.quotes.length && this.renderer.quoteRects(d.id).length) void this.openReader(d.productId, d.quotes[0].evidence)
+    else if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
     else this.select(this.renderer.data[s].id, true)
   }
 
@@ -823,6 +827,8 @@ class App implements Ctx {
     const q = new URLSearchParams(location.search)
     const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
     const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
+    // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
+    if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
     let land = this.landing(place)
     if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
