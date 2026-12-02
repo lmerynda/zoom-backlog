@@ -889,6 +889,21 @@ try {
     await p.waitForTimeout(100)
     const head = await p.evaluate(() => [document.getElementById('log-title').getBoundingClientRect().top, document.getElementById('panel-log').getBoundingClientRect().top])
     check('P2 the Changes heading stays at the top of its panel as the log scrolls', Math.abs(head[0] - head[1]) <= 2, head.join())
+    await p.screenshot({ path: `${SHOTS}/r3-item-1440.png` })
+
+    // P8: the live dot's name is what its title says (Live, Offline), not a fixed label
+    const dot = await p.evaluate(() => document.getElementById('live').title)
+    check('P8 the live dot is named by its state', !!dot && (await p.getByRole('img', { name: dot, exact: true }).count()) === 1, dot)
+
+    // P9: a disabled Forward reads as disabled by its look and its text still reads 3:1 or more
+    const fwd = await p.evaluate(() => {
+      const b = document.getElementById('btn-forward'), s = getComputedStyle(b)
+      const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+      const lum = ([r, g, bl]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bl) }
+      const x = lum(rgb(s.color)), y = lum(rgb(getComputedStyle(document.getElementById('bar')).backgroundColor))
+      return { disabled: b.disabled, opacity: s.opacity, border: s.borderTopStyle, ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    })
+    check('P9 disabled Forward: full opacity, dashed edge, text 3:1 or more', fwd.disabled && fwd.opacity === '1' && fwd.border === 'dashed' && fwd.ratio >= 3, JSON.stringify(fwd))
     check('P6 the reader is modal and its Close is a quiet button', rd === 'true quiet', rd)
     await p.screenshot({ path: `${SHOTS}/r3-reader-1440.png` })
     await p.mouse.click(200, 450)
