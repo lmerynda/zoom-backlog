@@ -2998,6 +2998,20 @@ try {
       check('R7 K6 1440 Harbor: Down from the last card of This week stays; Right goes to This month at that height; Left comes back to This week', down === last.id && rightCol === 'h:harbor:month' && overlap && leftCol === 'h:harbor:week', `last ${last.id}, down ${down}, right ${right} in ${rightCol} at y ${Math.round(rr[1])}, left ${left} in ${leftCol}`)
       await p.context().close()
     }
+
+    // K5: Ctrl+Z of a Mark done made from the ?in=h:harbor:week landing comes back to that very framing, This week the place.
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      const p = await open7(vp, '?in=h:harbor:week&at=i:dark-flash')
+      const view = () => p.evaluate(() => ({ ...window.__zb.view(), week: window.__zb.cardRect('h:harbor:week').map(Math.round), here: window.__zb.here().at(-1) }))
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      const v0 = await view()
+      await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
+      await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
+      const v1 = await view()
+      await p.screenshot({ path: `${SHOTS}/R7-K5-${vp.width}-undone.png` })
+      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v1.here}`)
+      await p.context().close()
+    }
   }
   // ======== end round seven camera
 

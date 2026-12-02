@@ -420,10 +420,27 @@ class App implements Ctx {
     const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
     if (f.kind === 'dive') { this.select(nodeId, true); return }
     this.select(nodeId)
-    if (f.kind === 'pan') {
-      const from = this.view(), [x, y, z] = this.flyToView(f.view)
-      this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
+    if (f.kind !== 'pan') return
+    const from = this.view(), frame = this.framing(i, this.cam.z)
+    // A card holding it lands at this zoom with the card whole (an undo putting a card back into This week, landed on
+    // before): the view goes back to that landing, the place it was, not to the card centred off to one side.
+    if (frame) {
+      const [x, y, z] = this.aimAt(frame.node, () => this.landing(frame.node).view)
+      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[frame.node].id })
+      return
     }
+    const [x, y, z] = this.flyToView(f.view)
+    this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
+  }
+
+  /** The nearest card holding card i whose landing is at zoom z (to a hundredth) and shows card i whole; null when none is. */
+  private framing(i: number, z: number): { node: number; view: [number, number, number] } | null {
+    const t = this.backlog.tree, stage = this.stage()
+    for (let a = t.parent[i]; a > 0; a = t.parent[a]) {
+      const l = this.landing(a)
+      if (l.node === a && Math.abs(Math.log(l.view[2] / z)) < 0.01 && wholeInView(this.rectOf(i), l.view, stage)) return { node: a, view: l.view }
+    }
+    return null
   }
 
   /** Ctrl+Z: undoes your latest change in the products the log shows (core/undo.ts keyUndoTarget); with `redo`, redoes your last undo. */
