@@ -843,7 +843,7 @@ class App implements Ctx {
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
-        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) ? 'pointer' : 'grab'
+        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) ? 'pointer' : 'grab'
         return
       }
       const dx = e.clientX - down.px, dy = e.clientY - down.py
@@ -881,14 +881,21 @@ class App implements Ctx {
   private dive(sx: number, sy: number) {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
+    const chip = this.renderer.pickChip(sx, sy)
+    if (chip) { this.select(chip, true); return }
     const i = this.renderer.pick(sx, sy)
     if (i > 0) this.select(this.backlog.data[i].id, true)
   }
 
-  /** A click or tap: a quote card inside an open item opens its source at the cited line; elsewhere the card under it is selected. */
+  /**
+   * A click or tap: a quote card inside an open item opens its source at the cited line; a link's chip at the map's
+   * edge goes to the card it names; elsewhere the card under it is selected.
+   */
   private clickAt(sx: number, sy: number) {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
+    const chip = this.renderer.pickChip(sx, sy)
+    if (chip) { this.select(chip, true); return }
     const i = this.renderer.pick(sx, sy)
     this.select(i > 0 ? this.backlog.data[i].id : null)
   }
@@ -1021,6 +1028,7 @@ Object.assign(window, {
     lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     zoom: () => app.cam.z,    view: () => app.view(),
     quoteRects: (id: string) => app.renderer.quoteRects(id),
+    chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },
     same,
   },
