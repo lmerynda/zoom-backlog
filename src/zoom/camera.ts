@@ -59,6 +59,8 @@ export class Camera {
   }
 
   get flying() { return this.fly != null }
+  /** The flight under way, as an identity only (each flight is a new object); null at rest. */
+  get flight(): object | null { return this.fly }
 
   /** The zoom a wheel zoom is easing toward (the zoom itself when at rest). */
   get targetZ() { return Math.exp(this.targetLogZ) }

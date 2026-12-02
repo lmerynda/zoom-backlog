@@ -100,8 +100,8 @@ export function neighbour(slots: Slot[], from: number, dir: Dir): number {
 
 /**
  * How wide (CSS px) an item's card must be for its open face (summary and quotes) to be whole: just past render.ts's
- * ITEM_OPEN_B. Going into an item lands at least this wide, and the wheel's ceiling lets it get there, so the
- * last level is reachable on any map (a phone, 200% zoom) even where that is wider than the view.
+ * ITEM_OPEN_B. Going into an item lands at least this wide where the stage has room (see leafWidth); a narrower
+ * stage (a phone, 200% zoom) opens its items at 0.8 of its width (render.ts itemOpenAt), so they land whole there.
  */
 export const LEAF_OPEN_PX = 520
 /**
@@ -110,21 +110,76 @@ export const LEAF_OPEN_PX = 520
  * scaled to 240 local units (render.ts COLUMN_OPEN_A..B, 120..170); at 160 it is about nine tenths open.
  */
 export const READ_PX = 155
+/** The on-screen width of a product's closed card at which its face (name, week goal, counts) reads: the portfolio fits at least this. */
+export const NAME_READ_PX = 160
 export const COLUMN_READ_PX = 160
 
-/** A world rectangle: x, y, width, height. */
+/** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
 /**
- * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the view, zoomed
- * in further when that is short of `minZ` (where the card is open enough to read), and never past `maxZ`.
- * A card larger than the view is anchored at its top left (its header, its first cards) with a small margin.
+ * The map stage as a landing sees it: its size in CSS px and the parts of it nothing floats over (the minimap, the
+ * map buttons), each a band across the stage above and below the overlays or a band down it beside them.
  */
-export function diveView(card: Rect, viewW: number, viewH: number, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
+export interface Stage { w: number; h: number; clear: Rect[] }
+
+/**
+ * The clear parts of a stage w x h with `overlays` (screen rects) floating over it, `pad` px off each overlay: a
+ * band across (under the overlays in the top half, over those in the bottom half) and a band down (right of those in
+ * the left half, left of those in the right half). With no overlay on the stage, the whole stage.
+ */
+export function clearAreas(w: number, h: number, overlays: Rect[], pad = 8): Rect[] {
+  let top = 0, bottom = h, left = 0, right = w, any = false
+  for (const [x, y, ow, oh] of overlays) {
+    const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(w, x + ow), y1 = Math.min(h, y + oh)
+    if (x1 <= x0 || y1 <= y0) continue
+    any = true
+    if ((y0 + y1) / 2 < h / 2) top = Math.max(top, y1 + pad)
+    else bottom = Math.min(bottom, y0 - pad)
+    if ((x0 + x1) / 2 < w / 2) left = Math.max(left, x1 + pad)
+    else right = Math.min(right, x0 - pad)
+  }
+  if (!any) return [[0, 0, w, h]]
+  return [[0, top, w, Math.max(0, bottom - top)], [left, 0, Math.max(0, right - left), h]]
+}
+
+const areas = (s: Stage): Rect[] => (s.clear.length ? s.clear : [[0, 0, s.w, s.h]])
+
+/** The zoom at which a w x h card fills `fill` of the stage's clear area it is largest in. */
+export function fitZoom(w: number, h: number, stage: Stage, fill: number): number {
+  let best = 0
+  for (const [, , aw, ah] of areas(stage)) best = Math.max(best, Math.min((aw * fill) / w, (ah * fill) / h))
+  return best
+}
+
+/**
+ * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the stage's clear area it is
+ * largest in, zoomed in further when that is short of `minZ` (where the card is open enough to read), and never past
+ * `maxZ`. A card larger than its area at that zoom is anchored at its top left (its header, its first cards) with a
+ * small margin, in the clear area that shows the most of it.
+ */
+export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ = Infinity): [number, number, number] {
   const [x, y, w, h] = card
-  const z = Math.min(maxZ, Math.max(Math.min((viewW * fill) / w, (viewH * fill) / h), minZ))
-  const m = Math.min(24, viewW * 0.04) / z, vw = viewW / z, vh = viewH / z
-  const cx = w <= vw ? x + w / 2 : x - m + vw / 2
-  const cy = h <= vh ? y + h / 2 : y - m + vh / 2
-  return [cx, cy, z]
+  let pick: { a: Rect; z: number; seen: number } | null = null
+  for (const a of areas(stage)) {
+    const [, , aw, ah] = a
+    const z = Math.min(maxZ, Math.max(Math.min((aw * fill) / w, (ah * fill) / h), minZ)) || 1
+    const seen = Math.min(1, aw / (w * z)) * Math.min(1, ah / (h * z))
+    if (!pick || seen > pick.seen + 1e-9 || (seen > pick.seen - 1e-9 && z > pick.z)) pick = { a, z, seen }
+  }
+  const { a: [ax, ay, aw, ah], z } = pick!
+  const m = Math.min(24, aw * 0.04) / z, vw = aw / z, vh = ah / z
+  // The world point at the clear area's centre, moved to the camera's centre, which is the stage's.
+  const mx = w <= vw ? x + w / 2 : x - m + vw / 2
+  const my = h <= vh ? y + h / 2 : y - m + vh / 2
+  return [mx + (stage.w / 2 - (ax + aw / 2)) / z, my + (stage.h / 2 - (ay + ah / 2)) / z, z]
+}
+
+/**
+ * How wide (CSS px) going into an item lands it: wide enough for its open face, and never wider than the stage's
+ * clear width less a 12 px margin each side, so the open face and its ring are whole on a phone or at 200%.
+ */
+export function leafWidth(stage: Stage): number {
+  const clearW = Math.max(...areas(stage).map(a => a[2]))
+  return Math.max(0, Math.min(LEAF_OPEN_PX, clearW - 24))
 }

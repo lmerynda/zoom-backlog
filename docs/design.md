@@ -122,8 +122,8 @@ standing automation and waits for the user's go.
    a card's base size, and is never larger than leaves a face 460 x 300 units, so zooming further gives the quotes room
    and a small open card is not crowded; the open face is laid out in the part of the card on screen. Room for one
    quote, and a line counting the rest, is kept before the summary takes its lines; when none fits, a line says how
-   many quotes are in the details panel. A double-click on a quote card opens the
-   reader at its lines (`Renderer.pickQuote`).
+   many quotes are in the details panel. A click or tap on a quote card opens the
+   reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
@@ -133,14 +133,27 @@ map's order; the map itself takes focus, arrows move between sibling cards, Ente
 line says where you are and what is selected.
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
-lands where the card can be read. An item fits 0.8 of the map and is at least 520 px wide, so its open face is whole
-even on a phone or at 200%, where the item is then wider than the map (`diveView` in `src/zoom/logic.ts`); the
-wheel's ceiling for an item is the larger of 0.95 of the map and that width, and reaching it says once "Nothing
-further in here". A container lands where its cards are about nine tenths open (a product, where its first horizon's
-cards are too), anchored at its top left when that is larger than the map. Escape steps over a level whose view is the
-one already shown. Arrows select only cards that are drawn. A link's `in` is the place fitted and its `at` the card
-selected. Turning a phone refits the place. A move holds the view on the nearest card that stayed put; a move the
-user makes then flies to where the item went, a groomer's does not. While the reader or a dialog is open, no global
+lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
+minimap, the map buttons, a sheet laid over it), as a band across above and below them or a band down beside them,
+whichever shows the card larger (council round three; `clearAreas` and `diveView` in `src/zoom/logic.ts`, `landing`
+in `src/main.ts`, measured from the page). An item fits 0.8 of that area and is 520 px wide where there is room, and
+never wider than the clear width less 12 px a side, so its open face and ring are whole on a phone or at 200% (it
+opens at 0.8 of a narrow map); the wheel's ceiling for an item is 0.95 of the map, and reaching it says once
+"Nothing further in here". A container lands whole where its cards are about nine tenths open there (a product, where
+its first horizon's cards are too); else across its whole width, top first, where they are open that way; else (a
+product on a phone, a program's roadmap on a small window) on its first column, which is then selected, so the
+crumbs and Details name it. The card a go-to lands on is the place the crumbs, Details and the live line name until
+the view is moved (then the deepest card filling the view is). A landing still flying when the stage changes (the
+crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed again; a link's place, until moved.
+Escape steps over a level whose view is the one already shown, and a product that cannot open whole. Fit shows the
+whole product the view is in (its label says "Show the whole product"), then the whole portfolio ("Show everything").
+The portfolio fits whole, or, where that leaves its product cards under 160 px and its width alone does not, across
+its width, top first, to be read by panning down. Arrows select only cards that are drawn. A link's `in` is the place
+fitted and its `at` the card selected (with `at` alone, a place too large to read lands on its first column,
+selected). Turning a phone refits the place. A move holds the view on the nearest card that stayed put; a move, undo
+or redo the user makes then flies to the card it changed (the selection when it was one of them) unless it is whole
+on screen already, a groomer's does not. A wheel notch zooms by about an eighth. A short or narrow map (under 520 px
+tall or 600 px wide) keeps only Fit of the map buttons, as a touch phone does. While the reader or a dialog is open, no global
 key acts behind it. On a phone, a search pick with the sheet folded focuses its grip; with the sheet on Changes it
 brings Details forward first.
 
