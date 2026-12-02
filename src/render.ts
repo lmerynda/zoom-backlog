@@ -73,6 +73,10 @@ const ITEM_TEXT_MAX = 1.45
 const WHOLE_TEXT_MAX = 1.8, WHOLE_NARROW = 275
 /** An open item's text is never larger than leaves a face this many units wide: room for a quote. */
 const OPEN_FACE_W = 460
+/** The cue on a quote card's citation line that a click or tap opens the source there. */
+const READ_CUE = 'Read ›'
+/** An open face's name takes up to this many lines before it is cut: a phone's face with room never cuts its name. */
+const OPEN_TITLE_LINES = 3
 /** An open face's inset, and its quote and citation sizes, gaps and line heights, in its own units. */
 const FACE_PAD = 22
 /** The most room added under each block of an open face that has more than it needs. */
@@ -206,7 +210,7 @@ export class Renderer {
       BitmapFont.install({
         name,
         style: { fontFamily: FAMILY, fontSize: FONT_PX, fill: '#ffffff', fontWeight: weight },
-        chars: [['a', 'z'], ['A', 'Z'], ['0', '9'], ' .,:;!?-_/\\()[]{}&+#@\'"…·×|<>=*%$~`^’“”–—'],
+        chars: [['a', 'z'], ['A', 'Z'], ['0', '9'], ' .,:;!?-_/\\()[]{}&+#@\'"…·×|<>=*%$~`^’“”–—›'],
         resolution: 2,
         padding: 4,
       })
@@ -985,6 +989,8 @@ export class Renderer {
           g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
           this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
           this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - CS * 1.2, wrap: qw - 24, size: CS, color: metaColor(COLORS.quote), bold: true })
+          // A quiet cue that the card opens its source, on the citation's line where it fits beside it: a touch screen has no hover.
+          if ((this.width(citeText(q), true) + this.width(READ_CUE, false)) * CS / FONT_PX + 16 <= qw - 24) this.text(i, `qr${k}`, READ_CUE, { ...b, lx: lx + qw - 10, ly: y + rh - 10 - CS * 1.2, wrap: qw, size: CS, color: metaColor(COLORS.quote), right: true })
           if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
           shown++
         }
