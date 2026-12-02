@@ -56,6 +56,8 @@ export const itemOpenAt = (stageW: number): [number, number] => [Math.min(400, 0
 const ITEM_TEXT_K = 1.25
 /** An open item's text is never larger than leaves a face this many units wide and tall: room for a quote. */
 const OPEN_FACE: [number, number] = [460, 300]
+/** On a map narrower than this many CSS px the open face is laid out at the width it has, text at the card's base size. */
+const NARROW_FACE = 300
 /**
  * Card text under its floor in CSS px is not drawn; at or above it, it is drawn at full strength once the view rests
  * (a fade is only ever seen in motion), so no settled frame shows faint or tiny text. A name's floor is TITLE_PX, a
@@ -529,9 +531,11 @@ export class Renderer {
   /**
    * An item at the zoom's last level: its name, what blocks it, its summary, and its evidence as violet-edged quote
    * cards (the quote, its source and lines). Text is drawn at the card's scale up to ITEM_TEXT_K, and never larger
-   * than leaves a face of OPEN_FACE units, so a small open card is not crowded. Room for one quote (and the line
-   * counting the rest) is kept before the summary takes its lines; quotes that do not fit are counted at the foot.
-   * Returns false when the card is too small on screen to lay out, so its closed face stays.
+   * than leaves a face of OPEN_FACE units, except on a narrow map, where the face is laid out at the width it has so
+   * quotes stay near 14 px. Each quote card is as tall as its quote's lines; quotes fill the face, two abreast when it
+   * is wide, before a line counts the rest. A quote card is drawn only with its words: where they would be under their
+   * floor, a line says how many quotes are in the details panel. Returns false when the card is too small on screen
+   * for its name to be read, so its closed face stays.
    */
   private openFace(i: number, d: NodeData, tone: number, card: Box, cw: number, ch: number): boolean {
     // Laid out in the part of the card that is on screen: at the zoom's ceiling the card is wider than the view.
@@ -539,39 +543,54 @@ export class Renderer {
     const w = Math.min(card.x + cw, this.cam.w - m) - x0, h = Math.min(card.y + ch, this.cam.h - m) - y0
     if (w < 120 || h < 80) return false
     const o = { ...card, x: x0, y: y0 }
-    const kk = Math.min(o.k, ITEM_TEXT_K, w / OPEN_FACE[0], h / OPEN_FACE[1]), W = w / kk, H = h / kk, pad = 22
+    const kk = Math.min(o.k, ITEM_TEXT_K, Math.max(w / OPEN_FACE[0], Math.min(1, w / NARROW_FACE)), h / OPEN_FACE[1]), W = w / kk, H = h / kk, pad = 22
+    const size = 24
+    // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face.
+    if (size * kk < TITLE_PX) return false
     const b = { ...o, k: kk }, wrap = W - 2 * pad, bottom = H - pad
     let y = 18
-    const size = 24, lead = size * (ICON + ICON_GAP)
+    const lead = size * (ICON + ICON_GAP)
     this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: y + (size * 1.2 - size * ICON) / 2, size: size * ICON })
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: 2, bold: true }) * size * 1.2 + 8
     const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
-    if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14 * 1.2 + 8 }
+    if (status) { this.text(i, 'ostatus', status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
     const n = d.quotes.length
-    const gap = 14, cols = wrap >= 2 * 250 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols, qh = 14 * 1.2 * 3 + 12 * 1.2 + 26
-    const head = 13 * 1.2 + 8, moreH = 13 * 1.2 + 6, line = 16 * 1.2
+    const QS = 14.5, CS = 13, gap = 14
+    const legible = CS * kk >= META_PX
+    const cols = n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
+    const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
+    const qh = qtext.map(t => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + CS * 1.2 + 10)
+    const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
+    const head = 13.5 * 1.2 + 8, moreH = 13.5 * 1.2 + 6, line = 16 * 1.2
     // The quotes' heading, one row of quotes and, when there are more, the line that counts them come first.
-    const reserve = n ? 16 + head + qh + (n > cols ? moreH : 0) : 0
+    const reserve = !n ? 0 : legible ? 16 + head + rowH(0) + (n > cols ? moreH : 0) : moreH + 16
     const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16
     if (!n) return true
-    this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y, bold: true })
-    y += head
-    const rows = (room: number) => Math.max(0, Math.floor((room + gap) / (qh + gap)))
-    const shown = rows(bottom - y) * cols >= n ? n : Math.min(n, rows(bottom - y - moreH) * cols)
-    const g = this.bodies
-    for (let k = 0; k < shown; k++) {
-      const q = d.quotes[k], lx = pad + (k % cols) * (qw + gap), ly = y + Math.floor(k / cols) * (qh + gap)
-      const sx = o.x + lx * kk, sy = o.y + ly * kk, sw = qw * kk, sh = qh * kk, r = 6 * kk
-      g.roundRect(sx, sy, sw, sh, r).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
-      g.rect(sx, sy + r, 3 * kk, sh - 2 * r).fill({ color: COLORS.quote, alpha: o.alpha })
-      this.text(i, `q${k}`, `“${q.evidence.quote}”`, { ...b, lx: lx + 14, ly: ly + 10, wrap: qw - 24, size: 14, color: COLORS.body, maxLines: 3 })
-      this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: ly + qh - 12 - 14, wrap: qw - 24, size: 12, color: metaColor(COLORS.quote), bold: true })
-      if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
+    const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
+    let shown = 0
+    if (legible) {
+      this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
+      y += head
+      const g = this.bodies
+      for (let r = 0; r * cols < n; r++) {
+        const rh = rowH(r), last = (r + 1) * cols >= n
+        if (y + rh + (last ? 0 : moreH) > bottom) break
+        for (let k = r * cols; k < Math.min(n, (r + 1) * cols); k++) {
+          const q = d.quotes[k], lx = pad + (k % cols) * (qw + gap)
+          const sx = o.x + lx * kk, sy = o.y + y * kk, sw = qw * kk, sh = rh * kk, rr = 6 * kk
+          g.roundRect(sx, sy, sw, sh, rr).fill({ color: quoteFill, alpha: o.alpha }).stroke({ width: 1.5, color: COLORS.quote, alpha: o.alpha })
+          g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
+          this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
+          this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - CS * 1.2, wrap: qw - 24, size: CS, color: metaColor(COLORS.quote), bold: true })
+          if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
+          shown++
+        }
+        y += rh + gap
+      }
     }
     const rest = n - shown
-    const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13, color: metaColor(tone), ly: y + Math.ceil(shown / cols) * (qh + gap) })
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y })
     return true
   }
 

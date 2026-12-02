@@ -228,9 +228,9 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       const s = Math.min(b.w / L.w, b.h / L.h, grid)
       const m = 0.5 * GUTTER * s
       const aw = b.w - 2 * m, ah = b.h - 2 * m, u = Math.min(aw / cw, ah / ch)
-      // Leaves, and a lone child, keep to a 2 x 2 grid's card: a part with one or two items does not blow them up.
-      const keep = L.children.length === 1 || L.children.some(c => !tree.children[c].length)
-      const top = keep ? grid : Infinity
+      // A lone child keeps to a 2 x 2 grid's card, so one item does not blow up; two or more fill the box (an epic's
+      // two items take its body, not a third of it).
+      const top = L.children.length === 1 ? grid : Infinity
       const sx = Math.min(aw / cw, u * 1.4, top), sy = Math.min(ah / ch, u * 1.4, top)
       content.set([b.x + (b.w - cw * sx) / 2, b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
     }
