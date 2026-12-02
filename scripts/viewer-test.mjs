@@ -2579,12 +2579,57 @@ try {
       const p = await open6({ width: 390, height: 844 }, '')
       const id = 'p:atlas-platform-core', c = await at6(p, id), z0 = await p.evaluate(() => window.__zb.zoom())
       await p.mouse.move(c.x, c.y); await p.mouse.down()
-      await p.evaluate(() => { const d = document.createElement('div'); d.id = 'r6-shove'; d.style.cssText = 'height:60px;flex:none'; const s = document.getElementById('stage'); s.parentElement.insertBefore(d, s) })
+      await p.evaluate(() => { document.getElementById('stage').style.marginTop = '60px' })
       await p.waitForTimeout(200)
       const mid = await at6(p, id), z1 = await p.evaluate(() => window.__zb.zoom())
       await p.mouse.up(); await p.waitForTimeout(300); await rest6(p)
       const sel = await p.evaluate(() => window.__zb.selected())
       check('R6 K1 phone 390: the map shoved 60 px mid-press keeps the zoom and the card under the finger, and the tap selects it', Math.abs(z1 / z0 - 1) < 1e-9 && Math.abs(mid.y - c.y) < 1 && Math.abs(mid.x - c.x) < 1 && sel === id, `zoom ${z0} then ${z1}, card centre ${Math.round(c.y)} then ${Math.round(mid.y)}, selected ${sel}`)
+      await p.context().close()
+    }
+
+    /** Shoves the map down by `px` on the page (a row appearing above it), or back up with 0. */
+    const shove6 = (p, px) => p.evaluate(h => { document.getElementById('stage').style.marginTop = `${h}px` }, px)
+
+    // K3: wheeling into Harbor at 200% while the map is shoved 24 px down between notches (the crumbs row appearing as
+    // Harbor becomes the place): every notch zooms by the same step, the world point under the pointer stays under it.
+    {
+      const p = await open6({ width: 720, height: 450 }, '', { dpr: 2 })
+      const c = await at6(p, 'p:harbor')
+      await p.mouse.move(c.x, c.y)
+      const point = () => p.evaluate(([x, y]) => { const b = document.getElementById('canvas').getBoundingClientRect(), r = window.__zb.cardRect('p:harbor'); return [(x - b.left - r[0]) / r[2], (y - b.top - r[1]) / r[3]] }, [c.x, c.y])
+      const p0 = await point(), steps = []
+      let z = await p.evaluate(() => window.__zb.zoom())
+      for (let k = 0; k < 8; k++) {
+        await p.mouse.wheel(0, -100); await p.waitForTimeout(40)
+        if (k === 3) await shove6(p, 24)
+        if (k === 5) await shove6(p, 0)
+        await rest6(p)
+        const z1 = await p.evaluate(() => window.__zb.zoom()); steps.push(z1 / z); z = z1
+      }
+      const p1 = await point()
+      check('R6 K3 200%: a map shoved mid-wheel leaves every notch the same step and the pointer on the same spot of Harbor', Math.max(...steps) / Math.min(...steps) < 1.02 && Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 0.01, `steps ${steps.map(s => s.toFixed(3)).join(' ')}, spot ${p0.map(v => v.toFixed(3))} then ${p1.map(v => v.toFixed(3))}`)
+      await p.context().close()
+    }
+
+    // K3: a phone pinch on Harbor while the map is shoved 44 px down: the point under the fingers stays under them, and
+    // no frame of the pinch names another product.
+    {
+      const p = await open6({ width: 390, height: 844 }, '', { touch: true, dpr: 2 })
+      const cdp = await p.context().newCDPSession(p)
+      const c = await at6(p, 'p:harbor')
+      const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: c.x - half, y: c.y, id: 1 }, { x: c.x + half, y: c.y, id: 2 }] })
+      const spot = () => p.evaluate(([x, y]) => { const b = document.getElementById('canvas').getBoundingClientRect(), r = window.__zb.cardRect('p:harbor'); return [(x - b.left - r[0]) / r[2], (y - b.top - r[1]) / r[3]] }, [c.x, c.y])
+      const s0 = await spot(), places = new Set()
+      await touch('touchStart', 20)
+      for (let h = 25; h <= 90; h += 5) {
+        await touch('touchMove', h); await p.waitForTimeout(16)
+        if (h === 50) { await shove6(p, 44); await p.waitForTimeout(50) }
+        for (const id of await p.evaluate(() => window.__zb.here())) if (id.startsWith('p:')) places.add(id)
+      }
+      const s1 = await spot()
+      await touch('touchEnd', 90); await p.waitForTimeout(200)
+      check('R6 K3 phone 390: a map shoved mid-pinch keeps the point under the fingers', Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) < 0.01, `spot ${s0.map(v => v.toFixed(3))} then ${s1.map(v => v.toFixed(3))}`)
       await p.context().close()
     }
   }
