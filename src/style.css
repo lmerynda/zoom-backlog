@@ -13,7 +13,7 @@
   --panel-ground: #0b1019;
   --text: #cbd5e1; --title: #f1f5f9; --dim: #8a99b0; --sel: rgba(148, 163, 184, 0.14);
   --week: #2dd4bf; --month: #818cf8; --quarter: #f472b6; --later: #94a3b8; --done: #4ade80; --product: #60a5fa;
-  --warn: #fbbf24; --in: #22d3ee; --quote: #c4b5fd; --bad: #fca5a5;
+  --warn: #fbbf24; --in: #22d3ee; --quote: #c4b5fd; --bad: #fca5a5; --link: #8193bd;
   --focus: #f8fafc; --act: #e2e8f0; --act-ink: #0b0f17;
   --font: Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
@@ -226,6 +226,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .legend b { color: var(--title); font-weight: 600; }
 .sw { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--c); transform: translateY(1px); }
 .sw.ring { background: none; border: 2px solid var(--c); }
+.sw.dash { height: 0; width: 16px; border-radius: 0; background: none; border-top: 2px dashed var(--c); transform: translateY(-4px); }
+/* an icon is drawn in its row's colour: fill and stroke inherit into the <use> copy, outlines carry fill="none" */
+.gl { flex: none; width: 16px; height: 16px; color: var(--c); fill: currentColor; stroke: currentColor; stroke-width: 0; stroke-linecap: round; stroke-linejoin: round; transform: translateY(3px); }
+.glyphs { position: absolute; }
 
 @media (max-width: 1099px) {
   #btn-search kbd { display: none; }

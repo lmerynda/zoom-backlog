@@ -930,6 +930,14 @@ try {
     await p.locator('#search [data-act="close-search"]').click()
     check('P5 Close closes the search', await p.locator('#search').isHidden())
 
+    // P4: Help's legend names the quarter's pink flag and the dashed "continues" line, with the map's icons
+    await p.keyboard.press('?')
+    const legend = await p.evaluate(() => { const l = document.querySelector('#dlg-help .legend'); return { text: l.textContent, icons: [...l.querySelectorAll('svg.gl')].map(s => s.getBoundingClientRect().width) } })
+    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Pink, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
+    check('P4 the legend shows the map\'s icons', legend.icons.length >= 9 && legend.icons.every(w => w === 16), legend.icons.join())
+    await p.screenshot({ path: `${SHOTS}/r3-help-1440.png` })
+    await p.keyboard.press('Escape')
+
     // P1: the map's ring is drawn inside the stage that clips it; a dialog field keeps the white ring
     await p.locator('#canvas').focus()
     await p.keyboard.press('ArrowRight')
