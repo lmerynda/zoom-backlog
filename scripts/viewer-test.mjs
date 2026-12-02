@@ -1691,7 +1691,7 @@ try {
       const sel = await zb(p, 'selected')
       const txt = await p.locator('#details').innerText()
       const label = await p.locator('#details [data-act="move"]').getAttribute('aria-label')
-      check('R10 an epic copy\'s Details say it is that horizon\'s part and where its home is', /\d+ of \d+ items? in This month · Epic home: This week/.test(txt), `${sel}: ${txt.split('\n').slice(0, 6).join(' | ')}`)
+      check('R10 an epic copy\'s Details say it is that horizon\'s part and where its home is', /Epic in This week, \d+ of \d+ here in This month/.test(txt), `${sel}: ${txt.split('\n').slice(0, 6).join(' | ')}`)
       check('R10 its Horizon control is labelled as moving the epic\'s home', label === 'Move epic home to horizon' && txt.includes('Move epic home'), String(label))
       await SHOT(p, 'r10-copy')
       await p.goto(`${BASE}/?at=d:harbor`)
@@ -2618,9 +2618,9 @@ try {
   // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
   {
     const errors7 = errors.length
-    const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+    const open7 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2790,6 +2790,32 @@ try {
       await p.evaluate(() => document.getElementById('sheet-grip').click()); await p.waitForTimeout(250)
       const open = await p.evaluate(() => [document.getElementById('sheet-grip').getAttribute('aria-expanded'), getComputedStyle(document.getElementById('sheet-grip')).touchAction])
       check(`R7 P5 phone ${vp.width}: a pinch on the folded sheet's grip leaves the page unzoomed; the grip takes no browser gesture while folded`, folded === 'none' && scale === 1 && open.join() === 'true,auto', `folded ${folded}, page scale ${scale}, open ${open}`)
+      await p.context().close()
+    }
+
+    // P6 nits. The first-visit line on a phone's portfolio sits 4 px or more clear of the cards under it, the twelve-team
+    // program included; Help's Enter row says it opens an item's first quote; an epic's part names its home first.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false })
+      const w = await p.evaluate(() => {
+        const el = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = el.getBoundingClientRect(), cs = getComputedStyle(el)
+        const x0 = r.left - s.left, x1 = r.right - s.left, bottom = r.bottom - s.top
+        const under = window.__zb.children('').map(c => window.__zb.cardRect(c.id)).filter(c => c && c[0] < x1 && c[0] + c[2] > x0 && c[1] + c[3] > bottom - 40)
+        return { shown: el.getClientRects().length > 0, top: Math.round(r.top - s.top), gap: Math.round(Math.min(...under.map(c => c[1])) - bottom), n: under.length, font: cs.fontSize, pad: cs.padding }
+      })
+      await p.screenshot({ path: `${SHOTS}/R7-P6-390-first-visit-program.png` })
+      check('R7 P6 phone 390 first visit: the line sits 4 px from the top, 4 px or more clear of the cards under it, at 12 px', w.shown && w.top === 4 && w.gap >= 4 && w.n > 0 && w.font === '12px' && w.pad === '3px 10px', JSON.stringify(w))
+      await p.context().close()
+    }
+    {
+      const p = await open7({ width: 1440, height: 900 }, '?at=i:e-sync@month')
+      const copy = await p.locator('#details .copy-part').innerText()
+      await p.keyboard.press('?')
+      const enter = await p.locator('#dlg-help dt.k', { hasText: /^Enter$/ }).evaluate(dt => dt.nextElementSibling.textContent)
+      check('R7 P6 Help\'s Enter row says it opens a card\'s first quote too', enter === 'Go into the selected card, or open its first quote', enter)
+      check('R7 P6 an epic\'s part reads "Epic in <home>, n of m here in <this horizon>"', /^Epic in This week, \d+ of \d+ here in This month$/.test(copy), copy)
       await p.context().close()
     }
     check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))

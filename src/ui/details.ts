@@ -153,8 +153,10 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     title,
     note,
     controls,
-    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: `,
-      h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon))),
+    // "Epic in This month, 3 of 5 here in This week": where the epic lives (a link there), then this part of it.
+    copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
+      h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
+      `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
     !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
