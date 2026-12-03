@@ -2183,11 +2183,23 @@ export class Renderer {
       // It may sit on the edge of the card it leaves, where its line leaves it (320 with Details open: the map is 187 px tall
       // and that card fills it).
       const others = this.cards.filter(b => b.i !== c.near).map(b => b.r)
-      // Nor across the place's own edge, but on a narrow map where the place spans it (a 320 epic landing, its items one
-      // across), the stub may lie on that edge where the line leaves: else the line left the map with no label at all.
-      const [qx, qy, pw, ph] = this.place > 0 ? this.screenRect(this.place) : [0, 0, 0, 0]
-      const rim = (f: [number, number, number, number]) => narrow && pw >= W - 24 && (f[2] === 6 || f[3] === 6) && f[0] >= qx - 3.5 && f[1] >= qy - 3.5 && f[0] + f[2] <= qx + pw + 3.5 && f[1] + f[3] <= qy + ph + 3.5
-      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames.filter(f => !rim(f))]], Infinity, m, 1)
+      const blocks = [...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames]
+      let at = chipSpot(x0, y0, bw, bh, W, H, [blocks], Infinity, m, 1)
+      // No room in the map's edge strip (on a narrow map an open card spans it: 320's epic landing, its items one across):
+      // just inside the innermost open card round the line's card, on that card where its line leaves, clear of every edge
+      // and word; else inside the line's own card, in its foot's corner away from its words (320 Harbor: Retry fills the
+      // map's foot under the queue); else the line left the map with no label at all.
+      if (!at && narrow) {
+        const free = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= W && r[1] + r[3] <= H && !blocks.some(b => overlap(r, [b[0] - 6, b[1] - 6, b[2] + 12, b[3] + 12]))
+        for (let a = this.tree.parent[c.near], own = false; a >= 0 && !at; a = own ? -1 : this.tree.parent[a]) {
+          if (a === 0) { a = c.near; own = true }
+          if (!own && this.innerShown(a) <= 0.02) continue
+          const [ax, ay, aw, ah] = this.screenRect(a), side = c.x >= W - 2 || c.x <= 2
+          const sx = side ? (c.x >= W - 2 ? ax + aw - 5 - bw : ax + 5) : Math.min(ax + aw - 5 - bw, Math.max(ax + 5, c.x - bw / 2))
+          const sy = side ? Math.min(ay + ah - 5 - bh, Math.max(ay + 5, c.y - bh / 2)) : c.y >= H - 2 ? Math.min(H, ay + ah) - 5 - bh : ay + 5
+          if (free([sx, sy, bw, bh])) at = [sx, sy]
+        }
+      }
       if (!at) continue
       const [x, y] = at
       this.stubs++
