@@ -285,3 +285,21 @@ export function leaderPath([x, y]: [number, number], [bx, by, bw, bh]: [number, 
   const left = bx + bw / 2 < W / 2, cx = left ? e : W - e, ny = near(ey, by, by + bh)
   return [x, y, x, ey, cx, ey, cx, ny, left ? bx : bx + bw, ny]
 }
+
+/**
+ * Whether a polyline of axis-aligned or slanted segments (x, y pairs) crosses any of `rects` (x, y, w, h): a leader run
+ * along the map's edge past Fit's corner, or under it.
+ */
+export function pathCrosses(pts: number[], rects: [number, number, number, number][]): boolean {
+  for (let k = 0; k + 3 < pts.length; k += 2) {
+    const [x0, y0, x1, y1] = [pts[k], pts[k + 1], pts[k + 2], pts[k + 3]]
+    for (const [rx, ry, rw, rh] of rects) {
+      // Liang-Barsky: the part of the segment inside the rect, if any.
+      let t0 = 0, t1 = 1
+      const dx = x1 - x0, dy = y1 - y0
+      const clip = (p: number, q: number) => { if (p === 0) return q >= 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r } return true }
+      if (clip(-dx, x0 - rx) && clip(dx, rx + rw - x0) && clip(-dy, y0 - ry) && clip(dy, ry + rh - y0) && t0 <= t1) return true
+    }
+  }
+  return false
+}
