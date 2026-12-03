@@ -103,6 +103,13 @@ export function productColumns(counts: number[], done: number, read: ReadShape |
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * What a quarter's band says it is for: its epics' names where it has two or more; else how much it holds ("1 epic, 4
+ * items", "1 item"): one epic's name is on its card right under the band.
+ */
+export const quarterGoal = (epics: string[], items: number) =>
+  epics.length > 1 ? epics.join(', ') : [epics.length ? plural(1, 'epic') : '', items || !epics.length ? plural(items, 'item') : ''].filter(Boolean).join(', ')
+
 /** "30 Nov–6 Dec" from two ISO dates, or "1–7 Dec" within one month: short enough to sit beside a column's name. */
 export function windowText(from: string, to: string): string {
   const day = (s: string) => new Date(`${s}T00:00:00`)
@@ -203,9 +210,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const { own, visiting } = work[col]
       add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', ...column(col) }, {
         ...blank, title: horizonName(h), productId: pid, tone: horizonTone(h), horizon: h,
-        // A quarter has no plan of its own: its epics say what it is for.
+        // A quarter has no plan of its own: its epics say what it is for. One epic's name is already on its card under the
+        // band: the band says what the quarter holds instead ("1 epic, 4 items"), never the name twice.
         // Later is wanted work with no date: it says how much, and "Not planned yet." only while it is empty.
-        goal: plan?.goal ?? (quarter ? own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title).join(', ') || plural(own.length, 'item')
+        goal: plan?.goal ?? (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
           : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : 'Not planned yet.') : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
