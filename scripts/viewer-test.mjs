@@ -6127,7 +6127,8 @@ try {
 
   // ======== Round twelve faces (council F1-F6): every visible thing says what it is. One rule over every landing at five
   // sizes: a card or band with 40 x 22 px or more of it clear on the map (the minimap and map buttons hide what they span)
-  // shows its name, cut at its top, a side or its foot; a foot keeps pace with its name (11 px under 13, 12 under 14).
+  // shows its name, cut at its top, a side or its foot; an item's or epic's foot keeps pace with its name (11 px under 13, 12 under
+  // 14); a product's and a column's card keep their 10 px feet, which leave room for new material and a goal.
   {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
@@ -6158,7 +6159,7 @@ try {
       const blank = [], feet = []
       for (const c of window.__zbCards()) if (seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
       for (const c of window.__zbBands()) if (seen(c.box) && !words.some(t => t.id === c.id && ['htitle', 'hsticky', 'hparent'].includes(t.role))) blank.push(`band ${c.id} ${c.box.map(Math.round)}`)
-      for (const c of window.__zbCards()) {
+      for (const c of window.__zbCards().filter(c => c.id.startsWith('i:'))) {
         const name = words.find(t => t.id === c.id && t.role === 'title'), need = !name ? 0 : name.px >= 13.95 ? 12 : name.px >= 12.95 ? 11 : 0
         for (const f of words.filter(t => t.id === c.id && ['foot', 'block'].includes(t.role))) if (f.px < need - 0.05) feet.push(`${c.id} ${f.role} ${f.px.toFixed(1)} under a ${name.px.toFixed(1)} px name`)
       }
