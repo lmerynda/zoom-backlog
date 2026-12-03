@@ -343,6 +343,7 @@ class App implements Ctx {
       // it are the same), and map old onto new. A card that moved is not followed: a move holds the view, and a
       // user's move then flies to where the card went (details.ts), so the move is seen.
       const chain = (t: typeof bl.tree, i: number) => { const ids: string[] = []; for (let a = i; a > 0; a = t.parent[a]) ids.push(t.nodes[a].id); return ids.join('\n') }
+      let stayed = false
       for (let k = old.here.length - 1; k >= 0; k--) {
         const id = old.tree.nodes[old.here[k]].id, ni = bl.tree.byId.get(id)
         if (ni == null || old.here[k] === 0 || chain(old.tree, old.here[k]) !== chain(bl.tree, ni)) continue
@@ -350,16 +351,22 @@ class App implements Ctx {
         const r = world.rect
         this.cam.remap(ox, oy, r[ni * 4], r[ni * 4 + 1], r[ni * 4 + 2] / ow)
         this.renderer.hereZ = this.cam.z
+        stayed = k === old.here.length - 1
         break
       }
       if (old.selected > 0) {
         const id = old.tree.nodes[old.selected].id
         this.renderer.selected = bl.tree.byId.get(id) ?? -1
       }
-      // A view at rest on a landing stays on it, framed as its link frames it with the selection revealed: a change made
-      // elsewhere (a groom pass, another tab) that grows or shrinks the place never leaves it on a free pan. A place the
-      // change took off the map gives way to the nearest card that held it. Your own changes then rest by restAfterChange.
-      if (pinned != null && !this.cam.flying && !this.gesturing()) {
+      // A change made elsewhere (a groom pass, another tab) that leaves the place the view rests on where it was keeps the
+      // view as it is: the cards it touched glow, nothing moves (1440 This week jumped from 6.486 to 10.94 as the groomer
+      // moved one card out). A place the change moved goes on resting on a landing: its own, framed as its link frames it
+      // with the selection revealed, or where the change took it off the map the nearest card that held it. Your own
+      // changes then rest by restAfterChange.
+      if (pinned != null && stayed && !this.cam.flying) {
+        const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned)!, end: [number, number, number] = [this.cam.x, this.cam.y, this.cam.z]
+        this.aim = { node: ni, view: () => end, flight: null, end, address: false }
+      } else if (pinned != null && !this.cam.flying && !this.gesturing()) {
         const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned) ?? old.here.slice(0, -1).reverse().map(k => bl.tree.byId.get(old.tree.nodes[k].id) ?? -1).find(k => k >= 0) ?? 0
         const sel = this.renderer.selected, f = this.linkFrame(ni, sel > 0 && (ni === 0 || bl.tree.isAncestor(ni, sel)) ? sel : -1), v = f.view()
         if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 1e-3) this.aimAt(f.node, f.view)

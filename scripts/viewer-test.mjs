@@ -6104,13 +6104,13 @@ try {
       check('R11 K8 320: a 2x pinch steps one landing, 0.5x one out, and past the item it eases back to its link frame', bad.length === 0, bad.join(' | '))
     }
 
-    // A groomer's change re-rests a landing the view rests on as its link frames it: 1440 This week keeps its frame as Export
-    // leaves it (it stayed at its old size, off its frame), and an item landed on follows itself to This month (it was left
-    // 1127 px off to the right at 1440, half off the map at 390).
+    // A groomer's change that moves the place the view rests on re-rests it as its link frames it: an item landed on follows
+    // itself to This month (it was left 1127 px off to the right at 1440, half off the map at 390). (A place the change
+    // leaves where it stood keeps the view as it is: round twelve P4 below.)
     {
       const groom = to => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-camera', reason: `Moved Export to ${to}`, ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: to === 'month' ? 'week' : 'month' }, after: { horizon: to } }] }) })
       const bad = []
-      for (const [size, id] of [['d1440', 'h:harbor:week'], ['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
+      for (const [size, id] of [['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
         const p = await open11(size, `?in=${id}`)
         await groom('month'); await after11(p)
         const v = await look11(p, [id]), l = await link11(size, `in=${id}`, id)
@@ -6239,6 +6239,19 @@ try {
       await p.waitForTimeout(100); await p.keyboard.press('+'); await p.waitForTimeout(1300)
       const tl = await p.evaluate(() => window.__tl12), steps = tl.filter((z, k) => k > 0 && Math.abs(Math.log(z / tl[k - 1])) > 1e-6).length
       check('R12 P3 1440 reduced motion: + sets the zoom in one frame', steps === 1 && tl.at(-1) > tl[0] * 1.2, `${steps} frames moved, ${tl[0].toFixed(3)} -> ${tl.at(-1).toFixed(3)}`)
+      await p.context().close()
+    }
+
+    // P4: 1440 This week, the groomer moves one card out: the view stays as it was, the card glowing (it jumped 6.486 to 10.94).
+    {
+      const p = await open12('d1440', '?in=h:harbor:week')
+      const a = await look12(p, ['h:harbor:week'])
+      await groom12('export-menu', 'week', 'month'); await p.waitForTimeout(500)
+      const lit = await p.evaluate(() => window.__zb.lit()); await after12(p)
+      const b = await look12(p, ['h:harbor:week']), wa = a.r['h:harbor:week'], wb = b.r['h:harbor:week']
+      check('R12 P4 1440: a groomer moving a card out of This week keeps the view, This week where it stood, the change glowing', b.here === 'h:harbor:week' && Math.abs(Math.log(b.z / a.z)) < 1e-3 && near12(wa.slice(0, 3), wb.slice(0, 3)) && lit.includes('i:export-menu'), `${say12(a)} -> ${say12(b)}; lit ${lit.join(',')}`)
+      await shot12(p, 'P4-1440-groomer-kept')
+      await groom12('export-menu', 'month', 'week'); await after12(p)
       await p.context().close()
     }
 
