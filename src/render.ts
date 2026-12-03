@@ -332,13 +332,14 @@ export class Renderer {
    * column's cards, named 16 px or more), where 10 px feet under 16 px names read as small print (390 epic landing). A card
    * deeper than that (a product's overview, its columns' cards two across named at 11 px) keeps META_PX, its foot following
    * its name; so do a portfolio's products: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
-   * for the goal (390 program portfolio). Under a name drawn `name` CSS px, the foot keeps pace with it: 11 px under a 13
+   * for the goal (390 program portfolio). Under a name drawn `name` CSS px, an item's or epic's foot keeps pace with it: 11 px under a 13
    * px name, 12 under 14 or more (1440 Harbor's product landing drew 10 px feet under 13 px names in cards with 30 px to
    * spare).
    */
   private footPxAt(i: number, name = 0) {
     const own = this.cam.w < NARROW_W && this.tree.parent[i] === Math.max(0, this.place) && this.data[i].kind !== 'product' ? READ_FLOOR_PX : this.footPx
-    return Math.max(own, name >= 14 - 0.05 ? READ_FLOOR_PX : name >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
+    const paced = this.data[i].kind === 'item' || this.data[i].kind === 'epic' ? name : 0
+    return Math.max(own, paced >= 14 - 0.05 ? READ_FLOOR_PX : paced >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
   }
 
   /**
@@ -2064,7 +2065,7 @@ export class Renderer {
    * The one rule that no card or band on the map is a blank box: one with NAMED_W x NAMED_H px or more on the map whose own
    * words do not name it (its name past the map's edge, under the minimap or the map buttons, too long for the part that
    * shows) says its name in a `px` label (PARENT_PX) pinned in the part that shows: at its top, else its foot, in the
-   * widest stretch of that row clear of what lies over the map (the minimap, the map buttons); on up to two lines whole,
+   * widest stretch of that row clear of what lies over the map (the minimap, the map buttons); on up to three lines whole,
    * else on one ending in "…". In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row
    * holds whole may end in "…" (a closed face tries its own lines at its own size first).
    */
@@ -2073,7 +2074,7 @@ export class Renderer {
     if (w < NAMED_W || h < NAMED_H || this.shows(i, role)) return
     const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), clip: [number, number, number, number] = [x, y, w, h]
     for (const whole of cut ? [true, false] : [true]) {
-      const lines = whole && h >= 2 * line + 2 * pad ? 2 : 1, tall = lines * line
+      const lines = whole ? Math.max(1, Math.min(3, Math.floor((h - 2 * pad) / line))) : 1, tall = lines * line
       for (const top of [y + pad, y + h - pad - tall]) {
         // The row's stretches between what lies over it, widest first.
         let spans: [number, number][] = [[x + CUT_PAD_PX, x + w - CUT_PAD_PX]]

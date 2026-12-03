@@ -2040,7 +2040,9 @@ try {
       const ids = [...new Set(v.words.filter(t => t.role !== 'chip' && t.text.includes('…')).map(t => t.id))]
       const rects = await p.evaluate(ids => ids.map(id => [id, window.__zb.cardRect(id)]), ids)
       const cut = new Set(rects.filter(([, r]) => r && (off5(r, v.W, v.H) || huds.some(h => hit5(r, h)))).map(([id]) => id))
-      return v.words.filter(t => t.role !== 'chip' && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+      // Round twelve F1: a part too narrow for its name whole on three lines is named by its pinned label ending in "…"
+      // ("Cap the…"), never left blank.
+      return v.words.filter(t => t.role !== 'chip' && !['tsticky', 'hsticky'].includes(t.role) && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
     }
 
     // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
