@@ -756,9 +756,11 @@ try {
     const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - half, y: cy, id: 1 }, { x: cx + half, y: cy, id: 2 }] })
     await touch('touchStart', 10)
     for (let h = 15; h <= 40; h += 5) { await touch('touchMove', h); await tp.waitForTimeout(16) }
+    // Measured with the fingers still down: lifted, the view eases on to the nearest landing (round nine K1).
+    await tp.waitForTimeout(100)
+    const r1 = await tp.evaluate(() => window.__zb.cardRect('p:harbor'))
     await touch('touchEnd', 40)
     await tp.waitForTimeout(200)
-    const r1 = await tp.evaluate(() => window.__zb.cardRect('p:harbor'))
     const k = r1[2] / r0[2], mid = [box.x + r1[0] + r1[2] / 2, box.y + r1[1] + r1[3] / 2]
     check('A3 a pinch zooms by the fingers\' spread', Math.abs(k - 4) < 0.15, `x${k.toFixed(2)}`)
     check('A3 the point under the fingers stays under them', Math.hypot(mid[0] - cx, mid[1] - cy) < 3, `${mid.map(Math.round)} vs ${Math.round(cx)},${Math.round(cy)}`)
@@ -3147,6 +3149,9 @@ try {
       const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
       await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
       if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && sel0 === other && s.sel === other, JSON.stringify(s))
+      // A desktop rests where the wheel stopped (the item cropped); at 200% the wheel's rest eases to the item's landing,
+      // whole on the map (round nine K1).
+      else if (vp.width === 720) check(`R7 K2 720: wheeled into ${id} to its limit, it rests on its landing, whole: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] >= 0 && s.r[0] + s.r[2] <= 464, `${JSON.stringify(s)}, selected first ${sel0}`)
       else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] < 0, `${JSON.stringify(s)}, selected first ${sel0}`)
       await p.context().close()
     }
@@ -3214,8 +3219,10 @@ try {
         const c = await at7(p, 'p:harbor')
         await p.mouse.move(c.x, c.y)
         const z0 = await p.evaluate(() => window.__zb.zoom())
-        for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -100); await rest7(p) }
-        steps[vp.width] = Math.pow((await p.evaluate(() => window.__zb.zoom())) / z0, 1 / 3)
+        // Read once the notches' zoom has eased in, before the rest: at 200% it then eases on to the nearest landing (round nine K1).
+        for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(40) }
+        const eased = await p.evaluate(() => new Promise(done => { let last = 0; const f = () => { const z = window.__zb.zoom(); if (Math.abs(z / last - 1) < 1e-9) done(z); else { last = z; requestAnimationFrame(f) } }; requestAnimationFrame(f) }))
+        steps[vp.width] = Math.pow(eased / z0, 1 / 3)
         await p.context().close()
       }
       const all = Object.values(steps)
@@ -3654,17 +3661,21 @@ try {
     {
       // Wheeling into Harbor at 200%: from the notch Harbor is the place, no neighbour is named larger than it, and no closed
       // name passes 40 px (Harbor stayed closed to notch 17 with a 38 px name while Trailhead the same size went to 49 px).
+      // A rest after a few notches eases back to the portfolio's fit or on to Harbor's landing (round nine K1): each burst
+      // of notches is wheeled from the fit, and the view checked where it rests.
       const p = await open7({ width: 720, height: 450 }, '', { dpr: 2 })
-      const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
-      await p.mouse.move(box.x + r[0] + r[2] * 0.3, box.y + r[1] + r[3] * 0.3)
       const bad = [], places = new Set()
-      for (let k = 0; k < 22; k++) {
-        await p.mouse.wheel(0, -100); await rest7(p)
+      for (let k = 1; k <= 22; k += 3) {
+        await p.goto(`${BASE}/`); await p.waitForFunction(() => window.__zb?.ready()); await rest7(p)
+        const r = await p.evaluate(() => window.__zb.cardRect('p:harbor')), box = await p.locator('#canvas').boundingBox()
+        await p.mouse.move(box.x + r[0] + r[2] * 0.3, box.y + r[1] + r[3] * 0.3)
+        for (let n = 0; n < k; n++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(40) }
+        await rest7(p)
         const h = await hier7(p)
         places.add(h.P)
-        if (h.bad.length) bad.push(`notch ${k + 1} (${h.P}): ${h.bad.slice(0, 2).join(' | ')}`)
+        if (h.bad.length) bad.push(`${k} notches (${h.P}): ${h.bad.slice(0, 2).join(' | ')}`)
       }
-      check('R7 C1 200% wheel into Harbor: at every notch no neighbour outshines the place and no closed name passes 40 px', bad.length === 0 && places.has('p:harbor'), `${[...places].join(', ')}; ${bad.slice(0, 3).join(' || ')}`)
+      check('R7 C1 200% wheel into Harbor: wherever the wheel rests no neighbour outshines the place and no closed name passes 40 px', bad.length === 0 && places.has('p:harbor'), `${[...places].join(', ')}; ${bad.slice(0, 3).join(' || ')}`)
       await shot7(p, 'C1-200-wheel-harbor')
       await p.context().close()
     }
@@ -4430,6 +4441,128 @@ try {
     }
   }
   // ======== end round eight canvas
+
+  // ======== Round nine camera (council K1-K6): on a narrow map (a phone, 200%) a pan never changes the zoom, the place or
+  // the layout; a zoom gesture rests on the nearest landing; every landing inside a product is in its read-by-width layout,
+  // fitted by width, top first, never smaller than the one above it; edits rest framed; a keyboard selection survives reload.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest9(p)
+      p.cdp = await ctx.newCDPSession(p)
+      p.box = await p.locator('#canvas').boundingBox()
+      return p
+    }
+    const at9 = ([vp, opt], q = "") => open9(vp, q, opt)
+    const shot9 = (p, name) => p.screenshot({ path: `${SHOTS}/R9-${name.replace(/\W+/g, '-')}.png` })
+    const PHONE = [{ width: 390, height: 844 }, { touch: true }], SMALL = [{ width: 320, height: 568 }, { touch: true }], Z200 = [{ width: 720, height: 450 }, { dpr: 2 }]
+    const look9 = (p, ids = []) => p.evaluate(ids => {
+      const s = document.getElementById('stage'), r = {}
+      for (const id of ids) r[id] = window.__zb.cardRect(id)?.map(v => Math.round(v * 10) / 10) ?? null
+      return { here: window.__zb.here(), sel: window.__zb.selected(), z: window.__zb.zoom(), W: s.clientWidth, H: s.clientHeight, read: window.__zb.read(), url: location.search, r }
+    }, ids)
+    const fingers = (p, pts) => p.cdp.send('Input.dispatchTouchEvent', { type: pts ? 'touchMove' : 'touchEnd', touchPoints: pts ? pts.map(([x, y], id) => ({ x, y, id })) : [] })
+    /** Two fingers `from` px apart about (x, y), spread to `to` and lifted. */
+    const pinch9 = async (p, x, y, from, to) => {
+      await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - from / 2, y, id: 0 }, { x: x + from / 2, y, id: 1 }] })
+      for (let k = 1; k <= 30; k++) { const d = from + ((to - from) * k) / 30; await fingers(p, [[x - d / 2, y], [x + d / 2, y]]); await p.waitForTimeout(8) }
+      await fingers(p, null); await p.waitForTimeout(300); await rest9(p)
+    }
+    /** One finger dragged (dx, dy) from (x, y) and lifted. */
+    const drag9 = async (p, x, y, dx, dy) => {
+      await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] })
+      for (let k = 1; k <= 12; k++) { await fingers(p, [[x + (dx * k) / 12, y + (dy * k) / 12]]); await p.waitForTimeout(16) }
+      await p.waitForTimeout(150); await fingers(p, null); await rest9(p)
+    }
+    /** A card across the map's width (0.85 of it or more, within it), its top in the first 40 px. */
+    const across = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[0] + r[2] <= v.W + 0.5 && r[2] >= 0.85 * v.W && r[1] >= -0.5 && r[1] <= 40 }
+    const fitZ = async (vp, opt, q = "") => { const p = await open9(vp, q, opt); const z = (await look9(p)).z; await p.context().close(); return z }
+
+    // K1: a one-finger drag on the 390 portfolio is a pan: the place, the zoom and the layout stay (it made Trailhead the
+    // place and unfolded every product, Harbor 291x182 -> 291x585).
+    {
+      const p = await at9(PHONE)
+      const a = await look9(p, ['p:harbor'])
+      await drag9(p, 195, 500, 0, -250)
+      const b = await look9(p, ['p:harbor'])
+      check('R9 K1 390 portfolio: a 250 px drag up keeps the portfolio the place, the zoom and Harbor\'s card', b.here.join() === '' && b.z === a.z && !b.read && b.r['p:harbor'][2] === a.r['p:harbor'][2] && b.r['p:harbor'][3] === a.r['p:harbor'][3] && Math.abs(b.r['p:harbor'][1] - a.r['p:harbor'][1] + 250) < 3, `${JSON.stringify(a.r)} -> ${JSON.stringify(b)}`)
+      await shot9(p, 'K1-drag-390')
+      await p.context().close()
+    }
+    // A drag down a product read by width keeps the product the place (320: the crumbs moved to an item).
+    {
+      const p = await at9(SMALL, "?in=p:harbor")
+      const a = await look9(p)
+      await drag9(p, 160, 400, 0, -300)
+      const b = await look9(p)
+      check('R9 K1 320 Harbor read by width: a 300 px drag keeps Harbor the place and the zoom', a.here.at(-1) === 'p:harbor' && b.here.at(-1) === 'p:harbor' && b.z === a.z && b.read, `${a.here.join('>')} -> ${b.here.join('>')} z ${a.z.toFixed(3)} -> ${b.z.toFixed(3)}`)
+      await p.context().close()
+    }
+    // A pinch from the 390 program's portfolio onto Payments rests on Payments read by width, top first, in one go (it
+    // rested a closed 458 px card, then a landscape 1374 px one, then by width).
+    {
+      const p = await at9(PHONE)
+      const [, , w0] = (await look9(p, ['p:atlas-payments'])).r['p:atlas-payments']
+      const c = (await look9(p, ['p:atlas-payments'])).r['p:atlas-payments']
+      await pinch9(p, p.box.x + c[0] + c[2] / 2, p.box.y + Math.min(c[1] + c[3] / 2, 600), 40, 110)
+      const v = await look9(p, ['p:atlas-payments'])
+      check('R9 K1 390 program: one pinch over Payments rests on it read by width, top first, the place', v.read && v.here.at(-1) === 'p:atlas-payments' && across(v, 'p:atlas-payments'), `from ${Math.round(w0)} px: ${JSON.stringify(v)}`)
+      await shot9(p, 'K1-pinch-390-program')
+      // A pinch further in rests on a landing inside it (never half-way), and a pinch out from there rests on Payments again.
+      await pinch9(p, p.box.x + 195, p.box.y + 300, 40, 80)
+      const d = await look9(p, ['p:atlas-payments'])
+      const deeper = d.here.length > 2 && d.read
+      await pinch9(p, p.box.x + 195, p.box.y + 300, 80, 40)
+      const o = await look9(p, ['p:atlas-payments'])
+      check('R9 K1 390 program: pinched in, it rests on a landing inside Payments; pinched out again, on Payments by width', deeper && o.here.at(-1) === 'p:atlas-payments' && o.read && Math.abs(o.r['p:atlas-payments'][2] / (0.94 * o.W) - 1) < 0.03, `in: ${d.here.join('>')} z ${d.z.toFixed(2)}; out: ${o.here.join('>')} ${JSON.stringify(o.r)}`)
+      await p.context().close()
+    }
+    // A pinch out of Payments read by width at 320 rests on the portfolio's fit, folded back (it rested on a 163x1963 closed strip).
+    for (const [vp, opt, name] of [[...SMALL, '320'], [...PHONE, '390']]) {
+      const fit = await fitZ(vp, opt)
+      const p = await open9(vp, '?in=p:atlas-payments', opt)
+      await pinch9(p, p.box.x + vp.width / 2, p.box.y + 300, 120, 60)
+      const v = await look9(p)
+      check(`R9 K1 ${name} program: a pinch out of Payments rests on the portfolio's fit, its layout`, v.here.join() === '' && !v.read && Math.abs(v.z / fit - 1) < 0.01, `z ${v.z.toFixed(3)} fit ${fit.toFixed(3)} ${v.here.join('>')}`)
+      await shot9(p, `K1-pinch-out-${name}`)
+      await p.context().close()
+    }
+    // The wheel at 200%: a few notches over Payments ease back to the portfolio's fit; six land it read by width (it stayed
+    // a closed card for twelve notches at 88% of the map).
+    {
+      const fit = await fitZ(...Z200)
+      for (const n of [2, 6]) {
+        const p = await at9(Z200)
+        const c = (await look9(p, ['p:atlas-payments'])).r['p:atlas-payments']
+        await p.mouse.move(p.box.x + c[0] + c[2] / 2, p.box.y + c[1] + c[3] / 2)
+        for (let k = 0; k < n; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(60) }
+        await p.waitForTimeout(400); await rest9(p)
+        const v = await look9(p, ['p:atlas-payments'])
+        check(`R9 K1 200% program: ${n} wheel notches over Payments rest on the ${n === 2 ? 'portfolio\'s fit' : 'product read by width'}`, n === 2 ? v.here.join() === '' && Math.abs(v.z / fit - 1) < 0.01 : v.read && v.here.at(-1) === 'p:atlas-payments' && across(v, 'p:atlas-payments'), JSON.stringify(v))
+        await p.context().close()
+      }
+    }
+    // K6: the ceiling's notice goes at the next gesture (it stayed up two pinches later).
+    {
+      const p = await open9({ width: 1440, height: 900 }, '?in=i:sync-queue')
+      const r = (await look9(p, ['i:sync-queue'])).r['i:sync-queue']
+      await p.mouse.move(p.box.x + r[0] + r[2] / 2, p.box.y + r[1] + r[3] / 2)
+      for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
+      await rest9(p)
+      const said = await p.locator('#notice').isVisible() && (await p.locator('#notice').innerText()).startsWith('Nothing further')
+      await p.mouse.move(p.box.x + 300, p.box.y + 300); await p.mouse.down(); await p.mouse.move(p.box.x + 340, p.box.y + 320, { steps: 4 }); await p.mouse.up(); await rest9(p)
+      check('R9 K6 1440: the ceiling\'s notice goes at the next gesture', said && await p.locator('#notice').isHidden(), `said ${said}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round nine camera
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

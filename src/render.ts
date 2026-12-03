@@ -669,12 +669,31 @@ export class Renderer {
    */
   anchor: [number, number] | null = null
 
-  /** The deepest card that fills the view, and those holding it (logic.ts findPlace), followed under the zoom's anchor. */
+  /**
+   * The zoom the place was last found or set at (findHere). The page sets it with the place when a go-to rests on its
+   * landing, and after it lays the map out again under the view (main.ts useBuild).
+   */
+  hereZ = NaN
+
+  /**
+   * The deepest card that fills the view, and those holding it (logic.ts findPlace), followed under the zoom's anchor.
+   * Only a zoom moves the place: a view moved at the same zoom (a drag, its glide, a step to a card) keeps it while any
+   * of its card is on the map, and else goes no deeper than it was (a product dragged off the portfolio's map never
+   * makes its neighbour the place).
+   */
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h
+    const pan = Math.abs(Math.log(this.cam.z / this.hereZ)) < 1e-6
+    if (pan && this.here.length > 1) {
+      const [x, y, w, h] = this.screenRect(this.here.at(-1)!)
+      if (x < W && y < H && x + w > 0 && y + h > 0) return this.here
+    }
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
     const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i] }
-    return findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
+    const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
+    if (pan) return found.slice(0, this.here.length)
+    this.hereZ = this.cam.z
+    return found
   }
 
   /** Marks what the selection is tied to: it, its ancestors and descendants, and both ends of its links with theirs. */
