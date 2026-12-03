@@ -26,7 +26,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null)
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded')
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)

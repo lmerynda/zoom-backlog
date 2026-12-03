@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout } from '../../src/zoom/layout.ts'
+import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, FOLDED_ONE, besideHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -74,7 +74,7 @@ const ITEMS = [
 
 /** Lays a backlog out as the worker would (fixed cells only: gridPlace), to read where its cards go. */
 function lay(read: Parameters<typeof buildBacklog>[3]) {
-  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read)
+  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open')
   const local = new Map<number, LocalLayout>()
   for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
     const g = gridPlace(j.cells!, j.sizes, j.gap)
@@ -118,7 +118,7 @@ describe('a product read by width', () => {
 
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
-  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read) }
+  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open') }
   it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
     for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
@@ -128,9 +128,11 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       expect(n.size![1]).toBeCloseTo(LANED_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * CARD_H + (rows + 1) * STACK_GAP)) / (across * 240 + (across + 1) * STACK_GAP), 6)
       // Its band LANED_BAND units: its name over its count.
       expect(headerShare(bl.tree, e) * n.size![1]).toBeCloseTo(LANED_BAND, 6)
-      // Its column is as tall as its cards: the epic and a row card, STACK_GAP apart, under the band.
-      const week = bl.tree.byId.get('h:p:week')!
-      expect(bl.tree.nodes[week].size![1]).toBeCloseTo(80 + 2 * 14 + n.size![1] + 22 + ROW_H, 6)
+      // Its column is as tall as its cards: the epic and the item beside it (as tall as its open face: besideHeight),
+      // STACK_GAP apart, under the band.
+      const week = bl.tree.byId.get('h:p:week')!, w = bl.tree.nodes[bl.tree.byId.get('i:w')!]
+      expect(w.size![1]).toBeLessThanOrEqual(ROW_H)
+      expect(bl.tree.nodes[week].size![1]).toBeCloseTo(80 + 2 * 14 + n.size![1] + 22 + w.size![1], 6)
     }
   })
   it('more across where the map has room for them (a tablet held upright), never more than it has items or two', () => {
@@ -174,7 +176,7 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       }
     }
     // One item at 390: as wide as each of two, centred across the epic.
-    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }) })()
+    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open') })()
     const w1 = place(one), e1 = one.tree.byId.get('i:e')!, x1 = one.tree.byId.get('i:x')!, two = build({ width: 390, across: 2 }), w2 = place(two)
     expect(w1.rect[x1 * 4 + 2]).toBeCloseTo(w2.rect[two.tree.byId.get('i:x')! * 4 + 2], 6)
     expect(w1.rect[x1 * 4] + w1.rect[x1 * 4 + 2] / 2).toBeCloseTo(w1.rect[e1 * 4] + w1.rect[e1 * 4 + 2] / 2, 6)
@@ -183,7 +185,40 @@ describe('an epic in a product read by width (council round nine K3)', () => {
     const desk = build(null)
     expect(desk.tree.nodes[desk.tree.byId.get('i:e')!].size).toBeUndefined()
     const many = [item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 }), ...Array.from({ length: 15 }, (_, k) => item(`l${k}`, { rank: k + 2 }))]
-    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 })
+    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open')
     expect(bl.tree.nodes[bl.tree.byId.get('i:e')!].size).toBeUndefined()
+  })
+})
+
+describe('an epic folded at a product\'s and a column\'s landings, open at its own (council round eleven F1)', () => {
+  const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9, summary: 'One short line.' })]
+  const build = (epics: 'open' | 'folded', title = 'Sync you can trust') => {
+    const st = state(EPIC.map(i => (i.id === 'e' ? { ...i, title } : i)))
+    return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics)
+  }
+  it('folded, an epic is a row card no taller than its name, bar and count: shorter for a name of one line, never in lanes', () => {
+    for (const [title, h] of [['Sync you can trust', FOLDED_ONE], ['Refunds without tickets for every merchant', ROW_H], ['Ünïcödé ëpic', FOLDED_ONE], ['', FOLDED_ONE]] as const) {
+      const bl = build('folded', title), e = bl.tree.nodes[bl.tree.byId.get('i:e')!]
+      expect(e.size).toEqual([CARD_W, h])
+      expect(e.lanes).toBeUndefined()
+      // Its band as tall in units as a row card's.
+      expect(e.header * h).toBeCloseTo(0.16 * CARD_H, 6)
+    }
+    expect(FOLDED_ONE).toBeLessThan(ROW_H)
+    // Open, the same epic of three items in two lanes is more than twice as tall.
+    const open = build('open'), folded = build('folded'), e = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:e')!]
+    expect(e(open).size![1]).toBeGreaterThan(2 * e(folded).size![1])
+    expect(e(open).lanes).toBe(2)
+  })
+  it('open, an item beside the epic is as tall as its open face needs, never taller than a row card', () => {
+    const open = build('open'), folded = build('folded'), w = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:w')!]
+    expect(w(folded).size).toBeUndefined()
+    const h = w(open).size![1]
+    expect(h).toBeLessThan(ROW_H * 0.8)
+    expect(w(open).header * h).toBeCloseTo(0.16 * CARD_H, 6)
+    const read = { width: 390, across: 2 }
+    expect(besideHeight('A name', '', 0, 0, read)).toBeLessThan(besideHeight('A name', 'A summary long enough to wrap onto a second line and a third line of the face, and then more of it', 2, 1, read))
+    expect(besideHeight('x'.repeat(400), 'y'.repeat(4000), 9, 9, read)).toBe(ROW_H)
+    expect(besideHeight('', '', 0, 0, { width: 0, across: 2 })).toBe(ROW_H)
   })
 })

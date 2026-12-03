@@ -5557,6 +5557,73 @@ try {
   }
   // ======== end round ten faces
 
+  // ======== Round eleven faces (council F1-F8): a closed epic sized to its name, bar and count at a product's and a
+  // column's landing and opened at its own, the items beside it sized to their faces, 12 px text on phones and feet on
+  // desktops, one name size per product, a named part on every visible card, a wide program's columns in rows on a small
+  // desktop, a continuation that drops "here" first, and a desktop column's neighbours dimmed.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest11(p)
+      return p
+    }
+    const shot11 = (p, name) => p.screenshot({ path: `${SHOTS}/R11F-${name.replace(/\W+/g, '-')}.png` })
+    /** The cards on the map with their words (name, open name, pinned label, feet, every word), bar and how many cards they hold. */
+    const faces11 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5), bars = window.__zbBars()
+      return { W: s.width, H: s.height, here: window.__zb.here(), words, cards: window.__zbCards().map(c => {
+        const own = words.filter(w => w.id === c.id), r = c.box
+        return { id: c.id, box: r, peek: c.peek, whole: r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[1] + r[3] <= s.height + 0.5, seen: [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(s.width, r[0] + r[2]) - Math.max(0, r[0]), Math.min(s.height, r[1] + r[3]) - Math.max(0, r[1])],
+          own, title: own.find(w => w.role === 'title') ?? null, otitle: own.find(w => w.role === 'otitle') ?? null, sticky: own.find(w => w.role === 'tsticky') ?? null, feet: own.filter(w => ['foot', 'block'].includes(w.role)),
+          low: Math.max(r[1], ...own.map(w => w.box[1] + w.box[3])), bar: bars.find(b => b.id === c.id)?.box ?? null, kids: window.__zb.children(c.id).length, parent: window.__zbParent(c.id), inside: window.__zbInside(c.id) }
+      }) }
+    })
+    const one11 = c => `${c.id} ${c.box.map(Math.round).join(',')}${c.title ? ` "${c.title.text.replace(/\n/g, ' / ')}"@${c.title.px.toFixed(1)}` : ' unnamed'}`
+    const p320 = [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], p390 = [{ width: 390, height: 844 }, { touch: true }, 'phone 390']
+    const z200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], d1440 = [{ width: 1440, height: 900 }, {}, '1440'], d1920 = [{ width: 1920, height: 1080 }, {}, '1920']
+
+    // F1: at a product's and a column's landing on a phone and at 200% every closed epic is its name, bar and count: its bar
+    // within 30 px under its name's last line, or its summary's where it has room for one (390 Q3 "Refunds without tickets" 328x371 had 240 px between them, "Search
+    // that finds things" 80-130 px); its epic landing still opens it, items and all.
+    for (const [[vp, opt, name], q, least] of [[p390, '?in=p:harbor', 3], [p390, '?in=p:atlas-payments', 6], [p390, '?in=h:atlas-payments:2027-Q3', 1], [p390, '?in=h:harbor:month', 2],
+      [p320, '?in=p:harbor', 1], [p320, '?in=h:harbor:week', 1], [z200, '?in=p:harbor', 2], [z200, '?in=p:atlas-payments', 2], [z200, '?in=h:harbor:month', 1]]) {
+      const p = await open11(vp, q, opt)
+      const v = await faces11(p), epics = v.cards.filter(c => c.whole && c.kids > 0 && c.inside <= 0.02 && c.title), bad = []
+      for (const c of epics) {
+        const end = Math.max(...c.own.filter(w => w.role === 'title' || w.role === 'summary').map(w => w.box[1] + w.box[3]))
+        if (!c.bar || !c.feet.length) bad.push(`${one11(c)} without its bar and count`)
+        else if (c.bar[1] - end > 30) bad.push(`${one11(c)} ${Math.round(c.bar[1] - end)} px between its words and its bar`)
+      }
+      check(`R11 F1 ${name} ${q}: every closed epic is its name, bar and count, the bar within 30 px under its words`, epics.length >= least && bad.length === 0, `${epics.length} epics; ${bad.slice(0, 4).join(' | ')}`)
+      await shot11(p, `F1-${name}-${q}`)
+      await p.context().close()
+    }
+    for (const [vp, opt, name] of [p390, p320, z200]) {
+      const p = await open11(vp, '?in=i:e-sync', opt)
+      const v = await faces11(p), items = v.cards.filter(c => c.parent === 'i:e-sync' && c.title)
+      check(`R11 F1 ${name} ?in=i:e-sync: the epic's landing opens it, its items named`, v.here.at(-1) === 'i:e-sync' && items.length >= 2, `${v.here.join('>')}; ${items.map(one11).join(' | ')}`)
+      await p.context().close()
+    }
+
+    // F6: at 320 a product's landing is the product: its epics folded, no epic's items drawn (This week with Sync open and
+    // its items before).
+    {
+      const p = await open11(p320[0], '?in=p:harbor', p320[1])
+      const v = await faces11(p), inner = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && c.parent?.startsWith('i:'))
+      check('R11 F6 phone 320 ?in=p:harbor: the product\'s landing draws no epic\'s items', v.here.at(-1) === 'p:harbor' && inner.length === 0, inner.slice(0, 3).map(one11).join(' | '))
+      await shot11(p, 'F6-320-harbor')
+      await p.context().close()
+    }
+  }
+  // ======== end round eleven faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

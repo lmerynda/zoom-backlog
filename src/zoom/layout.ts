@@ -168,6 +168,33 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
   return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
 
+/**
+ * The height in units of an epic folded in a product read by width (model.ts buildBacklog, epics 'folded'): its name, bar
+ * and count. A name of one line at a product's landing (18 units, a glyph half an em, beside its icon on a row card's
+ * 190 units) takes FOLDED_ONE units, 49 px at 390 and 109 px at a column's landing; a longer one a row card's ROW_H.
+ */
+export function foldedHeight(title: string): number {
+  return title.length * 0.5 * 18 <= 190 ? FOLDED_ONE : ROW_H
+}
+export const FOLDED_ONE = 80
+
+/** The name size (CSS px) an epic's landing read by width draws the items beside the epic at (render.ts columnName). */
+export const BESIDE_NAME_PX = 16
+
+/**
+ * The height in units of an item beside an epic read by width (a row card in its column), in the layout an epic's landing
+ * is read in (model.ts buildBacklog, epics 'open'): as tall as its open face there needs (render.ts facePlan: its name,
+ * its status, its summary and the line counting its quotes, at a name of BESIDE_NAME_PX on a card PRODUCT_FILL of the
+ * map wide), so it ends a pad under its last line, never a row card of 110 units with half of it empty (170 px at 390).
+ * Glyphs are taken at half an em (Bahnschrift's); never taller than a row card.
+ */
+export function besideHeight(title: string, summary: string, quotes: number, blockers: number, read: ReadShape): number {
+  const s = (PRODUCT_FILL * read.width) / CARD_W, kk = BESIDE_NAME_PX / 24, wrap = (CARD_W * s) / kk - 2 * 22
+  const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.5 * size) / room)))
+  const face = 18 + lines(title, 24, wrap - 24 * 1.45, 3) * 24 * 1.2 + 8 + (blockers ? 14.5 * 1.2 + 8 : 0) + lines(summary || 'No summary yet.', 16, wrap, 6) * 16 * 1.2 + 16 + (quotes ? 13.5 * 1.2 + 6 + 16 : 0) + 22
+  return Math.min(ROW_H, (face * kk) / s)
+}
+
 /** Whether epic i is read by width (epicCard): its items in lanes, not packed by ELK. */
 export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
 

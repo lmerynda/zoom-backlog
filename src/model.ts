@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { CARD_H, contentAspect, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, STACK_MAX, stackColumns, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
+import { besideHeight, CARD_H, CARD_W, contentAspect, foldedHeight, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, STACK_MAX, stackColumns, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -164,9 +164,12 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 /**
  * `today` (an ISO date) marks a quarter that has ended as past. `read`: how the map reads a product (layout.ts
  * readShape), null on a desktop: there a product is a landscape card; else its card is as tall as its columns stacked
- * for that width need.
+ * for that width need. `epics`, read by width: 'open', each epic as tall as its items wrapped to the map's width
+ * (epicCard), the layout an epic's landing and the cards inside it are read in; 'folded', each a row card (its name,
+ * bar and count), the layout a product's and a column's landings are read in (main.ts ensureFor). A desktop folds its
+ * epics into row cards either way.
  */
-export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null): Backlog {
+export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded'): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
@@ -200,12 +203,24 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    // Read by width, an epic in a stacked column is as tall as its items wrapped to the map's width (layout.ts epicCard).
+    // Read by width with its epics open, an epic in a stacked column is as tall as its items wrapped to the map's width (layout.ts
+    // epicCard); with them folded, as tall as its name, bar and count (foldedHeight).
     const shapeOf = (epic: string, h: Horizon, cards: number) => {
       const n = openKids(epic, h).length
-      return read && n && cards <= STACK_MAX ? epicCard(n, read) : null
+      if (!read || !n || cards > STACK_MAX) return null
+      if (epics === 'open') return epicCard(n, read)
+      // Folded, an epic is its name, bar and count: a row card, shorter where its name takes one line.
+      const fh = foldedHeight(openById.get(epic)?.title ?? '')
+      return { size: [CARD_W, fh] as [number, number], header: (0.16 * CARD_H) / fh }
     }
-    const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k])?.size[1] : null) ?? ROW_H))
+    // Beside them, an item is as tall as its open face at an epic's landing needs (layout.ts besideHeight), its band as
+    // tall in units as a row card's.
+    const besideOf = (it: Item, cards: number) => {
+      if (!read || epics !== 'open' || cards > STACK_MAX) return null
+      const h = besideHeight(it.title, it.summary, it.evidence.length, it.blockedBy.filter(b => openById.has(b)).length, read)
+      return { size: [CARD_W, h] as [number, number], header: (0.16 * CARD_H) / h }
+    }
+    const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k]))?.size[1] ?? ROW_H))
     const { sizes, cells } = productColumns(heights, done.length, read)
     const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
     add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
@@ -232,7 +247,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
       for (const it of own) {
-        addItem(it, itemId(it.id), horizonNodeId(pid, h), it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : null)
+        addItem(it, itemId(it.id), horizonNodeId(pid, h), it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col]))
         if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id), null)
       }
       for (const e of visiting) {
