@@ -5609,6 +5609,9 @@ try {
       const p = await open11(vp, '?in=i:e-sync', opt)
       const v = await faces11(p), items = v.cards.filter(c => c.parent === 'i:e-sync' && c.title)
       check(`R11 F1 ${name} ?in=i:e-sync: the epic's landing opens it, its items named`, v.here.at(-1) === 'i:e-sync' && items.length >= 2, `${v.here.join('>')}; ${items.map(one11).join(' | ')}`)
+      // The items beside it end close under their last line (390: 168 px slabs with 88 px empty under a name and a line).
+      const beside = v.cards.filter(c => c.whole && c.otitle && c.parent === 'h:harbor:week'), slack = beside.map(c => c.box[1] + c.box[3] - c.low)
+      check(`R11 F1 ${name} ?in=i:e-sync: the items beside the open epic end within 36 px under their last line`, slack.every(s => s <= 36), beside.map((c, k) => `${c.id} ${Math.round(c.box[3])} px tall, ${Math.round(slack[k])} px under its words`).join(' | '))
       await p.context().close()
     }
 
