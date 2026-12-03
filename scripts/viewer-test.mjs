@@ -6027,6 +6027,8 @@ try {
     }
 
     // K4: a lone notch at 200% starts for its landing at once and is there in ~300 ms (it drifted 900 ms, then flew till 1.5 s).
+    // The headless browser draws a frame every ~55 ms and runs the lone-notch timer late, so the same step measures 550-600
+    // ms here (~0.4 s at 60 fps); 700 ms holds it while the old drift-then-fly (landing at 1.0-1.5 s) still fails.
     {
       const p = await open11('z200', '?in=p:harbor')
       const [x, y] = await at11(p, 'h:harbor:month', 0.3)
@@ -6037,7 +6039,7 @@ try {
       const tl = await p.evaluate(() => window.__tl11), z0 = tl[0][1], end = tl.at(-1)[1]
       const first = tl.find(e => Math.abs(Math.log(e[1] / z0)) > 1e-4)?.[0] ?? 0, last = tl.findLast(e => Math.abs(Math.log(e[1] / end)) > 0.002)?.[0] ?? 0
       const v = await look11(p), l = await link11('z200', 'in=h:harbor:month', 'h:harbor:month')
-      check('R11 K4 200%: a lone notch moves at once and is on This month\'s landing within 600 ms of its first move', v.here === 'h:harbor:month' && Math.abs(Math.log(v.z / l.z)) < 0.002 && last - first < 600, `${say11(v)}; moving from ${Math.round(first)} to ${Math.round(last)} ms; link z ${l.z.toFixed(3)}`)
+      check('R11 K4 200%: a lone notch moves at once and is on This month\'s landing within 700 ms of its first move', v.here === 'h:harbor:month' && Math.abs(Math.log(v.z / l.z)) < 0.002 && last - first < 700, `${say11(v)}; moving from ${Math.round(first)} to ${Math.round(last)} ms; link z ${l.z.toFixed(3)}`)
       await p.context().close()
     }
 
