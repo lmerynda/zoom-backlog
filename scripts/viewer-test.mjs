@@ -5557,6 +5557,129 @@ try {
   }
   // ======== end round ten faces
 
+  // ======== Round eleven camera (council K1-K8): every rest is a landing, after a change too. Mark done, Drop, Undo and
+  // Redo rest on the landing the change was made from where it still holds the card, else on the card's column, as its
+  // link frames it; every Undo and Redo of a change (after a reload too) returns to where it was made; reduced motion
+  // repaints at once; a lone notch steps at once; the desktop place follows the picture; + goes into the card pointed at;
+  // - returns to the frame left; close landings count a pinch as one.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V11 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open11 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V11[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest11(p)
+      p.cdp = await ctx.newCDPSession(p)
+      p.box = await p.locator('#canvas').boundingBox()
+      return p
+    }
+    const look11 = (p, ids = []) => p.evaluate(ids => {
+      const s = document.getElementById('stage'), r = {}
+      for (const id of ids) r[id] = window.__zb.cardRect(id)?.map(v => Math.round(v * 10) / 10) ?? null
+      return { here: window.__zb.here().at(-1) ?? null, sel: window.__zb.selected(), z: window.__zb.zoom(), W: s.clientWidth, H: s.clientHeight, url: decodeURIComponent(location.search), r, details: document.querySelector('#details .title')?.textContent ?? '', crumbs: [...document.querySelectorAll('#crumbs .crumb')].map(c => c.textContent) }
+    }, ids)
+    const say11 = v => `${v.here} sel ${v.sel} z ${v.z.toFixed(3)} ${JSON.stringify(v.r)}`
+    const shot11 = (p, name) => p.screenshot({ path: `${SHOTS}/R11K-${name.replace(/\W+/g, '-')}.png` })
+    const near11 = (a, b, d = 1) => !!a && !!b && a.every((v, k) => Math.abs(v - b[k]) <= d)
+    /** How link ?<q> frames card `id` now, on a fresh page of this size: its rect, the place and the zoom. */
+    const link11 = async (size, q, id) => { const p = await open11(size, `?${q}`); const v = await look11(p, [id]); await p.context().close(); return v }
+    /** The latest change in Harbor on the server. */
+    const seq11 = async () => (await api('/api/products/harbor')).changes.at(-1)?.seq ?? 0
+    /** Waits for a round trip (the layout, the flight) and the rest after it. */
+    const after11 = async p => { await p.waitForTimeout(700); await rest11(p); await p.waitForTimeout(300); await rest11(p) }
+    /** Does `act` (a click, a key) that changes Harbor, waits till the server has the change, then for the rest after it. */
+    const change11 = async (p, act) => { const was = await seq11(); await act(); for (let k = 0; k < 50 && (await seq11()) <= was; k++) await p.waitForTimeout(100); await after11(p) }
+    const sheet11 = async p => { await p.locator('#sheet-grip').click(); await rest11(p) }
+    const press11 = async (p, ...keys) => { for (const k of keys) await change11(p, () => p.keyboard.press(k)) }
+    const pinch11 = async (p, x, y, from, to) => {
+      const touch = (type, d) => p.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d / 2, y, id: 0 }, { x: x + d / 2, y, id: 1 }] })
+      await touch('touchStart', from)
+      for (let k = 1; k <= 20; k++) { await touch('touchMove', from + ((to - from) * k) / 20); await p.waitForTimeout(8) }
+      await touch('touchEnd', 0); await p.waitForTimeout(300); await rest11(p)
+    }
+    const at11 = async (p, id, fy = 0.4) => { const r = (await look11(p, [id])).r[id]; return [p.box.x + r[0] + r[2] / 2, p.box.y + r[1] + Math.min(r[3] * fy, 300)] }
+    const harbor11 = async () => (await api('/api/products/harbor')).items
+
+    // K1: Mark done from a column lands on the card's new column, framed as ?in=d:harbor&at=<card> frames it (1440 rested
+    // on Harbor with the product at x = -1122); from the product (200%) it stays the product's link frame, the card revealed,
+    // never panned so stage shows past the product's edge (product at x = -92 with void to its right, a blank card).
+    {
+      const p = await open11('d1440', '?in=h:harbor:month&at=i:tablet-crash')
+      await change11(p, () => p.locator('#details [data-act="done"]').click())
+      const v = await look11(p, ['i:tablet-crash']), l = await link11('d1440', 'in=d:harbor&at=i:tablet-crash', 'i:tablet-crash')
+      check('R11 K1 1440: Mark done from This month rests on Done framed as its link frames it, the card selected', v.here === 'd:harbor' && v.sel === 'i:tablet-crash' && near11(v.r['i:tablet-crash'], l.r['i:tablet-crash']) && v.url === '?in=d:harbor&at=i:tablet-crash', `${say11(v)} url ${v.url}; link ${say11(l)}`)
+      await shot11(p, 'K1-1440-marked-done')
+      await press11(p, 'Control+z')
+      await p.context().close()
+    }
+    {
+      const p = await open11('z200', '?in=p:harbor&at=i:tablet-crash')
+      await change11(p, () => p.locator('#details [data-act="done"]').click())
+      const v = await look11(p, ['p:harbor', 'i:tablet-crash']), l = await link11('z200', 'in=p:harbor&at=i:tablet-crash', 'p:harbor'), pr = v.r['p:harbor']
+      check('R11 K1 200%: Mark done from the product rests on the product\'s link frame, the card revealed, no stage past its edges', v.here === 'p:harbor' && v.sel === 'i:tablet-crash' && near11(pr, l.r['p:harbor']) && pr[0] + pr[2] >= v.W - 14.5 && pr[1] + pr[3] >= v.H - 0.5, `${say11(v)}; link ${JSON.stringify(l.r['p:harbor'])} on ${v.W}x${v.H}`)
+      await shot11(p, 'K1-200-marked-done')
+      await press11(p, 'Control+z')
+      await p.context().close()
+    }
+    // 390, the sheet open: Mark done in This month, then from the product with the sheet on Changes, Ctrl+Z and Redo each
+    // rest on a landing across the map (they panned the product to [-56..290], void to 390, a blank card).
+    {
+      const p = await open11('p390', '?in=h:harbor:month&at=i:tablet-crash')
+      await sheet11(p)
+      await change11(p, () => p.locator('#details [data-act="done"]').click())
+      await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      await sheet11(p); await p.getByRole('tab', { name: 'Changes' }).click(); await rest11(p)
+      const bad = []
+      for (const [k, want] of [['Control+z', 'h:harbor:month'], ['Control+Shift+z', 'd:harbor'], ['Control+z', 'h:harbor:month']]) {
+        await press11(p, k)
+        const v = await look11(p, ['p:harbor', want]), pr = v.r['p:harbor'], c = v.r[want]
+        if (v.here !== want || v.sel !== 'i:tablet-crash' || pr[0] > 0.5 || pr[0] + pr[2] < v.W - 0.5 || c[0] < -0.5 || c[0] + c[2] > v.W + 0.5) bad.push(`${k}: ${say11(v)}`)
+      }
+      check('R11 K1 390, sheet on Changes: Undo, Redo, Undo rest on This month, Done, This month across the map', bad.length === 0, bad.join(' | '))
+      await shot11(p, 'K1-390-undo-redo-undo')
+      await p.context().close()
+    }
+
+    // K2: a change keeps where it was made through every Undo and Redo, and after a reload (390 from the epic: Undo 3.832 on
+    // the epic, Redo, Undo 9.564 on the item; 200%: 4.559 then 11.498; Undo after moving to the product rested on Harbor).
+    for (const size of ['p390', 'z200']) {
+      const p = await open11(size, '?in=i:e-sync&at=i:sync-queue')
+      if (size === 'p390') await sheet11(p)
+      await change11(p, () => p.locator('#details [data-act="done"]').click())
+      await press11(p, 'Control+z')
+      const first = await look11(p, ['i:e-sync'])
+      await press11(p, 'Control+Shift+z', 'Control+z')
+      const again = await look11(p, ['i:e-sync'])
+      check(`R11 K2 ${size}: Undo, Redo, Undo of Mark done from the epic all rest on the epic at one zoom`, first.here === 'i:e-sync' && again.here === 'i:e-sync' && again.sel === 'i:sync-queue' && Math.abs(Math.log(again.z / first.z)) < 0.005 && near11(again.r['i:e-sync'], first.r['i:e-sync']), `first ${say11(first)}; again ${say11(again)}`)
+      // Redo, then reload elsewhere and undo it from the log: back on the epic where it was made.
+      await press11(p, 'Control+Shift+z')
+      await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      if (size === 'p390') await sheet11(p)
+      await p.getByRole('tab', { name: 'Changes' }).click(); await rest11(p)
+      await change11(p, () => p.locator('#log li[data-product="harbor"] [data-act="undo"]').first().click())
+      const log = await look11(p, ['i:e-sync'])
+      check(`R11 K2 ${size}: after a reload, Undo from the log rests on the epic it was made from`, log.here === 'i:e-sync' && log.sel === 'i:sync-queue' && Math.abs(Math.log(log.z / first.z)) < 0.005, `${say11(log)}; first undo ${say11(first)}`)
+      await shot11(p, `K2-${size}-log-undo-after-reload`)
+      await p.context().close()
+    }
+    {
+      const p = await open11('d1440', '?in=h:harbor:month&at=i:tablet-crash')
+      await change11(p, () => p.locator('#details [data-act="done"]').click())
+      await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      await press11(p, 'Control+z')
+      const v = await look11(p, ['i:tablet-crash']), l = await link11('d1440', 'in=h:harbor:month&at=i:tablet-crash', 'i:tablet-crash')
+      check('R11 K2 1440: Undo after moving to the product rests on This month, where Mark done was made, as its link frames it', v.here === 'h:harbor:month' && v.sel === 'i:tablet-crash' && near11(v.r['i:tablet-crash'], l.r['i:tablet-crash']), `${say11(v)}; link ${say11(l)}`)
+      await p.context().close()
+    }
+
+  // ======== end round eleven camera
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

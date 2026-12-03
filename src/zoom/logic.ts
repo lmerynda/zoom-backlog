@@ -272,6 +272,26 @@ export function revealView(card: Rect, [cx, cy, z]: [number, number, number], st
   return [cx - best.dx / z, cy - best.dy / z, z]
 }
 
+/**
+ * View `view` of a place `place` (world units) held to its landing `land` (both centre and zoom, the same zoom): on an
+ * axis on which the place is larger than the stage, it is never moved so stage shows past the place's edges beyond what
+ * its landing shows there (a margin above a column's top, none past its foot); an axis on which it is smaller is left as
+ * it is. So revealing a card in a place wider or taller than the map never shows void beside it.
+ */
+export function keepOver(view: [number, number, number], land: [number, number, number], place: Rect, stage: Stage): [number, number, number] {
+  const [cx, cy, z] = view
+  const axis = (c: number, lc: number, a: number, size: number, span: number) => {
+    const s = size * z
+    if (s <= span) return c
+    // The place's near edge on screen at the landing, and the least and most it may be at: its far edge no nearer in than the stage's.
+    const at = (cc: number) => (a - cc) * z + span / 2, l = at(lc)
+    const lo = Math.min(l, span - s), hi = Math.max(l, 0), now = at(c)
+    const to = Math.min(Math.max(now, lo), hi)
+    return c + (now - to) / z
+  }
+  return [axis(cx, land[0], place[0], place[2], stage.w), axis(cy, land[1], place[1], place[3], stage.h), z]
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
@@ -501,29 +521,6 @@ export function underBand(view: [number, number, number], card: Rect, band: Rect
   const top = sy(card[1]), shown = Math.min(sy(band[1] + band[3]), top) - Math.max(0, sy(band[1]))
   const d = shown - BAND_SHOWN_PX
   return d > 0 ? [cx, cy + d / z, z] : view
-}
-
-/** The least on-screen width (CSS px) at which a card the user just moved is followed at the zoom the view has. */
-export const FOLLOW_PX = 60
-
-/**
- * Where the view goes after the user moves a card (a move, Mark done, Reopen), measured on the new layout: it holds
- * where the card is drawn whole in a clear area at this zoom (it glows there); pans at this zoom, the card in the
- * middle of the clear area, where it is drawn, FOLLOW_PX wide or more and fits a clear area at this zoom; else (too
- * small, too large, or inside a card too closed to draw it) it goes into the card, as a dive does. `view` is the
- * camera's centre and zoom, `card` world units.
- */
-export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
-  const z = view[2], sw = card[2] * z, sh = card[3] * z
-  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
-  if (wholeInView(card, view, stage)) return { kind: 'hold' }
-  return areas(stage).some(a => sw <= a[2] && sh <= a[3]) ? { kind: 'pan', view: diveView(card, stage, 1, z, z) } : { kind: 'dive' }
-}
-
-/** Whether a card (world units) is whole in one of the stage's clear areas with the camera at `view` (centre and zoom). */
-export function wholeInView(card: Rect, [cx, cy, z]: [number, number, number], stage: Stage): boolean {
-  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sw = card[2] * z, sh = card[3] * z
-  return areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
 }
 
 /**
