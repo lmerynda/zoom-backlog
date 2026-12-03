@@ -412,14 +412,27 @@ export class Renderer {
       // width named Harbor Notes at 16 px over This week at 26).
       const p = this.tree.parent[i]
       const under = column && p > 0 && this.data[p].kind === 'product' && !this.frame(p) && this.innerShown(p) > 0.02 ? this.bandTitlePx(p) / NAME_OVER : Infinity
-      size = Math.min(column ? COLUMN_TITLE : 10.5, Math.min(BAND_TITLE_PX, this.neighbourCap(i), under) / k)
-      wrap = column ? LW - 18 : Math.min(130, LW - 18)
+      const own = column ? COLUMN_TITLE : this.epicName(i, k)
+      size = Math.min(own, Math.min(BAND_TITLE_PX, this.neighbourCap(i), under) / k)
+      wrap = column ? LW - 18 : Math.min((130 * own) / 10.5, LW - 18)
     }
     const fits = (v: number) => (this.width(d.title, true) * v) / FONT_PX <= wrap - v * (ICON + ICON_GAP)
     const least = Math.min(size, Math.max(size * 0.8, BAND_PX / k))
     let v = size
     while (v > least && !fits(v)) v = Math.max(least, v - size * 0.04)
     return { px: v * k, fits: fits(v) }
+  }
+
+  /**
+   * An open epic's band name in its units at scale k: 10.5, or NAME_OVER times the largest its cards' names can be drawn (23
+   * units of the first card), up to 0.55 of its band's height: a phone's epic whose cards are read by width (stacked a
+   * card a row) names itself over them, never under them.
+   */
+  private epicName(i: number, k: number): number {
+    const kids = this.tree.children[i]
+    if (!kids.length) return 10.5
+    const hh = (headerShare(this.tree, i) * this.screenRect(i)[3]) / k, over = (NAME_UNITS.item * this.unitScale(kids[0]) * NAME_OVER) / k
+    return Math.max(10.5, Math.min(over, hh * 0.55))
   }
 
   /**
@@ -1666,7 +1679,7 @@ export class Renderer {
     }
     fill()
     // Band words stop growing at BAND_TITLE_PX for the name (the rest in step): a band is a heading, not a poster.
-    const title = d.kind === 'product' ? 0 : d.kind === 'horizon' || d.kind === 'done' ? COLUMN_TITLE : 10.5
+    const title = d.kind === 'product' ? 0 : d.kind === 'horizon' || d.kind === 'done' ? COLUMN_TITLE : this.epicName(i, o.k)
     // A neighbour's band is capped by the place (placeCap) as its cards are: it never outshines the place.
     const capPx = Math.min(BAND_TITLE_PX, this.neighbourCap(i))
     const f = title ? Math.min(1, capPx / (title * o.k)) : 1, z = (v: number) => v * f
@@ -1761,15 +1774,17 @@ export class Renderer {
         break
       default:
       {
-        const used = titled(z(10.5), 5.5, Math.min(130, LW - 18), hh - 2, false, Math.min(130, LW0 - 18))
+        // At its 10.5 units, or grown over its cards' names (epicName) with its foot, its room and its place in the band in step.
+        const grow = title / 10.5, foot = 8 * grow, nameY = grow > 1 ? Math.max(1, (hh - 1.2 - z(title) * 1.2) / 2) : 5.5, footY = grow > 1 ? Math.max(1, (hh - 1.2 - z(foot) * 1.2) / 2) : 7.5
+        const used = titled(z(title), nameY, Math.min(130 * grow, LW - 18), hh - 2, false, Math.min(130 * grow, LW0 - 18))
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
         // Its foot in the longest form that fits beside the name ("1 of 3 here · epic in This week", else "1 of 3 here"), whole
         // in that room or not drawn: never cut ("3 of 5 here · epic in This…" at 1440).
-        const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(8), z(8), room)[0]
-        if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(8)) / FONT_PX > LW - 9) break
-        this.text(i, 'hfoot', note, { ...base, size: z(8), color: d.blockers ? COLORS.warn : meta, ly: 7.5, right: true, lx: LW - 9, wrap: room, bold: !!d.blockers, whole: true })
+        const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(foot), z(foot), room)[0]
+        if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(foot)) / FONT_PX > LW - 9) break
+        this.text(i, 'hfoot', note, { ...base, size: z(foot), color: d.blockers ? COLORS.warn : meta, ly: footY, right: true, lx: LW - 9, wrap: room, bold: !!d.blockers, whole: true })
       }
     }
     // A band an edge of the map cuts, its name gone with the part past the edge or too long for the part that shows, keeps

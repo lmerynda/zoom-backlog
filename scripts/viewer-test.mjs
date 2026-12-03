@@ -4467,6 +4467,8 @@ try {
       for (const t of v.words.filter(w => w.role === 'htitle')) {
         for (const role of ['hfoot', 'halert', 'hgoal']) { const o = by(t.id, role); if (o && t.px < 1.15 * o.px - 0.05) bad.push(`${one9(t)} over ${role} @${o.px.toFixed(1)}`) }
         if (t.id.startsWith('p:')) for (const c of v.words.filter(w => w.role === 'htitle' && v.parents[w.id] === t.id)) if (t.px < 1.15 * c.px - 0.05) bad.push(`${one9(t)} over its column ${one9(c)}`)
+        // An open epic's name over its cards' names (C8: a phone's epic read by width draws its cards large).
+        if (t.id.startsWith('i:')) for (const c of v.words.filter(w => w.role === 'title' && v.parents[w.id] === t.id)) if (t.px < 1.15 * c.px - 0.05) bad.push(`${one9(t)} over its card ${one9(c)}`)
       }
       const place = v.here.at(-1), own = v.words.find(w => w.id === place && w.role === 'htitle')
       if (own) for (const g of v.words.filter(w => w.role === 'hgoal' && w.px > own.px + 0.05)) bad.push(`${one9(g)} over the place's name @${own.px.toFixed(1)}`)
@@ -4478,6 +4480,7 @@ try {
     for (const [[vp, opt, name], q] of [
       [phone320, '?in=p:harbor'], [phone320, '?in=p:trailhead'], [phone390, '?in=p:harbor'], [z200, '?in=p:harbor'], [z200, '?in=p:atlas-payments'],
       [d1440, '?in=p:trailhead'], [d1440, '?in=h:harbor:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=p:harbor'], [d1440, '?in=p:atlas-payments'],
+      [d1440, '?in=i:e-sync'], [z200, '?in=i:e-sync'], [phone390, '?in=i:e-sync'], [phone320, '?in=i:e-search'],
     ]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = bands9(v), product = q.startsWith('?in=p:') ? q.slice(4) : null
