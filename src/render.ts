@@ -148,7 +148,7 @@ const CHIP_CLEAR = 12
  * chips were 2 px from the edge); the line stops, and its leader runs, in the middle of that 12 px gutter, 6 px from the
  * map's edge and 6 from the cards' (they ran 1 and 3 px in).
  */
-const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 12, leader: 6, line: 6 })
+const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 2, leader: 6, line: 6 })
 
 interface Label { t: BitmapText; sig: string; lines: number }
 /** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
@@ -1973,7 +1973,10 @@ export class Renderer {
         full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
       }
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
-      const cut = edgeIn(this.cam.w).line, parts = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
+      // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
+      // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
+      const cut = edgeIn(this.cam.w).line, inner = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
+      const parts = inner.length ? inner : clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
       if (!parts.length) continue
       const first = parts[0], last = parts[parts.length - 1]
       const startIn = first[0] === full[0] && first[1] === full[1]
@@ -2137,6 +2140,9 @@ export class Renderer {
     // A leader on a narrow map runs only in the gutter: never along or across a card or an open card's edge (it would run
     // down the epic's border 12 px in to its chip below).
     const aside = narrow ? [...floats(0), ...this.cards.map(b => b.r), ...this.frames] : floats(0)
+    // A chip docked on the card its line leaves may be led to over that card's edge, where the map leaves no gutter (320
+    // with the sheet open: the queue fills the 187 px strip, and its link to Retry had no label at all).
+    const asideOf = (c: Chip) => (narrow ? [...floats(0), ...this.cards.filter(b => b.i !== c.near).map(b => b.r), ...this.frames] : aside)
     for (const [reach, room, lines, m, pad, size] of tries) {
       const floating = floats(pad), padX = Math.round(size * 0.58), padY = Math.round(size / 3), u = size / 12
       // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
@@ -2165,7 +2171,7 @@ export class Renderer {
         }
         // A spot whose leader would run along the map's edge within CHIP_CLEAR px of what floats there (round Fit's corner, 2
         // px past it at 200%) is no spot.
-        const clear = spots.filter(o => !this.leaderCrosses(c, [...o.at, bw, bh], o.turn, aside))
+        const clear = spots.filter(o => !this.leaderCrosses(c, [...o.at, bw, bh], o.turn, asideOf(c)))
         if (!clear.length) return null
         const best = clear.map(o => ({ ...o, run: reachOf(c, [...o.at, bw, bh], o.turn) })).reduce((b, o) => (o.run < b.run - 1 ? o : b))
         return { ...best, text, full, bw, bh, ink }
