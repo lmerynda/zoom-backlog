@@ -1714,12 +1714,14 @@ export class Renderer {
         // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
         const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
-        // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, the last
-        // ending in "…" (more below); cut at a side its name is a small label pinned in the part that shows ('tsticky', as a cut band's
-        // is, whole or not at all. No visible card is blank (1440's This month beside This week at zoom 16).
+        // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
+        // they hold it, else a small label pinned in the part that shows, else those lines with the last ending in "…" (more
+        // below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all. No visible
+        // card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where a label fits.
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
-          if (p.below && rows >= 1) {
+          if (p.below && rows >= 1 && rows < own.lines(size)) pin(Math.min(PARENT_PX, size * o.k))
+          if (p.below && rows >= 1 && !this.shows(i, 'tsticky')) {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
             if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: p.t + (size * 1.2 - size * ICON) / 2, size: size * ICON })
