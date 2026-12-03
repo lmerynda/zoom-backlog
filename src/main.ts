@@ -509,21 +509,10 @@ class App implements Ctx {
   followMove(nodeId: string) {
     const t = this.backlog.tree, i = t.byId.get(nodeId) ?? -1
     if (i <= 0) return
-    // The view rests on a landing's place after the edit, framed by that landing in the clear map (less the dock or the
-    // sheet): the card itself where it was the place (an item landed on, marked done or its undo); else the place holding
-    // it where that place's landing shows it whole (a card marked done from its product's overview, an undone Drop's parent).
+    // The card was the place (an item landed on, marked done or its undo): the view lands on it again where it now is,
+    // framed in the clear map (less the dock or the sheet), and it stays the place.
     const place = this.where().at(-1)!
     if (place === i) { this.select(nodeId, true); return }
-    if (place > 0 && t.isAncestor(place, i)) {
-      const aim = this.upAim(place)
-      if (wholeInView(this.rectOf(i), aim(), this.stage())) {
-        const from = this.view()
-        this.select(nodeId)
-        const [x, y, z] = this.aimAt(place, aim)
-        this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[place].id })
-        return
-      }
-    }
     const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
     if (f.kind === 'dive') { this.select(nodeId, true); return }
     this.select(nodeId)
@@ -531,10 +520,13 @@ class App implements Ctx {
     const from = this.view(), frame = this.framing(i, this.cam.z)
     // The card or a card holding it lands at this zoom with the card whole (an undo putting a card back into This week,
     // landed on before; an item landed on, marked done): the view goes to that landing, which is then the place, not to
-    // the card centred off to one side under its column's band.
-    if (frame) {
-      const [x, y, z] = this.aimAt(frame.node, () => this.landing(frame.node).view)
-      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[frame.node].id })
+    // the card centred off to one side under its column's band. Else the place holding it, where its landing shows the
+    // card whole (a card marked done from its product's overview): never a pan that leaves the place cut.
+    const up = place > 0 && t.isAncestor(place, i) ? { node: place, view: this.upAim(place) } : null
+    const to = frame ? { node: frame.node, view: () => this.landing(frame.node).view } : up && wholeInView(this.rectOf(i), up.view(), this.stage()) ? up : null
+    if (to) {
+      const [x, y, z] = this.aimAt(to.node, to.view)
+      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[to.node].id })
       return
     }
     const [x, y, z] = this.flyToView(f.view)
