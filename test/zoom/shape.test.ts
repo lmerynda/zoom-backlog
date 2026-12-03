@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, EPIC_BAND, epicCard, PAD, stackedSize, stackSize, type LocalLayout } from '../../src/zoom/layout.ts'
+import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -119,42 +119,65 @@ describe('a product read by width', () => {
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
   const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read) }
-  it('wraps its items to the map\'s width: two across on every phone and at 200%, three from 480 px', () => {
-    for (const [width, across] of [[300, 1], [320, 2], [390, 2], [464, 2], [479, 2], [480, 3]]) {
+  it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
+    for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
       expect(n.size).toEqual(epicCard(3, { width, across: 2 }).size)
-      // Its items' rows and gutters down, at the card's inner width as many base cards and gutters across as it takes.
-      expect(n.size![1]).toBeCloseTo(EPIC_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * 150 + (rows + 1) * 56)) / (across * 240 + (across + 1) * 56), 6)
-      // Its band stays EPIC_BAND units, as on a row card.
-      expect(headerShare(bl.tree, e) * n.size![1]).toBeCloseTo(EPIC_BAND, 6)
+      expect(n.lanes).toBe(across)
+      // Its items' rows and gaps down, at the card's inner width as many items and gaps across as it takes.
+      expect(n.size![1]).toBeCloseTo(LANED_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * CARD_H + (rows + 1) * STACK_GAP)) / (across * 240 + (across + 1) * STACK_GAP), 6)
+      // Its band LANED_BAND units: its name over its count.
+      expect(headerShare(bl.tree, e) * n.size![1]).toBeCloseTo(LANED_BAND, 6)
       // Its column is as tall as its cards: the epic and a row card, STACK_GAP apart, under the band.
       const week = bl.tree.byId.get('h:p:week')!
       expect(bl.tree.nodes[week].size![1]).toBeCloseTo(80 + 2 * 14 + n.size![1] + 22 + ROW_H, 6)
     }
   })
-  it('more across where the map has room for them (a tablet held upright), never more than it has items', () => {
+  it('more across where the map has room for them (a tablet held upright), never more than it has items or two', () => {
     expect(epicCard(3, { width: 700, across: 2 }).size[1]).toBeLessThan(epicCard(3, { width: 390, across: 2 }).size[1])
     expect(epicCard(3, { width: 900, across: 2 })).toEqual(epicCard(3, { width: 540, across: 2 }))
-    expect(epicCard(1, { width: 2000, across: 2 })).toEqual(epicCard(1, { width: 320, across: 2 }))
+    // An epic of one item is never taller than one of two (Neon round ten: 202.8 units to 128.5); an empty one a row's room.
+    // At 320 (one lane) a second item is a second row.
+    expect(epicCard(1, { width: 320, across: 2 }).size[1]).toBeLessThan(epicCard(2, { width: 320, across: 2 }).size[1])
+    for (const width of [390, 464, 2000]) {
+      expect(epicCard(1, { width, across: 2 })).toEqual(epicCard(2, { width, across: 2 }))
+      expect(epicCard(0, { width, across: 2 })).toEqual(epicCard(1, { width, across: 2 }))
+    }
+    // At a product's landing an epic costs its band and its items' rows: 1 item at 390 134 units (202.8 before), 2 items
+    // 134 (128.5), 5 items 271 (267); at 320 one lane, 2 items 337.
+    expect(epicCard(1, { width: 390, across: 2 }).size[1]).toBeLessThan(140)
+    expect(epicCard(5, { width: 390, across: 2 }).size[1]).toBeLessThan(275)
+    expect(epicCard(2, { width: 320, across: 2 }).size[1]).toBeLessThan(340)
     expect(stackedSize(1, [], 80)).toEqual(stackSize(1, 1, 80))
     expect(stackedSize(2, [ROW_H, 300, ROW_H], 80)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
   })
-  it('its items keep a card\'s shape inside it, so an item lands as wide as anywhere else', () => {
-    for (const width of [320, 390]) {
-      const bl = build({ width, across: 2 }), local = new Map<number, LocalLayout>()
+  it('its items fill its lanes, as wide as its inner width allows, a lone one as large as one of two', () => {
+    const place = (bl: ReturnType<typeof build>) => {
+      const local = new Map<number, LocalLayout>()
       for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
-        // The epic's items packed as ELK packs them: a gutter round and between, as many across as epicCard wraps them.
-        const across = 2
-        const cells = j.cells ?? j.children.map((_, k): [number, number] => [k % across, Math.floor(k / across)])
-        const g = gridPlace(cells, j.sizes, j.gap)
+        expect(j.cells).toBeDefined()
+        const g = gridPlace(j.cells!, j.sizes, j.gap)
         local.set(j.id, { id: j.id, w: g.w, h: g.h, children: j.children, pos: g.pos, size: j.sizes.flat(), gap: j.gap, routes: [] })
       }
-      const world = placeWorld(bl.tree, local)
+      return placeWorld(bl.tree, local)
+    }
+    for (const width of [320, 390]) {
+      const bl = build({ width, across: 2 }), world = place(bl), e = bl.tree.byId.get('i:e')!, lanes = bl.tree.nodes[e].lanes!
+      const inner = world.rect[e * 4 + 2] * (1 - 2 * PAD)
       for (const id of ['i:x', 'i:y', 'i:z']) {
         const i = bl.tree.byId.get(id)!
-        expect(world.rect[i * 4 + 2] / world.rect[i * 4 + 3]).toBeCloseTo(CARD_W / 150, 6)
+        expect(world.rect[i * 4 + 2] / world.rect[i * 4 + 3]).toBeCloseTo(CARD_W / CARD_H, 6)
+        expect(world.rect[i * 4 + 2]).toBeCloseTo((inner * CARD_W) / (lanes * CARD_W + (lanes + 1) * STACK_GAP), 6)
+        // Inside the epic's card, under its band.
+        expect(world.rect[i * 4]).toBeGreaterThan(world.rect[e * 4])
+        expect(world.rect[i * 4 + 1] + world.rect[i * 4 + 3]).toBeLessThan(world.rect[e * 4 + 1] + world.rect[e * 4 + 3])
       }
     }
+    // One item at 390: as wide as each of two, centred across the epic.
+    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }) })()
+    const w1 = place(one), e1 = one.tree.byId.get('i:e')!, x1 = one.tree.byId.get('i:x')!, two = build({ width: 390, across: 2 }), w2 = place(two)
+    expect(w1.rect[x1 * 4 + 2]).toBeCloseTo(w2.rect[two.tree.byId.get('i:x')! * 4 + 2], 6)
+    expect(w1.rect[x1 * 4] + w1.rect[x1 * 4 + 2] / 2).toBeCloseTo(w1.rect[e1 * 4] + w1.rect[e1 * 4 + 2] / 2, 6)
   })
   it('a desktop\'s epic, and one in a column too full to stack, keep the row card', () => {
     const desk = build(null)

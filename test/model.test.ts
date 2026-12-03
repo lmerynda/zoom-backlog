@@ -57,7 +57,9 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    expect(copy.d.foot).toBe('1 of 3 here · epic in This week')
+    expect(copy.d.foot).toBe('0 of 3 done · 1 here · epic in This week')
+    // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
+    expect(copy.d.progress).toEqual(home.d.progress)
     expect(copy.kids).toEqual(['i:merge'])
     expect(node('i:merge').d.tone).toBe('month')
   })
@@ -72,7 +74,7 @@ describe('an item keeps its own horizon', () => {
     expect(node('i:e').kids).toEqual([])
     expect(node('i:e').d.foot).toBe('0 of 2 done · 2 elsewhere')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '2 of 2 here · epic in This week'])
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · 2 here · epic in This week'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -251,12 +253,20 @@ describe('the portfolio grid (council round four C8, C11)', () => {
   it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
     const area: [number, number] = [1050, 760]
     const g = portfolioGrid(12, [area])
-    expect(g.gap).toBe(56)
+    // In rows, a board: half a gutter apart (council round ten F7: 880 x 440 of a 1050 x 848 stage a gutter apart).
+    expect(g.gap).toBe(28)
     expect(g.byWidth).toBe(false)
-    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 56 }, 12, area) - 1e-9)
+    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 28 }, 12, area) - 1e-9)
+    // Its cards a tenth larger or more than the best a gutter apart.
+    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(Math.max(...[1, 2, 3, 4, 5, 6, 12].map(cols => whole({ cols, gap: 56 }, 12, area))) * 1.1)
     expect(whole(g, 12, area)).toBeGreaterThanOrEqual(NAME_READ_PX)
     // A wider, lower map takes four across rather than three.
     expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
+  })
+  it('keeps a gutter between a desktop\'s few products in a row or two', () => {
+    expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
+    expect(portfolioGrid(1, [[1050, 760]]).gap).toBe(56)
+    expect(portfolioGrid(6, [[1500, 760]]).gap).toBe(56)
   })
   it('shows three products one across on a portrait phone, close together, taking its width', () => {
     const g = portfolioGrid(3, [[374, 650]])
@@ -317,7 +327,7 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('1 of 2 here · epic in Q2 2027')
+    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · 1 here · epic in Q2 2027')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 
@@ -391,9 +401,14 @@ describe('footNotes', () => {
     expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
     expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
-  it('shortens an epic copy\'s foot to how many of its items are here', () => {
-    expect(footNotes(null, '1 of 3 here · epic in This week')).toEqual(['1 of 3 here · epic in This week', '1 of 3 here'])
-    expect(footNotes(null, '12 of 120 here · epic in Q2 2027')).toEqual(['12 of 120 here · epic in Q2 2027', '12 of 120 here'])
+  it('shortens an epic copy\'s foot to its progress and how many of its items are here, never to a bare count', () => {
+    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in This week')).toEqual(['0 of 3 done · 1 here · epic in This week', '0 of 3 done · 1 here'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 here · epic in Q2 2027')).toEqual(['12 of 120 done · 14 here · epic in Q2 2027', '12 of 120 done · 14 here'])
+    expect(footNotes([0, 0], 'No items yet · 0 here · epic in Later')).toEqual(['No items yet · 0 here · epic in Later', 'No items yet · 0 here'])
+  })
+  it('keeps a foot with no tally whole', () => {
+    expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])
+    expect(footNotes(null, '')).toEqual([''])
   })
   it('shortens a product tally without inventing an elsewhere count', () => {
     expect(footNotes([3, 51], '3 of 51 items done')).toEqual(['3 of 51 items done', '3 of 51 done'])
