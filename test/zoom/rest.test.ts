@@ -63,6 +63,27 @@ describe('a zoom gesture on a narrow map rests on the next landing the way it mo
   })
 })
 
+describe('landings close together count a gesture up to 2.5x as one', () => {
+  // A 320 phone's Harbor: the portfolio's fit, the product, This week, its epic and its item at zooms 0.6, 1.253, 1.408, 1.572, 2.012.
+  const phone = [0.6, 1.253, 1.408, 1.572, 2.012].map((z, node) => ({ node, w: 320 * z }))
+  const at = (start: number, k: number) => restRung(start, phone[start].w * k, phone)?.node
+  it('a 2x pinch from the product goes into This week, not on to the item', () => {
+    expect(at(1, 2)).toBe(2)
+    expect(at(1, 2.5)).toBe(2)
+  })
+  it('a 0.5x pinch out of the item or the epic steps out one landing, never straight to the portfolio', () => {
+    expect(at(4, 0.5)).toBe(3)
+    expect(at(3, 0.5)).toBe(2)
+  })
+  it('past 2.5x it goes on to the landing it ended nearest', () => {
+    expect(at(1, 3.2)).toBe(4)
+  })
+  it('where the next landing is 1.3x or further, the landing it ended nearest that way, as before', () => {
+    expect(at(0, 2.2)).toBe(1)
+    expect(at(0, 2.6)).toBe(3)
+  })
+})
+
 describe('a selection is revealed by the least pan, each axis on its own', () => {
   const map: [number, number, number, number] = [0, 0, 464, 450]
   it('a column already across the map that is cut only at the foot moves only up and down (200%: This month stayed in view)', () => {

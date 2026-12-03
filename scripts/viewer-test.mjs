@@ -5693,6 +5693,21 @@ try {
       await p.context().close()
     }
 
+    // K4: a lone notch at 200% starts for its landing at once and is there in ~300 ms (it drifted 900 ms, then flew till 1.5 s).
+    {
+      const p = await open11('z200', '?in=p:harbor')
+      const [x, y] = await at11(p, 'h:harbor:month', 0.3)
+      await p.mouse.move(x, y)
+      await p.evaluate(() => { window.__tl11 = []; const t0 = performance.now(); const f = () => { window.__tl11.push([performance.now() - t0, window.__zb.zoom()]); if (performance.now() - t0 < 2000) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await p.mouse.wheel(0, -100); await p.waitForTimeout(2100)
+      // From its first moved frame (the wheel event reaches the page when it does) to its last.
+      const tl = await p.evaluate(() => window.__tl11), z0 = tl[0][1], end = tl.at(-1)[1]
+      const first = tl.find(e => Math.abs(Math.log(e[1] / z0)) > 1e-4)?.[0] ?? 0, last = tl.findLast(e => Math.abs(Math.log(e[1] / end)) > 0.002)?.[0] ?? 0
+      const v = await look11(p), l = await link11('z200', 'in=h:harbor:month', 'h:harbor:month')
+      check('R11 K4 200%: a lone notch moves at once and is on This month\'s landing within 600 ms of its first move', v.here === 'h:harbor:month' && Math.abs(Math.log(v.z / l.z)) < 0.002 && last - first < 600, `${say11(v)}; moving from ${Math.round(first)} to ${Math.round(last)} ms; link z ${l.z.toFixed(3)}`)
+      await p.context().close()
+    }
+
     // K5: on a desktop the column under the pointer is the place from its landing's zoom on (1440 Harbor: Harbor till 11.6,
     // This week's landing 6.49).
     {
@@ -5706,7 +5721,49 @@ try {
       await p.context().close()
     }
 
+    // K6: + goes into the card under the pointer (200% with nothing selected went to This month and to "Retry sends").
+    for (const [q, over] of [['p:harbor', 'h:harbor:week'], ['i:e-sync', 'i:sync-queue']]) {
+      const p = await open11('z200', `?in=${q}`)
+      const [x, y] = await at11(p, over, 0.4)
+      await p.mouse.move(x, y); await p.locator('#canvas').focus(); await p.keyboard.press('+'); await after11(p)
+      const v = await look11(p)
+      check(`R11 K6 200%: + from ${q} with the pointer over ${over} goes into it`, v.here === over, say11(v))
+      await p.context().close()
+    }
+
+    // K7: + into a product and - back returns the portfolio to the frame it left (320 program: the first row's top went
+    // from 27 to -57).
+    {
+      const p = await open11('p320')
+      const before = await look11(p), first = (await p.evaluate(() => window.__zb.children(''))).map(c => c.id)
+      const r0 = (await look11(p, first)).r
+      await p.locator('#canvas').focus(); await press11(p, '+')
+      const mid = await look11(p)
+      await press11(p, '-')
+      const v = await look11(p, first), moved = first.filter(id => !near11(v.r[id], r0[id]))
+      check('R11 K7 320 program: + into a product and - back, the portfolio returns to the frame it left', !before.here && mid.here?.startsWith('p:') && !v.here && moved.length === 0, `in ${mid.here}; moved ${moved.slice(0, 3).map(id => `${id} ${JSON.stringify(r0[id])} -> ${JSON.stringify(v.r[id])}`).join(' | ')}`)
+      await shot11(p, 'K7-320-program-minus')
+      await p.context().close()
+    }
+
+    // K8: on a 320 phone, whose landings lie 12% apart, a 2x pinch from the product steps into This week (it went on to an
+    // item) and 0.5x out of the epic to This week (it went to the portfolio); past the item a pinch eases back to the item's
+    // frame (it rested at 3.534, the item overflowing).
+    {
+      const bad = []
+      for (const [q, over, k, want] of [['p:harbor', 'h:harbor:week', 2, 'h:harbor:week'], ['i:e-sync', 'i:e-sync', 0.5, 'h:harbor:week'], ['i:sync-queue', 'i:sync-queue', 1.6, 'i:sync-queue']]) {
+        const p = await open11('p320', `?in=${q}`)
+        const [x, y] = await at11(p, over)
+        await pinch11(p, x, y, 80, 80 * k)
+        const v = await look11(p, [want]), l = await link11('p320', `in=${want}`, want)
+        if (v.here !== want || !near11(v.r[want], l.r[want])) bad.push(`${k}x from ${q}: ${say11(v)}; link ${say11(l)}`)
+        await p.context().close()
+      }
+      check('R11 K8 320: a 2x pinch steps one landing, 0.5x one out, and past the item it eases back to its link frame', bad.length === 0, bad.join(' | '))
+    }
+  }
   // ======== end round eleven camera
+
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

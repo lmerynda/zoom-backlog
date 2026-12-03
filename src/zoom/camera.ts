@@ -107,6 +107,9 @@ export class Camera {
     // No zoom (a sideways scroll) is no move: it neither stops a flight nor takes the camera.
     if (factor === 1) return
     this.hand()
+    // A zoom during a flight (a second notch while the first one's step flies) goes on from where the flight is, not
+    // from the zoom it set out from.
+    if (this.fly) this.targetLogZ = Math.log(this.z)
     this.fly = null
     this.vx = this.vy = 0
     if (!this.anchor || this.anchor.sx !== sx || this.anchor.sy !== sy) {

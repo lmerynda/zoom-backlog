@@ -214,13 +214,19 @@ export function wheeledIn(w: number, fitW: number, W: number, H: number): boolea
 
 /** How far past the landing it began on (log zoom, about 8%) a zoom gesture must end to go on to another. */
 export const REST_STEP = Math.log(1.08)
+/** Landings nearer each other than this (a 320 phone's product, column, epic: 1.25, 1.41, 1.57) are close together. */
+export const CLOSE_RUNGS = 1.3
+/** The largest gesture (2.5x either way) that steps only one landing where the next one that way is close (CLOSE_RUNGS). */
+export const ONE_RUNG = 2.5
 
 /**
  * Where a zoom gesture comes to rest, its landings `rungs` shallowest first (the portfolio's fit, the product's, then the
  * column, epic and item under the gesture), each measured as how wide the product the gesture is in is drawn there (CSS
  * px): the gesture began on rungs[`start`] (the deepest of them holding the place it began in) and ended `w` px wide.
  * Ended within REST_STEP of that landing, it eases back to it; past it either way, it goes on to the nearest landing that
- * way (the next one, or for a big gesture the one it ended nearest beyond). So a modest pinch steps one landing, and the
+ * way (the next one, or for a big gesture the one it ended nearest beyond). Where the next landing that way lies within
+ * CLOSE_RUNGS of the start, a gesture of up to ONE_RUNG is one landing: a 2x pinch on a 320 phone, whose landings lie
+ * 12% apart, steps one, not three. So a modest pinch steps one landing, and the
  * view never rests half-way. A gesture made of `steps` discrete steps (each + or - pressed, a lone wheel notch: in
  * positive, out negative) moves exactly that many landings, however close together they lie. A landing at no deeper zoom
  * than the one before it is passed over (one passed over as the start counts as the landing kept before it); with none
@@ -237,6 +243,8 @@ export function restRung(start: number, w: number, rungs: readonly Rung[], steps
   const away = (r: Rung, x: number) => Math.abs(Math.log(x / r.w))
   if (steps) return ladder[Math.min(Math.max(k + steps, 0), ladder.length - 1)]
   const d = Math.log(w / ladder[k].w)
+  const next = d > REST_STEP ? ladder[k + 1] : d < -REST_STEP ? ladder[k - 1] : undefined
+  if (next && away(next, ladder[k].w) < Math.log(CLOSE_RUNGS) && Math.abs(d) <= Math.log(ONE_RUNG)) return next
   const beyond = d > REST_STEP ? ladder.slice(k + 1) : d < -REST_STEP ? ladder.slice(0, k) : []
   return beyond.reduce((b, r) => (away(r, w) < away(b, w) ? r : b), beyond[0] ?? ladder[k])
 }
