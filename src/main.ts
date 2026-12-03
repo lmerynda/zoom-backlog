@@ -309,6 +309,8 @@ class App implements Ctx {
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
+    this.renderer.landed = builds.read ? null : i => this.cam.z >= this.landing(i).view[2] * 0.98
     if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
     this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)

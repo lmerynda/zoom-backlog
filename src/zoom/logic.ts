@@ -359,7 +359,18 @@ export interface PlaceMap {
   /** Card i's rectangle on screen, CSS px. */
   rect(i: number): Rect
   children(i: number): readonly number[]
+  /**
+   * Whether the view is at or past card i's landing zoom. Given only on a map that reads products as landscape cards (a
+   * desktop), where the place follows what the picture shows (see findPlace); absent on a map read by width, whose
+   * gestures rest on landings.
+   */
+  landed?(i: number): boolean
 }
+
+/** On a desktop, the share of the stage's short side a card inside a product must cover, across and down, to be the place. */
+export const SHOWN_SHARE = 0.38
+/** Once the place, it stays so while it covers this share of the short side, across and down. */
+export const SHOWN_HOLD = 0.3
 
 /**
  * The place the view is in (render.ts findHere), root (0) first: the deepest card that fills the view. A child of the
@@ -376,7 +387,10 @@ export interface PlaceMap {
  * moves on to, stays while it spans half the view on one axis and, on the other, three tenths of the view or half of
  * itself, and a third of the clear width or outweighs its siblings; the held child stays so too while the anchor is on
  * a gap or on a sibling that does not qualify. So wheeling into a product, or dragging it part way off, never flips the
- * place out and back.
+ * place out and back. On a desktop (`map.landed` given) a column, epic or item under the anchor is also the place once
+ * the picture shows it: it covers SHOWN_SHARE of the stage's short side across and down, or the view is at or past its
+ * landing's zoom (as a product is gone into by its size, logic.ts wheeledIn); and it holds at SHOWN_HOLD. So wheeling
+ * or + into This week names This week from its landing's zoom on, not only once it spans half the stage.
  */
 export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, number], clearW: number, was: readonly number[]): number[] {
   const out = [0]
@@ -384,9 +398,12 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
   const seen = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     const vw = Math.max(0, Math.min(x + w, W) - Math.max(x, 0)), vh = Math.max(0, Math.min(y + h, H) - Math.max(y, 0))
-    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
+    return { c, at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, vh, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
   }
   type Seen = ReturnType<typeof seen>
+  const short = Math.min(W, H), landed = map.landed
+  // On a desktop, inside a product: the card the picture shows, by its size or by the zoom being at its landing's.
+  const pictured = (v: Seen, cur: number, share: number) => !!landed && cur > 0 && (Math.min(v.vw, v.vh) >= share * short || (v.at && landed(v.c)))
   let cur = 0
   for (;;) {
     const [px, py, pw, ph] = map.rect(cur)
@@ -396,8 +413,8 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
     const shown = kids.reduce((s, k) => s + k.v.area, 0)
     // It outweighs its siblings on screen: they are mostly off it.
     const alone = (v: Seen) => v.area >= 0.6 * shown
-    const enters = (v: Seen) => (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
-    const holds = (v: Seen) => (v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
+    const enters = (v: Seen) => pictured(v, cur, SHOWN_SHARE) || (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
+    const holds = (v: Seen) => pictured(v, cur, SHOWN_HOLD) || ((v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5))
     const under = kids.find(k => k.v.at)
     let next = under && (enters(under.v) || (held > 0 && holds(under.v))) ? under.c : undefined
     if (next == null && held > 0 && map.children(cur).includes(held) && holds(seen(held))) next = held

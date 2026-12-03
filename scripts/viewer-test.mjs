@@ -2984,7 +2984,7 @@ try {
       const b = document.getElementById('canvas').getBoundingClientRect(), here = window.__zb.here(), id = here.at(-1)
       if (!id) return { here, under: true, w: 0 }
       const r = window.__zb.cardRect(id), sx = x - b.left, sy = y - b.top
-      return { here, under: sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3], w: Math.min(r[0] + r[2], b.width) - Math.max(r[0], 0), stage: b.width }
+      return { here, under: sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3], w: Math.min(r[0] + r[2], b.width) - Math.max(r[0], 0), stage: b.width, short: Math.min(b.width, b.height) }
     }, [x, y])
     {
       // Harbor whole at 1440, one notch with the pointer on This week: Harbor is still the place, not This month.
@@ -2996,8 +2996,10 @@ try {
       await p.context().close()
     }
     for (const [vp, target, q] of [[{ width: 1440, height: 900 }, 'p:harbor', '?in=p:harbor'], [{ width: 1440, height: 900 }, 'i:sync-queue', '?in=p:harbor'], [{ width: 720, height: 450 }, 'p:harbor', ''], [{ width: 1920, height: 1080 }, 'i:sync-queue', '?in=p:harbor']]) {
-      // Wheeling in with the pointer still: every place on the way holds the pointer, and none is a sliver of the map. (Into
-      // an item from Harbor's landing: from the portfolio the wheel goes into Harbor and eases to its landing, round ten K8.)
+      // Wheeling in with the pointer still: every place on the way holds the pointer, and none is a sliver of the map: it
+      // spans 0.3 of the map's short side or more (round eleven K5: on a desktop a column is the place from 0.38 of it, or
+      // from its landing's zoom, and holds to 0.3). (Into an item from Harbor's landing: from the portfolio the wheel goes
+      // into Harbor and eases to its landing, round ten K8.)
       const p = await open6(vp, q, { dpr: vp.width === 720 ? 2 : 1 })
       const c = await at6(p, target)
       await p.mouse.move(c.x, c.y)
@@ -3005,9 +3007,9 @@ try {
       for (let k = 0; k < 24; k++) {
         await p.mouse.wheel(0, -100); await rest6(p)
         const s = await placeAt(p, c.x, c.y)
-        if (!s.under || (s.here.length > 1 && s.w < s.stage / 3)) bad.push(`${k}:${s.here.at(-1)} ${Math.round(s.w)}px${s.under ? '' : ' not under the pointer'}`)
+        if (!s.under || (s.here.length > 1 && s.w < 0.3 * s.short)) bad.push(`${k}:${s.here.at(-1)} ${Math.round(s.w)}px${s.under ? '' : ' not under the pointer'}`)
       }
-      check(`R6 K2 ${vp.width} wheel on ${target} with the pointer still: every place holds the pointer and spans a third of the map or more`, !bad.length, bad.slice(0, 4).join(' | '))
+      check(`R6 K2 ${vp.width} wheel on ${target} with the pointer still: every place holds the pointer and spans 0.3 of the map's short side or more`, !bad.length, bad.slice(0, 4).join(' | '))
       await p.context().close()
     }
 
@@ -5688,6 +5690,19 @@ try {
       const month = await p.evaluate(() => window.__zbText().some(t => t.alpha > 0.5 && t.role === 'htitle' && t.text === 'This month'))
       check('R11 K3 200% reduced motion: a notch over This week lands and paints at once, Details, crumbs and address with it', v.here === 'h:harbor:week' && v.url === '?in=h:harbor:week' && v.details === 'This week' && v.crumbs.at(-1) === 'This week' && !month, `${say11(v)} url ${v.url} details "${v.details}" crumbs ${v.crumbs.join(' > ')}; This month still drawn: ${month}`)
       await shot11(p, 'K3-200-reduced-notch')
+      await p.context().close()
+    }
+
+    // K5: on a desktop the column under the pointer is the place from its landing's zoom on (1440 Harbor: Harbor till 11.6,
+    // This week's landing 6.49).
+    {
+      const p = await open11('d1440', '?in=p:harbor')
+      const l = await link11('d1440', 'in=h:harbor:week', 'h:harbor:week')
+      const [x, y] = await at11(p, 'h:harbor:week', 0.5)
+      await p.mouse.move(x, y)
+      let v = await look11(p)
+      for (let k = 0; k < 12 && v.z < l.z; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(250); await rest11(p); v = await look11(p) }
+      check('R11 K5 1440: wheeling in over This week, it is the place once the zoom reaches its landing\'s', v.here === 'h:harbor:week' && v.crumbs.at(-1) === 'This week' && v.details === 'This week', `${say11(v)} crumbs ${v.crumbs.join(' > ')}; landing z ${l.z.toFixed(3)}`)
       await p.context().close()
     }
 
