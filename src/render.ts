@@ -105,6 +105,8 @@ const GOAL_PX = 11, GOAL_MAX = 24
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
+/** On a map this wide (CSS px: a 1600 px window beside its Details) or wider, feet and column dates read at WIDE_FOOT_PX at least (footPx). */
+const WIDE_FOOT_W = 1200, WIDE_FOOT_PX = 12
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** Which cards say their tally in one form (footLevel): an epic's copies ("1 of 3 here · epic in This week") apart from home epics. */
@@ -277,6 +279,12 @@ export class Renderer {
     const r = this.world.rect, z = this.cam.z
     return [(r[i * 4] - this.cam.x) * z + this.cam.w / 2, (r[i * 4 + 1] - this.cam.y) * z + this.cam.h / 2, r[i * 4 + 2] * z, this.tall?.node === i ? this.tall.h : r[i * 4 + 3] * z]
   }
+
+  /**
+   * The least a card's foot and a column's dates are drawn at, CSS px: META_PX, or WIDE_FOOT_PX on a map WIDE_FOOT_W or
+   * wider, where 10 px feet under 16 px names read as an afterthought (1920 Atlas Payments).
+   */
+  private get footPx() { return this.cam.w >= WIDE_FOOT_W ? WIDE_FOOT_PX : META_PX }
 
   /** This frame's tall item (tallItem): drawn, picked and measured down to the bottom of the clear area. */
   private tall: { node: number; h: number } | null = null
@@ -1262,8 +1270,8 @@ export class Renderer {
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4))
-    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((META_PX / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
+    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPx / k) * 4) / 4))
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPx / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
     if (d.alert && !this.footFit(d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
@@ -1441,7 +1449,7 @@ export class Renderer {
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].size ? Math.min(lh, CARD_H) : lh
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((META_PX / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPx / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
     const least = SHRUNK_TITLE_PX / k, ladder = [23, 23 * 0.85, 23 * 0.72]
@@ -1529,7 +1537,7 @@ export class Renderer {
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((META_PX / o.k) * 4) / 4))
+    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((this.footPx / o.k) * 4) / 4))
     const base = { ...o, lx: p.l, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
     /** The bottom of the words drawn so far, in units. */
@@ -1548,7 +1556,7 @@ export class Renderer {
     // keeps for them, less on a small card), or neither.
     const tail = (name: number, bar: boolean) => {
       if (!this.shows(i, 'title')) return
-      const fs = Math.min(footS, name, Math.max(name * 0.75, Math.ceil((META_PX / o.k) * 4) / 4)), fy = fh - p.b - fs * 1.2, by = fy - 8
+      const fs = Math.min(footS, name, Math.max(name * 0.75, Math.ceil((this.footPx / o.k) * 4) / 4)), fy = fh - p.b - fs * 1.2, by = fy - 8
       if (fs * o.k < META_PX - 0.01 || (bar && d.progress ? by : fy) < low + Math.min(4, 4 / o.k) - 1e-6) return
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: by, len: W, th: 4, face: true })
       this.foot(i, d, tone, base, fy, fs, lw - p.r, low + Math.min(4, 4 / o.k))
@@ -1621,11 +1629,11 @@ export class Renderer {
           if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part) continue
-          const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((META_PX / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
+          const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPx / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
-          const s = shrinkFirst(d) ? Math.max(Math.ceil((META_PX / part.k) * 4) / 4, full * 0.75) : full
+          const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPx / part.k) * 4) / 4, full * 0.75) : full
           const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
           levels.set(footKind(d), Math.max(levels.get(footKind(d)) ?? 0, at < 0 ? notes.length - 1 : at))
         }
@@ -1646,7 +1654,7 @@ export class Renderer {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
-    const least = Math.max(Math.ceil((META_PX / k) * 4) / 4, full * 0.75)
+    const least = Math.max(Math.ceil((this.footPx / k) * 4) / 4, full * 0.75)
     const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
     const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size, above: false as const }))) : sizes.flatMap(size => notes.map(note => ({ note, size, above: false as const })))
     return tries.find(c => need(c.note, c.size) <= wrap) ?? null
@@ -1663,7 +1671,7 @@ export class Renderer {
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
-    const least = Math.max(Math.ceil((META_PX / base.k) * 4) / 4, full * 0.75)
+    const least = Math.max(Math.ceil((this.footPx / base.k) * 4) / 4, full * 0.75)
     // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
     const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(d, full, base.k, base.wrap)
       ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
@@ -1779,7 +1787,7 @@ export class Renderer {
         // narrow for that, as far in as the name is from the other edge (9 units: Harbor's This week at 1440); else the band
         // leaves it to the column's closed face and Details. Under a name whose SUB_K is under that floor, the window takes the
         // floor where that is at most SUB_K_FLOOR of the name: a phone's 15.8 px column names keep their dates.
-        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, 11 / o.k), most = Math.max(name * SUB_K, dfl <= name * SUB_K_FLOOR + 1e-9 ? dfl : 0)
+        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * SUB_K_FLOOR + 1e-9 ? dfl : 0)
         const at = (pad: number) => {
           const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) : 0
           return { pad, size: fit >= dfl - 1e-9 ? Math.max(dfl, Math.floor(fit * 4) / 4) : 0 }
