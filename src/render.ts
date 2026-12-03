@@ -1357,7 +1357,9 @@ export class Renderer {
     }
     const rest = n - shown
     const drawn = this.words.length
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)} in the details panel` : `${rest} ${word(rest)} in the details panel`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
+    // Only the selected card's quotes are in the details panel: any other card says how many it holds ("1 quote").
+    const where = i === this.selected ? ' in the details panel' : ''
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
     if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }

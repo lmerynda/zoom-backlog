@@ -957,7 +957,7 @@ try {
       if (name === '1440') {
         const words = await p.evaluate(() => window.__zbText().map(t => t.text.replace(/\n/g, ' ')))
         // Both quotes fit at the merged dive (840 px); a card too small for both counts the rest on its own line.
-        check('R1 1440: every quote is shown, or the rest is counted on its own line, not in a quote\'s place', q[0] === 2 || words.some(w => w === '1 more quote in the details panel'), `${q[0]} quote cards; ${words.filter(w => w.includes('quote')).join(' | ')}`)
+        check('R1 1440: every quote is shown, or the rest is counted on its own line, not in a quote\'s place', q[0] === 2 || words.some(w => w === '1 more quote in the details panel' || w === '1 more quote'), `${q[0]} quote cards; ${words.filter(w => w.includes('quote')).join(' | ')}`)
       }
       await p.context().close()
     }
@@ -4549,6 +4549,16 @@ try {
       }
       check(`R9 C4 ${name} ${q}: every whole quarter's band shows its window, 11 px to 0.7 of its name`, quarters.length >= 1 && bad.length === 0, `${quarters.length} quarters; ${bad.slice(0, 4).join(' | ')}`)
       await shot9(p, `C4-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // C5: only the selected card's quotes are "in the details panel"; a card not selected says how many it holds ("1 more
+    // quote"), as the panel shows another card (1440 after a pan, after Mark done).
+    for (const [[vp, opt, name], sel] of [[phone320, false], [phone320, true]]) {
+      const p = await open9(vp, `?in=i:sync-queue${sel ? '&at=i:sync-queue' : ''}`, opt)
+      const v = await look9(p), more = v.words.filter(w => w.role === 'omore')
+      const ok = more.length >= 1 && more.every(w => (sel ? / in the details panel$/ : /^\d+ (more )?quotes?$/).test(w.text.replace(/\n/g, ' ')))
+      check(`R9 C5 ${name} the queue's open face, ${sel ? 'selected' : 'not selected'}: its count of quotes ${sel ? 'points to the details panel' : 'says "1 more quote"'}`, ok, more.map(one9).join(' | '))
       await p.context().close()
     }
   }
