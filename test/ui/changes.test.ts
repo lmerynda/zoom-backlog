@@ -106,10 +106,15 @@ describe('the log folds a chain of undos and redos into the change it starts fro
     expect(foldLog([entry(a, st([a])), { ...entry(b, st([b])), productId: 'ledgerly' }]).length).toBe(2)
   })
   it('is empty for no entries', () => { expect(foldLog([])).toEqual([]) })
-  it('words the steps, naming the groomer when it took one', () => {
+  // Round ten L4: the meta says where the chain stands, not every step ("undone #31, redone #32, undone #33" grew without end).
+  it('words the last step only, naming the groomer when it took it', () => {
     const log = chained()
-    expect(chainWords(log[0], log.slice(1, 4))).toBe('undone #10, redone #11, undone #12')
+    expect(chainWords(log[0], log.slice(1, 4))).toBe('undone #12')
+    expect(chainWords(log[0], log.slice(1, 3))).toBe('redone #11')
+    expect(chainWords(log[0], log.slice(1, 2))).toBe('undone #10')
     expect(chainWords(log[0], [{ ...log[1], actor: 'groomer' }])).toBe('undone by the groomer #10')
+    expect(chainWords(log[0], [log[1], { ...log[2], actor: 'groomer' }])).toBe('redone by the groomer #11')
+    expect(chainWords(log[0], [])).toBe('')
   })
 })
 

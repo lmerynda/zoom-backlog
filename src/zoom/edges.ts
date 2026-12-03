@@ -1,9 +1,12 @@
 // Adapted from zoom-in-architecture's spike/src/edges.ts (MIT): routes between any two shown nodes, climbing out of containers through their gutters. Changed: every card is one fixed cell.
-import { toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
+import { headerShare, toLocal, toWorldX, toWorldY, type SiblingRoute, type World } from './layout.ts'
 import type { Tree } from './tree.ts'
 import { ChannelGrid, simplify, type Side } from './route.ts'
 
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]
+
+/** A container's cards' box on one axis, local and world, and its ring's world units per local unit before and after it. */
+type Ring = { l0: number; l1: number; w0: number; w1: number; before: number; after: number }
 
 /**
  * Routes between any two shown nodes in world coordinates. The route is the sibling route at
@@ -15,6 +18,8 @@ export class EdgeRouter {
   private siblings = new Map<number, Map<string, SiblingRoute>>()
   private exits = new Map<string, { pts: number[]; from: Side } | null>()
   private composed = new Map<number, number[] | null>()
+  /** Each container's ring (ring), from world positions: forgotten with the routes while they animate. */
+  private rings = new Map<number, { x: Ring; y: Ring }>()
 
   private tree: Tree
   private world: World
@@ -32,6 +37,7 @@ export class EdgeRouter {
   invalidate() {
     this.exits.clear()
     this.composed.clear()
+    this.rings.clear()
   }
 
   private grid(container: number) {
@@ -54,8 +60,51 @@ export class EdgeRouter {
 
   private toWorld(container: number, pts: number[]) {
     const out = new Array<number>(pts.length)
-    for (let k = 0; k < pts.length; k += 2) { out[k] = toWorldX(this.world, container, pts[k]); out[k + 1] = toWorldY(this.world, container, pts[k + 1]) }
+    for (let k = 0; k < pts.length; k += 2) { out[k] = this.axis(container, pts[k], true); out[k + 1] = this.axis(container, pts[k + 1], false) }
     return out
+  }
+
+  /**
+   * Where a container's ring lines (half a gap outside its cards' box) run in world units, per axis: the box's local
+   * and world edges, and how far out the ring runs on each side: half the room between the cards and the container's
+   * edge (its band, above them), or the layout's margin where that is further. So a line round an epic's items runs
+   * midway in the gutter, never hugging their edges (390's epic landing: 5 px over the items' tops, 3 px off Retry).
+   */
+  private ring(container: number) {
+    let r = this.rings.get(container)
+    if (r) return r
+    const L = this.world.local.get(container)!, rect = this.world.rect, m = this.grid(container).m
+    const bound = (x: boolean) => {
+      let l0 = Infinity, l1 = -Infinity, w0 = Infinity, w1 = -Infinity
+      L.children.forEach((c, k) => {
+        const lp = L.pos[k * 2 + (x ? 0 : 1)], ls = L.size[k * 2 + (x ? 0 : 1)], wp = rect[c * 4 + (x ? 0 : 1)], ws = rect[c * 4 + (x ? 2 : 3)]
+        l0 = Math.min(l0, lp); l1 = Math.max(l1, lp + ls); w0 = Math.min(w0, wp); w1 = Math.max(w1, wp + ws)
+      })
+      const o = container * 4, lo = rect[o + (x ? 0 : 1)] + (x ? 0 : headerShare(this.tree, container) * rect[o + 3]), hi = rect[o + (x ? 0 : 1)] + rect[o + (x ? 2 : 3)]
+      const world = (v: number) => (x ? toWorldX : toWorldY)(this.world, container, v)
+      // Out from each side of the box, world units per local unit: the layout's ring, or midway to the edge where further.
+      const before = Math.max(w0 - world(l0 - m), (w0 - lo) / 2) / m, after = Math.max(world(l1 + m) - w1, (hi - w1) / 2) / m
+      return { l0, l1, w0, w1, before, after }
+    }
+    r = { x: bound(true), y: bound(false) }
+    this.rings.set(container, r)
+    return r
+  }
+
+  /** A local x (or y) of a container's layout in world units: inside its cards' box as the layout places it, outside by its ring (ring). */
+  private axis(container: number, v: number, x: boolean) {
+    const a = this.ring(container)[x ? 'x' : 'y']
+    if (v < a.l0) return a.w0 - (a.l0 - v) * a.before
+    if (v > a.l1) return a.w1 + (v - a.l1) * a.after
+    return (x ? toWorldX : toWorldY)(this.world, container, v)
+  }
+
+  /** The inverse of axis: a world x (or y) on a container's local axis. */
+  private local(container: number, v: number, x: boolean) {
+    const a = this.ring(container)[x ? 'x' : 'y']
+    if (v < a.w0) return a.l0 - (a.w0 - v) / (a.before || 1)
+    if (v > a.w1) return a.l1 + (v - a.w1) / (a.after || 1)
+    return toLocal(this.world, container, v, x)
   }
 
   /** World point at the centre of a node's side. */
@@ -91,7 +140,7 @@ export class EdgeRouter {
     const p = this.tree.parent[child]
     const port = this.port(p, side)
     // The port projected onto the container's local axes, to meet the ring line square on.
-    const along = side === 0 || side === 2 ? toLocal(this.world, p, port[0], true) : toLocal(this.world, p, port[1], false)
+    const along = side === 0 || side === 2 ? this.local(p, port[0], true) : this.local(p, port[1], false)
     const r = this.grid(p).exit(this.localRect(child), side, along)
     const out = r ? { pts: [...this.toWorld(p, r.pts), port[0], port[1]], from: r.from } : null
     this.exits.set(key, out)
@@ -184,17 +233,27 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
   return out
 }
 
+/** A chip's name is shortened to no fewer than this many characters: less says nothing ("Automate r…"). */
+export const CHIP_NAME_LEAST = 14
+
 /**
  * A link chip's words in at most `room` px, as `measure` gives a text's width: its prefix ("blocks: "), the card's name
- * shortened with an ellipsis where it must be, and the count of further cards (" +2") always whole.
+ * shortened with an ellipsis where it must be, and the count of further cards (" +2") always whole. Null where the name
+ * would keep fewer than CHIP_NAME_LEAST characters (or a shorter name would be cut at all): such a chip says nothing.
  */
-export function chipLabel(prefix: string, title: string, more: number, room: number, measure: (s: string) => number): string {
+export function chipLabel(prefix: string, title: string, more: number, room: number, measure: (s: string) => number): string | null {
   const tail = more > 0 ? ` +${more}` : ''
   if (measure(`${prefix}${title}${tail}`) <= room) return `${prefix}${title}${tail}`
-  let cut = title
-  while (cut.length > 1 && measure(`${prefix}${cut}…${tail}`) > room) cut = cut.slice(0, -1).trimEnd()
-  return `${prefix}${cut}…${tail}`
+  const chars = [...title]
+  for (let n = chars.length - 1; n >= CHIP_NAME_LEAST; n--) {
+    const cut = chars.slice(0, n).join('').trimEnd()
+    if ([...cut].length >= CHIP_NAME_LEAST && measure(`${prefix}${cut}…${tail}`) <= room) return `${prefix}${cut}…${tail}`
+  }
+  return null
 }
+
+/** What a link's stub says where no chip can name its card: how many links leave there ("+1 link", "+2 links"). */
+export const stubLabel = (links: number) => `+${links} ${links === 1 ? 'link' : 'links'}`
 
 /**
  * Where a link's chip, w x h and first placed at (x0, y0) inside a W x H map `m` px in from its edges, is drawn: there,
