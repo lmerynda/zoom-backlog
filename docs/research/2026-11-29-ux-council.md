@@ -355,3 +355,25 @@ and a pinch or wheel frames a column differently from its link (header above the
 function every route ends on, a directional rest (past ~8% goes on to the next landing, + / − step exactly one), the
 address and Undo restoring exactly the place they recorded; cards sized to their content and named at one size per
 depth; chips that always say something.
+
+## Status, round ten (after the build)
+Fixed in three streams and merged:
+- Every route to a landing (link, reload, search, crumb, double tap, pinch, wheel, + and −, arrows, Undo) ends on
+  that landing's link frame. Zoom at rest is directional on narrow maps; + and −, a lone notch step one landing. The
+  desktop wheel enters a product at about 40% of the stage's short side. `in=` is the place and `at=` the selection.
+- Closed epics end in their bar and count; continuations read "0 of 3 done · 1 here"; a phone's epic landing reads
+  its items at 16–18 px with their feet; columns in a product read by width share one name size; a cut card keeps a
+  label; the 12-team program at 1440 is a 3 x 4 grid; feet and dates read at 12 px on wide stages.
+- Chips show a verb and about 14 characters or "+1 link"; Redo has its notice; the phone notice sits in an open sheet.
+Not done: 1920 Atlas Payments' rows end above the card's foot; 390 epic items read at 16 px, not 18.
+
+# Round eleven, 2026-12-03
+
+## Scores
+Opus 8.6, Fable 9.0, Neon 9.2, Astra 8.8. Fable and Neon reach 9: one frame per landing holds by every navigation
+route and the phone looks designed. Opus and Astra stay under it for one reason: the flows that move a card or
+replay a change (Mark done, Drop, Undo, Redo, a groomer change, a reduced-motion jump) still compute their own camera
+and can rest on no landing, with stage past a place's edge or a blank card. The next build: every rest after a data
+change lands on a landing (the recorded one, else the card's new column), the Undo chain keeps the root change's
+place, a resting frame always repaints and updates Details, crumb and address; closed epics sized to what they show,
+a 12 px text floor on phones, one name size per product on desktop; chips 12 px inside narrow maps.
