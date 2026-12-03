@@ -3386,10 +3386,12 @@ try {
     }
 
     // C6: a chip sits only in a gutter or the map's edge strip: never on a card (the one its line leaves included), an open
-    // card's band or its edge; its whole name with a leader before a cut one; a stub still names its card under a tap.
+    // card's band or its edge; its whole name with a leader before a cut one; a stub still names its card under a tap. Round nine C6: on
+    // a narrow map the epic landings select the queue: with nothing selected its link into This month's copy is the epic
+    // continuing, with no chip.
     for (const [vp, q, opt, name] of [
-      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic'],
+      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:sync-queue', { dpr: 2 }, '200% epic, the queue selected'],
+      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:sync-queue', { touch: true }, 'phone 390 epic, the queue selected'],
       [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
       [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
     ]) {
@@ -4767,7 +4769,7 @@ try {
     // in This month" drop, and nothing is cut (390 said "0 done · 1 elsewhere" for a sliver of a card; 1440's epic band
     // "3 of 5 here · epic in This…").
     for (const [[vp, opt, name], q] of [
-      [phone390, '?in=p:harbor'], [phone390, '?in=h:harbor:week'], [phone390, '?in=p:atlas-payments'], [z200, '?in=h:atlas-payments:week'],
+      [phone390, '?in=p:harbor'], [phone390, '?in=h:harbor:week'], [phone390, '?in=p:atlas-payments'], [z200, '?in=p:atlas-payments'],
       [d1440, '?in=p:atlas-payments'], [d1440, '?in=h:atlas-payments:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=h:atlas-payments:week'],
     ]) {
       const p = await open9(vp, q, opt)
@@ -4826,7 +4828,7 @@ try {
     // C6: chips' words are 12 px at least and grow with the place's (1440's epic landing: 10 px chips beside 34 px names);
     // a pill's insets are even round its letters; no leader runs within 12 px of Fit; a link inside one epic whose far end
     // is off the map stays a dashed "continues" line with no stub on a narrow map (320: "Merge edit…" over a card border).
-    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue&at=i:sync-queue', 12], [phone320, '?in=i:e-sync', 12]]) {
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue&at=i:sync-queue', 12], [phone320, '?in=i:sync-queue&at=i:sync-queue', 12]]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = []
       const pills = v.chips.filter(c => !c.stub)

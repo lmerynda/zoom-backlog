@@ -1441,9 +1441,9 @@ export class Renderer {
     const least = SHRUNK_TITLE_PX / k, ladder = [23, 23 * 0.85, 23 * 0.72]
     for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
     const sizes = ladder.filter(s => s >= least)
-    // A card so small that 23 units is under 11 px (a 320 epic's items two across, 112 px wide) names itself at 11 px, on
-    // more lines, rather than under its floor.
-    if ((least < 23 && least > Math.min(...ladder)) || !sizes.length) sizes.push(least)
+    // A card in the place so small that 23 units is under 11 px (a 320 epic's items two across, 112 px wide) names itself at
+    // 11 px, on more lines, rather than under its floor; a neighbour stays under the place's cap.
+    if ((least < 23 && least > Math.min(...ladder)) || (!sizes.length && !this.outside(i))) sizes.push(least)
     const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
     const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
     const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefgh', true) * s) / FONT_PX
@@ -2064,9 +2064,11 @@ export class Renderer {
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - 2 - bw, Math.max(2, c.x - bw / 2)), y0 = Math.min(H - 2 - bh, Math.max(2, c.y - bh / 2))
       const floating = floats(1)
-      // Nor on a card its line does not leave (390 This week, once Fit left the map: "Merge edit…" across dark-flash's edge),
-      // nor across the edge of the one it does (cardsFor).
-      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...cardsFor(c)]], Infinity, 2, 1)
+      // Nor on a card its line does not leave (390 This week, once Fit left the map: "Merge edit…" across dark-flash's edge).
+      // It may sit on the edge of the card it leaves, where its line leaves it (320 with Details open: the map is 187 px tall
+      // and that card fills it).
+      const others = this.cards.filter(b => b.i !== c.near).map(b => b.r)
+      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...others]], Infinity, 2, 1)
       if (!at) continue
       const [x, y] = at
       this.stubs++
