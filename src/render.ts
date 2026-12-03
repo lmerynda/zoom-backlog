@@ -159,6 +159,8 @@ export class Renderer {
   private ring: { id: string; dashed: boolean; under: boolean } | null = null
   /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
   private stubs = 0
+  /** This frame's stubs' painted pills, 5 px round, in screen coordinates: a tap there is the stub's even over words (pickChip). */
+  private pills: [number, number, number, number][] = []
   /** The cards drawn with a live change's halo this frame, by id, for tests. */
   private halos: string[] = []
   /** The progress bars on closed faces this frame, with their card, in screen coordinates, for tests. */
@@ -650,6 +652,10 @@ export class Renderer {
     // On a touch screen a chip (or a stub) takes a tap within 44 px of its middle as well as on it.
     const t = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 22 : 0
     const on = (c: (typeof this.chips)[number], m: number) => sx >= Math.min(c.x, c.x + c.w / 2 - m) && sy >= Math.min(c.y, c.y + c.h / 2 - m) && sx <= Math.max(c.x + c.w, c.x + c.w / 2 + m) && sy <= Math.max(c.y + c.h, c.y + c.h / 2 + m)
+    // A tap on a card's words is theirs, not a stub's hit area reaching over them ("1 more quote" beside "Retry send…" at
+    // 320 with the sheet open), unless it is on a stub's painted pill.
+    const inside = (r: [number, number, number, number]) => sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3]
+    if (this.words.some(inside) && !this.pills.some(inside) && !this.chips.some(c => !c.stub && on(c, 0))) return null
     return (this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t)))?.id ?? null
   }
 
@@ -1980,6 +1986,7 @@ export class Renderer {
     // from it.
     const floats = (pad: number) => [...this.avoid, ...this.over].filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
     this.chips = []
+    this.pills = []
     this.stubs = 0
     // Where it may go, in order: [reach along its edge, room for its label, lines], each 6 px in and 4 px clear, then 2
     // and 1. With no reach limit, the spot along its edge or along the edge beside it (from the corner the two share),
@@ -2080,6 +2087,7 @@ export class Renderer {
       this.text(far, 'chip', label, { k: 1, x: x + px - ink[0], y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
       const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
       const hx1 = Math.max(hx + Math.min(44, W), x + bw), hy1 = Math.max(hy + Math.min(44, H), y + bh)
+      this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
       this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: !!leader, stub: true, path: leader })
     }
   }
