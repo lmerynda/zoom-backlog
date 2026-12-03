@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, BAND_SHOWN_PX, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, wholeInView, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -455,9 +455,14 @@ class App implements Ctx {
     back?.focus({ preventScroll: true })
   }
 
+  /** Where each of your changes was made ("product/seq"): the place and the selection then, for its undo to return to. */
+  private madeAt = new Map<string, { here: string | null; selected: string | null }>()
+
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
+    const { here, selected } = this.view()
     try {
       const c = await api.change(productId, req)
+      this.madeAt.set(`${productId}/${c.seq}`, { here: here ?? null, selected })
       await this.refreshProduct(productId, c.seq)
       return c
     } catch (e) {
@@ -475,7 +480,8 @@ class App implements Ctx {
       // The Undo notice for that change, if up, now offers its Redo (and one offering a redo closes).
       noteUndid(productId, seq, c.seq)
       await this.refreshProduct(productId, c.seq)
-      this.follow(productId, c)
+      const was = this.madeAt.get(`${productId}/${seq}`)
+      if (!was || !this.returnTo(was.here, was.selected)) this.follow(productId, c)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
@@ -491,6 +497,39 @@ class App implements Ctx {
         await this.refreshProduct(productId).catch(() => {})
       } else this.notice(e instanceof ApiError ? `Not undone: ${e.message}` : 'Could not reach the server.')
     }
+  }
+
+  /**
+   * After undoing your own change, the view goes back to where the change was made: the place then (by id, `here`; null
+   * the portfolio) framed as its link frames it, with the selection then selected and revealed by the least pan clear of
+   * the Undo notice and the sheet. False when that place is gone from the map (the caller then follows the change).
+   */
+  private returnTo(here: string | null, selected: string | null): boolean {
+    const t = this.backlog.tree, place = here ? t.byId.get(here) ?? -1 : 0, s = selected ? t.byId.get(selected) ?? -1 : -1
+    if (place < 0) return false
+    const from = this.view()
+    this.renderer.selected = s
+    if (place === 0) { this.home(); this.renderer.selected = s; this.refreshPanels(); return true }
+    this.ensureFor(place)
+    const kind = t.nodes[place].kind, named = kind === 'product' || kind === 'epic', land = this.landing(place, named)
+    const lands = land.node
+    const view = (): [number, number, number] => {
+      const v = this.landing(lands, named && lands === place).view
+      if (s <= 0 || !(s === lands || t.isAncestor(lands, s))) return v
+      // The selection whole in the clear map, then lifted the least clear of the Undo notice where it lies under it.
+      const [cx, cy, z] = revealView(this.rectOf(s), v, this.stage()), [x, y, w, hh] = this.rectOf(s)
+      const note = this.overlays([$('undo-note')])[0]
+      if (!note) return [cx, cy, z]
+      const sx = (x - cx) * z + this.cam.w / 2, sy = (y - cy) * z + this.cam.h / 2, sw = w * z, sh = hh * z
+      const lift = sy + sh - (note[1] - 8)
+      const under = sx < note[0] + note[2] && note[0] < sx + sw && sy < note[1] + note[3] && note[1] < sy + sh
+      return under && lift > 0 && sy - lift >= 0 ? [cx, cy + lift / z, z] : [cx, cy, z]
+    }
+    const [x, y, z] = this.aimAt(lands, view)
+    this.places.record(from, { x, y, z, selected, here: this.backlog.data[lands].id })
+    this.dirty = true
+    this.refreshPanels()
+    return true
   }
 
   /**
@@ -744,13 +783,12 @@ class App implements Ctx {
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
-    // A card out of the clear map is brought into it at this zoom: in its middle where it fits, else its top left (its
-    // header) in view, a column taller than the map read from its top. The zoom is kept, and so is the place: the flight
-    // there is aimed at it, as a flight bows out on its way and would otherwise pass the place to a card it crosses.
-    if (!wholeInView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())) {
-      const v = diveView(this.rectOf(next), this.stage(), 1, this.cam.z, this.cam.z)
-      this.aimAt(place, () => v)
-    }
+    // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
+    // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
+    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
+    // otherwise pass the place to a card it crosses.
+    const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
   }
 
   /**
@@ -811,8 +849,8 @@ class App implements Ctx {
    * The stage as a landing sees it: its size, and the parts of it that the minimap, the map buttons and anything
    * else laid over it (a sheet) leave clear. Measured from the page, so it follows the stylesheet's layouts.
    */
-  private stage(): Stage {
-    return { w: this.cam.w, h: this.cam.h, clear: clearAreas(this.cam.w, this.cam.h, this.overlays()) }
+  private stage(over = this.overlays()): Stage {
+    return { w: this.cam.w, h: this.cam.h, clear: clearAreas(this.cam.w, this.cam.h, over) }
   }
 
   /**
@@ -1009,15 +1047,17 @@ class App implements Ctx {
     // whole or across the map, an epic across the map, never its first card), and its address stays its own.
     const kind = this.backlog.tree.nodes[place].kind, named = kind === 'product' || kind === 'epic'
     this.ensureFor(place)
-    let land = this.landing(place, named)
-    // The `at` card inside the place keeps the place's landing while its top (its header) is in view there: a column
-    // selected by a key, taller than the map, is read from its top in its product, which stays the place.
-    const [ax, ay, aw, ah] = this.rectOf(at > 0 ? at : place), head: Rect = [ax, ay, aw, Math.min(ah, BAND_SHOWN_PX / land.view[2])]
-    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(head, land.view, this.stage())) land = this.landing(at)
-    this.cam.set(...land.view)
+    const land = this.landing(place, named)
+    // The `at` card inside the place is revealed in the place's landing at its zoom, by the least pan (an item a key
+    // selected far down Harbor: Harbor stays the place, at its own zoom, the item in view): the address reopens the place
+    // and the selection it recorded, never a landing on the selection instead.
+    const inside = inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at)
+    const frame = () => { const l = this.landing(place, named); return inside ? revealView(this.rectOf(at), l.view, this.stage()) : l.view }
+    const view = land.node === place ? frame() : land.view
+    this.cam.set(...view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
     const lands = land.node
-    this.aim = { node: lands, view: () => this.landing(lands, named && lands === place).view, flight: null, end: land.view, address: true }
+    this.aim = { node: lands, view: lands === place ? frame : () => this.landing(lands).view, flight: null, end: view, address: true }
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
     // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
@@ -1044,12 +1084,16 @@ class App implements Ctx {
 
   /** The zoom a zoom gesture (the wheel, a pinch, + and -) began at; null between gestures. */
   private zoomFrom: number | null = null
+  /** The place a zoom gesture began in, root first. */
+  private zoomPlace: number[] = [0]
   private settleTimer = 0
 
   /** A zoom gesture begins: the ceiling's notice from the last one goes (said once per card stopped at, it stays unsaid there). */
   private zoomStarts() {
     if (this.zoomFrom != null) return
     this.zoomFrom = this.cam.z
+    this.zoomPlace = this.where()
+    this.zoomSteps = 0
     this.quietCeiling()
   }
 
@@ -1059,8 +1103,33 @@ class App implements Ctx {
     if (!el.hidden && el.textContent?.startsWith('Nothing further')) { el.hidden = true; clearTimeout(this.noticeTimer) }
   }
 
-  private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
+  /**
+   * A zoom gesture's discrete steps so far, in positive (restRung's `steps`): each + or - pressed, or one lone wheel
+   * notch; null once it is a continuous gesture (a pinch, a trackpad, a burst of notches), which rests by where it ended.
+   */
+  private zoomSteps: number | null = 0
+
+  /**
+   * + or - (a key, a map button): one landing in or out about the map's centre, kept on the place's card (its nearest
+   * point to the centre, 8 px in), so a step in from an epic short of the map's middle goes into its own item, never a
+   * card beside it.
+   */
+  private keyZoom(f: number) {
+    const place = this.where().at(-1)!, cx = this.cam.w / 2, cy = this.cam.h / 2
+    if (place <= 0) { this.zoomBy(f, cx, cy); return }
+    const [x, y, w, hh] = this.rectOf(place), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
+    const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(this.cam.w, sx + w * z), y1 = Math.min(this.cam.h, sy + hh * z)
+    const at = (c: number, lo: number, hi: number) => (hi - lo < 16 ? (lo + hi) / 2 : Math.min(Math.max(c, lo + 8), hi - 8))
+    this.zoomBy(f, x1 > x0 ? at(cx, x0, x1) : cx, y1 > y0 ? at(cy, y0, y1) : cy)
+  }
+
+  /** Zooms by `f` about a screen point; `kind` says what did it: a key press, a wheel notch, or a continuous gesture. */
+  private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2, kind: 'key' | 'notch' | 'free' = 'key') {
+    const fresh = this.zoomFrom == null
     this.zoomStarts()
+    const step = Math.sign(Math.log(f)) * Math.max(1, Math.round(Math.abs(Math.log(f)) / Math.log(kind === 'key' ? 1.5 : NOTCH)))
+    if (kind === 'free' || (kind === 'notch' && !fresh)) this.zoomSteps = null
+    else if (this.zoomSteps != null) this.zoomSteps += step
     // The place follows the branch under the point the zoom is about (render.ts findHere).
     this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
@@ -1082,15 +1151,26 @@ class App implements Ctx {
    * view eases the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
    */
   private settleZoom(sx: number, sy: number) {
-    const from = this.zoomFrom
+    const from = this.zoomFrom, began = this.zoomPlace
     this.zoomFrom = null
-    if (this.builds?.read) { if (this.restOnLanding(sx, sy)) return }
+    if (this.builds?.read) { if (this.restOnLanding(sx, sy, from)) return }
     else {
       if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
       const place = this.where().at(-1)!
       if (from != null && this.cam.z > from * 1.001 && place > 0 && this.backlog.tree.nodes[place].kind === 'product' && !this.atAim() && this.renderer.innerShown(place) <= 0.02) {
         this.flyToPlace(place, () => this.landing(place, true).view, false)
         return
+      }
+      // Wheeled in from outside a product, short of its landing: once its card is large enough (logic.ts wheeledIn) it is
+      // gone into, the view easing to its landing.
+      const P = this.chain(this.zoomCeiling(sx, sy).card)[1] ?? 0
+      if (from != null && this.cam.z > from * 1.001 && P > 0 && !began.includes(P)) {
+        const w = this.rectOf(P)[2]
+        if (this.cam.z < this.landing(P, true).view[2] * 0.999 && wheeledIn(w * this.cam.z, w * this.portfolioView()[2], this.cam.w, this.cam.h)) {
+          this.flyToPlace(P, () => this.landing(P, true).view, false)
+          this.selectWithin(P)
+          return
+        }
       }
     }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
@@ -1109,33 +1189,51 @@ class App implements Ctx {
    * in view), except that from the portfolio a product lands top first. False with no product on the map, and on past an
    * item's landing: the view stays (at most at the zoom's ceiling, settleZoom).
    */
-  private restOnLanding(sx: number, sy: number): boolean {
-    const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage()
+  private restOnLanding(sx: number, sy: number, from: number | null): boolean {
+    const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage(), steps = this.zoomSteps ?? 0
     const [ax, ay] = this.cam.toWorld(sx, sy)
     const line = this.chain(ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
     const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
     if (P <= 0) { if (this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
-    const now = this.rectOf(P)[2] * this.cam.z, inside = this.readLayout()
+    const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
     // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
     // in its read layout, so only once the view is in it. From the portfolio's layout the product is the deepest landing.
     const rungs: Rung[] = [{ node: 0, w: fr[P * 4 + 2] * fit }, { node: P, w: PRODUCT_FILL * clearW }]
-    if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: this.rectOf(P)[2] * l.view[2] }) }
-    const to = restRung(now, rungs)
-    // On past an item's landing toward the zoom's ceiling is no half-way: there the open face takes the room its quotes
-    // need (ceilingPx), and the view stays where the gesture left it.
-    if (!to || (inside && to === rungs.at(-1) && now > to.w && !t.children[to.node].length)) return false
+    if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: pw * l.view[2] }) }
+    // The landing the gesture began on: the deepest of these holding the place it began in (a sibling item under the
+    // fingers, beside the epic landed on, counts from their column).
+    const start = rungs.reduce((b, r, k) => (r.node === 0 || this.zoomPlace.includes(r.node) ? k : b), 0)
+    const began = pw * (from ?? this.cam.z), to = restRung(start, now, rungs, steps)
+    // On past an item's landing toward the zoom's ceiling, from that landing or past it, is no half-way: there the open
+    // face takes the room its quotes need (ceilingPx), and the view stays where the gesture left it (a + there too). A
+    // gesture that began short of the item and ended past it lands on the item, its place.
+    if (!to || (inside && to === rungs.at(-1) && (now > to.w || steps > 0) && began >= to.w * 0.99 && !t.children[to.node].length)) return false
     if (to.node === 0) {
-      // The portfolio read by width (a dozen products two across) keeps the gesture's spot, as a product does.
+      // The portfolio read by width (a dozen products two across) keeps the gesture's spot at its fit's zoom and x.
       this.ensureFor(0)
       const wy = this.cam.toWorld(sx, sy)[1]
       this.aimAt(0, () => this.keepSpot(this.portfolioView(), 0, wy, sy))
+      this.selectWithin(0)
       return true
     }
     if (!inside) this.useBuild(read, P)
-    const node = to.node, wy = this.cam.toWorld(sx, sy)[1]
-    this.aimAt(node, () => (inside ? this.keepSpot(this.landing(node).view, node, wy, sy) : this.landing(node).view))
+    // Every other landing a gesture rests on is framed as its link frames it (landing): one frame, whichever way there.
+    const node = to.node
+    this.aimAt(node, () => this.landing(node).view)
+    this.selectWithin(node)
     return true
+  }
+
+  /**
+   * A gesture or a key landed on card i (0 the portfolio): a selection outside it goes, so Details names the place, as
+   * its link does; a selection inside it (an item zoomed out from to its epic) stays.
+   */
+  private selectWithin(i: number) {
+    const s = this.renderer.selected
+    if (s <= 0 || s === i || i === 0 || this.backlog.tree.isAncestor(i, s)) return
+    this.renderer.selected = -1
+    this.refreshPanels()
   }
 
   /**
@@ -1186,7 +1284,7 @@ class App implements Ctx {
       const r = canvas.getBoundingClientRect()
       // One notch zooms the same step at every page zoom and screen (logic.ts wheelFactor).
       const sx = e.clientX - r.left, sy = e.clientY - r.top
-      this.zoomBy(wheelFactor(dy, e.ctrlKey), sx, sy)
+      this.zoomBy(wheelFactor(dy, e.ctrlKey), sx, sy, e.ctrlKey || Math.abs(dy) < 33 ? 'free' : 'notch')
     }, { passive: false })
     // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
     // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
@@ -1210,6 +1308,7 @@ class App implements Ctx {
       const [ax, ay] = pinchAnchor(mx, my)
       const [wx, wy] = this.cam.toWorld(ax, ay)
       this.zoomStarts()
+      this.zoomSteps = null
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
@@ -1338,7 +1437,11 @@ class App implements Ctx {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
-    if (i > 0) this.select(this.backlog.data[i].id, true)
+    if (i <= 0) return
+    this.select(this.backlog.data[i].id, true)
+    // Gone into, a card holding cards is the place with nothing inside it selected, as its link opens it: no ring round
+    // the whole view, neighbours not dimmed, and the first arrow picks its first card. An item stays selected.
+    if (this.renderer.selected === i && this.backlog.tree.children[i].length) { this.renderer.selected = -1; this.refreshPanels() }
   }
 
   /**
@@ -1444,8 +1547,8 @@ class App implements Ctx {
       if (pid) this.addMaterial(pid)
       else this.notice('Zoom into a product first, or select one.')
     })
-    $('zoom-in').addEventListener('click', () => this.zoomBy(1.5))
-    $('zoom-out').addEventListener('click', () => this.zoomBy(1 / 1.5))
+    $('zoom-in').addEventListener('click', () => this.keyZoom(1.5))
+    $('zoom-out').addEventListener('click', () => this.keyZoom(1 / 1.5))
     $('zoom-fit').addEventListener('click', () => this.fit())
     addEventListener('keydown', e => this.onKey(e))
   }
@@ -1480,8 +1583,8 @@ class App implements Ctx {
     else if (e.key === 'Backspace') { e.preventDefault(); this.goBack() }
     else if (e.key === 'Enter') { e.preventDefault(); this.enter() }
     else if (e.key.startsWith('Arrow') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); this.arrow(e.key.slice(5).toLowerCase() as Dir) }
-    else if (e.key === '+' || e.key === '=') this.zoomBy(1.5)
-    else if (e.key === '-' || e.key === '_') this.zoomBy(1 / 1.5)
+    else if (e.key === '+' || e.key === '=') this.keyZoom(1.5)
+    else if (e.key === '-' || e.key === '_') this.keyZoom(1 / 1.5)
   }
 }
 

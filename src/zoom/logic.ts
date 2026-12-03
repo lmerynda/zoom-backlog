@@ -198,16 +198,78 @@ export function wheelFactor(dy: number, ctrl: boolean): number {
  */
 export interface Rung { node: number; w: number }
 
+/** The share of the stage's short side a product's card must span for the wheel to have gone into it on a desktop. */
+export const ENTER_SHARE = 0.35
+/** How much a product's card must have grown from the portfolio's fit for the wheel to have gone into it (four notches). */
+export const ENTER_GROWTH = 1.6
+
 /**
- * Where a zoom gesture comes to rest when the product it is in is drawn `w` px wide, its landings `rungs` shallowest
- * first (the portfolio's fit, the product's, then the column, epic and item under the gesture): the one nearest in
- * zoom, so out past the first the first and on past the last the last. A landing at no deeper zoom than the one before
- * it is passed over. So a pinch or the wheel never rests half-way, nor past where going in would land.
+ * Whether the wheel, turned in over a product's card now `w` px wide (`fitW` at the portfolio's fit) on a stage W x H,
+ * has gone into it: the card spans ENTER_SHARE of the stage's short side and has grown ENTER_GROWTH times. So four or
+ * five notches open the large card of a three-product portfolio and the small one of a dozen alike.
  */
-export function restRung(w: number, rungs: readonly Rung[]): Rung | null {
+export function wheeledIn(w: number, fitW: number, W: number, H: number): boolean {
+  return w >= Math.max(ENTER_SHARE * Math.min(W, H), ENTER_GROWTH * fitW)
+}
+
+/** How far past the landing it began on (log zoom, about 8%) a zoom gesture must end to go on to another. */
+export const REST_STEP = Math.log(1.08)
+
+/**
+ * Where a zoom gesture comes to rest, its landings `rungs` shallowest first (the portfolio's fit, the product's, then the
+ * column, epic and item under the gesture), each measured as how wide the product the gesture is in is drawn there (CSS
+ * px): the gesture began on rungs[`start`] (the deepest of them holding the place it began in) and ended `w` px wide.
+ * Ended within REST_STEP of that landing, it eases back to it; past it either way, it goes on to the nearest landing that
+ * way (the next one, or for a big gesture the one it ended nearest beyond). So a modest pinch steps one landing, and the
+ * view never rests half-way. A gesture made of `steps` discrete steps (each + or - pressed, a lone wheel notch: in
+ * positive, out negative) moves exactly that many landings, however close together they lie. A landing at no deeper zoom
+ * than the one before it is passed over (one passed over as the start counts as the landing kept before it); with none
+ * that way, the landing it began on.
+ */
+export function restRung(start: number, w: number, rungs: readonly Rung[], steps = 0): Rung | null {
   const ladder: Rung[] = []
-  for (const r of rungs) if (!ladder.length || r.w > ladder.at(-1)!.w * 1.001) ladder.push(r)
-  return ladder.reduce<Rung | null>((b, r) => (!b || Math.abs(Math.log(w / r.w)) < Math.abs(Math.log(w / b.w)) ? r : b), null)
+  let k = 0
+  rungs.forEach((r, i) => {
+    if (!ladder.length || r.w > ladder.at(-1)!.w * 1.001) ladder.push(r)
+    if (i <= start) k = ladder.length - 1
+  })
+  if (!ladder.length) return null
+  const away = (r: Rung, x: number) => Math.abs(Math.log(x / r.w))
+  if (steps) return ladder[Math.min(Math.max(k + steps, 0), ladder.length - 1)]
+  const d = Math.log(w / ladder[k].w)
+  const beyond = d > REST_STEP ? ladder.slice(k + 1) : d < -REST_STEP ? ladder.slice(0, k) : []
+  return beyond.reduce((b, r) => (away(r, w) < away(b, w) ? r : b), beyond[0] ?? ladder[k])
+}
+
+/**
+ * The least pan (screen px, to add to the card's position) that brings a card on screen (`card`, CSS px) whole into the
+ * clear area `area`, each axis on its own: an axis on which it already lies inside is left alone; one on which it is cut
+ * moves the least that makes it whole, `m` px in where there is room; and on one on which it is larger than the area its
+ * near edge (its top, its left: its header) comes to the area's edge, unless it already shows in the first third. So
+ * revealing a selection never moves the view where it needs no move (a column already across the map keeps its x).
+ */
+export function revealPan([x, y, w, h]: Rect, [ax, ay, aw, ah]: Rect, m = 8): [number, number] {
+  const axis = (a: number, size: number, lo: number, span: number) => {
+    if (size >= span) return a >= lo - 0.5 && a <= lo + span / 3 ? 0 : lo - a
+    if (a >= lo - 0.5 && a + size <= lo + span + 0.5) return 0
+    const g = Math.min(m, (span - size) / 2)
+    return a < lo ? lo + g - a : lo + span - g - a - size
+  }
+  return [axis(x, w, ax, aw), axis(y, h, ay, ah)]
+}
+
+/**
+ * View `view` (centre and zoom) panned at its zoom the least that shows `card` (world units) whole in one of the
+ * stage's clear areas, each axis on its own (revealPan): of the areas, the one that shows the most of it, then the one
+ * needing the least pan. The view itself where the card is whole already.
+ */
+export function revealView(card: Rect, [cx, cy, z]: [number, number, number], stage: Stage, m = 8): [number, number, number] {
+  const s: Rect = [(card[0] - cx) * z + stage.w / 2, (card[1] - cy) * z + stage.h / 2, card[2] * z, card[3] * z]
+  const best = areas(stage).map(a => {
+    const [dx, dy] = revealPan(s, a, m)
+    return { dx, dy, seen: Math.min(1, a[2] / s[2]) * Math.min(1, a[3] / s[3]) }
+  }).reduce((b, o) => (o.seen > b.seen + 1e-9 || (o.seen > b.seen - 1e-9 && Math.hypot(o.dx, o.dy) < Math.hypot(b.dx, b.dy)) ? o : b))
+  return [cx - best.dx / z, cy - best.dy / z, z]
 }
 
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
