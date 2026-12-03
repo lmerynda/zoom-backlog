@@ -5,7 +5,7 @@ import { buildBacklog, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
-import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
+import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
@@ -44,21 +44,24 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 /** A laid-out backlog: the model's tree with its cards placed. */
 type Build = { backlog: Backlog; world: World }
+type Builds = { flat: Build; read: Build | null; open: Build | null }
 /** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
 const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
 class App implements Ctx {
   /** The backlog the map shows: the model laid out as the portfolio or as products read by width (useBuild). */
-  backlog: Backlog = buildBacklog([], new Map(), today(), null)
+  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded')
   /** The latest model, its products as landscape cards: what the next layout lays out (relayout). */
   private model: Backlog = this.backlog
   /**
    * The model's layouts: the portfolio's, its products landscape cards; and, on a map that reads products by width
    * (layout.ts readShape: a phone, 200%), each product as tall as its columns stacked to be read across the map. The
    * view is in the second inside a product and in the first at the portfolio, so a phone's portfolio keeps its dozen
-   * compact cards and the product gone into unfolds to the map's shape (useBuild).
+   * compact cards and the product gone into unfolds to the map's shape (useBuild). Read by width twice: `read` with its
+   * epics folded to row cards (name, bar, count) for a product's and a column's landings, `open` with each epic as tall
+   * as its items for an epic's landing and the cards in it (ensureFor), so neither landing draws an empty epic.
    */
-  private builds: { flat: Build; read: Build | null } | null = null
+  private builds: Builds | null = null
   world!: World
   readonly cam = new Camera()
   renderer!: Renderer
@@ -207,7 +210,7 @@ class App implements Ctx {
     const states = await Promise.all(list.map(s => api.product(s.product.id)))
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
-    this.model = buildBacklog(list.map(s => s.product), map, today(), null)
+    this.model = buildBacklog(list.map(s => s.product), map, today(), null, 'folded')
     await this.relayout(first)
     this.$empty()
   }
@@ -225,7 +228,7 @@ class App implements Ctx {
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
-    this.model = buildBacklog(products, states, today(), null)
+    this.model = buildBacklog(products, states, today(), null, 'folded')
     await this.relayout(false)
   }
 
@@ -286,10 +289,11 @@ class App implements Ctx {
         // reads products by width lays them out a second time, each tall, its columns stacked to that width.
         const { grid, read } = this.layoutShape()
         this.grid = grid; this.read = read
-        const tall = read ? buildBacklog(bl.products, bl.states, today(), read) : null
-        const [local, tallLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null])
+        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded') : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open') : null
+        const [local, tallLocal, openLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null])
         if (bl !== this.model) continue
-        this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, read: tall && tallLocal ? { backlog: tall, world: placeWorld(tall.tree, tallLocal) } : null }, first)
+        const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
+        this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, read: build(tall, tallLocal), open: build(open, openLocal) }, first)
         first = false
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
@@ -297,10 +301,10 @@ class App implements Ctx {
   }
 
   /** Swaps new layouts in, the view staying in the one it was in (the portfolio's, or products read by width) where it can. */
-  private swap(builds: { flat: Build; read: Build | null }, first: boolean) {
-    const wasRead = !!this.builds?.read && this.backlog === this.builds.read.backlog
+  private swap(builds: Builds, first: boolean) {
+    const was = this.builds?.open?.backlog === this.backlog ? builds.open : this.builds?.read?.backlog === this.backlog ? builds.read : null
     this.builds = builds
-    const { backlog: bl, world } = wasRead && builds.read ? builds.read : builds.flat
+    const { backlog: bl, world } = was ?? builds.flat
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.where(), data: this.renderer.data, selected: this.renderer.selected } : null
     // The last go-to names cards by their place in the old tree: a new layout ends it, except that a place the view
     // rests on stays the place once the view is kept on it below.
@@ -358,20 +362,33 @@ class App implements Ctx {
    * width shows them tall, their columns stacked to its width; at the portfolio (0) its compact grid. A card in view
    * keeps its spot and width on screen: going in, the place's deepest card (else `target`'s product); going out, the
    * product the view is in (else the one nearest the view's centre). So a product unfolds, or folds back, where it
-   * stands, and the cards round it move.
+   * stands, and the cards round it move. Inside, an epic read by width (layout.ts epicCard) and the cards in it are read
+   * with the epics open, every other place with them folded to row cards, so a product's and a column's landings draw
+   * each epic as its name, bar and count; between the two the epic keeps its spot and width, unfolding downward.
    */
   private ensureFor(target: number) {
-    const read = this.builds?.read
-    if (!read) return
-    const b = target > 0 ? read : this.builds!.flat
-    if (b.backlog === this.backlog) return
-    const here = this.where()
-    const anchor = target > 0 ? (here.length > 1 ? here.at(-1)! : this.chain(target)[1]) : here[1] ?? this.nearestProduct()
+    const b = this.buildFor(target)
+    if (!b || b.backlog === this.backlog) return
+    const here = this.where(), epic = this.openEpic(target)
+    const anchor = target > 0 ? (epic > 0 && this.readLayout() ? epic : here.length > 1 ? here.at(-1)! : this.chain(target)[1]) : here[1] ?? this.nearestProduct()
     this.useBuild(b, anchor)
   }
 
-  /** Whether the map shows the layout whose products are read by width (useBuild). */
-  readLayout(): boolean { return !!this.builds?.read && this.backlog === this.builds.read.backlog }
+  /** The layout card `target` is read in (ensureFor), or null on a map that reads no product by width. */
+  private buildFor(target: number): Build | null {
+    const { flat, read, open } = this.builds ?? {}
+    if (!flat || !read || !open) return null
+    return target <= 0 ? flat : this.openEpic(target) > 0 ? open : read
+  }
+
+  /** The epic read by width that card `target` is or is in, or -1. */
+  private openEpic(target: number): number {
+    const open = this.builds?.open?.backlog.tree
+    return (open && target > 0 && this.chain(target).find(a => (open.nodes[a]?.lanes ?? 0) > 0)) || -1
+  }
+
+  /** Whether the map shows a layout whose products are read by width (useBuild). */
+  readLayout(): boolean { const b = this.builds; return !!b?.read && (this.backlog === b.read.backlog || this.backlog === b.open?.backlog) }
 
   /** The product whose card is nearest the view's centre (on it, 0 away), or the portfolio when there is none. */
   private nearestProduct(): number {
