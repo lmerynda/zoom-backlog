@@ -139,10 +139,11 @@ try {
       const p = await open4({ width: 320, height: 568 }, '?in=h:harbor:week&at=i:e-sync', true)
       const first = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0]
       await p.locator('#canvas').focus(); await p.keyboard.press('Enter'); await rest(p)
+      // Its items stacked to the map's width (round nine K3), the epic itself is the place, its first card whole and named.
       const h = await p.evaluate(() => window.__zb.here()), s = await p.evaluate(() => window.__zb.selected())
-      const r = await p.evaluate(i => window.__zb.cardRect(i), first.id)
-      check('K1 320: the epic lands on its first card, whole and named, the epic in the crumbs', s === first.id && h.includes('i:e-sync') && await wholeInClear(p, first.id) && await named(p, first.title), `${h.join(' > ')} / ${s}`)
-      check('K1 320: the card sits at the top of the map', r[1] <= 40, r.map(Math.round).join())
+      const r = await p.evaluate(() => window.__zb.cardRect('i:e-sync')), w = await stageW(p)
+      check('K1 320: the epic lands on itself across the map, its first card whole and named', s === 'i:e-sync' && h.at(-1) === 'i:e-sync' && r[0] >= 0 && r[0] + r[2] <= w && await wholeInClear(p, first.id) && await named(p, first.title), `${h.join(' > ')} / ${s} ${r.map(Math.round)}`)
+      check('K1 320: the epic sits at the top of the map', r[1] <= 40, r.map(Math.round).join())
       await p.context().close()
     }
 
