@@ -377,3 +377,26 @@ and can rest on no landing, with stage past a place's edge or a blank card. The 
 change lands on a landing (the recorded one, else the card's new column), the Undo chain keeps the root change's
 place, a resting frame always repaints and updates Details, crumb and address; closed epics sized to what they show,
 a 12 px text floor on phones, one name size per product on desktop; chips 12 px inside narrow maps.
+
+## Status, round eleven (after the build)
+Fixed in three streams and merged, plus one fix found when joining them:
+- Every rest after a change (Mark done, Drop, move, Undo, Redo, a groomer change) is a landing's link frame; a place
+  larger than the map never shows stage past its edge. The Undo chain keeps where its first change was made, also
+  after a reload. An instant (reduced-motion) zoom paints and names its landing at once; a lone notch steps at once;
+  + enters what you point at; on a desktop a column becomes the place at 0.4 of the stage's short side.
+- Closed epics fold to name, bar and count at product and column landings and open at their own; open faces on
+  phones read at 12 px or more; one name size per desktop product; cut cards keep a pinned label.
+- Chips 12 px inside narrow maps; item chips say "blocks:" or "waits on:"; "+1 link" opens Details on the link; a
+  phone shows the groomer's change for 6 s.
+- Found when joining: a neighbour's name could flare above the place's for a frame while the place changed mid-wheel
+  (the cap was computed, not read from what the place drew); it is now read from the drawn frame.
+
+# Round twelve, 2026-12-03
+
+## Scores
+Opus 8.8, Fable 9.1, Neon 8.7, Astra 8.9. No seat found a camera P1: every rest is a link frame and Undo returns to
+where the change was made. What holds three seats under 9 is what the map says and where: cut cards and headers
+showing blank strips, link chips docked far from their source (or inside an open face, or on a selection ring), a
+"+1 link" that jumps before saying what the link is, and notices that lose their point. The next build: anything
+with 22 px visible is named; a chip sits at the nearest free spot to its source's exit or becomes a stub with no
+line; every change you make has a notice with Undo that keeps its destination.
