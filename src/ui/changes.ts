@@ -193,6 +193,15 @@ export function chainWords(root: Change, chain: Change[]): string {
 const to = () => h('span', { class: 'to' }, h('span', { 'aria-hidden': 'true' }, ' → '))
 const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : x.k === 'to' ? to() : h(x.k, null, x.t))))
 
+/**
+ * A change's title split before its last word: the last word and the row's "undone" or "redone" pill stay together,
+ * so the title runs the row's whole width and the pill ends it, never alone on a line. Trailing spaces are dropped.
+ */
+export function titleEnd(reason: string): [string, string] {
+  const t = reason.trimEnd(), at = t.search(/\S+$/)
+  return at <= 0 ? ['', t] : [t.slice(0, at), t.slice(at)]
+}
+
 export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
   clear(root)
   if (!entries.length) { root.append(h('p', { class: 'muted' }, 'No changes yet. Edits by you and by the groomer are listed here.')); return }
@@ -205,7 +214,7 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
         h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
         chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
         showProduct && h('span', { class: 'chip' }, productName)),
-      h('p', { class: 'reason' }, h('span', null, c.reason), chain.length ? h('span', { class: 'state' }, undone ? 'undone' : 'redone') : null),
+      h('p', { class: 'reason' }, chain.length ? (([head, last]) => h('span', null, head, h('span', { class: 'end' }, last, h('span', { class: 'state' }, undone ? 'undone' : 'redone'))))(titleEnd(c.reason)) : h('span', null, c.reason)),
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
       h('div', { class: 'change-foot' }, undoButton(root, ctx, productId, tip, state)))
   })))

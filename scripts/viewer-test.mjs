@@ -4119,8 +4119,9 @@ try {
       await p.context().close()
     }
 
-    // P2: an undone change's "undone" is a pill on its title's first line, however the title wraps; never a line of its
-    // own beginning with a dot.
+    // P2: an undone change's "undone" is a pill ending its title, beside its last word, however the title wraps; never a
+    // line of its own beginning with a dot. Round nine P3: the struck title runs the row's whole width (it wrapped at the
+    // row less the pill, two lines beside the pill on a phone), so it is one line wherever it and the pill fit.
     for (const [vp, opt] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
       const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).sort((a, b) => b.title.length - a.title.length)[0]
       const p = await open8(vp, `?in=i:${it.id}`, opt)
@@ -4131,11 +4132,16 @@ try {
       const seq = (await harbor()).changes.find(c => c.seq > since && c.reason.startsWith('Marked')).seq
       if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
       const r = await p.locator(`#log li.change[data-seq="${seq}"]`).evaluate(li => {
-        const t = li.querySelector('.reason > span:first-child'), s = li.querySelector('.reason .state'), lh = parseFloat(getComputedStyle(t).lineHeight), tr = t.getBoundingClientRect(), sr = s.getBoundingClientRect()
-        return { text: s.textContent, lines: Math.round(tr.height / lh), pillTop: Math.round(sr.top - tr.top), pillBelow: sr.top >= tr.top + lh, right: sr.left >= tr.left + 8 }
+        const p = li.querySelector('.reason'), t = p.querySelector(':scope > span:first-child'), s = p.querySelector('.state'), sr = s.getBoundingClientRect(), pr = p.getBoundingClientRect()
+        // The title's words line by line (the pill's left out), from the text's own boxes.
+        const range = document.createRange(), boxes = []
+        for (const n of [...t.childNodes, ...(t.querySelector('.end')?.childNodes ?? [])].filter(n => n.nodeType === 3)) { range.selectNodeContents(n); boxes.push(...range.getClientRects()) }
+        const rows = [...new Set(boxes.map(b => Math.round(b.top)))].sort((a, b) => a - b), line = top => boxes.filter(b => Math.round(b.top) === top)
+        const first = line(rows[0]), last = line(rows.at(-1)), lastRight = Math.max(...last.map(b => b.right))
+        return { text: s.textContent, lines: rows.length, firstShare: +((Math.max(...first.map(b => b.right)) - pr.left) / pr.width).toFixed(2), onLast: Math.abs((sr.top + sr.bottom) / 2 - (last[0].top + last[0].bottom) / 2) <= 4, after: sr.left >= lastRight + 4 && sr.left - lastRight <= 14 }
       })
       await p.locator(`#log li.change[data-seq="${seq}"]`).screenshot({ path: `${SHOTS}/R8-P2-undone-${vp.width}.png` })
-      check(`R8 P2 ${vp.width}: "undone" is a pill on the title's first line (the title on ${r.lines} lines), never a line starting with a dot`, r.text === 'undone' && !r.pillBelow && r.right && r.lines >= 2, JSON.stringify(r))
+      check(`R8 P2 + R9 P3 ${vp.width}: "undone" is a pill beside the title's last word (the title on ${r.lines} lines), and a wrapped title's first line runs the row's width`, r.text === 'undone' && r.onLast && r.after && (r.lines === 1 || r.firstShare >= 0.85), JSON.stringify(r))
       await p.context().close()
     }
 
