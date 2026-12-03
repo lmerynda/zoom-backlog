@@ -176,7 +176,7 @@ crumbs and Details name it; a card whose first card has none of its own (an epic
 width less 6 px a side where its inside is drawn about three quarters there, else on its first card,
 never wider than the map. On a map that reads products by width (a phone, 200%: `readShape`) every landing inside a
 product, the product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
-landing above it; an epic there wraps its items to the map's width, one across under 360 px and two on a 390 phone
+landing above it; an epic there wraps its items to the map's width, two across on every phone and at 200%
 (`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
 there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
 or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
