@@ -5622,6 +5622,18 @@ try {
       await p.context().close()
     }
 
+    // F2: on a map under 500 px every word of a card named at 14 px or more reads at 12 px or more: its feet (390 epic landing
+    // 10.1 under 16.2 px names), its summary (10.6), its quotes, citations and "Read ›" (390 week: 11.9 and 10.7), a
+    // portfolio's feet (390 program: 10.1).
+    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p390, '?in=h:harbor:week'], [p390, '?in=i:sync-queue'], [p320, '?in=h:harbor:week'], [p320, '?in=i:sync-queue'], [z200, '?in=i:e-sync'], [p390, '']]) {
+      const p = await open11(vp, q, opt)
+      const v = await faces11(p), named = v.cards.filter(c => (c.title ?? c.otitle)?.px >= 14), bad = []
+      for (const c of named) for (const w of c.own) if (w.role !== 'title' && w.role !== 'otitle' && w.px < 12 - 0.05) bad.push(`${c.id} ${w.role} "${w.text.slice(0, 24)}"@${w.px.toFixed(1)}`)
+      check(`R11 F2 ${name} ${q || 'portfolio'}: every word of a card named at 14 px or more reads at 12 px or more`, named.length >= 1 && bad.length === 0, `${named.length} cards; ${bad.slice(0, 4).join(' | ')}`)
+      await shot11(p, `F2-${name}-${q || 'portfolio'}`)
+      await p.context().close()
+    }
+
     // F3: a desktop product's landing names every card of its columns at one size (1920 Atlas Payments: 16.3, 13.8 and 11.7
     // px; 1920 Harbor ~16 beside ~20; 1440 Atlas Payments one 12.0 among 11.0), and on a map 1200 px wide or more no name or
     // foot under 12 px (Done's feet 11.72).

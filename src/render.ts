@@ -326,6 +326,15 @@ export class Renderer {
    */
   private footPxAt(i: number) { return this.cam.w < NARROW_W && this.tree.parent[i] !== Math.max(0, this.place) ? META_PX : this.footPx }
 
+  /**
+   * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
+   * on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   */
+  private footSize(i: number, k: number) {
+    const floor = Math.ceil((this.footPxAt(i) / k) * 4) / 4
+    return Math.max(Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, floor)), this.cam.w < NARROW_W ? floor : 0)
+  }
+
   /** This frame's tall item (tallItem): drawn, picked and measured down to the bottom of the clear area. */
   private tall: { node: number; h: number } | null = null
   /** The card the page says the view is in this frame (placeOf), read once this frame's `here` is found. */
@@ -1246,7 +1255,10 @@ export class Renderer {
     const wide = Math.max(w / OPEN_FACE_W, Math.min(1, w / NARROW_FACE))
     const cap = Math.min(cardK, ITEM_TEXT_MAX, wide, top), whole = Math.min(cardK, WHOLE_TEXT_MAX, Math.max(wide, Math.min(1.3, w / WHOLE_NARROW)), top)
     let best = { kk: Math.min(top, Math.max(TITLE_PX / 24, Math.min(cap, h / 300))), level: 0, two: false }, bestScore = -1
-    for (let kk = Math.floor(Math.max(cap, whole) * 50) / 50; kk * 24 >= TITLE_PX; kk -= 0.02) {
+    // On a phone the face's small words keep 12 px whatever its scale (faceSizes): it shrinks no further than its summary did
+    // at its 10 px floor, so a smaller scale never fits more by drawing the name smaller under words that stay put.
+    const least = Math.max(TITLE_PX / 24, this.cam.w < NARROW_W ? META_PX / 16 : 0)
+    for (let kk = Math.floor(Math.max(cap, whole) * 50) / 50; kk >= least - 1e-9; kk -= 0.02) {
       // Quotes stacked in one column first; two abreast only where that fits more, or the same at a larger size.
       for (const two of [false, true]) {
         const level = this.facePlan(d, w, h, kk, two).level
@@ -1266,11 +1278,11 @@ export class Renderer {
    * Quotes count only where their citation clears its floor.
    */
   private facePlan(d: NodeData, w: number, h: number, kk: number, two: boolean, size = 24) {
-    const { QS, CS, gap, head, moreH, line } = FACE, pad = FACE_PAD
+    const f = this.faceSizes(kk), { QS, CS, gap, head, moreH, line } = f, pad = FACE_PAD
     const W = w / kk, H = h / kk, wrap = W - 2 * pad, bottom = H - pad
     let y = 18 + this.wrap(d.title, size, true, wrap - size * (ICON + ICON_GAP), OPEN_TITLE_LINES).length * size * 1.2 + 8
     const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
-    if (status) y += 14.5 * 1.2 + 8
+    if (status) y += f.ST * 1.2 + 8
     const n = d.quotes.length
     const cols = two && n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
     const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
@@ -1283,16 +1295,26 @@ export class Renderer {
     const legible = CS * kk >= META_PX
     let rows = -gap
     for (let r = 0; r * cols < n; r++) rows += rowH(r) + gap
-    const summary = this.wrap(d.summary || 'No summary yet.', 16, false, wrap, 6).length * line + 16
+    const summary = this.wrap(d.summary || 'No summary yet.', f.S, false, wrap, 6).length * line + 16
     const need = y + summary + (n ? head + rows : 0)
     const level = (!n || legible) && need <= bottom ? 3
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
-      : n && 13.5 * kk >= META_PX && y + moreH <= bottom ? 1 : 0
+      : n && f.H * kk >= META_PX && y + moreH <= bottom ? 1 : 0
     // Room left when everything fits, spread as up to FACE_AIR units under the name, under the summary and between quotes.
     // Room past that (a very large face) sits half above the name and half under the last quote: the face is centred.
     const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
     const lift = level === 3 ? Math.max(0, (bottom - need - air * gaps - 1) / 2) : 0
-    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift }
+    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift, f }
+  }
+
+  /**
+   * An open face's text sizes in its units at text scale kk (FACE): on a phone (a map under NARROW_W) none under
+   * READ_FLOOR_PX on screen, so its summary, quotes and citations read at 12 px (390 week: 11.9, 10.7 and 10.7 before).
+   */
+  private faceSizes(kk: number) {
+    const up = (u: number) => (this.cam.w < NARROW_W ? Math.max(u, READ_FLOOR_PX / kk) : u)
+    const QS = up(FACE.QS), CS = up(FACE.CS), S = up(16), ST = up(14.5), H = up(13.5)
+    return { QS, CS, S, ST, H, gap: FACE.gap, head: H * 1.2 + 8, moreH: H * 1.2 + 6, line: S * 1.2 }
   }
 
   /**
@@ -1356,7 +1378,7 @@ export class Renderer {
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPxAt(i) / k) * 4) / 4))
+    const footS = this.footSize(i, k)
     const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
     if (d.alert && !this.footFit(i, d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
@@ -1450,15 +1472,15 @@ export class Renderer {
     const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: OPEN_TITLE_LINES, bold: true, lead }) * size * 1.2 + 8 + p.air
     if (this.shows(i, 'otitle')) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
-    if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
-    const { QS, CS, gap, head, moreH, line } = FACE
+    const { QS, CS, S, ST, H, gap, head, moreH, line } = p.f
+    if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: ST, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += ST * 1.2 + 8 }
     // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
     // the lines left above what the quotes, or the line that counts them, need.
     const quotes = level >= 2
     const needQ = rowH(0) + (n > cols ? moreH : 0), headOn = quotes && bottom - y >= needQ + head
     const reserve = !n ? 0 : quotes ? 16 + (headOn ? head : 0) + needQ : moreH + 16
     const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
-    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
+    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) return true
     const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
     let shown = 0
@@ -1472,7 +1494,7 @@ export class Renderer {
       }
       const firstRow = Array.from({ length: Math.min(n, cols) }, (_, k) => k)
       if (headOn && firstRow.some(k => clear(k, y + head))) {
-        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
         y += head
       }
       for (let r = 0; r * cols < n; r++) {
@@ -1502,7 +1524,7 @@ export class Renderer {
     const drawn = this.words.length
     // Only the selected card's quotes are in the details panel: any other card says how many it holds ("1 quote").
     const where = i === this.selected ? ' in the details panel' : ''
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: Math.min(y, bottom - H * 1.2) })
     if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
@@ -1535,7 +1557,7 @@ export class Renderer {
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
     // foot is 12 and never larger than its name, 1920 Done drew 11.7 over 11.7): it is never shrunk to its 9 px floor.
@@ -1643,7 +1665,7 @@ export class Renderer {
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((this.footPxAt(i) / o.k) * 4) / 4))
+    const footS = this.footSize(i, o.k)
     const base = { ...o, lx: p.l, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
     /** The bottom of the words drawn so far, in units. */

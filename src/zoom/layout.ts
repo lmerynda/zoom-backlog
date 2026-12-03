@@ -191,7 +191,9 @@ export const BESIDE_NAME_PX = 16
 export function besideHeight(title: string, summary: string, quotes: number, blockers: number, read: ReadShape): number {
   const s = (PRODUCT_FILL * read.width) / CARD_W, kk = BESIDE_NAME_PX / 24, wrap = (CARD_W * s) / kk - 2 * 22
   const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.5 * size) / room)))
-  const face = 18 + lines(title, 24, wrap - 24 * 1.45, 3) * 24 * 1.2 + 8 + (blockers ? 14.5 * 1.2 + 8 : 0) + lines(summary || 'No summary yet.', 16, wrap, 6) * 16 * 1.2 + 16 + (quotes ? 13.5 * 1.2 + 6 + 16 : 0) + 22
+  // Its small words at 12 px (render.ts faceSizes).
+  const small = (u: number) => Math.max(u, 12 / kk)
+  const face = 18 + lines(title, 24, wrap - 24 * 1.45, 3) * 24 * 1.2 + 8 + (blockers ? small(14.5) * 1.2 + 8 : 0) + lines(summary || 'No summary yet.', small(16), wrap, 6) * small(16) * 1.2 + 16 + (quotes ? small(13.5) * 1.2 + 6 + 16 : 0) + 22
   return Math.min(ROW_H, (face * kk) / s)
 }
 
