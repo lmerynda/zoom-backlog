@@ -383,7 +383,10 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       // A lone child keeps to a 2 x 2 grid's card, so one item does not blow up; two or more fill the box (an epic's
       // two items take its body, not a third of it).
       const top = L.children.length === 1 ? grid : Infinity
-      const sx = Math.min(aw / cw, u * 1.4, top), sy = Math.min(ah / ch, u * 1.4, top)
+      // An epic read by width was sized to its items wrapped to the map (epicCard): they keep a card's shape, so an item
+      // lands as wide as it would anywhere else.
+      const fitted = tree.nodes[i].kind === 'epic' && !!tree.nodes[i].size
+      const sx = fitted ? u : Math.min(aw / cw, u * 1.4, top), sy = fitted ? u : Math.min(ah / ch, u * 1.4, top)
       content.set([b.x + (b.w - cw * sx) / 2, b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
     }
     const sx = content[i * PLACE + SX], sy = content[i * PLACE + SY]

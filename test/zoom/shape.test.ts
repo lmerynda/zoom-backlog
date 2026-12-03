@@ -139,6 +139,23 @@ describe('an epic in a product read by width (council round nine K3)', () => {
     expect(stackedSize(1, [], 80)).toEqual(stackSize(1, 1, 80))
     expect(stackedSize(2, [ROW_H, 300, ROW_H], 80)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
   })
+  it('its items keep a card\'s shape inside it, so an item lands as wide as anywhere else', () => {
+    for (const width of [320, 390]) {
+      const bl = build({ width, across: 2 }), local = new Map<number, LocalLayout>()
+      for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
+        // The epic's items packed as ELK packs them: a gutter round and between, as many across as epicCard wraps them.
+        const across = width < 360 ? 1 : 2
+        const cells = j.cells ?? j.children.map((_, k): [number, number] => [k % across, Math.floor(k / across)])
+        const g = gridPlace(cells, j.sizes, j.gap)
+        local.set(j.id, { id: j.id, w: g.w, h: g.h, children: j.children, pos: g.pos, size: j.sizes.flat(), gap: j.gap, routes: [] })
+      }
+      const world = placeWorld(bl.tree, local)
+      for (const id of ['i:x', 'i:y', 'i:z']) {
+        const i = bl.tree.byId.get(id)!
+        expect(world.rect[i * 4 + 2] / world.rect[i * 4 + 3]).toBeCloseTo(CARD_W / 150, 6)
+      }
+    }
+  })
   it('a desktop\'s epic, and one in a column too full to stack, keep the row card', () => {
     const desk = build(null)
     expect(desk.tree.nodes[desk.tree.byId.get('i:e')!].size).toBeUndefined()
