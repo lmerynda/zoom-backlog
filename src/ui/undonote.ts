@@ -82,8 +82,9 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
     h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
     h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
-  // Docked in a phone's open sheet, over Details: Details starts at its top under it, never cut under its edge.
-  if (el.parentElement?.id === 'dock') document.getElementById('panel-details')?.scrollTo({ top: 0 })
+  // Your own change's notice docked in a phone's open sheet, over Details: Details starts at its top under it, never cut
+  // under its edge. A groomer's notice leaves Details where you are reading it (a live re-render keeps its scroll).
+  if (act === 'undo-note' && el.parentElement?.id === 'dock') document.getElementById('panel-details')?.scrollTo({ top: 0 })
   fitNote()
   arm()
 }

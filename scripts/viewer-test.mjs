@@ -6246,7 +6246,8 @@ try {
     {
       const p = await open12('d1440', '?in=h:harbor:week')
       const a = await look12(p, ['h:harbor:week'])
-      await groom12('export-menu', 'week', 'month'); await p.waitForTimeout(500)
+      await groom12('export-menu', 'week', 'month')
+      await p.waitForFunction(() => window.__zb.lit().includes('i:export-menu'), null, { timeout: 4000 }).catch(() => {})
       const lit = await p.evaluate(() => window.__zb.lit()); await after12(p)
       const b = await look12(p, ['h:harbor:week']), wa = a.r['h:harbor:week'], wb = b.r['h:harbor:week']
       check('R12 P4 1440: a groomer moving a card out of This week keeps the view, This week where it stood, the change glowing', b.here === 'h:harbor:week' && Math.abs(Math.log(b.z / a.z)) < 1e-3 && near12(wa.slice(0, 3), wb.slice(0, 3)) && lit.includes('i:export-menu'), `${say12(a)} -> ${say12(b)}; lit ${lit.join(',')}`)
