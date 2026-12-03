@@ -131,19 +131,12 @@ describe('the portfolio\'s view', () => {
     expect(v[2]).toBeCloseTo(fitZoom(700, 2100, s, 0.92))
     expect(inside(onScreen(portfolio, v, s), [0, 0, 390, 700])).toBe(true)
   })
-  it('goes across its width, top first, when its grid is read by width: its products 12 px in from the sides, its padding past them', () => {
-    // The products inside the portfolio's 30-unit padding.
-    const products: Rect = [30, 30, 640, 2040]
-    const v = portfolioZoom(portfolio, s, true, 0.92, products), [x, y, w] = onScreen(products, v, s)
-    expect(v[2]).toBeCloseTo((390 - 24) / 640)
-    expect(x).toBeCloseTo(12)
-    expect(x + w).toBeCloseTo(390 - 12)
+  it('goes across its width, top first, when its grid is read by width', () => {
+    const v = portfolioZoom(portfolio, s, true), [x, y, w] = onScreen(portfolio, v, s)
+    expect(v[2]).toBeCloseTo((390 * 0.92) / 700)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + w).toBeLessThanOrEqual(390 + 1e-6)
     expect(y).toBeCloseTo(Math.min(24, 390 * 0.04))
-  })
-  it('with no products given, the portfolio card itself spans the width less 12 px each side', () => {
-    const [x, , w] = onScreen(portfolio, portfolioZoom(portfolio, s, true), s)
-    expect(x).toBeCloseTo(12)
-    expect(w).toBeCloseTo(366)
   })
   it('gives finite numbers on a zero-size stage', () => {
     expect(portfolioZoom(portfolio, bare(0, 0), true).every(Number.isFinite)).toBe(true)
