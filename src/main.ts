@@ -150,6 +150,8 @@ class App implements Ctx {
     // gesture: what is under a finger or the pointer stays there.
     const overlays = new ResizeObserver(() => { if (this.world && !this.gesturing() && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
     for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
+    // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over).
+    new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     await this.loadAll(true)
     this.live()
     let last = performance.now()
@@ -164,6 +166,7 @@ class App implements Ctx {
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+        this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
@@ -823,9 +826,9 @@ class App implements Ctx {
    * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(): Rect[] {
+  private overlays(els = [$('minimap'), $('zoomctl'), this.dock]): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock]) {
+    for (const el of els) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }

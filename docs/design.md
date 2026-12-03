@@ -149,7 +149,10 @@ standing automation and waits for the user's go.
    reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
-The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
+The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
+change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
+they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
+log) the notice says "Undone: … · Redo" for the seconds left, and a redo closes it. The map's link chips keep clear of it.
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
