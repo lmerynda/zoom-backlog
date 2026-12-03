@@ -6011,17 +6011,24 @@ try {
       await p.context().close()
     }
 
-    // K5: on a desktop the column under the pointer is the place from its landing's zoom on (1440 Harbor: Harbor till 11.6,
-    // This week's landing 6.49).
+    // K5: on a desktop the column under the pointer is the place once it covers 0.4 of the map's short side across and
+    // down (1440 Harbor: Harbor till 11.6, This week then 698 px wide); + from the product goes into This week by its
+    // second press (5.9, 8.9 and 13.3 were all Harbor, This month filling 59% of the map).
     {
       const p = await open11('d1440', '?in=p:harbor')
-      const l = await link11('d1440', 'in=h:harbor:week', 'h:harbor:week')
       const [x, y] = await at11(p, 'h:harbor:week', 0.5)
       await p.mouse.move(x, y)
-      let v = await look11(p)
-      for (let k = 0; k < 12 && v.z < l.z; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(250); await rest11(p); v = await look11(p) }
-      check('R11 K5 1440: wheeling in over This week, it is the place once the zoom reaches its landing\'s', v.here === 'h:harbor:week' && v.crumbs.at(-1) === 'This week' && v.details === 'This week', `${say11(v)} crumbs ${v.crumbs.join(' > ')}; landing z ${l.z.toFixed(3)}`)
+      const shown = async () => { const v = await look11(p, ['h:harbor:week']), r = v.r['h:harbor:week']; return { v, w: Math.min(r[0] + r[2], v.W) - Math.max(r[0], 0), h: Math.min(r[1] + r[3], v.H) - Math.max(r[1], 0) } }
+      let s = await shown()
+      for (let k = 0; k < 16 && Math.min(s.w, s.h) < 0.42 * Math.min(s.v.W, s.v.H); k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(250); await rest11(p); s = await shown() }
+      const v = s.v
+      check('R11 K5 1440: wheeling in over This week, it is the place once it covers 0.4 of the map\'s short side', v.here === 'h:harbor:week' && v.crumbs.at(-1) === 'This week' && v.details === 'This week', `${say11(v)} shown ${Math.round(s.w)}x${Math.round(s.h)} crumbs ${v.crumbs.join(' > ')}`)
       await p.context().close()
+      const q = await open11('d1440', '?in=p:harbor')
+      await q.locator('#canvas').focus(); await q.keyboard.press('+'); await after11(q); await q.keyboard.press('+'); await after11(q)
+      const w = await look11(q)
+      check('R11 K5 1440: + twice from the product, nothing pointed at or selected, is in This week', w.here === 'h:harbor:week' && w.crumbs.at(-1) === 'This week', say11(w))
+      await q.context().close()
     }
 
     // K6: + goes into the card under the pointer (200% with nothing selected went to This month and to "Retry sends").

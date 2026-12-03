@@ -69,17 +69,21 @@ describe('on a desktop the place follows the picture', () => {
   // 1440 Harbor wheeled toward This week's landing: the product past the view, its columns 492 wide; the zoom 1.6x past
   // the product's landing and 0.9 of the columns'.
   const m = harbor([-20, -60, 1517, 973]), anchor: [number, number] = [100, 400], past = (i: number) => (i === 1 ? 1.6 : 0.9)
-  it('a column under the anchor that covers 0.38 of the short side, across and down, is the place', () => {
-    expect(m.rect(2)[2]).toBeGreaterThanOrEqual(0.38 * H)
+  it('a column under the anchor that covers 0.4 of the short side, across and down, is the place', () => {
+    expect(m.rect(2)[2]).toBeGreaterThanOrEqual(0.4 * H)
     expect(findPlace({ ...m, landed: past }, W, H, anchor, W, [0, 1])).toEqual([0, 1, 2])
     // On a map read by width (no landed), the same picture keeps the product: there the gestures rest on landings.
     expect(findPlace(m, W, H, anchor, W, [0, 1])).toEqual([0, 1])
   })
-  it('a column smaller than that is the place from its landing\'s zoom on, and not before', () => {
-    const small = harbor([-100, -40, 900, 900]), at: [number, number] = [60, 400]
-    expect(small.rect(2)[2]).toBeLessThan(0.38 * H)
+  it('a column smaller than that is the place from its landing\'s zoom on, the stage\'s centre in it, and not before', () => {
+    const small = harbor([300, -40, 900, 900]), at: [number, number] = [400, 400]
+    expect(small.rect(2)[2]).toBeLessThan(0.4 * H)
     expect(findPlace({ ...small, landed: past }, W, H, at, W, [0, 1])).toEqual([0, 1])
     expect(findPlace({ ...small, landed: i => (i === 2 ? 1 : 1.6) }, W, H, at, W, [0, 1])).toEqual([0, 1, 2])
+    // At its landing's zoom but cut at the map's side, the centre in the column beside it: not the place (1440: This week,
+    // a third off the map, was named the place while This month beside it read larger).
+    const cut = harbor([-150, -40, 900, 900])
+    expect(findPlace({ ...cut, landed: i => (i === 2 ? 1 : 1.6) }, W, H, [60, 400], W, [0, 1])).toEqual([0, 1])
   })
   it('holds down to 0.3 of the short side; under it, back to the product', () => {
     const at = (w: number) => { const k = harbor([-10, -40, w, 900]); return findPlace({ ...k, landed: past }, W, H, [50, 400], W, [0, 1, 2]) }

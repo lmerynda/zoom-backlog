@@ -1208,7 +1208,8 @@ class App implements Ctx {
     if (card <= 0) { this.zoomBy(f, cx, cy); return }
     const [x, y, w, hh] = this.rectOf(card), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
     const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(this.cam.w, sx + w * z), y1 = Math.min(this.cam.h, sy + hh * z)
-    const at = (c: number, lo: number, hi: number) => (hi - lo < 16 ? (lo + hi) / 2 : Math.min(Math.max(c, lo + 8), hi - 8))
+    // Into a card, about the middle of what shows of it, so it grows into the map; else the place's point nearest the centre.
+    const at = (c: number, lo: number, hi: number) => (hi - lo < 16 || into > 0 ? (lo + hi) / 2 : Math.min(Math.max(c, lo + 8), hi - 8))
     this.zoomBy(f, x1 > x0 ? at(cx, x0, x1) : cx, y1 > y0 ? at(cy, y0, y1) : cy)
   }
 
