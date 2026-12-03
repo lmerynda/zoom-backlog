@@ -3730,7 +3730,9 @@ try {
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', ['i:sync-retry', 'i:sync-merge']],
-      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', ['i:sync-merge']], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', ['i:sync-merge']],
+      // Round nine C6: on a narrow map the queue's link to "Merge edits…" in This month's copy of the epic is the epic
+      // continuing, a dashed line with no chip while neither end is selected: these landings name no chip for it.
+      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', []], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', []],
       [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', []], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
     ]) {
       const p = await open7(vp, q, opt)
@@ -4835,6 +4837,20 @@ try {
       const sync = edges.filter(e => [e.s, e.t].includes('i:e-sync'))
       check('R9 C6 phone 320 Harbor: the sync epic\'s link to its item off the map is a dashed "continues" line with no stub', sync.length >= 1 && sync.every(e => e.kind === 'continues') && stubs === 0, `${JSON.stringify(sync)}; ${stubs} stubs`)
       await p.context().close()
+    }
+    // C6: 200%'s epic landing, nothing selected: the queue's link to "Merge edits…" in This month's copy is the epic
+    // continuing, dashed, no stub over the Retry card; once the queue is selected it is its "blocks:" link with a whole chip.
+    {
+      const p = await open9(z200[0], '?in=i:e-sync', z200[1])
+      const edges = await p.evaluate(() => window.__zbEdges()), chips = await p.evaluate(() => window.__zbChips())
+      const queue = edges.filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry')
+      check('R9 C6 200% epic: the queue\'s link into This month\'s copy is a dashed "continues" line, no stub and no chip', queue.length >= 1 && queue.every(e => e.kind === 'continues') && chips.length === 0, `${JSON.stringify(queue)}; ${chips.map(c => c.text).join(' | ')}`)
+      await p.context().close()
+      const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
+      const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
+      check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.leader, JSON.stringify(retry))
+      await shot9(s, 'C6-phone-320-item')
+      await s.context().close()
     }
 
     // C7: a quote's citation never wraps on its separator ("Planning call, 24 Nov · / line 5" at 200%): no line of any
