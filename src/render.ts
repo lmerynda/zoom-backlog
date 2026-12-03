@@ -818,8 +818,8 @@ export class Renderer {
    */
   hereZ = NaN
 
-  /** Whether the view is at or past card i's landing zoom, set by the page on a desktop map only (logic.ts findPlace). */
-  landed: ((i: number) => boolean) | null = null
+  /** How far the view is past card i's landing zoom (a ratio), set by the page on a desktop map only (logic.ts findPlace). */
+  landed: ((i: number) => number) | null = null
 
   /**
    * The deepest card that fills the view, and those holding it (logic.ts findPlace), followed under the zoom's anchor.

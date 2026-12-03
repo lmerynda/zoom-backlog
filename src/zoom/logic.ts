@@ -368,17 +368,19 @@ export interface PlaceMap {
   rect(i: number): Rect
   children(i: number): readonly number[]
   /**
-   * Whether the view is at or past card i's landing zoom. Given only on a map that reads products as landscape cards (a
-   * desktop), where the place follows what the picture shows (see findPlace); absent on a map read by width, whose
-   * gestures rest on landings.
+   * How far the view's zoom is past card i's landing zoom, as a ratio (1 at the landing). Given only on a map that reads
+   * products as landscape cards (a desktop), where the place follows what the picture shows (see findPlace); absent on a
+   * map read by width, whose gestures rest on landings.
    */
-  landed?(i: number): boolean
+  landed?(i: number): number
 }
 
 /** On a desktop, the share of the stage's short side a card inside a product must cover, across and down, to be the place. */
 export const SHOWN_SHARE = 0.38
 /** Once the place, it stays so while it covers this share of the short side, across and down. */
 export const SHOWN_HOLD = 0.3
+/** A card is the place by its size only once the view is this far past its holder's landing: at a product's own landing its few big columns are not the place. */
+export const SHOWN_PAST = 1.08
 
 /**
  * The place the view is in (render.ts findHere), root (0) first: the deepest card that fills the view. A child of the
@@ -396,7 +398,8 @@ export const SHOWN_HOLD = 0.3
  * itself, and a third of the clear width or outweighs its siblings; the held child stays so too while the anchor is on
  * a gap or on a sibling that does not qualify. So wheeling into a product, or dragging it part way off, never flips the
  * place out and back. On a desktop (`map.landed` given) a column, epic or item under the anchor is also the place once
- * the picture shows it: it covers SHOWN_SHARE of the stage's short side across and down, or the view is at or past its
+ * the picture shows it: it covers SHOWN_SHARE of the stage's short side across and down with the view SHOWN_PAST its
+ * holder's landing, or the view is at or past its
  * landing's zoom (as a product is gone into by its size, logic.ts wheeledIn); and it holds at SHOWN_HOLD. So wheeling
  * or + into This week names This week from its landing's zoom on, not only once it spans half the stage.
  */
@@ -411,7 +414,7 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
   type Seen = ReturnType<typeof seen>
   const short = Math.min(W, H), landed = map.landed
   // On a desktop, inside a product: the card the picture shows, by its size or by the zoom being at its landing's.
-  const pictured = (v: Seen, cur: number, share: number) => !!landed && cur > 0 && (Math.min(v.vw, v.vh) >= share * short || (v.at && landed(v.c)))
+  const pictured = (v: Seen, cur: number, share: number) => !!landed && cur > 0 && ((Math.min(v.vw, v.vh) >= share * short && landed(cur) >= SHOWN_PAST) || (v.at && landed(v.c) >= 0.98))
   let cur = 0
   for (;;) {
     const [px, py, pw, ph] = map.rect(cur)

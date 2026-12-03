@@ -319,7 +319,7 @@ class App implements Ctx {
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
     // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
-    this.renderer.landed = builds.read ? null : i => this.cam.z >= this.landing(i).view[2] * 0.98
+    this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
     if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
     this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
@@ -1238,6 +1238,7 @@ class App implements Ctx {
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2, kind: 'key' | 'notch' | 'free' = 'key') {
     const fresh = this.zoomFrom == null
     this.zoomStarts()
+    this.wheelBy = (fresh ? 1 : this.wheelBy) * f
     const step = Math.sign(Math.log(f)) * Math.max(1, Math.round(Math.abs(Math.log(f)) / Math.log(kind === 'key' ? 1.5 : NOTCH)))
     if (kind === 'free' || (kind === 'notch' && !fresh)) this.zoomSteps = null
     else if (this.zoomSteps != null) this.zoomSteps += step
@@ -1262,14 +1263,20 @@ class App implements Ctx {
       const steps = this.zoomSteps
       window.setTimeout(() => { if (this.zoomFrom != null && this.zoomSteps === steps && !this.stepOnly) step1() }, App.LONE_MS)
     }
+    // A notch that comes while a lone notch's step flies makes it a burst: the zoom goes on to where the burst's notches
+    // take it from where the gesture began (every notch the same step), not from wherever the step's flight had got to.
+    const by = this.stepOnly && this.zoomFrom != null ? (this.zoomFrom * this.wheelBy) / this.cam.z : f
     this.stepOnly = false
     this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
-    this.cam.zoomAt(sx, sy, f, ceiling.z, this.floorZoom() * 0.6)
+    this.cam.zoomAt(sx, sy, by, ceiling.z, this.floorZoom() * 0.6)
     this.dirty = true
   }
 
+  /** The zoom a gesture's wheel notches, keys and trackpad deltas have asked for so far, as a factor of where it began. */
+  private wheelBy = 1
+
   /** How long a wheel notch waits for another before it is a lone one and steps to its landing (a burst's come 10-50 ms apart). */
-  private static readonly LONE_MS = 90
+  private static readonly LONE_MS = 120
 
   /**
    * A zoom gesture (the wheel, a pinch, + and -) has come to rest about screen point (sx, sy). A pan never comes here:
