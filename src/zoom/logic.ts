@@ -214,13 +214,19 @@ export function wheeledIn(w: number, fitW: number, W: number, H: number): boolea
 
 /** How far past the landing it began on (log zoom, about 8%) a zoom gesture must end to go on to another. */
 export const REST_STEP = Math.log(1.08)
+/** Landings nearer each other than this (a 320 phone's product, column, epic: 1.25, 1.41, 1.57) are close together. */
+export const CLOSE_RUNGS = 1.3
+/** The largest gesture (2.5x either way) that steps only one landing where the next one that way is close (CLOSE_RUNGS). */
+export const ONE_RUNG = 2.5
 
 /**
  * Where a zoom gesture comes to rest, its landings `rungs` shallowest first (the portfolio's fit, the product's, then the
  * column, epic and item under the gesture), each measured as how wide the product the gesture is in is drawn there (CSS
  * px): the gesture began on rungs[`start`] (the deepest of them holding the place it began in) and ended `w` px wide.
  * Ended within REST_STEP of that landing, it eases back to it; past it either way, it goes on to the nearest landing that
- * way (the next one, or for a big gesture the one it ended nearest beyond). So a modest pinch steps one landing, and the
+ * way (the next one, or for a big gesture the one it ended nearest beyond). Where the next landing that way lies within
+ * CLOSE_RUNGS of the start, a gesture of up to ONE_RUNG is one landing: a 2x pinch on a 320 phone, whose landings lie
+ * 12% apart, steps one, not three. So a modest pinch steps one landing, and the
  * view never rests half-way. A gesture made of `steps` discrete steps (each + or - pressed, a lone wheel notch: in
  * positive, out negative) moves exactly that many landings, however close together they lie. A landing at no deeper zoom
  * than the one before it is passed over (one passed over as the start counts as the landing kept before it); with none
@@ -237,6 +243,8 @@ export function restRung(start: number, w: number, rungs: readonly Rung[], steps
   const away = (r: Rung, x: number) => Math.abs(Math.log(x / r.w))
   if (steps) return ladder[Math.min(Math.max(k + steps, 0), ladder.length - 1)]
   const d = Math.log(w / ladder[k].w)
+  const next = d > REST_STEP ? ladder[k + 1] : d < -REST_STEP ? ladder[k - 1] : undefined
+  if (next && away(next, ladder[k].w) < Math.log(CLOSE_RUNGS) && Math.abs(d) <= Math.log(ONE_RUNG)) return next
   const beyond = d > REST_STEP ? ladder.slice(k + 1) : d < -REST_STEP ? ladder.slice(0, k) : []
   return beyond.reduce((b, r) => (away(r, w) < away(b, w) ? r : b), beyond[0] ?? ladder[k])
 }
@@ -270,6 +278,26 @@ export function revealView(card: Rect, [cx, cy, z]: [number, number, number], st
     return { dx, dy, seen: Math.min(1, a[2] / s[2]) * Math.min(1, a[3] / s[3]) }
   }).reduce((b, o) => (o.seen > b.seen + 1e-9 || (o.seen > b.seen - 1e-9 && Math.hypot(o.dx, o.dy) < Math.hypot(b.dx, b.dy)) ? o : b))
   return [cx - best.dx / z, cy - best.dy / z, z]
+}
+
+/**
+ * View `view` of a place `place` (world units) held to its landing `land` (both centre and zoom, the same zoom): on an
+ * axis on which the place is larger than the stage, it is never moved so stage shows past the place's edges beyond what
+ * its landing shows there (a margin above a column's top, none past its foot); an axis on which it is smaller is left as
+ * it is. So revealing a card in a place wider or taller than the map never shows void beside it.
+ */
+export function keepOver(view: [number, number, number], land: [number, number, number], place: Rect, stage: Stage): [number, number, number] {
+  const [cx, cy, z] = view
+  const axis = (c: number, lc: number, a: number, size: number, span: number) => {
+    const s = size * z
+    if (s <= span) return c
+    // The place's near edge on screen at the landing, and the least and most it may be at: its far edge no nearer in than the stage's.
+    const at = (cc: number) => (a - cc) * z + span / 2, l = at(lc)
+    const lo = Math.min(l, span - s), hi = Math.max(l, 0), now = at(c)
+    const to = Math.min(Math.max(now, lo), hi)
+    return c + (now - to) / z
+  }
+  return [axis(cx, land[0], place[0], place[2], stage.w), axis(cy, land[1], place[1], place[3], stage.h), z]
 }
 
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
@@ -339,7 +367,20 @@ export interface PlaceMap {
   /** Card i's rectangle on screen, CSS px. */
   rect(i: number): Rect
   children(i: number): readonly number[]
+  /**
+   * How far the view's zoom is past card i's landing zoom, as a ratio (1 at the landing). Given only on a map that reads
+   * products as landscape cards (a desktop), where the place follows what the picture shows (see findPlace); absent on a
+   * map read by width, whose gestures rest on landings.
+   */
+  landed?(i: number): number
 }
+
+/** On a desktop, the share of the stage's short side a card inside a product must cover, across and down, to be the place. */
+export const SHOWN_SHARE = 0.4
+/** Once the place, it stays so while it covers this share of the short side, across and down. */
+export const SHOWN_HOLD = 0.3
+/** A card is the place by its size only once the view is this far past its holder's landing: at a product's own landing its few big columns are not the place. */
+export const SHOWN_PAST = 1.08
 
 /**
  * The place the view is in (render.ts findHere), root (0) first: the deepest card that fills the view. A child of the
@@ -356,7 +397,11 @@ export interface PlaceMap {
  * moves on to, stays while it spans half the view on one axis and, on the other, three tenths of the view or half of
  * itself, and a third of the clear width or outweighs its siblings; the held child stays so too while the anchor is on
  * a gap or on a sibling that does not qualify. So wheeling into a product, or dragging it part way off, never flips the
- * place out and back.
+ * place out and back. On a desktop (`map.landed` given) a column, epic or item under the anchor is also the place once
+ * the picture shows it: it covers SHOWN_SHARE of the stage's short side across and down with the view SHOWN_PAST its
+ * holder's landing, or it holds the stage's centre with the view at or past its
+ * landing's zoom (as a product is gone into by its size, logic.ts wheeledIn); and it holds at SHOWN_HOLD. So wheeling
+ * or + into This week names This week from its landing's zoom on, not only once it spans half the stage.
  */
 export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, number], clearW: number, was: readonly number[]): number[] {
   const out = [0]
@@ -364,9 +409,12 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
   const seen = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     const vw = Math.max(0, Math.min(x + w, W) - Math.max(x, 0)), vh = Math.max(0, Math.min(y + h, H) - Math.max(y, 0))
-    return { at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
+    return { c, at: ax >= x && ay >= y && ax <= x + w && ay <= y + h, mid: W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h, fits: x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1, vw, vh, area: vw * vh, sw: vw / W, sh: vh / H, own: vw / W < vh / H ? vw / w : vh / h, limit: !map.children(c).length && w >= ceilingPx(W) * 0.98 }
   }
   type Seen = ReturnType<typeof seen>
+  const short = Math.min(W, H), landed = map.landed
+  // On a desktop, inside a product: the card the picture shows, by its size or by the zoom being at its landing's.
+  const pictured = (v: Seen, cur: number, share: number) => !!landed && cur > 0 && ((Math.min(v.vw, v.vh) >= share * short && landed(cur) >= SHOWN_PAST) || (v.mid && landed(v.c) >= 0.98))
   let cur = 0
   for (;;) {
     const [px, py, pw, ph] = map.rect(cur)
@@ -376,8 +424,8 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
     const shown = kids.reduce((s, k) => s + k.v.area, 0)
     // It outweighs its siblings on screen: they are mostly off it.
     const alone = (v: Seen) => v.area >= 0.6 * shown
-    const enters = (v: Seen) => (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
-    const holds = (v: Seen) => (v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5)
+    const enters = (v: Seen) => pictured(v, cur, SHOWN_SHARE) || (v.limit && v.vw >= 0.5 * clearW) || ((v.vw >= 0.5 * clearW || alone(v)) && (v.fits ? Math.max(v.sw, v.sh) >= 0.5 : Math.max(v.sw, v.sh) >= 0.9 && Math.min(v.sw, v.sh) >= 0.45))
+    const holds = (v: Seen) => pictured(v, cur, SHOWN_HOLD) || ((v.vw >= clearW / 3 || alone(v)) && Math.max(v.sw, v.sh) >= 0.5 && (Math.min(v.sw, v.sh) >= 0.3 || v.own >= 0.5))
     const under = kids.find(k => k.v.at)
     let next = under && (enters(under.v) || (held > 0 && holds(under.v))) ? under.c : undefined
     if (next == null && held > 0 && map.children(cur).includes(held) && holds(seen(held))) next = held
@@ -501,29 +549,6 @@ export function underBand(view: [number, number, number], card: Rect, band: Rect
   const top = sy(card[1]), shown = Math.min(sy(band[1] + band[3]), top) - Math.max(0, sy(band[1]))
   const d = shown - BAND_SHOWN_PX
   return d > 0 ? [cx, cy + d / z, z] : view
-}
-
-/** The least on-screen width (CSS px) at which a card the user just moved is followed at the zoom the view has. */
-export const FOLLOW_PX = 60
-
-/**
- * Where the view goes after the user moves a card (a move, Mark done, Reopen), measured on the new layout: it holds
- * where the card is drawn whole in a clear area at this zoom (it glows there); pans at this zoom, the card in the
- * middle of the clear area, where it is drawn, FOLLOW_PX wide or more and fits a clear area at this zoom; else (too
- * small, too large, or inside a card too closed to draw it) it goes into the card, as a dive does. `view` is the
- * camera's centre and zoom, `card` world units.
- */
-export function followMove(card: Rect, view: [number, number, number], stage: Stage, drawn: boolean): { kind: 'hold' } | { kind: 'pan'; view: [number, number, number] } | { kind: 'dive' } {
-  const z = view[2], sw = card[2] * z, sh = card[3] * z
-  if (!drawn || sw < FOLLOW_PX) return { kind: 'dive' }
-  if (wholeInView(card, view, stage)) return { kind: 'hold' }
-  return areas(stage).some(a => sw <= a[2] && sh <= a[3]) ? { kind: 'pan', view: diveView(card, stage, 1, z, z) } : { kind: 'dive' }
-}
-
-/** Whether a card (world units) is whole in one of the stage's clear areas with the camera at `view` (centre and zoom). */
-export function wholeInView(card: Rect, [cx, cy, z]: [number, number, number], stage: Stage): boolean {
-  const sx = (card[0] - cx) * z + stage.w / 2, sy = (card[1] - cy) * z + stage.h / 2, sw = card[2] * z, sh = card[3] * z
-  return areas(stage).some(([ax, ay, aw, ah]) => sx >= ax - 0.5 && sy >= ay - 0.5 && sx + sw <= ax + aw + 0.5 && sy + sh <= ay + ah + 0.5)
 }
 
 /**

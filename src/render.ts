@@ -818,6 +818,9 @@ export class Renderer {
    */
   hereZ = NaN
 
+  /** How far the view is past card i's landing zoom (a ratio), set by the page on a desktop map only (logic.ts findPlace). */
+  landed: ((i: number) => number) | null = null
+
   /**
    * The deepest card that fills the view, and those holding it (logic.ts findPlace), followed under the zoom's anchor.
    * Only a zoom moves the place: a view moved at the same zoom (a drag, its glide, a step to a card) keeps it while any
@@ -832,7 +835,7 @@ export class Renderer {
       if (x < W && y < H && x + w > 0 && y + h > 0) return this.here
     }
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
-    const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i] }
+    const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i], landed: this.landed ?? undefined }
     const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
     if (pan) return found.slice(0, this.here.length)
     this.hereZ = this.cam.z

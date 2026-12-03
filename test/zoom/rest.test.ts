@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOTCH, restRung, revealPan, revealView, wheeledIn } from '../../src/zoom/logic.ts'
+import { keepOver, NOTCH, restRung, revealPan, revealView, wheeledIn } from '../../src/zoom/logic.ts'
 
 // A 390 phone's program: Payments 153 px wide at the portfolio's fit, 367 at its by-width landing, 734 at This
 // month's, 1120 at an item's.
@@ -63,6 +63,27 @@ describe('a zoom gesture on a narrow map rests on the next landing the way it mo
   })
 })
 
+describe('landings close together count a gesture up to 2.5x as one', () => {
+  // A 320 phone's Harbor: the portfolio's fit, the product, This week, its epic and its item at zooms 0.6, 1.253, 1.408, 1.572, 2.012.
+  const phone = [0.6, 1.253, 1.408, 1.572, 2.012].map((z, node) => ({ node, w: 320 * z }))
+  const at = (start: number, k: number) => restRung(start, phone[start].w * k, phone)?.node
+  it('a 2x pinch from the product goes into This week, not on to the item', () => {
+    expect(at(1, 2)).toBe(2)
+    expect(at(1, 2.5)).toBe(2)
+  })
+  it('a 0.5x pinch out of the item or the epic steps out one landing, never straight to the portfolio', () => {
+    expect(at(4, 0.5)).toBe(3)
+    expect(at(3, 0.5)).toBe(2)
+  })
+  it('past 2.5x it goes on to the landing it ended nearest', () => {
+    expect(at(1, 3.2)).toBe(4)
+  })
+  it('where the next landing is 1.3x or further, the landing it ended nearest that way, as before', () => {
+    expect(at(0, 2.2)).toBe(1)
+    expect(at(0, 2.6)).toBe(3)
+  })
+})
+
 describe('a selection is revealed by the least pan, each axis on its own', () => {
   const map: [number, number, number, number] = [0, 0, 464, 450]
   it('a column already across the map that is cut only at the foot moves only up and down (200%: This month stayed in view)', () => {
@@ -99,5 +120,23 @@ describe('the desktop wheel goes into a product by how large its card has grown'
   it('a card already large is not gone into before it has grown', () => {
     expect(wheeledIn(900, 900, 1050, 848)).toBe(false)
     expect(wheeledIn(0, 0, 1050, 848)).toBe(false)
+  })
+})
+
+describe('a reveal held over a place larger than the map', () => {
+  const stage = { w: 464, h: 374, clear: [] as [number, number, number, number][] }
+  // A 200% product read by width: 240 world units wide and 530 tall at zoom 1.817 (436 x 963 px), its landing at its top.
+  const place: [number, number, number, number] = [0, 0, 240, 530], z = 1.817
+  const land: [number, number, number] = [120, 374 / 2 / z, z]
+  const top = ([, cy]: [number, number, number]) => (0 - cy) * z + 374 / 2
+  it('never pans past the place\'s foot where it is taller than the map', () => {
+    expect(top(keepOver([120, 600, z], land, place, stage)) + 530 * z).toBeCloseTo(374)
+  })
+  it('never above where its landing puts its top', () => {
+    expect(top(keepOver([120, -50, z], land, place, stage))).toBeCloseTo(0)
+  })
+  it('leaves an axis on which the place is smaller than the map, and a view already over it, as they are', () => {
+    expect(keepOver([200, 300, z], land, place, stage)[0]).toBe(200)
+    expect(keepOver([120, 300, z], land, place, stage)).toEqual([120, 300, z])
   })
 })

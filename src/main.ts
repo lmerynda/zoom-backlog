@@ -8,10 +8,10 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, wholeInView, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
-import { keyUndoTarget } from './core/undo.ts'
+import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusLink, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
@@ -28,6 +28,17 @@ function changedCards(before: NodeData[], after: NodeData[]): string[] {
 
 /** How long a live change's log row glows, in ms. */
 const ROW_GLOW_MS = 3000
+
+/** Where a change was made: the place the view was in (by id; null the portfolio) and the selection then. */
+type Made = { here: string | null; selected: string | null }
+const MADE_KEY = 'zb.made', MADE_KEPT = 200
+/** The places your changes were made from, as this browser kept them; none where storage is off. */
+function readMade(): [string, Made][] {
+  try { return Object.entries(JSON.parse(localStorage.getItem(MADE_KEY) ?? '{}') as Record<string, Made>) } catch { return [] }
+}
+function writeMade(m: Map<string, Made>) {
+  try { localStorage.setItem(MADE_KEY, JSON.stringify(Object.fromEntries([...m].slice(-MADE_KEPT)))) } catch { /* kept for this visit only */ }
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -155,7 +166,7 @@ class App implements Ctx {
     new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     await this.loadAll(true)
     this.live()
-    let last = performance.now()
+    let last = performance.now(), drawn = ''
     const frame = (now: number) => {
       const dt = Math.min(64, now - last); last = now
       // Browser zoom or a move to another screen changes the device pixel ratio: draw at the new density so the
@@ -165,6 +176,10 @@ class App implements Ctx {
         this.dirty = true
       }
       const moving = this.cam.step(now, dt)
+      // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
+      // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
+      const at = `${this.cam.x},${this.cam.y},${this.cam.z},${this.cam.w},${this.cam.h}`
+      if (at !== drawn) { drawn = at; this.dirty = true }
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
@@ -218,7 +233,8 @@ class App implements Ctx {
     // On a phone the log is out of sight, and a card the groomer moved leaves the view without a word: the notice says it,
     // and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
     const said = matchMedia(PHONE).matches ? fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1) : null
-    if (said) liveNotice(said.what, () => { this.select(said.node, true); this.renderer.flash([said.node], performance.now()); this.dirty = true })
+    // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
+    if (said) liveNotice(said.what, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -302,6 +318,8 @@ class App implements Ctx {
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
+    this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
     if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
     this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
@@ -329,8 +347,15 @@ class App implements Ctx {
         const id = old.tree.nodes[old.selected].id
         this.renderer.selected = bl.tree.byId.get(id) ?? -1
       }
-      const ni = pinned === 0 ? 0 : pinned != null ? bl.tree.byId.get(pinned) : undefined
-      if (ni != null && !this.cam.flying) this.aim = { node: ni, view: () => this.landing(ni).view, flight: null, end: [this.cam.x, this.cam.y, this.cam.z], address: false }
+      // A view at rest on a landing stays on it, framed as its link frames it with the selection revealed: a change made
+      // elsewhere (a groom pass, another tab) that grows or shrinks the place never leaves it on a free pan. A place the
+      // change took off the map gives way to the nearest card that held it. Your own changes then rest by restAfterChange.
+      if (pinned != null && !this.cam.flying && !this.gesturing()) {
+        const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned) ?? old.here.slice(0, -1).reverse().map(k => bl.tree.byId.get(old.tree.nodes[k].id) ?? -1).find(k => k >= 0) ?? 0
+        const sel = this.renderer.selected, f = this.linkFrame(ni, sel > 0 && (ni === 0 || bl.tree.isAncestor(ni, sel)) ? sel : -1), v = f.view()
+        if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 1e-3) this.aimAt(f.node, f.view)
+        else this.aim = { node: f.node, view: f.view, flight: null, end: [this.cam.x, this.cam.y, this.cam.z], address: false }
+      }
     }
     this.herePath = ''
     this.dirty = true
@@ -476,14 +501,32 @@ class App implements Ctx {
     back?.focus({ preventScroll: true })
   }
 
-  /** Where each of your changes was made ("product/seq"): the place and the selection then, for its undo to return to. */
-  private madeAt = new Map<string, { here: string | null; selected: string | null }>()
+  /**
+   * Where each of your changes was made ("product/seq" of the change a chain of undos starts from): the place and the
+   * selection then, by id. Every Undo and Redo of it rests there, also after a reload (kept in this browser).
+   */
+  private made = new Map<string, Made>(readMade())
+
+  /** Where the change about to be sent is made from, for the move that follows it (followMove). */
+  private sentFrom: Made | null = null
+
+  /** The place the view is in and the selection, by id: where a change made now is made from. */
+  private madeHere(): Made {
+    const { here, selected } = this.view()
+    return { here: here ?? null, selected }
+  }
+
+  private remember(key: string, m: Made) {
+    this.made.set(key, m)
+    writeMade(this.made)
+  }
 
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
-    const { here, selected } = this.view()
+    const from = this.madeHere()
     try {
       const c = await api.change(productId, req)
-      this.madeAt.set(`${productId}/${c.seq}`, { here: here ?? null, selected })
+      this.remember(`${productId}/${c.seq}`, from)
+      this.sentFrom = from
       await this.refreshProduct(productId, c.seq)
       return c
     } catch (e) {
@@ -504,15 +547,22 @@ class App implements Ctx {
   }
 
   private async undoNow(productId: ProductId, seq: number) {
+    // The change the chain starts from records where it was made, once: every Undo and Redo of it returns there. A change
+    // you did not make here (a groom pass, another tab) records the place its first undo is made from.
+    const before = this.model.states.get(productId)?.changes ?? [], target = before.find(x => x.seq === seq)
+    const key = `${productId}/${target ? undoRoot(target, before).root.seq : seq}`
+    const from = this.made.get(key) ?? this.madeHere()
     try {
       const c = await api.undo(productId, seq)
+      this.remember(key, from)
       // An undone or redone Mark done or Drop says so in the notice at once, offering the step back (Redo, then Undo): the
       // product as shown holds the change `c` undid, which names the chain's first change.
       const st = this.model.states.get(productId)
       if (st) noteUndid(productId, c, st, (p, s) => void this.undo(p, s))
       await this.refreshProduct(productId, c.seq)
-      const was = this.madeAt.get(`${productId}/${seq}`)
-      if (!was || !this.returnTo(was.here, was.selected)) this.follow(productId, c)
+      // The card it changed: the selection then where the change touched it, else the first card it touched.
+      const t = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (t.byId.get(id) ?? 0) > 0)
+      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
@@ -531,110 +581,77 @@ class App implements Ctx {
   }
 
   /**
-   * After undoing your own change, the view goes back to where the change was made: the place then (by id, `here`; null
-   * the portfolio) framed as its link frames it, with the selection then selected and revealed by the least pan clear of
-   * the Undo notice and the sheet. False when that place is gone from the map (the caller then follows the change).
+   * The one rest after a change that moves or removes a card (Mark done, Drop, a move, Reopen, Undo, Redo): the view
+   * rests on a landing, never a free pan. That is the landing the change was made from (`from`), where it is still on the
+   * map and holds the card; else the landing of the card's column, as its link ?in=<column>&at=<card> frames it. The
+   * card is selected and revealed in it. A card gone from the map (dropped) leaves the place it was made from, or the
+   * nearest of `holders` (the cards that held it, nearest first) still on the map.
    */
-  private returnTo(here: string | null, selected: string | null): boolean {
-    const t = this.backlog.tree, place = here ? t.byId.get(here) ?? -1 : 0, s = selected ? t.byId.get(selected) ?? -1 : -1
-    if (place < 0) return false
+  private restAfterChange(from: Made, card: string | null, holders: string[] = []) {
+    const t = this.backlog.tree, c = card ? t.byId.get(card) ?? -1 : -1, was = from.here ? t.byId.get(from.here) ?? -1 : 0
+    const holds = (p: number, i: number) => p === 0 || p === i || t.isAncestor(p, i)
+    const place = c > 0
+      ? (was >= 0 && holds(was, c) ? was : this.columnOf(c))
+      : was >= 0 ? was : holders.map(id => t.byId.get(id) ?? -1).find(k => k > 0) ?? 0
+    const s = from.selected ? t.byId.get(from.selected) ?? -1 : -1
+    this.restOn(place, c > 0 ? c : s > 0 && holds(place, s) ? s : -1)
+  }
+
+  /** The horizon column card i stands in (a product's This week, Done), or i itself where it is in none. */
+  private columnOf(i: number): number {
+    const t = this.backlog.tree
+    for (let a = i; a > 0; a = t.parent[a]) if (t.nodes[a].cell) return a
+    return i
+  }
+
+  /** The view goes to place `place` (0 the portfolio) framed as its link frames it, card `at` selected (-1 none), as a step Back returns from. */
+  private restOn(place: number, at: number) {
     const from = this.view()
-    this.renderer.selected = s
-    if (place === 0) { this.home(); this.renderer.selected = s; this.refreshPanels(); return true }
+    this.upTo = null
     this.ensureFor(place)
-    const kind = t.nodes[place].kind, named = kind === 'product' || kind === 'epic', land = this.landing(place, named)
-    const lands = land.node
-    const view = (): [number, number, number] => {
-      const v = this.landing(lands, named && lands === place).view
-      if (s <= 0 || !(s === lands || t.isAncestor(lands, s))) return v
-      // The selection whole in the clear map, then lifted the least clear of the Undo notice where it lies under it.
-      const [cx, cy, z] = revealView(this.rectOf(s), v, this.stage()), [x, y, w, hh] = this.rectOf(s)
-      const note = this.overlays([$('undo-note')])[0]
-      if (!note) return [cx, cy, z]
-      const sx = (x - cx) * z + this.cam.w / 2, sy = (y - cy) * z + this.cam.h / 2, sw = w * z, sh = hh * z
-      const lift = sy + sh - (note[1] - 8)
-      const under = sx < note[0] + note[2] && note[0] < sx + sw && sy < note[1] + note[3] && note[1] < sy + sh
-      return under && lift > 0 && sy - lift >= 0 ? [cx, cy + lift / z, z] : [cx, cy, z]
-    }
-    const [x, y, z] = this.aimAt(lands, view)
-    this.places.record(from, { x, y, z, selected, here: this.backlog.data[lands].id })
-    this.dirty = true
+    const f = this.linkFrame(place, at)
+    this.renderer.selected = at
+    const [x, y, z] = this.aimAt(f.node, f.view)
+    this.places.record(from, { x, y, z, selected: at > 0 ? this.backlog.data[at].id : null, here: f.node > 0 ? this.backlog.data[f.node].id : null })
     this.refreshPanels()
-    return true
   }
 
   /**
-   * After the user's own undo or redo the view goes to what it changed exactly as the move it undoes did (followMove):
-   * the selected card when the change touched it, else the first card it touched, selected; the view holds where it is
-   * whole, pans at this zoom where it is cut, and goes into it only where it is too small to see. So undoing a Mark
-   * done from a product's overview stays in the overview. Changes made by others (a groom pass, another tab) arrive
-   * through live() and hold the view still.
+   * The frame a link ?in=<place>&at=<at> opens, and the card that is then the place: the place's landing (a product or
+   * an epic named outright, as a search pick is), the `at` card inside it revealed by the least pan, never moved so stage
+   * shows past an edge of the place where it is larger than the map (logic.ts keepOver). Where the place lands on a card
+   * inside it that does not hold `at` (a phone lands a column on its first card), the `at` card's own frame. The
+   * portfolio (0) is its fit, the product holding `at` revealed.
    */
-  private follow(productId: ProductId, change: Change) {
-    const t = this.backlog.tree, touched = cardsTouched(productId, [change]).filter(id => (t.byId.get(id) ?? 0) > 0)
-    const sel = this.view().selected, id = sel && touched.includes(sel) ? sel : touched[0]
-    if (id) this.followMove(id)
+  private linkFrame(place: number, at: number): { node: number; view: () => [number, number, number] } {
+    const t = this.backlog.tree
+    const reveal = (node: number, land: () => [number, number, number], card: number) => () => {
+      const l = land()
+      return card > 0 && card !== node ? keepOver(revealView(this.rectOf(card), l, this.stage()), l, this.rectOf(node), this.stage()) : l
+    }
+    if (place <= 0) return { node: 0, view: reveal(0, () => this.portfolioView(), at > 0 ? this.chain(at)[1] : -1) }
+    const kind = t.nodes[place].kind, named = kind === 'product' || kind === 'epic', node = this.landing(place, named).node
+    if (at > 0 && at !== node && !t.isAncestor(node, at) && t.isAncestor(place, at)) return this.linkFrame(at, at)
+    return { node, view: reveal(node, () => this.landing(node, named && node === place).view, at > 0 && t.isAncestor(node, at) ? at : -1) }
   }
 
   /**
-   * After the user's own move, Mark done or Reopen (details.ts), on the new layout: the card is selected, and the view
-   * holds where it is whole in the clear area (it glows there), pans at this zoom where it is cut or under an overlay,
-   * and goes into it only where it would be too small to see at this zoom (logic.ts followMove). A move from the
-   * product's overview keeps the overview.
+   * After the user's own move, Mark done or Reopen (details.ts), on the new layout: the view rests on the landing the
+   * change was made from where it still holds the card, else on the card's column (restAfterChange), the card selected.
    */
   followMove(nodeId: string) {
-    const t = this.backlog.tree, i = t.byId.get(nodeId) ?? -1
-    if (i <= 0) return
-    // The card was the place (an item landed on, marked done or its undo): the view lands on it again where it now is,
-    // framed in the clear map (less the dock or the sheet), and it stays the place.
-    const place = this.where().at(-1)!
-    if (place === i) { this.select(nodeId, true); return }
-    const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
-    if (f.kind === 'dive') { this.select(nodeId, true); return }
-    this.select(nodeId)
-    if (f.kind !== 'pan') return
-    const from = this.view(), frame = this.framing(i, this.cam.z)
-    // The card or a card holding it lands at this zoom with the card whole (an undo putting a card back into This week,
-    // landed on before; an item landed on, marked done): the view goes to that landing, which is then the place, not to
-    // the card centred off to one side under its column's band. Else the place holding it, where its landing shows the
-    // card whole (a card marked done from its product's overview): never a pan that leaves the place cut.
-    const up = place > 0 && t.isAncestor(place, i) ? { node: place, view: this.upAim(place) } : null
-    const to = frame ? { node: frame.node, view: () => this.landing(frame.node).view } : up && wholeInView(this.rectOf(i), up.view(), this.stage()) ? up : null
-    if (to) {
-      const [x, y, z] = this.aimAt(to.node, to.view)
-      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[to.node].id })
-      return
-    }
-    const [x, y, z] = this.flyToView(f.view)
-    this.places.record(from, { x, y, z, selected: nodeId, here: from.here })
+    this.restAfterChange(this.sentFrom ?? this.madeHere(), nodeId)
   }
 
   /**
-   * Before card `nodeId` leaves the map (Drop): once it has, the view eases to the landing of the nearest card that held
-   * it and is still there, nothing selected, as a step Back can return from; never left on the empty room it took.
+   * Before card `nodeId` leaves the map (Drop): once it has, the view rests on the landing it was dropped from, or where
+   * that was the card itself on the nearest card that held it and is still there (restAfterChange), as a step Back can
+   * return from; never left on the empty room it took.
    */
   leave(nodeId: string): () => void {
-    const t = this.backlog.tree, ids: string[] = []
+    const t = this.backlog.tree, ids: string[] = [], from = this.madeHere()
     for (let a = t.parent[t.byId.get(nodeId) ?? 0] ?? 0; a > 0; a = t.parent[a]) ids.push(t.nodes[a].id)
-    return () => {
-      const i = ids.map(id => this.backlog.tree.byId.get(id) ?? -1).find(k => k > 0)
-      if (i == null) { this.home(); return }
-      this.select(null)
-      this.flyToNode(i, true)
-    }
-  }
-
-  /**
-   * Card i itself, else the nearest card holding it, whose landing is at zoom z (to a hundredth) and shows card i whole;
-   * null when none is. An item landed on and moved (Mark done, its undo) lands on itself again, the place.
-   */
-  private framing(i: number, z: number): { node: number; view: [number, number, number] } | null {
-    const t = this.backlog.tree, stage = this.stage()
-    for (let a = i; a > 0; a = t.parent[a]) {
-      const l = this.landing(a)
-      if (l.node === a && Math.abs(Math.log(l.view[2] / z)) < 0.01 && wholeInView(this.rectOf(i), l.view, stage)) return { node: a, view: l.view }
-    }
-    return null
+    return () => this.restAfterChange(from, null, ids)
   }
 
   /** Ctrl+Z: undoes your latest change in the products the log shows (core/undo.ts keyUndoTarget); with `redo`, redoes your last undo. */
@@ -986,13 +1003,15 @@ class App implements Ctx {
   }
 
   /** Flies to a view given as its centre and zoom; returns where it lands. */
-  private flyToView([cx, cy, z]: [number, number, number]): [number, number, number] {
+  private flyToView([cx, cy, z]: [number, number, number], ms?: number): [number, number, number] {
     const vw = this.cam.w / z, vh = this.cam.h / z
-    return this.cam.flyTo(cx - vw / 2, cy - vh / 2, vw, vh, performance.now(), 1)
+    return this.cam.flyTo(cx - vw / 2, cy - vh / 2, vw, vh, performance.now(), 1, ms)
   }
 
   /** Flies into a card (see landing); returns the card landed on, which the caller selects. */
   private flyToNode(i: number, record: boolean, named = false): number {
+    // The place left, as it stood: a step back out returns there (leftView).
+    if (this.cam.settled) this.keepFrame(this.where().at(-1)!)
     this.ensureFor(i)
     const { node } = this.landing(i, named)
     this.flyToPlace(node, () => this.landing(node, named).view, record)
@@ -1016,12 +1035,16 @@ class App implements Ctx {
    */
   private aim: { node: number; view: () => [number, number, number]; flight: object | null; end: [number, number, number]; address: boolean } | null = null
 
-  /** Starts the flight to card i's view, kept so a stage that changes on the way (resize observer) can aim it again. */
-  private aimAt(i: number, view: () => [number, number, number]): [number, number, number] {
+  /**
+   * Starts the flight to card i's view (over `ms` where given), kept so a stage that changes on the way (resize observer)
+   * can aim it again.
+   */
+  private aimAt(i: number, view: () => [number, number, number], ms?: number): [number, number, number] {
     this.ensureFor(i)
     this.renderer.anchor = null
-    const end = this.flyToView(view())
+    const end = this.flyToView(view(), ms)
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
+    this.dirty = true
     return end
   }
 
@@ -1079,26 +1102,19 @@ class App implements Ctx {
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
     if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
-    // A product or an epic the link names is named outright, as a search pick is: it is the place it lands on (a product
-    // whole or across the map, an epic across the map, never its first card), and its address stays its own.
-    const kind = this.backlog.tree.nodes[place].kind, named = kind === 'product' || kind === 'epic'
+    // The link's frame (linkFrame): a product or an epic it names is the place it lands on, the `at` card inside it
+    // revealed by the least pan at the place's own zoom (an item a key selected far down Harbor: Harbor stays the place,
+    // the item in view), never a landing on the selection instead.
     this.ensureFor(place)
-    const land = this.landing(place, named)
-    // The `at` card inside the place is revealed in the place's landing at its zoom, by the least pan (an item a key
-    // selected far down Harbor: Harbor stays the place, at its own zoom, the item in view): the address reopens the place
-    // and the selection it recorded, never a landing on the selection instead.
-    const inside = inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at)
-    const frame = () => { const l = this.landing(place, named); return inside ? revealView(this.rectOf(at), l.view, this.stage()) : l.view }
-    const view = land.node === place ? frame() : land.view
+    const f = this.linkFrame(place, at), view = f.view()
     this.cam.set(...view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
-    const lands = land.node
-    this.aim = { node: lands, view: lands === place ? frame : () => this.landing(lands).view, flight: null, end: view, address: true }
+    this.aim = { node: f.node, view: f.view, flight: null, end: view, address: true }
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
     // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
-    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, land.node)
-    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? land.node : -1
+    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, f.node)
+    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? f.node : -1
   }
 
   /**
@@ -1124,13 +1140,48 @@ class App implements Ctx {
   private zoomPlace: number[] = [0]
   private settleTimer = 0
 
-  /** A zoom gesture begins: the ceiling's notice from the last one goes (said once per card stopped at, it stays unsaid there). */
+  /**
+   * A zoom gesture begins: the ceiling's notice from the last one goes (said once per card stopped at, it stays unsaid
+   * there), and where the view rests, the place's card on screen is kept: stepping back out to it returns to that frame.
+   */
   private zoomStarts() {
     if (this.zoomFrom != null) return
     this.zoomFrom = this.cam.z
     this.zoomPlace = this.where()
     this.zoomSteps = 0
+    this.stepOnly = false
+    if (this.cam.settled) this.keepFrame(this.zoomPlace.at(-1)!)
     this.quietCeiling()
+  }
+
+  /** Where each place's card stood on the map (CSS px, by id) when a zoom last left it: a step back out returns there. */
+  private leftFrom = new Map<string, Rect>()
+
+  private keepFrame(i: number) {
+    const [x, y, w, hh] = this.rectOf(i), [sx, sy] = this.cam.toScreen(x, y)
+    this.leftFrom.set(this.backlog.data[i].id, [sx, sy, w * this.cam.z, hh * this.cam.z])
+  }
+
+  /**
+   * Stepping out to card `node` (0 the portfolio) from card `inner` inside it: the frame the view left it at, as the user
+   * left it (panned or not), held over the place (logic.ts keepOver) and only while it is still that landing's zoom and
+   * shows `inner`; else null (the caller uses its link frame).
+   */
+  private leftView(node: number, inner: number): (() => [number, number, number]) | null {
+    const kept = this.leftFrom.get(this.backlog.data[node].id)
+    if (!kept) return null
+    const land = () => (node === 0 ? this.portfolioView() : this.landing(node).view)
+    const view = (): [number, number, number] => {
+      const [wx, wy, ww] = this.rectOf(node), z = kept[2] / ww
+      return keepOver([wx - (kept[0] - this.cam.w / 2) / z, wy - (kept[1] - this.cam.h / 2) / z, z], land(), this.rectOf(node), this.stage())
+    }
+    const v = view(), l = land()
+    if (Math.abs(Math.log(v[2] / l[2])) > 0.01) return null
+    if (inner > 0) {
+      const [x, y, w, hh] = this.rectOf(inner), sx = (x + w / 2 - v[0]) * v[2] + this.cam.w / 2, sy = (y + hh / 2 - v[1]) * v[2] + this.cam.h / 2
+      if (sx < 0 || sy < 0 || sx > this.cam.w || sy > this.cam.h) return null
+    }
+    return view
   }
 
   /** The ceiling's notice ("Nothing further in here") goes at the next gesture, a drag or a zoom. */
@@ -1146,37 +1197,87 @@ class App implements Ctx {
   private zoomSteps: number | null = 0
 
   /**
-   * + or - (a key, a map button): one landing in or out about the map's centre, kept on the place's card (its nearest
-   * point to the centre, 8 px in), so a step in from an epic short of the map's middle goes into its own item, never a
-   * card beside it.
+   * + or - (a key, a map button): one landing in or out. In, about the card it enters: of the place's cards, the one
+   * under the pointer where it rests on the map, else the selection (or the card holding it), else the first in reading
+   * order on the map; at the portfolio with none of those, about the map's centre. Out, about the place's card. The point
+   * is that card's on the map nearest the map's centre, 8 px in, so a step never goes into a card beside it.
    */
   private keyZoom(f: number) {
     const place = this.where().at(-1)!, cx = this.cam.w / 2, cy = this.cam.h / 2
-    if (place <= 0) { this.zoomBy(f, cx, cy); return }
-    const [x, y, w, hh] = this.rectOf(place), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
+    const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
+    if (card <= 0) { this.zoomBy(f, cx, cy); return }
+    const [x, y, w, hh] = this.rectOf(card), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
     const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(this.cam.w, sx + w * z), y1 = Math.min(this.cam.h, sy + hh * z)
-    const at = (c: number, lo: number, hi: number) => (hi - lo < 16 ? (lo + hi) / 2 : Math.min(Math.max(c, lo + 8), hi - 8))
+    // Into a card, about the middle of what shows of it, so it grows into the map; else the place's point nearest the centre.
+    const at = (c: number, lo: number, hi: number) => (hi - lo < 16 || into > 0 ? (lo + hi) / 2 : Math.min(Math.max(c, lo + 8), hi - 8))
     this.zoomBy(f, x1 > x0 ? at(cx, x0, x1) : cx, y1 > y0 ? at(cy, y0, y1) : cy)
   }
+
+  /** Where the pointer rests on the map (CSS px), while it does: + goes into the card under it. */
+  private hoverAt: [number, number] | null = null
+
+  /** The card of place p that + goes into (keyZoom); -1 where p has none on the map, or at the portfolio with no pointer or selection. */
+  private entered(p: number): number {
+    const t = this.backlog.tree, kids = t.children[p], z = this.cam.z
+    const box = (i: number): Rect => { const [x, y, w, hh] = this.rectOf(i), [sx, sy] = this.cam.toScreen(x, y); return [sx, sy, w * z, hh * z] }
+    const holds = (i: number, [px, py]: [number, number]) => { const [x, y, w, hh] = box(i); return px >= x && py >= y && px <= x + w && py <= y + hh }
+    const under = this.hoverAt ? kids.find(i => holds(i, this.hoverAt!)) : undefined
+    if (under != null) return under
+    const s = this.renderer.selected, mine = s > 0 ? kids.find(i => i === s || t.isAncestor(i, s)) : undefined
+    if (mine != null) return mine
+    if (p <= 0) return -1
+    const seen = kids.filter(i => { const [x, y, w, hh] = box(i); return x < this.cam.w && y < this.cam.h && x + w > 0 && y + hh > 0 })
+    return readingOrder(seen.map(i => { const [x, y, w, hh] = this.rectOf(i); return { i, x, y, w, h: hh } }))[0]?.i ?? -1
+  }
+
+  /** The step of a lone notch, + or - on a map read by width, in ms: it starts at once and eases there (0 under reduced motion). */
+  private static readonly STEP_MS = 300
+  /** The gesture so far is the one step already under way (zoomBy): its rest is that step's landing. */
+  private stepOnly = false
 
   /** Zooms by `f` about a screen point; `kind` says what did it: a key press, a wheel notch, or a continuous gesture. */
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2, kind: 'key' | 'notch' | 'free' = 'key') {
     const fresh = this.zoomFrom == null
     this.zoomStarts()
+    this.wheelBy = (fresh ? 1 : this.wheelBy) * f
     const step = Math.sign(Math.log(f)) * Math.max(1, Math.round(Math.abs(Math.log(f)) / Math.log(kind === 'key' ? 1.5 : NOTCH)))
     if (kind === 'free' || (kind === 'notch' && !fresh)) this.zoomSteps = null
     else if (this.zoomSteps != null) this.zoomSteps += step
     // The place follows the branch under the point the zoom is about (render.ts findHere).
     this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
-    this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
-    this.cam.zoomAt(sx, sy, f, ceiling.z, this.floorZoom() * 0.6)
-    this.dirty = true
-    // Once the wheel or the keys have stopped and the zoom has eased in, the view settles as a pinch's does when the fingers lift.
     clearTimeout(this.settleTimer)
     const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) this.settleTimer = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
     this.settleTimer = window.setTimeout(rest, 300)
+    // On a map read by width, a step that begins a gesture starts for its landing at once, never a drift and a pause
+    // before it moves: + or - at the press; a wheel notch once no other has followed it within LONE_MS (a burst of
+    // notches zooms notch by notch, and rests by where it ends). Past the last landing it stays, and says so.
+    const step1 = () => {
+      const was = this.where().at(-1)!
+      if (!this.restOnLanding(sx, sy, this.zoomFrom, App.STEP_MS)) return false
+      this.stepOnly = true
+      if (f > 1 && this.aim?.node === was) this.ceilingHint(f, Infinity, ceiling, 'Escape steps out')
+      return true
+    }
+    if (fresh && kind === 'key' && this.builds?.read && step1()) return
+    if (fresh && kind === 'notch' && this.builds?.read) {
+      const steps = this.zoomSteps
+      window.setTimeout(() => { if (this.zoomFrom != null && this.zoomSteps === steps && !this.stepOnly) step1() }, App.LONE_MS)
+    }
+    // A notch that comes while a lone notch's step flies makes it a burst: the zoom goes on to where the burst's notches
+    // take it from where the gesture began (every notch the same step), not from wherever the step's flight had got to.
+    const by = this.stepOnly && this.zoomFrom != null ? (this.zoomFrom * this.wheelBy) / this.cam.z : f
+    this.stepOnly = false
+    this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
+    this.cam.zoomAt(sx, sy, by, ceiling.z, this.floorZoom() * 0.6)
+    this.dirty = true
   }
+
+  /** The zoom a gesture's wheel notches, keys and trackpad deltas have asked for so far, as a factor of where it began. */
+  private wheelBy = 1
+
+  /** How long a wheel notch waits for another before it is a lone one and steps to its landing (a burst's come 10-50 ms apart). */
+  private static readonly LONE_MS = 120
 
   /**
    * A zoom gesture (the wheel, a pinch, + and -) has come to rest about screen point (sx, sy). A pan never comes here:
@@ -1189,6 +1290,8 @@ class App implements Ctx {
   private settleZoom(sx: number, sy: number) {
     const from = this.zoomFrom, began = this.zoomPlace
     this.zoomFrom = null
+    // A lone step (a notch, + or -) already started for its landing (zoomBy): that is its rest.
+    if (this.stepOnly) { this.stepOnly = false; return }
     if (this.builds?.read) { if (this.restOnLanding(sx, sy, from)) return }
     else {
       if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
@@ -1222,10 +1325,11 @@ class App implements Ctx {
    * landing (logic.ts restRung): the portfolio's fit; the by-width landing of the product under the point; or, inside a
    * product read by width, the landing of the column, epic or item under the point. The layout is switched only here and
    * on a go-to, never mid-gesture or on a pan. A landing taller than the map keeps the point's spot (the part read stays
-   * in view), except that from the portfolio a product lands top first. False with no product on the map, and on past an
-   * item's landing: the view stays (at most at the zoom's ceiling, settleZoom).
+   * in view), except that from the portfolio a product lands top first. Stepping back out to a landing the gesture began
+   * inside returns to the frame the view left it at (leftView). On past an item's landing it eases back to it: its frame
+   * is the last landing (the ceiling's notice says so). False with no product on the map. `ms`: the flight's length.
    */
-  private restOnLanding(sx: number, sy: number, from: number | null): boolean {
+  private restOnLanding(sx: number, sy: number, from: number | null, ms?: number): boolean {
     const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage(), steps = this.zoomSteps ?? 0
     const [ax, ay] = this.cam.toWorld(sx, sy)
     const tall = this.renderer.tallAt(sx, sy)
@@ -1241,23 +1345,24 @@ class App implements Ctx {
     // The landing the gesture began on: the deepest of these holding the place it began in (a sibling item under the
     // fingers, beside the epic landed on, counts from their column).
     const start = rungs.reduce((b, r, k) => (r.node === 0 || this.zoomPlace.includes(r.node) ? k : b), 0)
-    const began = pw * (from ?? this.cam.z), to = restRung(start, now, rungs, steps)
-    // On past an item's landing toward the zoom's ceiling, from that landing or past it, is no half-way: there the open
-    // face takes the room its quotes need (ceilingPx), and the view stays where the gesture left it (a + there too). A
-    // gesture that began short of the item and ended past it lands on the item, its place.
-    if (!to || (inside && to === rungs.at(-1) && (now > to.w || steps > 0) && began >= to.w * 0.99 && !t.children[to.node].length)) return false
+    const to = restRung(start, now, rungs, steps)
+    if (!to) return false
+    // Out to a landing the gesture began inside: the card it began in, just below that landing.
+    const k = this.zoomPlace.indexOf(to.node), innerId = k >= 0 && k + 1 < this.zoomPlace.length ? this.backlog.data[this.zoomPlace[k + 1]].id : null
+    const back = (node: number) => (innerId ? this.leftView(node, this.backlog.tree.byId.get(innerId) ?? -1) : null)
     if (to.node === 0) {
-      // The portfolio read by width (a dozen products two across) keeps the gesture's spot at its fit's zoom and x.
+      // The portfolio as the view left it; else, read by width (a dozen products two across), keeping the gesture's spot at its fit's zoom and x.
       this.ensureFor(0)
       const wy = this.cam.toWorld(sx, sy)[1]
-      this.aimAt(0, () => this.keepSpot(this.portfolioView(), 0, wy, sy))
+      this.aimAt(0, back(0) ?? (() => this.keepSpot(this.portfolioView(), 0, wy, sy)), ms)
       this.selectWithin(0)
       return true
     }
     if (!inside) this.useBuild(read, P)
-    // Every other landing a gesture rests on is framed as its link frames it (landing): one frame, whichever way there.
+    // Every other landing a gesture rests on is framed as its link frames it (landing), or stepping back out as the view
+    // left it: one frame, whichever way there.
     const node = to.node
-    this.aimAt(node, () => this.landing(node).view)
+    this.aimAt(node, back(node) ?? (() => this.landing(node).view), ms)
     this.selectWithin(node)
     return true
   }
@@ -1383,6 +1488,7 @@ class App implements Ctx {
       if (!down) {
         if (pinched) return
         const sx = e.clientX - r.left, sy = e.clientY - r.top, i = this.renderer.pick(sx, sy)
+        if (e.pointerType === 'mouse') this.hoverAt = [sx, sy]
         const next = i > 0 && !(this.backlog.tree.children[i].length && this.renderer.open(i) > 0.5) ? i : -1
         if (this.renderer.pointAt(sx, sy)) this.dirty = true
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
@@ -1457,6 +1563,7 @@ class App implements Ctx {
     // sheet put there (Drop, Mark done). A tap or pinch that ended on the grip sends no click at all.
     grip.addEventListener('touchend', e => { if (e.timeStamp - swallowAt < 500) e.preventDefault() }, { passive: false })
     canvas.addEventListener('pointerleave', () => {
+      this.hoverAt = null
       if (this.renderer.pointAt(null)) this.dirty = true
       if (!down && this.renderer.hover !== -1) { this.renderer.hover = -1; this.dirty = true }
     })
