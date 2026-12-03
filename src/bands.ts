@@ -46,6 +46,15 @@ export function productBand(o: {
   return null
 }
 
+/** A column band's goal on two lines starts this many units down its band, under its name (4 units down, 26 tall). */
+export const GOAL_TWO_Y = 36
+
+/**
+ * The largest size a column's goal takes two lines at in a band `band` units tall, its second line's descenders `pad`
+ * units clear of the band's foot (they touched it: "in a day designed." at 390, 200% and in the program).
+ */
+export const twoLineGoal = (band: number, pad: number) => (band - GOAL_TWO_Y - pad) / 2.4
+
 /**
  * The size a column's goal draws at under a name `name` units: at most `top` and the name over NAME_OVER; null where that
  * is under the goal's floor (the name too small to stand over a goal: it is left to the column's details).

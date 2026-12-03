@@ -1,6 +1,6 @@
 // A band's name reads over what its band says beside and under it.
 import { describe, expect, it } from 'vitest'
-import { goalUnder, NAME_OVER, productBand } from '../src/bands.ts'
+import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from '../src/bands.ts'
 
 // Widths per unit of size, as a 40 px font measures them: "Harbor Notes" bold, "1 of 13 items done", "1 of 13 done".
 const harbor = { nameW: 6.2, notes: [9.1, 6.4], alertW: 0, dotW: 1 }
@@ -50,5 +50,14 @@ describe('goalUnder', () => {
   it('leaves the goal out where the name is too small to stand over one at its floor', () => {
     expect(goalUnder(11.2, 22, 10.5)).toBeNull()
     expect(goalUnder(10.5 * NAME_OVER, 22, 10.5)).toBeCloseTo(10.5, 9)
+  })
+})
+
+describe('twoLineGoal', () => {
+  it('fits two lines of goal between the name and the band\'s foot, `pad` units clear of it', () => {
+    const s = twoLineGoal(80, 6)
+    expect(GOAL_TWO_Y + 2 * 1.2 * s).toBeCloseTo(80 - 6, 9)
+    expect(twoLineGoal(80, 10)).toBeLessThan(s)
+    expect(twoLineGoal(36, 6)).toBeLessThan(0)
   })
 })

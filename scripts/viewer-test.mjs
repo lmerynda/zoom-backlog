@@ -4515,6 +4515,25 @@ try {
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done" or "N of M here", whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
+
+    // C3: a column's goal never runs past its band: its last line ends 3 px or more above the band's foot, on two lines
+    // only where they fit, else one ending in "…" (Trailhead's "…still there / tomorrow." over the band's edge; "in a day
+    // designed." touching it at 390, 200% and in the program at 1440).
+    for (const [[vp, opt, name], q] of [
+      [phone390, '?in=p:harbor'], [phone390, '?in=p:atlas-payments'], [phone320, '?in=p:trailhead'], [z200, '?in=p:harbor'], [z200, '?in=p:atlas-payments'],
+      [d1440, '?in=p:atlas-payments'], [d1440, '?in=p:trailhead'], [d1440, '?in=p:harbor'], [d1920, '?in=p:harbor'], [d1920, '?in=p:atlas-payments'],
+    ]) {
+      const p = await open9(vp, q, opt)
+      const v = await look9(p), goals = v.words.filter(w => w.role === 'hgoal'), bad = []
+      for (const g of goals) {
+        const b = await p.evaluate(i => window.__zbBand(i), g.id)
+        if (g.box[1] + g.box[3] > b[1] + b[3] - 3 + 0.01) bad.push(`${one9(g)} ends ${(b[1] + b[3] - g.box[1] - g.box[3]).toFixed(1)} px above its band's foot`)
+        if (g.text.split('\n').length > 2) bad.push(`${one9(g)} on ${g.text.split('\n').length} lines`)
+      }
+      check(`R9 C3 ${name} ${q}: every column's goal ends 3 px or more inside its band`, goals.length >= 1 && bad.length === 0, `${goals.length} goals; ${bad.slice(0, 4).join(' | ')}`)
+      await shot9(p, `C3-${name}-${q}`)
+      await p.context().close()
+    }
   }
   // ======== end round nine canvas
 

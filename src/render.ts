@@ -15,7 +15,7 @@ import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
-import { goalUnder, NAME_OVER, productBand } from './bands.ts'
+import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
 import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
@@ -109,6 +109,8 @@ const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE
 const footKind = (d: NodeData) => (d.copyOf ? 'copy' : d.kind)
 /** Whether a card's foot shrinks before it takes a shorter form: an epic's, whose longer form says more ("0 of 5 done · 3 elsewhere"). */
 const shrinkFirst = (d: NodeData) => d.kind === 'epic'
+/** How far, in a column band's units, its goal's last line keeps above the band's foot: 6 units and 3.5 CSS px at least (`fl`: BAND_PX in its units). */
+const goalPad = (fl: number) => Math.max(6, (fl * 3.5) / BAND_PX)
 /** A glyph under this many px is not drawn. */
 const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
@@ -776,7 +778,7 @@ export class Renderer {
   private bandGoal(product: number, top: number, fl: number, band: number): number {
     const key = `${product}|${top}|${fl}|${band}`
     if (this.goalMemo.frame === this.frameNo && this.goalMemo.key === key) return this.goalMemo.size
-    const two = (band - 38 - 2) / 2.4
+    const two = twoLineGoal(band, goalPad(fl))
     let size = top
     for (const c of this.tree.children[product]) {
       const d = this.data[c]
@@ -1724,9 +1726,10 @@ export class Renderer {
         const at = (pad: number) => ({ pad, size: d.sub ? Math.floor(Math.min(subS, name * SUB_K, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0 })
         const wide = at(Math.max(9, SUB_PAD_PX / o.k)), { pad, size: subAt } = wide.size >= Math.max(fl, 11 / o.k) ? wide : at(9)
         if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
-        const need = this.fitsLines(d.goal, s, LW - 18), lines = need <= 1 ? 1 : 2
-        // A cut band's goal that its clear part cannot hold whole is left to Details, never cut short.
-        if (top != null && need <= 2) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: 38 + (lines === 1 ? (subS - s) * 0.6 : 0), maxLines: lines })
+        // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
+        // whole goal is in Details), never a line over the band's edge.
+        const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
+        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
         break
       }
       case 'done':
