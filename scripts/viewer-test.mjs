@@ -5634,6 +5634,18 @@ try {
       check(`R11 F7 ${name} ${q}: a continuation drops its "here" before its home`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
+
+    // F8: at a desktop's column landing the cards of the columns beside the place recede a tenth, the place's own do not
+    // (1440 Later and its neighbours were one brightness); a phone's column landing, one column wide, dims none.
+    for (const [[vp, opt, name], q, place, desk] of [[d1440, '?in=h:harbor:later', 'h:harbor:later', true], [d1920, '?in=h:atlas-payments:week', 'h:atlas-payments:week', true], [p390, '?in=h:harbor:week', 'h:harbor:week', false]]) {
+      const p = await open11(vp, q, opt)
+      const v = await p.evaluate(() => window.__zbCards().map(c => ({ id: c.id, aside: c.aside, parent: window.__zbParent(c.id) })))
+      const mine = v.filter(c => c.parent === place), others = v.filter(c => c.parent !== place && /^[hd]:/.test(c.parent ?? ''))
+      const ok = mine.length > 0 && mine.every(c => c.aside === false) && (desk ? others.length >= 1 && others.every(c => c.aside === true) : v.every(c => c.aside === false))
+      check(`R11 F8 ${name} ${q}: ${desk ? 'the neighbouring columns\' cards recede, the place\'s do not' : 'nothing recedes'}`, ok, `${mine.length} in the place, ${others.length} beside; ${v.filter(c => c.aside !== (c.parent !== place && desk)).slice(0, 4).map(c => `${c.id} ${c.aside}`).join(' | ')}`)
+      await shot11(p, `F8-${name}-${q}`)
+      await p.context().close()
+    }
   }
   // ======== end round eleven faces
 

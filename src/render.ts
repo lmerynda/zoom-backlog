@@ -54,6 +54,8 @@ const FONT_PX = 40
 const FLASH_MS = 3200
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
+/** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
+const ASIDE = 0.9
 /**
  * A container opens in phases: below INNER_FROM it is a closed card (a whole face, nothing inside); from there its
  * band and children come in, whole by INNER_FULL. Its name hands over from the face to the header between HAND_A and
@@ -221,7 +223,7 @@ export class Renderer {
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
    */
-  private cards: { i: number; r: [number, number, number, number]; peek: boolean }[] = []
+  private cards: { i: number; r: [number, number, number, number]; peek: boolean; aside: boolean }[] = []
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
@@ -262,7 +264,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -546,6 +548,17 @@ export class Renderer {
     if (!(p > 0 && !this.frame(p) && this.innerShown(p) > 0.02)) return BAND_TITLE_PX
     // An open epic's name stands over its cards' names by NAME_OVER (bands.ts).
     return Math.min(BAND_TITLE_PX, this.bandTitlePx(p) / (this.data[p].kind === 'epic' ? NAME_OVER : 1))
+  }
+
+  /**
+   * Whether card i lies beside a desktop's column landing: the place is a column of a landscape product (not one read by
+   * width) and card i, outside it, is in the same product (another column or one of its cards).
+   */
+  private asideColumn(i: number): boolean {
+    const P = this.place, kind = P > 0 ? this.data[P].kind : ''
+    if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
+    const product = this.tree.parent[P]
+    return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
   }
 
   /** Whether card i lies outside the place: neither the place, nor a card holding it, nor one inside it. */
@@ -1121,8 +1134,12 @@ export class Renderer {
       const side = (x < -0.5 || x + w > this.cam.w + 0.5) && seen < 2 * CUT_PAD_PX + (this.width('abcdefgh', true) * PARENT_PX) / FONT_PX
       if (below || side) { alpha *= PEEK; peek = true }
     }
+    // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
+    // place (1440 Later drew Later and its neighbours at one brightness).
+    const aside = this.asideColumn(i)
+    if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
-    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek })
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek, aside })
     else this.frames.push([x, y, w, headerShare(this.tree, i) * h], [x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
