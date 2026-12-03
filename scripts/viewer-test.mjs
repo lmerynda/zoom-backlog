@@ -6255,6 +6255,23 @@ try {
       await p.context().close()
     }
 
+    // P5: + at the portfolio, nothing selected and the pointer off the map, enters its first product in reading order (it
+    // entered the one under the map's centre: Ledgerly at 320, Atlas Search on the program); Help says what + does.
+    for (const size of ['p320', 'z200']) {
+      const p = await open12(size)
+      const first = (await p.evaluate(() => window.__zb.children('')))[0].id
+      await p.locator('#canvas').focus(); await p.keyboard.press('+'); await after12(p)
+      const v = await look12(p)
+      check(`R12 P5 ${size}: + at the portfolio enters its first product`, v.here === first, `${say12(v)}; first ${first}`)
+      await p.context().close()
+    }
+    {
+      const p = await open12('d1440')
+      const help = await p.evaluate(() => document.getElementById('dlg-help').textContent.replace(/\s+/g, ' '))
+      check('R12 P5 Help says what + and − do now', help.includes('Go into the card you point at or have selected (else the first one), or step back out') && !help.includes('at the centre'), help.slice(help.indexOf('Redo the change'), help.indexOf('This list')))
+      await p.context().close()
+    }
+
   }
   // ======== end round twelve page
 

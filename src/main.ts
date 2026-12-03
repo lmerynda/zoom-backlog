@@ -1215,7 +1215,7 @@ class App implements Ctx {
   /**
    * + or - (a key, a map button): one landing in or out. In, about the card it enters: of the place's cards, the one
    * under the pointer where it rests on the map, else the selection (or the card holding it), else the first in reading
-   * order on the map; at the portfolio with none of those, about the map's centre. Out, about the place's card. The point
+   * order on the map (the portfolio's first product too). Out, about the place's card. The point
    * is that card's on the map nearest the map's centre, 8 px in, so a step never goes into a card beside it.
    */
   private keyZoom(f: number) {
@@ -1232,7 +1232,7 @@ class App implements Ctx {
   /** Where the pointer rests on the map (CSS px), while it does: + goes into the card under it. */
   private hoverAt: [number, number] | null = null
 
-  /** The card of place p that + goes into (keyZoom); -1 where p has none on the map, or at the portfolio with no pointer or selection. */
+  /** The card of place p that + goes into (keyZoom): the one under the pointer, else holding the selection, else the first in reading order on the map; -1 where p has none on the map. */
   private entered(p: number): number {
     const t = this.backlog.tree, kids = t.children[p], z = this.cam.z
     const box = (i: number): Rect => { const [x, y, w, hh] = this.rectOf(i), [sx, sy] = this.cam.toScreen(x, y); return [sx, sy, w * z, hh * z] }
@@ -1241,7 +1241,7 @@ class App implements Ctx {
     if (under != null) return under
     const s = this.renderer.selected, mine = s > 0 ? kids.find(i => i === s || t.isAncestor(i, s)) : undefined
     if (mine != null) return mine
-    if (p <= 0) return -1
+    // Else the first in reading order on the map, at the portfolio too (it went about the map's centre: the fifth product).
     const seen = kids.filter(i => { const [x, y, w, hh] = box(i); return x < this.cam.w && y < this.cam.h && x + w > 0 && y + hh > 0 })
     return readingOrder(seen.map(i => { const [x, y, w, hh] = this.rectOf(i); return { i, x, y, w, h: hh } }))[0]?.i ?? -1
   }
