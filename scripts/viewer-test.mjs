@@ -6197,6 +6197,25 @@ try {
       await p.context().close()
     }
 
+    // P2: 390 and 320, Export selected in This week: the sheet opening pans it into the strip left (it stayed at y 464 under
+    // the sheet); moved to This month and the sheet closed, the view is the link's frame (column top -474 where the link has 16).
+    for (const size of ['p390', 'p320']) {
+      const p = await open12(size, '?in=h:harbor:week')
+      const r0 = (await look12(p, ['i:export-menu'])).r['i:export-menu'], box = await p.locator('#canvas').boundingBox()
+      await p.touchscreen.tap(box.x + r0[0] + r0[2] / 2, box.y + r0[1] + r0[3] * 0.3); await rest12(p)
+      await p.locator('#sheet-grip').click(); await after12(p)
+      const open = await look12(p, ['i:export-menu']), c = open.r['i:export-menu']
+      check(`R12 P2 ${size}: the sheet opening brings the selected card into the map's strip above it`, open.sel === 'i:export-menu' && c[1] >= -0.5 && c[1] + c[3] <= open.H + 0.5, `${say12(open)} in ${open.W}x${open.H}`)
+      await shot12(p, `P2-${size}-sheet-open`)
+      await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
+      await p.locator('#sheet-grip').click(); await after12(p)
+      const closed = await look12(p, ['i:export-menu', 'h:harbor:month'])
+      const q = await open12(size, '?in=h:harbor:month&at=i:export-menu'), link = await look12(q, ['i:export-menu', 'h:harbor:month']); await q.context().close()
+      check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:export-menu' && near12(closed.r['i:export-menu'], link.r['i:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
+      await shot12(p, `P2-${size}-moved-closed`)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
     // P2: 320, Details scrolled, Mark done: the notice docks under the tabs opaque, Details at its top under it (the pills
     // showed through a translucent notice over Details scrolled 27 px).
     {

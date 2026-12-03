@@ -135,12 +135,21 @@ class App implements Ctx {
       at = s
       // Fit's words follow the sheet (refreshBar) before anything is fitted to what the overlays leave clear.
       if (this.world) this.refreshBar()
-      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
+      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w, h: this.cam.h }, resting = this.atAim(), addressed = this.aim?.address && resting
       // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
-      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
+      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0, sel = this.world ? this.renderer.selected : -1
       this.cam.resize(w, hh)
+      // Only the height changed (a phone's sheet opening or closing) with the view resting on a place and a card inside it
+      // selected: the view eases to the frame the address ?in=<place>&at=<card> opens on the new stage (linkFrame), so the
+      // card is in the strip the open sheet leaves (it sat under the sheet), and the sheet closed the view rests on the
+      // link's frame (the column's top was left at -474 where its link has it at 16). From the old picture: its top kept.
+      if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && this.backlog.tree.isAncestor(place, sel)) {
+        this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
+        const f = this.linkFrame(place, sel)
+        this.aimAt(f.node, f.view)
+      }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
-      if (this.reaim(addressed)) this.dirty = true
+      else if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
       // again to what is left, as going into it would, so an open item stays whole; a selected card inside the place
       // keeps the zoom, in the middle of what is left.
