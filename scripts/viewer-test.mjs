@@ -2723,13 +2723,13 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
       const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone no lone "·", round eleven L6) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width < 700 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
       const after = await noteBox(p)
-      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo'`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith('· Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width < 700 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {
