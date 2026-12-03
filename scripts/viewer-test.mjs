@@ -4816,9 +4816,11 @@ try {
     }
 
     // C5: only the selected card's quotes are "in the details panel"; a card not selected says how many it holds ("1 more
-    // quote"), as the panel shows another card (1440 after a pan, after Mark done).
+    // quote"), as the panel shows another card (1440 after a pan, after Mark done). Read with the sheet open, where the
+    // short map holds one quote and counts the other.
     for (const [[vp, opt, name], sel] of [[phone320, false], [phone320, true]]) {
       const p = await open9(vp, `?in=i:sync-queue${sel ? '&at=i:sync-queue' : ''}`, opt)
+      await p.locator('#dock .grip').click(); await rest9(p)
       const v = await look9(p), more = v.words.filter(w => w.role === 'omore')
       const ok = more.length >= 1 && more.every(w => (sel ? / in the details panel$/ : /^\d+ (more )?quotes?$/).test(w.text.replace(/\n/g, ' ')))
       check(`R9 C5 ${name} the queue's open face, ${sel ? 'selected' : 'not selected'}: its count of quotes ${sel ? 'points to the details panel' : 'says "1 more quote"'}`, ok, more.map(one9).join(' | '))
@@ -4838,8 +4840,9 @@ try {
         if (w.px < least - 0.05) bad.push(`${one9(w)} under ${least} px`)
         const l = w.box[0] - c.x, r = c.x + c.w - (w.box[0] + w.box[2])
         if (!c.text.includes('\n') && Math.abs(l - r) > 1.5) bad.push(`"${c.text}" insets ${l.toFixed(1)} and ${r.toFixed(1)}`)
-        const f = v.fit, m = 12 - 0.5
-        if (c.path) for (let k = 0; k + 3 < c.path.length; k += 2) {
+        // Fit over the map, where it floats there (round nine page puts it in the sheet's grip row on a phone).
+        const f = v.fit, m = 12 - 0.5, onMap = f[2] > 0 && f[0] < v.W && f[0] + f[2] > 0 && f[1] < v.H && f[1] + f[3] > 0
+        if (c.path && onMap) for (let k = 0; k + 3 < c.path.length; k += 2) {
           const [x0, y0, x1, y1] = c.path.slice(k, k + 4)
           if (Math.max(x0, x1) > f[0] - m && Math.min(x0, x1) < f[0] + f[2] + m && Math.max(y0, y1) > f[1] - m && Math.min(y0, y1) < f[1] + f[3] + m && f[2] > 0) bad.push(`"${c.text}" leader within 12 px of Fit`)
         }
