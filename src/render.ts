@@ -561,6 +561,13 @@ export class Renderer {
     return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
   }
 
+  /** Whether card i is in a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own. */
+  private readByWidth(i: number): boolean {
+    let a = i
+    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
+    return a > 0 && !!this.tree.nodes[a].size
+  }
+
   /** Whether card i lies outside the place: neither the place, nor a card holding it, nor one inside it. */
   private outside(i: number): boolean {
     const P = this.place
@@ -1530,8 +1537,10 @@ export class Renderer {
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
     const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
-    // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
-    const least = SHRUNK_TITLE_PX / k, ladder = [23, 23 * 0.85, 23 * 0.72]
+    // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
+    // foot is 12 and never larger than its name, 1920 Done drew 11.7 over 11.7): it is never shrunk to its 9 px floor.
+    const floor = this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : SHRUNK_TITLE_PX
+    const least = floor / k, ladder = [23, 23 * 0.85, 23 * 0.72]
     for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
     // A card inside the place first tries PLACE_NAME_PX and a step under it (16.2 px at 320), over its foot only: its foot
     // keeps its floor before its name grows.
@@ -1546,15 +1555,15 @@ export class Renderer {
     // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
-      return fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
+      return fits(s, n) ? n : Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
     }
     const stacked = (s: number) => { const ls = this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)); return p.cut && ls.length >= 3 && ls.every(l => !l.trim().includes(' ')) }
     const whole = (s: number) => wide(s) && fits(s, lines(s)) && !stacked(s)
     const overFoot = (s: number) => wide(s) && fits(s, fit(s, room))
-    const over = [...grown, ...sizes].find(s => s * k >= SHRUNK_TITLE_PX - 1e-9 && overFoot(s))
-    // A name that keeps its foot only a little under SHRUNK_TITLE_PX takes that size for itself, never for its siblings
+    const over = [...grown, ...sizes].find(s => s * k >= floor - 1e-9 && overFoot(s))
+    // A name that keeps its foot only a little under floor takes that size for itself, never for its siblings
     // (closedShare reads `size`): "Stop the white flash…" at 390 dropped its "1 quote" for 2 px.
-    const footed = over == null && (d.foot || d.blockers) ? [0.97, (SHRUNK_TITLE_PX - 0.5) / SHRUNK_TITLE_PX].map(f => least * f).find(s => overFoot(s)) : undefined
+    const footed = over == null && (d.foot || d.blockers) ? [0.97, (floor - 0.5) / floor].map(f => least * f).find(s => overFoot(s)) : undefined
     return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed }
   }
 
@@ -1590,14 +1599,13 @@ export class Renderer {
 
   /**
    * The name size in CSS px the closed item and epic faces drawn in container p share this frame (columnName, closed faces
-   * only). In a product read by width (a phone, 200%: its columns side by side as two lists) that is the place, every open
-   * column's cards share one size, the least of theirs: one name size per depth in one place (390 Harbor drew 14, 11 and
-   * 11.9 px in its columns side by side). A desktop's landscape roadmap keeps a size per column: one long name in Done
-   * would shrink twelve columns of names.
+   * only). In a product that is the place, every open column's cards share one size, the least of theirs: one name size
+   * per depth in one place (390 Harbor drew 14, 11 and 11.9 px in its columns side by side; 1920 Atlas Payments 16.3, 13.8
+   * and 11.7). A name no larger than the floor on a wide map (nameFit) keeps the least from going under 12 px there.
    */
   private closedShare(p: number): number {
     const q = this.tree.parent[p], kind = this.data[p]?.kind
-    if (q <= 0 || q !== this.place || !this.tree.nodes[q].size || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
+    if (q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
     return Math.min(...this.tree.children[q].filter(c => this.innerShown(c) > 0.02).map(c => this.ownShare(c)))
   }
 
@@ -1699,7 +1707,7 @@ export class Renderer {
         // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
         // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
         // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
-        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
+        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title') && this.readByWidth(i)) {
           const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / o.k) * 4) / 4)), by = fh - p.b - fs * 1.2 - 8
           const ss = Math.max(fs, Math.min(size * 0.8, 16)), top = low + 4, lines = Math.floor((by - 6 - top) / (ss * 1.2))
           if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines }))

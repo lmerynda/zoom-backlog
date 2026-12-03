@@ -5622,6 +5622,19 @@ try {
       await p.context().close()
     }
 
+    // F3: a desktop product's landing names every card of its columns at one size (1920 Atlas Payments: 16.3, 13.8 and 11.7
+    // px; 1920 Harbor ~16 beside ~20; 1440 Atlas Payments one 12.0 among 11.0), and on a map 1200 px wide or more no name or
+    // foot under 12 px (Done's feet 11.72).
+    for (const [[vp, opt, name], q, least] of [[d1920, '?in=p:atlas-payments', 12], [d1920, '?in=p:harbor', 8], [d1440, '?in=p:atlas-payments', 12], [d1440, '?in=p:harbor', 8]]) {
+      const p = await open11(vp, q, opt)
+      const v = await faces11(p), named = v.cards.filter(c => c.whole && c.title), sizes = named.map(c => c.title.px), wide = v.W >= 1200, bad = []
+      if (Math.max(...sizes) - Math.min(...sizes) > 0.1) bad.push(`names at ${[...new Set(sizes.map(s => s.toFixed(1)))].join(', ')} px`)
+      if (wide) for (const c of named) for (const w of [c.title, ...c.feet]) if (w.px < 12 - 0.01) bad.push(`${one11(c)} "${w.text}"@${w.px.toFixed(2)}`)
+      check(`R11 F3 ${name} ${q}: one name size across the product's columns${wide ? ', names and feet 12 px or more' : ''}`, named.length >= least && bad.length === 0, `${named.length} named; ${bad.slice(0, 4).join(' | ')}`)
+      await shot11(p, `F3-${name}-${q}`)
+      await p.context().close()
+    }
+
     // F4: every card showing 40 x 24 px or more is named (its name, open name or a pinned label), unless it fades as more
     // beyond the map's foot: 1440 This month's Move Export showed 253 x 174 px with no name, its name under the minimap; 1920
     // Sync's landing a 1377 x 142 px strip.
