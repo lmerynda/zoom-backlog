@@ -1921,7 +1921,9 @@ try {
     const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     /** The chips drawn and those lying on any word of the map. */
     const chipWords = p => p.evaluate(() => {
-      const t = window.__zbText().filter(w => w.alpha > 0.5 && w.role !== 'chip'), chips = window.__zbChips()
+      // A stub's box in __zbChips is its 44 px hit area (round eight L6): what lies on words is its painted pill, its
+      // label's box padded 5 by 2 (round nine: with Fit off a phone's map, an item fills it and its links end in stubs).
+      const t = window.__zbText().filter(w => w.alpha > 0.5 && w.role !== 'chip'), chips = window.__zbChips().map(c => { const l = c.stub && window.__zbText().find(w => w.role === 'chip' && w.text === c.text); return l ? { ...c, x: l.box[0] - 5, y: l.box[1] - 2, w: l.box[2] + 10, h: l.box[3] + 4 } : c })
       const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
       return { chips, clash: chips.filter(c => t.some(w => hit([c.x, c.y, c.w, c.h], w.box))).map(c => c.text) }
     })
@@ -2023,7 +2025,7 @@ try {
     const look5 = p => p.evaluate(() => {
       const s = document.querySelector('#stage').getBoundingClientRect(), W = s.width, H = s.height
       const huds = ['#minimap', '#zoomctl'].map(q => document.querySelector(q).getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
-      return { W, H, huds, words: window.__zbText().filter(t => t.alpha > 0.5), icons: window.__zbIcons(), cards: window.__zbCards(), chips: window.__zbChips(), sel: window.__zb.selected(), here: window.__zb.here() }
+      return { W, H, huds, words: window.__zbText().filter(t => t.alpha > 0.5), icons: window.__zbIcons(), cards: window.__zbCards(), chips: window.__zbChips().map(c => { const l = c.stub && window.__zbText().find(w => w.role === 'chip' && w.text === c.text); return l ? { ...c, x: l.box[0] - 5, y: l.box[1] - 2, w: l.box[2] + 10, h: l.box[3] + 4 } : c }), sel: window.__zb.selected(), here: window.__zb.here() }
     })
     const hit5 = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     const off5 = (b, W, H) => b[0] < -1 || b[1] < -1 || b[0] + b[2] > W + 1 || b[1] + b[3] > H + 1
