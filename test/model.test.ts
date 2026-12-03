@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, windowText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, quarterGoal, windowText, type NodeData } from '../src/model.ts'
 import { cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
@@ -310,7 +310,8 @@ describe('roadmap quarters', () => {
     // A quarter with only finished work draws no column.
     expect(has('h:p:2028-Q1')).toBe(false)
     const q2 = node('h:p:2027-Q2').d
-    expect([q2.title, q2.tone, q2.sub, q2.goal]).toEqual(['Q2 2027', 'quarter', 'Apr to Jun', 'Ledger cut-over'])
+    // Its one epic's name is on the card under the band: the band says what the quarter holds, not the name again.
+    expect([q2.title, q2.tone, q2.sub, q2.goal]).toEqual(['Q2 2027', 'quarter', 'Apr to Jun', '1 epic, 1 item'])
     expect(node('h:p:2026-Q3').d.sub).toBe('Past, Jul to Sep')
     expect(node('h:p:2026-Q4').d.sub).toBe('Now, Oct to Dec')
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
@@ -366,12 +367,29 @@ describe('roadmap quarters', () => {
   })
 })
 
-// Round six C4: a short foot keeps an epic's count of items elsewhere before it drops it.
+// Round nine C2: a short foot keeps its "N of M done" and drops only what follows it.
+// Round nine C9: a one-epic quarter's band does not repeat the epic's name its card shows right under it.
+describe('quarterGoal', () => {
+  it('names a quarter\'s epics where it has two or more', () => {
+    expect(quarterGoal(['Payouts in a day', 'Refunds without tickets'], 9)).toBe('Payouts in a day, Refunds without tickets')
+  })
+  it('says what a one-epic quarter holds instead of the epic\'s name', () => {
+    expect(quarterGoal(['Payouts in a day'], 4)).toBe('1 epic, 4 items')
+    expect(quarterGoal(['Payouts in a day'], 1)).toBe('1 epic, 1 item')
+    expect(quarterGoal(['Payouts in a day'], 0)).toBe('1 epic')
+  })
+  it('counts the items of a quarter with no epic, none included', () => {
+    expect(quarterGoal([], 1)).toBe('1 item')
+    expect(quarterGoal([], 12)).toBe('12 items')
+    expect(quarterGoal([], 0)).toBe('0 items')
+  })
+})
+
 describe('footNotes', () => {
-  it('shortens an epic foot to "0 done · 3 elsewhere" before "0 of 5 done", every form saying "done", never to a slash', () => {
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 done · 3 elsewhere', '0 of 5 done'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 done · 14 elsewhere', '12 of 120 done'])
-    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => n.includes('done') && !n.includes('/'))).toBe(true)
+  it('shortens an epic foot to "0 of 5 done", never to "0 done · 3 elsewhere": every form says how many of how many', () => {
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
   it('shortens an epic copy\'s foot to how many of its items are here', () => {
     expect(footNotes(null, '1 of 3 here · epic in This week')).toEqual(['1 of 3 here · epic in This week', '1 of 3 here'])

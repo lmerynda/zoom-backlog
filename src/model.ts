@@ -107,6 +107,13 @@ export function productColumns(cards: number[][], done: number, read: ReadShape 
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * What a quarter's band says it is for: its epics' names where it has two or more; else how much it holds ("1 epic, 4
+ * items", "1 item"): one epic's name is on its card right under the band.
+ */
+export const quarterGoal = (epics: string[], items: number) =>
+  epics.length > 1 ? epics.join(', ') : [epics.length ? plural(1, 'epic') : '', items || !epics.length ? plural(items, 'item') : ''].filter(Boolean).join(', ')
+
 /** "30 Nov–6 Dec" from two ISO dates, or "1–7 Dec" within one month: short enough to sit beside a column's name. */
 export function windowText(from: string, to: string): string {
   const day = (s: string) => new Date(`${s}T00:00:00`)
@@ -126,16 +133,15 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 done · 3 elsewhere" (keeping its count of items in other
- * horizons) then "0 of 5 done": finished work always says "done"; an epic's copy "1 of 3 here · epic in This week" then
- * "1 of 3 here". A count is never "X/Y": one form across a view.
+ * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "1 of 3 here · epic in This week"
+ * then "1 of 3 here". A count always says how many of how many ("N of M done"): only what follows it ("· 3 elsewhere",
+ * "· epic in This week") drops, never its "of M". Never "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
   const here = /^(\d+ of \d+ here) · /.exec(foot)?.[1]
   if (here) return [foot, here]
   if (!progress || !foot) return [foot]
-  const away = / · (\d+ elsewhere)$/.exec(foot)?.[1]
-  return [...new Set([foot, ...(away && progress[1] ? [`${progress[0]} done · ${away}`] : []), tallyText(progress, foot)])]
+  return [...new Set([foot, tallyText(progress, foot)])]
 }
 
 /** An epic's copy's foot: how many of its items sit in this horizon, and where the epic itself is. */
@@ -214,9 +220,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const { own, visiting } = work[col]
       add({ id: horizonNodeId(pid, h), parent: productNodeId(pid), kind: 'horizon', ...column(col) }, {
         ...blank, title: horizonName(h), productId: pid, tone: horizonTone(h), horizon: h,
-        // A quarter has no plan of its own: its epics say what it is for.
+        // A quarter has no plan of its own: its epics say what it is for. One epic's name is already on its card under the
+        // band: the band says what the quarter holds instead ("1 epic, 4 items"), never the name twice.
         // Later is wanted work with no date: it says how much, and "Not planned yet." only while it is empty.
-        goal: plan?.goal ?? (quarter ? own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title).join(', ') || plural(own.length, 'item')
+        goal: plan?.goal ?? (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
           : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : 'Not planned yet.') : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),

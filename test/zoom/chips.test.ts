@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, trimToChip } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, leaderPath, pathCrosses, trimToChip } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -108,5 +108,27 @@ describe('trimToChip', () => {
   it('handles an empty line and a one-point line', () => {
     expect(trimToChip([], false, [0, 0, 10, 10], 24)).toBeNull()
     expect(trimToChip([5, 5], false, [0, 0, 10, 10], 24)).toEqual({ pts: [5, 5, 5, 5], to: [5, 5] })
+  })
+})
+
+// Round nine C6: a leader is never run round Fit's corner (200%: down Fit's right and under it).
+describe('pathCrosses', () => {
+  const W = 464, H = 374, fit: R = [414, 330, 37, 32]
+  const grown = (r: R, m: number): R => [r[0] - m, r[1] - m, r[2] + 2 * m, r[3] + 2 * m]
+  it('finds a leader turned round the bottom right corner past Fit, within 12 px of it', () => {
+    const path = leaderPath([W, 150], [215, 346, 187, 22], W, H, true)
+    expect(pathCrosses(path, [grown(fit, 12)])).toBe(true)
+    // Only 2 px clear of Fit's 8 px margin: the old test let it by.
+    expect(pathCrosses(path, [grown(fit, 8)])).toBe(false)
+  })
+  it('lets a leader by that runs nowhere near what floats over the map', () => {
+    expect(pathCrosses(leaderPath([W, 150], [246, 25, 212, 22], W, H, false), [grown(fit, 12)])).toBe(false)
+  })
+  it('finds slanted and zero-length segments in a rect, and none in an empty path or none of rects', () => {
+    expect(pathCrosses([0, 0, 100, 100], [[45, 45, 10, 10]])).toBe(true)
+    expect(pathCrosses([0, 0, 100, 0], [[45, 1, 10, 10]])).toBe(false)
+    expect(pathCrosses([50, 50, 50, 50], [[45, 45, 10, 10]])).toBe(true)
+    expect(pathCrosses([], [[0, 0, 10, 10]])).toBe(false)
+    expect(pathCrosses([0, 0, 100, 100], [])).toBe(false)
   })
 })
