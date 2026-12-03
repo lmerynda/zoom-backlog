@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
@@ -147,11 +147,13 @@ const LEADER = 24
 /** A chip keeps this many CSS px clear of what floats over the map (Fit, the minimap). */
 const CHIP_CLEAR = 12
 /**
- * How far a chip, a stub and a leader keep inside the map's edge, in CSS px: on a wide map 12 (1440: a chip 7 px from it,
- * its leader 3, beside the dock). A narrow map lays its cards 12 px in, so there its edge strip is the gutter: a chip
- * 6 px in (2 where nothing else fits, never a stub: off the sheet's edge) and its leader 3, outside the cards' edges.
+ * How far a chip, a stub and a leader keep inside the map's edge, in CSS px, and where a link's line is cut (`line`): on
+ * a wide map a chip and a leader 12 (1440: a chip 7 px from it, its leader 3, beside the dock), the line at the edge. A
+ * narrow map lays its cards 12 px in, so a chip 12 px in sits on the card its line leaves, docked to its edge (390's queue
+ * chips were 2 px from the edge); the line stops, and its leader runs, in the middle of that 12 px gutter, 6 px from the
+ * map's edge and 6 from the cards' (they ran 1 and 3 px in).
  */
-const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12 } : { chip: 6, tight: 2, leader: 3 })
+const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 2, leader: 6, line: 6 })
 
 interface Label { t: BitmapText; sig: string; lines: number }
 /** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
@@ -735,10 +737,11 @@ export class Renderer {
   }
 
   /**
-   * The id of the card a link chip under a screen point names (the card at the link's far end, off the map), as last
-   * drawn; null when no chip is there. A click on a chip goes to that card.
+   * The link chip under a screen point, as last drawn: the card it names (`id`, at the link's far end, off the map), the
+   * card its line leaves (`near`) and whether it is a "+1 link" stub; null when no chip is there. A click on a chip goes
+   * to the card it names; on a stub, to the link in Details.
    */
-  pickChip(sx: number, sy: number): string | null {
+  pickChip(sx: number, sy: number): { id: string; near: string; stub: boolean } | null {
     // On a touch screen a chip (or a stub) takes a tap within 44 px of its middle as well as on it.
     const t = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 22 : 0
     const on = (c: (typeof this.chips)[number], m: number) => sx >= Math.min(c.x, c.x + c.w / 2 - m) && sy >= Math.min(c.y, c.y + c.h / 2 - m) && sx <= Math.max(c.x + c.w, c.x + c.w / 2 + m) && sy <= Math.max(c.y + c.h, c.y + c.h / 2 + m)
@@ -746,7 +749,8 @@ export class Renderer {
     // 320 with the sheet open), unless it is on a stub's painted pill.
     const inside = (r: [number, number, number, number]) => sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3]
     if (this.words.some(inside) && !this.pills.some(inside) && !this.chips.some(c => !c.stub && on(c, 0))) return null
-    return (this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t)))?.id ?? null
+    const c = this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t))
+    return c ? { id: c.id, near: c.near, stub: c.stub } : null
   }
 
   /** The id of the item whose "N quotes in the details panel" line is under a screen point; null when none is. */
@@ -2052,7 +2056,10 @@ export class Renderer {
         full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
       }
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
-      const parts = clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
+      // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
+      // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
+      const cut = edgeIn(this.cam.w).line, inner = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
+      const parts = inner.length ? inner : clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
       if (!parts.length) continue
       const first = parts[0], last = parts[parts.length - 1]
       const startIn = first[0] === full[0] && first[1] === full[1]
@@ -2099,11 +2106,18 @@ export class Renderer {
         const [px, py] = endIn ? [at[0], at[1]] : [at[n - 2], at[n - 1]]
         // The chip names the card the link really ends at, not the card that end is lifted to off the map ("This
         // month"); several such cards read as the first and how many more.
-        const ends = continues && this.data[far].kind === 'epic' ? [far] : this.farEnds(far, near)
+        const ends = this.farEnds(far, near)
         // The part that leaves the map is drawn with its chip (drawChips), so it can end at the chip.
         leaving = at
         const tip = at === last && endIn, back = !!e.both && at === first && startIn
-        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, id: this.data[ends[0]].id, near, prefix: continues ? 'continues: ' : endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
+        // A chip that names an item says how the two are tied ("waits on:", "blocks:"); "continues" names the epic going on
+        // in another horizon, by that horizon: "continues from This week" (1440's Later landing said "continues: Persist the
+        // unsent edit queue to disk", a link between two items of one epic read as an epic).
+        const epic = continues ? this.farEpic(far, near) : -1
+        const says = epic > 0
+          ? { id: this.data[epic].id, prefix: `continues ${this.data[epic].copyOf ? 'in' : 'from'} `, title: this.data[this.tree.parent[epic]].title, more: 0 }
+          : { id: this.data[ends[0]].id, prefix: endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1 }
+        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, near, ...says, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
       }
       this.edgesDrawn.push({ s: e.s, t: e.t, kind: continues ? 'continues' : 'blocks', parts })
       for (const sp of parts) if (sp !== leaving) part(sp, sp === last && endIn, !!e.both && sp === first && startIn)
@@ -2117,17 +2131,37 @@ export class Renderer {
    * drawn as itself: the line is that epic continuing into another horizon, not one card blocking another.
    */
   private insideOneEpic(s: number, t: number): boolean {
-    const epicCard = (n: number) => { for (let a = n; a > 0; a = this.tree.parent[a]) if (this.data[a].kind === 'epic' && this.data[a].itemId) return a; return -1 }
     const rels = this.tree.rels
     let id: string | null = null
     for (let k = 0; k < rels.length; k += 2) {
       const a = rels[k], b = rels[k + 1], ra = this.rep(a), rb = this.rep(b)
       if (!((ra === s && rb === t) || (ra === t && rb === s))) continue
-      const ea = epicCard(a), eb = epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
+      const ea = this.epicCard(a), eb = this.epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
       if (!ia || ea === eb || eb < 0 || this.data[eb].itemId !== ia || (id && id !== ia) || ra === a || rb === b) return false
       id = ia
     }
     return id != null
+  }
+
+  /** The epic card (a home or a copy in another horizon) holding card n, or n itself; -1 when it is in none. */
+  private epicCard(n: number): number {
+    for (let a = n; a > 0; a = this.tree.parent[a]) if (this.data[a].kind === 'epic' && this.data[a].itemId) return a
+    return -1
+  }
+
+  /**
+   * The epic card a "continues" link from `near` reaches on the far side: `far` itself, or the card of that epic holding
+   * the far end of a link drawn as the line (its home in This week, when the line ends on the This week column).
+   */
+  private farEpic(far: number, near: number): number {
+    if (this.data[far].kind === 'epic' && this.data[far].itemId) return far
+    const rels = this.tree.rels
+    for (let k = 0; k < rels.length; k += 2) {
+      const a = rels[k], b = rels[k + 1]
+      const end = this.rep(a) === far && this.rep(b) === near ? a : this.rep(b) === far && this.rep(a) === near ? b : -1
+      if (end >= 0 && this.epicCard(end) > 0) return this.epicCard(end)
+    }
+    return -1
   }
 
   /**
@@ -2162,15 +2196,10 @@ export class Renderer {
     const g = this.marks, W = this.cam.w, H = this.cam.h, big = this.chipPx(), inset = edgeIn(W)
     const placed: [number, number, number, number][] = []
     const quotes = this.quoteCards.map((q): [number, number, number, number] => [q.x, q.y, q.w, q.h])
-    // The cards a chip keeps off: every drawn card, except that on a narrow map a chip may sit inside the card its line
-    // leaves, clear of its words and of its edge (a 320 item fills the map: its chip went to a stub over its border).
-    const cardsFor = (c: Chip): [number, number, number, number][] => {
-      const own = narrow ? this.cards.find(b => b.i === c.near)?.r : undefined
-      if (!own) return this.cards.map(b => b.r)
-      const [x, y, w, h] = own, e = 6
-      return [...this.cards.filter(b => b.i !== c.near).map(b => b.r), [x - e, y - e, w + 2 * e, 2 * e], [x - e, y + h - e, w + 2 * e, 2 * e], [x - e, y - e, 2 * e, h + 2 * e], [x + w - e, y - e, 2 * e, h + 2 * e]]
-    }
+    // The cards a chip keeps off: every drawn card, except that on a narrow map a chip may sit on the card its line leaves,
+    // clear of its words, docked to its edge 12 px in (a 320 item fills the map: its chip went to a stub over its border).
     const narrow = W < 600
+    const cardsFor = (c: Chip): [number, number, number, number][] => this.cards.filter(b => !(narrow && b.i === c.near)).map(b => b.r)
     // What floats over the map (Fit, the minimap; not a panel beside it), grown so a chip with `pad` keeps CHIP_CLEAR px
     // from it.
     const floats = (pad: number) => [...this.avoid, ...this.over].filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
@@ -2191,7 +2220,9 @@ export class Renderer {
       if (this.settle(c.alpha) > 0.01) left.push([far, c])
       else c.draw(c.part)
     }
-    const aside = floats(0)
+    // A leader on a narrow map runs only in the gutter: never along or across a card or an open card's edge (it would run
+    // down the epic's border 12 px in to its chip below).
+    const aside = narrow ? [...floats(0), ...this.cards.map(b => b.r), ...this.frames] : floats(0)
     for (const [reach, room, lines, m, pad, size] of tries) {
       const floating = floats(pad), padX = Math.round(size * 0.58), padY = Math.round(size / 3), u = size / 12
       // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
@@ -2212,10 +2243,10 @@ export class Renderer {
         if (own) spots.push({ at: own, turn: false })
         if (reach === Infinity) {
           // The edges beside its line's, each from the corner the two share.
-          const side = c.x <= 2 || c.x >= W - 2
+          const side = onSide(c.x, c.y, W, H), left = c.x < W / 2, top = c.y < H / 2
           const starts: [number, number][] = side
-            ? [[c.x <= 2 ? m : W - m - bw, m], [c.x <= 2 ? m : W - m - bw, H - m - bh]]
-            : [[m, c.y <= 2 ? m : H - m - bh], [W - m - bw, c.y <= 2 ? m : H - m - bh]]
+            ? [[left ? m : W - m - bw, m], [left ? m : W - m - bw, H - m - bh]]
+            : [[m, top ? m : H - m - bh], [W - m - bw, top ? m : H - m - bh]]
           for (const [x0, y0] of starts) { const at = chipSpot(x0, y0, bw, bh, W, H, [taken], Infinity, m, pad, side ? 'x' : 'y'); if (at) spots.push({ at, turn: true }) }
         }
         // A spot whose leader would run along the map's edge within CHIP_CLEAR px of what floats there (round Fit's corner, 2
@@ -2272,15 +2303,16 @@ export class Renderer {
       // just inside the innermost open card round the line's card, on that card where its line leaves, clear of every edge
       // and word; else inside the line's own card, in its foot's corner away from its words (320 Harbor: Retry fills the
       // map's foot under the queue); else the line left the map with no label at all.
+      let inOwn = false
       if (!at && narrow) {
         const free = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= W && r[1] + r[3] <= H && !blocks.some(b => overlap(r, [b[0] - 6, b[1] - 6, b[2] + 12, b[3] + 12]))
         for (let a = this.tree.parent[c.near], own = false; a >= 0 && !at; a = own ? -1 : this.tree.parent[a]) {
           if (a === 0) { a = c.near; own = true }
           if (!own && this.innerShown(a) <= 0.02) continue
-          const [ax, ay, aw, ah] = this.screenRect(a), side = c.x >= W - 2 || c.x <= 2
-          const sx = side ? (c.x >= W - 2 ? ax + aw - 5 - bw : ax + 5) : Math.min(ax + aw - 5 - bw, Math.max(ax + 5, c.x - bw / 2))
-          const sy = side ? Math.min(ay + ah - 5 - bh, Math.max(ay + 5, c.y - bh / 2)) : c.y >= H - 2 ? Math.min(H, ay + ah) - 5 - bh : ay + 5
-          if (free([sx, sy, bw, bh])) at = [sx, sy]
+          const [ax, ay, aw, ah] = this.screenRect(a), side = onSide(c.x, c.y, W, H)
+          const sx = side ? (c.x >= W / 2 ? ax + aw - 5 - bw : ax + 5) : Math.min(ax + aw - 5 - bw, Math.max(ax + 5, c.x - bw / 2))
+          const sy = side ? Math.min(ay + ah - 5 - bh, Math.max(ay + 5, c.y - bh / 2)) : c.y >= H / 2 ? Math.min(H, ay + ah) - 5 - bh : ay + 5
+          if (free([sx, sy, bw, bh])) { at = [sx, sy]; inOwn = own }
         }
       }
       if (!at) continue
@@ -2288,8 +2320,11 @@ export class Renderer {
       this.stubs++
       placed.push([x, y, bw, bh])
       // Slid along its edge off words, it is joined to its line by a leader as a chip is (320 item, once Fit left the map:
-      // "Retry send…" 50 px below where its line leaves).
-      const leader = this.leader(c, [x, y, bw, bh], false, this.settle(c.alpha))
+      // "Retry send…" 50 px below where its line leaves); but not when it sits in its own card's foot, which it names, nor
+      // where its leader would cross or run along a card (320 Harbor: a grey line from the map's foot up across Retry's
+      // border to the stub in the queue's foot).
+      const bare = inOwn || (narrow && pathCrosses(leaderPath([c.x, c.y], [x, y, bw, bh], W, H, false, inset.leader), aside))
+      const leader = bare ? null : this.leader(c, [x, y, bw, bh], false, this.settle(c.alpha))
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
       this.text(far, 'chip', label, { k: 1, x: x + px - ink[0], y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
       const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))

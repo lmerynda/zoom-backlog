@@ -2724,13 +2724,13 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
       const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone no lone "·", round eleven L6) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width < 700 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
       const after = await noteBox(p)
-      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo'`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith('· Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width < 700 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {
@@ -3404,8 +3404,10 @@ try {
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())
-      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`)])
-      check(`R6 C6 ${name}: no chip lies on a card, an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
+      // (Round eleven L1: on a narrow map a chip 12 px in docks on the card its line leaves, never on its words.)
+      const narrow6 = v.W < 600
+      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => !(narrow6 && b.id === c.near) && hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`), ...v.words.filter(w => w.role !== 'chip' && hit6([c.x, c.y, c.w, c.h], w.box)).map(w => `${c.text} on "${w.text}"`)])
+      check(`R6 C6 ${name}: no chip lies on words, a card (but, on a narrow map, the one its line leaves), an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
       await p.screenshot({ path: `${SHOTS}/R6-C6-${name.replace(/\W+/g, '-')}.png` })
       if (name === 'phone 390 item') {
         const retry = v.chips.find(c => c.id === 'i:sync-retry')
@@ -3414,7 +3416,9 @@ try {
       for (const s of v.chips.filter(c => c.stub).slice(0, 1)) {
         const box = await p.locator('#canvas').boundingBox(), at = [box.x + Math.max(2, s.x + s.w / 2), box.y + Math.max(2, s.y + s.h / 2)]
         await (opt.touch ? p.touchscreen.tap(...at) : p.mouse.click(...at)); await rest6(p)
-        check(`R6 C6 ${name}: a tap on a link's stub selects the card it names`, (await p.evaluate(() => window.__zb.selected())) === s.id, `${s.id} -> ${await p.evaluate(() => window.__zb.selected())}`)
+        // (Round eleven L4: it goes to the link in Details, the card its line leaves selected, the named card the next tap.)
+        const lit = await p.evaluate(() => [...document.querySelectorAll('#details ul.links button.found')].map(b => b.dataset.node))
+        check(`R6 C6 ${name}: a tap on a link's stub selects the card its line leaves and lights the link to the card it names in Details`, (await p.evaluate(() => window.__zb.selected())) === s.near && lit.join() === s.id, `${s.near}/${s.id} -> ${await p.evaluate(() => window.__zb.selected())}, lit ${lit}`)
       }
       await p.context().close()
     }
@@ -5287,7 +5291,8 @@ try {
     /** What is wrong with a chip's words: a chip says its verb and the card's whole name, or 14 letters of it and "…"; a stub "+N link(s)". */
     const says10 = c => {
       if (c.stub) return /^\+\d+ links?$/.test(c.text) ? null : `stub "${c.text}"`
-      const m = c.text.replace(/\n/g, ' ').match(/^(blocks|waits on|continues): (.+?)( \+\d+)?$/)
+      if (/^continues (from|in) /.test(c.text)) return null
+      const m = c.text.replace(/\n/g, ' ').match(/^(blocks|waits on): (.+?)( \+\d+)?$/)
       if (!m) return `"${c.text}" has no verb`
       return m[2].endsWith('…') && [...m[2]].length - 1 < 14 ? `"${c.text}" keeps under 14 letters of the name` : null
     }
@@ -5411,6 +5416,168 @@ try {
     }
   }
   // ======== end round ten links
+
+  // ======== Round eleven links (council L1-L6): chips keep 12 px inside a narrow map too, docked on the card their line
+  // leaves, their lines and leaders in the middle of its 12 px gutter and never along a card; a stub in its own card has no
+  // leader and a tap on it opens the link in Details; a chip naming an item says how they are tied, "continues" names the
+  // epic's horizon; a groomer's change is said on a phone; Details says a quarter once and its links are 24 px targets.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
+    const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest11(p)
+      return p
+    }
+    const shot11 = (p, name) => p.screenshot({ path: `${SHOTS}/R11-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const p1440 = [{ width: 1440, height: 900 }, {}, '1440'], p200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%']
+    const p390 = [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390'], p320 = [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, 'phone 320']
+    /** Every chip and stub (its painted pill: a stub's hit area is 44 px), the links' drawn lines, cards and open cards' bands and edges. */
+    const look11 = p => p.evaluate(() => {
+      const s = document.getElementById('stage'), text = window.__zbText()
+      const chips = window.__zbChips().map(c => { const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1); return { ...c, pill: l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h] } })
+      return { W: s.clientWidth, H: s.clientHeight, chips, edges: window.__zbEdges(), cards: window.__zbCards(), frames: window.__zbFrames() }
+    })
+    /** Whether a polyline (x, y pairs) runs through or along any rect (x, y, w, h), its edge included. */
+    const crosses11 = (pts, rects) => {
+      for (let k = 0; k + 3 < pts.length; k += 2) {
+        const [x0, y0, x1, y1] = pts.slice(k, k + 4)
+        for (const [rx, ry, rw, rh] of rects) {
+          let t0 = 0, t1 = 1
+          const dx = x1 - x0, dy = y1 - y0
+          const clip = (pp, q) => { if (pp === 0) return q >= 0; const r = q / pp; if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r } return true }
+          if (clip(-dx, x0 - rx) && clip(dx, rx + rw - x0) && clip(-dy, y0 - ry) && clip(dy, ry + rh - y0) && t0 <= t1) return true
+        }
+      }
+      return false
+    }
+    const box11 = c => c.pill.map(Math.round).join(',')
+
+    // L1 and L2: on a narrow map every chip and stub sits 12 px or more inside it (390's queue chips were 2 px from its top
+    // and side, 200%'s 6); a link's line stops, and a leader runs, 6 px or more in, never along or across a card or an open
+    // card's edge (they ran 1 and 3 px in, down the epic's border; 320 Harbor's stub leader crossed Retry's border); a stub
+    // inside the card its line leaves has no leader.
+    let seen11 = 0
+    for (const [[vp, opt, name], q] of [
+      [p390, '?in=i:sync-queue'], [p390, '?in=i:e-sync'], [p390, '?in=i:e-sync&at=i:sync-queue'], [p390, '?in=h:harbor:week'], [p390, '?in=p:atlas-payments'],
+      [p320, '?in=i:sync-queue'], [p320, '?in=i:e-sync'], [p320, '?in=p:harbor'], [p320, '?in=p:atlas-payments'],
+      [p200, '?in=i:sync-queue'], [p200, '?in=i:e-sync'], [p200, '?in=p:harbor'], [p200, '?in=p:atlas-payments'],
+    ]) {
+      const p = await open11(vp, q, opt)
+      const v = await look11(p), bad = [], m = 12 - 0.5, g = 6 - 0.5
+      const blocks = [...v.cards.map(c => c.box), ...v.frames]
+      for (const c of v.chips) {
+        const [x, y, w, h] = c.pill
+        if (x < m || y < m || x + w > v.W - m || y + h > v.H - m) bad.push(`"${c.text}" at ${box11(c)}`)
+        if (c.path) {
+          for (let k = 2; k + 1 < c.path.length; k += 2) if (c.path[k] < g || c.path[k] > v.W - g || c.path[k + 1] < g || c.path[k + 1] > v.H - g) { bad.push(`"${c.text}" leader at ${c.path.slice(k, k + 2).map(Math.round)}`); break }
+          if (crosses11(c.path, blocks)) bad.push(`"${c.text}" leader ${c.path.map(Math.round)} along or across a card`)
+        }
+        const own = v.cards.find(b => b.id === c.near)?.box
+        if (c.stub && own && x >= own[0] && y >= own[1] && x + w <= own[0] + own[2] && y + h <= own[1] + own[3] && c.path) bad.push(`"${c.text}" in its own card with a leader`)
+      }
+      for (const e of v.edges) for (const sp of e.parts) for (let k = 0; k + 1 < sp.length; k += 2) if (sp[k] < g || sp[k] > v.W - g || sp[k + 1] < g || sp[k + 1] > v.H - g) { bad.push(`${e.s}->${e.t} line at ${sp.slice(k, k + 2).map(Math.round)}`); break }
+      seen11 += v.chips.length
+      await shot11(p, `L1-${name}-${q}`)
+      check(`R11 L1 ${name} ${q}: chips and stubs 12 px or more inside the ${v.W} x ${v.H} map, lines and leaders 6 px in and off every card, no leader from a stub in its own card`, bad.length === 0, `${v.chips.map(c => `${c.stub ? 'stub ' : ''}${c.text} ${box11(c)}`).join(' | ')}; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+    check('R11 L1: the narrow maps above drew chips to check', seen11 >= 10, String(seen11))
+
+    // L3: a chip naming an item says how the two are tied; "continues" names the epic going on in another horizon by that
+    // horizon (1440's Later landing said "continues: Persist the unsent edit queue to disk", a link between two items).
+    {
+      const said = []
+      for (const [[vp, opt, name], q] of [[p1440, '?in=h:harbor:later'], [p1440, '?in=h:harbor:month'], [p1440, '?in=p:harbor'], [p390, '?in=h:harbor:month'], [p200, '?in=h:harbor:later']]) {
+        const p = await open11(vp, q, opt)
+        said.push(...(await look11(p)).chips.filter(c => !c.stub).map(c => ({ at: `${name} ${q}`, text: c.text.replace(/\n/g, ' ') })))
+        if (q === '?in=h:harbor:later' && name === '1440') await shot11(p, 'L3-1440-later')
+        await p.context().close()
+      }
+      const later = said.find(s => s.at === '1440 ?in=h:harbor:later')
+      const wrong = said.filter(s => !/^(blocks|waits on): .|^continues (from|in) (This week|This month|Later|Q\d \d{4})$/.test(s.text))
+      check('R11 L3: the 1440 Later landing\'s link to This week says "continues from This week", and no chip says "continues:" with a card\'s name', later?.text === 'continues from This week' && wrong.length === 0, `${said.map(s => `${s.at}: ${s.text}`).join(' | ')}`)
+    }
+
+    // L4: at 320 a tap on a "+1 link" stub goes to the link: the card its line leaves selected, the sheet open on Details
+    // with that link's row lit and focused; the named card is the next tap (it jumped to "Merge edits…" with Details folded).
+    for (const q of ['?in=i:e-sync']) {
+      const p = await open11(p320[0], q, p320[1])
+      const stub = (await look11(p)).chips.find(c => c.stub)
+      if (!stub) { check(`R11 L4 phone 320 ${q}: a "+1 link" stub to tap`, false, 'no stub'); await p.context().close(); continue }
+      const box = await p.locator('#canvas').boundingBox()
+      await p.touchscreen.tap(box.x + stub.pill[0] + stub.pill[2] / 2, box.y + stub.pill[1] + stub.pill[3] / 2); await rest11(p)
+      const st = await p.evaluate(() => ({ sel: window.__zb.selected(), open: document.getElementById('dock').classList.contains('open'), focus: document.activeElement?.dataset?.node ?? null, lit: [...document.querySelectorAll('#details ul.links button.found')].map(b => b.dataset.node) }))
+      await shot11(p, `L4-320-${q}`)
+      check(`R11 L4 phone 320 ${q}: a tap on the stub selects ${stub.near}, opens Details and lights and focuses its link to ${stub.id}`, st.sel === stub.near && st.open && st.focus === stub.id && st.lit.join() === stub.id, JSON.stringify(st))
+      const row = p.locator('#details ul.links button.found')
+      const rows = await row.count()
+      if (rows === 1) { await row.click(); await rest11(p) }
+      const next = await p.evaluate(() => window.__zb.selected())
+      check(`R11 L4 phone 320 ${q}: the lit link's tap goes on to ${stub.id}`, rows === 1 && next === stub.id, `${rows} lit rows; ${next}`)
+      await p.context().close()
+    }
+
+    // L5 and L6: on a phone a groomer's change is said over the map's foot, above the dock, for six seconds: 'Groomer moved
+    // "…" to This month' and Show, with no stray "·" before its button; Show goes to the card, where it glows (the item
+    // vanished from This week without a word).
+    {
+      const p = await open11(p390[0], '?in=h:harbor:week', p390[1])
+      const c = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+      const t0 = Date.now()
+      const n = await p.evaluate(() => { const e = document.getElementById('undo-note'), r = e.getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(); return { hidden: e.hidden, text: e.innerText.replace(/\s+/g, ' ').trim(), bottom: r.bottom, dock: d.top } })
+      await shot11(p, 'L5-390-groomer-notice')
+      check('R11 L5 phone 390: a groomer\'s move says \'Groomer moved "Move Export into the note menu" to This month\' with Show, above the dock, no lone "·"', !n.hidden && n.text === 'Groomer moved "Move Export into the note menu" to This month Show' && n.bottom <= n.dock + 0.5, JSON.stringify(n))
+      await p.waitForTimeout(Math.max(0, 5000 - (Date.now() - t0)))
+      const still = await p.evaluate(() => !document.getElementById('undo-note').hidden)
+      await p.waitForTimeout(2000)
+      const gone = await p.evaluate(() => document.getElementById('undo-note').hidden)
+      check('R11 L5 phone 390: the notice stays five seconds and more, and is gone by seven', still && gone, `${still} ${gone}`)
+      await api(`/api/products/harbor/changes/${c.seq}/undo`, { method: 'POST' }); await rest11(p)
+      const c2 = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 5000 }).catch(() => {})
+      const show = p.locator('#undo-note [data-act="live-show"]'), shows = await show.count()
+      if (shows === 1) { await show.tap(); await p.waitForTimeout(400) }
+      const glow = await p.evaluate(() => window.__zbHalos().includes('i:export-menu'))
+      await rest11(p)
+      const at = await p.evaluate(() => ({ sel: window.__zb.selected(), place: window.__zb.here().at(-1) }))
+      await shot11(p, 'L5-390-groomer-shown')
+      check('R11 L5 phone 390: Show goes to the moved card in This month, where it glows', shows === 1 && glow && at.sel === 'i:export-menu' && (at.place === 'i:export-menu' || at.place === 'h:harbor:month'), JSON.stringify({ shows, glow, ...at }))
+      await api(`/api/products/harbor/changes/${c2.seq}/undo`, { method: 'POST' })
+      await p.context().close()
+      // At 1440 the log shows it: no notice.
+      const d = await open11(p1440[0], '?in=h:harbor:week', p1440[1])
+      const c3 = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await d.waitForTimeout(1500)
+      check('R11 L5 1440: a groomer\'s change lights its log row, with no notice over the map', await d.evaluate(() => document.getElementById('undo-note').hidden))
+      await api(`/api/products/harbor/changes/${c3.seq}/undo`, { method: 'POST' })
+      await d.context().close()
+    }
+
+    // L6: Details says a quarter once, by what it holds ("Quarter, 1 epic, 3 items", never "Horizon, 1 epic or item" over
+    // "1 epic, 3 items"); Rename and its links (Epic, Blocks) are 24 px targets at 1440 (they were 20).
+    {
+      const p = await open11(p1440[0], '?in=p:atlas-payments&at=p:atlas-payments', p1440[1])
+      const rows = await p.evaluate(() => [...document.querySelectorAll('#details .inside li')].map(li => li.innerText.replace(/\s+/g, ' ').trim()))
+      const quarters = rows.filter(r => /^Q\d \d{4}/.test(r))
+      check('R11 L6 1440 Atlas Payments: every quarter in Details\' Inside list says "Quarter, N epics, M items" once', quarters.length >= 4 && quarters.every(r => /^Q\d \d{4} Quarter, \d+ epics?(, \d+ items?)?$/.test(r)), quarters.slice(0, 3).join(' | '))
+      await p.goto(`${BASE}/?in=h:atlas-payments:2028-Q3&at=h:atlas-payments:2028-Q3`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      const q = await p.evaluate(() => document.getElementById('details').innerText)
+      check('R11 L6 1440 Q3 2028 selected: Details says Quarter and what it holds, never "epic or item"', q.startsWith('Quarter\n') && !q.includes('epic or item') && /\d+ epics?, \d+ items?/.test(q), q.slice(0, 160).replace(/\n/g, ' / '))
+      await p.goto(`${BASE}/?in=i:sync-queue&at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      const sizes = await p.evaluate(() => [...document.querySelectorAll('#details button.ghost, #details .field button.link')].map(b => ({ t: b.textContent, h: b.getBoundingClientRect().height })))
+      await shot11(p, 'L6-1440-details')
+      check('R11 L6 1440 the queue selected: Rename, Epic and Blocks links are 24 px tall or more', sizes.length >= 3 && sizes.every(s => s.h >= 24 - 0.01), sizes.map(s => `${s.t} ${s.h.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
+  }
+  // ======== end round eleven links
 
   // ======== Round ten faces (council F1-F7): every visible card named and sized as its siblings, closed epics and
   // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items

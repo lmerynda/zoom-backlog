@@ -1,10 +1,12 @@
 // After Drop or Mark done: a notice over the map for five seconds, 'Dropped "…" · Undo', whose Undo undoes that change
 // as its row in the change log does. Every undo or redo of such a change, however it is made (the notice, Ctrl+Z and
 // Ctrl+Shift+Z, the log), says so for five seconds with the step that reverses it: 'Undone: dropped "…" · Redo', then
-// 'Redone: dropped "…" · Undo'. It waits while the pointer or the keyboard is on it, and a newer one replaces it.
+// 'Redone: dropped "…" · Undo'. On a phone a groomer's change says itself there for six seconds: 'Groomer moved "…" to
+// This month · Show'. It waits while the pointer or the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts).
 import type { Change, ProductState } from '../core/types.ts'
+import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
 import { h } from './dom.ts'
 
@@ -16,11 +18,11 @@ type Step = 'did' | 'undone' | 'redone'
 /** What the notice offers: to undo change `seq` of a product (which, after an undo, redoes). */
 type Offer = { productId: string; seq: number; step: Step; did: string; title: string; undo: (productId: string, seq: number) => void }
 
-let timer = 0, held = { pointer: false, focus: false }
+let timer = 0, held = { pointer: false, focus: false }, showMs = SHOW_MS
 const note = () => document.getElementById('undo-note') as HTMLElement
 
 function hide() { clearTimeout(timer); note().hidden = true }
-function arm() { clearTimeout(timer); if (!held.pointer && !held.focus) timer = window.setTimeout(hide, SHOW_MS) }
+function arm() { clearTimeout(timer); if (!held.pointer && !held.focus) timer = window.setTimeout(hide, showMs) }
 
 let wired = false
 function wire(el: HTMLElement) {
@@ -38,17 +40,50 @@ export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'>): { what: st
   return { what, word: o.step === 'undone' ? 'Redo' : 'Undo' }
 }
 
-function show(o: Offer) {
+/** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
+function put(what: string, word: string, act: string, label: string, onclick: () => void, ms: number) {
   const el = note()
   wire(el)
   held = { pointer: el.matches(':hover'), focus: el.contains(document.activeElement) }
-  const { what, word } = noticeText(o)
+  showMs = ms
   el.replaceChildren(
     h('span', { class: 'what' }, what),
     h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
-    h('button', { type: 'button', 'data-act': 'undo-note', 'aria-label': `${word}: ${o.did.toLowerCase()} "${o.title}"`, onclick: () => o.undo(o.productId, o.seq) }, word))
+    h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
   arm()
+}
+
+function show(o: Offer) {
+  const { what, word } = noticeText(o)
+  put(what, word, 'undo-note', `${word}: ${o.did.toLowerCase()} "${o.title}"`, () => o.undo(o.productId, o.seq), SHOW_MS)
+}
+
+/**
+ * What a change the groomer made says on a phone, where the change log is out of sight: 'Groomer moved "…" to This
+ * month', and the card its Show goes to; null for a change of no card (a plan's goal, a source read) or not the groomer's.
+ */
+export function liveWords(c: Change, st: ProductState): { what: string; node: string } | null {
+  if (c.actor !== 'groomer') return null
+  const cards = c.ops.flatMap(op => (op.op === 'item.update' ? [op.id] : op.op === 'item.create' ? [op.item.id] : []))
+  if (!cards.length) return null
+  const node = `i:${cards[0]}`, title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
+  if (c.ops.length > 1) return { what: `Groomer changed ${new Set(cards).size === 1 ? `"${title(cards[0])}"` : `${new Set(cards).size} cards`}`, node }
+  const op = c.ops[0]
+  if (op.op === 'item.create') return { what: `Groomer added "${clip(op.item.title)}" to ${horizonName(op.item.horizon)}`, node }
+  if (op.op !== 'item.update') return null
+  const a = op.after
+  const did = a.status === 'done' ? `marked "${title(op.id)}" done` : a.status === 'dropped' ? `dropped "${title(op.id)}"` : a.status === 'open' ? `reopened "${title(op.id)}"`
+    : a.horizon ? `moved "${title(op.id)}" to ${horizonName(a.horizon)}` : a.title ? `renamed "${clip(op.before.title ?? '')}" to "${clip(a.title)}"` : `changed "${title(op.id)}"`
+  return { what: `Groomer ${did}`, node }
+}
+
+/** How long a groomer's change is said on a phone, in ms. */
+const LIVE_MS = 6000
+
+/** Says a groomer's change on a phone for six seconds, with Show, which goes to the card it changed where it now is. */
+export function liveNotice(what: string, onShow: () => void) {
+  put(what, 'Show', 'live-show', `Show: ${what}`, () => { hide(); onShow() }, LIVE_MS)
 }
 
 /** Says what was done to a card ("Dropped", "Marked done"), change `seq` of its product, and offers its Undo for five seconds. */
