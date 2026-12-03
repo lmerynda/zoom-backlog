@@ -191,6 +191,25 @@ export function wheelFactor(dy: number, ctrl: boolean): number {
   return Math.pow(NOTCH, -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)))
 }
 
+/**
+ * A landing a zoom gesture may rest on, on a map that reads products by width: the card that is then the place (0 the
+ * portfolio), and how wide the product the gesture is in is drawn there (CSS px), which measures every landing alike
+ * whichever layout it is in.
+ */
+export interface Rung { node: number; w: number }
+
+/**
+ * Where a zoom gesture comes to rest when the product it is in is drawn `w` px wide, its landings `rungs` shallowest
+ * first (the portfolio's fit, the product's, then the column, epic and item under the gesture): the one nearest in
+ * zoom, so out past the first the first and on past the last the last. A landing at no deeper zoom than the one before
+ * it is passed over. So a pinch or the wheel never rests half-way, nor past where going in would land.
+ */
+export function restRung(w: number, rungs: readonly Rung[]): Rung | null {
+  const ladder: Rung[] = []
+  for (const r of rungs) if (!ladder.length || r.w > ladder.at(-1)!.w * 1.001) ladder.push(r)
+  return ladder.reduce<Rung | null>((b, r) => (!b || Math.abs(Math.log(w / r.w)) < Math.abs(Math.log(w / b.w)) ? r : b), null)
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 

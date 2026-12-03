@@ -7,6 +7,8 @@ import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
 /** A desktop's portfolio grid, for the jobs of the containers inside it. */
 const DESK = { cols: 3, gap: 56, byWidth: false }
+/** Columns of row cards, `counts` of them each, as productColumns takes them (each card's height in units). */
+const rowCards = (counts: number[]) => counts.map(n => Array<number>(n).fill(ROW_H))
 
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -326,11 +328,11 @@ describe('roadmap quarters', () => {
 
   it('give a roadmap\'s Done of four or more cards two lanes where that draws the product larger (council round four C5)', () => {
     // The 12-team program's Atlas Payments: ten horizons, then Done with four cards, in two rows.
-    const { sizes, cells } = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4, null)
+    const { sizes, cells } = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), 4, null)
     expect(Math.max(...cells.map(c => c[1]))).toBe(1)
     expect(sizes.at(-1)).toEqual(stackSize(2, 2, 80))
     // Three cards stay one lane.
-    expect(productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 3, null).sizes.at(-1)).toEqual(columnSize(3))
+    expect(productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), 3, null).sizes.at(-1)).toEqual(columnSize(3))
     expect(productColumns([], 0, null)).toEqual({ sizes: [], cells: [] })
   })
 
@@ -340,7 +342,7 @@ describe('roadmap quarters', () => {
     // A product of week, month, Later and Done (two to four cards each) keeps one row.
     expect(wrapColumns([3, 3, 4, 1].map(columnSize), aspect).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
     // The 12-team stress program's product: eleven columns, most with one or two cards, wraps into two rows, six and five.
-    const program = productColumns([2, 3, 1, 1, 1, 1, 1, 1, 1, 2], 4, null).cells
+    const program = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), 4, null).cells
     expect(rowsOf(program)).toBe(2)
     expect(program.slice(5, 7)).toEqual([[5, 0], [0, 1]])
     // Every wrap reads like text: the k-th column is at (k mod n, k div n).
