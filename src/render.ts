@@ -1698,7 +1698,8 @@ export class Renderer {
         // than the name (productWords): new material under the tally where the band holds both lines, else on the tally's
         // line after it ("0 of 4 done · 1 new source"), never across the band's bottom rule. A band with no room for the
         // tally beside the name names the product alone.
-        const { t, notes, band: words } = this.productWords(i, LW, o.k, capPx)
+        // Sized on the whole band (LW0), never the part the map's side leaves: a pan never resizes the name.
+        const { t, notes, band: words } = this.productWords(i, LW0, o.k, capPx)
         const name = words ? words.name : t, top = Math.max(1, (hh - 1.6 - name * 1.2) / 2)
         titled(name, top, words ? LW - 18 - words.tallyWidth - words.gap : LW - 18, hh - 1.6 - top, !!words)
         this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: w / frame.k, th: 1.6 })
@@ -1999,7 +2000,7 @@ export class Renderer {
     for (const [far, c] of left) {
       c.draw(c.part)
       // At 12 px, as every chip's words are at least.
-      const s = 12, px = 5, py = 2, room = (64 * s) / 11, measure = (t: string) => (this.width(t, false) * s) / FONT_PX
+      const s = 12, px = 6, py = 2, room = (64 * s) / 11, measure = (t: string) => (this.width(t, false) * s) / FONT_PX
       const label = measure(chipLabel('', c.title, c.more, room, measure)) <= room && c.title.length > 1 ? chipLabel('', c.title, c.more, room, measure) : `+${c.more + 1}`
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - 2 - bw, Math.max(2, c.x - bw / 2)), y0 = Math.min(H - 2 - bh, Math.max(2, c.y - bh / 2))

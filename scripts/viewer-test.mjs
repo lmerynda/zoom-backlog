@@ -3826,15 +3826,16 @@ try {
     }
 
     // C7: a product's row of columns names them at one size (200%: Later cut by the dock at 11 px beside 16 px); a column the
-    // map cuts keeps that size or leaves its name out.
+    // map cuts keeps that size or leaves its name out (pinned as round eight's 13 px label).
     for (const [vp, q, opt, name] of [
       [{ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 }, '200% Harbor This week'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
       [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=h:atlas-payments:week', { dpr: 2 }, '200% Atlas Payments This week'],
     ]) {
       const p = await open7(vp, q, opt)
       const bands = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'htitle' && /^[hd]:/.test(t.id)).map(t => [t.id, t.px]))
+      const pinned = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'hsticky' && /^[hd]:/.test(t.id)).length)
       const sizes = [...new Set(bands.map(([, px]) => px.toFixed(1)))]
-      check(`R7 C7 ${name}: its columns' names share one size`, bands.length >= 2 && sizes.length === 1, bands.map(([id, px]) => `${id}@${px.toFixed(1)}`).join(', '))
+      check(`R7 C7 ${name}: its columns' names share one size`, bands.length >= 1 && bands.length + pinned >= 2 && sizes.length === 1, `${bands.map(([id, px]) => `${id}@${px.toFixed(1)}`).join(', ')}; ${pinned} pinned`)
       await shot7(p, `C7-${name}`)
       await p.context().close()
     }
