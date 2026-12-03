@@ -54,6 +54,8 @@ const FONT_PX = 40
 const FLASH_MS = 3200
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
+/** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
+const ASIDE = 0.9
 /**
  * A container opens in phases: below INNER_FROM it is a closed card (a whole face, nothing inside); from there its
  * band and children come in, whole by INNER_FULL. Its name hands over from the face to the header between HAND_A and
@@ -116,8 +118,11 @@ const LANED_FOOT = 1.5, LANED_SLACK = 6
 const PEEK = 0.4
 /** An epic in the place whose items would be named under this many CSS px stays folded (open). */
 const FOLD_PX = 14
-/** On a map this wide (CSS px: a 1600 px window beside its Details) or wider, feet and column dates read at WIDE_FOOT_PX at least (footPx). */
-const WIDE_FOOT_W = 1200, WIDE_FOOT_PX = 12
+/**
+ * On a map this wide (CSS px: a 1600 px window beside its Details) or wider, or narrower than NARROW_W (a phone), feet and
+ * column dates read at READ_FLOOR_PX at least (footPx).
+ */
+const WIDE_FOOT_W = 1200, NARROW_W = 500, READ_FLOOR_PX = 12
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** Which cards say their tally in one form (footLevel): an epic's copies ("0 of 3 done · 1 here · epic in This week") apart from home epics. */
@@ -218,7 +223,7 @@ export class Renderer {
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
    */
-  private cards: { i: number; r: [number, number, number, number]; peek: boolean }[] = []
+  private cards: { i: number; r: [number, number, number, number]; peek: boolean; aside: boolean }[] = []
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
@@ -259,7 +264,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -308,10 +313,28 @@ export class Renderer {
   }
 
   /**
-   * The least a card's foot and a column's dates are drawn at, CSS px: META_PX, or WIDE_FOOT_PX on a map WIDE_FOOT_W or
+   * The least a card's foot and a column's dates are drawn at, CSS px: META_PX, or READ_FLOOR_PX on a map WIDE_FOOT_W or
    * wider, where 10 px feet under 16 px names read as an afterthought (1920 Atlas Payments).
    */
-  private get footPx() { return this.cam.w >= WIDE_FOOT_W ? WIDE_FOOT_PX : META_PX }
+  private get footPx() { return this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : META_PX }
+
+  /**
+   * The least card i's foot is drawn at: footPx, and on a phone READ_FLOOR_PX for the place's own cards (an epic's items, a
+   * column's cards, named 16 px or more), where 10 px feet under 16 px names read as small print (390 epic landing). A card
+   * deeper than that (a product's overview, its columns' cards two across named at 11 px) keeps META_PX, its foot following
+   * its name; so do a portfolio's products: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
+   * for the goal (390 program portfolio).
+   */
+  private footPxAt(i: number) { return this.cam.w < NARROW_W && this.tree.parent[i] === Math.max(0, this.place) && this.data[i].kind !== 'product' ? READ_FLOOR_PX : this.footPx }
+
+  /**
+   * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
+   * on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   */
+  private footSize(i: number, k: number) {
+    const floor = Math.ceil((this.footPxAt(i) / k) * 4) / 4
+    return Math.max(Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, floor)), this.cam.w < NARROW_W ? floor : 0)
+  }
 
   /** This frame's tall item (tallItem): drawn, picked and measured down to the bottom of the clear area. */
   private tall: { node: number; h: number } | null = null
@@ -535,6 +558,24 @@ export class Renderer {
     if (!(p > 0 && !this.frame(p) && this.innerShown(p) > 0.02)) return BAND_TITLE_PX
     // An open epic's name stands over its cards' names by NAME_OVER (bands.ts).
     return Math.min(BAND_TITLE_PX, this.bandTitlePx(p) / (this.data[p].kind === 'epic' ? NAME_OVER : 1))
+  }
+
+  /**
+   * Whether card i lies beside a desktop's column landing: the place is a column of a landscape product (not one read by
+   * width) and card i, outside it, is in the same product (another column or one of its cards).
+   */
+  private asideColumn(i: number): boolean {
+    const P = this.place, kind = P > 0 ? this.data[P].kind : ''
+    if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
+    const product = this.tree.parent[P]
+    return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
+  }
+
+  /** Whether card i is in a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own. */
+  private readByWidth(i: number): boolean {
+    let a = i
+    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
+    return a > 0 && !!this.tree.nodes[a].size
   }
 
   /** Whether card i lies outside the place: neither the place, nor a card holding it, nor one inside it. */
@@ -1110,8 +1151,12 @@ export class Renderer {
       const side = (x < -0.5 || x + w > this.cam.w + 0.5) && seen < 2 * CUT_PAD_PX + (this.width('abcdefgh', true) * PARENT_PX) / FONT_PX
       if (below || side) { alpha *= PEEK; peek = true }
     }
+    // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
+    // place (1440 Later drew Later and its neighbours at one brightness).
+    const aside = this.asideColumn(i)
+    if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
-    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek })
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek, aside })
     else this.frames.push([x, y, w, headerShare(this.tree, i) * h], [x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
@@ -1211,7 +1256,10 @@ export class Renderer {
     const wide = Math.max(w / OPEN_FACE_W, Math.min(1, w / NARROW_FACE))
     const cap = Math.min(cardK, ITEM_TEXT_MAX, wide, top), whole = Math.min(cardK, WHOLE_TEXT_MAX, Math.max(wide, Math.min(1.3, w / WHOLE_NARROW)), top)
     let best = { kk: Math.min(top, Math.max(TITLE_PX / 24, Math.min(cap, h / 300))), level: 0, two: false }, bestScore = -1
-    for (let kk = Math.floor(Math.max(cap, whole) * 50) / 50; kk * 24 >= TITLE_PX; kk -= 0.02) {
+    // On a phone the face's small words keep 12 px whatever its scale (faceSizes): it shrinks no further than its summary did
+    // at its 10 px floor, so a smaller scale never fits more by drawing the name smaller under words that stay put.
+    const least = Math.max(TITLE_PX / 24, this.cam.w < NARROW_W ? META_PX / 16 : 0)
+    for (let kk = Math.floor(Math.max(cap, whole) * 50) / 50; kk >= least - 1e-9; kk -= 0.02) {
       // Quotes stacked in one column first; two abreast only where that fits more, or the same at a larger size.
       for (const two of [false, true]) {
         const level = this.facePlan(d, w, h, kk, two).level
@@ -1231,11 +1279,11 @@ export class Renderer {
    * Quotes count only where their citation clears its floor.
    */
   private facePlan(d: NodeData, w: number, h: number, kk: number, two: boolean, size = 24) {
-    const { QS, CS, gap, head, moreH, line } = FACE, pad = FACE_PAD
+    const f = this.faceSizes(kk), { QS, CS, gap, head, moreH, line } = f, pad = FACE_PAD
     const W = w / kk, H = h / kk, wrap = W - 2 * pad, bottom = H - pad
     let y = 18 + this.wrap(d.title, size, true, wrap - size * (ICON + ICON_GAP), OPEN_TITLE_LINES).length * size * 1.2 + 8
     const status = [d.blockers ? `blocked by ${d.blockers}` : '', d.kind === 'epic' ? d.foot : ''].filter(Boolean).join('  ·  ')
-    if (status) y += 14.5 * 1.2 + 8
+    if (status) y += f.ST * 1.2 + 8
     const n = d.quotes.length
     const cols = two && n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
     const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
@@ -1248,16 +1296,26 @@ export class Renderer {
     const legible = CS * kk >= META_PX
     let rows = -gap
     for (let r = 0; r * cols < n; r++) rows += rowH(r) + gap
-    const summary = this.wrap(d.summary || 'No summary yet.', 16, false, wrap, 6).length * line + 16
+    const summary = this.wrap(d.summary || 'No summary yet.', f.S, false, wrap, 6).length * line + 16
     const need = y + summary + (n ? head + rows : 0)
     const level = (!n || legible) && need <= bottom ? 3
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
-      : n && 13.5 * kk >= META_PX && y + moreH <= bottom ? 1 : 0
+      : n && f.H * kk >= META_PX && y + moreH <= bottom ? 1 : 0
     // Room left when everything fits, spread as up to FACE_AIR units under the name, under the summary and between quotes.
     // Room past that (a very large face) sits half above the name and half under the last quote: the face is centred.
     const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
     const lift = level === 3 ? Math.max(0, (bottom - need - air * gaps - 1) / 2) : 0
-    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift }
+    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift, f }
+  }
+
+  /**
+   * An open face's text sizes in its units at text scale kk (FACE): on a phone (a map under NARROW_W) none under
+   * READ_FLOOR_PX on screen, so its summary, quotes and citations read at 12 px (390 week: 11.9, 10.7 and 10.7 before).
+   */
+  private faceSizes(kk: number) {
+    const up = (u: number) => (this.cam.w < NARROW_W ? Math.max(u, READ_FLOOR_PX / kk) : u)
+    const QS = up(FACE.QS), CS = up(FACE.CS), S = up(16), ST = up(14.5), H = up(13.5)
+    return { QS, CS, S, ST, H, gap: FACE.gap, head: H * 1.2 + 8, moreH: H * 1.2 + 6, line: S * 1.2 }
   }
 
   /**
@@ -1321,10 +1379,10 @@ export class Renderer {
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPx / k) * 4) / 4))
-    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPx / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
+    const footS = this.footSize(i, k)
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
-    if (d.alert && !this.footFit(d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    if (d.alert && !this.footFit(i, d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
@@ -1415,15 +1473,15 @@ export class Renderer {
     const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: OPEN_TITLE_LINES, bold: true, lead }) * size * 1.2 + 8 + p.air
     if (this.shows(i, 'otitle')) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
-    if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: 14.5, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += 14.5 * 1.2 + 8 }
-    const { QS, CS, gap, head, moreH, line } = FACE
+    const { QS, CS, S, ST, H, gap, head, moreH, line } = p.f
+    if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: ST, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += ST * 1.2 + 8 }
     // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
     // the lines left above what the quotes, or the line that counts them, need.
     const quotes = level >= 2
     const needQ = rowH(0) + (n > cols ? moreH : 0), headOn = quotes && bottom - y >= needQ + head
     const reserve = !n ? 0 : quotes ? 16 + (headOn ? head : 0) + needQ : moreH + 16
     const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
-    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: 16, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
+    if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) return true
     const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
     let shown = 0
@@ -1437,7 +1495,7 @@ export class Renderer {
       }
       const firstRow = Array.from({ length: Math.min(n, cols) }, (_, k) => k)
       if (headOn && firstRow.some(k => clear(k, y + head))) {
-        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
         y += head
       }
       for (let r = 0; r * cols < n; r++) {
@@ -1467,7 +1525,7 @@ export class Renderer {
     const drawn = this.words.length
     // Only the selected card's quotes are in the details panel: any other card says how many it holds ("1 quote").
     const where = i === this.selected ? ' in the details panel' : ''
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: 13.5, color: metaColor(tone), ly: Math.min(y, bottom - 13.5 * 1.2) })
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: Math.min(y, bottom - H * 1.2) })
     if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
@@ -1500,10 +1558,12 @@ export class Renderer {
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, Math.ceil((this.footPx / k) * 4) / 4)), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
-    // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX): it is never shrunk to its 9 px floor.
-    const least = SHRUNK_TITLE_PX / k, ladder = [23, 23 * 0.85, 23 * 0.72]
+    // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
+    // foot is 12 and never larger than its name, 1920 Done drew 11.7 over 11.7): it is never shrunk to its 9 px floor.
+    const floor = this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : SHRUNK_TITLE_PX
+    const least = floor / k, ladder = [23, 23 * 0.85, 23 * 0.72]
     for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
     // A card inside the place first tries PLACE_NAME_PX and a step under it (16.2 px at 320), over its foot only: its foot
     // keeps its floor before its name grows.
@@ -1518,15 +1578,15 @@ export class Renderer {
     // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
-      return fits(s, n) ? n : Math.max(n, s * k >= SHRUNK_TITLE_PX ? fit(s, all) : Math.min(3, fit(s, all)))
+      return fits(s, n) ? n : Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
     }
     const stacked = (s: number) => { const ls = this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)); return p.cut && ls.length >= 3 && ls.every(l => !l.trim().includes(' ')) }
     const whole = (s: number) => wide(s) && fits(s, lines(s)) && !stacked(s)
     const overFoot = (s: number) => wide(s) && fits(s, fit(s, room))
-    const over = [...grown, ...sizes].find(s => s * k >= SHRUNK_TITLE_PX - 1e-9 && overFoot(s))
-    // A name that keeps its foot only a little under SHRUNK_TITLE_PX takes that size for itself, never for its siblings
+    const over = [...grown, ...sizes].find(s => s * k >= floor - 1e-9 && overFoot(s))
+    // A name that keeps its foot only a little under floor takes that size for itself, never for its siblings
     // (closedShare reads `size`): "Stop the white flash…" at 390 dropped its "1 quote" for 2 px.
-    const footed = over == null && (d.foot || d.blockers) ? [0.97, (SHRUNK_TITLE_PX - 0.5) / SHRUNK_TITLE_PX].map(f => least * f).find(s => overFoot(s)) : undefined
+    const footed = over == null && (d.foot || d.blockers) ? [0.97, (floor - 0.5) / floor].map(f => least * f).find(s => overFoot(s)) : undefined
     return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed }
   }
 
@@ -1562,14 +1622,13 @@ export class Renderer {
 
   /**
    * The name size in CSS px the closed item and epic faces drawn in container p share this frame (columnName, closed faces
-   * only). In a product read by width (a phone, 200%: its columns side by side as two lists) that is the place, every open
-   * column's cards share one size, the least of theirs: one name size per depth in one place (390 Harbor drew 14, 11 and
-   * 11.9 px in its columns side by side). A desktop's landscape roadmap keeps a size per column: one long name in Done
-   * would shrink twelve columns of names.
+   * only). In a product that is the place, every open column's cards share one size, the least of theirs: one name size
+   * per depth in one place (390 Harbor drew 14, 11 and 11.9 px in its columns side by side; 1920 Atlas Payments 16.3, 13.8
+   * and 11.7). A name no larger than the floor on a wide map (nameFit) keeps the least from going under 12 px there.
    */
   private closedShare(p: number): number {
     const q = this.tree.parent[p], kind = this.data[p]?.kind
-    if (q <= 0 || q !== this.place || !this.tree.nodes[q].size || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
+    if (q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
     return Math.min(...this.tree.children[q].filter(c => this.innerShown(c) > 0.02).map(c => this.ownShare(c)))
   }
 
@@ -1607,7 +1666,7 @@ export class Renderer {
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
-    const footS = Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / o.k), Math.max(15.5, Math.ceil((this.footPx / o.k) * 4) / 4))
+    const footS = this.footSize(i, o.k)
     const base = { ...o, lx: p.l, wrap: W, whole: cut }
     const light = mix(tone, 0xffffff, 0.45)
     /** The bottom of the words drawn so far, in units. */
@@ -1626,10 +1685,23 @@ export class Renderer {
     // keeps for them, less on a small card), or neither.
     const tail = (name: number, bar: boolean) => {
       if (!this.shows(i, 'title')) return
-      const fs = Math.min(footS, name, Math.max(name * 0.75, Math.ceil((this.footPx / o.k) * 4) / 4)), fy = fh - p.b - fs * 1.2, by = fy - 8
+      const fs = Math.min(footS, name, Math.max(name * 0.75, Math.ceil((this.footPxAt(i) / o.k) * 4) / 4)), fy = fh - p.b - fs * 1.2, by = fy - 8
       if (fs * o.k < META_PX - 0.01 || (bar && d.progress ? by : fy) < low + Math.min(4, 4 / o.k) - 1e-6) return
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: by, len: W, th: 4, face: true })
       this.foot(i, d, tone, base, fy, fs, lw - p.r, low + Math.min(4, 4 / o.k))
+    }
+    /**
+     * A name the map's edge, the minimap or the map buttons leave no room for at its size is a small label pinned in the
+     * part that shows instead (as a cut band's is), `px` high, whole or not at all: in its top left corner, else the first
+     * other corner clear of them. No visible card is blank (1440 This month: Move Export's 253 x 174 px over the minimap).
+     */
+    const pin = (px: number) => {
+      const w = lw * o.k, h = lh * o.k, tall = 2 * px * 1.2
+      if (w < 40 || h < 24) return
+      for (const [x, y, right] of [[CUT_PAD_PX, CUT_PAD_PX, false], [w - CUT_PAD_PX, CUT_PAD_PX, true], [CUT_PAD_PX, h - CUT_PAD_PX - tall, false], [w - CUT_PAD_PX, h - CUT_PAD_PX - tall, true]] as const) {
+        this.text(i, 'tsticky', d.title, { ...o, k: 1, x: o.x + x, y: o.y + Math.max(CUT_PAD_PX, y), lx: 0, ly: 0, size: px, wrap: w - 2 * CUT_PAD_PX, maxLines: 2, color: this.titleColor(o), bold: true, whole: true, right })
+        if (this.shows(i, 'tsticky')) return
+      }
     }
     switch (d.kind) {
       case 'item':
@@ -1641,19 +1713,30 @@ export class Renderer {
         // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
         const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
-        // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, the last
-        // ending in "…" (more below); cut at a side its name is a small label pinned in the part that shows ('tsticky', as a cut band's
-        // is, whole or not at all. No visible card is blank (1440's This month beside This week at zoom 16).
+        // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
+        // they hold it, else a small label pinned in the part that shows, else those lines with the last ending in "…" (more
+        // below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all. No visible
+        // card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where a label fits.
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
-          if (p.below && rows >= 1) {
+          if (p.below && rows >= 1 && rows < own.lines(size)) pin(Math.min(PARENT_PX, size * o.k))
+          if (p.below && rows >= 1 && !this.shows(i, 'tsticky')) {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
             if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: p.t + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-          } else if (!p.below) this.text(i, 'tsticky', d.title, { ...o, k: 1, x: o.x + CUT_PAD_PX, y: o.y + CUT_PAD_PX, lx: 0, ly: 0, size: Math.min(PARENT_PX, size * o.k), wrap: W * o.k, maxLines: 2, color: this.titleColor(o), bold: true, whole: true })
+          } else if (!p.below) pin(Math.min(PARENT_PX, size * o.k))
           break
         }
         titled(size, p.t, fit.lines(size), this.titleColor(o))
+        if (!this.shows(i, 'title')) { if (size * o.k >= TITLE_PX) pin(Math.min(PARENT_PX, size * o.k)); break }
+        // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
+        // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
+        // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
+        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title') && this.readByWidth(i)) {
+          const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / o.k) * 4) / 4)), by = fh - p.b - fs * 1.2 - 8
+          const ss = Math.max(fs, Math.min(size * 0.8, 16)), top = low + 4, lines = Math.floor((by - 6 - top) / (ss * 1.2))
+          if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines }))
+        }
         tail(size, true)
         break
       }
@@ -1711,11 +1794,11 @@ export class Renderer {
           if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part) continue
-          const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPx / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
+          const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
-          const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPx / part.k) * 4) / 4, full * 0.75) : full
+          const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPxAt(c) / part.k) * 4) / 4, full * 0.75) : full
           const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
           levels.set(footKind(d), Math.max(levels.get(footKind(d)) ?? 0, at < 0 ? notes.length - 1 : at))
         }
@@ -1732,11 +1815,11 @@ export class Renderer {
    * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened);
    * null where it does not (the alert then needs the line above the bar).
    */
-  private footFit(d: NodeData, full: number, k: number, wrap: number): { note: string; size: number; above: false } | null {
+  private footFit(i: number, d: NodeData, full: number, k: number, wrap: number): { note: string; size: number; above: false } | null {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
-    const least = Math.max(Math.ceil((this.footPx / k) * 4) / 4, full * 0.75)
+    const least = Math.max(Math.ceil((this.footPxAt(i) / k) * 4) / 4, full * 0.75)
     const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
     const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size, above: false as const }))) : sizes.flatMap(size => notes.map(note => ({ note, size, above: false as const })))
     return tries.find(c => need(c.note, c.size) <= wrap) ?? null
@@ -1753,9 +1836,9 @@ export class Renderer {
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
-    const least = Math.max(Math.ceil((this.footPx / base.k) * 4) / 4, full * 0.75)
+    const least = Math.max(Math.ceil((this.footPxAt(i) / base.k) * 4) / 4, full * 0.75)
     // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
-    const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(d, full, base.k, base.wrap)
+    const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(i, d, full, base.k, base.wrap)
       ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
     const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
     let lx = base.lx
