@@ -3393,7 +3393,9 @@ try {
       [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:sync-queue', { dpr: 2 }, '200% epic, the queue selected'],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:sync-queue', { touch: true }, 'phone 390 epic, the queue selected'],
       [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
-      [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 This month'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+      // (1440 This month had a chip only while This week's epic beside it was open with 12 px items: round ten F6 folds it,
+      // and its link to This month's copy is the epic continuing, both ends on the map.)
+      [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())

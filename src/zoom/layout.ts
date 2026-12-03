@@ -147,20 +147,18 @@ export const LANED_BAND = 40
 export const EPIC_ITEM_PX = 170
 
 /**
- * How tall an item is in an epic of `lanes` lanes: a row card in one lane (a lane wide, its name has the width), a base
- * card in two or more (half the width, its name needs the lines).
+ * The local size of an epic's items, base cards, in `lanes` lanes and `rows` rows, STACK_GAP between and round them. Base
+ * cards, not row cards: an item landed by width keeps a card's shape, so an open face with no quotes has room for its
+ * summary at 15 px (a 320 row card held 13.4) and two across hold a name of three lines over its foot.
  */
-export const laneItemH = (lanes: number) => (lanes > 1 ? CARD_H : ROW_H)
-
-/** The local size of an epic's items in `lanes` lanes and `rows` rows (laneItemH), STACK_GAP between and round them. */
-const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CARD_W + (lanes + 1) * STACK_GAP, rows * laneItemH(lanes) + (rows + 1) * STACK_GAP]
+const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CARD_W + (lanes + 1) * STACK_GAP, rows * CARD_H + (rows + 1) * STACK_GAP]
 
 /**
- * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, its items row cards in
+ * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, its items base cards in
  * `lanes` lanes (as many as the read width has EPIC_ITEM_PX for, and no more than its items or two), STACK_GAP between and round them as in a stacked column,
  * at the card's inner width; its band LANED_BAND units. A lone item keeps the size it has beside a second, so an epic of
  * one item is never taller than one of two. So an epic landed by width is never wider than the map, its items read as a
- * column's cards do, and at a product's landing it is a band and a row card's height per row of its items.
+ * column's cards do, and at a product's landing it is a band and an item's height per row of its items.
  */
 export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number; lanes: number } {
   const lanes = Math.max(1, Math.min(Math.max(n, 2), Math.floor(read.width / EPIC_ITEM_PX))), [w, h] = epicGrid(lanes, Math.max(1, Math.ceil(n / lanes)))
@@ -170,7 +168,7 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
   return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
 
-/** Whether epic i is read by width (epicCard): its items in lanes of row cards, not packed by ELK. */
+/** Whether epic i is read by width (epicCard): its items in lanes, not packed by ELK. */
 export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
 
 /**
@@ -279,7 +277,6 @@ export function stacked(tree: Tree, i: number): boolean {
 export function cardSize(tree: Tree, i: number): [number, number] {
   const n = tree.nodes[i]
   if (n.size) return n.size
-  if (i > 0 && laned(tree, tree.parent[i])) return [CARD_W, laneItemH(tree.nodes[tree.parent[i]].lanes!)]
   return i > 0 && stacked(tree, tree.parent[i]) ? [CARD_W, ROW_H] : [CARD_W, CARD_H]
 }
 
@@ -394,10 +391,10 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       const [lw, lh] = tree.nodes[i].size!, s = rect[i * 4 + 2] / lw
       content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
     } else if (laned(tree, i)) {
-      // An epic read by width: its lanes of row cards at the card's inner width, as epicCard sized them; a row with fewer
+      // An epic read by width: its lanes of items at the card's inner width, as epicCard sized them; a row with fewer
       // items than lanes (a lone item) keeps their size, centred.
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
-      const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (laneItemH(tree.nodes[i].lanes!) + STACK_GAP))))
+      const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (CARD_H + STACK_GAP))))
       const u = Math.min(b.w / gw, b.h / gh)
       content.set([b.x + (b.w - L.w * u) / 2 + x0 * u, b.y + (b.h - L.h * u) / 2 + y0 * u, u, x0, y0, x1, y1, u, u, u], i * PLACE)
     } else if (L.children.every(c => tree.nodes[c].cell && tree.nodes[c].size)) {

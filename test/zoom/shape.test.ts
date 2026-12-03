@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, laneItemH, type LocalLayout } from '../../src/zoom/layout.ts'
+import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -119,13 +119,13 @@ describe('a product read by width', () => {
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
   const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read) }
-  it('lays its items in lanes: one of row cards on a 320 phone, two of base cards on a 390 phone and at 200%, three from 510 px', () => {
+  it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
     for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
       expect(n.size).toEqual(epicCard(3, { width, across: 2 }).size)
       expect(n.lanes).toBe(across)
       // Its items' rows and gaps down, at the card's inner width as many items and gaps across as it takes.
-      expect(n.size![1]).toBeCloseTo(LANED_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * laneItemH(across) + (rows + 1) * STACK_GAP)) / (across * 240 + (across + 1) * STACK_GAP), 6)
+      expect(n.size![1]).toBeCloseTo(LANED_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * CARD_H + (rows + 1) * STACK_GAP)) / (across * 240 + (across + 1) * STACK_GAP), 6)
       // Its band LANED_BAND units: its name over its count.
       expect(headerShare(bl.tree, e) * n.size![1]).toBeCloseTo(LANED_BAND, 6)
       // Its column is as tall as its cards: the epic and a row card, STACK_GAP apart, under the band.
@@ -144,10 +144,10 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       expect(epicCard(0, { width, across: 2 })).toEqual(epicCard(1, { width, across: 2 }))
     }
     // At a product's landing an epic costs its band and its items' rows: 1 item at 390 134 units (202.8 before), 2 items
-    // 134 (128.5), 5 items 271 (267); at 320 one lane of row cards, 2 items 276.
+    // 134 (128.5), 5 items 271 (267); at 320 one lane, 2 items 337.
     expect(epicCard(1, { width: 390, across: 2 }).size[1]).toBeLessThan(140)
     expect(epicCard(5, { width: 390, across: 2 }).size[1]).toBeLessThan(275)
-    expect(epicCard(2, { width: 320, across: 2 }).size[1]).toBeLessThan(280)
+    expect(epicCard(2, { width: 320, across: 2 }).size[1]).toBeLessThan(340)
     expect(stackedSize(1, [], 80)).toEqual(stackSize(1, 1, 80))
     expect(stackedSize(2, [ROW_H, 300, ROW_H], 80)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
   })
@@ -166,7 +166,7 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       const inner = world.rect[e * 4 + 2] * (1 - 2 * PAD)
       for (const id of ['i:x', 'i:y', 'i:z']) {
         const i = bl.tree.byId.get(id)!
-        expect(world.rect[i * 4 + 2] / world.rect[i * 4 + 3]).toBeCloseTo(CARD_W / laneItemH(lanes), 6)
+        expect(world.rect[i * 4 + 2] / world.rect[i * 4 + 3]).toBeCloseTo(CARD_W / CARD_H, 6)
         expect(world.rect[i * 4 + 2]).toBeCloseTo((inner * CARD_W) / (lanes * CARD_W + (lanes + 1) * STACK_GAP), 6)
         // Inside the epic's card, under its band.
         expect(world.rect[i * 4]).toBeGreaterThan(world.rect[e * 4])
