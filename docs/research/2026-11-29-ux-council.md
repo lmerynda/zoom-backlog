@@ -328,3 +328,18 @@ rests half-way with the wrong product's week on screen, a column or epic lands s
 edge. The next build: one rule for narrow maps (every landing inside a product read by width, fitted by width, never
 below the landing one level up; a zoom gesture at rest eases to the nearest landing; a pan only moves), and Fit moved
 off the map into the page's chrome on narrow maps.
+
+## Status, round nine (after the build)
+Fixed in three streams and merged:
+- On a phone or at 200% a zoom gesture at rest eases to the nearest landing (the portfolio's fit, the product read by
+  width, or the column, epic or item under it); the layout switches only there or on a go-to; a drag never changes
+  the zoom, the place or the layout. Columns and epics land by width, top first, never smaller than the landing above
+  them; an epic's items go two across. Edits and their undo rest framed clear of the dock or sheet; an arrow-key
+  selection survives reload. Desktop views are pixel-identical.
+- Fit leaves narrow maps: the phone sheet's grip row, the toolbar at 200%. Undo becomes "Undone · Redo". Chips keep
+  clear of the notice.
+- Band names lead their tallies, goals and columns (1.15x); counts always "N of M done"; goals stay in their bands;
+  chips read at 12 px or more and a same-epic continuation stays dashed with no stub.
+Found when joining the streams: the camera stream's epic layout left phone chips as stubs over card words and epic
+item names at 10.7 px; the canvas stream settled both against the merged layout.
+Not done: a week's dates beside This week on 390 and 200% product landings (the band has no room for them).
