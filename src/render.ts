@@ -266,7 +266,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -1060,14 +1060,8 @@ export class Renderer {
     }
   }
 
-  /**
-   * Renders one frame at time `now`. Returns whether another frame is needed: a glow is fading, or this frame was
-   * drawn in motion, so the frame where the view comes to rest is drawn too (its words full or absent).
-   */
-  draw(now: number): boolean {
-    this.frameNo++
-    this.now = now
-    this.resting = this.cam.settled
+  /** Takes the cards drawn last off the map: their words, icons, bodies and what was recorded of them. */
+  private clearCards() {
     for (const t of this.shown) t.visible = false
     this.shown = []
     this.quoteCards = []
@@ -1077,7 +1071,38 @@ export class Renderer {
     this.words = []
     this.bars = []
     this.halos = []
-    this.bodies.clear(); this.lines.clear(); this.marks.clear()
+    this.bodies.clear()
+  }
+
+  /**
+   * The place's names as this frame drew them, at the strength a name reads (alpha over half, as settle() keeps at
+   * rest): `own`, the least of its own (else `cap`), and `cap`, the least of that and the largest name of a card inside
+   * it. Infinity where it drew none.
+   */
+  private drawnPlaceNames(): { cap: number; own: number } {
+    const P = this.place
+    if (P <= 0) return { cap: Infinity, own: Infinity }
+    let own = Infinity, kids = -Infinity
+    for (const t of this.shown) {
+      if (!(t instanceof BitmapText) || t.alpha <= 0.5 || (t.label !== 'title' && t.label !== 'otitle' && t.label !== 'htitle')) continue
+      const i = this.labelNode.get(t) ?? 0, px = t.scale.y * FONT_PX
+      if (i === P) own = Math.min(own, px)
+      else if (this.tree.parent[i] === P) kids = Math.max(kids, px)
+    }
+    const cap = Math.min(own, kids === -Infinity ? Infinity : kids)
+    return { cap, own: own < Infinity ? own : cap }
+  }
+
+  /**
+   * Renders one frame at time `now`. Returns whether another frame is needed: a glow is fading, or this frame was
+   * drawn in motion, so the frame where the view comes to rest is drawn too (its words full or absent).
+   */
+  draw(now: number): boolean {
+    this.frameNo++
+    this.now = now
+    this.resting = this.cam.settled
+    this.clearCards()
+    this.lines.clear(); this.marks.clear()
     this.here = this.findHere()
     this.place = this.placeOf()
     const was = this.tall?.node ?? -1
@@ -1098,6 +1123,19 @@ export class Renderer {
       if (at > 0) this.glow.set(at, Math.max(this.glow.get(at) ?? 0, f))
     }
     this.drawChildren(0, 1)
+    // The caps are read from the place's names before they are drawn (findPlaceCap); where the names it drew are smaller
+    // (a name shrunk to fit its card, an epic opening to its band, a face handing over to another), the cards are drawn
+    // again under those: a neighbour is never named larger than the place on any frame (1920 This month's "Search that
+    // finds things" at 34 px beside This week's 19.5 px names, mid-wheel). The place's own names do not read the caps,
+    // so the second pass draws them as the first did.
+    const drawn = this.drawnPlaceNames()
+    if (drawn.cap < this.placeCap - 0.05 || drawn.own < this.placeOwn - 0.05) {
+      this.frameNo++
+      this.placeCap = Math.min(this.placeCap, drawn.cap)
+      this.placeOwn = Math.min(this.placeOwn, drawn.own)
+      this.clearCards()
+      this.drawChildren(0, 1)
+    }
     const chips = this.drawEdges()
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
