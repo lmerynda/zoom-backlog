@@ -409,8 +409,13 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #undo-note button { min-height: 44px; }
   /* its words cut short, a "·" alone before the button read as a stray mark: the button alone parts them */
   #undo-note .sep { display: none; }
-  /* With the sheet open the map is a strip (320: 187 px) the notice would cover: it sits in the sheet under its tabs (src/ui/layout.ts) */
-  #dock > #undo-note { position: static; flex: none; width: auto; max-width: none; margin: 8px 10px 0; box-shadow: none; }
+  /* two lines, so where the card went reads whole: only its name is cut (src/ui/undonote.ts fitNote) */
+  #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
+  /*
+   * With the sheet open the map is a strip (320: 187 px) the notice would cover: it sits in the sheet under its tabs
+   * (src/ui/layout.ts), opaque, so nothing of Details shows through it.
+   */
+  #dock > #undo-note { position: static; flex: none; width: auto; max-width: none; margin: 8px 10px 0; box-shadow: none; background: var(--solid); backdrop-filter: none; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
   #reader .reader-head .title { font-size: 17px; }
