@@ -6220,13 +6220,13 @@ try {
       check('R11 K8 320: a 2x pinch steps one landing, 0.5x one out, and past the item it eases back to its link frame', bad.length === 0, bad.join(' | '))
     }
 
-    // A groomer's change re-rests a landing the view rests on as its link frames it: 1440 This week keeps its frame as Export
-    // leaves it (it stayed at its old size, off its frame), and an item landed on follows itself to This month (it was left
-    // 1127 px off to the right at 1440, half off the map at 390).
+    // A groomer's change that moves the place the view rests on re-rests it as its link frames it: an item landed on follows
+    // itself to This month (it was left 1127 px off to the right at 1440, half off the map at 390). (A place the change
+    // leaves where it stood keeps the view as it is: round twelve P4 below.)
     {
       const groom = to => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-camera', reason: `Moved Export to ${to}`, ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: to === 'month' ? 'week' : 'month' }, after: { horizon: to } }] }) })
       const bad = []
-      for (const [size, id] of [['d1440', 'h:harbor:week'], ['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
+      for (const [size, id] of [['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
         const p = await open11(size, `?in=${id}`)
         await groom('month'); await after11(p)
         const v = await look11(p, [id]), l = await link11(size, `in=${id}`, id)
@@ -6238,6 +6238,171 @@ try {
     }
   }
   // ======== end round eleven camera
+
+  // ======== Round twelve page (council P1-P5): every change you make has a notice with Undo that says where the card
+  // went, and so does a groomer's wherever the log is out of sight; Ctrl+Z works from the Horizon select; the phone
+  // sheet keeps the selection in the strip it leaves and closes onto the link's frame; reduced motion zooms in one frame;
+  // a groomer's change keeps the view where the place stays; + at the portfolio enters its first product; Redo of a Drop
+  // rests where the Drop did.
+  {
+    const rest12 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V12 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open12 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V12[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest12(p)
+      return p
+    }
+    const look12 = (p, ids = []) => p.evaluate(ids => {
+      const s = document.getElementById('stage'), r = {}
+      for (const id of ids) r[id] = window.__zb.cardRect(id)?.map(v => Math.round(v * 10) / 10) ?? null
+      return { here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), W: s.clientWidth, H: s.clientHeight, url: decodeURIComponent(location.search), r }
+    }, ids)
+    const say12 = v => `${v.here} sel ${v.sel} z ${v.z.toFixed(3)} ${JSON.stringify(v.r)}`
+    const near12 = (a, b, d = 1) => !!a && !!b && a.every((v, k) => Math.abs(v - b[k]) <= d)
+    const shot12 = (p, name) => p.screenshot({ path: `${SHOTS}/R12P-${name.replace(/\W+/g, '-')}.png` })
+    const seq12 = async () => (await api('/api/products/harbor')).changes.at(-1)?.seq ?? 0
+    const after12 = async p => { await p.waitForTimeout(700); await rest12(p); await p.waitForTimeout(300); await rest12(p) }
+    const change12 = async (p, act) => { const was = await seq12(); await act(); for (let k = 0; k < 50 && (await seq12()) <= was; k++) await p.waitForTimeout(100); await after12(p) }
+    const item12 = async id => (await api('/api/products/harbor')).items.find(i => i.id === id)
+    const groom12 = (id, from, to) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r12-page', reason: `Moved ${id} to ${to}`, ops: [{ op: 'item.update', id, before: { horizon: from }, after: { horizon: to } }] }) })
+    /** The Undo notice: its words, whether they read whole in their room (one line, or two on a phone), and its button. */
+    const note12 = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), w = n.querySelector('.what'), b = n.querySelector('button')
+      if (n.hidden || !w) return null
+      return { text: w.textContent, whole: w.scrollWidth <= w.clientWidth + 1 && w.scrollHeight <= w.clientHeight + 1, button: b.textContent, buttonH: b.getBoundingClientRect().height, parent: n.parentElement.id, bg: getComputedStyle(n).backgroundColor }
+    })
+    const shown12 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+
+    // P1: a move by the Horizon select says where the card went with an Undo (it said nothing), and Ctrl+Z with focus still
+    // on the select undoes it (it counted the select as typing); a rename says its new name with an Undo that restores it.
+    {
+      const p = await open12('d1440', '?in=h:harbor:week&at=i:export-menu')
+      await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
+      const moved = await note12(p), focus = await p.evaluate(() => document.activeElement?.tagName)
+      check('R12 P1 1440: a move by the Horizon select says \'Moved "…" to This month · Undo\'', moved?.text === 'Moved "Move Export into the note menu" to This month' && moved.whole && moved.button === 'Undo', JSON.stringify(moved))
+      await p.locator('#details select[data-act="move"]').focus()
+      await change12(p, () => p.keyboard.press('Control+z'))
+      const back = await item12('export-menu'), undone = await note12(p)
+      check('R12 P1 1440: Ctrl+Z with focus on the Horizon select undoes the move and says so', back.horizon === 'week' && undone?.text === 'Undone: moved "Move Export into the note menu" to This month' && undone.button === 'Redo', `focus ${focus}; horizon ${back.horizon}; ${JSON.stringify(undone)}`)
+      await shot12(p, 'P1-1440-move-undone')
+      const was = (await item12('export-menu')).title, to = 'Export lives in the note menü 🙂'
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(to)
+      await change12(p, () => p.keyboard.press('Enter'))
+      const renamed = await note12(p)
+      check('R12 P1 1440: a rename says \'Renamed "…" to "…" · Undo\'', renamed?.text === `Renamed "${was}" to "${to}"` && renamed.whole && renamed.button === 'Undo', JSON.stringify(renamed))
+      await shot12(p, 'P1-1440-renamed')
+      // (With no notice, Ctrl+Z puts the old name back for the checks after this one; the check fails all the same.)
+      await change12(p, () => (renamed ? p.locator('#undo-note [data-act="undo-note"]').click() : p.keyboard.press('Control+z')))
+      check('R12 P1 1440: the rename notice\'s Undo restores the old name', !!renamed && (await item12('export-menu')).title === was, (await item12('export-menu')).title)
+      await p.context().close()
+    }
+    // P1: a groomer's change keeps where the card went in view on a phone (it cut "to This month" at 390 and 320: two
+    // lines, the name cut only), Show 44 px; and at 200% with Details on, where the log is out of sight, it is said too.
+    for (const size of ['p390', 'p320', 'z200']) {
+      const p = await open12(size, '?in=h:harbor:week')
+      await groom12('export-menu', 'week', 'month'); await shown12(p)
+      const n = await note12(p)
+      check(`R12 P1 ${size}: the groomer's notice says where the card went, whole, its Show ${size === 'z200' ? '' : '44 px '}beside it`, !!n && n.text.startsWith('Groomer moved "Move Export') && n.text.endsWith('to This month') && n.whole && n.button === 'Show' && (size === 'z200' || n.buttonH >= 44), JSON.stringify(n))
+      await shot12(p, `P1-${size}-groomer`)
+      await groom12('export-menu', 'month', 'week'); await after12(p)
+      await p.context().close()
+    }
+
+    // P2: 390 and 320, Export selected in This week: the sheet opening pans it into the strip left (it stayed at y 464 under
+    // the sheet); moved to This month and the sheet closed, the view is the link's frame (column top -474 where the link has 16).
+    for (const size of ['p390', 'p320']) {
+      const p = await open12(size, '?in=h:harbor:week')
+      const r0 = (await look12(p, ['i:export-menu'])).r['i:export-menu'], box = await p.locator('#canvas').boundingBox()
+      await p.touchscreen.tap(box.x + r0[0] + r0[2] / 2, box.y + r0[1] + r0[3] * 0.3); await rest12(p)
+      await p.locator('#sheet-grip').click(); await after12(p)
+      const open = await look12(p, ['i:export-menu']), c = open.r['i:export-menu']
+      check(`R12 P2 ${size}: the sheet opening brings the selected card into the map's strip above it`, open.sel === 'i:export-menu' && c[1] >= -0.5 && c[1] + c[3] <= open.H + 0.5, `${say12(open)} in ${open.W}x${open.H}`)
+      await shot12(p, `P2-${size}-sheet-open`)
+      await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
+      await p.locator('#sheet-grip').click(); await after12(p)
+      const closed = await look12(p, ['i:export-menu', 'h:harbor:month'])
+      const q = await open12(size, '?in=h:harbor:month&at=i:export-menu'), link = await look12(q, ['i:export-menu', 'h:harbor:month']); await q.context().close()
+      check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:export-menu' && near12(closed.r['i:export-menu'], link.r['i:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
+      await shot12(p, `P2-${size}-moved-closed`)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
+    // P2: 320, Details scrolled, Mark done: the notice docks under the tabs opaque, Details at its top under it (the pills
+    // showed through a translucent notice over Details scrolled 27 px).
+    {
+      const p = await open12('p320', '?in=h:harbor:week&at=i:dark-flash')
+      await p.locator('#sheet-grip').click(); await rest12(p)
+      await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 27 })
+      await change12(p, () => p.locator('#details [data-act="done"]').click())
+      const n = await note12(p), top = await p.evaluate(() => document.getElementById('panel-details').scrollTop)
+      const alpha = n ? (/rgba\([^)]*,\s*([\d.]+)\)/.exec(n.bg)?.[1] ?? '1') : 'none'
+      check('R12 P2 320: after Mark done the notice docks in the sheet opaque, Details scrolled to its top under it', n?.parent === 'dock' && Number(alpha) === 1 && top === 0 && n.text.endsWith('"') && n.whole, `${JSON.stringify(n)} scrollTop ${top}`)
+      await shot12(p, 'P2-320-done-docked')
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
+
+    // P3: under reduced motion + on a desktop sets the zoom in one frame (1440 eased 3.94 to 5.90 over ~470 ms).
+    {
+      const p = await open12('d1440', '?in=p:harbor', { reducedMotion: 'reduce' })
+      await p.locator('#canvas').focus()
+      await p.evaluate(() => { window.__tl12 = []; const t0 = performance.now(); const f = () => { window.__tl12.push(window.__zb.zoom()); if (performance.now() - t0 < 1200) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await p.waitForTimeout(100); await p.keyboard.press('+'); await p.waitForTimeout(1300)
+      const tl = await p.evaluate(() => window.__tl12), steps = tl.filter((z, k) => k > 0 && Math.abs(Math.log(z / tl[k - 1])) > 1e-6).length
+      check('R12 P3 1440 reduced motion: + sets the zoom in one frame', steps === 1 && tl.at(-1) > tl[0] * 1.2, `${steps} frames moved, ${tl[0].toFixed(3)} -> ${tl.at(-1).toFixed(3)}`)
+      await p.context().close()
+    }
+
+    // P4: 1440 This week, the groomer moves one card out: the view stays as it was, the card glowing (it jumped 6.486 to 10.94).
+    {
+      const p = await open12('d1440', '?in=h:harbor:week')
+      const a = await look12(p, ['h:harbor:week'])
+      await groom12('export-menu', 'week', 'month')
+      await p.waitForFunction(() => window.__zb.lit().includes('i:export-menu'), null, { timeout: 4000 }).catch(() => {})
+      const lit = await p.evaluate(() => window.__zb.lit()); await after12(p)
+      const b = await look12(p, ['h:harbor:week']), wa = a.r['h:harbor:week'], wb = b.r['h:harbor:week']
+      check('R12 P4 1440: a groomer moving a card out of This week keeps the view, This week where it stood, the change glowing', b.here === 'h:harbor:week' && Math.abs(Math.log(b.z / a.z)) < 1e-3 && near12(wa.slice(0, 3), wb.slice(0, 3)) && lit.includes('i:export-menu'), `${say12(a)} -> ${say12(b)}; lit ${lit.join(',')}`)
+      await shot12(p, 'P4-1440-groomer-kept')
+      await groom12('export-menu', 'month', 'week'); await after12(p)
+      await p.context().close()
+    }
+
+    // P5: + at the portfolio, nothing selected and the pointer off the map, enters its first product in reading order (it
+    // entered the one under the map's centre: Ledgerly at 320, Atlas Search on the program); Help says what + does.
+    for (const size of ['p320', 'z200']) {
+      const p = await open12(size)
+      const first = (await p.evaluate(() => window.__zb.children('')))[0].id
+      await p.locator('#canvas').focus(); await p.keyboard.press('+'); await after12(p)
+      const v = await look12(p)
+      check(`R12 P5 ${size}: + at the portfolio enters its first product`, v.here === first, `${say12(v)}; first ${first}`)
+      await p.context().close()
+    }
+    {
+      const p = await open12('d1440')
+      const help = await p.evaluate(() => document.getElementById('dlg-help').textContent.replace(/\s+/g, ' '))
+      check('R12 P5 Help says what + and − do now', help.includes('Go into the card you point at or have selected (else the first one), or step back out') && !help.includes('at the centre'), help.slice(help.indexOf('Redo the change'), help.indexOf('This list')))
+      await p.context().close()
+    }
+
+    // Redo of a Drop made on the item's own landing rests where the Drop did, on its column (it fell back to the portfolio).
+    {
+      const p = await open12('d1440', '?in=i:shortcuts')
+      await change12(p, () => p.locator('#details [data-act="drop"]').click())
+      const dropped = await look12(p)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await change12(p, () => p.keyboard.press('Control+Shift+z'))
+      const redone = await look12(p)
+      check('R12 Redo of a Drop from the item\'s landing rests where the Drop did, on its column', dropped.here === 'h:harbor:later' && redone.here === dropped.here && Math.abs(Math.log(redone.z / dropped.z)) < 1e-3, `drop ${say12(dropped)}; redo ${say12(redone)}`)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
+  }
+  // ======== end round twelve page
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

@@ -135,12 +135,21 @@ class App implements Ctx {
       at = s
       // Fit's words follow the sheet (refreshBar) before anything is fitted to what the overlays leave clear.
       if (this.world) this.refreshBar()
-      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w }, addressed = this.aim?.address && this.atAim()
+      const was = { x: this.cam.x, y: this.cam.y, z: this.cam.z, w: this.cam.w, h: this.cam.h }, resting = this.atAim(), addressed = this.aim?.address && resting
       // The place and the selection as they were on the old stage: resizing the camera moves the view off them.
-      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0
+      const ids = this.world ? this.placeIds() : null, place = this.world ? this.where().at(-1)! : 0, sel = this.world ? this.renderer.selected : -1
       this.cam.resize(w, hh)
+      // Only the height changed (a phone's sheet opening or closing) with the view resting on a place and a card inside it
+      // selected: the view eases to the frame the address ?in=<place>&at=<card> opens on the new stage (linkFrame), so the
+      // card is in the strip the open sheet leaves (it sat under the sheet), and the sheet closed the view rests on the
+      // link's frame (the column's top was left at -474 where its link has it at 16). From the old picture: its top kept.
+      if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && this.backlog.tree.isAncestor(place, sel)) {
+        this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
+        const f = this.linkFrame(place, sel)
+        this.aimAt(f.node, f.view)
+      }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
-      if (this.reaim(addressed)) this.dirty = true
+      else if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
       // again to what is left, as going into it would, so an open item stays whole; a selected card inside the place
       // keeps the zoom, in the middle of what is left.
@@ -230,11 +239,11 @@ class App implements Ctx {
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
     await this.relayout(false)
-    // On a phone the log is out of sight, and a card the groomer moved leaves the view without a word: the notice says it,
-    // and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
-    const said = matchMedia(PHONE).matches ? fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1) : null
+    // Where the log is out of sight (a phone, 200% on Details), a card the groomer moved would leave the view without a
+    // word: the notice says it, and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
+    const said = this.log.getClientRects().length ? null : fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1)
     // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
-    if (said) liveNotice(said.what, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
+    if (said) liveNotice(said, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -334,6 +343,7 @@ class App implements Ctx {
       // it are the same), and map old onto new. A card that moved is not followed: a move holds the view, and a
       // user's move then flies to where the card went (details.ts), so the move is seen.
       const chain = (t: typeof bl.tree, i: number) => { const ids: string[] = []; for (let a = i; a > 0; a = t.parent[a]) ids.push(t.nodes[a].id); return ids.join('\n') }
+      let stayed = false
       for (let k = old.here.length - 1; k >= 0; k--) {
         const id = old.tree.nodes[old.here[k]].id, ni = bl.tree.byId.get(id)
         if (ni == null || old.here[k] === 0 || chain(old.tree, old.here[k]) !== chain(bl.tree, ni)) continue
@@ -341,16 +351,22 @@ class App implements Ctx {
         const r = world.rect
         this.cam.remap(ox, oy, r[ni * 4], r[ni * 4 + 1], r[ni * 4 + 2] / ow)
         this.renderer.hereZ = this.cam.z
+        stayed = k === old.here.length - 1
         break
       }
       if (old.selected > 0) {
         const id = old.tree.nodes[old.selected].id
         this.renderer.selected = bl.tree.byId.get(id) ?? -1
       }
-      // A view at rest on a landing stays on it, framed as its link frames it with the selection revealed: a change made
-      // elsewhere (a groom pass, another tab) that grows or shrinks the place never leaves it on a free pan. A place the
-      // change took off the map gives way to the nearest card that held it. Your own changes then rest by restAfterChange.
-      if (pinned != null && !this.cam.flying && !this.gesturing()) {
+      // A change made elsewhere (a groom pass, another tab) that leaves the place the view rests on where it was keeps the
+      // view as it is: the cards it touched glow, nothing moves (1440 This week jumped from 6.486 to 10.94 as the groomer
+      // moved one card out). A place the change moved goes on resting on a landing: its own, framed as its link frames it
+      // with the selection revealed, or where the change took it off the map the nearest card that held it. Your own
+      // changes then rest by restAfterChange.
+      if (pinned != null && stayed && !this.cam.flying) {
+        const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned)!, end: [number, number, number] = [this.cam.x, this.cam.y, this.cam.z]
+        this.aim = { node: ni, view: () => end, flight: null, end, address: false }
+      } else if (pinned != null && !this.cam.flying && !this.gesturing()) {
         const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned) ?? old.here.slice(0, -1).reverse().map(k => bl.tree.byId.get(old.tree.nodes[k].id) ?? -1).find(k => k >= 0) ?? 0
         const sel = this.renderer.selected, f = this.linkFrame(ni, sel > 0 && (ni === 0 || bl.tree.isAncestor(ni, sel)) ? sel : -1), v = f.view()
         if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 1e-3) this.aimAt(f.node, f.view)
@@ -552,6 +568,10 @@ class App implements Ctx {
     const before = this.model.states.get(productId)?.changes ?? [], target = before.find(x => x.seq === seq)
     const key = `${productId}/${target ? undoRoot(target, before).root.seq : seq}`
     const from = this.made.get(key) ?? this.madeHere()
+    // The cards holding where it was made, nearest first: a Redo that drops the card it was made on (an item landing)
+    // rests on the nearest of them still on the map, as the Drop did (leave), never on the portfolio.
+    const t = this.backlog.tree, holders: string[] = []
+    for (const id of [from.here, from.selected]) for (let a = t.parent[t.byId.get(id ?? '') ?? 0] ?? -1; a > 0; a = t.parent[a]) holders.push(t.nodes[a].id)
     try {
       const c = await api.undo(productId, seq)
       this.remember(key, from)
@@ -561,8 +581,8 @@ class App implements Ctx {
       if (st) noteUndid(productId, c, st, (p, s) => void this.undo(p, s))
       await this.refreshProduct(productId, c.seq)
       // The card it changed: the selection then where the change touched it, else the first card it touched.
-      const t = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (t.byId.get(id) ?? 0) > 0)
-      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null)
+      const now = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (now.byId.get(id) ?? 0) > 0)
+      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null, holders)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
@@ -1199,7 +1219,7 @@ class App implements Ctx {
   /**
    * + or - (a key, a map button): one landing in or out. In, about the card it enters: of the place's cards, the one
    * under the pointer where it rests on the map, else the selection (or the card holding it), else the first in reading
-   * order on the map; at the portfolio with none of those, about the map's centre. Out, about the place's card. The point
+   * order on the map (the portfolio's first product too). Out, about the place's card. The point
    * is that card's on the map nearest the map's centre, 8 px in, so a step never goes into a card beside it.
    */
   private keyZoom(f: number) {
@@ -1216,7 +1236,7 @@ class App implements Ctx {
   /** Where the pointer rests on the map (CSS px), while it does: + goes into the card under it. */
   private hoverAt: [number, number] | null = null
 
-  /** The card of place p that + goes into (keyZoom); -1 where p has none on the map, or at the portfolio with no pointer or selection. */
+  /** The card of place p that + goes into (keyZoom): the one under the pointer, else holding the selection, else the first in reading order on the map; -1 where p has none on the map. */
   private entered(p: number): number {
     const t = this.backlog.tree, kids = t.children[p], z = this.cam.z
     const box = (i: number): Rect => { const [x, y, w, hh] = this.rectOf(i), [sx, sy] = this.cam.toScreen(x, y); return [sx, sy, w * z, hh * z] }
@@ -1225,7 +1245,7 @@ class App implements Ctx {
     if (under != null) return under
     const s = this.renderer.selected, mine = s > 0 ? kids.find(i => i === s || t.isAncestor(i, s)) : undefined
     if (mine != null) return mine
-    if (p <= 0) return -1
+    // Else the first in reading order on the map, at the portfolio too (it went about the map's centre: the fifth product).
     const seen = kids.filter(i => { const [x, y, w, hh] = box(i); return x < this.cam.w && y < this.cam.h && x + w > 0 && y + hh > 0 })
     return readingOrder(seen.map(i => { const [x, y, w, hh] = this.rectOf(i); return { i, x, y, w, h: hh } }))[0]?.i ?? -1
   }
@@ -1746,9 +1766,10 @@ class App implements Ctx {
     }
     if (inDialog) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
+    // Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo your latest change; a text field keeps its own undo. A select
+    // has none: with focus still on the Horizon control just used to move a card, they undo and redo that move.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && (!typing || t?.tagName === 'SELECT')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (typing) return
-    // Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo your latest change; a field keeps its own undo (typing, above).
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
