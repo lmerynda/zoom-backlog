@@ -197,7 +197,10 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics)
   }
   it('folded, an epic is a row card no taller than its name, bar and count: shorter for a name of one line, never in lanes', () => {
-    for (const [title, h] of [['Sync you can trust', FOLDED_ONE], ['Refunds without tickets for every merchant', ROW_H], ['Ünïcödé ëpic', FOLDED_ONE], ['', FOLDED_ONE]] as const) {
+    // A name is measured in the face's glyphs (round twelve F4): "Reconciliation by noon" (22 letters, narrow ones) fits one
+    // line, "Search that finds things" (192 units) and "Merge momentum workflows" (wide m's and w's) do not; 22 m's never do.
+    for (const [title, h] of [['Sync you can trust', FOLDED_ONE], ['Reconciliation by noon', FOLDED_ONE], ['Search that finds things', ROW_H], ['Merge momentum workflows', ROW_H], ['m'.repeat(22), ROW_H],
+      ['Refunds without tickets for every merchant', ROW_H], ['Ünïcödé ëpic', FOLDED_ONE], ['', FOLDED_ONE]] as const) {
       const bl = build('folded', title), e = bl.tree.nodes[bl.tree.byId.get('i:e')!]
       expect(e.size).toEqual([CARD_W, h])
       expect(e.lanes).toBeUndefined()
