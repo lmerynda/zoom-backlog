@@ -340,6 +340,10 @@ export class Renderer {
 
   private onScreen(i: number, margin = 0) {
     const [x, y, w, h] = this.screenRect(i)
+    // A card the tall item lies over is not drawn (drawChildren): it is off the map, and a link to it ends in a chip, not
+    // in an arrow across the tall item's quotes (320: Retry under the queue's open face once an epic's items kept a card's shape).
+    const t = this.tall?.node ?? -1
+    if (t > 0 && i !== t && !this.tree.isAncestor(i, t) && !this.tree.isAncestor(t, i) && overlap([x, y, w, h], this.screenRect(t))) return false
     return x + w > -margin && y + h > -margin && x < this.cam.w + margin && y < this.cam.h + margin
   }
 
@@ -1632,7 +1636,7 @@ export class Renderer {
         const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, the last
-        // ending in "…" (more below); cut at a side its name is a small label pinned in the part that shows, as a cut band's
+        // ending in "…" (more below); cut at a side its name is a small label pinned in the part that shows ('tsticky', as a cut band's
         // is, whole or not at all. No visible card is blank (1440's This month beside This week at zoom 16).
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
@@ -1640,7 +1644,7 @@ export class Renderer {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
             if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: p.t + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-          } else if (!p.below) this.text(i, 'title', d.title, { ...o, k: 1, x: o.x + CUT_PAD_PX, y: o.y + CUT_PAD_PX, lx: 0, ly: 0, size: Math.min(PARENT_PX, size * o.k), wrap: W * o.k, maxLines: 2, color: this.titleColor(o), bold: true, whole: true })
+          } else if (!p.below) this.text(i, 'tsticky', d.title, { ...o, k: 1, x: o.x + CUT_PAD_PX, y: o.y + CUT_PAD_PX, lx: 0, ly: 0, size: Math.min(PARENT_PX, size * o.k), wrap: W * o.k, maxLines: 2, color: this.titleColor(o), bold: true, whole: true })
           break
         }
         titled(size, p.t, fit.lines(size), this.titleColor(o))
@@ -1948,8 +1952,16 @@ export class Renderer {
       // On screen a link is at most 2 px wide, 3 when it is the selection's: at depth it does not swell into a bar.
       const width = lit ? Math.min(3, Math.max(1.5, gut * 0.06)) : Math.min(2, Math.max(1.2, gut * 0.04))
       const color = out ? COLORS.out : into ? COLORS.in : COLORS.edge
-      const full: number[] = []
+      let full: number[] = []
       for (let k = 0; k < pts.length; k += 2) { const [sx, sy] = this.cam.toScreen(pts[k], pts[k + 1]); full.push(sx, sy) }
+      // An end the tall item lies over is off the map (onScreen): the link leaves from the tall item's foot down past the map,
+      // so it ends in a chip naming the card, never in an arrow drawn across the quotes (320: "blocks: Retry…" under the queue).
+      const hid = (n: number) => !!this.tall && n !== this.tall.node && !this.onScreen(n) && overlap(this.screenRect(n), this.screenRect(this.tall.node))
+      if (hid(e.s) && hid(e.t)) continue
+      if (hid(e.s) || hid(e.t)) {
+        const [tx, ty, tw, th] = this.screenRect(this.tall!.node), x = tx + tw / 2
+        full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
+      }
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       const parts = clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
       if (!parts.length) continue

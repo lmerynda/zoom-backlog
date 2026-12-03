@@ -3900,19 +3900,19 @@ try {
       const on = b => b[0] + b[2] > 0 && b[1] + b[3] > 0 && b[0] < W && b[1] < H
       const r = window.__zb.cardRect(i), [week, month] = window.__zb.children(i).map(c => c.id)
       const band = c => t.filter(x => x.id === c && x.role === 'htitle' && x.alpha > 0.5 && on(x.box)).map(x => x.px)
-      const cards = c => window.__zb.children(c).flatMap(k => t.filter(x => x.id === k.id && x.role === 'title' && x.alpha > 0.5 && on(x.box)).map(x => x.px))
+      // A column's cards as drawn: an epic open at the landing (one lane of items at 320) by its items.
+      const cards = c => window.__zb.children(c).flatMap(k => [k, ...(window.__zbInside(k.id) > 0.02 ? window.__zb.children(k.id) : [])]).flatMap(k => t.filter(x => x.id === k.id && x.role === 'title' && x.alpha > 0.5 && on(x.box)).map(x => x.px))
       const others = window.__zb.children('').filter(c => c.id !== i).map(c => ({ id: c.id, r: window.__zb.cardRect(c.id), inside: window.__zbInside(c.id) })).filter(o => on(o.r))
       return { W, H, here: window.__zb.here().at(-1), r, inside: window.__zbInside(i), week: band(week), month: band(month), weekCards: cards(week), monthCards: cards(month), others: others.map(o => ({ id: o.id, inside: o.inside, above: o.r[1] < r[1] + r[3] - 1 })) }
     }, id)
     /**
      * A product landed as the place, open, fitted by its width, top first; This week's (and This month's, where it shows)
-     * name 14 px or more, This week's cards' names 12 px or more and This month's 11 or more (its column shares one name
-     * size, and an epic's copy named with its count, 'Sync you can trust · 1 of 3', takes two lines at 11); no other
-     * product beside or above it.
+     * name 14 px or more, its cards' names 10.5 px or more (round ten F3: the product's columns share one name size, the
+     * least of theirs, 11 px at 390, and a card keeps its foot a step under it); no other product beside or above it.
      */
     const byWidth8 = (s, id) => {
-      const names = [...s.weekCards, ...s.monthCards], ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && s.r[0] + s.r[2] <= s.W + 0.5 && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
-        && s.week.length > 0 && [...s.week, ...s.month].every(px => px >= 14 - 0.05) && s.weekCards.length >= 1 && s.weekCards.every(px => px >= 12 - 0.05) && s.monthCards.every(px => px >= 11 - 0.05)
+      const ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && s.r[0] + s.r[2] <= s.W + 0.5 && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
+        && s.week.length > 0 && [...s.week, ...s.month].every(px => px >= 14 - 0.05) && s.weekCards.length >= 1 && [...s.weekCards, ...s.monthCards].every(px => px >= 10.5 - 0.05)
         && s.others.every(o => !o.above)
       return { ok, detail: `${s.here} ${s.r.map(Math.round)} in ${s.W}x${s.H}, inside ${s.inside}; This week ${s.week.map(v => v.toFixed(1))}, This month ${s.month.map(v => v.toFixed(1))}; week cards least ${Math.min(...s.weekCards).toFixed(1)}, month cards least ${Math.min(...s.monthCards).toFixed(1)}; others ${s.others.map(o => `${o.id}${o.above ? ' above' : ''}`).join(',')}` }
     }
@@ -4857,7 +4857,8 @@ try {
     {
       const p = await open9(phone320[0], '?in=p:harbor', phone320[1])
       const edges = await p.evaluate(() => window.__zbEdges()), stubs = await p.evaluate(() => window.__zbStubs())
-      const sync = edges.filter(e => [e.s, e.t].includes('i:e-sync'))
+      // The epic or, open at the 320 landing (round ten F2: its items one across), its queue: its link out of it.
+      const mine = ['i:e-sync', 'i:sync-queue', 'i:sync-retry'], sync = edges.filter(e => [e.s, e.t].some(x => mine.includes(x)) && ![e.s, e.t].every(x => mine.includes(x)))
       check('R9 C6 phone 320 Harbor: the sync epic\'s link to its item off the map is a dashed "continues" line with no stub', sync.length >= 1 && sync.every(e => e.kind === 'continues') && stubs === 0, `${JSON.stringify(sync)}; ${stubs} stubs`)
       await p.context().close()
     }
@@ -5042,7 +5043,7 @@ try {
       return { W: s.width, H: s.height, here: window.__zb.here(), words, cards: window.__zbCards().map(c => {
         const own = words.filter(w => w.id === c.id), r = c.box
         return { id: c.id, box: r, peek: c.peek, whole: r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[1] + r[3] <= s.height + 0.5, seen: [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(s.width, r[0] + r[2]) - Math.max(0, r[0]), Math.min(s.height, r[1] + r[3]) - Math.max(0, r[1])],
-          title: own.find(w => w.role === 'title') ?? null, otitle: own.find(w => w.role === 'otitle') ?? null, feet: own.filter(w => ['foot', 'block'].includes(w.role)),
+          title: own.find(w => w.role === 'title') ?? null, otitle: own.find(w => w.role === 'otitle') ?? null, sticky: own.find(w => w.role === 'tsticky') ?? null, feet: own.filter(w => ['foot', 'block'].includes(w.role)),
           low: Math.max(r[1], ...own.map(w => w.box[1] + w.box[3])), bar: bars.find(b => b.id === c.id)?.box ?? null, kids: window.__zb.children(c.id).length }
       }) }
     })
@@ -5127,8 +5128,8 @@ try {
     for (const [[vp, opt, name], q, least] of [[d1440, '?in=h:atlas-payments:week', 2], [d1440, '?in=h:harbor:week', 0], [d1920, '?in=h:atlas-payments:week', 0], [z200, '?in=p:harbor', 0], [phone390, '?in=p:harbor', 0]]) {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), bad = []
-      bad.push(...v.cards.filter(k => k.seen[2] >= 1 && k.seen[3] >= 1 && !k.title && !k.otitle && !k.peek).map(k => `${one10(k)} blank`))
-      const cut = v.cards.filter(k => !k.whole && k.title && (k.box[0] < 0 || k.box[0] + k.box[2] > v.W))
+      bad.push(...v.cards.filter(k => k.seen[2] >= 1 && k.seen[3] >= 1 && !k.title && !k.otitle && !k.sticky && !k.peek).map(k => `${one10(k)} blank`))
+      const cut = v.cards.filter(k => !k.whole && (k.title || k.sticky) && (k.box[0] < 0 || k.box[0] + k.box[2] > v.W))
       check(`R10 F5 ${name} ${q}: no visible card is blank, a cut one named or faded`, bad.length === 0 && cut.length >= least, `${cut.length} cut cards named; ${bad.slice(0, 4).join(' | ')}`)
       await shot10(p, `F5-${name}-${q}`)
       await p.context().close()
