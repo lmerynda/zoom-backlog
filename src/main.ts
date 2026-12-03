@@ -12,13 +12,13 @@ import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, 
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
-import { cardWords, focusFirstQuote, renderDetails } from './ui/details.ts'
+import { cardWords, focusFirstQuote, focusLink, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
-import { noteUndid } from './ui/undonote.ts'
+import { liveNotice, liveWords, noteUndid } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -230,6 +230,11 @@ class App implements Ctx {
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
     await this.relayout(false)
+    // On a phone the log is out of sight, and a card the groomer moved leaves the view without a word: the notice says it,
+    // and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
+    const said = matchMedia(PHONE).matches ? fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1) : null
+    // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
+    if (said) liveNotice(said.what, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -1571,7 +1576,7 @@ class App implements Ctx {
    */
   private dive(sx: number, sy: number) {
     const chip = this.renderer.pickChip(sx, sy)
-    if (chip) { this.select(chip, true); return }
+    if (chip) { this.toChip(chip); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
@@ -1588,13 +1593,35 @@ class App implements Ctx {
    */
   private clickAt(sx: number, sy: number) {
     const chip = this.renderer.pickChip(sx, sy)
-    if (chip) { this.select(chip, true); return }
+    if (chip) { this.toChip(chip); return }
     const more = this.renderer.pickMore(sx, sy)
     if (more) { this.toQuotes(more); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
     this.select(i > 0 ? this.backlog.data[i].id : null)
+  }
+
+  /**
+   * A click or tap on a link's chip goes to the card it names. A "+1 link" stub names none, so it goes to the link: the
+   * card its line leaves selected, Details brought forward (a phone's sheet opened) with that link's row lit and focused,
+   * whose tap then goes on (320: a tap on the queue's stub flew to "Merge edits…" with Details folded). Where Details
+   * lists no such row, it goes to the card as a chip does.
+   */
+  private toChip(chip: { id: string; near: string; stub: boolean }) {
+    if (!chip.stub) { this.select(chip.id, true); return }
+    if (this.view().selected !== chip.near) this.select(chip.near)
+    if (!focusLink(this.details, chip.id)) { this.select(chip.id, true); return }
+    if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
+      // The sheet opens under the finger: the tap's own click, hit-tested after the lift, would land on what it put there
+      // (its Map button folded it again at 320's epic landing).
+      const swallow = (e: Event) => { e.stopImmediatePropagation(); e.preventDefault() }
+      document.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => document.removeEventListener('click', swallow, true), 500)
+      openSheet('details')
+    }
+    // After the tap's own mouse events, which would focus the map again.
+    setTimeout(() => focusLink(this.details, chip.id), 0)
   }
 
   /**

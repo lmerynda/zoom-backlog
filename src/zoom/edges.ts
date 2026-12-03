@@ -326,6 +326,12 @@ export function strayLink(parts: number[][], W: number, H: number, edge = 16, le
 }
 
 /**
+ * Whether a link leaving a W x H map at (x, y) leaves by its left or right side rather than its top or foot: the edge
+ * nearest the point (a narrow map cuts its lines 6 px in, so an exit is not on the edge itself).
+ */
+export const onSide = (x: number, y: number, W: number, H: number) => Math.min(x, W - x) <= Math.min(y, H - y)
+
+/**
  * The leader joining a link's exit from a W x H map, (x, y) on its edge, to its chip `box`, as a polyline along the map's
  * edge `e` px in: along the exit's edge to the chip, or, for a chip turned onto the edge beside it (`turned`), along the
  * exit's edge to the corner they share, round it and along the chip's edge to the chip. So a chip in the bottom gutter
@@ -333,14 +339,14 @@ export function strayLink(parts: number[][], W: number, H: number, edge = 16, le
  */
 export function leaderPath([x, y]: [number, number], [bx, by, bw, bh]: [number, number, number, number], W: number, H: number, turned: boolean, e = 3): number[] {
   const near = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
-  if (x <= 2 || x >= W - 2) {
-    const ex = x <= 2 ? e : W - e
-    if (!turned) { const ny = near(y, by, by + bh); return [x, y, ex, y, ex, ny, x <= 2 ? bx : bx + bw, ny] }
+  if (onSide(x, y, W, H)) {
+    const l = x < W / 2, ex = l ? e : W - e
+    if (!turned) { const ny = near(y, by, by + bh); return [x, y, ex, y, ex, ny, l ? bx : bx + bw, ny] }
     const top = by + bh / 2 < H / 2, cy = top ? e : H - e, nx = near(ex, bx, bx + bw)
     return [x, y, ex, y, ex, cy, nx, cy, nx, top ? by : by + bh]
   }
-  const ey = y <= 2 ? e : H - e
-  if (!turned) { const nx = near(x, bx, bx + bw); return [x, y, x, ey, nx, ey, nx, y <= 2 ? by : by + bh] }
+  const t = y < H / 2, ey = t ? e : H - e
+  if (!turned) { const nx = near(x, bx, bx + bw); return [x, y, x, ey, nx, ey, nx, t ? by : by + bh] }
   const left = bx + bw / 2 < W / 2, cx = left ? e : W - e, ny = near(ey, by, by + bh)
   return [x, y, x, ey, cx, ey, cx, ny, left ? bx : bx + bw, ny]
 }
