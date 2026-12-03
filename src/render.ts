@@ -322,9 +322,11 @@ export class Renderer {
   /**
    * The least card i's foot is drawn at: footPx, except that on a phone a card deeper than the place's own cards (a
    * product's overview, its columns' cards two across named at 11 px) keeps META_PX: there the foot follows its name, and
-   * the place's own cards (an epic's items, a column's cards, named 16 px or more) read their feet at READ_FLOOR_PX.
+   * the place's own cards (an epic's items, a column's cards, named 16 px or more) read their feet at READ_FLOOR_PX. A
+   * portfolio's products keep META_PX too: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
+   * for the goal (390 program portfolio).
    */
-  private footPxAt(i: number) { return this.cam.w < NARROW_W && this.tree.parent[i] !== Math.max(0, this.place) ? META_PX : this.footPx }
+  private footPxAt(i: number) { return this.cam.w < NARROW_W && (this.tree.parent[i] !== Math.max(0, this.place) || this.data[i].kind === 'product') ? META_PX : this.footPx }
 
   /**
    * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
