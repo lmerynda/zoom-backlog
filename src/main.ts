@@ -568,6 +568,10 @@ class App implements Ctx {
     const before = this.model.states.get(productId)?.changes ?? [], target = before.find(x => x.seq === seq)
     const key = `${productId}/${target ? undoRoot(target, before).root.seq : seq}`
     const from = this.made.get(key) ?? this.madeHere()
+    // The cards holding where it was made, nearest first: a Redo that drops the card it was made on (an item landing)
+    // rests on the nearest of them still on the map, as the Drop did (leave), never on the portfolio.
+    const t = this.backlog.tree, holders: string[] = []
+    for (const id of [from.here, from.selected]) for (let a = t.parent[t.byId.get(id ?? '') ?? 0] ?? -1; a > 0; a = t.parent[a]) holders.push(t.nodes[a].id)
     try {
       const c = await api.undo(productId, seq)
       this.remember(key, from)
@@ -577,8 +581,8 @@ class App implements Ctx {
       if (st) noteUndid(productId, c, st, (p, s) => void this.undo(p, s))
       await this.refreshProduct(productId, c.seq)
       // The card it changed: the selection then where the change touched it, else the first card it touched.
-      const t = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (t.byId.get(id) ?? 0) > 0)
-      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null)
+      const now = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (now.byId.get(id) ?? 0) > 0)
+      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null, holders)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)

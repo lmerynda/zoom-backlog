@@ -6272,6 +6272,18 @@ try {
       await p.context().close()
     }
 
+    // Redo of a Drop made on the item's own landing rests where the Drop did, on its column (it fell back to the portfolio).
+    {
+      const p = await open12('d1440', '?in=i:shortcuts')
+      await change12(p, () => p.locator('#details [data-act="drop"]').click())
+      const dropped = await look12(p)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await change12(p, () => p.keyboard.press('Control+Shift+z'))
+      const redone = await look12(p)
+      check('R12 Redo of a Drop from the item\'s landing rests where the Drop did, on its column', dropped.here === 'h:harbor:later' && redone.here === dropped.here && Math.abs(Math.log(redone.z / dropped.z)) < 1e-3, `drop ${say12(dropped)}; redo ${say12(redone)}`)
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
   }
   // ======== end round twelve page
 
