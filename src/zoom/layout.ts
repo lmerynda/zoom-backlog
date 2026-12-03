@@ -135,25 +135,43 @@ export function stackedSize(lanes: number, heights: number[], band: number): [nu
 /** An epic's band, in units: its header share (0.16) of a base card, as on a row card. */
 export const EPIC_BAND = 24
 /**
- * The read width (CSS px) an epic read by width takes for each of its items across. One across would make an epic as
- * tall as its items stacked: on a 390 phone or at 200% (two columns across) a tall closed card, mostly empty; at 320 an
- * epic open at the product's landing, its band too small to name, filling the map in place of This week's list.
+ * The band of an epic read by width, in units: its name over its count on two lines (render.ts header), so at its landing
+ * the name stands over its items' names (18 px) and "0 of 3 done · 1 elsewhere" is whole under it at 320.
  */
-export const EPIC_ITEM_PX = 160
+export const LANED_BAND = 40
+/**
+ * The read width (CSS px) an epic read by width takes for each lane of its items: two lanes on a 390 phone and at 200%,
+ * where an item at the epic's landing is wide enough for its name at a column landing's size on two lines; one on a 320
+ * phone, where two drew its items' names at 11 px with no room for their feet.
+ */
+export const EPIC_ITEM_PX = 170
 
 /**
- * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, and as tall as its items
- * need wrapped to the map's width, as many across as the read width has EPIC_ITEM_PX for (two on every phone and at
- * 200%), each a base card with a gutter round it as placeWorld packs them; its band EPIC_BAND units. So an epic landed by
- * width is never wider than the map, and at a product's landing it stays about a row card's height.
+ * How tall an item is in an epic of `lanes` lanes: a row card in one lane (a lane wide, its name has the width), a base
+ * card in two or more (half the width, its name needs the lines).
  */
-export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number } {
-  const across = Math.max(1, Math.min(n, Math.floor(read.width / EPIC_ITEM_PX))), rows = Math.ceil(n / across)
-  const pad = PAD * CARD_W, w = across * CARD_W + (across + 1) * GUTTER, h = rows * CARD_H + (rows + 1) * GUTTER
+export const laneItemH = (lanes: number) => (lanes > 1 ? CARD_H : ROW_H)
+
+/** The local size of an epic's items in `lanes` lanes and `rows` rows (laneItemH), STACK_GAP between and round them. */
+const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CARD_W + (lanes + 1) * STACK_GAP, rows * laneItemH(lanes) + (rows + 1) * STACK_GAP]
+
+/**
+ * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, its items row cards in
+ * `lanes` lanes (as many as the read width has EPIC_ITEM_PX for, and no more than its items or two), STACK_GAP between and round them as in a stacked column,
+ * at the card's inner width; its band LANED_BAND units. A lone item keeps the size it has beside a second, so an epic of
+ * one item is never taller than one of two. So an epic landed by width is never wider than the map, its items read as a
+ * column's cards do, and at a product's landing it is a band and a row card's height per row of its items.
+ */
+export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number; lanes: number } {
+  const lanes = Math.max(1, Math.min(Math.max(n, 2), Math.floor(read.width / EPIC_ITEM_PX))), [w, h] = epicGrid(lanes, Math.max(1, Math.ceil(n / lanes)))
+  const pad = PAD * CARD_W
   // contentBox: the band, half an inset, the items' box at the card's inner width, an inset and a half below.
-  const tall = EPIC_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w
-  return { size: [CARD_W, tall], header: EPIC_BAND / tall }
+  const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w
+  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
+
+/** Whether epic i is read by width (epicCard): its items in lanes of row cards, not packed by ELK. */
+export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
 
 /**
  * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
@@ -261,6 +279,7 @@ export function stacked(tree: Tree, i: number): boolean {
 export function cardSize(tree: Tree, i: number): [number, number] {
   const n = tree.nodes[i]
   if (n.size) return n.size
+  if (i > 0 && laned(tree, tree.parent[i])) return [CARD_W, laneItemH(tree.nodes[tree.parent[i]].lanes!)]
   return i > 0 && stacked(tree, tree.parent[i]) ? [CARD_W, ROW_H] : [CARD_W, CARD_H]
 }
 
@@ -340,11 +359,13 @@ export function layoutJobs(tree: Tree, portfolio: PortfolioGrid): LayoutJob[] {
     const stack = stacked(tree, i)
     const lanes = Math.max(1, Math.round((own[0] - 2 * STACK_IN + STACK_GAP) / (CARD_W + STACK_GAP)))
     const fixed = c.every(k => tree.nodes[k].cell)
+    // An epic read by width fills its lanes the same way (epicCard).
+    const grid = stack ? lanes : tree.nodes[i].lanes ?? 0
     const cells = i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
-      : fixed ? c.map(k => tree.nodes[k].cell!) : stack ? c.map((_, r): [number, number] => [r % lanes, Math.floor(r / lanes)]) : undefined
+      : fixed ? c.map(k => tree.nodes[k].cell!) : grid ? c.map((_, r): [number, number] => [r % grid, Math.floor(r / grid)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
     const aspect = contentAspect(headerShare(tree, i), own[0], own[1])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : stack ? STACK_GAP : GUTTER })
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER })
   }
   return jobs
 }
@@ -372,6 +393,13 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       // A stack's row cards are drawn at the column's own scale, from under its band down: the column was sized to hold them.
       const [lw, lh] = tree.nodes[i].size!, s = rect[i * 4 + 2] / lw
       content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
+    } else if (laned(tree, i)) {
+      // An epic read by width: its lanes of row cards at the card's inner width, as epicCard sized them; a row with fewer
+      // items than lanes (a lone item) keeps their size, centred.
+      const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
+      const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (laneItemH(tree.nodes[i].lanes!) + STACK_GAP))))
+      const u = Math.min(b.w / gw, b.h / gh)
+      content.set([b.x + (b.w - L.w * u) / 2 + x0 * u, b.y + (b.h - L.h * u) / 2 + y0 * u, u, x0, y0, x1, y1, u, u, u], i * PLACE)
     } else if (L.children.every(c => tree.nodes[c].cell && tree.nodes[c].size)) {
       // A product's columns keep their shape: one scale, the largest that fits them with half a gap around, centred
       // across and hung from its band, so room left over sits under them, not between the band and its columns.
@@ -391,10 +419,7 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       // A lone child keeps to a 2 x 2 grid's card, so one item does not blow up; two or more fill the box (an epic's
       // two items take its body, not a third of it).
       const top = L.children.length === 1 ? grid : Infinity
-      // An epic read by width was sized to its items wrapped to the map (epicCard): they keep a card's shape, so an item
-      // lands as wide as it would anywhere else.
-      const fitted = tree.nodes[i].kind === 'epic' && !!tree.nodes[i].size
-      const sx = fitted ? u : Math.min(aw / cw, u * 1.4, top), sy = fitted ? u : Math.min(ah / ch, u * 1.4, top)
+      const sx = Math.min(aw / cw, u * 1.4, top), sy = Math.min(ah / ch, u * 1.4, top)
       content.set([b.x + (b.w - cw * sx) / 2, b.y + (b.h - ch * sy) / 2, Math.min(sx, sy), x0, y0, x1, y1, sx, sy, m / GUTTER], i * PLACE)
     }
     const sx = content[i * PLACE + SX], sy = content[i * PLACE + SY]

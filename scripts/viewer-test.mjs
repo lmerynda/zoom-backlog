@@ -5017,6 +5017,155 @@ try {
   }
   // ======== end round nine page
 
+  // ======== Round ten faces (council F1-F7): every visible card named and sized as its siblings, closed epics and
+  // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items
+  // as its column landing does, counts that never read like progress, no blank card at a map's edge.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
+    const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest10(p)
+      return p
+    }
+    const shot10 = (p, name) => p.screenshot({ path: `${SHOTS}/R10F-${name.replace(/\W+/g, '-')}.png` })
+    /** The closed cards on the map with what they say: their name, foot words and bar, and how many cards they hold. */
+    const faces10 = p => p.evaluate(() => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5), bars = window.__zbBars()
+      return { W: s.width, H: s.height, here: window.__zb.here(), words, cards: window.__zbCards().map(c => {
+        const own = words.filter(w => w.id === c.id), r = c.box
+        return { id: c.id, box: r, peek: c.peek, whole: r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= s.width + 0.5 && r[1] + r[3] <= s.height + 0.5, seen: [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(s.width, r[0] + r[2]) - Math.max(0, r[0]), Math.min(s.height, r[1] + r[3]) - Math.max(0, r[1])],
+          title: own.find(w => w.role === 'title') ?? null, otitle: own.find(w => w.role === 'otitle') ?? null, feet: own.filter(w => ['foot', 'block'].includes(w.role)),
+          low: Math.max(r[1], ...own.map(w => w.box[1] + w.box[3])), bar: bars.find(b => b.id === c.id)?.box ?? null, kids: window.__zb.children(c.id).length }
+      }) }
+    })
+    const one10 = c => `${c.id} ${c.box.map(Math.round).join(',')}${c.title ? ` "${c.title.text.replace(/\n/g, ' / ')}"@${c.title.px.toFixed(1)}` : ' unnamed'}`
+    const phone320 = [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], phone390 = [{ width: 390, height: 844 }, { touch: true }, 'phone 390']
+    const z200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], d1440 = [{ width: 1440, height: 900 }, {}, '1440'], d1920 = [{ width: 1920, height: 1080 }, {}, '1920']
+
+    // F1: a closed epic or continuation read by width ends in its bar and count: its foot's last line within 10 px of its
+    // card's bottom and its bar under every other word (Neon: bars floated half-way with 35-80 px empty under them); an epic
+    // of one item is never taller than one of two (202.8 units to 128.5).
+    for (const [[vp, opt, name], q, least] of [[phone390, '?in=p:atlas-payments', 5], [phone390, '?in=p:harbor', 3], [z200, '?in=p:atlas-payments', 1], [z200, '?in=p:harbor', 2]]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), epics = v.cards.filter(c => c.whole && c.kids > 0), bad = []
+      for (const c of epics) {
+        const foot = c.feet.at(-1), bottom = c.box[1] + c.box[3]
+        if (!foot || bottom - (foot.box[1] + foot.box[3]) > 10) bad.push(`${one10(c)} foot ${foot ? `ends ${Math.round(bottom - foot.box[1] - foot.box[3])} px above its bottom` : 'missing'}`)
+        if (c.bar && c.title && c.bar[1] < c.title.box[1] + c.title.box[3]) bad.push(`${one10(c)} bar over its name`)
+        if (bottom - c.low > 10) bad.push(`${one10(c)} ${Math.round(bottom - c.low)} px empty under its words`)
+      }
+      const h = n => epics.filter(c => c.kids === n).map(c => c.box[3]), one = h(1), two = h(2)
+      const tall = one.filter(a => two.some(b => a > b + 0.5))
+      check(`R10 F1 ${name} ${q}: every closed epic ends in its bar and count, none taller for one item than for two`, epics.length >= least && bad.length === 0 && tall.length === 0, `${epics.length} epics; ${bad.slice(0, 4).join(' | ')}${tall.length ? `; one-item ${one.map(Math.round)} over two-item ${two.map(Math.round)}` : ''}`)
+      await shot10(p, `F1-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // F2: a phone's epic landing reads its items as large as its column landing does, 16 px or more (13.6 at 390 and 11.2 at
+    // 320 before), keeps the epic's count whole in its band ("0 of 3 done · 1 elsewhere" was gone at 320) and every item's
+    // foot ("2 quotes", "blocked by 1"); a side item beside it shows its open face, never a large box with one small line.
+    for (const [[vp, opt, name], q, items] of [
+      [phone390, '?in=i:e-sync', ['i:sync-queue', 'i:sync-retry']], [phone320, '?in=i:e-sync', ['i:sync-queue', 'i:sync-retry']],
+      [phone390, '?in=i:e-search', ['i:search-prefix', 'i:search-recent', 'i:search-highlight']], [phone320, '?in=i:e-search', ['i:search-prefix', 'i:search-recent']],
+    ]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), epic = q.slice(4), bad = []
+      for (const id of items) {
+        const c = v.cards.find(k => k.id === id)
+        if (!c?.title || c.title.px < 16 - 0.05) bad.push(`${c ? one10(c) : id} under 16 px`)
+        const foot = c?.feet.map(f => f.text.replace(/^·\s+/, '')).join(' · ') ?? ''
+        if (!/\d+ quotes?|blocked by \d+/.test(foot)) bad.push(`${id} without its foot`)
+        if (id === 'i:sync-retry' && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
+      }
+      const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
+      if (!count || !/^0 of 3 done( · 1 elsewhere)?$/.test(count.text) || (epic === 'i:e-sync' && count.text !== '0 of 3 done · 1 elsewhere')) bad.push(`band count "${count?.text}"`)
+      const names = v.cards.filter(c => c.title && items.includes(c.id)).map(c => c.title.px)
+      if (title && names.some(px => title.px < 1.15 * px - 0.05)) bad.push(`band name ${title.px.toFixed(1)} not over its items' ${Math.max(...names).toFixed(1)}`)
+      const sides = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && !items.includes(c.id) && c.box[2] > 0.8 * v.W && c.box[3] > 120 && c.title && !c.otitle)
+      bad.push(...sides.map(c => `${one10(c)} a large closed box`))
+      check(`R10 F2 ${name} ${q}: the epic's items named at 16 px or more with their feet, its count whole, side items open`, bad.length === 0, bad.slice(0, 5).join(' | '))
+      await shot10(p, `F2-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // F3: in a product read by width one name size for every card at one depth (390 Harbor: 14, 11 and 11.9 px side by
+    // side), a card kept a little smaller only to keep its foot; and every card on the map that has a foot shows it
+    // ("Stop the white flash" had none).
+    for (const [[vp, opt, name], q, least] of [[phone390, '?in=p:harbor', 8], [phone390, '?in=p:atlas-payments', 6], [z200, '?in=p:harbor', 3], [z200, '?in=p:atlas-payments', 3]]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), named = v.cards.filter(c => c.whole && c.title), top = Math.max(...named.map(c => c.title.px))
+      const small = named.filter(c => c.title.px < top - 0.05 && (c.title.px < top * 0.9 || !c.feet.length)), bare = v.cards.filter(c => c.whole && !c.feet.length)
+      check(`R10 F3 ${name} ${q}: one name size across the product's columns, every whole card with its foot`, named.length >= least && small.length === 0 && bare.length === 0, `${named.length} named at ${[...new Set(named.map(c => c.title.px.toFixed(1)))].join(', ')} px; ${[...small, ...bare].slice(0, 4).map(one10).join(' | ')}`)
+      await p.context().close()
+    }
+
+    // F4: a continuation says the epic's progress and its own share ("0 of 3 done · 1 here"), never a bare "1 of 3 here"
+    // beside "0 of 3 done", and carries the same bar as its home.
+    for (const [[vp, opt, name], q] of [[d1440, '?in=p:harbor'], [phone390, '?in=p:atlas-payments'], [d1920, '?in=p:atlas-payments']]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
+      for (const c of copies) {
+        const foot = c.feet.map(f => f.text).join(' ')
+        if (!/^\d+ of \d+ done · \d+ here( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!c.bar) bad.push(`${c.id} without its bar`)
+      }
+      check(`R10 F4 ${name} ${q}: every continuation says "N of M done · K here" over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+
+    // F5: no visible card is blank: at a deep desktop landing a neighbour column's cards cut by the map's side keep their
+    // names (1440 Payments This week, zoom 16: This month's cards were empty boxes); a card the map's foot cuts above its
+    // name fades, reading as more below (200% Harbor's third This week card was a blank teal box).
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=h:atlas-payments:week', 2], [d1440, '?in=h:harbor:week', 0], [d1920, '?in=h:atlas-payments:week', 0], [z200, '?in=p:harbor', 0], [phone390, '?in=p:harbor', 0]]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), bad = []
+      bad.push(...v.cards.filter(k => k.seen[2] >= 1 && k.seen[3] >= 1 && !k.title && !k.otitle && !k.peek).map(k => `${one10(k)} blank`))
+      const cut = v.cards.filter(k => !k.whole && k.title && (k.box[0] < 0 || k.box[0] + k.box[2] > v.W))
+      check(`R10 F5 ${name} ${q}: no visible card is blank, a cut one named or faded`, bad.length === 0 && cut.length >= least, `${cut.length} cut cards named; ${bad.slice(0, 4).join(' | ')}`)
+      await shot10(p, `F5-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // F6: at a desktop column landing an epic whose items would be named under 14 px stays folded with its name, bar and
+    // count (1440 Payments This week: three 130 px items named at 12.4 px, feet at 10.1), in the place's column and beside it.
+    for (const [[vp, opt, name], q] of [[d1440, '?in=h:atlas-payments:week'], [d1920, '?in=h:atlas-payments:week']]) {
+      const p = await open10(vp, q, opt)
+      const v = await faces10(p), epic = v.cards.find(c => c.id === 'i:it-paym-e1@week'), bad = []
+      if (!epic?.title || !epic.bar || !epic.feet.some(f => /^0 of 5 done/.test(f.text))) bad.push(`the week's epic ${epic ? one10(epic) : 'open'} without its name, bar and count`)
+      const whole = new Set(v.cards.filter(c => c.whole).map(c => c.id)), small = v.words.filter(w => w.role === 'title' && w.px < 14 - 0.05 && whole.has(w.id))
+      const inOpen = await p.evaluate(ids => ids.filter(id => { const par = window.__zbParent(id); return par && par.startsWith('i:') && window.__zbInside(par) > 0.02 }), small.map(w => w.id))
+      bad.push(...inOpen.map(id => `${id} named under 14 px inside an open epic`))
+      check(`R10 F6 ${name} ${q}: an epic whose items would read under 14 px stays folded with its bar and count`, bad.length === 0, bad.slice(0, 4).join(' | '))
+      await shot10(p, `F6-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // F7: on a map 1200 px or wider feet and column dates read at 12 px or more (1920 Payments: feet 10.1-11, quarter dates
+    // 11), a foot never larger than its name; a desktop portfolio of many products takes the stage, half a gutter apart
+    // (fifteen at 1440: 178 px cards before).
+    {
+      const p = await open10(d1920[0], '?in=p:atlas-payments', d1920[1])
+      const v = await faces10(p), bad = []
+      for (const c of v.cards.filter(k => k.whole && k.title)) for (const f of c.feet) if (f.px < Math.min(12, c.title.px) - 0.05) bad.push(`${one10(c)} foot "${f.text}"@${f.px.toFixed(1)}`)
+      const dates = v.words.filter(w => w.role === 'hsub')
+      bad.push(...dates.filter(w => w.px < 12 - 0.05).map(w => `${w.id} "${w.text}"@${w.px.toFixed(1)}`))
+      check('R10 F7 1920 Atlas Payments: feet and column dates at 12 px or more', dates.length >= 6 && bad.length === 0, `${dates.length} dates; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+      const q = await open10(d1440[0], '', d1440[1])
+      const w = await faces10(q), products = w.cards.filter(c => c.id.startsWith('p:'))
+      check('R10 F7 1440: a portfolio of fifteen products takes the stage, its cards 195 px wide or more', products.length >= 12 && products.every(c => c.whole && c.box[2] >= 195), products.slice(0, 3).map(one10).join(' | '))
+      await shot10(q, 'F7-1440-portfolio')
+      await q.context().close()
+    }
+  }
+  // ======== end round ten faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

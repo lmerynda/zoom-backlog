@@ -1037,8 +1037,8 @@ class App implements Ctx {
    * at which the stage is blank.
    */
   private zoomCeiling(sx: number, sy: number): { z: number; card: number } {
-    const t = this.backlog.tree, r = this.world.rect
-    const card = ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, ...this.cam.toWorld(sx, sy))
+    const t = this.backlog.tree, r = this.world.rect, tall = this.renderer.tallAt(sx, sy)
+    const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, ...this.cam.toWorld(sx, sy))
     return { z: this.leafCeiling(card), card }
   }
 
@@ -1112,7 +1112,8 @@ class App implements Ctx {
   private restOnLanding(sx: number, sy: number): boolean {
     const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage()
     const [ax, ay] = this.cam.toWorld(sx, sy)
-    const line = this.chain(ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
+    const tall = this.renderer.tallAt(sx, sy)
+    const line = this.chain(tall > 0 ? tall : ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
     const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
     if (P <= 0) { if (this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
