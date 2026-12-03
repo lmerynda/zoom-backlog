@@ -1874,11 +1874,12 @@ export class Renderer {
       // A link with both ends off the map is drawn only where it crosses the map: a short piece down its edge names nothing.
       if (!startIn && !endIn && strayLink(parts, this.cam.w, this.cam.h)) continue
       // Both ends lifted onto one epic (its home card and its copy in another horizon): the work blocks work inside
-      // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line. A link
-      // from an item drawn as itself reads the same at every size: the queue's "blocks: Merge edits…" at 1440 is that
-      // chip on a phone too, never a grey dashed line out of the map.
+      // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line. So is one
+      // whose far end is lifted onto the horizon holding the copy (insideOneEpic: 320 Harbor, This month too small to draw
+      // the copy). A link from an item drawn as itself reads the same at every size: the queue's "blocks: Merge edits…"
+      // at 1440 is that chip on a phone too, never a grey dashed line out of the map.
       const ds = this.data[e.s], dt = this.data[e.t]
-      const continues = ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId
+      const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || this.insideOneEpic(e.s, e.t)
       // A narrow map names an epic's "continues" line only while that epic is selected: it has little room, and the line says it.
       const head = Math.min(12, Math.max(6, gut * 0.2))
       // One part of the line, with an arrowhead at its end (`tip`) and, for a link both ways, at its start (`back`).
@@ -1922,6 +1923,25 @@ export class Renderer {
       for (const sp of parts) if (sp !== leaving) part(sp, sp === last && endIn, !!e.both && sp === first && startIn)
     }
     return chips
+  }
+
+  /**
+   * Whether every link drawn as the line between cards s and t runs from an item in one card of an epic to an item in
+   * another card of the same epic (its home card and a copy in another horizon, by the epic's id), with neither item
+   * drawn as itself: the line is that epic continuing into another horizon, not one card blocking another.
+   */
+  private insideOneEpic(s: number, t: number): boolean {
+    const epicCard = (n: number) => { for (let a = n; a > 0; a = this.tree.parent[a]) if (this.data[a].kind === 'epic' && this.data[a].itemId) return a; return -1 }
+    const rels = this.tree.rels
+    let id: string | null = null
+    for (let k = 0; k < rels.length; k += 2) {
+      const a = rels[k], b = rels[k + 1], ra = this.rep(a), rb = this.rep(b)
+      if (!((ra === s && rb === t) || (ra === t && rb === s))) continue
+      const ea = epicCard(a), eb = epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
+      if (!ia || ea === eb || eb < 0 || this.data[eb].itemId !== ia || (id && id !== ia) || ra === a || rb === b) return false
+      id = ia
+    }
+    return id != null
   }
 
   /**
