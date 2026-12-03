@@ -57,7 +57,7 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    expect(copy.d.foot).toBe('0 of 3 done · 1 here · epic in This week')
+    expect(copy.d.foot).toBe('0 of 3 done · epic in This week')
     // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
     expect(copy.d.progress).toEqual(home.d.progress)
     expect(copy.kids).toEqual(['i:merge'])
@@ -74,7 +74,7 @@ describe('an item keeps its own horizon', () => {
     expect(node('i:e').kids).toEqual([])
     expect(node('i:e').d.foot).toBe('0 of 2 done · 2 elsewhere')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · 2 here · epic in This week'])
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · epic in This week'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -327,7 +327,7 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · 1 here · epic in Q2 2027')
+    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · epic in Q2 2027')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 
@@ -401,11 +401,13 @@ describe('footNotes', () => {
     expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
     expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
-  it('shortens an epic copy\'s foot by its "here" first, then its home, never to a bare count (council round eleven F7)', () => {
-    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in This week')).toEqual(['0 of 3 done · 1 here · epic in This week', '0 of 3 done · epic in This week', '0 of 3 done'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 here · epic in Q2 2027')).toEqual(['12 of 120 done · 14 here · epic in Q2 2027', '12 of 120 done · epic in Q2 2027', '12 of 120 done'])
-    expect(footNotes([0, 0], 'No items yet · 0 here · epic in Later')).toEqual(['No items yet · 0 here · epic in Later', 'No items yet · epic in Later', 'No items yet'])
-    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in Später')).toContain('0 of 3 done · epic in Später')
+  it('shortens an epic copy\'s foot to "in <home>" before it drops its home (council round twelve F5)', () => {
+    expect(footNotes([0, 3], '0 of 3 done · epic in This week')).toEqual(['0 of 3 done · epic in This week', '0 of 3 done · in This week', '0 of 3 done'])
+    expect(footNotes([12, 120], '12 of 120 done · epic in Q2 2027')).toEqual(['12 of 120 done · epic in Q2 2027', '12 of 120 done · in Q2 2027', '12 of 120 done'])
+    expect(footNotes([0, 0], 'No items yet · epic in Later')).toEqual(['No items yet · epic in Later', 'No items yet · in Later', 'No items yet'])
+    expect(footNotes([0, 3], '0 of 3 done · epic in Später')).toEqual(['0 of 3 done · epic in Später', '0 of 3 done · in Später', '0 of 3 done'])
+    // Only a copy's home shortens so: an epic's "elsewhere" and an item's foot drop whole parts.
+    expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 done'])
   })
   it('keeps a foot with no tally whole', () => {
     expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])
