@@ -37,6 +37,19 @@ export const focusGrip = () => grip.focus()
 function setSheet(open: boolean) {
   grip.setAttribute('aria-expanded', String(open))
   dock.classList.toggle('open', open)
+  placeNote()
+}
+
+/**
+ * Where the Undo notice shows: over the map's foot; on a phone with the sheet open, in the sheet under its tabs, since
+ * the map is then a strip (320: 187 px) where it covered the item's "Read ›" and "1 more quote". Its focus moves with it.
+ */
+function placeNote() {
+  const note = $('undo-note'), stage = $('stage'), inSheet = phone.matches && dock.classList.contains('open')
+  const held = note.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+  if (inSheet && note.parentElement !== dock) $('dock-tabs').after(note)
+  else if (!inSheet && note.parentElement !== stage) $('welcome').before(note)
+  held?.focus({ preventScroll: true })
 }
 grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
 
@@ -96,7 +109,7 @@ function place() {
     setMenu(false)
   }
 }
-phone.addEventListener('change', place)
+phone.addEventListener('change', () => { place(); placeNote() })
 place()
 
 /**
@@ -109,6 +122,6 @@ export function placeZoom(mapWidth: number) {
   const home = phone.matches ? 'sheet' : mapWidth < 800 ? 'bar' : 'map', ctl = $('zoomctl'), stage = $('stage')
   if (home === 'sheet' && ctl.parentElement !== dock) grip.after(ctl)
   else if (home === 'bar' && ctl.parentElement !== tools) tools.prepend(ctl)
-  else if (home === 'map' && ctl.parentElement !== stage) stage.insertBefore(ctl, $('undo-note'))
+  else if (home === 'map' && ctl.parentElement !== stage) $('minimap').after(ctl)
   document.documentElement.dataset.zoom = home
 }

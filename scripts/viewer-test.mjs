@@ -2707,7 +2707,7 @@ try {
       const n = document.getElementById('undo-note'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }
       const shown = !n.hidden && n.getClientRects().length > 0, b = box(n), s = box(document.getElementById('stage'))
       const hit = ['minimap', 'zoomctl', 'dock'].filter(id => { const e = document.getElementById(id); if (!e.getClientRects().length) return false; const o = box(e); return o[2] > o[0] && o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3] })
-      return { shown, text: n.innerText.replace(/\s+/g, ' ').trim(), float: n.classList.contains('float'), inStage: b[0] >= s[0] && b[2] <= s[2] && b[1] >= s[1] && b[3] <= s[3], hit, button: Math.round(n.querySelector('button')?.getBoundingClientRect().height ?? 0) }
+      return { shown, text: n.innerText.replace(/\s+/g, ' ').trim(), float: n.classList.contains('float'), inStage: b[0] >= s[0] && b[2] <= s[2] && b[1] >= s[1] && b[3] <= s[3], hit, button: Math.round(n.querySelector('button')?.getBoundingClientRect().height ?? 0), sheet: document.getElementById('dock').classList.contains('open'), home: n.parentElement.id }
     })
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 1920, height: 1080 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
@@ -2721,7 +2721,9 @@ try {
       const n = await noteBox(p)
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map, clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && n.inStage && n.hit.length === 0 && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
+      const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
@@ -4136,9 +4138,10 @@ try {
       check(`R8 phone ${vp.width}: a tap on the folded grip opens the sheet and nothing under the finger once it is open`, ghost.open && ghost.changes === 0 && !ghost.note, JSON.stringify(ghost))
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
       await p.locator('#undo-note [data-act="undo-note"]').focus()
-      const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'); return { gap: Math.round(d.top - n.bottom), top: Math.round(n.top - s.top), map: Math.round(s.height), clearOfFit: n.left >= f.right + 4 || n.bottom <= f.top - 4, right: Math.round(s.right - n.right) } })
+      // Round ten L5: it now sits in the open sheet, under its tabs, off the map and clear of Fit.
+      const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'), t = b('dock-tabs'); return { underTabs: Math.round(n.top - t.bottom), inSheet: n.top >= d.top && n.bottom <= d.bottom, offMap: n.top >= s.bottom, clearOfFit: n.top >= f.bottom + 4 || n.left >= f.right + 4, right: Math.round(d.right - n.right) } })
       await shot8(p, `P1-notice-${vp.width}`)
-      check(`R8 P1 phone ${vp.width}: with the sheet open the Undo notice docks 8 px above the sheet, at the map's foot, clear of Fit`, Math.abs(r.gap - 8) <= 1 && r.top > r.map * 0.5 && r.clearOfFit && r.right >= 8, JSON.stringify(r))
+      check(`R8 P1 phone ${vp.width}: with the sheet open the Undo notice sits in the sheet under its tabs, off the map, clear of Fit`, r.underTabs >= 0 && r.underTabs <= 12 && r.inSheet && r.offMap && r.clearOfFit && r.right >= 8, JSON.stringify(r))
       await p.locator('#undo-note [data-act="undo-note"]').press('Enter'); await status(it.id, 'open')(p)
       await p.context().close()
     }
@@ -5013,9 +5016,10 @@ try {
   }
   // ======== end round nine page
 
-  // ======== Round ten links (council L1-L4): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
-  // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map; Redo has its notice.
-  // (The server holds the samples and the 12-team program from round nine page.)
+  // ======== Round ten links (council L1-L6): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
+  // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map; Redo has its notice; the
+  // notice sits in an open phone sheet; the 320 grip says the whole portfolio. (The server holds the samples and the
+  // 12-team program from round nine page.)
   {
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
@@ -5066,6 +5070,36 @@ try {
       check(`R10 L1 ${name} ${q}: every chip says its verb and 14 letters of the name or more, every stub "+N link", none on a band, edge or other card`, bad.length === 0, `${v.chips.map(c => c.text).join(' | ')}; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
+    // L1 and L5: 390 and 320 with Details open on the queue, after Mark done and Undo: the notice sits in the sheet under its
+    // tabs (a 44 px Redo), never over the map; the queue's two chips both name their card (they squeezed to "Retry sen…").
+    for (const [vp, opt, name] of [p390, p320]) {
+      const p = await open10(vp, '?in=i:sync-queue&at=i:sync-queue', opt)
+      await p.locator('#sheet-grip').tap(); await rest10(p)
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      // The notice turns at once; the map and Details follow once the product is refreshed (Mark done is offered again).
+      await p.waitForFunction(() => document.getElementById('undo-note').innerText.includes('Redo') && !!document.querySelector('#details [data-act="done"]')); await rest10(p)
+      const n = await p.evaluate(() => {
+        const r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height] }, note = document.getElementById('undo-note'), tabs = r(document.getElementById('dock-tabs'))
+        return { text: note.innerText.replace(/\s+/g, ' ').trim(), note: r(note), stage: r(document.getElementById('stage')), dock: r(document.getElementById('dock')), inSheet: note.parentElement.id, belowTabs: r(note)[1] >= tabs[1] + tabs[3] - 0.5, button: r(note.querySelector('button'))[3] }
+      })
+      const v = await links10(p), bad = v.chips.map(says10).filter(Boolean)
+      await shot10(p, `L5-${name}-undone-in-sheet`)
+      check(`R10 L5 ${name} sheet open: after Undo the notice says "Undone … · Redo" in the sheet under its tabs, 44 px, off the map`, n.text.startsWith('Undone: marked done "Persist the unsent edit queue') && n.text.endsWith('Redo') && n.inSheet === 'dock' && n.belowTabs && n.button >= 44 && !hit10(n.note, n.stage) && hit10(n.note, n.dock), JSON.stringify(n))
+      check(`R10 L1 ${name} sheet open after Undo: the queue's chips say their verb and enough of each name`, v.chips.length >= 2 && bad.length === 0, `${v.chips.map(c => `${c.stub ? 'stub ' : ''}${c.text}`).join(' | ')}; ${bad.join(' | ')}`)
+      // Folded, the sheet gives the notice back to the map's foot.
+      await p.locator('#sheet-grip').tap(); await rest10(p)
+      const back = await p.evaluate(() => document.getElementById('undo-note').parentElement.id)
+      check(`R10 L5 ${name}: with the sheet folded the notice is the map's again`, back === 'stage', back)
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      await p.waitForFunction(() => document.getElementById('undo-note').innerText.startsWith('Redone'))
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      for (let k = 0; k < 40 && (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').status !== 'open'; k++) await p.waitForTimeout(100)
+      check(`R10 L4 ${name}: the queue is open again after Redo and its Undo`, (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').status === 'open')
+      await p.context().close()
+    }
+
     // L2: at the epic landing on a narrow map the queue's link to "Merge edits…" in This month is its "blocks:" link with its
     // chip, as at 1440, never a grey dashed line out of the map; and its line runs 8 px or more clear of the items' edges.
     for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p320, '?in=i:e-sync'], [p200, '?in=i:e-sync'], [p1440, '?in=i:e-sync']]) {
@@ -5124,6 +5158,14 @@ try {
       await s.context().close()
     }
 
+    // L6: at 320 the folded grip says "Portfolio · N products" whole beside Details and Fit all, on the samples and the program.
+    for (const [vp, opt, name] of [p320, p390]) {
+      const p = await open10(vp, '', opt)
+      const g = await p.evaluate(() => { const n = document.getElementById('grip-name'); return { text: n.textContent, scroll: n.scrollWidth, client: n.clientWidth } })
+      await shot10(p, `L6-${name}-grip`)
+      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · \d+ products$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
+      await p.context().close()
+    }
   }
   // ======== end round ten links
 
