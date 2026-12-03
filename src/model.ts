@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { CARD_H, contentAspect, PRODUCT_PAD, readBand, readCard, stackColumns, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
+import { CARD_H, contentAspect, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, STACK_MAX, stackColumns, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -75,21 +75,25 @@ export const COLUMN_BAND = 80
 export const columnLanes = (cards: number) => (cards <= 5 ? 1 : cards <= 10 ? 2 : 3)
 /** A column's size for its cards: their rows in its lanes, or a card's room when it is empty. */
 export const columnSize = (cards: number): [number, number] => { const lanes = columnLanes(cards); return stackSize(lanes, Math.max(1, Math.ceil(cards / lanes)), COLUMN_BAND) }
+/** A column's size for cards `heights` units tall (row cards, and epics read by width: layout.ts epicCard). */
+const tallColumn = (heights: number[]): [number, number] => stackedSize(columnLanes(heights.length), heights, COLUMN_BAND)
 /** A product's band as a share of its card: a tenth over one row of columns, less over more, so the columns get the room. */
 export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
 /**
- * A product's columns, each open horizon's `counts` cards and then Done's `done`: their sizes and grid cells. A map that
- * reads products by width (`read`, layout.ts readShape: a phone, 200%) stacks them in rows top-down (stackColumns);
+ * A product's columns, each open horizon's cards (`cards`: their heights in units, a row card's ROW_H) and then Done's
+ * `done`: their sizes and grid cells. A map that reads products by width (`read`, layout.ts readShape: a phone, 200%)
+ * stacks them in rows top-down (stackColumns), each as tall as its cards (an epic read by width is taller: epicCard);
  * a desktop wraps them into the product's landscape card (wrapColumns), where Done with four cards or more takes two
  * lanes if that draws the product's columns larger (a roadmap wrapped into rows, whose second row Done would otherwise
  * make tall).
  */
-export function productColumns(counts: number[], done: number, read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
+export function productColumns(cards: number[][], done: number, read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
   if (read) {
-    const sizes = [...counts.map(columnSize), ...(done ? [columnSize(done)] : [])]
+    const sizes = [...cards.map(tallColumn), ...(done ? [columnSize(done)] : [])]
     return { sizes, cells: stackColumns(sizes, read.width, read.across) }
   }
+  const counts = cards.map(c => c.length)
   const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
   const plan = (doneLanes: number) => {
     const sizes = [...counts.map(columnSize), ...(done ? [stackSize(doneLanes, Math.max(1, Math.ceil(done / doneLanes)), COLUMN_BAND)] : [])]
@@ -187,7 +191,13 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    const { sizes, cells } = productColumns(counts, done.length, read)
+    // Read by width, an epic in a stacked column is as tall as its items wrapped to the map's width (layout.ts epicCard).
+    const shapeOf = (epic: string, h: Horizon, cards: number) => {
+      const n = openKids(epic, h).length
+      return read && n && cards <= STACK_MAX ? epicCard(n, read) : null
+    }
+    const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k])?.size[1] : null) ?? ROW_H))
+    const { sizes, cells } = productColumns(heights, done.length, read)
     const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
     add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
@@ -212,17 +222,17 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
       for (const it of own) {
-        addItem(it, itemId(it.id), horizonNodeId(pid, h))
-        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id))
+        addItem(it, itemId(it.id), horizonNodeId(pid, h), it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : null)
+        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id), null)
       }
       for (const e of visiting) {
         const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
-        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16 }, {
+        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
           // Named plainly, as the epic: its count of the items here goes in its foot, never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
           foot: copyFoot(kids.length, kidsOf(e.id).length, e.horizon), progress: null, copyOf: itemId(e.id),
         })
-        for (const k of kids) addItem(k, itemId(k.id), id)
+        for (const k of kids) addItem(k, itemId(k.id), id, null)
       }
     })
     if (done.length) {
@@ -247,8 +257,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
       return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, summary: it.summary, quotes }
     }
-    function addItem(it: Item, id: string, parent: string) {
-      add({ id, parent, kind: it.kind, header: 0.16 }, itemData(it))
+    /** Adds an item or epic; `shape` is an epic's card read by width (epicCard), else null. */
+    function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {
+      add({ id, parent, kind: it.kind, header: 0.16, ...shape }, itemData(it))
       for (const b of it.blockedBy) if (openById.has(b) && it.status === 'open') links.push([itemId(b), itemId(it.id)])
     }
   }

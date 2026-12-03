@@ -121,6 +121,41 @@ export const stackSize = (lanes: number, rows: number, band: number): [number, n
   [2 * STACK_IN + lanes * CARD_W + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows * ROW_H + (rows - 1) * STACK_GAP]
 
 /**
+ * A stacked column's size in its own units for cards `heights` units tall (a row card's ROW_H, an epic read by width
+ * taller: epicCard), filled row by row in `lanes` lanes, each row as tall as its tallest card (gridPlace); an empty
+ * column a row card's room. stackSize where every card is a row card.
+ */
+export function stackedSize(lanes: number, heights: number[], band: number): [number, number] {
+  const rows: number[] = []
+  heights.forEach((h, k) => { const r = Math.floor(k / lanes); rows[r] = Math.max(rows[r] ?? 0, h) })
+  if (!rows.length) rows.push(ROW_H)
+  return [2 * STACK_IN + lanes * CARD_W + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows.reduce((s, h) => s + h, 0) + (rows.length - 1) * STACK_GAP]
+}
+
+/** An epic's band, in units: its header share (0.16) of a base card, as on a row card. */
+export const EPIC_BAND = 24
+/**
+ * The read width (CSS px) an epic read by width takes for each of its items across. One across everywhere would make a
+ * 390 phone's or 200%'s product (two columns across) a stack of tall closed epics, mostly empty: two across keeps them
+ * near a row card's height there.
+ */
+export const EPIC_ITEM_PX = 180
+
+/**
+ * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, and as tall as its items
+ * need wrapped to the map's width, as many across as the read width has EPIC_ITEM_PX for (one across, stacked, under 360
+ * px: a 320 phone; two on a 390 phone and at 200%), each a base card with a gutter round it as placeWorld packs them; its
+ * band EPIC_BAND units. So an epic landed by width is never wider than the map.
+ */
+export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number } {
+  const across = Math.max(1, Math.min(n, Math.floor(read.width / EPIC_ITEM_PX))), rows = Math.ceil(n / across)
+  const pad = PAD * CARD_W, w = across * CARD_W + (across + 1) * GUTTER, h = rows * CARD_H + (rows + 1) * GUTTER
+  // contentBox: the band, half an inset, the items' box at the card's inner width, an inset and a half below.
+  const tall = EPIC_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w
+  return { size: [CARD_W, tall], header: EPIC_BAND / tall }
+}
+
+/**
  * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
  * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
  * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.

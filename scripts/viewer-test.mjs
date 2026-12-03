@@ -2078,7 +2078,8 @@ try {
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
-        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && t.role === 'title')
+        // Its name on its closed face, or on its open one (an item a column landed by width draws open: round nine K2).
+        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && (t.role === 'title' || t.role === 'otitle'))
       }).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
       check(`R5 C1b ${name}: every card 40% or more on the clear map and 120 px wide there shows its name`, blank.length === 0, blank.join(' | '))
       await p.context().close()
@@ -3009,8 +3010,9 @@ try {
     }
 
     // K5: going into This week (the first column) lands it at the clear area's left margin, not in the middle with the
-    // map's left empty, and This month beside it shows (whole where zooming out a fifth fits it).
-    for (const [vp, dpr] of [[{ width: 1440, height: 900 }, 1], [{ width: 1920, height: 1080 }, 1], [{ width: 720, height: 450 }, 2]]) {
+    // map's left empty, and This month beside it shows (whole where zooming out a fifth fits it). A map that reads
+    // products by width (200%) lands a column across it instead (round nine K2).
+    for (const [vp, dpr] of [[{ width: 1440, height: 900 }, 1], [{ width: 1920, height: 1080 }, 1]]) {
       const p = await open6(vp, '?in=h:harbor:week', { dpr })
       const s = await p.evaluate(() => {
         const st = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
@@ -3368,11 +3370,12 @@ try {
       await p.context().close()
     }
     {
-      // At 200% This week's landing cuts This month at the dock: its middle card names itself in the part that shows.
-      const p = await open6({ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 })
+      // This week's landing on a desktop cuts This month at the dock: its middle card names itself in the part that shows.
+      // (At 200% This week now lands across the map, This month below it: round nine K2.)
+      const p = await open6({ width: 1440, height: 900 }, '?in=h:harbor:week', { dpr: 1 })
       const v = await look6(p)
       const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
-      check('R6 C1 200% This week: the cut card "Cap the image cache on older tablets" shows its whole name', !!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      check('R6 C1 1440 This week: the cut card "Cap the image cache on older tablets" shows its whole name',!!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
       await p.context().close()
     }
 
@@ -4548,6 +4551,54 @@ try {
         check(`R9 K1 200% program: ${n} wheel notches over Payments rest on the ${n === 2 ? 'portfolio\'s fit' : 'product read by width'}`, n === 2 ? v.here.join() === '' && Math.abs(v.z / fit - 1) < 0.01 : v.read && v.here.at(-1) === 'p:atlas-payments' && across(v, 'p:atlas-payments'), JSON.stringify(v))
         await p.context().close()
       }
+    }
+    // K2: a column of a product read by width lands across the map, top first, never smaller than its product's landing
+    // (320: This week a 181 px strip with 11.2 px names at zoom 0.845 under the product's 1.253; 200%: 1.673 under 1.817),
+    // its product drawn open round it (Later drew Harbor's closed face); a double tap on its band lands the same.
+    for (const [vp, opt, name] of [[...SMALL, '320'], [...PHONE, '390'], [...Z200, '200%']]) {
+      const pz = (await (async () => { const p = await open9(vp, '?in=p:harbor', opt); const v = await look9(p); await p.context().close(); return v })()).z
+      for (const col of ['h:harbor:week', 'h:harbor:later', 'd:harbor']) {
+        const p = await open9(vp, `?in=${col}`, opt)
+        const v = await look9(p, [col]), open = await p.evaluate(() => window.__zbInside('p:harbor'))
+        check(`R9 K2 ${name}: ${col} lands across the map, top first, at its product's zoom or more, Harbor open round it`, v.here.at(-1) === col && across(v, col) && v.z >= pz * 0.999 && open === 1, `z ${v.z.toFixed(3)} (product ${pz.toFixed(3)}) ${JSON.stringify(v.r)} inside ${open}`)
+        await shot9(p, `K2-${name}-${col}`)
+        await p.context().close()
+      }
+    }
+    {
+      const p = await at9(SMALL, "?in=p:harbor")
+      const b = (await look9(p, ['h:harbor:week'])).r['h:harbor:week']
+      const at = [p.box.x + b[0] + b[2] / 2, p.box.y + b[1] + 12]
+      await p.touchscreen.tap(...at); await p.waitForTimeout(120); await p.touchscreen.tap(...at); await rest9(p)
+      const v = await look9(p, ['h:harbor:week'])
+      check('R9 K2 320: a double tap on This week\'s band lands on it as its link does', v.here.at(-1) === 'h:harbor:week' && across(v, 'h:harbor:week'), JSON.stringify(v))
+      await p.context().close()
+    }
+    // K3: an epic's link lands on the epic read by width, never wider than the map, nothing selected, its items wrapped to
+    // the map's width (stacked one across at 320, two across at 390 and 200%) and whole across it (320: e-sync 372 px on a 320 map; 390 and 200%: e-search
+    // 551 px, its third item cut); a double tap on the epic lands on the epic, not its first item (320 went to i:sync-queue).
+    /** A card within the map's width, across 0.85 of it or more, its top in the first 40 px or the card whole on the map. */
+    const spans = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[0] + r[2] <= v.W + 0.5 && r[2] >= 0.85 * v.W && r[1] >= -0.5 && (r[1] <= 40 || r[1] + r[3] <= v.H + 0.5) }
+    for (const [vp, opt, name] of [[...SMALL, '320'], [...PHONE, '390'], [...Z200, '200%']]) {
+      for (const epic of ['i:e-sync', 'i:e-search']) {
+        const p = await open9(vp, `?in=${epic}`, opt)
+        const kids = (await p.evaluate(e => window.__zb.children(e), epic)).map(k => k.id)
+        const v = await look9(p, [epic, ...kids])
+        const inside = kids.every(k => v.r[k] && v.r[k][0] >= v.r[epic][0] && v.r[k][0] + v.r[k][2] <= v.r[epic][0] + v.r[epic][2] && v.r[k][2] >= 0.3 * v.r[epic][2])
+        const stacked = name !== '320' || kids.every((k, n) => n === 0 || v.r[k][1] > v.r[kids[n - 1]][1] + v.r[kids[n - 1]][3] - 1)
+        check(`R9 K3 ${name}: ${epic}'s link lands on it read by width, nothing selected, its items within it${name === '320' ? ', stacked one across' : ''}`, v.here.at(-1) === epic && v.sel === null && spans(v, epic) && inside && stacked, JSON.stringify(v.r))
+        await shot9(p, `K3-${name}-${epic}`)
+        await p.context().close()
+      }
+    }
+    {
+      const p = await at9(SMALL, '?in=h:harbor:week')
+      const b = (await look9(p, ['i:e-sync'])).r['i:e-sync']
+      const at = [p.box.x + b[0] + b[2] / 2, p.box.y + b[1] + 10]
+      await p.touchscreen.tap(...at); await p.waitForTimeout(120); await p.touchscreen.tap(...at); await rest9(p)
+      const v = await look9(p, ['i:e-sync'])
+      check('R9 K3 320: a double tap on the epic lands on the epic as its link does', v.here.at(-1) === 'i:e-sync' && spans(v, 'i:e-sync'), JSON.stringify(v))
+      await p.context().close()
     }
     // K6: the ceiling's notice goes at the next gesture (it stayed up two pinches later).
     {

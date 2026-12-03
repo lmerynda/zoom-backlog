@@ -841,12 +841,16 @@ class App implements Ctx {
     // A product's first column (This week) lands at the clear area's left margin, not in the middle: nothing is left of
     // it, and the room goes to the column after it, which then shows whole where it fits.
     const lead = (v: [number, number, number]) => (p > 0 && t.nodes[i].cell && t.children[p][0] === i && t.children[p].length > 1 ? leftAligned(v, card, stage, this.rectOf(t.children[p][1]), minZ) : v)
-    // A product read by width (a phone, 200%: layout.ts readShape) lands across the clear width, top first: its first row
-    // of columns (This week, This month) at the top, their names and their cards' names readable, the rest read by
-    // panning down.
-    if (t.nodes[i].kind === 'product' && t.nodes[i].size) {
-      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL)
-      return { node: i, view: diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z) }
+    // A product read by width (a phone, 200%: layout.ts readShape) lands across PRODUCT_FILL of the clear width, top first:
+    // its first row of columns (This week, This month) at the top, their names and their cards' names readable, the rest
+    // read by panning down.
+    // So does every card inside it that holds cards (a column, an epic, whose items it wraps to the map's width: layout.ts
+    // epicCard): by width each is never smaller than the landing one level up (it is narrower), never wider than the
+    // map, and its cards read larger than on the product (not a whole column's fit: a 181 px strip with 11 px names at 320).
+    const product = this.chain(i)[1] ?? 0
+    if (product > 0 && t.nodes[product].size && t.children[i].length) {
+      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), v = diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z)
+      return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
     }
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     // A height of 0 fits the width alone.

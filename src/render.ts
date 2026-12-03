@@ -527,6 +527,9 @@ export class Renderer {
   private ownShown(i: number): number {
     const v = this.inner(i)
     if (!this.resting || i === 0) return v
+    // A card holding the place is drawn open at rest whenever its inside is drawn at all: the place is shown in it, never
+    // under its closed face (Harbor's over Later at 320).
+    if (this.place > 0 && i !== this.place && this.tree.isAncestor(i, this.place)) return v > 0.02 ? 1 : 0
     return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && this.bandNamed(i) && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
   }
 
