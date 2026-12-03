@@ -5519,6 +5519,43 @@ try {
       await p.context().close()
     }
 
+    // L5 and L6: on a phone a groomer's change is said over the map's foot, above the dock, for six seconds: 'Groomer moved
+    // "…" to This month' and Show, with no stray "·" before its button; Show goes to the card, where it glows (the item
+    // vanished from This week without a word).
+    {
+      const p = await open11(p390[0], '?in=h:harbor:week', p390[1])
+      const c = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+      const t0 = Date.now()
+      const n = await p.evaluate(() => { const e = document.getElementById('undo-note'), r = e.getBoundingClientRect(), d = document.getElementById('dock').getBoundingClientRect(); return { hidden: e.hidden, text: e.innerText.replace(/\s+/g, ' ').trim(), bottom: r.bottom, dock: d.top } })
+      await shot11(p, 'L5-390-groomer-notice')
+      check('R11 L5 phone 390: a groomer\'s move says \'Groomer moved "Move Export into the note menu" to This month\' with Show, above the dock, no lone "·"', !n.hidden && n.text === 'Groomer moved "Move Export into the note menu" to This month Show' && n.bottom <= n.dock + 0.5, JSON.stringify(n))
+      await p.waitForTimeout(Math.max(0, 5000 - (Date.now() - t0)))
+      const still = await p.evaluate(() => !document.getElementById('undo-note').hidden)
+      await p.waitForTimeout(2000)
+      const gone = await p.evaluate(() => document.getElementById('undo-note').hidden)
+      check('R11 L5 phone 390: the notice stays five seconds and more, and is gone by seven', still && gone, `${still} ${gone}`)
+      await api(`/api/products/harbor/changes/${c.seq}/undo`, { method: 'POST' }); await rest11(p)
+      const c2 = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 5000 }).catch(() => {})
+      const show = p.locator('#undo-note [data-act="live-show"]'), shows = await show.count()
+      if (shows === 1) { await show.tap(); await p.waitForTimeout(400) }
+      const glow = await p.evaluate(() => window.__zbHalos().includes('i:export-menu'))
+      await rest11(p)
+      const at = await p.evaluate(() => ({ sel: window.__zb.selected(), place: window.__zb.here().at(-1) }))
+      await shot11(p, 'L5-390-groomer-shown')
+      check('R11 L5 phone 390: Show goes to the moved card in This month, where it glows', shows === 1 && glow && at.sel === 'i:export-menu' && (at.place === 'i:export-menu' || at.place === 'h:harbor:month'), JSON.stringify({ shows, glow, ...at }))
+      await api(`/api/products/harbor/changes/${c2.seq}/undo`, { method: 'POST' })
+      await p.context().close()
+      // At 1440 the log shows it: no notice.
+      const d = await open11(p1440[0], '?in=h:harbor:week', p1440[1])
+      const c3 = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-links', reason: 'Moved Export to This month', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }] }) })
+      await d.waitForTimeout(1500)
+      check('R11 L5 1440: a groomer\'s change lights its log row, with no notice over the map', await d.evaluate(() => document.getElementById('undo-note').hidden))
+      await api(`/api/products/harbor/changes/${c3.seq}/undo`, { method: 'POST' })
+      await d.context().close()
+    }
+
   }
   // ======== end round eleven links
 

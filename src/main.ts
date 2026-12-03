@@ -18,7 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
-import { noteUndid } from './ui/undonote.ts'
+import { liveNotice, liveWords, noteUndid } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -212,6 +212,10 @@ class App implements Ctx {
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null)
     await this.relayout(false)
+    // On a phone the log is out of sight, and a card the groomer moved leaves the view without a word: the notice says it,
+    // and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
+    const said = matchMedia(PHONE).matches ? fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1) : null
+    if (said) liveNotice(said.what, () => { this.select(said.node, true); this.renderer.flash([said.node], performance.now()); this.dirty = true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */

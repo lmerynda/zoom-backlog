@@ -407,6 +407,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* nothing of the map's own at its foot: the notice docks there, across the map */
   #undo-note { --l: 10px; --r: 10px; bottom: 8px; }
   #undo-note button { min-height: 44px; }
+  /* its words cut short, a "·" alone before the button read as a stray mark: the button alone parts them */
+  #undo-note .sep { display: none; }
   /* With the sheet open the map is a strip (320: 187 px) the notice would cover: it sits in the sheet under its tabs (src/ui/layout.ts) */
   #dock > #undo-note { position: static; flex: none; width: auto; max-width: none; margin: 8px 10px 0; box-shadow: none; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
