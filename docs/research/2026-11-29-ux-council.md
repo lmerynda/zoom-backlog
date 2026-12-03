@@ -343,3 +343,15 @@ Fixed in three streams and merged:
 Found when joining the streams: the camera stream's epic layout left phone chips as stubs over card words and epic
 item names at 10.7 px; the canvas stream settled both against the merged layout.
 Not done: a week's dates beside This week on 390 and 200% product landings (the band has no room for them).
+
+# Round ten, 2026-12-02
+
+## Scores
+Opus 8.5, Fable 8.9, Neon 8.8, Astra 8.9. Every seat: desktop is a 9 and the narrow-map landings read by width look
+designed; a drag never changes the place. What holds them: a landing is reached by many routes and each still
+computes its own frame and its own next landing. The rest rule picks the landing nearest in zoom, so a small
+deliberate step springs back (200% + and − dead in the portfolio, a lone wheel notch or a 1.3x pinch does nothing),
+and a pinch or wheel frames a column differently from its link (header above the map). The next build: one frame
+function every route ends on, a directional rest (past ~8% goes on to the next landing, + / − step exactly one), the
+address and Undo restoring exactly the place they recorded; cards sized to their content and named at one size per
+depth; chips that always say something.
