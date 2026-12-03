@@ -1864,11 +1864,11 @@ export class Renderer {
       // Both ends lifted onto one epic (its home card and its copy in another horizon): the work blocks work inside
       // the same epic, so it is not an arrow of the epic blocking itself but a neutral dashed "continues" line.
       // So is a link every link it stands for runs from one card of an epic to another card of it, an end lifted off the map
-      // onto the horizon holding the copy (insideOneEpic), where one end is drawn as the epic or the map is narrow (320:
-      // "Merge edits…" below the map drew a solid line and a stub; 200%: a stub over the Retry card). A desktop, and an end
-      // that is selected or is the place (an item's landing), keep the item's "blocks:" chip.
+      // onto the horizon holding the copy (insideOneEpic), on a narrow map (320: "Merge edits…" below the map drew a solid
+      // line and a stub; 200%: a stub over the Retry card). A desktop ("waits on: Persist…" at Later), and an end that is
+      // selected or is the place (an item's landing), keep the link's own chip.
       const ds = this.data[e.s], dt = this.data[e.t]
-      const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || ((ds.kind === 'epic' || dt.kind === 'epic' || this.cam.w < 600) && ![focus, P].includes(e.s) && ![focus, P].includes(e.t) && this.insideOneEpic(e.s, e.t))
+      const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || (this.cam.w < 600 && ![focus, P].includes(e.s) && ![focus, P].includes(e.t) && this.insideOneEpic(e.s, e.t))
       // A narrow map names an epic's "continues" line only while that epic is selected: it has little room, and the line says it.
       const head = Math.min(12, Math.max(6, gut * 0.2))
       // One part of the line, with an arrowhead at its end (`tip`) and, for a link both ways, at its start (`back`).
