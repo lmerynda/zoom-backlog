@@ -4561,6 +4561,17 @@ try {
       check(`R9 C5 ${name} the queue's open face, ${sel ? 'selected' : 'not selected'}: its count of quotes ${sel ? 'points to the details panel' : 'says "1 more quote"'}`, ok, more.map(one9).join(' | '))
       await p.context().close()
     }
+
+    // C7: a quote's citation never wraps on its separator ("Planning call, 24 Nov · / line 5" at 200%): no line of any
+    // text opens or ends on "·", and "line 5" stays together.
+    for (const [[vp, opt, name], q] of [[z200, '?in=i:sync-queue&at=i:sync-queue'], [phone320, '?in=i:sync-queue&at=i:sync-queue'], [phone390, '?in=i:sync-queue&at=i:sync-queue'], [d1440, '?in=i:sync-queue&at=i:sync-queue']]) {
+      const p = await open9(vp, q, opt)
+      const v = await look9(p), cites = v.words.filter(w => /^qc\d+$/.test(w.role))
+      const bad = v.words.filter(w => w.text.split('\n').some((l, k, all) => /^· |^·$/.test(l) || (k < all.length - 1 && (/ ·$/.test(l) || /(^| )lines?$/.test(l))))).map(one9)
+      check(`R9 C7 ${name} item: no line opens or ends on "·" and "line N" stays together`, cites.length >= 1 && bad.length === 0, `${cites.map(c => c.text.replace(/\n/g, ' / ')).join(' | ')}; ${bad.slice(0, 3).join(' | ')}`)
+      await shot9(p, `C7-${name}`)
+      await p.context().close()
+    }
   }
   // ======== end round nine canvas
 

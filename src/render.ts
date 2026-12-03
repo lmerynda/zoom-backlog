@@ -737,12 +737,15 @@ export class Renderer {
   /** Greedy wrap to `maxLines`, the last line ending in an ellipsis when the text runs over. `wrap` and `size` in local units. */
   private wrap(text: string, size: number, bold: boolean, wrap: number, maxLines: number): string[] {
     const limit = (wrap * FONT_PX) / size
-    // A separator dot stays with the word before it and a count ("1 of 3") is one word: "can trust ·" then "1 of 3",
-    // never a line opening on "·" or a count split over two lines.
+    // A separator dot stays with the word before it and a count ("1 of 3") is one word, and where the line breaks after
+    // the dot the dot goes: "can trust" then "1 of 3", never a line opening or ending on "·" ("Planning call, 24 Nov ·"
+    // over "line 5") or a count split over two lines.
     const words: string[] = []
     for (const w of text.split(/\s+/).filter(Boolean)) {
       const n = words.length
-      if (n && (w === '·' || (/^\d+$/.test(w) && /^\d+ of$/.test(words[n - 1])))) words[n - 1] += ` ${w}`
+      // A citation's "line 5" (or "lines 3 to 5") is one word too: never "line" at a line's end and "5" on the next.
+      if (n && (w === '·' || (/^\d+$/.test(w) && /(^\d+ of|(^| )lines?|^lines \d+ to)$/.test(words[n - 1])))) words[n - 1] += ` ${w}`
+      else if (n && w === 'to' && /^lines \d+$/.test(words[n - 1])) words[n - 1] += ' to'
       else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
       else words.push(w)
     }
@@ -756,6 +759,7 @@ export class Renderer {
       if (lines.length === maxLines) { cur = ''; words.length = k; break }
     }
     if (cur) lines.push(cur)
+    for (let k = 0; k < Math.min(lines.length, maxLines) - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
     const over = lines.length > maxLines || words.join(' ').length < text.replace(/\s+/g, ' ').trim().length
     const out = lines.slice(0, maxLines)
     if (over && out.length) {
