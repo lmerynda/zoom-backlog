@@ -1659,7 +1659,7 @@ export class Renderer {
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number) {
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done" and "1 of 3 here" for "1 of 3 here · epic in This week" (footNotes), shrinking toward its
+    // "3 of 48 items done" and "0 of 3 done · 1 here" for "0 of 3 done · 1 here · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
@@ -1814,7 +1814,7 @@ export class Renderer {
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
-        // Its foot in the longest form that fits beside the name ("1 of 3 here · epic in This week", else "1 of 3 here"), whole
+        // Its foot in the longest form that fits beside the name ("0 of 3 done · 1 here · epic in This week", else "0 of 3 done · 1 here"), whole
         // in that room or not drawn: never cut ("3 of 5 here · epic in This…" at 1440).
         const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(foot), z(foot), room)[0]
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(foot)) / FONT_PX > LW - 9) break

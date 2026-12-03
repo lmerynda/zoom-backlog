@@ -4268,8 +4268,9 @@ try {
     }
 
     // L5: counts say what they count: finished work always says "done" ("0 of 5 done · 3 elsewhere", or "0 done · 3
-    // elsewhere" on a short line, never "0 of 5 · 3 elsewhere"); an epic's copy is named plainly with "3 of 5 here" in its
-    // foot, never "· 3 of 5" in its name; one form per view.
+    // elsewhere" on a short line, never "0 of 5 · 3 elsewhere"); an epic's copy is named plainly with "0 of 5 done · 3 here"
+    // in its foot (round ten F4: never a bare "3 of 5 here" that reads like progress), never "· 3 of 5" in its name; one
+    // form per view.
     for (const [vp, q, opt, name] of [
       [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 1920, height: 1080 }, '?in=p:atlas-payments', {}, '1920 Atlas Payments'],
       [{ width: 1440, height: 900 }, '?in=h:harbor:month', {}, '1440 Harbor This month'], [{ width: 390, height: 844 }, '?in=h:atlas-payments:week', { touch: true }, 'phone 390 Atlas Payments This week'],
@@ -4280,11 +4281,11 @@ try {
         const text = t.text.replace(/\n/g, ' ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ here( · |$)/.test(text)) bad.push(`copy's foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done · \d+ here( · |$)/.test(text)) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
-      check(`R8 L5 ${name}: every count says what it counts, a copy named plainly with "N of M here" in its foot, one form per view`, bad.length === 0 && away.size <= 1 && copies + away.size >= 1, `${bad.slice(0, 4).join(' | ')}; elsewhere forms ${[...away].join(' and ')}; ${copies} copies`)
+      check(`R8 L5 ${name}: every count says what it counts, a copy named plainly with "N of M done · K here" in its foot, one form per view`, bad.length === 0 && away.size <= 1 && copies + away.size >= 1, `${bad.slice(0, 4).join(' | ')}; elsewhere forms ${[...away].join(' and ')}; ${copies} copies`)
       await shot8(p, `L5-${name}`)
       await p.context().close()
     }
@@ -4765,9 +4766,9 @@ try {
       await p.context().close()
     }
 
-    // C2: an epic's count always says how many of how many ("0 of 3 done", "3 of 5 here"); only "· 1 elsewhere" and "· epic
-    // in This month" drop, and nothing is cut (390 said "0 done · 1 elsewhere" for a sliver of a card; 1440's epic band
-    // "3 of 5 here · epic in This…").
+    // C2: an epic's count always says how many of how many ("0 of 3 done", a copy "0 of 5 done · 3 here"); only "· 1
+    // elsewhere" and "· epic in This month" drop, and nothing is cut (390 said "0 done · 1 elsewhere" for a sliver of a card;
+    // 1440's epic band "3 of 5 here · epic in This…").
     for (const [[vp, opt, name], q] of [
       [phone390, '?in=p:harbor'], [phone390, '?in=h:harbor:week'], [phone390, '?in=p:atlas-payments'], [z200, '?in=p:atlas-payments'],
       [d1440, '?in=p:atlas-payments'], [d1440, '?in=h:atlas-payments:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=h:atlas-payments:week'],
@@ -4775,8 +4776,8 @@ try {
       const p = await open9(vp, q, opt)
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ (done|here)( · (\d+ elsewhere|epic in .+))?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
-      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done" or "N of M here", whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · \d+ here( · epic in .+)?)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with "K here", whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
 

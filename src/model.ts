@@ -133,19 +133,22 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "1 of 3 here · epic in This week"
- * then "1 of 3 here". A count always says how many of how many ("N of M done"): only what follows it ("· 3 elsewhere",
- * "· epic in This week") drops, never its "of M". Never "X/Y": one form across a view.
+ * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "0 of 3 done · 1 here · epic in This
+ * week" then "0 of 3 done · 1 here". A count always says how many of how many ("N of M done"): only what follows it
+ * drops, never its "of M", and a copy keeps its "1 here" (its progress is the epic's, its "here" what it holds). Never
+ * "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
-  const here = /^(\d+ of \d+ here) · /.exec(foot)?.[1]
-  if (here) return [foot, here]
-  if (!progress || !foot) return [foot]
-  return [...new Set([foot, tallyText(progress, foot)])]
+  const parts = foot.split(' · '), keep = Math.max(1, parts.findIndex(p => /^\d+ here$/.test(p)) + 1)
+  const forms = parts.map((_, k) => parts.slice(0, parts.length - k).join(' · ')).filter((_, k) => parts.length - k >= keep)
+  return [...new Set(progress && foot ? [...forms, ...(keep > 1 ? [] : [tallyText(progress, foot)])] : forms)]
 }
 
-/** An epic's copy's foot: how many of its items sit in this horizon, and where the epic itself is. */
-export const copyFoot = (here: number, all: number, home: Horizon) => `${here} of ${all} here · epic in ${horizonName(home)}`
+/**
+ * An epic's copy's foot: the epic's progress, as its home card says it (a continuation never reads like progress: "1 of 3
+ * here" beside "0 of 3 done"), how many of its items sit in this horizon, and where the epic itself is.
+ */
+export const copyFoot = (progress: [number, number], here: number, home: Horizon) => `${tallyText(progress, 'No items yet')} · ${here} here · epic in ${horizonName(home)}`
 
 /** What Done holds, by kind: "3 items and 1 epic finished". */
 export const finishedText = (done: Item[]) => {
@@ -237,7 +240,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
           // Named plainly, as the epic: its count of the items here goes in its foot, never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
-          foot: copyFoot(kids.length, kidsOf(e.id).length, e.horizon), progress: null, copyOf: itemId(e.id),
+          // It carries its home's bar: the same progress, whichever card of the epic it is.
+          foot: copyFoot(tally(kidsOf(e.id)), kids.length, e.horizon), progress: tally(kidsOf(e.id)), copyOf: itemId(e.id),
         })
         for (const k of kids) addItem(k, itemId(k.id), id, null)
       }
