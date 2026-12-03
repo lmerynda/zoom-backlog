@@ -3740,14 +3740,16 @@ try {
     // (200% item: "blocks: Retry sends with backoff" whole in the bottom gutter, not a 7 px dot on the right edge); a phone's
     // item leaves room over it for "blocks: Merge edits from two devices" whole (it was a dot on the selection ring); a stub
     // that is left names its card and takes a 44 px tap inside the map.
-    for (const [vp, q, opt, name, whole] of [
+    // Round ten F2: at 320 the epic's items lie one across, its card spanning the map, with no edge room for a whole chip:
+    // the queue's link to "Merge edits…" ends in a "+1 link" stub on the epic's edge (`stub`), never a bare line.
+    for (const [vp, q, opt, name, whole, stub = []] of [
       [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', ['i:sync-retry', 'i:sync-merge']],
       // Round ten L2: the queue's link to "Merge edits…" in This month's copy reads as at 1440 on a narrow map too, its chip whole.
       [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', ['i:sync-merge']], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', ['i:sync-merge']],
-      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', ['i:sync-merge']], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', [], ['i:sync-merge']], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
     ]) {
       const p = await open7(vp, q, opt)
       const v = await p.evaluate(() => ({ W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, chips: window.__zbChips() }))
@@ -3760,6 +3762,7 @@ try {
         const c = v.chips.find(k => k.id === id)
         if (!c || c.stub || c.text.includes('…')) bad.push(`${id}: ${c ? `"${c.text}"${c.stub ? ' (a stub)' : ''}` : 'no chip'}`)
       }
+      for (const id of stub) if (!v.chips.some(k => k.id === id && k.stub && /^\+\d+ links?$/.test(k.text))) bad.push(`${id}: no "+1 link" stub`)
       check(`R7 C3 ${name}: every link chip names its card whole inside the map, none a bare dot`, bad.length === 0 && v.chips.length >= whole.length, bad.slice(0, 4).join(' | '))
       await shot7(p, `C3-${name}`)
       await p.context().close()
@@ -5089,10 +5092,12 @@ try {
     }
     {
       const p = await open9(phone320[0], '?in=p:harbor', phone320[1])
-      const edges = await p.evaluate(() => window.__zbEdges()), stubs = await p.evaluate(() => window.__zbStubs())
-      // The epic or, open at the 320 landing (round ten F2: its items one across), its queue: its link out of it.
-      const mine = ['i:e-sync', 'i:sync-queue', 'i:sync-retry'], sync = edges.filter(e => [e.s, e.t].some(x => mine.includes(x)) && ![e.s, e.t].every(x => mine.includes(x)))
-      check('R9 C6 phone 320 Harbor: the sync epic\'s link to its item off the map is a dashed "continues" line with no stub', sync.length >= 1 && sync.every(e => e.kind === 'continues') && stubs === 0, `${JSON.stringify(sync)}; ${stubs} stubs`)
+      const edges = await p.evaluate(() => window.__zbEdges()), chips = await p.evaluate(() => window.__zbChips())
+      // Round ten F2: at 320 the sync epic lands open, its items one across, so its queue's link to "Merge edits…" below the
+      // map is the queue's own link (round ten L2: the same at every size): it ends in a chip or a "+1 link" stub naming its
+      // card, never a bare line out of the map.
+      const sync = edges.filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry')
+      check('R9 C6 phone 320 Harbor: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
     // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing

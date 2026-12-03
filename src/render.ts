@@ -2183,7 +2183,11 @@ export class Renderer {
       // It may sit on the edge of the card it leaves, where its line leaves it (320 with Details open: the map is 187 px tall
       // and that card fills it).
       const others = this.cards.filter(b => b.i !== c.near).map(b => b.r)
-      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames]], Infinity, m, 1)
+      // Nor across the place's own edge, but on a narrow map where the place spans it (a 320 epic landing, its items one
+      // across), the stub may lie on that edge where the line leaves: else the line left the map with no label at all.
+      const [qx, qy, pw, ph] = this.place > 0 ? this.screenRect(this.place) : [0, 0, 0, 0]
+      const rim = (f: [number, number, number, number]) => narrow && pw >= W - 24 && (f[2] === 6 || f[3] === 6) && f[0] >= qx - 3.5 && f[1] >= qy - 3.5 && f[0] + f[2] <= qx + pw + 3.5 && f[1] + f[3] <= qy + ph + 3.5
+      const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames.filter(f => !rim(f))]], Infinity, m, 1)
       if (!at) continue
       const [x, y] = at
       this.stubs++
