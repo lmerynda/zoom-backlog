@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, strayLink, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
+import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -294,7 +294,9 @@ export class Renderer {
     const [x, y, w, h] = this.screenRect(i)
     if (w < itemOpenAt(this.cam.w)[1]) return null
     const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
-    const bottom = Math.min(this.cam.h, ...below) - 12
+    // It stops a chip's room above the map's foot, as its landing leaves one over it (logic.ts CHIP_ROOM): a link that
+    // leaves it has a whole chip there (a phone item once Fit left the map: "blocks: Retry sen…" squeezed in at the top).
+    const bottom = Math.min(this.cam.h - CHIP_ROOM + 12, ...below) - 12
     return bottom - y > h ? { node: i, h: bottom - y } : null
   }
 

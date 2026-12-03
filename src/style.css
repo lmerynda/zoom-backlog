@@ -63,6 +63,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #zoomctl { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
 #zoomctl button { width: 38px; height: 34px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(10px); }
 #zoomctl button:hover { color: var(--title); background: rgba(30, 41, 59, 0.9); }
+/*
+ * On a narrow map the map buttons leave it for the page's chrome (src/ui/layout.ts placeZoom sets data-zoom), so no
+ * card is ever under them: at 200% or in a small window they join the toolbar, as tools.
+ */
+:root[data-zoom="bar"] #zoomctl { position: static; flex-direction: row; gap: 6px; }
+:root[data-zoom="bar"] #zoomctl button { width: auto; height: auto; min-width: 34px; padding: 5px 11px; background: rgba(148, 163, 184, 0.08); border-radius: 8px; backdrop-filter: none; white-space: nowrap; }
+:root[data-zoom="bar"] #zoomctl button:hover { background: rgba(148, 163, 184, 0.16); }
+:root[data-zoom="bar"] #undo-note { --r: 12px; }
 #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #empty h2 { color: var(--title); margin: 0; }
 #empty[hidden] { display: none; }
@@ -358,7 +366,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   main { flex-direction: column; }
   #dock { width: auto; height: 48px; padding: 0; gap: 0; background: var(--solid); border-top: 1px solid rgba(148, 163, 184, 0.35); border-radius: 12px 12px 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45); }
   #dock.open { height: 50vh; height: 50dvh; }
-  #dock:not(.open) > :not(.grip) { display: none; }
+  #dock:not(.open) > :not(.grip, #zoomctl) { display: none; }
   .grip { display: flex; }
   .tabs { margin: 0 10px; }
   .tabs button { min-height: 44px; }
@@ -367,9 +375,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .panel::after { margin: -44px -14px 0; }
   #log-title { top: -12px; margin: -12px -14px 0; padding: 12px 14px 10px; border-radius: 0; }
   /* Open, the sheet's tabs name the panel and Details names the card: the grip folds to its Map button beside the tabs */
-  #dock.open .grip { position: absolute; top: 12px; right: 10px; width: auto; min-height: 44px; padding: 0; }
+  #dock.open .grip { position: absolute; top: 12px; right: 60px; width: auto; min-height: 44px; padding: 0; }
   #dock.open .grip b { display: none; }
-  #dock.open .tabs { margin: 8px calc(10px + 6.5em) 0 10px; }
+  #dock.open .tabs { margin: 8px calc(60px + 6.5em) 0 10px; }
   /* Folded, the grip is the sheet's only part: a pinch that starts on it is the map's (main.ts), never the page's zoom */
   #dock:not(.open) .grip { touch-action: none; }
   #dock button, #reader button, #dlg-help button { min-height: 44px; }
@@ -380,10 +388,18 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* Rename sits on the text column; its 44 px target extends to the right, not left */
   button.ghost { padding: 0 12px 0 0; }
   #dock select, #dock input { min-height: 44px; }
-  #zoomctl { left: 10px; right: auto; bottom: 10px; }
-  #zoomctl button { width: 44px; height: 44px; }
-  /* beside the map buttons, which move to the left on a phone */
-  #undo-note { --l: 62px; --r: 10px; bottom: 10px; }
+  /*
+   * Fit sits in the sheet's grip row, at its right beside Details (src/ui/layout.ts placeZoom), never on the map. Open,
+   * the grip folds to its Map button: Fit keeps the row's right end, Map beside it, the tabs left of both.
+   */
+  #dock:not(.open) { flex-direction: row; align-items: center; }
+  #dock:not(.open) .grip { width: auto; flex: 1 1 0; min-width: 0; }
+  #dock > #zoomctl { position: static; flex: none; flex-direction: row; margin-right: 10px; touch-action: none; }
+  #zoomctl button { width: auto; min-width: 44px; height: 44px; padding: 0 12px; white-space: nowrap; }
+  #dock.open > #zoomctl { position: absolute; top: 12px; right: 10px; bottom: auto; margin: 0; }
+  #dock.open > #zoomctl button { width: 44px; padding: 0; }
+  /* nothing of the map's own at its foot: the notice docks there, across the map */
+  #undo-note { --l: 10px; --r: 10px; bottom: 8px; }
   #undo-note button { min-height: 44px; }
   #reader { inset: 0; width: auto; border: 0; border-radius: 0; padding: 10px 14px 0; z-index: 45; }
   #reader .reader-head { position: sticky; top: 0; align-items: flex-start; }
@@ -401,14 +417,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .results .r-snip.in-quote { margin-left: 0; padding-left: 8px; }
   #notice { bottom: 60px; }
 }
-/* A touch screen pinches: only Fit stays, in the corner away from the selected card */
+/* A touch screen pinches: only Fit stays */
 @media (max-width: 699px) and (pointer: coarse) {
   #zoom-in, #zoom-out { display: none; }
-  #zoomctl button { width: auto; min-width: 44px; padding: 0 12px; }
-  /* Fit alone, as wide as its name: the notice sits above it, across the map */
-  #undo-note { --l: 10px; bottom: 64px; }
-  /* the sheet open, the map is half the screen and Fit keeps to 44 px: the notice docks at the map's foot beside Fit, 8 px
-     above the sheet, never across the middle of the map */
-  main:has(> #dock.open) #undo-note { --l: 62px; bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

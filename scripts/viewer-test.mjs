@@ -1030,7 +1030,9 @@ try {
     check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
-    check('the zoom buttons stay clear of the sheet', zoom.y + zoom.h <= (await box(phone, '#dock')).y, JSON.stringify(zoom))
+    // Round nine P1: Fit lives in the sheet's top row, beside its Map button, never on the map.
+    const dockBox = await box(phone, '#dock')
+    check('the zoom buttons sit in the open sheet\'s top row, off the map', zoom.y >= dockBox.y && zoom.y + zoom.h <= dockBox.y + 60, JSON.stringify(zoom))
     await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     // A product named outright is the place (round four K7): on a phone it lands read by width (round eight), and the
     // sheet lists its horizons; This week from there lands on that column.
@@ -2079,7 +2081,7 @@ try {
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
-        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && t.role === 'title')
+        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && (t.role === 'title' || t.role === 'otitle'))
       }).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
       check(`R5 C1b ${name}: every card 40% or more on the clear map and 120 px wide there shows its name`, blank.length === 0, blank.join(' | '))
       await p.context().close()
@@ -2516,8 +2518,8 @@ try {
     // an earlier check grew its summary, one and the line counting the other).
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
-      const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight, fit: document.getElementById('zoomctl').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top }))
-      check(`K4 ${vp.width}: the open item runs down to Fit (no empty half map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.fit - 24 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
+      const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight }))
+      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 34 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
       await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
       // Its lower part, past the epic holding it, is still the item: a wheel there stops at the item's ceiling.
       const box = await p.locator('#canvas').boundingBox(), w0 = s.r[2]
@@ -4192,20 +4194,22 @@ try {
       return p
     }
     const shot8 = (p, name) => p.screenshot({ path: `${SHOTS}/R8-${name.replace(/\W+/g, '-')}.png` })
+    // Fit counts only where it is on the map (round nine: on a phone or at 200% it is in the page's chrome).
     const look8 = p => p.evaluate(() => {
       const s = document.querySelector('#stage').getBoundingClientRect(), f = document.querySelector('#zoomctl').getBoundingClientRect()
-      return { W: s.width, H: s.height, fit: [f.left - s.left, f.top - s.top, f.width, f.height], z: window.__zb.zoom(), here: window.__zb.here(), words: window.__zbText().filter(t => t.alpha > 0.5), cards: window.__zbCards(), chips: window.__zbChips(), bars: window.__zbBars() }
+      return { W: s.width, H: s.height, fit: document.querySelector('#stage #zoomctl') ? [f.left - s.left, f.top - s.top, f.width, f.height] : [-1e4, -1e4, 0, 0], z: window.__zb.zoom(), here: window.__zb.here(), words: window.__zbText().filter(t => t.alpha > 0.5), cards: window.__zbCards(), chips: window.__zbChips(), bars: window.__zbBars() }
     })
     const one8 = t => `${t.id} ${t.role} ${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`
 
     // L3: no card's content is laid out round the Fit button (390: Atlas Analytics indented beside "Fit all", Warehouse Ops
     // shrunk): every product's name sits the same distance in from its card's left edge, at one size; words under Fit hide.
+    // A card the map's edge cuts keeps its name as a 13 px label instead (round eight), so only whole cards are compared.
     for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
       const p = await open8(vp, '', opt)
       for (const drag of [0, -110]) {
         if (drag) { const b = await p.locator('#canvas').boundingBox(); await p.mouse.move(b.x + vp.width / 2, b.y + 200); await p.mouse.down(); await p.mouse.move(b.x + vp.width / 2, b.y + 200 + drag, { steps: 8 }); await p.mouse.up(); await rest8(p) }
         const v = await look8(p)
-        const names = v.words.filter(t => t.role === 'title' && t.id.startsWith('p:')).map(t => ({ t, card: v.cards.find(c => c.id === t.id)?.box })).filter(n => n.card && n.card[0] >= 0 && n.card[0] + n.card[2] <= v.W)
+        const names = v.words.filter(t => t.role === 'title' && t.id.startsWith('p:')).map(t => ({ t, card: v.cards.find(c => c.id === t.id)?.box })).filter(n => n.card && n.card[0] >= 0 && n.card[0] + n.card[2] <= v.W && n.card[1] >= 0 && n.card[1] + n.card[3] <= v.H)
         const inset = names.map(n => n.t.box[0] - n.card[0])
         check(`R8 L3 ${name} program portfolio${drag ? ' dragged up' : ''}: every product's name sits one distance in from its card's edge, at one size, Fit or not`, names.length >= 4 && inset.every(x => Math.abs(x - inset[0]) < 1) && names.every(n => Math.abs(n.t.px - names[0].t.px) < 0.05), names.map(n => `${n.t.id} +${Math.round(n.t.box[0] - n.card[0])} @${n.t.px.toFixed(1)}`).join(' | '))
         const under = v.words.filter(t => t.box[0] < v.fit[0] + v.fit[2] && t.box[0] + t.box[2] > v.fit[0] && t.box[1] < v.fit[1] + v.fit[3] && t.box[1] + t.box[3] > v.fit[1])
@@ -4441,6 +4445,136 @@ try {
     }
   }
   // ======== end round eight canvas
+
+  // ======== Round nine page (council P1-P4): Fit off a narrow map, the Undo notice ends with the undo, the log's pill
+  // ends its title, chips clear of the notice
+  {
+    const rest9 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
+    const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest9(p)
+      return p
+    }
+    const shot9 = (p, name) => p.screenshot({ path: `${SHOTS}/R9-P-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const sizes9 = [[{ width: 1440, height: 900 }, {}, '1440'], [{ width: 1920, height: 1080 }, {}, '1920'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, 'phone 320']]
+    /** Where Fit is and what it says, and every product card whole on the map that draws no "N of M done". */
+    const fit9 = p => p.evaluate(() => {
+      const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }, hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      const f = document.getElementById('zoom-fit'), ctl = document.getElementById('zoomctl'), s = box(document.getElementById('stage')), fb = box(f), g = box(document.getElementById('sheet-grip'))
+      const home = ctl.closest('#stage') ? 'map' : ctl.closest('#dock') ? 'sheet' : ctl.closest('#bar') ? 'bar' : 'none'
+      const text = window.__zbText(), W = s[2], H = s[3]
+      const noCount = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
+        .filter(c => !text.some(t => /^\d+ of \d+ (items )?done/.test(t.text) && t.box[0] >= c.box[0] - 1 && t.box[0] + t.box[2] <= c.box[0] + c.box[2] + 1 && t.box[1] >= c.box[1] - 1 && t.box[1] + t.box[3] <= c.box[1] + c.box[3] + 1)).map(c => c.id)
+      return { home, words: f.textContent, name: f.getAttribute('aria-label'), onMap: hit(fb, s), h: Math.round(fb[3]), gripRow: Math.abs(fb[1] + fb[3] / 2 - (g[1] + g[3] / 2)) <= 4 && fb[0] >= g[0] + g[2], inBar: hit(fb, box(document.getElementById('bar'))) && fb[1] + fb[3] <= s[1], plusMinus: ['zoom-in', 'zoom-out'].map(i => document.getElementById(i).offsetWidth > 0), noCount, x: window.scrollX + document.documentElement.scrollWidth - innerWidth }
+    })
+
+    // P1: on a narrow map (a phone, or a map under 800 px wide at 200%) Fit leaves the map for the page's chrome (the sheet's
+    // grip row beside Details, the toolbar), so the portfolio fits whole with every product's count; a wide map keeps it.
+    const server = children.findLast(c => c.spawnargs.includes('scripts/fake-server.mjs') && c.exitCode === null && !c.killed)
+    await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
+    children.splice(children.indexOf(server), 1)
+    await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
+    const { execFileSync } = await import('node:child_process')
+    for (const set of ['samples', 'program']) {
+      if (set === 'program') execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      for (const [vp, opt, name] of sizes9) {
+        const p = await open9(vp, '', opt)
+        const f = await fit9(p)
+        await shot9(p, `P1-${set}-${name}-portfolio`)
+        if (vp.width >= 1440) check(`R9 P1 ${set} ${name}: the map buttons stay on the map's foot, + − Fit`, f.home === 'map' && f.words === 'Fit' && f.plusMinus.every(Boolean) && f.noCount.length === 0, JSON.stringify(f))
+        else if (vp.width >= 700) check(`R9 P1 ${set} ${name}: Fit is in the toolbar, off the map, saying "Fit all", and every whole product shows its count`, f.home === 'bar' && f.inBar && !f.onMap && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        else check(`R9 P1 ${set} ${name}: Fit is in the sheet's grip row beside Details, 44 px, saying "Fit all", and every whole product shows its count`, f.home === 'sheet' && f.gripRow && !f.onMap && f.h >= 44 && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        // Inside a product Fit says it shows the product, and takes the view back out to the portfolio from there.
+        if (set === 'samples') {
+          await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready()); await rest9(p)
+          const inside = await fit9(p)
+          await p.locator('#zoom-fit').click(); await rest9(p)
+          const at = await p.evaluate(() => window.__zb.here().at(-1))
+          check(`R9 P1 ${name}: in a column Fit says "${vp.width < 1440 ? 'Fit product' : 'Fit'}" and goes to Harbor Notes`, inside.words === (vp.width < 1440 ? 'Fit product' : 'Fit') && inside.name === `${vp.width < 1440 ? 'Fit product' : 'Fit'}: show this product` && at === 'p:harbor', `${JSON.stringify(inside)} then ${at}`)
+        }
+        await p.context().close()
+      }
+    }
+    // With the phone's sheet open Fit keeps the row's right end, beside Map, as "Fit"; Tab goes grip, Fit, then the tabs.
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      const p = await open9(vp, '?in=h:harbor:week', { touch: true, dpr: 2 })
+      await p.locator('#sheet-grip').tap(); await rest9(p)
+      const o = await p.evaluate(() => {
+        const b = id => document.getElementById(id).getBoundingClientRect(), f = b('zoom-fit'), g = b('sheet-grip'), t = b('dock-tabs'), d = b('dock')
+        return { words: document.getElementById('zoom-fit').textContent, h: Math.round(f.height), right: Math.round(d.right - f.right), besideMap: f.left >= g.right && Math.abs(f.top - g.top) <= 2, clearOfTabs: t.right <= g.left, order: [...document.querySelectorAll('#dock button')].filter(e => e.offsetWidth).slice(0, 4).map(e => e.id) }
+      })
+      await shot9(p, `P1-sheet-open-${vp.width}`)
+      check(`R9 P1 phone ${vp.width} sheet open: Fit sits at the row's right end beside Map, 44 px, and the tabs keep clear`, o.words === 'Fit' && o.h >= 44 && o.right >= 8 && o.right <= 12 && o.besideMap && o.clearOfTabs && o.order.join() === 'sheet-grip,zoom-fit,tab-details,tab-log', JSON.stringify(o))
+      await p.context().close()
+    }
+
+    // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … · Redo' (never
+    // still Undo), and a redo closes it.
+    const harbor9 = () => api('/api/products/harbor')
+    const status9 = async id => (await harbor9()).items.find(i => i.id === id).status
+    const note9 = p => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? null : n.innerText.replace(/\s+/g, ' ').trim() })
+    const until9 = async (p, f, what) => { for (let k = 0; k < 40; k++) { const v = await f(); if (v) return v; await p.waitForTimeout(100) } return `not ${what}` }
+    // The log holds the latest change (Ctrl+Z picks its change from the log the page shows) and the view is at rest.
+    const synced9 = async p => { const seq = (await harbor9()).changes.at(-1).seq; await p.waitForFunction(s => document.querySelector(`#log li.change[data-chain~="${s}"]`), seq); await rest9(p) }
+    {
+      const it = (await harbor9()).items.find(i => i.id === 'dark-flash')
+      const p = await open9({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      // By Ctrl+Z, then Ctrl+Shift+Z.
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
+      const byKey = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
+      await shot9(p, 'P2-1440-ctrl-z')
+      check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" · Redo\', never Undo', byKey === `Undone: marked done "${it.title}" · Redo`, `${byKey}; ${await status9(it.id)}`)
+      await p.keyboard.press('Control+Shift+z')
+      const redone = await until9(p, async () => (await status9(it.id)) === 'done' && (await note9(p)) === null, 'redone and closed')
+      check('R9 P2 1440: Ctrl+Shift+Z redoes it and the notice closes', redone === true, String(redone))
+      await synced9(p); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
+      await rest9(p)
+      // By the notice's own Undo, then its Redo.
+      await p.locator('#details [data-act="drop"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      const byNote = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
+      check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" · Redo\'', byNote === `Undone: dropped "${it.title}" · Redo`, `${byNote}; ${await status9(it.id)}`)
+      await p.locator('#undo-note [data-act="undo-note"]').click()
+      const byRedo = await until9(p, async () => (await status9(it.id)) === 'dropped' && (await note9(p)) === null, 'redone and closed')
+      check('R9 P2 1440: its Redo drops the item again and the notice closes', byRedo === true, String(byRedo))
+      await synced9(p); await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
+      await rest9(p)
+      // By the log's Undo.
+      await p.locator('#details [data-act="done"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#log li.change').first().locator('[data-act="undo"]').click()
+      const byLog = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
+      check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" · Redo`, `${byLog}; ${await status9(it.id)}`)
+      await p.context().close()
+    }
+
+    // P4: the Undo notice never covers a link's chip (1440 Drop of the export item in This week: the "blocks: Merge
+    // edits…" chip lay half under it at the map's foot).
+    {
+      const p = await open9({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#details [data-act="drop"]').click()
+      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await rest9(p)
+      const c = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note').getBoundingClientRect()
+        const note = [n.left - s.left, n.top - s.top, n.width, n.height], chips = window.__zb.chipRects().map(k => k.box)
+        return { note: note.map(Math.round), chips: chips.map(k => k.map(Math.round)), under: chips.filter(k => k[0] < note[0] + note[2] && note[0] < k[0] + k[2] && k[1] < note[1] + note[3] && note[1] < k[1] + k[3]).length }
+      })
+      await shot9(p, 'P4-1440-drop')
+      check('R9 P4 1440 after Drop: no link chip lies under the Undo notice', c.chips.length >= 1 && c.under === 0 && (await status9('export-menu')) === 'dropped', JSON.stringify(c))
+      await p.keyboard.press('Enter'); await until9(p, async () => (await status9('export-menu')) === 'open', 'open')
+      await p.context().close()
+    }
+  }
+  // ======== end round nine page
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

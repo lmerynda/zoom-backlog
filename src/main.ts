@@ -17,7 +17,7 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
-import { focusGrip, openSheet, PHONE, sheetState } from './ui/layout.ts'
+import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
 import { noteUndid } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
@@ -689,13 +689,12 @@ class App implements Ctx {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
     }
-    // Fit says what it will show: the product the view is in, or everything. On a touch phone, where it has no hover
-    // title, its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; with the
-    // sheet open (Details names the card, the map is short) it keeps to "Fit", so its corner stays 44 px and an open
-    // item beside it keeps the width its quotes need.
+    // Fit says what it will show: the product the view is in, or everything. Off the map (a phone's grip row, the
+    // toolbar) its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; in
+    // the open sheet's top row, beside the tabs and Map, it keeps to "Fit".
     if (this.world) {
-      const fit = $('zoom-fit'), product = !!this.fitTarget()
-      const words = matchMedia(`${PHONE} and (pointer: coarse)`).matches && !sheetState().open ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      const fit = $('zoom-fit'), product = !!this.fitTarget(), home = document.documentElement.dataset.zoom
+      const words = home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
       const say = `${words}: ${product ? 'show this product' : 'show everything'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
@@ -1340,10 +1339,12 @@ class App implements Ctx {
   }
 
   /**
-   * A short or narrow stage (200% zoom, a phone, a small window) keeps only Fit, as a touch phone does: + and -
-   * would sit on the cards there, and the wheel, a pinch and the + and - keys zoom.
+   * The map buttons go to their home for the map's width (ui/layout.ts placeZoom: off a narrow map, into the sheet's
+   * grip row or the toolbar). A short or narrow stage (200% zoom, a phone, a small window) keeps only Fit, as a touch
+   * phone does: the wheel, a pinch and the + and - keys zoom.
    */
   private placeButtons() {
+    placeZoom(this.stageEl.clientWidth)
     const compact = this.stageEl.clientHeight < 520 || this.stageEl.clientWidth < 600
     $('zoom-in').hidden = $('zoom-out').hidden = compact
   }
