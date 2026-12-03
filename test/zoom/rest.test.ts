@@ -1,34 +1,103 @@
 import { describe, expect, it } from 'vitest'
-import { restRung } from '../../src/zoom/logic.ts'
+import { NOTCH, restRung, revealPan, revealView, wheeledIn } from '../../src/zoom/logic.ts'
 
 // A 390 phone's program: Payments 153 px wide at the portfolio's fit, 367 at its by-width landing, 734 at This
 // month's, 1120 at an item's.
 const ladder = [{ node: 0, w: 153 }, { node: 1, w: 367 }, { node: 2, w: 734 }, { node: 3, w: 1120 }]
+const rest = (start: number, k: number, steps = 0) => restRung(start, ladder[start].w * k, ladder, steps)?.node
 
-describe('a zoom gesture on a narrow map rests on the nearest landing', () => {
-  it('between the portfolio\'s fit and the product\'s landing, the nearer one (the midpoint in zoom is 237 px)', () => {
-    expect(restRung(200, ladder)?.node).toBe(0)
-    expect(restRung(236, ladder)?.node).toBe(0)
-    expect(restRung(238, ladder)?.node).toBe(1)
-    expect(restRung(458, ladder)?.node).toBe(1)
+describe('a zoom gesture on a narrow map rests on the next landing the way it moved', () => {
+  it('a 1.3x pinch or a burst of notches from the portfolio opens the product (the gap is 2.4x)', () => {
+    expect(rest(0, 1.3)).toBe(1)
+    expect(rest(0, NOTCH ** 3)).toBe(1)
   })
-  it('deeper in, the column or the item, whichever is nearer', () => {
-    expect(restRung(600, ladder)?.node).toBe(2)
-    expect(restRung(1000, ladder)?.node).toBe(3)
+  it('a 0.7x pinch out of a landing steps out exactly one landing', () => {
+    expect(rest(3, 0.7)).toBe(2)
+    expect(rest(2, 0.7)).toBe(1)
+    expect(rest(1, 0.7)).toBe(0)
   })
-  it('out past the fit rests on the fit, and on past the last landing on the last: never half-way, never beyond', () => {
-    expect(restRung(40, ladder)?.node).toBe(0)
-    expect(restRung(0, ladder)?.node).toBe(0)
-    expect(restRung(5000, ladder)?.node).toBe(3)
+  it('under 8% past the landing it began on, either way, it eases back to it', () => {
+    expect(rest(1, 1.07)).toBe(1)
+    expect(rest(1, 0.93)).toBe(1)
+    expect(rest(1, 1)).toBe(1)
+    expect(rest(1, 1.09)).toBe(2)
+    expect(rest(1, 0.92)).toBe(0)
   })
-  it('a landing at no deeper zoom than the one before it is passed over', () => {
+  it('a big burst goes on to the landing it ended nearest beyond: never half-way', () => {
+    expect(rest(0, 5)).toBe(2)
+    expect(rest(0, 7)).toBe(3)
+    expect(rest(3, 0.2)).toBe(0)
+    expect(rest(3, 0.4)).toBe(1)
+  })
+  it('out past the fit rests on the fit, and on past the last landing on the last', () => {
+    expect(rest(0, 0.2)).toBe(0)
+    expect(restRung(0, 0, ladder)?.node).toBe(0)
+    expect(rest(3, 4)).toBe(3)
+  })
+  it('each + or - and a lone notch move exactly one landing, however near or far it lies (320: 12% apart)', () => {
+    const tight = [{ node: 0, w: 120 }, { node: 1, w: 301 }, { node: 2, w: 338 }, { node: 3, w: 377 }, { node: 4, w: 960 }]
+    expect(restRung(1, 301 * 1.5, tight, 1)?.node).toBe(2)
+    expect(restRung(2, 338 * 1.5, tight, 1)?.node).toBe(3)
+    expect(restRung(3, 377 * 1.5, tight, 1)?.node).toBe(4)
+    expect(restRung(4, 960 / 1.5, tight, -1)?.node).toBe(3)
+    expect(restRung(1, 301 / 1.5, tight, -1)?.node).toBe(0)
+    expect(restRung(1, 301 * 2.25, tight, 2)?.node).toBe(3)
+    expect(restRung(0, 120 * NOTCH, tight, 1)?.node).toBe(1)
+  })
+  it('steps past either end stop at the end', () => {
+    expect(restRung(3, 2000, ladder, 3)?.node).toBe(3)
+    expect(restRung(0, 50, ladder, -2)?.node).toBe(0)
+  })
+  it('a start passed over (no deeper than the landing before it) counts as that landing', () => {
     const odd = [{ node: 0, w: 153 }, { node: 1, w: 367 }, { node: 2, w: 300 }, { node: 3, w: 367.1 }, { node: 4, w: 900 }]
-    expect(restRung(380, odd)?.node).toBe(1)
-    expect(restRung(330, odd)?.node).toBe(1)
-    expect(restRung(800, odd)?.node).toBe(4)
+    expect(restRung(1, 380, odd)?.node).toBe(1)
+    expect(restRung(1, 420, odd)?.node).toBe(4)
+    expect(restRung(3, 420, odd)?.node).toBe(4)
+    expect(restRung(2, 330, odd)?.node).toBe(0)
+    expect(restRung(3, 900, odd, 1)?.node).toBe(4)
   })
   it('no landing, no rest; one landing is always it', () => {
-    expect(restRung(300, [])).toBeNull()
-    expect(restRung(1, [{ node: 7, w: 500 }])?.node).toBe(7)
+    expect(restRung(0, 400, [])).toBeNull()
+    expect(restRung(0, 9000, [{ node: 7, w: 500 }])?.node).toBe(7)
+    expect(restRung(0, 9000, [{ node: 7, w: 500 }], 1)?.node).toBe(7)
+  })
+})
+
+describe('a selection is revealed by the least pan, each axis on its own', () => {
+  const map: [number, number, number, number] = [0, 0, 464, 450]
+  it('a column already across the map that is cut only at the foot moves only up and down (200%: This month stayed in view)', () => {
+    expect(revealPan([14, -200, 436, 815], map)).toEqual([0, 200])
+    expect(revealPan([14, 18, 436, 815], map)).toEqual([0, 0])
+  })
+  it('a card cut at the right moves left just enough, a margin in where there is room; one cut at the top moves down', () => {
+    expect(revealPan([400, 100, 100, 50], map)).toEqual([-44, 0])
+    expect(revealPan([100, -30, 100, 50], map)).toEqual([0, 38])
+  })
+  it('a card whole on the map does not move; one larger than the map shows its top left', () => {
+    expect(revealPan([0, 0, 464, 450], map)).toEqual([0, 0])
+    expect(revealPan([-50, -60, 600, 900], map)).toEqual([50, 60])
+    expect(revealPan([10, 300, 300, 900], map)).toEqual([0, -300])
+  })
+  it('the view moves by the pan at its zoom, and not at all for a card whole in the clear area', () => {
+    const stage = { w: 464, h: 450, clear: [] }
+    expect(revealView([0, 0, 100, 50], [50, 25, 1], stage)).toEqual([50, 25, 1])
+    const [x, y, z] = revealView([1000, 0, 50, 20], [0, 0, 2], stage)
+    expect(z).toBe(2)
+    expect((1000 + 50 - x) * 2 + 232).toBeCloseTo(456)
+    expect(y).toBe(0)
+  })
+})
+
+describe('the desktop wheel goes into a product by how large its card has grown', () => {
+  // 1440: a 1050 x 848 map; Harbor 334 px wide at the fit of three products, Payments 178 at the fit of fifteen.
+  const notches = (fitW: number) => { let n = 0; while (!wheeledIn(fitW * NOTCH ** n, fitW, 1050, 848)) n++; return n }
+  it('four or five notches open the large card and the small one alike', () => {
+    expect(notches(334)).toBe(4)
+    expect(notches(178)).toBe(5)
+    expect(notches(427)).toBe(4)
+  })
+  it('a card already large is not gone into before it has grown', () => {
+    expect(wheeledIn(900, 900, 1050, 848)).toBe(false)
+    expect(wheeledIn(0, 0, 1050, 848)).toBe(false)
   })
 })
