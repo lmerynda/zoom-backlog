@@ -5701,6 +5701,29 @@ try {
       await p.context().close()
     }
 
+    // L3: a stub's first tap shows the link in Details on the card that really leaves it, its heading in view; the second
+    // tap goes on. 200% Payments Q3: the folded "Refunds without tickets" -> "Design fraud rules" blocks "Automate refund
+    // flow" (it flew straight to Q4); 320 sync epic: "Blocks" was 47 px up under the tab row.
+    for (const [name, vp, opt, q, src, far] of [['200%', { width: 720, height: 450 }, { dpr: 2 }, '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'i:it-paym-4-1'], ['320', { width: 320, height: 568 }, { touch: true, dpr: 2 }, '?in=i:e-sync', 'i:sync-queue', 'i:sync-merge']]) {
+      const p = await ctx12(vp, opt)
+      await go12(p, q)
+      const stub = (await p.evaluate(measure12)).find(r => r.stub)
+      if (!stub) { check(`R12 L3 ${name} ${q}: a "+1 link" stub to tap`, false, 'none'); await p.context().close(); continue }
+      const box = await p.locator('#canvas').boundingBox(), at = [box.x + stub.pill[0] + stub.pill[2] / 2, box.y + stub.pill[1] + stub.pill[3] / 2]
+      const tap = async () => { if (opt.touch) await p.touchscreen.tap(at[0], at[1]); else await p.mouse.click(at[0], at[1]); await rest12(p) }
+      await tap()
+      const st = await p.evaluate(() => {
+        const b = document.querySelector('#details ul.links button.found'), panel = b?.closest('.panel')?.getBoundingClientRect(), head = b?.closest('.field')?.querySelector('.label'), r = b?.getBoundingClientRect()
+        return { sel: window.__zb.selected(), title: document.querySelector('#details .title')?.textContent, lit: b?.dataset.node ?? null, focus: document.activeElement?.dataset?.node ?? null, head: head?.textContent, headTop: head && Math.round(head.getBoundingClientRect().top - panel.top), rowBottom: r && Math.round(panel.bottom - r.bottom) }
+      })
+      await shot12(p, `L3-${name}-first-tap`)
+      check(`R12 L3 ${name} ${q}: the stub's first tap selects ${src} and lights and focuses its link to ${far}, the heading "${st.head}" in view above it`, st.sel === src && st.lit === far && st.focus === far && st.headTop >= 0 && st.rowBottom >= 0, JSON.stringify(st))
+      if (await p.evaluate(() => document.getElementById('dock').classList.contains('open'))) { await p.locator('#details ul.links button.found').click(); await rest12(p) } else await tap()
+      const next = await p.evaluate(() => window.__zb.selected())
+      await shot12(p, `L3-${name}-second-tap`)
+      check(`R12 L3 ${name} ${q}: the first tap stays on the link, the second goes on to ${far}`, st.sel === src && next === far, `${st.sel} then ${next}`)
+      await p.context().close()
+    }
   }
   // ======== end round twelve links
 
