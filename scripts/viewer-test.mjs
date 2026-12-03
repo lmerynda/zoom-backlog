@@ -2006,7 +2006,7 @@ try {
     /** C4: a product's column goals read at one size, whole, on one line or two. */
     const goalsAgree = async (p, name) => {
       const goals = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'hgoal'))
-      check(`C4 ${name}: every column's goal is whole and at one size`, goals.length >= 2 && goals.every(t => !t.text.includes('…') && Math.abs(t.px - goals[0].px) < 0.05), goals.map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
+      check(`C4 ${name}: every column's goal is whole, or one line ending in "…" where two do not fit its band (round nine C3), and at one size`, goals.length >= 2 && goals.every(t => (!t.text.includes('…') || (!t.text.includes('\n') && t.text.endsWith('…'))) && Math.abs(t.px - goals[0].px) < 0.05), goals.map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
     }
     for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
       const p = await open4(vp, '?in=p:harbor')
@@ -3427,12 +3427,12 @@ try {
       await p.context().close()
     }
 
-    // C4: an epic's foot keeps its count of items in other horizons on a short line: "0/5 · 3 elsewhere", not "0 of 5 done".
+    // C4: an epic's foot keeps its count on a short line; round nine C2: always "N of M done", only "· 3 elsewhere" drops.
     {
       const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const v = await look6(p)
       const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
-      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere say so on their foot', feet.every(t => /elsewhere$/.test(t)), feet.join(' | '))
+      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere count them as "N of M done", "· K elsewhere" where it fits', feet.every(t => /^\d+ of \d+ done( · \d+ elsewhere)?$/.test(t)), feet.join(' | '))
       await p.context().close()
     }
 
@@ -3605,7 +3605,9 @@ try {
         const outside = id => id !== P && !up(id).includes(P) && !up(P).includes(id)
         // A peer of the place (a column beside the column that is the place, a product beside the product) is held to the
         // place's own name, so a row of columns reads at one size; any other neighbour to the names inside the place too.
-        const peer = id => parent(id) === parent(P) && /^[phd]:/.test(id) && id.slice(0, 2) === P.slice(0, 2)
+        // Done is a column beside the horizons, named with their row (round nine C1).
+        const kind = id => (id.startsWith('d:') ? 'h:' : id.slice(0, 2))
+        const peer = id => parent(id) === parent(P) && /^[phd]:/.test(id) && kind(id) === kind(P)
         for (const t of names) { const c = peer(t.id) ? ownCap : cap; if (outside(t.id) && t.px > c + 0.1) bad.push(`${f(t)} over the place's ${c.toFixed(1)}`) }
       }
       for (const t of words.filter(w => w.role === 'title')) {
@@ -4373,7 +4375,9 @@ try {
             const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = own.length ? Math.min(...own) : cap
             for (const t of names) {
               if (t.id === P || up(t.id).includes(P) || up(P).includes(t.id)) continue
-              const c = parent(t.id) === parent(P) && t.id.slice(0, 2) === P.slice(0, 2) ? ownCap : cap
+              // Done is a column beside the horizons, named with their row (round nine C1).
+              const kind = i => (i.startsWith('d:') ? 'h:' : i.slice(0, 2))
+              const c = parent(t.id) === parent(P) && kind(t.id) === kind(P) ? ownCap : cap
               if (t.px > c + 0.1) out.push(`${P}: ${t.id} ${t.role} ${t.px.toFixed(1)} over ${c.toFixed(1)}`)
             }
             return out
