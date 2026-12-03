@@ -5678,6 +5678,19 @@ try {
       await p.context().close()
     }
 
+    // K3: under reduced motion one notch over This week at 200% lands at once and is drawn so: the map, Details, the crumbs
+    // and the address all name This week with the pointer still (they stayed on Harbor until the pointer moved).
+    {
+      const p = await open11('z200', '?in=p:harbor', { reducedMotion: 'reduce' })
+      const [x, y] = await at11(p, 'h:harbor:week', 0.3)
+      await p.mouse.move(x, y); await p.mouse.wheel(0, -100); await p.waitForTimeout(900)
+      const v = await look11(p, ['h:harbor:week'])
+      const month = await p.evaluate(() => window.__zbText().some(t => t.alpha > 0.5 && t.role === 'htitle' && t.text === 'This month'))
+      check('R11 K3 200% reduced motion: a notch over This week lands and paints at once, Details, crumbs and address with it', v.here === 'h:harbor:week' && v.url === '?in=h:harbor:week' && v.details === 'This week' && v.crumbs.at(-1) === 'This week' && !month, `${say11(v)} url ${v.url} details "${v.details}" crumbs ${v.crumbs.join(' > ')}; This month still drawn: ${month}`)
+      await shot11(p, 'K3-200-reduced-notch')
+      await p.context().close()
+    }
+
   // ======== end round eleven camera
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.

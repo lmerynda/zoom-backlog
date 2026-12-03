@@ -163,7 +163,7 @@ class App implements Ctx {
     new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     await this.loadAll(true)
     this.live()
-    let last = performance.now()
+    let last = performance.now(), drawn = ''
     const frame = (now: number) => {
       const dt = Math.min(64, now - last); last = now
       // Browser zoom or a move to another screen changes the device pixel ratio: draw at the new density so the
@@ -173,6 +173,10 @@ class App implements Ctx {
         this.dirty = true
       }
       const moving = this.cam.step(now, dt)
+      // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
+      // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
+      const at = `${this.cam.x},${this.cam.y},${this.cam.z},${this.cam.w},${this.cam.h}`
+      if (at !== drawn) { drawn = at; this.dirty = true }
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
