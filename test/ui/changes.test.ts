@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, ProductState } from '../../src/core/types.ts'
-import { cardsTouched, chainWords, foldLog, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
+import { cardsTouched, chainWords, foldLog, titleEnd, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
 
 /** A diff as text: removed words in [-…], added words in [+…], the "to" of a replacement as " → ". */
 const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : g.k === 'to' ? ' → ' : `[+${g.t}]`)).join('')
@@ -110,5 +110,21 @@ describe('the log folds a chain of undos and redos into the change it starts fro
     const log = chained()
     expect(chainWords(log[0], log.slice(1, 4))).toBe('undone #10, redone #11, undone #12')
     expect(chainWords(log[0], [{ ...log[1], actor: 'groomer' }])).toBe('undone by the groomer #10')
+  })
+})
+
+describe('the end of a log title that holds its pill', () => {
+  it('splits before the last word, the space kept with the head', () => {
+    expect(titleEnd('Marked "Persist the unsent edit queue to disk" done')).toEqual(['Marked "Persist the unsent edit queue to disk" ', 'done'])
+  })
+  it('keeps a one-word title whole as the end, and an empty or blank title empty', () => {
+    expect(titleEnd('Renamed')).toEqual(['', 'Renamed'])
+    expect(titleEnd('')).toEqual(['', ''])
+    expect(titleEnd('   ')).toEqual(['', ''])
+  })
+  it('drops trailing spaces, keeps runs of spaces in the head, and keeps a non-ASCII last word whole', () => {
+    expect(titleEnd('Moved "Café crème 🙂"  ')).toEqual(['Moved "Café crème ', '🙂"'])
+    expect(titleEnd('Dropped "Zoë’s café"')).toEqual(['Dropped "Zoë’s ', 'café"'])
+    expect(titleEnd('a  b')).toEqual(['a  ', 'b'])
   })
 })

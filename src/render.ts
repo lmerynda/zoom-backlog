@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, pathCrosses, strayLink, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { clearAreas, findPlace, type Rect } from './zoom/logic.ts'
+import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -126,8 +126,6 @@ const fadeOut = (v: number) => Math.max(0, 1 - 2 * v), fadeIn = (v: number) => M
 const CHIP_REACH = 96
 /** A chip further than this many CSS px from where its line leaves the map is joined to the line by a leader. */
 const LEADER = 24
-/** The room in CSS px a phone's tall item leaves under it for its links' chips: a 12 px chip's pill and its margins. */
-const TALL_CHIP_ROOM = 34
 /** A chip keeps this many CSS px clear of what floats over the map (Fit, the minimap). */
 const CHIP_CLEAR = 12
 
@@ -193,6 +191,8 @@ export class Renderer {
    * each frame: a link's chip keeps out of them.
    */
   avoid: [number, number, number, number][] = []
+  /** What floats over the map for a moment (the Undo notice), set by the page: chips keep out of it; words and fits do not. */
+  over: [number, number, number, number][] = []
   /**
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
@@ -301,10 +301,9 @@ export class Renderer {
     const [x, y, w, h] = this.screenRect(i)
     if (w < itemOpenAt(this.cam.w)[1]) return null
     const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
-    // An item with links keeps a chip's row under it (TALL_CHIP_ROOM): its links leave the map, and a face drawn to the map's
-    // foot left their chips no gutter (320: "Retry sends with backoff" a stub over its words).
-    const linked = this.tree.rels.some(n => n === i)
-    const bottom = Math.min(this.cam.h, ...below) - 12 - (linked ? TALL_CHIP_ROOM : 0)
+    // It stops a chip's room above the map's foot, as its landing leaves one over it (logic.ts CHIP_ROOM): a link that
+    // leaves it has a whole chip there (a phone item once Fit left the map: "blocks: Retry sen…" squeezed in at the top).
+    const bottom = Math.min(this.cam.h - CHIP_ROOM + 12, ...below) - 12
     return bottom - y > h ? { node: i, h: bottom - y } : null
   }
 
@@ -1979,7 +1978,7 @@ export class Renderer {
     const narrow = W < 600
     // What floats over the map (Fit, the minimap; not a panel beside it), grown so a chip with `pad` keeps CHIP_CLEAR px
     // from it.
-    const floats = (pad: number) => this.avoid.filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
+    const floats = (pad: number) => [...this.avoid, ...this.over].filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
     this.chips = []
     this.stubs = 0
     // Where it may go, in order: [reach along its edge, room for its label, lines], each 6 px in and 4 px clear, then 2
@@ -2065,16 +2064,21 @@ export class Renderer {
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - 2 - bw, Math.max(2, c.x - bw / 2)), y0 = Math.min(H - 2 - bh, Math.max(2, c.y - bh / 2))
       const floating = floats(1)
+      // Nor on a card its line does not leave (390 This week, once Fit left the map: "Merge edit…" across dark-flash's edge),
+      // nor across the edge of the one it does (cardsFor).
       const at = chipSpot(x0, y0, bw, bh, W, H, [[...placed, ...this.words, ...quotes, ...floating, ...cardsFor(c)]], Infinity, 2, 1)
       if (!at) continue
       const [x, y] = at
       this.stubs++
       placed.push([x, y, bw, bh])
+      // Slid along its edge off words, it is joined to its line by a leader as a chip is (320 item, once Fit left the map:
+      // "Retry send…" 50 px below where its line leaves).
+      const leader = this.leader(c, [x, y, bw, bh], false, this.settle(c.alpha))
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
       this.text(far, 'chip', label, { k: 1, x: x + px - ink[0], y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
       const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
       const hx1 = Math.max(hx + Math.min(44, W), x + bw), hy1 = Math.max(hy + Math.min(44, H), y + bh)
-      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: false, stub: true, path: null })
+      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: !!leader, stub: true, path: leader })
     }
   }
 

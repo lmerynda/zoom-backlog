@@ -149,7 +149,10 @@ standing automation and waits for the user's go.
    reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
-The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
+The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
+change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
+they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
+log) the notice says "Undone: … · Redo" for the seconds left, and a redo closes it. The map's link chips keep clear of it.
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
@@ -239,6 +242,11 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   a Map button beside them, so the card is named once, in Details); the bar is one row
   of Search, ? and More (Back, Forward, Add material, New product) and, below 900 px, a second row for the place;
   the reader fills the screen; no minimap; touch targets 44 px. `src/ui/layout.ts` moves the buttons, ids kept.
+- The map buttons (+, − and Fit) sit on the map's foot only on a map 800 px wide or more. On a narrower map every
+  corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
+  grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
+  toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
+  map is ever under it.
 - Short or narrow screens (200% zoom, below 600 px tall): Details and Changes are tabs so Details gets the dock,
   no minimap, and the breadcrumbs keep the last two names on one line, a long one ending in "…", and fold the rest into "…".
 - First visit: one line over the stage says how to zoom, dive and find the keys, gone for good on the first

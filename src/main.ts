@@ -17,7 +17,8 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
-import { focusGrip, openSheet, PHONE, sheetState } from './ui/layout.ts'
+import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
+import { noteUndid } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -147,6 +148,8 @@ class App implements Ctx {
     // gesture: what is under a finger or the pointer stays there.
     const overlays = new ResizeObserver(() => { if (this.world && !this.gesturing() && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
     for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
+    // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over).
+    new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     await this.loadAll(true)
     this.live()
     let last = performance.now()
@@ -161,6 +164,7 @@ class App implements Ctx {
       const moving = this.cam.step(now, dt)
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+        this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
@@ -468,6 +472,8 @@ class App implements Ctx {
   async undo(productId: ProductId, seq: number) {
     try {
       const c = await api.undo(productId, seq)
+      // The Undo notice for that change, if up, now offers its Redo (and one offering a redo closes).
+      noteUndid(productId, seq, c.seq)
       await this.refreshProduct(productId, c.seq)
       this.follow(productId, c)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
@@ -676,13 +682,12 @@ class App implements Ctx {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
     }
-    // Fit says what it will show: the product the view is in, or everything. On a touch phone, where it has no hover
-    // title, its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; with the
-    // sheet open (Details names the card, the map is short) it keeps to "Fit", so its corner stays 44 px and an open
-    // item beside it keeps the width its quotes need.
+    // Fit says what it will show: the product the view is in, or everything. Off the map (a phone's grip row, the
+    // toolbar) its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; in
+    // the open sheet's top row, beside the tabs and Map, it keeps to "Fit".
     if (this.world) {
-      const fit = $('zoom-fit'), product = !!this.fitTarget()
-      const words = matchMedia(`${PHONE} and (pointer: coarse)`).matches && !sheetState().open ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      const fit = $('zoom-fit'), product = !!this.fitTarget(), home = document.documentElement.dataset.zoom
+      const words = home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
       const say = `${words}: ${product ? 'show this product' : 'show everything'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
@@ -815,9 +820,9 @@ class App implements Ctx {
    * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(): Rect[] {
+  private overlays(els = [$('minimap'), $('zoomctl'), this.dock]): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
-    for (const el of [$('minimap'), $('zoomctl'), this.dock]) {
+    for (const el of els) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }
@@ -1412,10 +1417,12 @@ class App implements Ctx {
   }
 
   /**
-   * A short or narrow stage (200% zoom, a phone, a small window) keeps only Fit, as a touch phone does: + and -
-   * would sit on the cards there, and the wheel, a pinch and the + and - keys zoom.
+   * The map buttons go to their home for the map's width (ui/layout.ts placeZoom: off a narrow map, into the sheet's
+   * grip row or the toolbar). A short or narrow stage (200% zoom, a phone, a small window) keeps only Fit, as a touch
+   * phone does: the wheel, a pinch and the + and - keys zoom.
    */
   private placeButtons() {
+    placeZoom(this.stageEl.clientWidth)
     const compact = this.stageEl.clientHeight < 520 || this.stageEl.clientWidth < 600
     $('zoom-in').hidden = $('zoom-out').hidden = compact
   }
