@@ -98,3 +98,17 @@ function place() {
 }
 phone.addEventListener('change', place)
 place()
+
+/**
+ * Where the map buttons (+, − and Fit) live: on the map's foot on a map 800 px wide or more; on a narrower one, where
+ * every corner of the map is a card's, in the page's chrome: a phone's sheet grip row beside Details, else (200% zoom, a
+ * small window) the toolbar, so nothing on the map is ever under them. Called as the map changes size, before anything
+ * is fitted to what they leave clear; marks the page with it (`data-zoom` on the root) for the stylesheet.
+ */
+export function placeZoom(mapWidth: number) {
+  const home = phone.matches ? 'sheet' : mapWidth < 800 ? 'bar' : 'map', ctl = $('zoomctl'), stage = $('stage')
+  if (home === 'sheet' && ctl.parentElement !== dock) grip.after(ctl)
+  else if (home === 'bar' && ctl.parentElement !== tools) tools.prepend(ctl)
+  else if (home === 'map' && ctl.parentElement !== stage) stage.insertBefore(ctl, $('undo-note'))
+  document.documentElement.dataset.zoom = home
+}
