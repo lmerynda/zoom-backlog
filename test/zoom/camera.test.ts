@@ -53,3 +53,27 @@ describe('a stage that moves on the page mid-gesture keeps the world pinned to t
     expect([c.x, c.y, c.z, c.w, c.h]).toEqual([7, 9, 3, 1000, 500])
   })
 })
+
+// Round twelve P3: under reduced motion + and − and the wheel set the zoom in one frame (1440 eased 3.94 to 5.90 over ~470 ms).
+describe('a zoom with no time to move', () => {
+  it('is at its zoom at once, the point under the cursor kept, and settled', () => {
+    const c = cam(0); c.set(100, 50, 2)
+    const before = c.toWorld(800, 100)
+    c.zoomAt(800, 100, 1.5)
+    expect(c.z).toBeCloseTo(3, 12)
+    c.toWorld(800, 100).forEach((v, k) => expect(v).toBeCloseTo(before[k], 9))
+    expect(c.settled).toBe(true)
+    expect(c.zooming).toBe(false)
+  })
+  it('stops at its ceiling and its floor at once too', () => {
+    const c = cam(0); c.set(0, 0, 2)
+    c.zoomAt(10, 10, 10, 5); expect(c.z).toBeCloseTo(5, 12)
+    c.zoomAt(10, 10, 0.001, Infinity, 0.5); expect(c.z).toBeCloseTo(0.5, 12)
+  })
+  it('eases in over frames when it has time', () => {
+    const c = cam(700); c.set(0, 0, 2)
+    c.zoomAt(500, 250, 1.5)
+    expect(c.z).toBe(2)
+    expect(c.settled).toBe(false)
+  })
+})

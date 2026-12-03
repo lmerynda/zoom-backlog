@@ -84,6 +84,8 @@ let editing: Editing | null = null
 
 function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
+  // Every change made here (Mark done, Drop, Reopen, a move, Rename) says what it did and where to, with an Undo, over the map.
+  const offerUndo = (did: { did: string; tail?: string }) => (c: Change | null) => { if (c) undoNotice({ title: it.title, tail: '', ...did }, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
   const inEpic = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
@@ -104,7 +106,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       if (!next || next === it.title) { cancel(); return }
       // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
       ed.saving = next
-      if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
+      const c = await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
+      if (!c) { ed.saving = undefined; return }
+      offerUndo({ did: 'Renamed', tail: `to "${next}"` })(c)
     }
     // Leaving the editor gives focus back to Rename, not to the page.
     const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
@@ -125,15 +129,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const actions = h('div', { class: 'actions' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
-  // Mark done and Drop take one tap and sit side by side: each says what it did, with an Undo, over the map.
-  const offerUndo = (did: string) => (c: Change | null) => { if (c) undoNotice(did, it.title, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
   if (it.status === 'open') {
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo('Marked done')(c) }) }, 'Mark done'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { if (c) away(); offerUndo('Dropped')(c) }) } }, 'Drop'),
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo({ did: 'Marked done' })(c) }) }, 'Mark done'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { if (c) away(); offerUndo({ did: 'Dropped' })(c) }) } }, 'Drop'),
     )
   } else {
-    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(goTo) }, 'Reopen'))
+    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(c => { goTo(c); offerUndo({ did: 'Reopened' })(c) }) }, 'Reopen'))
   }
 
   // An epic drawn in another horizon (a copy) is that horizon's part of it; its Horizon control still moves the epic's home.
@@ -144,9 +146,10 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
     // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
-    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(goTo); return }
+    const moved = (c: Change | null) => { goTo(c); offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c) }
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(moved); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(goTo)
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')

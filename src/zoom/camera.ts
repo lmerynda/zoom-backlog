@@ -120,6 +120,14 @@ export class Camera {
     const next = this.targetLogZ + Math.log(factor)
     // Past a limit the wheel stops, and never pulls back what a flight already reached.
     this.targetLogZ = factor > 1 ? Math.min(next, Math.max(Math.log(maxZ), this.targetLogZ)) : Math.max(next, Math.min(Math.log(minZ), this.targetLogZ))
+    // With no time to move (reduced motion), the zoom is set at once, the point under the cursor kept: no easing in.
+    if (this.maxFlightMs <= 0) {
+      const a = this.anchor
+      this.z = Math.exp(this.targetLogZ)
+      this.x = a.wx - (a.sx - this.w / 2) / this.z
+      this.y = a.wy - (a.sy - this.h / 2) / this.z
+      this.anchor = null
+    }
   }
 
   /**
