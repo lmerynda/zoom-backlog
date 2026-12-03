@@ -5015,8 +5015,9 @@ try {
       const p = await open9(vp, q, opt)
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · \d+ here( · epic in .+)?)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
-      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with "K here", whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
+      // Round eleven F7: a copy's shorter foot drops "K here" before its home.
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · \d+ here( · epic in .+)?| · epic in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its "K here" or its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
 
@@ -5092,13 +5093,14 @@ try {
       await p.context().close()
     }
     {
-      const p = await open9(phone320[0], '?in=p:harbor', phone320[1])
+      // Round eleven F6: Harbor's landing at 320 keeps its epics folded, so the queue is read at its epic's landing.
+      const p = await open9(phone320[0], '?in=i:e-sync', phone320[1])
       const edges = await p.evaluate(() => window.__zbEdges()), chips = await p.evaluate(() => window.__zbChips())
       // Round ten F2: at 320 the sync epic lands open, its items one across, so its queue's link to "Merge edits…" below the
       // map is the queue's own link (round ten L2: the same at every size): it ends in a chip or a "+1 link" stub naming its
       // card, never a bare line out of the map.
       const sync = edges.filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry')
-      check('R9 C6 phone 320 Harbor: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
+      check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
     // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing

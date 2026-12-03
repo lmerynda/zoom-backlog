@@ -314,19 +314,18 @@ export class Renderer {
 
   /**
    * The least a card's foot and a column's dates are drawn at, CSS px: META_PX, or READ_FLOOR_PX on a map WIDE_FOOT_W or
-   * wider, where 10 px feet under 16 px names read as an afterthought (1920 Atlas Payments), and on a phone, where 10 px
-   * feet under 16 px names read as small print (390 epic landing).
+   * wider, where 10 px feet under 16 px names read as an afterthought (1920 Atlas Payments).
    */
-  private get footPx() { return this.cam.w >= WIDE_FOOT_W || this.cam.w < NARROW_W ? READ_FLOOR_PX : META_PX }
+  private get footPx() { return this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : META_PX }
 
   /**
-   * The least card i's foot is drawn at: footPx, except that on a phone a card deeper than the place's own cards (a
-   * product's overview, its columns' cards two across named at 11 px) keeps META_PX: there the foot follows its name, and
-   * the place's own cards (an epic's items, a column's cards, named 16 px or more) read their feet at READ_FLOOR_PX. A
-   * portfolio's products keep META_PX too: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
+   * The least card i's foot is drawn at: footPx, and on a phone READ_FLOOR_PX for the place's own cards (an epic's items, a
+   * column's cards, named 16 px or more), where 10 px feet under 16 px names read as small print (390 epic landing). A card
+   * deeper than that (a product's overview, its columns' cards two across named at 11 px) keeps META_PX, its foot following
+   * its name; so do a portfolio's products: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
    * for the goal (390 program portfolio).
    */
-  private footPxAt(i: number) { return this.cam.w < NARROW_W && (this.tree.parent[i] !== Math.max(0, this.place) || this.data[i].kind === 'product') ? META_PX : this.footPx }
+  private footPxAt(i: number) { return this.cam.w < NARROW_W && this.tree.parent[i] === Math.max(0, this.place) && this.data[i].kind !== 'product' ? READ_FLOOR_PX : this.footPx }
 
   /**
    * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
