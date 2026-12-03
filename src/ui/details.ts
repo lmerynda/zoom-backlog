@@ -21,14 +21,18 @@ function field(label: string, ...kids: (Node | string)[]) { return h('div', { cl
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
+/** Whether a card is a quarter's column, which says what it holds ("1 epic, 3 items") where another column says its goal. */
+const quarterOf = (d: NodeData) => d.kind === 'horizon' && !!d.horizon && isQuarter(d.horizon)
+
 /**
  * What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). A kind
- * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item".
+ * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item". A quarter says what it
+ * holds once: "Quarter, 1 epic, 3 items" (it said "Horizon, 1 epic or item" over "1 epic, 3 items").
  */
 export function cardWords(d: NodeData): string {
   const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? horizonName(d.horizon) : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
-  const kind = KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
-  return [kind, where, d.foot, d.alert].filter(Boolean).join(', ')
+  const kind = quarterOf(d) ? 'Quarter' : KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
+  return [kind, where, quarterOf(d) ? d.goal : d.foot, d.alert].filter(Boolean).join(', ')
 }
 
 /**
@@ -44,7 +48,7 @@ function inside(ctx: Ctx, d: NodeData) {
   // product's or horizon's goal on a third (zoom-in-architecture's Inside list).
   return field(`Inside · ${kids.length}`, h('ul', { class: 'plain inside' }, ...kids.map(c => {
     const k = bl.data[c]
-    const goal = (k.kind === 'product' || k.kind === 'horizon') && k.goal ? k.goal : null
+    const goal = (k.kind === 'product' || k.kind === 'horizon') && k.goal && !quarterOf(k) ? k.goal : null
     return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
       h('span', { class: 'i-title' }, k.title),
       h('span', { class: 'i-meta' }, cardWords(k)),
@@ -263,7 +267,8 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
+    const q = quarterOf(d)
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([inside(ctx, d)]))
     return
   }
   // Product

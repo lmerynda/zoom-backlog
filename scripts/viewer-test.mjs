@@ -5556,6 +5556,22 @@ try {
       await d.context().close()
     }
 
+    // L6: Details says a quarter once, by what it holds ("Quarter, 1 epic, 3 items", never "Horizon, 1 epic or item" over
+    // "1 epic, 3 items"); Rename and its links (Epic, Blocks) are 24 px targets at 1440 (they were 20).
+    {
+      const p = await open11(p1440[0], '?in=p:atlas-payments&at=p:atlas-payments', p1440[1])
+      const rows = await p.evaluate(() => [...document.querySelectorAll('#details .inside li')].map(li => li.innerText.replace(/\s+/g, ' ').trim()))
+      const quarters = rows.filter(r => /^Q\d \d{4}/.test(r))
+      check('R11 L6 1440 Atlas Payments: every quarter in Details\' Inside list says "Quarter, N epics, M items" once', quarters.length >= 4 && quarters.every(r => /^Q\d \d{4} Quarter, \d+ epics?(, \d+ items?)?$/.test(r)), quarters.slice(0, 3).join(' | '))
+      await p.goto(`${BASE}/?in=h:atlas-payments:2028-Q3&at=h:atlas-payments:2028-Q3`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      const q = await p.evaluate(() => document.getElementById('details').innerText)
+      check('R11 L6 1440 Q3 2028 selected: Details says Quarter and what it holds, never "epic or item"', q.startsWith('Quarter\n') && !q.includes('epic or item') && /\d+ epics?, \d+ items?/.test(q), q.slice(0, 160).replace(/\n/g, ' / '))
+      await p.goto(`${BASE}/?in=i:sync-queue&at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      const sizes = await p.evaluate(() => [...document.querySelectorAll('#details button.ghost, #details .field button.link')].map(b => ({ t: b.textContent, h: b.getBoundingClientRect().height })))
+      await shot11(p, 'L6-1440-details')
+      check('R11 L6 1440 the queue selected: Rename, Epic and Blocks links are 24 px tall or more', sizes.length >= 3 && sizes.every(s => s.h >= 24 - 0.01), sizes.map(s => `${s.t} ${s.h.toFixed(1)}`).join(' | '))
+      await p.context().close()
+    }
   }
   // ======== end round eleven links
 
