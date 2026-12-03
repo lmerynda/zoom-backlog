@@ -134,14 +134,14 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
  * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "0 of 3 done · 1 here · epic in This
- * week" then "0 of 3 done · 1 here". A count always says how many of how many ("N of M done"): only what follows it
- * drops, never its "of M", and a copy keeps its "1 here" (its progress is the epic's, its "here" what it holds). Never
- * "X/Y": one form across a view.
+ * week", then "0 of 3 done · epic in This week" (where the epic is says more than how many of it are here, which the card
+ * shows), then "0 of 3 done". A count always says how many of how many ("N of M done"): only what follows it drops,
+ * never its "of M". Never "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
-  const parts = foot.split(' · '), keep = Math.max(1, parts.findIndex(p => /^\d+ here$/.test(p)) + 1)
-  const forms = parts.map((_, k) => parts.slice(0, parts.length - k).join(' · ')).filter((_, k) => parts.length - k >= keep)
-  return [...new Set(progress && foot ? [...forms, ...(keep > 1 ? [] : [tallyText(progress, foot)])] : forms)]
+  const parts = foot.split(' · '), here = parts.findIndex(p => /^\d+ here$/.test(p))
+  const forms = here > 0 ? [parts, parts.filter((_, k) => k !== here), parts.slice(0, here)].map(f => f.join(' · ')) : parts.map((_, k) => parts.slice(0, parts.length - k).join(' · '))
+  return [...new Set(progress && foot ? [...forms, tallyText(progress, foot)] : forms)]
 }
 
 /**

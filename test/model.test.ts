@@ -401,10 +401,11 @@ describe('footNotes', () => {
     expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
     expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
-  it('shortens an epic copy\'s foot to its progress and how many of its items are here, never to a bare count', () => {
-    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in This week')).toEqual(['0 of 3 done · 1 here · epic in This week', '0 of 3 done · 1 here'])
-    expect(footNotes([12, 120], '12 of 120 done · 14 here · epic in Q2 2027')).toEqual(['12 of 120 done · 14 here · epic in Q2 2027', '12 of 120 done · 14 here'])
-    expect(footNotes([0, 0], 'No items yet · 0 here · epic in Later')).toEqual(['No items yet · 0 here · epic in Later', 'No items yet · 0 here'])
+  it('shortens an epic copy\'s foot by its "here" first, then its home, never to a bare count (council round eleven F7)', () => {
+    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in This week')).toEqual(['0 of 3 done · 1 here · epic in This week', '0 of 3 done · epic in This week', '0 of 3 done'])
+    expect(footNotes([12, 120], '12 of 120 done · 14 here · epic in Q2 2027')).toEqual(['12 of 120 done · 14 here · epic in Q2 2027', '12 of 120 done · epic in Q2 2027', '12 of 120 done'])
+    expect(footNotes([0, 0], 'No items yet · 0 here · epic in Later')).toEqual(['No items yet · 0 here · epic in Later', 'No items yet · epic in Later', 'No items yet'])
+    expect(footNotes([0, 3], '0 of 3 done · 1 here · epic in Später')).toContain('0 of 3 done · epic in Später')
   })
   it('keeps a foot with no tally whole', () => {
     expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])

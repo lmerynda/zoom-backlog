@@ -5496,14 +5496,14 @@ try {
       await p.context().close()
     }
 
-    // F4: a continuation says the epic's progress and its own share ("0 of 3 done · 1 here"), never a bare "1 of 3 here"
-    // beside "0 of 3 done", and carries the same bar as its home.
+    // F4: a continuation says the epic's progress, then its own share ("0 of 3 done · 1 here") and its home where they fit
+    // (round eleven F7 drops the share first), never a bare "1 of 3 here" beside "0 of 3 done", and carries the same bar as its home.
     for (const [[vp, opt, name], q] of [[d1440, '?in=p:harbor'], [phone390, '?in=p:atlas-payments'], [d1920, '?in=p:atlas-payments']]) {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text).join(' ')
-        if (!/^\d+ of \d+ done · \d+ here( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · \d+ here)?( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done · K here" over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -5619,6 +5619,19 @@ try {
       const v = await faces11(p), inner = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && c.parent?.startsWith('i:'))
       check('R11 F6 phone 320 ?in=p:harbor: the product\'s landing draws no epic\'s items', v.here.at(-1) === 'p:harbor' && inner.length === 0, inner.slice(0, 3).map(one11).join(' | '))
       await shot11(p, 'F6-320-harbor')
+      await p.context().close()
+    }
+
+    // F7: a continuation whose whole foot does not fit drops "1 here" before its home: "0 of 3 done · epic in This week" at
+    // 1440 (it said "0 of 3 done · 1 here"), and never "· N here" without its home.
+    for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false], [d1920, '?in=p:harbor', true]]) {
+      const p = await open11(vp, q, opt)
+      const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
+      for (const c of copies) {
+        const foot = c.feet.map(f => f.text).join(' ')
+        if (!/^\d+ of \d+ done( · \d+ here · epic in .+| · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+      }
+      check(`R11 F7 ${name} ${q}: a continuation drops its "here" before its home`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
   }
