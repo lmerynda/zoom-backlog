@@ -122,7 +122,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
   // Mark done and Drop take one tap and sit side by side: each says what it did, with an Undo, over the map.
-  const offerUndo = (did: string) => (c: Change | null) => { if (c) undoNotice(did, it.title, () => void ctx.undo(pid, c.seq)) }
+  const offerUndo = (did: string) => (c: Change | null) => { if (c) undoNotice(did, it.title, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
   if (it.status === 'open') {
     actions.append(
       h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo('Marked done')(c) }) }, 'Mark done'),

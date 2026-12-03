@@ -2715,9 +2715,11 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' over the map, clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('· Undo') && n.float && n.inStage && n.hit.length === 0 && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
-      await p.waitForFunction(() => document.getElementById('undo-note').hidden)
+      // Round nine P2: the notice then offers the Redo, never the Undo again.
+      await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
-      check(`R7 P3 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice goes`, (await status(it.id)) === 'open' && !(await noteBox(p)).shown, await status(it.id))
+      const after = await noteBox(p)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo'`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith('· Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {

@@ -18,6 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { focusGrip, openSheet, PHONE, sheetState } from './ui/layout.ts'
+import { noteUndid } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -482,6 +483,8 @@ class App implements Ctx {
   async undo(productId: ProductId, seq: number) {
     try {
       const c = await api.undo(productId, seq)
+      // The Undo notice for that change, if up, now offers its Redo (and one offering a redo closes).
+      noteUndid(productId, seq, c.seq)
       await this.refreshProduct(productId, c.seq)
       this.follow(productId, c)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
