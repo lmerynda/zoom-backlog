@@ -3415,7 +3415,9 @@ try {
       for (const s of v.chips.filter(c => c.stub).slice(0, 1)) {
         const box = await p.locator('#canvas').boundingBox(), at = [box.x + Math.max(2, s.x + s.w / 2), box.y + Math.max(2, s.y + s.h / 2)]
         await (opt.touch ? p.touchscreen.tap(...at) : p.mouse.click(...at)); await rest6(p)
-        check(`R6 C6 ${name}: a tap on a link's stub selects the card it names`, (await p.evaluate(() => window.__zb.selected())) === s.id, `${s.id} -> ${await p.evaluate(() => window.__zb.selected())}`)
+        // (Round eleven L4: it goes to the link in Details, the card its line leaves selected, the named card the next tap.)
+        const lit = await p.evaluate(() => [...document.querySelectorAll('#details ul.links button.found')].map(b => b.dataset.node))
+        check(`R6 C6 ${name}: a tap on a link's stub selects the card its line leaves and lights the link to the card it names in Details`, (await p.evaluate(() => window.__zb.selected())) === s.near && lit.join() === s.id, `${s.near}/${s.id} -> ${await p.evaluate(() => window.__zb.selected())}, lit ${lit}`)
       }
       await p.context().close()
     }
@@ -5496,6 +5498,25 @@ try {
       const later = said.find(s => s.at === '1440 ?in=h:harbor:later')
       const wrong = said.filter(s => !/^(blocks|waits on): .|^continues (from|in) (This week|This month|Later|Q\d \d{4})$/.test(s.text))
       check('R11 L3: the 1440 Later landing\'s link to This week says "continues from This week", and no chip says "continues:" with a card\'s name', later?.text === 'continues from This week' && wrong.length === 0, `${said.map(s => `${s.at}: ${s.text}`).join(' | ')}`)
+    }
+
+    // L4: at 320 a tap on a "+1 link" stub goes to the link: the card its line leaves selected, the sheet open on Details
+    // with that link's row lit and focused; the named card is the next tap (it jumped to "Merge edits…" with Details folded).
+    for (const q of ['?in=i:e-sync']) {
+      const p = await open11(p320[0], q, p320[1])
+      const stub = (await look11(p)).chips.find(c => c.stub)
+      if (!stub) { check(`R11 L4 phone 320 ${q}: a "+1 link" stub to tap`, false, 'no stub'); await p.context().close(); continue }
+      const box = await p.locator('#canvas').boundingBox()
+      await p.touchscreen.tap(box.x + stub.pill[0] + stub.pill[2] / 2, box.y + stub.pill[1] + stub.pill[3] / 2); await rest11(p)
+      const st = await p.evaluate(() => ({ sel: window.__zb.selected(), open: document.getElementById('dock').classList.contains('open'), focus: document.activeElement?.dataset?.node ?? null, lit: [...document.querySelectorAll('#details ul.links button.found')].map(b => b.dataset.node) }))
+      await shot11(p, `L4-320-${q}`)
+      check(`R11 L4 phone 320 ${q}: a tap on the stub selects ${stub.near}, opens Details and lights and focuses its link to ${stub.id}`, st.sel === stub.near && st.open && st.focus === stub.id && st.lit.join() === stub.id, JSON.stringify(st))
+      const row = p.locator('#details ul.links button.found')
+      const rows = await row.count()
+      if (rows === 1) { await row.click(); await rest11(p) }
+      const next = await p.evaluate(() => window.__zb.selected())
+      check(`R11 L4 phone 320 ${q}: the lit link's tap goes on to ${stub.id}`, rows === 1 && next === stub.id, `${rows} lit rows; ${next}`)
+      await p.context().close()
     }
 
   }

@@ -696,10 +696,11 @@ export class Renderer {
   }
 
   /**
-   * The id of the card a link chip under a screen point names (the card at the link's far end, off the map), as last
-   * drawn; null when no chip is there. A click on a chip goes to that card.
+   * The link chip under a screen point, as last drawn: the card it names (`id`, at the link's far end, off the map), the
+   * card its line leaves (`near`) and whether it is a "+1 link" stub; null when no chip is there. A click on a chip goes
+   * to the card it names; on a stub, to the link in Details.
    */
-  pickChip(sx: number, sy: number): string | null {
+  pickChip(sx: number, sy: number): { id: string; near: string; stub: boolean } | null {
     // On a touch screen a chip (or a stub) takes a tap within 44 px of its middle as well as on it.
     const t = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 22 : 0
     const on = (c: (typeof this.chips)[number], m: number) => sx >= Math.min(c.x, c.x + c.w / 2 - m) && sy >= Math.min(c.y, c.y + c.h / 2 - m) && sx <= Math.max(c.x + c.w, c.x + c.w / 2 + m) && sy <= Math.max(c.y + c.h, c.y + c.h / 2 + m)
@@ -707,7 +708,8 @@ export class Renderer {
     // 320 with the sheet open), unless it is on a stub's painted pill.
     const inside = (r: [number, number, number, number]) => sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3]
     if (this.words.some(inside) && !this.pills.some(inside) && !this.chips.some(c => !c.stub && on(c, 0))) return null
-    return (this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t)))?.id ?? null
+    const c = this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t))
+    return c ? { id: c.id, near: c.near, stub: c.stub } : null
   }
 
   /** The id of the item whose "N quotes in the details panel" line is under a screen point; null when none is. */

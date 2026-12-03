@@ -71,7 +71,7 @@ function itemLink(ctx: Ctx, st: ProductState, id: string) {
   const it = st.items.find(i => i.id === id)
   if (!it) return h('span', { class: 'muted' }, id)
   const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+  return h('button', { class: 'link', type: 'button', 'data-node': `i:${id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -163,8 +163,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     actions,
     it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
-    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
-    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
+    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
     field('Where this comes from', quotes(ctx, st, it.evidence)),
   ]
 }
@@ -202,6 +202,23 @@ export function focusFirstQuote(root: HTMLElement): boolean {
   const q = root.querySelector<HTMLElement>('button.quote')
   q?.focus()
   return !!q
+}
+
+/**
+ * Lights and focuses the row of Details' Blocked by or Blocks list naming card `id` (the way on from a link's "+1 link"
+ * stub), scrolling the panel to it clear of its fading foot; false when Details lists no such link.
+ */
+export function focusLink(root: HTMLElement, id: string): boolean {
+  const el = root.querySelector<HTMLElement>(`ul.links button[data-node="${CSS.escape(id)}"]`)
+  if (!el) return false
+  el.classList.add('found')
+  el.focus({ preventScroll: true })
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (scroller) {
+    const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    if (r.bottom > b.bottom - FADE_PX || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+  }
+  return true
 }
 
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {

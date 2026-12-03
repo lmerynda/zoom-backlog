@@ -123,6 +123,11 @@ button.ghost { background: none; border: 0; color: var(--text); padding: 0; text
 button.link { background: none; border: 0; padding: 0; color: var(--title); text-align: left; text-decoration: underline; text-decoration-color: rgba(241, 245, 249, 0.35); text-underline-offset: 3px; }
 button.link:hover, button.ghost:hover { text-decoration-color: currentColor; }
 button.link:disabled { color: var(--dim); text-decoration: none; cursor: default; }
+/* Rename, and a link on a line of its own (Epic, Blocks), are 24 px targets (WCAG 2.5.8); one inside a sentence keeps its line */
+button.ghost, button.link { min-height: 24px; }
+p button.link { min-height: 0; }
+/* The link a "+1 link" stub went to (details.ts focusLink) */
+ul.links button.found { border-radius: 3px; background: rgba(148, 163, 184, 0.16); box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.55); }
 select { padding: 5px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--solid); }
 ul.plain { list-style: none; margin: 0; padding: 0; }
 ul.plain li { margin: 4px 0; }
