@@ -172,12 +172,20 @@ zooms on to give the open face's quotes their room, and reaching it says once "N
 lands whole where its cards are about nine tenths open there (a product where it is open, its columns drawn whole,
 and its first column's cards are about nine tenths open; a column reads at 100 px of row card); else across its whole width, top first, where they are open that way; else (a
 product on a phone, a program's roadmap on a small window) on its first column, which is then selected, so the
-crumbs and Details name it; a card whose first card has none of its own (an epic on a phone) lands across the clear
-width less 6 px a side where its inside is drawn about three quarters there (390 px), else on its first card (320 px),
-never wider than the map. A product named outright (a search pick, its crumb, an Inside row) is the place even where
+crumbs and Details name it; a card whose first card has none of its own (an epic on a small window) lands across the clear
+width less 6 px a side where its inside is drawn about three quarters there, else on its first card,
+never wider than the map. On a map that reads products by width (a phone, 200%: `readShape`) every landing inside a
+product, the product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
+landing above it; an epic there wraps its items to the map's width, one across under 360 px and two on a 390 phone
+(`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
+there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
+or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
+spot. The layout changes only then or on a go-to, never mid-gesture; a drag never changes the zoom, the place or the
+layout (council round nine). A product named outright (a search pick, its crumb, an Inside row) is the place even where
 its columns cannot be read: it lands whole, and on a phone the sheet opens on its Details, whose Inside list names its
 horizons (council round four). The card a go-to lands on is the place the crumbs, Details and the live line name
-while it flies and until the view is moved (then the deepest card filling the view is, followed down the branch under
+while it flies and until the view is zoomed (a drag, its glide or a key's step at the same zoom keeps the place while
+any of it is on the map; a zoom makes the deepest card filling the view the place, followed down the branch under
 the zoom's anchor, the pointer a wheel turns at or a pinch's centre, and a card goes on to be the place only once it
 spans half the clear width or its siblings are mostly off screen; `findPlace` in `src/zoom/logic.ts`, council round
 six). A landing still flying when the stage changes (the
