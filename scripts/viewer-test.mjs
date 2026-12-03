@@ -3151,9 +3151,6 @@ try {
       const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
       await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
       if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && sel0 === other && s.sel === other, JSON.stringify(s))
-      // A desktop rests where the wheel stopped (the item cropped); at 200% the wheel's rest eases to the item's landing,
-      // whole on the map (round nine K1).
-      else if (vp.width === 720) check(`R7 K2 720: wheeled into ${id} to its limit, it rests on its landing, whole: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] >= 0 && s.r[0] + s.r[2] <= 464, `${JSON.stringify(s)}, selected first ${sel0}`)
       else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, cropped: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && s.r[0] < 0, `${JSON.stringify(s)}, selected first ${sel0}`)
       await p.context().close()
     }

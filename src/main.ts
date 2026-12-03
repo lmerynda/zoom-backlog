@@ -1109,7 +1109,8 @@ class App implements Ctx {
    * landing (logic.ts restRung): the portfolio's fit; the by-width landing of the product under the point; or, inside a
    * product read by width, the landing of the column, epic or item under the point. The layout is switched only here and
    * on a go-to, never mid-gesture or on a pan. A landing taller than the map keeps the point's spot (the part read stays
-   * in view), except that from the portfolio a product lands top first. False with no product on the map.
+   * in view), except that from the portfolio a product lands top first. False with no product on the map, and on past an
+   * item's landing: the view stays (at most at the zoom's ceiling, settleZoom).
    */
   private restOnLanding(sx: number, sy: number): boolean {
     const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage()
@@ -1124,7 +1125,9 @@ class App implements Ctx {
     const rungs: Rung[] = [{ node: 0, w: fr[P * 4 + 2] * fit }, { node: P, w: PRODUCT_FILL * clearW }]
     if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: this.rectOf(P)[2] * l.view[2] }) }
     const to = restRung(now, rungs)
-    if (!to) return false
+    // On past an item's landing toward the zoom's ceiling is no half-way: there the open face takes the room its quotes
+    // need (ceilingPx), and the view stays where the gesture left it.
+    if (!to || (inside && to === rungs.at(-1) && now > to.w && !t.children[to.node].length)) return false
     if (to.node === 0) {
       // The portfolio read by width (a dozen products two across) keeps the gesture's spot, as a product does.
       this.ensureFor(0)
