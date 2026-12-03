@@ -4408,7 +4408,27 @@ try {
     // L8: while wheeling, a neighbour's name never passes the place's (Fable: a band at 21.2 beside the place's 18.8; Opus:
     // the frame the place changes was drawn with the place before it, and so was the last one at rest): sampled on every
     // frame of each notch, a name outside the place is no larger than the place's own and, past its peers (cards of its
-    // kind beside it), than the names inside it.
+    // kind beside it), than the names inside it. The place is the one the last frame was drawn for (__zbPlace): the page's
+    // place moves at once when a rest starts a flight, a frame before the map draws it (1440: Ledgerly's week band at 21.4
+    // read against Harbor's names, on a frame drawn for the portfolio).
+    /** In the page: the names the last frame drew larger than its place allows. */
+    const overPlace8 = () => {
+      const P = window.__zbPlace()
+      const words = window.__zbText().filter(t => t.alpha > 0.5), parent = i => window.__zbParent(i)
+      const up = i => { const out = []; for (let a = parent(i); a; a = parent(a)) out.push(a); return out }
+      const names = words.filter(t => ['title', 'otitle', 'htitle'].includes(t.role)), out = []
+      if (!P) return out
+      const own = names.filter(t => t.id === P).map(t => t.px), kids = names.filter(t => parent(t.id) === P).map(t => t.px)
+      const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = own.length ? Math.min(...own) : cap
+      for (const t of names) {
+        if (t.id === P || up(t.id).includes(P) || up(P).includes(t.id)) continue
+        // Done is a column beside the horizons, named with their row (round nine C1).
+        const kind = i => (i.startsWith('d:') ? 'h:' : i.slice(0, 2))
+        const c = parent(t.id) === parent(P) && kind(t.id) === kind(P) ? ownCap : cap
+        if (t.px > c + 0.1) out.push(`${P}: ${t.id} ${t.role} ${t.px.toFixed(1)} over ${c.toFixed(1)}`)
+      }
+      return out
+    }
     for (const [vp, opt, name, id] of [
       [{ width: 1440, height: 900 }, {}, '1440', 'p:harbor'], [{ width: 1920, height: 1080 }, {}, '1920', 'p:harbor'],
       [{ width: 390, height: 844 }, {}, 'phone 390', 'p:harbor'], [{ width: 1440, height: 900 }, {}, '1440 program', 'p:atlas-payments'],
@@ -4421,23 +4441,7 @@ try {
       for (let k = 0; k < 22; k++) {
         await p.mouse.wheel(0, -100)
         for (let f = 0; f < 10; f++) {
-          const v = await p.evaluate(() => {
-            const P = window.__zb.here().at(-1) || ''
-            const words = window.__zbText().filter(t => t.alpha > 0.5), parent = i => window.__zbParent(i)
-            const up = i => { const out = []; for (let a = parent(i); a; a = parent(a)) out.push(a); return out }
-            const names = words.filter(t => ['title', 'otitle', 'htitle'].includes(t.role)), out = []
-            if (!P) return out
-            const own = names.filter(t => t.id === P).map(t => t.px), kids = names.filter(t => parent(t.id) === P).map(t => t.px)
-            const cap = Math.min(...own, ...(kids.length ? [Math.max(...kids)] : [])), ownCap = own.length ? Math.min(...own) : cap
-            for (const t of names) {
-              if (t.id === P || up(t.id).includes(P) || up(P).includes(t.id)) continue
-              // Done is a column beside the horizons, named with their row (round nine C1).
-              const kind = i => (i.startsWith('d:') ? 'h:' : i.slice(0, 2))
-              const c = parent(t.id) === parent(P) && kind(t.id) === kind(P) ? ownCap : cap
-              if (t.px > c + 0.1) out.push(`${P}: ${t.id} ${t.role} ${t.px.toFixed(1)} over ${c.toFixed(1)}`)
-            }
-            return out
-          })
+          const v = await p.evaluate(overPlace8)
           frames++
           if (v.length) bad.push(`notch ${k + 1} frame ${f}: ${v[0]}`)
           await p.waitForTimeout(16)
@@ -4445,6 +4449,32 @@ try {
       }
       check(`R8 L8 ${name} wheeling into ${id}: on every frame no neighbour is named larger than the place`, bad.length === 0, `${frames} frames; ${bad.slice(0, 3).join(' | ')}`)
       await p.context().close()
+    }
+
+    // R11: a go-to's flight names no neighbour larger than its place on any frame, read after every frame the map draws.
+    // The place's cap was read from what its names would be, not what they were drawn at: a double click on Atlas
+    // Payments' week flew to an item named at 11 px with the columns beside it at 12, from the flight's first frame.
+    for (const [vp, name] of [[{ width: 1440, height: 900 }, '1440'], [{ width: 1920, height: 1080 }, '1920']]) {
+      for (const [q, id, how] of [
+        ['?in=p:atlas-payments', 'h:atlas-payments:week', 'double click'], ['?in=p:harbor', 'h:harbor:week', 'double click'],
+        ['?in=p:harbor', 'h:harbor:month', 'double click'], ['?in=p:harbor', 'h:harbor:week', '+'], ['?in=h:harbor:week', 'p:harbor', 'Escape'], ['', 'p:harbor', 'double click'],
+      ]) {
+        const p = await open8(vp, q)
+        const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(i => window.__zb.cardRect(i), id)
+        await p.evaluate(src => {
+          const look = new Function(`return ${src}`)(), log = (window.__over = { frames: 0, bad: [] })
+          const tick = () => { if (window.__over !== log) return; log.frames++; const v = look(); if (v.length) log.bad.push(`frame ${log.frames}: ${v[0]}`); requestAnimationFrame(tick) }
+          requestAnimationFrame(tick)
+        }, overPlace8.toString())
+        const x = b.x + r[0] + r[2] / 2, y = b.y + r[1] + r[3] / 2
+        if (how === 'double click') await p.mouse.dblclick(x, y)
+        else if (how === '+') { await p.mouse.move(x, y); await p.keyboard.press('+') }
+        else await p.keyboard.press('Escape')
+        await p.waitForTimeout(150); await rest8(p)
+        const log = await p.evaluate(() => { const l = window.__over; window.__over = null; return l })
+        check(`R11 ${name} ${how} on ${id} from ${q || 'the portfolio'}: on every frame drawn no neighbour is named larger than the place`, log.frames >= 10 && log.bad.length === 0, `${log.frames} frames; ${log.bad.slice(0, 3).join(' | ')}`)
+        await p.context().close()
+      }
     }
 
     // L6: an item that is the place draws only its own links (the cache item has no blockers, yet showed "waits on:
