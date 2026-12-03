@@ -4872,7 +4872,7 @@ try {
       await p.context().close()
       const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
       const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
-      check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.leader, JSON.stringify(retry))
+      check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
       await shot9(s, 'C6-phone-320-item')
       await s.context().close()
     }
