@@ -5285,7 +5285,8 @@ try {
     /** What is wrong with a chip's words: a chip says its verb and the card's whole name, or 14 letters of it and "…"; a stub "+N link(s)". */
     const says10 = c => {
       if (c.stub) return /^\+\d+ links?$/.test(c.text) ? null : `stub "${c.text}"`
-      const m = c.text.replace(/\n/g, ' ').match(/^(blocks|waits on|continues): (.+?)( \+\d+)?$/)
+      if (/^continues (from|in) /.test(c.text)) return null
+      const m = c.text.replace(/\n/g, ' ').match(/^(blocks|waits on): (.+?)( \+\d+)?$/)
       if (!m) return `"${c.text}" has no verb`
       return m[2].endsWith('…') && [...m[2]].length - 1 < 14 ? `"${c.text}" keeps under 14 letters of the name` : null
     }
@@ -5481,6 +5482,21 @@ try {
       await p.context().close()
     }
     check('R11 L1: the narrow maps above drew chips to check', seen11 >= 10, String(seen11))
+
+    // L3: a chip naming an item says how the two are tied; "continues" names the epic going on in another horizon by that
+    // horizon (1440's Later landing said "continues: Persist the unsent edit queue to disk", a link between two items).
+    {
+      const said = []
+      for (const [[vp, opt, name], q] of [[p1440, '?in=h:harbor:later'], [p1440, '?in=h:harbor:month'], [p1440, '?in=p:harbor'], [p390, '?in=h:harbor:month'], [p200, '?in=h:harbor:later']]) {
+        const p = await open11(vp, q, opt)
+        said.push(...(await look11(p)).chips.filter(c => !c.stub).map(c => ({ at: `${name} ${q}`, text: c.text.replace(/\n/g, ' ') })))
+        if (q === '?in=h:harbor:later' && name === '1440') await shot11(p, 'L3-1440-later')
+        await p.context().close()
+      }
+      const later = said.find(s => s.at === '1440 ?in=h:harbor:later')
+      const wrong = said.filter(s => !/^(blocks|waits on): .|^continues (from|in) (This week|This month|Later|Q\d \d{4})$/.test(s.text))
+      check('R11 L3: the 1440 Later landing\'s link to This week says "continues from This week", and no chip says "continues:" with a card\'s name', later?.text === 'continues from This week' && wrong.length === 0, `${said.map(s => `${s.at}: ${s.text}`).join(' | ')}`)
+    }
 
   }
   // ======== end round eleven links

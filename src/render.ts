@@ -2018,11 +2018,18 @@ export class Renderer {
         const [px, py] = endIn ? [at[0], at[1]] : [at[n - 2], at[n - 1]]
         // The chip names the card the link really ends at, not the card that end is lifted to off the map ("This
         // month"); several such cards read as the first and how many more.
-        const ends = continues && this.data[far].kind === 'epic' ? [far] : this.farEnds(far, near)
+        const ends = this.farEnds(far, near)
         // The part that leaves the map is drawn with its chip (drawChips), so it can end at the chip.
         leaving = at
         const tip = at === last && endIn, back = !!e.both && at === first && startIn
-        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, id: this.data[ends[0]].id, near, prefix: continues ? 'continues: ' : endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
+        // A chip that names an item says how the two are tied ("waits on:", "blocks:"); "continues" names the epic going on
+        // in another horizon, by that horizon: "continues from This week" (1440's Later landing said "continues: Persist the
+        // unsent edit queue to disk", a link between two items of one epic read as an epic).
+        const epic = continues ? this.farEpic(far, near) : -1
+        const says = epic > 0
+          ? { id: this.data[epic].id, prefix: `continues ${this.data[epic].copyOf ? 'in' : 'from'} `, title: this.data[this.tree.parent[epic]].title, more: 0 }
+          : { id: this.data[ends[0]].id, prefix: endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1 }
+        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, near, ...says, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
       }
       this.edgesDrawn.push({ s: e.s, t: e.t, kind: continues ? 'continues' : 'blocks', parts })
       for (const sp of parts) if (sp !== leaving) part(sp, sp === last && endIn, !!e.both && sp === first && startIn)
@@ -2036,17 +2043,37 @@ export class Renderer {
    * drawn as itself: the line is that epic continuing into another horizon, not one card blocking another.
    */
   private insideOneEpic(s: number, t: number): boolean {
-    const epicCard = (n: number) => { for (let a = n; a > 0; a = this.tree.parent[a]) if (this.data[a].kind === 'epic' && this.data[a].itemId) return a; return -1 }
     const rels = this.tree.rels
     let id: string | null = null
     for (let k = 0; k < rels.length; k += 2) {
       const a = rels[k], b = rels[k + 1], ra = this.rep(a), rb = this.rep(b)
       if (!((ra === s && rb === t) || (ra === t && rb === s))) continue
-      const ea = epicCard(a), eb = epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
+      const ea = this.epicCard(a), eb = this.epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
       if (!ia || ea === eb || eb < 0 || this.data[eb].itemId !== ia || (id && id !== ia) || ra === a || rb === b) return false
       id = ia
     }
     return id != null
+  }
+
+  /** The epic card (a home or a copy in another horizon) holding card n, or n itself; -1 when it is in none. */
+  private epicCard(n: number): number {
+    for (let a = n; a > 0; a = this.tree.parent[a]) if (this.data[a].kind === 'epic' && this.data[a].itemId) return a
+    return -1
+  }
+
+  /**
+   * The epic card a "continues" link from `near` reaches on the far side: `far` itself, or the card of that epic holding
+   * the far end of a link drawn as the line (its home in This week, when the line ends on the This week column).
+   */
+  private farEpic(far: number, near: number): number {
+    if (this.data[far].kind === 'epic' && this.data[far].itemId) return far
+    const rels = this.tree.rels
+    for (let k = 0; k < rels.length; k += 2) {
+      const a = rels[k], b = rels[k + 1]
+      const end = this.rep(a) === far && this.rep(b) === near ? a : this.rep(b) === far && this.rep(a) === near ? b : -1
+      if (end >= 0 && this.epicCard(end) > 0) return this.epicCard(end)
+    }
+    return -1
   }
 
   /**
