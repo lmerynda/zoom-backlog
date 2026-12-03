@@ -119,8 +119,8 @@ describe('a product read by width', () => {
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
   const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read) }
-  it('wraps its items to the map\'s width: stacked one across under 360 px, two on a 390 phone and at 200%', () => {
-    for (const [width, across] of [[320, 1], [359, 1], [360, 2], [390, 2], [464, 2], [540, 3]]) {
+  it('wraps its items to the map\'s width: two across on every phone and at 200%, three from 480 px', () => {
+    for (const [width, across] of [[300, 1], [320, 2], [390, 2], [464, 2], [479, 2], [480, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
       expect(n.size).toEqual(epicCard(3, { width, across: 2 }).size)
       // Its items' rows and gutters down, at the card's inner width as many base cards and gutters across as it takes.
@@ -144,7 +144,7 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       const bl = build({ width, across: 2 }), local = new Map<number, LocalLayout>()
       for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
         // The epic's items packed as ELK packs them: a gutter round and between, as many across as epicCard wraps them.
-        const across = width < 360 ? 1 : 2
+        const across = 2
         const cells = j.cells ?? j.children.map((_, k): [number, number] => [k % across, Math.floor(k / across)])
         const g = gridPlace(cells, j.sizes, j.gap)
         local.set(j.id, { id: j.id, w: g.w, h: g.h, children: j.children, pos: g.pos, size: j.sizes.flat(), gap: j.gap, routes: [] })

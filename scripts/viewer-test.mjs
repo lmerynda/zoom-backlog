@@ -2160,9 +2160,9 @@ try {
     }
 
     // C3: the selection's ring is drawn only around a card the map draws: an item inside a closed epic is ringed, dashed,
-    // where it is drawn.
+    // where it is drawn. (This month's landing on a phone opens its epics, read by width: round nine K2; the product's does not.)
     {
-      const p = await open5({ width: 390, height: 844 }, '?in=h:harbor:month&at=i:sync-merge', phone)
+      const p = await open5({ width: 390, height: 844 }, '?in=p:harbor&at=i:sync-merge', phone)
       const ring = await p.evaluate(() => window.__zbRing())
       const drawn = !!ring && await p.evaluate(id => window.__zbCards().some(c => c.id === id), ring.id)
       check('R5 C3 phone 390: an item drawn nowhere is ringed where it is drawn, dashed', !!ring && drawn && ring.dashed && ring.id !== 'i:sync-merge', JSON.stringify(ring))
@@ -2215,7 +2215,7 @@ try {
 
     // C6: the cards of one column name themselves at one size.
     for (const [vp, extra, q, col, name] of [
-      [{ width: 390, height: 844 }, phone, '?in=h:harbor:month&at=i:sync-merge', 'h:harbor:month', 'phone 390 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', 'h:harbor:month', '1440 This month'],
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor&at=i:sync-merge', 'h:harbor:month', 'phone 390 This month in Harbor'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', 'h:harbor:month', '1440 This month'],
     ]) {
       const p = await open5(vp, q, extra)
       const kids = await p.evaluate(c => window.__zb.children(c).map(k => k.id), col)
@@ -2473,16 +2473,17 @@ try {
       }
     }
 
-    // K6: a link's `at` card is in sight: where the `in` place's landing cannot show it (320 lands the epic on its first
-    // card), it lands on the `at` card; where it can, the place is the epic. The grip names the last crumb.
-    for (const [vp, places] of [[{ width: 320, height: 568 }, ['i:sync-retry']], [{ width: 390, height: 844 }, ['i:e-sync', 'i:sync-retry']], [{ width: 1440, height: 900 }, ['i:e-sync']]]) {
+    // K6: a link's `at` card is in sight: where the `in` place's landing cannot show it, it lands on the `at` card; where
+    // it can, the place is the epic (320 too, its items wrapped to the map: round nine K3). The grip names the last crumb.
+    for (const [vp, places] of [[{ width: 320, height: 568 }, ['i:e-sync']], [{ width: 390, height: 844 }, ['i:e-sync', 'i:sync-retry']], [{ width: 1440, height: 900 }, ['i:e-sync']]]) {
       const p = await open5(vp, '?in=i:e-sync&at=i:sync-retry', { touch: vp.width < 600 })
       const s = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1) }))
       check(`K6 ${vp.width} ?in=i:e-sync&at=i:sync-retry: the selected card is whole in the clear area, the place ${places.join(' or ')}`, s.sel === 'i:sync-retry' && places.includes(s.here) && await wholeInClear(p, 'i:sync-retry'), JSON.stringify(s))
       if (vp.width === 320) await p.screenshot({ path: `${SHOTS}/K6-320-in-at.png` })
       await p.context().close()
     }
-    for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-retry']) {
+    // (With `at` a card the epic's landing shows, the epic stays the place and the grip names the selection, as at 390.)
+    for (const q of ['?in=i:e-sync']) {
       const p = await open5({ width: 320, height: 568 }, q, { touch: true })
       const words = await p.evaluate(() => [document.getElementById('grip-name').textContent.trim(), [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.textContent.trim()])
       check(`K6 320 ${q}: the grip names the card the last crumb names`, !!words[0] && words[0] === words[1], words.join(' | '))
@@ -3804,7 +3805,7 @@ try {
     for (const [vp, q, opt, name] of [
       [{ width: 720, height: 450 }, '', { dpr: 2 }, '200% program portfolio'], [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'],
       [{ width: 1440, height: 900 }, '', {}, '1440 program portfolio'], [{ width: 390, height: 844 }, '', { touch: true }, 'phone 390 program portfolio'],
-      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=h:atlas-payments:week', { dpr: 2 }, '200% Atlas Payments This week'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
     ]) {
       const p = await open7(vp, q, opt)
       const feet = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/\n/g, ' ') })))
@@ -3840,8 +3841,8 @@ try {
     // C7: a product's row of columns names them at one size (200%: Later cut by the dock at 11 px beside 16 px); a column the
     // map cuts keeps that size or leaves its name out.
     for (const [vp, q, opt, name] of [
-      [{ width: 720, height: 450 }, '?in=h:harbor:week', { dpr: 2 }, '200% Harbor This week'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
-      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=h:atlas-payments:week', { dpr: 2 }, '200% Atlas Payments This week'],
+      [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'], [{ width: 1440, height: 900 }, '?in=p:harbor', {}, '1440 Harbor'],
+      [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
     ]) {
       const p = await open7(vp, q, opt)
       const bands = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'htitle' && /^[hd]:/.test(t.id)).map(t => [t.id, t.px]))
@@ -4155,14 +4156,16 @@ try {
     {
       const p = await open8({ width: 320, height: 568 }, '?in=h:harbor:week', { touch: true, dpr: 2 })
       const cdp = await p.context().newCDPSession(p), box = await p.locator('#canvas').boundingBox(), w = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
-      const x = box.x + w[0] + w[2] + 4, y = box.y + w[1] + 60
+      // This week lands across the map (round nine K2): the gutter is the one under it, above This month. A pinch at rest
+      // eases to the nearest landing (round nine K1), or, stopped past an item's landing, onto that item at its ceiling.
+      const x = box.x + w[0] + w[2] / 2, y = box.y + Math.min(w[1] + w[3] + 12, 400)
       const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
       await touch('touchStart', 10)
-      for (let k = 1; k <= 40; k++) { await touch('touchMove', 10 + k * 4); await p.waitForTimeout(8) }
-      await touch('touchEnd', 170); await p.waitForTimeout(300); await rest8(p)
-      const s = await p.evaluate(() => ({ week: window.__zb.cardRect('h:harbor:week').map(Math.round), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, z: window.__zb.zoom() }))
+      for (let k = 1; k <= 40; k++) { await touch('touchMove', 10 + k * 3.5); await p.waitForTimeout(8) }
+      await touch('touchEnd', 150); await p.waitForTimeout(300); await rest8(p)
+      const s = await p.evaluate(() => { const here = window.__zb.here().at(-1); return { here, r: window.__zb.cardRect(here).map(Math.round), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, z: window.__zb.zoom() } })
       await shot8(p, 'K8-ceiling-320')
-      check('R8 K8 phone 320: a pinch stopped at the ceiling in a gutter eases onto the nearest column, which covers the map', s.week[0] <= 0 && s.week[0] + s.week[2] >= s.W && s.week[1] <= 0 && s.week[1] + s.week[3] >= s.H, JSON.stringify(s))
+      check('R8 K8 phone 320: a pinch stopped at the ceiling in a gutter eases onto the nearest card, the place, across the map or covering its width', s.here !== 'p:harbor' && ((s.r[0] >= 0 && s.r[0] + s.r[2] <= s.W && s.r[2] >= 0.85 * s.W) || (s.r[0] <= 0 && s.r[0] + s.r[2] >= s.W)) && s.r[1] < s.H && s.r[1] + s.r[3] > 0, JSON.stringify(s))
       await p.context().close()
     }
     {
@@ -4314,7 +4317,11 @@ try {
       const bad = []
       let cut = 0
       for (let k = 0; k < 8; k++) {
-        await p.mouse.wheel(0, -100); await rest8(p)
+        // At 200% a wheel's rest eases back to Later's landing (round nine K1): the map is dragged up 40 px a step instead,
+        // so Later's band runs under the map's top.
+        if (name === '200%') { const at = [b.x + b.width / 2, b.y + b.height / 2]; await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0], at[1] - 40, { steps: 6 }); await p.mouse.up() }
+        else await p.mouse.wheel(0, -100)
+        await rest8(p)
         const v = await look8(p)
         for (const id of ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor']) {
           const band = await p.evaluate(i => window.__zbBand(i), id), inside = await p.evaluate(i => window.__zbInside(i), id)
@@ -4573,7 +4580,7 @@ try {
       await p.context().close()
     }
     // K3: an epic's link lands on the epic read by width, never wider than the map, nothing selected, its items wrapped to
-    // the map's width (stacked one across at 320, two across at 390 and 200%) and whole across it (320: e-sync 372 px on a 320 map; 390 and 200%: e-search
+    // the map's width (two across on a phone and at 200%) and whole across it (320: e-sync 372 px on a 320 map; 390 and 200%: e-search
     // 551 px, its third item cut); a double tap on the epic lands on the epic, not its first item (320 went to i:sync-queue).
     /** A card within the map's width, across 0.85 of it or more, its top in the first 40 px or the card whole on the map. */
     const spans = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[0] + r[2] <= v.W + 0.5 && r[2] >= 0.85 * v.W && r[1] >= -0.5 && (r[1] <= 40 || r[1] + r[3] <= v.H + 0.5) }
@@ -4583,8 +4590,7 @@ try {
         const kids = (await p.evaluate(e => window.__zb.children(e), epic)).map(k => k.id)
         const v = await look9(p, [epic, ...kids])
         const inside = kids.every(k => v.r[k] && v.r[k][0] >= v.r[epic][0] && v.r[k][0] + v.r[k][2] <= v.r[epic][0] + v.r[epic][2] && v.r[k][2] >= 0.3 * v.r[epic][2])
-        const stacked = name !== '320' || kids.every((k, n) => n === 0 || v.r[k][1] > v.r[kids[n - 1]][1] + v.r[kids[n - 1]][3] - 1)
-        check(`R9 K3 ${name}: ${epic}'s link lands on it read by width, nothing selected, its items within it${name === '320' ? ', stacked one across' : ''}`, v.here.at(-1) === epic && v.sel === null && spans(v, epic) && inside && stacked, JSON.stringify(v.r))
+        check(`R9 K3 ${name}: ${epic}'s link lands on it read by width, nothing selected, its items within it`, v.here.at(-1) === epic && v.sel === null && spans(v, epic) && inside, JSON.stringify(v.r))
         await shot9(p, `K3-${name}-${epic}`)
         await p.context().close()
       }

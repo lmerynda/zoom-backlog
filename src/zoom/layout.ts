@@ -135,17 +135,17 @@ export function stackedSize(lanes: number, heights: number[], band: number): [nu
 /** An epic's band, in units: its header share (0.16) of a base card, as on a row card. */
 export const EPIC_BAND = 24
 /**
- * The read width (CSS px) an epic read by width takes for each of its items across. One across everywhere would make a
- * 390 phone's or 200%'s product (two columns across) a stack of tall closed epics, mostly empty: two across keeps them
- * near a row card's height there.
+ * The read width (CSS px) an epic read by width takes for each of its items across. One across would make an epic as
+ * tall as its items stacked: on a 390 phone or at 200% (two columns across) a tall closed card, mostly empty; at 320 an
+ * epic open at the product's landing, its band too small to name, filling the map in place of This week's list.
  */
-export const EPIC_ITEM_PX = 180
+export const EPIC_ITEM_PX = 160
 
 /**
  * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, and as tall as its items
- * need wrapped to the map's width, as many across as the read width has EPIC_ITEM_PX for (one across, stacked, under 360
- * px: a 320 phone; two on a 390 phone and at 200%), each a base card with a gutter round it as placeWorld packs them; its
- * band EPIC_BAND units. So an epic landed by width is never wider than the map.
+ * need wrapped to the map's width, as many across as the read width has EPIC_ITEM_PX for (two on every phone and at
+ * 200%), each a base card with a gutter round it as placeWorld packs them; its band EPIC_BAND units. So an epic landed by
+ * width is never wider than the map, and at a product's landing it stays about a row card's height.
  */
 export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number } {
   const across = Math.max(1, Math.min(n, Math.floor(read.width / EPIC_ITEM_PX))), rows = Math.ceil(n / across)
