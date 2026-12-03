@@ -6231,6 +6231,17 @@ try {
       await p.context().close()
     }
 
+    // P3: under reduced motion + on a desktop sets the zoom in one frame (1440 eased 3.94 to 5.90 over ~470 ms).
+    {
+      const p = await open12('d1440', '?in=p:harbor', { reducedMotion: 'reduce' })
+      await p.locator('#canvas').focus()
+      await p.evaluate(() => { window.__tl12 = []; const t0 = performance.now(); const f = () => { window.__tl12.push(window.__zb.zoom()); if (performance.now() - t0 < 1200) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await p.waitForTimeout(100); await p.keyboard.press('+'); await p.waitForTimeout(1300)
+      const tl = await p.evaluate(() => window.__tl12), steps = tl.filter((z, k) => k > 0 && Math.abs(Math.log(z / tl[k - 1])) > 1e-6).length
+      check('R12 P3 1440 reduced motion: + sets the zoom in one frame', steps === 1 && tl.at(-1) > tl[0] * 1.2, `${steps} frames moved, ${tl[0].toFixed(3)} -> ${tl.at(-1).toFixed(3)}`)
+      await p.context().close()
+    }
+
   }
   // ======== end round twelve page
 
