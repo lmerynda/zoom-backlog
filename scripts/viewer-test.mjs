@@ -4283,7 +4283,8 @@ try {
       const v = await look8(p), subs = v.words.filter(t => t.role === 'hsub'), bad = []
       for (const s of subs) {
         const t = v.words.find(w => w.id === s.id && w.role === 'htitle'), band = await p.evaluate(i => window.__zbBand(i), s.id)
-        if (!t || s.px > 0.6 * t.px + 0.05) bad.push(`${s.id} "${s.text}" ${s.px.toFixed(1)} beside ${t?.px.toFixed(1)}`)
+        // At most 0.6 of the name, or its 11 px floor where that is at most 0.7 of it (round nine C4).
+        if (!t || (s.px > 0.6 * t.px + 0.05 && !(s.px <= 11.05 && 11 <= 0.7 * t.px + 0.05))) bad.push(`${s.id} "${s.text}" ${s.px.toFixed(1)} beside ${t?.px.toFixed(1)}`)
         const right = Math.min(band[0] + band[2], v.W) - (s.box[0] + s.box[2])
         if (right < 16 - 0.5) bad.push(`${s.id} "${s.text}" ${right.toFixed(1)} px from the band's edge`)
       }
@@ -4532,6 +4533,22 @@ try {
       }
       check(`R9 C3 ${name} ${q}: every column's goal ends 3 px or more inside its band`, goals.length >= 1 && bad.length === 0, `${goals.length} goals; ${bad.slice(0, 4).join(' | ')}`)
       await shot9(p, `C3-${name}-${q}`)
+      await p.context().close()
+    }
+
+    // C4: a window is shown wherever its band has room for it at 0.6 of the name, or at its 11 px floor where that is at
+    // most 0.7 of the name (390's quarters, at 15.8 px, had room and no dates: 0.6 of their name was under the floor).
+    for (const [[vp, opt, name], q] of [[phone390, '?in=p:atlas-payments'], [phone390, '?in=p:trailhead']]) {
+      const p = await open9(vp, q, opt)
+      const v = await look9(p), quarters = v.words.filter(w => w.role === 'htitle' && /^Q\d \d{4}$/.test(w.text)), bad = []
+      for (const t of quarters) {
+        const s = v.words.find(w => w.id === t.id && w.role === 'hsub'), b = await p.evaluate(i => window.__zbBand(i), t.id)
+        if (b[0] < 0 || b[0] + b[2] > v.W) continue
+        if (!s) bad.push(`${one9(t)} without its window`)
+        else if (s.px < 11 - 0.05 || s.px > Math.max(0.6 * t.px, 11) + 0.05 || s.px > 0.7 * t.px + 0.05) bad.push(`${one9(s)} beside ${one9(t)}`)
+      }
+      check(`R9 C4 ${name} ${q}: every whole quarter's band shows its window, 11 px to 0.7 of its name`, quarters.length >= 1 && bad.length === 0, `${quarters.length} quarters; ${bad.slice(0, 4).join(' | ')}`)
+      await shot9(p, `C4-${name}-${q}`)
       await p.context().close()
     }
   }

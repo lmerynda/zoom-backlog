@@ -41,6 +41,8 @@ const COLUMN_OPEN_A = 80, COLUMN_OPEN_B = 105
 const COLUMN_TITLE = 26, COLUMN_SUB = 22
 /** A column band's window ("30 Nov–6 Dec") is at most this share of its name's size, this many CSS px in from the band's right edge. */
 const SUB_K = 0.6, SUB_PAD_PX = 16
+/** A window under a small name may take its floor (11 px) up to this share of the name's size, rather than be left out. */
+const SUB_K_FLOOR = 0.7
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
@@ -1721,11 +1723,15 @@ export class Renderer {
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
         // narrow for that, as far in as the name is from the other edge (9 units: Harbor's This week at 1440); else the band
-        // leaves it to the column's closed face and Details.
-        const gap = Math.min(9, 6 / o.k)
-        const at = (pad: number) => ({ pad, size: d.sub ? Math.floor(Math.min(subS, name * SUB_K, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) * 4) / 4 : 0 })
-        const wide = at(Math.max(9, SUB_PAD_PX / o.k)), { pad, size: subAt } = wide.size >= Math.max(fl, 11 / o.k) ? wide : at(9)
-        if (subAt >= Math.max(fl, 11 / o.k)) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        // leaves it to the column's closed face and Details. Under a name whose SUB_K is under that floor, the window takes the
+        // floor where that is at most SUB_K_FLOOR of the name: a phone's 15.8 px column names keep their dates.
+        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, 11 / o.k), most = Math.max(name * SUB_K, dfl <= name * SUB_K_FLOOR + 1e-9 ? dfl : 0)
+        const at = (pad: number) => {
+          const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) : 0
+          return { pad, size: fit >= dfl - 1e-9 ? Math.max(dfl, Math.floor(fit * 4) / 4) : 0 }
+        }
+        const wide = at(Math.max(9, SUB_PAD_PX / o.k)), { pad, size: subAt } = wide.size >= dfl - 1e-9 ? wide : at(9)
+        if (subAt >= dfl - 1e-9) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
         // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
         // whole goal is in Details), never a line over the band's edge.
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
