@@ -695,7 +695,7 @@ try {
   check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
   const redoRow = (await api('/api/products/harbor')).changes.find(c => c.seq === moveSeq + 2).reason
   const moveRow = page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"]`)
-  check('P4 the move, its undo and its redo are one row: "redone", the chain in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && (await moveRow.locator('.reason .state').innerText()) === 'redone' && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`undone #${moveSeq + 1}, redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
+  check('P4 the move, its undo and its redo are one row: "redone", its last step in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && (await moveRow.locator('.reason .state').innerText()) === 'redone' && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
   check('P9 the fake server logs a redo by the first change, as the server does, not a nested chain', redoRow.startsWith(`Redo of change ${moveSeq}: Moved `) && !/(Undo|Redo|Undid).*(Undo|Redo|Undid)/.test(redoRow), redoRow)
   await page.locator('#details [data-act="move"]').selectOption(dark0)
   await settle()
@@ -4457,7 +4457,8 @@ try {
       // Each end of each painted pill (5 px past its words) goes to the card it names, tapped on a fresh landing.
       const miss = []
       for (const l of labels) {
-        const c = v.chips.find(k => k.text.replace(/\n/g, ' ') === l.text.replace(/\n/g, ' '))
+        // By where its words lie: two stubs may both say "+1 link" (round ten L1).
+        const c = v.chips.find(k => k.text.replace(/\n/g, ' ') === l.text.replace(/\n/g, ' ') && l.box[0] >= k.x - 1 && l.box[0] + l.box[2] <= k.x + k.w + 1 && l.box[1] >= k.y - 1 && l.box[1] + l.box[3] <= k.y + k.h + 1)
         for (const x of [l.box[0] - 5, l.box[0] + l.box[2] + 5]) {
           const t = await open8(vp, q, opt)
           if (sheet) { await t.locator('#dock .grip').click(); await rest8(t) }
@@ -4947,7 +4948,7 @@ try {
     }
 
     // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … · Redo' (never
-    // still Undo), and a redo closes it.
+    // still Undo); round ten L4: a redo says 'Redone: … · Undo'.
     const harbor9 = () => api('/api/products/harbor')
     const status9 = async id => (await harbor9()).items.find(i => i.id === id).status
     const note9 = p => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? null : n.innerText.replace(/\s+/g, ' ').trim() })
@@ -4965,24 +4966,26 @@ try {
       await shot9(p, 'P2-1440-ctrl-z')
       check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" · Redo\', never Undo', byKey === `Undone: marked done "${it.title}" · Redo`, `${byKey}; ${await status9(it.id)}`)
       await p.keyboard.press('Control+Shift+z')
-      const redone = await until9(p, async () => (await status9(it.id)) === 'done' && (await note9(p)) === null, 'redone and closed')
-      check('R9 P2 1440: Ctrl+Shift+Z redoes it and the notice closes', redone === true, String(redone))
+      const redone = await until9(p, async () => (await status9(it.id)) === 'done' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
+      await shot9(p, 'P2-1440-ctrl-shift-z')
+      check('R10 L4 1440: Ctrl+Shift+Z redoes it and the notice says \'Redone: marked done "…" · Undo\'', redone === `Redone: marked done "${it.title}" · Undo`, `${redone}; ${await status9(it.id)}`)
       await synced9(p); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the notice's own Undo, then its Redo.
       await p.locator('#details [data-act="drop"]').click()
-      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      // The notice still says the last undo's step until Drop's own replaces it.
+      await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Dropped') })
       await p.locator('#undo-note [data-act="undo-note"]').click()
       const byNote = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
       check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" · Redo\'', byNote === `Undone: dropped "${it.title}" · Redo`, `${byNote}; ${await status9(it.id)}`)
       await p.locator('#undo-note [data-act="undo-note"]').click()
-      const byRedo = await until9(p, async () => (await status9(it.id)) === 'dropped' && (await note9(p)) === null, 'redone and closed')
-      check('R9 P2 1440: its Redo drops the item again and the notice closes', byRedo === true, String(byRedo))
+      const byRedo = await until9(p, async () => (await status9(it.id)) === 'dropped' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
+      check('R10 L4 1440: its Redo drops the item again and the notice says \'Redone: dropped "…" · Undo\'', byRedo === `Redone: dropped "${it.title}" · Undo`, String(byRedo))
       await synced9(p); await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the log's Undo.
       await p.locator('#details [data-act="done"]').click()
-      await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
+      await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Marked done') })
       await p.locator('#log li.change').first().locator('[data-act="undo"]').click()
       const byLog = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
       check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" · Redo`, `${byLog}; ${await status9(it.id)}`)
@@ -5010,9 +5013,9 @@ try {
   }
   // ======== end round nine page
 
-  // ======== Round ten links (council L1-L3): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
-  // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map. (The server holds the
-  // samples and the 12-team program from round nine page.)
+  // ======== Round ten links (council L1-L4): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
+  // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map; Redo has its notice.
+  // (The server holds the samples and the 12-team program from round nine page.)
   {
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
@@ -5080,7 +5083,7 @@ try {
         }
       }
       await shot10(p, `L2-${name}-epic`)
-      check(`R10 L2 ${name} epic landing: the queue's link to "Merge edits…" is its "blocks:" arrow ending in its chip, 8 px or more off the items`, link?.kind === 'blocks' && !!chip && !chip.stub && chip.text.startsWith('blocks: Merge edits') && near.length === 0, `${JSON.stringify(link && { kind: link.kind, parts: (link.parts ?? []).map(sp => sp.map(Math.round)) })}; ${chip?.text}; ${near.join(' | ')}`)
+      check(`R10 L2 ${name} epic landing: the queue's link to "Merge edits…" is its "blocks:" arrow ending in its chip (or, with no room for one, its "+1 link" stub), 8 px or more off the items`, link?.kind === 'blocks' && !!chip && (chip.stub ? chip.text === '+1 link' : chip.text.startsWith('blocks: Merge edits')) && near.length === 0, `${JSON.stringify(link && { kind: link.kind, parts: (link.parts ?? []).map(sp => sp.map(Math.round)) })}; ${chip?.text}; ${near.join(' | ')}`)
       await p.context().close()
     }
 
@@ -5098,6 +5101,27 @@ try {
       await shot10(p, `L3-${name}-${q}`)
       check(`R10 L3 ${name} ${q}: chips and leaders 12 px or more inside the ${v.W} x ${v.H} map`, v.chips.length >= 1 && bad.length === 0, `${v.chips.map(c => `${c.text} ${c.pill.map(Math.round)}`).join(' | ')}; ${bad.join(' | ')}`)
       await p.context().close()
+    }
+
+    // L4: the log's Undo and Redo are 24 px tall or more; a disabled Forward reads 4.5:1 on the bar and in a phone's More.
+    {
+      const contrast = p => p.evaluate(() => {
+        const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number), lum = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+        const f = document.getElementById('btn-forward'), ground = e => { for (let a = e; a; a = a.parentElement) { const c = getComputedStyle(a).backgroundColor; if (!/rgba\(.*, 0\)$/.test(c) && c !== 'transparent') return c } return 'rgb(0, 0, 0)' }
+        const a = lum(rgb(getComputedStyle(f).color)), b = lum(rgb(ground(f)))
+        return { disabled: f.disabled, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
+      })
+      const p = await open10(p1440[0], '?in=p:harbor')
+      const c = await contrast(p)
+      const sizes = await p.evaluate(() => [...document.querySelectorAll('#log [data-act="undo"]')].map(b => b.getBoundingClientRect().height))
+      check('R10 L4 1440: disabled Forward reads 4.5:1 or more on the bar', c.disabled && c.ratio >= 4.5, JSON.stringify(c))
+      check('R10 L4 1440: the log\'s Undo and Redo buttons are 24 px tall or more', sizes.length >= 1 && sizes.every(h => h >= 24), sizes.map(Math.round).join())
+      await p.context().close()
+      const s = await open10(p390[0], '', p390[1])
+      await s.locator('#btn-more').tap()
+      const m = await contrast(s)
+      check('R10 L4 phone 390: disabled Forward reads 4.5:1 or more in More', m.disabled && m.ratio >= 4.5, JSON.stringify(m))
+      await s.context().close()
     }
 
   }

@@ -183,9 +183,13 @@ export function foldLog(entries: LogEntry[]): Fold[] {
   return [...rows.values()]
 }
 
-/** The steps after a change, in words: "undone #11, redone #12", naming who took a step when it was not the change's author. */
+/**
+ * Where the steps after a change leave it, in words: its last step only ("redone #12", never "undone #11, redone #12"
+ * growing with every step), naming who took it when it was not the change's author. Empty for no steps.
+ */
 export function chainWords(root: Change, chain: Change[]): string {
-  return chain.map((c, k) => `${k % 2 ? 'redone' : 'undone'}${c.actor === root.actor ? '' : c.actor === 'groomer' ? ' by the groomer' : ' by you'} #${c.seq}`).join(', ')
+  const c = chain.at(-1)
+  return c ? `${chain.length % 2 ? 'undone' : 'redone'}${c.actor === root.actor ? '' : c.actor === 'groomer' ? ' by the groomer' : ' by you'} #${c.seq}` : ''
 }
 
 // Between a removal and its addition: an arrow with a narrow space either side that never breaks the line, so

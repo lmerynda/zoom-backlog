@@ -469,11 +469,21 @@ class App implements Ctx {
     }
   }
 
-  async undo(productId: ProductId, seq: number) {
+  /** The undo in flight, till its product is refreshed: Ctrl+Z and Ctrl+Shift+Z pick their change after it (undoKey). */
+  private undoing: Promise<void> = Promise.resolve()
+
+  undo(productId: ProductId, seq: number): Promise<void> {
+    this.undoing = this.undoNow(productId, seq)
+    return this.undoing
+  }
+
+  private async undoNow(productId: ProductId, seq: number) {
     try {
       const c = await api.undo(productId, seq)
-      // The Undo notice for that change, if up, now offers its Redo (and one offering a redo closes).
-      noteUndid(productId, seq, c.seq)
+      // An undone or redone Mark done or Drop says so in the notice at once, offering the step back (Redo, then Undo): the
+      // product as shown holds the change `c` undid, which names the chain's first change.
+      const st = this.model.states.get(productId)
+      if (st) noteUndid(productId, c, st, (p, s) => void this.undo(p, s))
       await this.refreshProduct(productId, c.seq)
       this.follow(productId, c)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
@@ -569,6 +579,11 @@ class App implements Ctx {
 
   /** Ctrl+Z: undoes your latest change in the products the log shows (core/undo.ts keyUndoTarget); with `redo`, redoes your last undo. */
   private undoKey(redo: boolean) {
+    // A quick Ctrl+Shift+Z after Ctrl+Z redoes that undo, not the change before it: it waits for the undo's refresh.
+    void this.undoing.then(() => this.undoKeyNow(redo))
+  }
+
+  private undoKeyNow(redo: boolean) {
     const pid = this.contextProduct()
     const logs = [...this.model.states.values()].filter(st => !pid || st.product.id === pid).map(st => ({ productId: st.product.id, changes: st.changes }))
     const t = keyUndoTarget(logs, redo)
