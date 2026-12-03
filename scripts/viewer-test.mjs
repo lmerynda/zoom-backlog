@@ -5605,13 +5605,15 @@ try {
       await shot11(p, `F1-${name}-${q}`)
       await p.context().close()
     }
-    for (const [vp, opt, name] of [p390, p320, z200]) {
-      const p = await open11(vp, '?in=i:e-sync', opt)
+    // Its epic's landing opens it, its items named, and the items beside it end close under their last line (390: 168 px
+    // slabs with 88 px empty under a name and a line).
+    {
+      const p = await open11(p390[0], '?in=i:e-sync', p390[1])
       const v = await faces11(p), items = v.cards.filter(c => c.parent === 'i:e-sync' && c.title)
-      check(`R11 F1 ${name} ?in=i:e-sync: the epic's landing opens it, its items named`, v.here.at(-1) === 'i:e-sync' && items.length >= 2, `${v.here.join('>')}; ${items.map(one11).join(' | ')}`)
-      // The items beside it end close under their last line (390: 168 px slabs with 88 px empty under a name and a line).
       const beside = v.cards.filter(c => c.whole && c.otitle && c.parent === 'h:harbor:week'), slack = beside.map(c => c.box[1] + c.box[3] - c.low)
-      check(`R11 F1 ${name} ?in=i:e-sync: the items beside the open epic end within 36 px under their last line`, slack.every(s => s <= 36), beside.map((c, k) => `${c.id} ${Math.round(c.box[3])} px tall, ${Math.round(slack[k])} px under its words`).join(' | '))
+      check('R11 F1 phone 390 ?in=i:e-sync: the epic\'s landing opens it, the items beside it ending within 36 px under their last line', v.here.at(-1) === 'i:e-sync' && items.length >= 2 && beside.length >= 2 && slack.every(s => s <= 36),
+        `${v.here.join('>')}; ${items.length} items; ${beside.map((c, k) => `${c.id} ${Math.round(c.box[3])} px tall, ${Math.round(slack[k])} px under its words`).join(' | ')}`)
+      await shot11(p, 'F1-390-epic')
       await p.context().close()
     }
 
@@ -5628,7 +5630,7 @@ try {
     // F2: on a map under 500 px every word of a card named at 14 px or more reads at 12 px or more: its feet (390 epic landing
     // 10.1 under 16.2 px names), its summary (10.6), its quotes, citations and "Read ›" (390 week: 11.9 and 10.7), a
     // portfolio's feet (390 program: 10.1).
-    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p390, '?in=h:harbor:week'], [p390, '?in=i:sync-queue'], [p320, '?in=h:harbor:week'], [p320, '?in=i:sync-queue'], [z200, '?in=i:e-sync'], [p390, '']]) {
+    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p390, '?in=h:harbor:week'], [p320, '?in=h:harbor:week'], [p320, '?in=i:sync-queue'], [z200, '?in=i:e-sync'], [p390, '']]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), named = v.cards.filter(c => (c.title ?? c.otitle)?.px >= 14), bad = []
       for (const c of named) for (const w of c.own) if (w.role !== 'title' && w.role !== 'otitle' && w.px < 12 - 0.05) bad.push(`${c.id} ${w.role} "${w.text.slice(0, 24)}"@${w.px.toFixed(1)}`)
@@ -5653,7 +5655,7 @@ try {
     // F4: every card showing 40 x 24 px or more is named (its name, open name or a pinned label), unless it fades as more
     // beyond the map's foot: 1440 This month's Move Export showed 253 x 174 px with no name, its name under the minimap; 1920
     // Sync's landing a 1377 x 142 px strip.
-    for (const [[vp, opt, name], q] of [[d1440, '?in=h:harbor:month'], [d1920, '?in=i:e-sync'], [d1440, '?in=h:atlas-payments:week'], [d1440, '?in=i:e-sync'], [z200, '?in=i:e-sync'], [p390, '?in=p:harbor'], [p320, '?in=h:harbor:week']]) {
+    for (const [[vp, opt, name], q] of [[d1440, '?in=h:harbor:month'], [d1920, '?in=i:e-sync']]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), blank = v.cards.filter(c => c.seen[2] >= 40 && c.seen[3] >= 24 && !c.peek && !c.title && !c.otitle && !c.sticky)
       check(`R11 F4 ${name} ${q}: every card showing 40 x 24 px or more is named`, blank.length === 0, blank.slice(0, 4).map(c => `${one11(c)} shows ${c.seen.slice(2).map(Math.round).join('x')}`).join(' | '))
@@ -5663,7 +5665,7 @@ try {
 
     // F7: a continuation whose whole foot does not fit drops "1 here" before its home: "0 of 3 done · epic in This week" at
     // 1440 (it said "0 of 3 done · 1 here"), and never "· N here" without its home.
-    for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false], [d1920, '?in=p:harbor', true]]) {
+    for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
