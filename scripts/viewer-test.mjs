@@ -1260,8 +1260,9 @@ try {
     // P10: a row a live change lights keeps its muted words readable on the amber glow
     const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
     await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
-    await p.waitForSelector('#log li.change.fresh')
-    const lit = await p.evaluate(() => [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')].map(e => getComputedStyle(e).color))
+    // Read in the same turn the lit row is found: a live change rebuilds the log twice, and on a loaded run the second
+    // rebuild could land between finding the row and reading it.
+    const lit = await (await p.waitForFunction(() => { const e = [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')]; return e.length ? e.map(x => getComputedStyle(x).color) : null })).jsonValue()
     check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
 
     // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
