@@ -3403,8 +3403,10 @@ try {
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())
-      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`)])
-      check(`R6 C6 ${name}: no chip lies on a card, an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
+      // (Round eleven L1: on a narrow map a chip 12 px in docks on the card its line leaves, never on its words.)
+      const narrow6 = v.W < 600
+      const on = v.chips.filter(c => !c.stub).flatMap(c => [...v.cards.filter(b => !(narrow6 && b.id === c.near) && hit6([c.x, c.y, c.w, c.h], b.box)).map(b => `${c.text} on ${b.id}`), ...frames.filter(f => hit6([c.x, c.y, c.w, c.h], f)).map(f => `${c.text} on a band or edge at ${f.map(Math.round)}`), ...v.words.filter(w => w.role !== 'chip' && hit6([c.x, c.y, c.w, c.h], w.box)).map(w => `${c.text} on "${w.text}"`)])
+      check(`R6 C6 ${name}: no chip lies on words, a card (but, on a narrow map, the one its line leaves), an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
       await p.screenshot({ path: `${SHOTS}/R6-C6-${name.replace(/\W+/g, '-')}.png` })
       if (name === 'phone 390 item') {
         const retry = v.chips.find(c => c.id === 'i:sync-retry')
@@ -5407,6 +5409,81 @@ try {
     }
   }
   // ======== end round ten links
+
+  // ======== Round eleven links (council L1-L6): chips keep 12 px inside a narrow map too, docked on the card their line
+  // leaves, their lines and leaders in the middle of its 12 px gutter and never along a card; a stub in its own card has no
+  // leader and a tap on it opens the link in Details; a chip naming an item says how they are tied, "continues" names the
+  // epic's horizon; a groomer's change is said on a phone; Details says a quarter once and its links are 24 px targets.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
+    const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest11(p)
+      return p
+    }
+    const shot11 = (p, name) => p.screenshot({ path: `${SHOTS}/R11-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const p1440 = [{ width: 1440, height: 900 }, {}, '1440'], p200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%']
+    const p390 = [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390'], p320 = [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, 'phone 320']
+    /** Every chip and stub (its painted pill: a stub's hit area is 44 px), the links' drawn lines, cards and open cards' bands and edges. */
+    const look11 = p => p.evaluate(() => {
+      const s = document.getElementById('stage'), text = window.__zbText()
+      const chips = window.__zbChips().map(c => { const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1); return { ...c, pill: l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h] } })
+      return { W: s.clientWidth, H: s.clientHeight, chips, edges: window.__zbEdges(), cards: window.__zbCards(), frames: window.__zbFrames() }
+    })
+    /** Whether a polyline (x, y pairs) runs through or along any rect (x, y, w, h), its edge included. */
+    const crosses11 = (pts, rects) => {
+      for (let k = 0; k + 3 < pts.length; k += 2) {
+        const [x0, y0, x1, y1] = pts.slice(k, k + 4)
+        for (const [rx, ry, rw, rh] of rects) {
+          let t0 = 0, t1 = 1
+          const dx = x1 - x0, dy = y1 - y0
+          const clip = (pp, q) => { if (pp === 0) return q >= 0; const r = q / pp; if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r } return true }
+          if (clip(-dx, x0 - rx) && clip(dx, rx + rw - x0) && clip(-dy, y0 - ry) && clip(dy, ry + rh - y0) && t0 <= t1) return true
+        }
+      }
+      return false
+    }
+    const box11 = c => c.pill.map(Math.round).join(',')
+
+    // L1 and L2: on a narrow map every chip and stub sits 12 px or more inside it (390's queue chips were 2 px from its top
+    // and side, 200%'s 6); a link's line stops, and a leader runs, 6 px or more in, never along or across a card or an open
+    // card's edge (they ran 1 and 3 px in, down the epic's border; 320 Harbor's stub leader crossed Retry's border); a stub
+    // inside the card its line leaves has no leader.
+    let seen11 = 0
+    for (const [[vp, opt, name], q] of [
+      [p390, '?in=i:sync-queue'], [p390, '?in=i:e-sync'], [p390, '?in=i:e-sync&at=i:sync-queue'], [p390, '?in=h:harbor:week'], [p390, '?in=p:atlas-payments'],
+      [p320, '?in=i:sync-queue'], [p320, '?in=i:e-sync'], [p320, '?in=p:harbor'], [p320, '?in=p:atlas-payments'],
+      [p200, '?in=i:sync-queue'], [p200, '?in=i:e-sync'], [p200, '?in=p:harbor'], [p200, '?in=p:atlas-payments'],
+    ]) {
+      const p = await open11(vp, q, opt)
+      const v = await look11(p), bad = [], m = 12 - 0.5, g = 6 - 0.5
+      const blocks = [...v.cards.map(c => c.box), ...v.frames]
+      for (const c of v.chips) {
+        const [x, y, w, h] = c.pill
+        if (x < m || y < m || x + w > v.W - m || y + h > v.H - m) bad.push(`"${c.text}" at ${box11(c)}`)
+        if (c.path) {
+          for (let k = 2; k + 1 < c.path.length; k += 2) if (c.path[k] < g || c.path[k] > v.W - g || c.path[k + 1] < g || c.path[k + 1] > v.H - g) { bad.push(`"${c.text}" leader at ${c.path.slice(k, k + 2).map(Math.round)}`); break }
+          if (crosses11(c.path, blocks)) bad.push(`"${c.text}" leader ${c.path.map(Math.round)} along or across a card`)
+        }
+        const own = v.cards.find(b => b.id === c.near)?.box
+        if (c.stub && own && x >= own[0] && y >= own[1] && x + w <= own[0] + own[2] && y + h <= own[1] + own[3] && c.path) bad.push(`"${c.text}" in its own card with a leader`)
+      }
+      for (const e of v.edges) for (const sp of e.parts) for (let k = 0; k + 1 < sp.length; k += 2) if (sp[k] < g || sp[k] > v.W - g || sp[k + 1] < g || sp[k + 1] > v.H - g) { bad.push(`${e.s}->${e.t} line at ${sp.slice(k, k + 2).map(Math.round)}`); break }
+      seen11 += v.chips.length
+      await shot11(p, `L1-${name}-${q}`)
+      check(`R11 L1 ${name} ${q}: chips and stubs 12 px or more inside the ${v.W} x ${v.H} map, lines and leaders 6 px in and off every card, no leader from a stub in its own card`, bad.length === 0, `${v.chips.map(c => `${c.stub ? 'stub ' : ''}${c.text} ${box11(c)}`).join(' | ')}; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+    check('R11 L1: the narrow maps above drew chips to check', seen11 >= 10, String(seen11))
+
+  }
+  // ======== end round eleven links
 
   // ======== Round ten faces (council F1-F7): every visible card named and sized as its siblings, closed epics and
   // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items
