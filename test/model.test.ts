@@ -253,12 +253,20 @@ describe('the portfolio grid (council round four C8, C11)', () => {
   it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
     const area: [number, number] = [1050, 760]
     const g = portfolioGrid(12, [area])
-    expect(g.gap).toBe(56)
+    // In rows, a board: half a gutter apart (council round ten F7: 880 x 440 of a 1050 x 848 stage a gutter apart).
+    expect(g.gap).toBe(28)
     expect(g.byWidth).toBe(false)
-    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 56 }, 12, area) - 1e-9)
+    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 28 }, 12, area) - 1e-9)
+    // Its cards a tenth larger or more than the best a gutter apart.
+    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(Math.max(...[1, 2, 3, 4, 5, 6, 12].map(cols => whole({ cols, gap: 56 }, 12, area))) * 1.1)
     expect(whole(g, 12, area)).toBeGreaterThanOrEqual(NAME_READ_PX)
     // A wider, lower map takes four across rather than three.
     expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
+  })
+  it('keeps a gutter between a desktop\'s few products in a row or two', () => {
+    expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
+    expect(portfolioGrid(1, [[1050, 760]]).gap).toBe(56)
+    expect(portfolioGrid(6, [[1500, 760]]).gap).toBe(56)
   })
   it('shows three products one across on a portrait phone, close together, taking its width', () => {
     const g = portfolioGrid(3, [[374, 650]])

@@ -291,7 +291,15 @@ export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
  * between products, so its cards take the width; on a portrait one three or fewer products go one across.
  */
 export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
-  const narrow = Math.max(0, ...areas.map(a => a[0])) < 640, gap = narrow ? GUTTER / 2 : GUTTER
+  const narrow = Math.max(0, ...areas.map(a => a[0])) < 640
+  if (narrow) return gridAt(n, areas, true, GUTTER / 2)
+  // A desktop's products in three rows or more read as one board, half a gutter apart, so the grid takes the stage (a dozen at 1440 drew
+  // 880 x 440 of 1050 x 848 a gutter apart); a few products in a row or two keep their gutters.
+  const one = gridAt(n, areas, false, GUTTER)
+  return Math.ceil(n / one.cols) >= 3 ? gridAt(n, areas, false, GUTTER / 2) : one
+}
+
+function gridAt(n: number, areas: [number, number][], narrow: boolean, gap: number): PortfolioGrid {
   const size = (cols: number) => [cols * CARD_W + (cols + 1) * gap, Math.ceil(n / cols) * CARD_H + (Math.ceil(n / cols) + 1) * gap]
   /** A card's width on screen when the grid fits an area whole, or across its width alone. */
   const whole = (cols: number) => { const [gw, gh] = size(cols); return Math.max(0, ...areas.map(([aw, ah]) => Math.min(aw / gw, ah / gh))) * PORTFOLIO_FILL * CARD_W }
