@@ -2084,8 +2084,9 @@ try {
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
-        // Its name on its closed face, or on its open one (an item a column landed by width draws open: round nine K2).
-        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && (t.role === 'title' || t.role === 'otitle'))
+        // Its name on its closed face, or on its open one (an item a column landed by width draws open: round nine K2), or
+        // pinned whole in the part that shows where the map's foot cuts it mid-name (round eleven).
+        return clear >= 0.4 * area(c.box) && on[2] >= 120 && on[3] >= 80 && !v.words.some(t => t.id === c.id && (t.role === 'title' || t.role === 'otitle' || t.role === 'tsticky'))
       }).map(c => `${c.id} ${c.box.map(Math.round).join(',')}`)
       check(`R5 C1b ${name}: every card 40% or more on the clear map and 120 px wide there shows its name`, blank.length === 0, blank.join(' | '))
       await p.context().close()
