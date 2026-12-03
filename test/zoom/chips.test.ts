@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, leaderPath, pathCrosses, trimToChip } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, leaderPath, pathCrosses, stubLabel, trimToChip } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -57,19 +57,34 @@ describe('chipLabel', () => {
     expect(chipLabel('blocks: ', 'Retry sends', 2, 200, measure)).toBe('blocks: Retry sends +2')
   })
   it('shortens the name, never the count of further cards', () => {
-    const label = chipLabel('blocks: ', 'Cap the image cache on older tablets', 1, 180, measure)
+    const label = chipLabel('blocks: ', 'Cap the image cache on older tablets', 1, 180, measure)!
     expect(label.endsWith('… +1')).toBe(true)
     expect(label.startsWith('blocks: Cap the')).toBe(true)
     expect(measure(label)).toBeLessThanOrEqual(180)
   })
   it('keeps a two-digit count and a non-ASCII name whole or cut cleanly', () => {
-    const label = chipLabel('waits on: ', 'Équipe à Zürich – synchroniser les données', 12, 150, measure)
+    const label = chipLabel('waits on: ', 'Équipe à Zürich – synchroniser les données', 12, 200, measure)!
+    expect(label.startsWith('waits on: Équipe à Zürich')).toBe(true)
     expect(label.endsWith('… +12')).toBe(true)
-    expect(measure(label)).toBeLessThanOrEqual(150)
+    expect(measure(label)).toBeLessThanOrEqual(200)
   })
-  it('names a lone card without a count, and keeps one letter of the name when there is no room', () => {
+  // Round ten L1: a chip cut to its verb and a few letters ("Automate r…", "Retry sen…") says nothing: there is none.
+  it('names a lone card without a count, and gives no label rather than keep under 14 letters of the name', () => {
     expect(chipLabel('blocks: ', 'Retry', 0, 200, measure)).toBe('blocks: Retry')
-    expect(chipLabel('blocks: ', 'Retry sends', 3, 0, measure)).toBe('blocks: R… +3')
+    expect(chipLabel('blocks: ', 'Retry sends', 3, 0, measure)).toBeNull()
+    expect(chipLabel('blocks: ', 'Retry sends', 0, 65, measure)).toBeNull()
+    // 14 letters and the ellipsis fit: 8 + 14 + 1 = 23 characters.
+    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 15 * 6, measure)).toBe('Automate refun…')
+    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 15 * 6 - 1, measure)).toBeNull()
+    expect(chipLabel('blocks: ', 'Retry sends with backoff', 0, 23 * 6, measure)).toBe('blocks: Retry sends wi…')
+    // A cut never ends on a space before its ellipsis, and a name of 14 letters or fewer is whole or not at all.
+    expect(chipLabel('', 'Retry sends with backoff', 0, 16 * 6, measure)).toBe('Retry sends wit…')
+    expect(chipLabel('', 'Retry sends with backoff', 0, 18 * 6, measure)).toBe('Retry sends with…')
+    expect(chipLabel('', 'Fourteen chars', 0, 13 * 6, measure)).toBeNull()
+    expect(chipLabel('', '', 0, 0, measure)).toBe('')
+  })
+  it('says how many links a stub stands for', () => {
+    expect([1, 2, 12].map(stubLabel)).toEqual(['+1 link', '+2 links', '+12 links'])
   })
 })
 

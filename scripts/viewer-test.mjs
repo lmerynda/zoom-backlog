@@ -3739,10 +3739,9 @@ try {
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item', ['i:sync-retry', 'i:sync-merge']],
       [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', ['i:sync-retry', 'i:sync-merge']],
-      // Round nine C6: on a narrow map the queue's link to "Merge edits…" in This month's copy of the epic is the epic
-      // continuing, a dashed line with no chip while neither end is selected: these landings name no chip for it.
-      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', []], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', []],
-      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', []], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
+      // Round ten L2: the queue's link to "Merge edits…" in This month's copy reads as at 1440 on a narrow map too, its chip whole.
+      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', ['i:sync-merge']], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', ['i:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', ['i:sync-merge']], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', ['i:sync-merge']],
     ]) {
       const p = await open7(vp, q, opt)
       const v = await p.evaluate(() => ({ W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, chips: window.__zbChips() }))
@@ -4858,14 +4857,9 @@ try {
       check('R9 C6 phone 320 Harbor: the sync epic\'s link to its item off the map is a dashed "continues" line with no stub', sync.length >= 1 && sync.every(e => e.kind === 'continues') && stubs === 0, `${JSON.stringify(sync)}; ${stubs} stubs`)
       await p.context().close()
     }
-    // C6: 200%'s epic landing, nothing selected: the queue's link to "Merge edits…" in This month's copy is the epic
-    // continuing, dashed, no stub over the Retry card; once the queue is selected it is its "blocks:" link with a whole chip.
+    // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing
+    // selected: round ten L2, in the Round ten links block.)
     {
-      const p = await open9(z200[0], '?in=i:e-sync', z200[1])
-      const edges = await p.evaluate(() => window.__zbEdges()), chips = await p.evaluate(() => window.__zbChips())
-      const queue = edges.filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry')
-      check('R9 C6 200% epic: the queue\'s link into This month\'s copy is a dashed "continues" line, no stub and no chip', queue.length >= 1 && queue.every(e => e.kind === 'continues') && chips.length === 0, `${JSON.stringify(queue)}; ${chips.map(c => c.text).join(' | ')}`)
-      await p.context().close()
       const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
       const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
       check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.leader, JSON.stringify(retry))
@@ -5015,6 +5009,99 @@ try {
     }
   }
   // ======== end round nine page
+
+  // ======== Round ten links (council L1-L3): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
+  // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map. (The server holds the
+  // samples and the 12-team program from round nine page.)
+  {
+    const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
+    const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest10(p)
+      return p
+    }
+    const shot10 = (p, name) => p.screenshot({ path: `${SHOTS}/R10-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const hit10 = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    const p1440 = [{ width: 1440, height: 900 }, {}, '1440'], p1920 = [{ width: 1920, height: 1080 }, {}, '1920'], p200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%']
+    const p390 = [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390'], p320 = [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, 'phone 320']
+    /** Every chip and stub on the map: its words, its painted pill (a stub's hit area is 44 px), and the frames and cards about it. */
+    const links10 = p => p.evaluate(() => {
+      const s = document.getElementById('stage'), text = window.__zbText()
+      const chips = window.__zbChips().map(c => { const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1); return { ...c, pill: l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h] } })
+      return { W: s.clientWidth, H: s.clientHeight, chips, frames: window.__zbFrames(), cards: window.__zbCards(), edges: window.__zbEdges() }
+    })
+    /** What is wrong with a chip's words: a chip says its verb and the card's whole name, or 14 letters of it and "…"; a stub "+N link(s)". */
+    const says10 = c => {
+      if (c.stub) return /^\+\d+ links?$/.test(c.text) ? null : `stub "${c.text}"`
+      const m = c.text.replace(/\n/g, ' ').match(/^(blocks|waits on|continues): (.+?)( \+\d+)?$/)
+      if (!m) return `"${c.text}" has no verb`
+      return m[2].endsWith('…') && [...m[2]].length - 1 < 14 ? `"${c.text}" keeps under 14 letters of the name` : null
+    }
+
+    // L1: on the 390, 320 and 200% Payments roadmap and every landing of the sync work, no chip is cut to its verb and a few
+    // letters ("Automate r…") and no stub lies on an open column's band or edge, or on a card its line does not leave.
+    for (const [[vp, opt, name], q] of [
+      [p390, '?in=p:atlas-payments'], [p320, '?in=p:atlas-payments'], [p200, '?in=p:atlas-payments'], [p1440, '?in=p:atlas-payments'],
+      [p390, '?in=i:e-sync'], [p320, '?in=i:e-sync'], [p200, '?in=i:e-sync'], [p390, '?in=i:sync-queue'], [p320, '?in=i:sync-queue'], [p200, '?in=i:sync-queue'],
+      [p390, '?in=h:harbor:week'], [p320, '?in=p:harbor'], [p1440, '?in=i:sync-queue'], [p1920, '?in=i:e-sync&at=i:e-sync'],
+    ]) {
+      const p = await open10(vp, q, opt)
+      const v = await links10(p), bad = []
+      for (const c of v.chips) {
+        const w = says10(c)
+        if (w) bad.push(w)
+        if (c.stub) {
+          for (const f of v.frames) if (hit10(c.pill, f)) bad.push(`stub "${c.text}" on a band or edge at ${f.map(Math.round)}`)
+          for (const b of v.cards) if (b.id !== c.near && hit10(c.pill, b.box)) bad.push(`stub "${c.text}" on ${b.id}`)
+        }
+      }
+      await shot10(p, `L1-${name}-${q}`)
+      check(`R10 L1 ${name} ${q}: every chip says its verb and 14 letters of the name or more, every stub "+N link", none on a band, edge or other card`, bad.length === 0, `${v.chips.map(c => c.text).join(' | ')}; ${bad.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+    // L2: at the epic landing on a narrow map the queue's link to "Merge edits…" in This month is its "blocks:" link with its
+    // chip, as at 1440, never a grey dashed line out of the map; and its line runs 8 px or more clear of the items' edges.
+    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p320, '?in=i:e-sync'], [p200, '?in=i:e-sync'], [p1440, '?in=i:e-sync']]) {
+      const p = await open10(vp, q, opt)
+      const v = await links10(p)
+      const link = v.edges.find(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry'), chip = v.chips.find(c => c.id === 'i:sync-merge')
+      const items = await p.evaluate(() => ['i:sync-queue', 'i:sync-retry'].map(i => window.__zb.cardRect(i)))
+      // Each straight piece of its line beside an item, along its edge, keeps 8 px from it.
+      const near = []
+      for (const sp of link?.parts ?? []) for (let k = 0; k + 3 < sp.length; k += 2) {
+        const [x0, y0, x1, y1] = sp.slice(k, k + 4)
+        for (const [x, y, w, h] of items) {
+          if (Math.abs(y0 - y1) < 0.5 && Math.min(x0, x1) < x + w - 1 && Math.max(x0, x1) > x + 1) { const d = Math.min(Math.abs(y0 - y), Math.abs(y0 - y - h)); if (d < 8 && !(y0 > y && y0 < y + h)) near.push(`across ${d.toFixed(1)} px from an edge`) }
+          if (Math.abs(x0 - x1) < 0.5 && Math.min(y0, y1) < y + h - 1 && Math.max(y0, y1) > y + 1) { const d = Math.min(Math.abs(x0 - x), Math.abs(x0 - x - w)); if (d < 8 && !(x0 > x && x0 < x + w)) near.push(`down ${d.toFixed(1)} px from an edge`) }
+        }
+      }
+      await shot10(p, `L2-${name}-epic`)
+      check(`R10 L2 ${name} epic landing: the queue's link to "Merge edits…" is its "blocks:" arrow ending in its chip, 8 px or more off the items`, link?.kind === 'blocks' && !!chip && !chip.stub && chip.text.startsWith('blocks: Merge edits') && near.length === 0, `${JSON.stringify(link && { kind: link.kind, parts: (link.parts ?? []).map(sp => sp.map(Math.round)) })}; ${chip?.text}; ${near.join(' | ')}`)
+      await p.context().close()
+    }
+
+    // L3: on a wide map every chip and every leader keeps 12 px inside the map's edge (1440's epic chip ended 7 px from it,
+    // its leader 3 px in, down the edge beside the dock).
+    for (const [[vp, opt, name], q] of [[p1440, '?in=i:e-sync'], [p1440, '?in=i:sync-queue'], [p1920, '?in=i:e-sync&at=i:e-sync'], [p1920, '?in=i:sync-queue&at=i:sync-queue'], [p1440, '?in=i:e-sync&at=i:sync-queue']]) {
+      const p = await open10(vp, q, opt)
+      const v = await links10(p), bad = [], m = 12 - 0.5
+      for (const c of v.chips) {
+        const [x, y, w, h] = c.pill
+        if (x < m || y < m || x + w > v.W - m || y + h > v.H - m) bad.push(`"${c.text}" at ${c.pill.map(Math.round)}`)
+        // A leader starts where its line leaves the map; past that first point it runs 12 px in.
+        for (let k = 2; c.path && k + 1 < c.path.length; k += 2) if (c.path[k] < m || c.path[k] > v.W - m || c.path[k + 1] < m || c.path[k + 1] > v.H - m) { bad.push(`"${c.text}" leader at ${c.path.slice(k, k + 2).map(Math.round)}`); break }
+      }
+      await shot10(p, `L3-${name}-${q}`)
+      check(`R10 L3 ${name} ${q}: chips and leaders 12 px or more inside the ${v.W} x ${v.H} map`, v.chips.length >= 1 && bad.length === 0, `${v.chips.map(c => `${c.text} ${c.pill.map(Math.round)}`).join(' | ')}; ${bad.join(' | ')}`)
+      await p.context().close()
+    }
+
+  }
+  // ======== end round ten links
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
