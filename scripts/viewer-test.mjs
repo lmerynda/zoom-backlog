@@ -5897,6 +5897,17 @@ try {
       }
       check('R11 K8 320: a 2x pinch steps one landing, 0.5x one out, and past the item it eases back to its link frame', bad.length === 0, bad.join(' | '))
     }
+
+    // A 390 program portfolio, read by width, spans the map with its products 12 px in (its own padding past the map's
+    // edges): cards about 173 px wide (153 px, 33 px in, before).
+    {
+      const p = await open11('p390')
+      const kids = (await p.evaluate(() => window.__zb.children(''))).map(c => c.id), r = (await look11(p, kids)).r
+      const row = kids.map(id => r[id]).filter(b => b && Math.abs(b[1] - r[kids[0]][1]) < 1)
+      check('R11 390 program portfolio: its products span the map 12 px in, two across at 170 px or more', kids.length >= 12 && row.length === 2 && Math.abs(row[0][0] - 12) <= 1 && Math.abs(row[1][0] + row[1][2] - 378) <= 1 && row.every(b => b[2] >= 170), JSON.stringify(row))
+      await shot11(p, 'P-390-program-portfolio')
+      await p.context().close()
+    }
   }
   // ======== end round eleven camera
 

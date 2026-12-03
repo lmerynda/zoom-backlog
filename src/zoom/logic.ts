@@ -502,12 +502,17 @@ export function diveView(card: Rect, stage: Stage, fill: number, minZ = 0, maxZ 
  * read by width (layout.ts portfolioGrid: a dozen products two across on a phone), across its width, top first, in the
  * clear areas as wide as that, to be read by panning down.
  */
-export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill = 0.92): [number, number, number] {
+export function portfolioZoom(card: Rect, stage: Stage, byWidth: boolean, fill = 0.92, inside: Rect = card): [number, number, number] {
   if (!byWidth) return diveView(card, stage, fill)
-  // A height of 0 fits the width alone.
-  const z = fitZoom(card[2], 0, stage, fill)
-  return diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * fill >= card[2] * z - 1e-6) }, fill, z, z)
+  // Its products (`inside`: their bounding box) span the clear width less PORTFOLIO_EDGE each side: the portfolio's own
+  // padding is the map's margin, not added to it (390: cards 153 px wide, 33 px in; now about 173, 12 px in).
+  const z = Math.max(0, ...areas(stage).map(a => (a[2] - 2 * PORTFOLIO_EDGE) / inside[2]))
+  const across: Rect = [inside[0], inside[1], inside[2], card[1] + card[3] - inside[1]]
+  return diveView(across, { ...stage, clear: stage.clear.filter(a => a[2] - 2 * PORTFOLIO_EDGE >= inside[2] * z - 1e-6) }, 1, z, z)
 }
+
+/** How far in (CSS px) a portfolio read by width keeps its products from the clear area's sides. */
+export const PORTFOLIO_EDGE = 12
 
 /**
  * A landing `view` of `card` moved left so the card's left edge sits at the margin diveView keeps (min(24, 4% of the

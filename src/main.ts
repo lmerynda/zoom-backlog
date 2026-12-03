@@ -875,7 +875,14 @@ class App implements Ctx {
    * a dozen products two across on a phone), across its width, top first, to be read by panning down.
    */
   private portfolioView(): [number, number, number] {
-    return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
+    return this.portfolioFit(this.world.rect, this.backlog.tree.children[0])
+  }
+
+  /** The portfolio's view in a layout (its world rects), its products `kids`: read by width, they span the map less a margin. */
+  private portfolioFit(r: Float64Array | number[], kids: readonly number[]): [number, number, number] {
+    const card: Rect = [r[0], r[1], r[2], r[3]]
+    const x0 = Math.min(...kids.map(i => r[i * 4])), y0 = Math.min(...kids.map(i => r[i * 4 + 1])), x1 = Math.max(...kids.map(i => r[i * 4] + r[i * 4 + 2]))
+    return portfolioZoom(card, this.stage(), this.grid.byWidth, 0.92, kids.length ? [x0, y0, x1 - x0, card[3]] : card)
   }
 
   /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
@@ -1321,7 +1328,7 @@ class App implements Ctx {
     const [ax, ay] = this.cam.toWorld(sx, sy)
     const tall = this.renderer.tallAt(sx, sy)
     const line = this.chain(tall > 0 ? tall : ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
-    const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
+    const fr = builds.flat.world.rect, fit = this.portfolioFit(fr, builds.flat.backlog.tree.children[0])[2]
     if (P <= 0) { if (this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
     const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
