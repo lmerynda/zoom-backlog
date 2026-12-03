@@ -230,11 +230,11 @@ class App implements Ctx {
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
     await this.relayout(false)
-    // On a phone the log is out of sight, and a card the groomer moved leaves the view without a word: the notice says it,
-    // and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
-    const said = matchMedia(PHONE).matches ? fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1) : null
+    // Where the log is out of sight (a phone, 200% on Details), a card the groomer moved would leave the view without a
+    // word: the notice says it, and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
+    const said = this.log.getClientRects().length ? null : fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1)
     // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
-    if (said) liveNotice(said.what, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
+    if (said) liveNotice(said, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -1739,9 +1739,10 @@ class App implements Ctx {
     }
     if (inDialog) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.openSearch(); return }
+    // Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo your latest change; a text field keeps its own undo. A select
+    // has none: with focus still on the Horizon control just used to move a card, they undo and redo that move.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && (!typing || t?.tagName === 'SELECT')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (typing) return
-    // Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo your latest change; a field keeps its own undo (typing, above).
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }

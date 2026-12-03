@@ -2,6 +2,8 @@
 // the phone's bottom sheet with its grip, and the phone's More menu that holds Back, Forward, Add material and
 // New product. The buttons keep their ids and listeners; only their place in the page changes.
 
+import { fitNote } from './undonote.ts'
+
 const $ = (id: string) => document.getElementById(id) as HTMLElement
 
 /** The phone layout: the map full width, the dock a bottom sheet, the bar in two rows. Matches style.css. */
@@ -47,9 +49,14 @@ function setSheet(open: boolean) {
 function placeNote() {
   const note = $('undo-note'), stage = $('stage'), inSheet = phone.matches && dock.classList.contains('open')
   const held = note.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
-  if (inSheet && note.parentElement !== dock) $('dock-tabs').after(note)
-  else if (!inSheet && note.parentElement !== stage) $('welcome').before(note)
+  const moved = inSheet ? note.parentElement !== dock : note.parentElement !== stage
+  if (inSheet && moved) $('dock-tabs').after(note)
+  else if (!inSheet && moved) $('welcome').before(note)
   held?.focus({ preventScroll: true })
+  if (!moved || note.hidden) return
+  // Docked over Details, it starts at its top under the notice; and its words are fitted to their new room.
+  if (inSheet) $('panel-details').scrollTo({ top: 0 })
+  fitNote()
 }
 grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
 

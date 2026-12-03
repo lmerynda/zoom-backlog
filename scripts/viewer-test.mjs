@@ -6123,6 +6123,98 @@ try {
   }
   // ======== end round eleven camera
 
+  // ======== Round twelve page (council P1-P5): every change you make has a notice with Undo that says where the card
+  // went, and so does a groomer's wherever the log is out of sight; Ctrl+Z works from the Horizon select; the phone
+  // sheet keeps the selection in the strip it leaves and closes onto the link's frame; reduced motion zooms in one frame;
+  // a groomer's change keeps the view where the place stays; + at the portfolio enters its first product; Redo of a Drop
+  // rests where the Drop did.
+  {
+    const rest12 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V12 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open12 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V12[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest12(p)
+      return p
+    }
+    const look12 = (p, ids = []) => p.evaluate(ids => {
+      const s = document.getElementById('stage'), r = {}
+      for (const id of ids) r[id] = window.__zb.cardRect(id)?.map(v => Math.round(v * 10) / 10) ?? null
+      return { here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), W: s.clientWidth, H: s.clientHeight, url: decodeURIComponent(location.search), r }
+    }, ids)
+    const say12 = v => `${v.here} sel ${v.sel} z ${v.z.toFixed(3)} ${JSON.stringify(v.r)}`
+    const near12 = (a, b, d = 1) => !!a && !!b && a.every((v, k) => Math.abs(v - b[k]) <= d)
+    const shot12 = (p, name) => p.screenshot({ path: `${SHOTS}/R12P-${name.replace(/\W+/g, '-')}.png` })
+    const seq12 = async () => (await api('/api/products/harbor')).changes.at(-1)?.seq ?? 0
+    const after12 = async p => { await p.waitForTimeout(700); await rest12(p); await p.waitForTimeout(300); await rest12(p) }
+    const change12 = async (p, act) => { const was = await seq12(); await act(); for (let k = 0; k < 50 && (await seq12()) <= was; k++) await p.waitForTimeout(100); await after12(p) }
+    const item12 = async id => (await api('/api/products/harbor')).items.find(i => i.id === id)
+    const groom12 = (id, from, to) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r12-page', reason: `Moved ${id} to ${to}`, ops: [{ op: 'item.update', id, before: { horizon: from }, after: { horizon: to } }] }) })
+    /** The Undo notice: its words, whether they read whole in their room (one line, or two on a phone), and its button. */
+    const note12 = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), w = n.querySelector('.what'), b = n.querySelector('button')
+      if (n.hidden || !w) return null
+      return { text: w.textContent, whole: w.scrollWidth <= w.clientWidth + 1 && w.scrollHeight <= w.clientHeight + 1, button: b.textContent, buttonH: b.getBoundingClientRect().height, parent: n.parentElement.id, bg: getComputedStyle(n).backgroundColor }
+    })
+    const shown12 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+
+    // P1: a move by the Horizon select says where the card went with an Undo (it said nothing), and Ctrl+Z with focus still
+    // on the select undoes it (it counted the select as typing); a rename says its new name with an Undo that restores it.
+    {
+      const p = await open12('d1440', '?in=h:harbor:week&at=i:export-menu')
+      await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
+      const moved = await note12(p), focus = await p.evaluate(() => document.activeElement?.tagName)
+      check('R12 P1 1440: a move by the Horizon select says \'Moved "…" to This month · Undo\'', moved?.text === 'Moved "Move Export into the note menu" to This month' && moved.whole && moved.button === 'Undo', JSON.stringify(moved))
+      await p.locator('#details select[data-act="move"]').focus()
+      await change12(p, () => p.keyboard.press('Control+z'))
+      const back = await item12('export-menu'), undone = await note12(p)
+      check('R12 P1 1440: Ctrl+Z with focus on the Horizon select undoes the move and says so', back.horizon === 'week' && undone?.text === 'Undone: moved "Move Export into the note menu" to This month' && undone.button === 'Redo', `focus ${focus}; horizon ${back.horizon}; ${JSON.stringify(undone)}`)
+      await shot12(p, 'P1-1440-move-undone')
+      const was = (await item12('export-menu')).title, to = 'Export lives in the note menü 🙂'
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(to)
+      await change12(p, () => p.keyboard.press('Enter'))
+      const renamed = await note12(p)
+      check('R12 P1 1440: a rename says \'Renamed "…" to "…" · Undo\'', renamed?.text === `Renamed "${was}" to "${to}"` && renamed.whole && renamed.button === 'Undo', JSON.stringify(renamed))
+      await shot12(p, 'P1-1440-renamed')
+      // (With no notice, Ctrl+Z puts the old name back for the checks after this one; the check fails all the same.)
+      await change12(p, () => (renamed ? p.locator('#undo-note [data-act="undo-note"]').click() : p.keyboard.press('Control+z')))
+      check('R12 P1 1440: the rename notice\'s Undo restores the old name', !!renamed && (await item12('export-menu')).title === was, (await item12('export-menu')).title)
+      await p.context().close()
+    }
+    // P1: a groomer's change keeps where the card went in view on a phone (it cut "to This month" at 390 and 320: two
+    // lines, the name cut only), Show 44 px; and at 200% with Details on, where the log is out of sight, it is said too.
+    for (const size of ['p390', 'p320', 'z200']) {
+      const p = await open12(size, '?in=h:harbor:week')
+      await groom12('export-menu', 'week', 'month'); await shown12(p)
+      const n = await note12(p)
+      check(`R12 P1 ${size}: the groomer's notice says where the card went, whole, its Show ${size === 'z200' ? '' : '44 px '}beside it`, !!n && n.text.startsWith('Groomer moved "Move Export') && n.text.endsWith('to This month') && n.whole && n.button === 'Show' && (size === 'z200' || n.buttonH >= 44), JSON.stringify(n))
+      await shot12(p, `P1-${size}-groomer`)
+      await groom12('export-menu', 'month', 'week'); await after12(p)
+      await p.context().close()
+    }
+
+    // P2: 320, Details scrolled, Mark done: the notice docks under the tabs opaque, Details at its top under it (the pills
+    // showed through a translucent notice over Details scrolled 27 px).
+    {
+      const p = await open12('p320', '?in=h:harbor:week&at=i:dark-flash')
+      await p.locator('#sheet-grip').click(); await rest12(p)
+      await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 27 })
+      await change12(p, () => p.locator('#details [data-act="done"]').click())
+      const n = await note12(p), top = await p.evaluate(() => document.getElementById('panel-details').scrollTop)
+      const alpha = n ? (/rgba\([^)]*,\s*([\d.]+)\)/.exec(n.bg)?.[1] ?? '1') : 'none'
+      check('R12 P2 320: after Mark done the notice docks in the sheet opaque, Details scrolled to its top under it', n?.parent === 'dock' && Number(alpha) === 1 && top === 0 && n.text.endsWith('"') && n.whole, `${JSON.stringify(n)} scrollTop ${top}`)
+      await shot12(p, 'P2-320-done-docked')
+      await change12(p, () => p.keyboard.press('Control+z'))
+      await p.context().close()
+    }
+
+  }
+  // ======== end round twelve page
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
