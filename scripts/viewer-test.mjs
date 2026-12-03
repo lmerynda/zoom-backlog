@@ -4600,6 +4600,54 @@ try {
       check('R9 K3 320: a double tap on the epic lands on the epic as its link does', v.here.at(-1) === 'i:e-sync' && spans(v, 'i:e-sync'), JSON.stringify(v))
       await p.context().close()
     }
+    // K4: Mark done and its undo rest on the item, the place, whole in the map clear of the dock, the sheet, Fit and the
+    // minimap at every size (1440: the epic 91 px under the dock; 320: undo left the map in Done); from Harbor's overview,
+    // Harbor stays framed whole.
+    const clearOf = (p, id) => p.evaluate(i => {
+      const r = window.__zb.cardRect(i), s = document.querySelector('#stage').getBoundingClientRect()
+      if (!r || r[0] < -0.5 || r[1] < -0.5 || r[0] + r[2] > s.width + 0.5 || r[1] + r[3] > s.height + 0.5) return false
+      return ['#minimap', '#zoomctl', '#dock'].every(sel => {
+        const o = document.querySelector(sel).getBoundingClientRect()
+        if (!o.width || !o.height) return true
+        const ox = o.left - s.left, oy = o.top - s.top
+        return ox >= r[0] + r[2] || ox + o.width <= r[0] || oy >= r[1] + r[3] || oy + o.height <= r[1]
+      })
+    }, id)
+    for (const [vp, opt, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [...PHONE, '390'], [...SMALL, '320'], [...Z200, '200%']]) {
+      const p = await open9(vp, '?in=i:sync-queue', opt)
+      if (opt.touch) { await p.locator('#sheet-grip').click(); await rest9(p) }
+      await p.locator('#details [data-act="done"]').click(); await p.waitForTimeout(1500); await rest9(p)
+      const done = await look9(p), whole = await clearOf(p, 'i:sync-queue')
+      await shot9(p, `K4-${name}-done`)
+      if (opt.touch) await p.locator('#undo-note button', { hasText: 'Undo' }).click(); else await p.keyboard.press('Control+z')
+      await p.waitForTimeout(2000); await rest9(p)
+      const back = await look9(p), whole2 = await clearOf(p, 'i:sync-queue')
+      await shot9(p, `K4-${name}-undo`)
+      check(`R9 K4 ${name}: Mark done and its undo each rest on the item, the place, whole in the clear map`, done.here.join() === ',p:harbor,d:harbor,i:sync-queue' && whole && back.here.at(-1) === 'i:sync-queue' && back.here.includes('i:e-sync') && whole2, `${done.here.join('>')} ${whole}; ${back.here.join('>')} ${whole2}`)
+      await p.context().close()
+    }
+    {
+      const p = await open9({ width: 1440, height: 900 }, '?in=p:harbor')
+      const r = (await look9(p, ['i:dark-flash'])).r['i:dark-flash']
+      await p.mouse.click(p.box.x + r[0] + r[2] / 2, p.box.y + r[1] + r[3] / 2); await rest9(p)
+      await p.locator('#details [data-act="done"]').click(); await p.waitForTimeout(1500); await rest9(p)
+      const v = await look9(p), whole = await clearOf(p, 'p:harbor')
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(1500); await rest9(p)
+      const w = await look9(p), whole2 = await clearOf(p, 'p:harbor')
+      check('R9 K4 1440: Mark done from Harbor\'s overview, and its undo, keep Harbor the place, framed whole', v.here.at(-1) === 'p:harbor' && whole && w.here.at(-1) === 'p:harbor' && whole2, `${v.here.join('>')} ${whole}; ${w.here.join('>')} ${whole2}`)
+      await p.context().close()
+    }
+    // K5: one Right arrow from Harbor at 320 selects This week, its header in view, Harbor still the place; the address
+    // reopens the same place and selection (it said in=i:dark-flash and reopened on that item).
+    for (const [vp, opt, name] of [[...SMALL, '320'], [...Z200, '200%']]) {
+      const p = await open9(vp, '?in=p:harbor', opt)
+      await p.locator('#canvas').focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await rest9(p)
+      const a = await look9(p, ['h:harbor:week'])
+      await p.goto(p.url()); await p.waitForFunction(() => window.__zb?.ready()); await rest9(p)
+      const b = await look9(p, ['h:harbor:week'])
+      check(`R9 K5 ${name}: Right from Harbor selects This week, its header in view, Harbor the place; a reload restores both`, a.sel === 'h:harbor:week' && a.here.at(-1) === 'p:harbor' && a.r['h:harbor:week'][1] >= 0 && a.r['h:harbor:week'][1] <= 40 && b.sel === 'h:harbor:week' && b.here.at(-1) === 'p:harbor' && b.r['h:harbor:week'][1] >= 0, `${a.here.join('>')} ${a.sel} ${a.url} ${JSON.stringify(a.r)} -> ${b.here.join('>')} ${b.sel} ${JSON.stringify(b.r)}`)
+      await p.context().close()
+    }
     // K6: the ceiling's notice goes at the next gesture (it stayed up two pinches later).
     {
       const p = await open9({ width: 1440, height: 900 }, '?in=i:sync-queue')

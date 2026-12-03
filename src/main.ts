@@ -509,6 +509,21 @@ class App implements Ctx {
   followMove(nodeId: string) {
     const t = this.backlog.tree, i = t.byId.get(nodeId) ?? -1
     if (i <= 0) return
+    // The view rests on a landing's place after the edit, framed by that landing in the clear map (less the dock or the
+    // sheet): the card itself where it was the place (an item landed on, marked done or its undo); else the place holding
+    // it where that place's landing shows it whole (a card marked done from its product's overview, an undone Drop's parent).
+    const place = this.where().at(-1)!
+    if (place === i) { this.select(nodeId, true); return }
+    if (place > 0 && t.isAncestor(place, i)) {
+      const aim = this.upAim(place)
+      if (wholeInView(this.rectOf(i), aim(), this.stage())) {
+        const from = this.view()
+        this.select(nodeId)
+        const [x, y, z] = this.aimAt(place, aim)
+        this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[place].id })
+        return
+      }
+    }
     const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
     if (f.kind === 'dive') { this.select(nodeId, true); return }
     this.select(nodeId)
@@ -732,10 +747,12 @@ class App implements Ctx {
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
-    const [x, y, w, hh] = r.screenRect(next)
-    if (x < 0 || y < 0 || x + w > this.cam.w || y + hh > this.cam.h) {
-      const vw = this.cam.w / this.cam.z, vh = this.cam.h / this.cam.z
-      this.cam.flyTo(rect[next * 4] + rect[next * 4 + 2] / 2 - vw / 2, rect[next * 4 + 1] + rect[next * 4 + 3] / 2 - vh / 2, vw, vh, performance.now(), 1)
+    // A card out of the clear map is brought into it at this zoom: in its middle where it fits, else its top left (its
+    // header) in view, a column taller than the map read from its top. The zoom is kept, and so is the place: the flight
+    // there is aimed at it, as a flight bows out on its way and would otherwise pass the place to a card it crosses.
+    if (!wholeInView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())) {
+      const v = diveView(this.rectOf(next), this.stage(), 1, this.cam.z, this.cam.z)
+      this.aimAt(place, () => v)
     }
   }
 
@@ -996,7 +1013,10 @@ class App implements Ctx {
     const kind = this.backlog.tree.nodes[place].kind, named = kind === 'product' || kind === 'epic'
     this.ensureFor(place)
     let land = this.landing(place, named)
-    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
+    // The `at` card inside the place keeps the place's landing while its top (its header) is in view there: a column
+    // selected by a key, taller than the map, is read from its top in its product, which stays the place.
+    const [ax, ay, aw, ah] = this.rectOf(at > 0 ? at : place), head: Rect = [ax, ay, aw, Math.min(ah, BAND_SHOWN_PX / land.view[2])]
+    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(head, land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
     const lands = land.node
