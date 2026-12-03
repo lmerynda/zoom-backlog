@@ -1780,11 +1780,14 @@ export class Renderer {
         // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
         // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
         // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
-        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title') && this.readByWidth(i)) {
+        // A desktop's closed epic says it where the room holds it whole (1920's week landing: 130 px empty under "Search that
+        // finds things"), never a line cut short under its name (1440's product landing).
+        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
+          const whole = !this.readByWidth(i)
           // Over the foot at the size it keeps pace with the name at (tail).
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 - 8
           const ss = Math.max(fs, Math.min(size * 0.8, 16)), top = low + 4, lines = Math.floor((by - 6 - top) / (ss * 1.2))
-          if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines }))
+          if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines, whole }))
         }
         tail(size, true)
         break

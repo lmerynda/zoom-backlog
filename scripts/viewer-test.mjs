@@ -6182,6 +6182,18 @@ try {
       check(`R12 F2 ${name}: at every landing a foot reads 11 px under a 13 px name, 12 under 14 or more`, feet.length === 0, `${feet.length} small; ${feet.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
+
+    // F4: a desktop's closed epic with room under its name says what it is for there, whole (1920's week landing: "Search that
+    // finds things" was its name, its bar and 130 px of nothing).
+    {
+      const p = await ctx12(...sizes12[1920])
+      await go12(p, '?in=h:harbor:week')
+      const v = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:e-search').map(t => ({ role: t.role, text: t.text })))
+      const summary = v.find(t => t.role === 'summary')
+      check('R12 F4 1920 ?in=h:harbor:week: the closed epic "Search that finds things" says its summary whole under its name', !!summary && !summary.text.includes('…'), JSON.stringify(v))
+      await p.screenshot({ path: `${SHOTS}/R12F-F4-1920-week.png` })
+      await p.context().close()
+    }
   }
   // ======== end round twelve faces
 
