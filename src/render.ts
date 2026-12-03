@@ -2140,9 +2140,6 @@ export class Renderer {
     // A leader on a narrow map runs only in the gutter: never along or across a card or an open card's edge (it would run
     // down the epic's border 12 px in to its chip below).
     const aside = narrow ? [...floats(0), ...this.cards.map(b => b.r), ...this.frames] : floats(0)
-    // A chip docked on the card its line leaves may be led to over that card's edge, where the map leaves no gutter (320
-    // with the sheet open: the queue fills the 187 px strip, and its link to Retry had no label at all).
-    const asideOf = (c: Chip) => (narrow ? [...floats(0), ...this.cards.filter(b => b.i !== c.near).map(b => b.r), ...this.frames] : aside)
     for (const [reach, room, lines, m, pad, size] of tries) {
       const floating = floats(pad), padX = Math.round(size * 0.58), padY = Math.round(size / 3), u = size / 12
       // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
@@ -2171,7 +2168,7 @@ export class Renderer {
         }
         // A spot whose leader would run along the map's edge within CHIP_CLEAR px of what floats there (round Fit's corner, 2
         // px past it at 200%) is no spot.
-        const clear = spots.filter(o => !this.leaderCrosses(c, [...o.at, bw, bh], o.turn, asideOf(c)))
+        const clear = spots.filter(o => !this.leaderCrosses(c, [...o.at, bw, bh], o.turn, aside))
         if (!clear.length) return null
         const best = clear.map(o => ({ ...o, run: reachOf(c, [...o.at, bw, bh], o.turn) })).reduce((b, o) => (o.run < b.run - 1 ? o : b))
         return { ...best, text, full, bw, bh, ink }
