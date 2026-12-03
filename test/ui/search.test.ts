@@ -28,7 +28,7 @@ function backlog(items: Item[], plan = false) {
     sources: [{ id: 's1', productId: 'p', kind: 'transcript', title: 'Planning call, 24 Nov', occurredOn: '2026-11-24', addedAt: '', lineCount: 30, groomed: true }],
     changes: [],
   }
-  return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null)
+  return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded')
 }
 
 describe('locate', () => {
