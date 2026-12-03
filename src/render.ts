@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
@@ -146,6 +146,8 @@ const CHIP_REACH = 96
 const LEADER = 24
 /** A chip keeps this many CSS px clear of what floats over the map (Fit, the minimap). */
 const CHIP_CLEAR = 12
+/** A chip keeps this many CSS px off the selected card (its ring is drawn 7 px out), and this many off a card, a word or a quote on a narrow map. */
+const RING_CLEAR = 8, CHIP_PAD = 4
 /**
  * How far a chip, a stub and a leader keep inside the map's edge, in CSS px, and where a link's line is cut (`line`): on
  * a wide map a chip and a leader 12 (1440: a chip 7 px from it, its leader 3, beside the dock), the line at the edge. A
@@ -156,8 +158,12 @@ const CHIP_CLEAR = 12
 const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 2, leader: 6, line: 6 })
 
 interface Label { t: BitmapText; sig: string; lines: number }
-/** A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it says. */
-type Chip = { x: number; y: number; color: number; alpha: number; id: string; near: number; prefix: string; title: string; more: number; part: number[]; exitAtStart: boolean; draw: (sp: number[]) => void }
+/**
+ * A link's chip as drawEdges finds it: where its line leaves the map, its colour and strength, the far card's id and what it
+ * says; where the line leaves the card on the map (`from`), and the card that link really leaves on this side (`src`, an
+ * item inside a folded epic: what Details shows for a "+1 link").
+ */
+type Chip = { x: number; y: number; color: number; alpha: number; id: string; near: number; src: string; from: [number, number]; prefix: string; title: string; more: number; part: number[]; exitAtStart: boolean; draw: (sp: number[]) => void }
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection;
  * `clip`, the screen rect its words must lie in (the part of a cut card that shows). */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
@@ -230,11 +236,13 @@ export class Renderer {
   private frames: [number, number, number, number][] = []
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
   private words: [number, number, number, number][] = []
+  /** This frame's foot line per card ("2 quotes", "0 of 3 done"), in screen coordinates: a "+1 link" stub sits on it, at its right. */
+  private footOf = new Map<number, [number, number, number, number]>()
   /**
    * This frame's link chips in screen coordinates, each with the id of the card it names (the card at the link's far
    * end, not the card that end is drawn at): a click on a chip goes to that card (pickChip).
    */
-  chips: { x: number; y: number; w: number; h: number; id: string; text: string; near: string; exit: [number, number]; leader: boolean; stub: boolean; path: number[] | null }[] = []
+  chips: { x: number; y: number; w: number; h: number; id: string; src: string; text: string; near: string; exit: [number, number]; from: [number, number]; leader: boolean; stub: boolean; path: number[] | null; tick: number[] | null }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
   /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
   private moreLines: { box: [number, number, number, number]; node: number }[] = []
@@ -242,7 +250,7 @@ export class Renderer {
   /** Whether this frame is drawn with the view at rest. */
   private resting = true
   /** The links drawn last frame (a blocker arrow, or the dashed line between an epic's home card and its copy), with the parts of each line on the map in screen x, y pairs, for tests. */
-  private edgesDrawn: { s: number; t: number; kind: 'blocks' | 'continues'; parts: number[][] }[] = []
+  private edgesDrawn: { s: number; t: number; kind: 'blocks' | 'continues'; parts: number[][]; drawn: number[][] }[] = []
   /** This frame's goal size for one product's columns (bandGoal), by product and band. */
   private goalMemo = { frame: -1, key: '', size: 0 }
   private measureCtx = document.createElement('canvas').getContext('2d')!
@@ -266,7 +274,7 @@ export class Renderer {
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -741,7 +749,7 @@ export class Renderer {
    * card its line leaves (`near`) and whether it is a "+1 link" stub; null when no chip is there. A click on a chip goes
    * to the card it names; on a stub, to the link in Details.
    */
-  pickChip(sx: number, sy: number): { id: string; near: string; stub: boolean } | null {
+  pickChip(sx: number, sy: number): { id: string; near: string; src: string; stub: boolean } | null {
     // On a touch screen a chip (or a stub) takes a tap within 44 px of its middle as well as on it.
     const t = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 22 : 0
     const on = (c: (typeof this.chips)[number], m: number) => sx >= Math.min(c.x, c.x + c.w / 2 - m) && sy >= Math.min(c.y, c.y + c.h / 2 - m) && sx <= Math.max(c.x + c.w, c.x + c.w / 2 + m) && sy <= Math.max(c.y + c.h, c.y + c.h / 2 + m)
@@ -750,7 +758,7 @@ export class Renderer {
     const inside = (r: [number, number, number, number]) => sx >= r[0] && sy >= r[1] && sx <= r[0] + r[2] && sy <= r[1] + r[3]
     if (this.words.some(inside) && !this.pills.some(inside) && !this.chips.some(c => !c.stub && on(c, 0))) return null
     const c = this.chips.find(c => on(c, 0)) ?? this.chips.find(c => on(c, t))
-    return c ? { id: c.id, near: c.near, stub: c.stub } : null
+    return c ? { id: c.id, near: c.near, src: c.src, stub: c.stub } : null
   }
 
   /** The id of the item whose "N quotes in the details panel" line is under a screen point; null when none is. */
@@ -1000,6 +1008,7 @@ export class Renderer {
       if (o.clip && (whole[0] < o.clip[0] - 1 || whole[1] < o.clip[1] - 1 || whole[0] + whole[2] > o.clip[0] + o.clip[2] + 1 || whole[1] + whole[3] > o.clip[1] + o.clip[3] + 1)) return l.lines
     }
     if (role !== 'chip') this.words.push(box)
+    if (role === 'foot') this.footOf.set(i, box)
     const t = l.t
     t.tint = o.color
     t.alpha = a
@@ -1069,6 +1078,7 @@ export class Renderer {
     this.frames = []
     this.moreLines = []
     this.words = []
+    this.footOf.clear()
     this.bars = []
     this.halos = []
     this.bodies.clear()
@@ -2158,9 +2168,10 @@ export class Renderer {
         const says = epic > 0
           ? { id: this.data[epic].id, prefix: `continues ${this.data[epic].copyOf ? 'in' : 'from'} `, title: this.data[this.tree.parent[epic]].title, more: 0 }
           : { id: this.data[ends[0]].id, prefix: endIn ? 'waits on: ' : 'blocks: ', title: this.data[ends[0]].title, more: ends.length - 1 }
-        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, near, ...says, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
+        const from: [number, number] = endIn ? [full[full.length - 2], full[full.length - 1]] : [full[0], full[1]]
+        chips.set(far, { x: px, y: py, color: continues ? COLORS.edge : color, alpha: a, near, src: this.data[this.nearEnd(far, near)].id, from, ...says, part: at, exitAtStart: endIn, draw: sp => part(sp, tip, back) })
       }
-      this.edgesDrawn.push({ s: e.s, t: e.t, kind: continues ? 'continues' : 'blocks', parts })
+      this.edgesDrawn.push({ s: e.s, t: e.t, kind: continues ? 'continues' : 'blocks', parts, drawn: [...parts] })
       for (const sp of parts) if (sp !== leaving) part(sp, sp === last && endIn, !!e.both && sp === first && startIn)
     }
     return chips
@@ -2203,6 +2214,17 @@ export class Renderer {
       if (end >= 0 && this.epicCard(end) > 0) return this.epicCard(end)
     }
     return -1
+  }
+
+  /** The card the first link drawn as the line between `near` and `far` really leaves on the near side: an item inside a folded `near`, or `near`. */
+  private nearEnd(far: number, near: number): number {
+    const rels = this.tree.rels
+    for (let k = 0; k < rels.length; k += 2) {
+      const a = rels[k], b = rels[k + 1]
+      if (this.rep(a) === far && this.rep(b) === near) return b
+      if (this.rep(b) === far && this.rep(a) === near) return a
+    }
+    return near
   }
 
   /**
@@ -2261,24 +2283,19 @@ export class Renderer {
       if (this.settle(c.alpha) > 0.01) left.push([far, c])
       else c.draw(c.part)
     }
-    // A leader on a narrow map runs only in the gutter: never along or across a card or an open card's edge (it would run
-    // down the epic's border 12 px in to its chip below).
-    const aside = narrow ? [...floats(0), ...this.cards.map(b => b.r), ...this.frames] : floats(0)
+    const ringOff = this.ringRect(RING_CLEAR)
+    if (narrow) { this.dockChips(left, quotes, floats(0), ringOff); return }
+    const aside = floats(0)
     for (const [reach, room, lines, m, pad, size] of tries) {
-      const floating = floats(pad), padX = Math.round(size * 0.58), padY = Math.round(size / 3), u = size / 12
+      const floating = floats(pad), u = size / 12
       // Where each chip still without a spot would go in this try, and how far its leader runs; the one whose leader is
       // shortest is placed first (a line that passes right by a spot takes it before another's slides there), then again.
       const find = (c: Chip) => {
-        const taken = [...floating, ...this.words, ...quotes, ...placed, ...cardsFor(c), ...this.frames]
-        const full = `${c.prefix}${c.title}${c.more > 0 ? ` +${c.more}` : ''}`
-        // The count of further cards ("+1") is kept whole: only the name is shortened; two lines only where both are whole.
-        const one = lines === 1 ? chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX) : null
-        if (lines === 1 && one == null) return null
-        const text = one != null ? [one] : this.wrap(full, size, false, room, 2)
-        if (lines === 2 && (text.length < 2 || text.some(l => l.endsWith('…')) || text.join(' ') !== full)) return null
-        // One line is measured by its ink (inkOf): the pill's insets are even on both sides of the drawn letters.
-        const ink = text.length === 1 ? this.inkOf(text[0], size) : null
-        const tw = ink ? ink[1] - ink[0] : Math.max(...text.map(l => (this.width(l, false) * size) / FONT_PX)), bw = tw + 2 * padX, bh = text.length * size * 1.2 + 2 * padY
+        // Off the selected card's ring by 8 px too ("blocks: Retry…" sat on Persist's outer glow at 1920).
+        const taken = [...floating, ...this.words, ...quotes, ...placed, ...cardsFor(c), ...this.frames, ...ringOff]
+        const said = this.chipWords(c, room, lines, size)
+        if (!said) return null
+        const { text, full, ink, bw, bh } = said
         const spots: { at: [number, number]; turn: boolean }[] = []
         const own = chipSpot(Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), Math.min(H - m - bh, Math.max(m, c.y - bh / 2)), bw, bh, W, H, [taken], reach, m, pad)
         if (own) spots.push({ at: own, turn: false })
@@ -2301,7 +2318,7 @@ export class Renderer {
         const found = left.flatMap(([, c], j) => { const f = find(c); return f ? [{ j, f }] : [] })
         if (!found.length) break
         const { j, f } = found.reduce((b, o) => (o.f.run < b.f.run ? o : b))
-        const [far, c] = left[j], a = this.settle(c.alpha), { text, full, bw, bh, turn, ink } = f, [x, y] = f.at
+        const [far, c] = left[j], a = this.settle(c.alpha), { text, full, bw, bh, turn, ink } = f, [x, y] = f.at, padX = Math.round(size * 0.58), padY = Math.round(size / 3)
         placed.push([x, y, bw, bh])
         left.splice(j, 1)
         // The line ends at the chip where it passes near it, joined to it; else it runs to the edge and a leader along
@@ -2319,7 +2336,7 @@ export class Renderer {
         const leader = !!path
         g.roundRect(x, y, bw, bh, Math.min(bh / 2, 11 * u)).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
         this.text(far, 'chip', text.length === 2 ? full : text[0], { k: 1, x: x + padX - (ink ? ink[0] : 0), y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: text.length === 2 ? room : 1000, maxLines: text.length })
-        this.chips.push({ x, y, w: bw, h: bh, id: c.id, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], leader, stub: false, path })
+        this.chips.push({ x, y, w: bw, h: bh, id: c.id, src: c.src, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader, stub: false, path, tick: null })
       }
     }
     // No room anywhere on either edge for its verb and enough of the name: a stub where the line leaves, a small pill in
@@ -2371,7 +2388,108 @@ export class Renderer {
       const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
       const hx1 = Math.max(hx + Math.min(44, W), x + bw), hy1 = Math.max(hy + Math.min(44, H), y + bh)
       this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
-      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, text: label, near: this.data[c.near].id, exit: [c.x, c.y], leader: !!leader, stub: true, path: leader })
+      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: !!leader, stub: true, path: leader, tick: null })
+    }
+  }
+
+  /**
+   * A chip's words in `room` px on `lines` lines at `size` px, and its pill's size; null where they do not fit so: the count
+   * of further cards ("+1") is kept whole, only the name is shortened, and two lines only where both are whole.
+   */
+  private chipWords(c: Chip, room: number, lines: number, size: number): { text: string[]; full: string; ink: [number, number] | null; bw: number; bh: number } | null {
+    const padX = Math.round(size * 0.58), padY = Math.round(size / 3)
+    const full = `${c.prefix}${c.title}${c.more > 0 ? ` +${c.more}` : ''}`
+    const one = lines === 1 ? chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX) : null
+    if (lines === 1 && one == null) return null
+    const text = one != null ? [one] : this.wrap(full, size, false, room, 2)
+    if (lines === 2 && (text.length < 2 || text.some(l => l.endsWith('…')) || text.join(' ') !== full)) return null
+    // One line is measured by its ink (inkOf): the pill's insets are even on both sides of the drawn letters.
+    const ink = text.length === 1 ? this.inkOf(text[0], size) : null
+    const tw = ink ? ink[1] - ink[0] : Math.max(...text.map(l => (this.width(l, false) * size) / FONT_PX))
+    return { text, full, ink, bw: tw + 2 * padX, bh: text.length * size * 1.2 + 2 * padY }
+  }
+
+  /** The part of chip c's link that leaves the map is not drawn: its chip or stub names it by its card (for tests, __zbEdges' drawn). */
+  private undrawn(c: Chip) {
+    for (const e of this.edgesDrawn) e.drawn = e.drawn.filter(sp => sp !== c.part)
+  }
+
+  /** The selected card's ring (or the dashed one round the card holding it) grown by `by` px, where this frame drew it. */
+  private ringRect(by: number): [number, number, number, number][] {
+    const drawn = (i: number) => i > 0 && this.drawnStamp[i] === this.frameNo
+    const sel = this.selected > 0 ? (drawn(this.selected) ? this.selected : this.rep(this.selected)) : -1
+    if (!drawn(sel)) return []
+    const [x, y, w, h] = this.screenRect(sel)
+    return [[x - by, y - by, w + 2 * by, h + 2 * by]]
+  }
+
+  /**
+   * On a narrow map (a phone, 200%) a link leaving the map is named beside the card it leaves, never at the map's edge
+   * (390 Payments Q3: "blocks: Automate refund flow" 355 px below its epic, 2 px from the edge): its chip docks within
+   * DOCK_GAP px of that card, nearest where its line leaves it (dockSpot), 12 px inside the map, off every card (its own
+   * included: "blocks: Retry…" lay inside the queue's open face at 390), band, word, quote, overlay and other chip, and 8 px
+   * off the selected card's ring; a short tick in the line's colour joins the two, and the line itself, which only ran to
+   * the map's edge, is not drawn. Its whole name first, at the place's chip size and then 12 px, then two lines, then
+   * shortened. Where no such spot is near, the card says "+1 link" in a corner of its own, clear of its words, with no
+   * line at all (320: a grey line ran on from Persist's edge out of the map beside the stub); where its card has no such
+   * corner either, the link draws nothing on this map (Details lists it).
+   */
+  private dockChips(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], ringOff: [number, number, number, number][]) {
+    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip, big = this.chipPx()
+    const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
+    const fixed = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r), ...this.frames], CHIP_PAD), ...ringOff]
+    const placed: [number, number, number, number][] = []
+    const sizes = big > 12 ? [big, 12] : [12]
+    const shapes: [number, number, number][] = [...sizes.map((sz): [number, number, number] => [360, 1, sz]), [150, 2, 12], [220, 1, 12], [150, 1, 12], [100, 1, 12]]
+    for (const [room, lines, size] of shapes) {
+      for (;;) {
+        const found = left.flatMap(([, c], j) => {
+          const said = this.chipWords(c, Math.min((room * size) / 12, W - 2 * m), lines, size)
+          if (!said) return []
+          const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...fixed, ...grow(placed, CHIP_PAD)], m)
+          return spot ? [{ j, said, spot, d: Math.hypot(spot.tick[2] - c.from[0], spot.tick[3] - c.from[1]) }] : []
+        })
+        if (!found.length) break
+        const { j, said: { text, full, ink, bw, bh }, spot: { at: [x, y], tick } } = found.reduce((b, o) => (o.d < b.d ? o : b))
+        const [far, c] = left[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = Math.round(size / 3)
+        left.splice(j, 1)
+        placed.push([x, y, bw, bh])
+        this.undrawn(c)
+        g.moveTo(tick[0], tick[1]).lineTo(tick[2], tick[3]).stroke({ width: 1.5, color: c.color, alpha: a, cap: 'round' })
+        g.roundRect(x, y, bw, bh, Math.min(bh / 2, size * 0.92)).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
+        this.text(far, 'chip', text.length === 2 ? full : text[0], { k: 1, x: x + padX - (ink ? ink[0] : 0), y: y + padY, alpha: c.alpha, lx: 0, ly: 0, size, color: COLORS.body, wrap: text.length === 2 ? (room * size) / 12 : 1000, maxLines: text.length })
+        this.chips.push({ x, y, w: bw, h: bh, id: c.id, src: c.src, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: false, path: null, tick })
+      }
+    }
+    // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
+    // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
+    const byCard = new Map<number, [number, Chip][]>()
+    for (const l of left) byCard.set(l[1].near, [...(byCard.get(l[1].near) ?? []), l])
+    for (const group of byCard.values()) {
+      const [far, c] = group[0]
+      for (const [, o] of group) this.undrawn(o)
+      const s = 12, px = 6, py = 2, label = stubLabel(group.reduce((n, [, o]) => n + o.more + 1, 0))
+      const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
+      const [ax, ay, aw, ah] = this.screenRect(c.near)
+      const x0 = Math.max(ax, m), y0 = Math.max(ay, m), x1 = Math.min(ax + aw, W - m), y1 = Math.min(ay + ah, H - m)
+      // 2 px off words: their boxes already hold a line's leading.
+      const blocks = [...floating, ...grow([...this.words, ...quotes], 2), ...grow([...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
+      // On its foot's line, at its right (320 epic: beside "2 quotes"); else in a corner, its foot's first.
+      // In a corner it keeps off the card's rounded border: in from the side by 12 px, past the corner's curve (390 Ledgerly: "+2 links"
+      // lay on Email templates' corner).
+      const foot = this.footOf.get(c.near), e = 4, r = 12
+      const spots: [number, number][] = [...(foot ? [[x1 - e - bw, foot[1] + foot[3] / 2 - bh / 2] as [number, number]] : []), [x1 - r - bw, y1 - e - bh], [x0 + r, y1 - e - bh], [x1 - r - bw, y0 + e]]
+      const at = spots.find(([x, y]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
+      if (!at) continue
+      const [x, y] = at
+      this.stubs++
+      placed.push([x, y, bw, bh])
+      g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
+      this.text(far, 'chip', label, { k: 1, x: x + px - ink[0], y: y + py, alpha: c.alpha, lx: 0, ly: 0, size: s, color: COLORS.body, wrap: 1000 })
+      const hx = Math.min(Math.max(0, W - 44), Math.max(0, x + bw / 2 - 22)), hy = Math.min(Math.max(0, H - 44), Math.max(0, y + bh / 2 - 22))
+      const hx1 = Math.max(hx + Math.min(44, W), x + bw), hy1 = Math.max(hy + Math.min(44, H), y + bh)
+      this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
+      this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: true, path: null, tick: null })
     }
   }
 

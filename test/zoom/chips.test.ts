@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, leaderPath, pathCrosses, stubLabel, trimToChip } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -145,5 +145,43 @@ describe('pathCrosses', () => {
     expect(pathCrosses([50, 50, 50, 50], [[45, 45, 10, 10]])).toBe(true)
     expect(pathCrosses([], [[0, 0, 10, 10]])).toBe(false)
     expect(pathCrosses([0, 0, 100, 100], [])).toBe(false)
+  })
+})
+
+describe('dockSpot', () => {
+  // A 390 x 700 phone map; an item landed 44 px down, 12 px in, selected (its ring kept 8 px clear).
+  const W = 390, H = 700, card: R = [12, 44, 366, 600]
+  const grown = (r: R, by: number): R => [r[0] - by, r[1] - by, r[2] + 2 * by, r[3] + 2 * by]
+  const gap = ([x, y, w, h]: R, [cx, cy, cw, ch]: R) => Math.hypot(Math.max(0, cx - (x + w), x - (cx + cw)), Math.max(0, cy - (y + h), y - (cy + ch)))
+  it('docks a chip right above its card where its line leaves the top, 8 px off the ring and 12 px inside the map, with a tick to the card', () => {
+    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 8)])!
+    expect(d.at[1]).toBe(44 - 8 - 22)
+    expect(d.at[1]).toBeGreaterThanOrEqual(12)
+    expect(d.at[0] <= 200 && d.at[0] + 212 >= 200).toBe(true)
+    expect(d.tick).toEqual([200, 44, 200, 36])
+  })
+  it('goes to the side nearest where the line leaves: the foot for a line leaving the foot', () => {
+    const d = dockSpot(card, [300, 644], 187, 22, W, H, [grown(card, 8)])!
+    expect(d.at[1]).toBe(644 + 8)
+    expect(d.tick[1]).toBe(644)
+  })
+  it('never docks inside a face, its own or another, nor on a word or a chip: it takes the next free spot near the card', () => {
+    const other: R = [12, 0, 366, 30]
+    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 4), grown(other, 4)])!
+    for (const r of [card, other]) expect(gap([d.at[0], d.at[1], 212, 22], r)).toBeGreaterThanOrEqual(4)
+    expect(gap([d.at[0], d.at[1], 212, 22], card)).toBeLessThanOrEqual(DOCK_GAP)
+  })
+  it('gives up, for a "+1 link" in the card, where no spot within DOCK_GAP px of the card is free (a 12 px gutter, cards above and below)', () => {
+    const above: R = [12, 0, 366, 40], below: R = [12, 648, 366, 52]
+    expect(dockSpot(card, [12, 300], 212, 22, W, H, [grown(card, 4), grown(above, 4), grown(below, 4)])).toBeNull()
+  })
+  it('keeps the chip whole inside the map: none beside a card that fills the map', () => {
+    expect(dockSpot([0, 0, W, H], [195, 0], 120, 22, W, H, [])).toBeNull()
+  })
+  it('docks a chip wider than its card across it, sharing all of the card\'s width', () => {
+    const narrow: R = [150, 300, 90, 80]
+    const d = dockSpot(narrow, [195, 300], 212, 22, W, H, [grown(narrow, 4)])!
+    expect(d.at[1]).toBe(300 - 4 - 22)
+    expect(d.tick[0] >= 150 && d.tick[0] <= 240).toBe(true)
   })
 })
