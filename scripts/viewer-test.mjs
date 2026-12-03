@@ -2040,7 +2040,9 @@ try {
       const ids = [...new Set(v.words.filter(t => t.role !== 'chip' && t.text.includes('…')).map(t => t.id))]
       const rects = await p.evaluate(ids => ids.map(id => [id, window.__zb.cardRect(id)]), ids)
       const cut = new Set(rects.filter(([, r]) => r && (off5(r, v.W, v.H) || huds.some(h => hit5(r, h)))).map(([id]) => id))
-      return v.words.filter(t => t.role !== 'chip' && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+      // Round twelve F1: a part too narrow for its name whole on three lines is named by its pinned label ending in "…"
+      // ("Cap the…"), never left blank.
+      return v.words.filter(t => t.role !== 'chip' && !['tsticky', 'hsticky'].includes(t.role) && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
     }
 
     // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
@@ -4297,8 +4299,8 @@ try {
         const text = t.text.replace(/\n/g, ' ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
-        // Round eleven F7: where the whole foot does not fit, "K here" goes before the home, then the home.
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · \d+ here)?( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        // Round twelve F5: a copy's foot says its home ("epic in This week", then "in This week"), never "K here".
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (epic )?in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -5052,9 +5054,9 @@ try {
       const p = await open9(vp, q, opt)
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
-      // Round eleven F7: a copy's shorter foot drops "K here" before its home.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · \d+ here( · epic in .+)?| · epic in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
-      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its "K here" or its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
+      // Round twelve F5: a copy's foot says its home, in a shorter form before none.
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · (epic )?in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
 
@@ -5699,17 +5701,17 @@ try {
       await p.context().close()
     }
 
-    // F4: a continuation says the epic's progress, then its own share ("0 of 3 done · 1 here") and its home where they fit
-    // (round eleven F7 drops the share first), never a bare "1 of 3 here" beside "0 of 3 done", and carries the same bar as its home.
+    // F4: a continuation says the epic's progress, then its home where it fits ("0 of 3 done · epic in This week", round
+    // twelve F5), never a bare "1 of 3 here" beside "0 of 3 done", and carries the same bar as its home.
     for (const [[vp, opt, name], q] of [[d1440, '?in=p:harbor'], [phone390, '?in=p:atlas-payments'], [d1920, '?in=p:atlas-payments']]) {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text).join(' ')
-        if (!/^\d+ of \d+ done( · \d+ here)?( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
-      check(`R10 F4 ${name} ${q}: every continuation says "N of M done · K here" over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
+      check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
 
@@ -5865,16 +5867,16 @@ try {
       await p.context().close()
     }
 
-    // F7: a continuation whose whole foot does not fit drops "1 here" before its home: "0 of 3 done · epic in This week" at
-    // 1440 (it said "0 of 3 done · 1 here"), and never "· N here" without its home.
+    // F7: a continuation whose whole foot does not fit keeps its home: "0 of 3 done · epic in This week" at 1440, then "0 of
+    // 3 done · in This week" (round twelve F5); never "· N here".
     for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text).join(' ')
-        if (!/^\d+ of \d+ done( · \d+ here · epic in .+| · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
       }
-      check(`R11 F7 ${name} ${q}: a continuation drops its "here" before its home`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
+      check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
 
@@ -6122,6 +6124,81 @@ try {
     }
   }
   // ======== end round eleven camera
+
+  // ======== Round twelve faces (council F1-F6): every visible thing says what it is. One rule over every landing at five
+  // sizes: a card or band with 40 x 22 px or more of it clear on the map (the minimap and map buttons hide what they span)
+  // shows its name, cut at its top, a side or its foot; an item's or epic's foot keeps pace with its name (11 px under 13, 12 under
+  // 14); a product's and a column's card keep their 10 px feet, which leave room for new material and a goal.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes12 = { 'phone 320': [{ width: 320, height: 568 }, { touch: true }], 'phone 390': [{ width: 390, height: 844 }, { touch: true }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
+    const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      return p
+    }
+    const go12 = async (p, q) => {
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+    }
+    /** In the page: the cards and bands showing 40 x 22 px clear with no name, and the feet smaller than their names allow. */
+    const faces12 = () => {
+      const s = document.querySelector('#stage').getBoundingClientRect(), W = s.width, H = s.height
+      const words = window.__zbText().filter(t => t.alpha > 0.5)
+      const over = ['#minimap', '#zoomctl'].map(q => document.querySelector(q)?.getBoundingClientRect()).filter(o => o && o.width && o.height).map(o => [o.left - s.left, o.top - s.top, o.width, o.height])
+      // A thing is seen where its part on the map less what floats over it holds a clear 40 x 22 px rect.
+      const seen = ([x, y, w, h]) => {
+        let parts = [[Math.max(x, 0), Math.max(y, 0), Math.min(x + w, W), Math.min(y + h, H)]]
+        for (const [ox, oy, ow, oh] of over) parts = parts.flatMap(([a, b, c, d]) => ox >= c || ox + ow <= a || oy >= d || oy + oh <= b ? [[a, b, c, d]]
+          : [[a, b, c, oy], [a, oy + oh, c, d], [a, b, ox, d], [ox + ow, b, c, d]].filter(([p, q, r, t]) => r > p && t > q))
+        return parts.find(([a, b, c, d]) => c - a >= 40 && d - b >= 22)
+      }
+      const blank = [], feet = []
+      for (const c of window.__zbCards()) if (seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
+      for (const c of window.__zbBands()) if (seen(c.box) && !words.some(t => t.id === c.id && ['htitle', 'hsticky', 'hparent'].includes(t.role))) blank.push(`band ${c.id} ${c.box.map(Math.round)}`)
+      for (const c of window.__zbCards().filter(c => c.id.startsWith('i:'))) {
+        const name = words.find(t => t.id === c.id && t.role === 'title'), need = !name ? 0 : name.px >= 13.95 ? 12 : name.px >= 12.95 ? 11 : 0
+        for (const f of words.filter(t => t.id === c.id && ['foot', 'block'].includes(t.role))) if (f.px < need - 0.05) feet.push(`${c.id} ${f.role} ${f.px.toFixed(1)} under a ${name.px.toFixed(1)} px name`)
+      }
+      return { blank, feet }
+    }
+    // Every landing: the portfolio, each product, and inside the sample products and Atlas Payments each column and epic.
+    const p0 = await ctx12({ width: 1440, height: 900 })
+    await go12(p0, '')
+    const landings12 = await p0.evaluate(() => {
+      const out = [''], walk = id => { for (const c of window.__zb.children(id)) { const kids = window.__zb.children(c.id).length; if (!c.id.startsWith('i:') || kids) out.push(c.id); if (kids) walk(c.id) } }
+      for (const p of window.__zb.children('')) { out.push(p.id); if (!p.id.startsWith('p:atlas') || p.id === 'p:atlas-payments') walk(p.id) }
+      return out
+    })
+    await p0.context().close()
+    for (const [name, [vp, opt]] of Object.entries(sizes12)) {
+      const p = await ctx12(vp, opt), blank = [], feet = []
+      for (const id of landings12) {
+        await go12(p, id ? `?in=${id}` : '')
+        const v = await p.evaluate(faces12)
+        blank.push(...v.blank.map(b => `${id || 'portfolio'}: ${b}`)); feet.push(...v.feet.map(b => `${id || 'portfolio'}: ${b}`))
+      }
+      check(`R12 F1 ${name}: at all ${landings12.length} landings every card and band showing 40 x 22 px or more names itself`, landings12.length >= 40 && blank.length === 0, `${blank.length} nameless; ${blank.slice(0, 4).join(' | ')}`)
+      check(`R12 F2 ${name}: at every landing a foot reads 11 px under a 13 px name, 12 under 14 or more`, feet.length === 0, `${feet.length} small; ${feet.slice(0, 4).join(' | ')}`)
+      await p.context().close()
+    }
+
+    // F4: a desktop's closed epic with room under its name says what it is for there, whole (1920's week landing: "Search that
+    // finds things" was its name, its bar and 130 px of nothing).
+    {
+      const p = await ctx12(...sizes12[1920])
+      await go12(p, '?in=h:harbor:week')
+      const v = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:e-search').map(t => ({ role: t.role, text: t.text })))
+      const summary = v.find(t => t.role === 'summary')
+      check('R12 F4 1920 ?in=h:harbor:week: the closed epic "Search that finds things" says its summary whole under its name', !!summary && !summary.text.includes('…'), JSON.stringify(v))
+      await p.screenshot({ path: `${SHOTS}/R12F-F4-1920-week.png` })
+      await p.context().close()
+    }
+  }
+  // ======== end round twelve faces
 
   // ======== Round twelve page (council P1-P5): every change you make has a notice with Undo that says where the card
   // went, and so does a groomer's wherever the log is out of sight; Ctrl+Z works from the Horizon select; the phone

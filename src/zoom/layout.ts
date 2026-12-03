@@ -170,13 +170,25 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
 
 /**
  * The height in units of an epic folded in a product read by width (model.ts buildBacklog, epics 'folded'): its name, bar
- * and count. A name of one line at a product's landing (18 units, a glyph half an em, beside its icon on a row card's
- * 190 units) takes FOLDED_ONE units, 49 px at 390 and 109 px at a column's landing; a longer one a row card's ROW_H.
+ * and count. A name of one line at a product's landing (18 units beside its icon on a row card's 190 units, measured in
+ * the face's own glyph widths: emWidth) takes FOLDED_ONE units, 49 px at 390 and 109 px at a column's landing; a longer
+ * one a row card's ROW_H ("Reconciliation by noon", one line at 181 units, was guessed at 198 and drawn 110 units tall
+ * beside 80-unit siblings).
  */
 export function foldedHeight(title: string): number {
-  return title.length * 0.5 * 18 <= 190 ? FOLDED_ONE : ROW_H
+  return emWidth(title) * 18 <= 190 ? FOLDED_ONE : ROW_H
 }
 export const FOLDED_ONE = 80
+
+/** Bold glyph widths in ems of the map's face (Bahnschrift, render.ts FAMILY), measured in Chromium; any other glyph EM_OTHER. */
+const EM: Record<string, number> = {
+  a: 0.53, b: 0.54, c: 0.5, d: 0.54, e: 0.54, f: 0.32, g: 0.54, h: 0.56, i: 0.25, j: 0.27, k: 0.53, l: 0.29, m: 0.86, n: 0.56, o: 0.54, p: 0.54, q: 0.54, r: 0.43, s: 0.52, t: 0.33, u: 0.56, v: 0.5, w: 0.77, x: 0.52, y: 0.48, z: 0.49,
+  A: 0.65, B: 0.65, C: 0.62, D: 0.66, E: 0.6, F: 0.56, G: 0.65, H: 0.68, I: 0.28, J: 0.51, K: 0.64, L: 0.57, M: 0.78, N: 0.7, O: 0.65, P: 0.62, Q: 0.66, R: 0.65, S: 0.62, T: 0.48, U: 0.66, V: 0.59, W: 0.85, X: 0.57, Y: 0.5, Z: 0.54,
+  '0': 0.55, '1': 0.33, '2': 0.52, '3': 0.53, '4': 0.57, '5': 0.54, '6': 0.51, '7': 0.5, '8': 0.56, '9': 0.51, ' ': 0.27, '.': 0.23, ',': 0.23, ':': 0.23, '-': 0.48, '/': 0.38, '(': 0.34, ')': 0.34, '&': 0.65, "'": 0.18, '’': 0.18,
+}
+const EM_OTHER = 0.7
+/** A text's width in ems, set in the map's bold face. */
+export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM_OTHER), 0)
 
 /** The name size (CSS px) an epic's landing read by width draws the items beside the epic at (render.ts columnName). */
 export const BESIDE_NAME_PX = 16
