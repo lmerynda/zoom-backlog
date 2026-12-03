@@ -5622,6 +5622,17 @@ try {
       await p.context().close()
     }
 
+    // F4: every card showing 40 x 24 px or more is named (its name, open name or a pinned label), unless it fades as more
+    // beyond the map's foot: 1440 This month's Move Export showed 253 x 174 px with no name, its name under the minimap; 1920
+    // Sync's landing a 1377 x 142 px strip.
+    for (const [[vp, opt, name], q] of [[d1440, '?in=h:harbor:month'], [d1920, '?in=i:e-sync'], [d1440, '?in=h:atlas-payments:week'], [d1440, '?in=i:e-sync'], [z200, '?in=i:e-sync'], [p390, '?in=p:harbor'], [p320, '?in=h:harbor:week']]) {
+      const p = await open11(vp, q, opt)
+      const v = await faces11(p), blank = v.cards.filter(c => c.seen[2] >= 40 && c.seen[3] >= 24 && !c.peek && !c.title && !c.otitle && !c.sticky)
+      check(`R11 F4 ${name} ${q}: every card showing 40 x 24 px or more is named`, blank.length === 0, blank.slice(0, 4).map(c => `${one11(c)} shows ${c.seen.slice(2).map(Math.round).join('x')}`).join(' | '))
+      await shot11(p, `F4-${name}-${q}`)
+      await p.context().close()
+    }
+
     // F7: a continuation whose whole foot does not fit drops "1 here" before its home: "0 of 3 done · epic in This week" at
     // 1440 (it said "0 of 3 done · 1 here"), and never "· N here" without its home.
     for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false], [d1920, '?in=p:harbor', true]]) {

@@ -1659,6 +1659,19 @@ export class Renderer {
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: by, len: W, th: 4, face: true })
       this.foot(i, d, tone, base, fy, fs, lw - p.r, low + Math.min(4, 4 / o.k))
     }
+    /**
+     * A name the map's edge, the minimap or the map buttons leave no room for at its size is a small label pinned in the
+     * part that shows instead (as a cut band's is), `px` high, whole or not at all: in its top left corner, else the first
+     * other corner clear of them. No visible card is blank (1440 This month: Move Export's 253 x 174 px over the minimap).
+     */
+    const pin = (px: number) => {
+      const w = lw * o.k, h = lh * o.k, tall = 2 * px * 1.2
+      if (w < 40 || h < 24) return
+      for (const [x, y, right] of [[CUT_PAD_PX, CUT_PAD_PX, false], [w - CUT_PAD_PX, CUT_PAD_PX, true], [CUT_PAD_PX, h - CUT_PAD_PX - tall, false], [w - CUT_PAD_PX, h - CUT_PAD_PX - tall, true]] as const) {
+        this.text(i, 'tsticky', d.title, { ...o, k: 1, x: o.x + x, y: o.y + Math.max(CUT_PAD_PX, y), lx: 0, ly: 0, size: px, wrap: w - 2 * CUT_PAD_PX, maxLines: 2, color: this.titleColor(o), bold: true, whole: true, right })
+        if (this.shows(i, 'tsticky')) return
+      }
+    }
     switch (d.kind) {
       case 'item':
       case 'epic': {
@@ -1678,10 +1691,11 @@ export class Renderer {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
             if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: p.t + (size * 1.2 - size * ICON) / 2, size: size * ICON })
-          } else if (!p.below) this.text(i, 'tsticky', d.title, { ...o, k: 1, x: o.x + CUT_PAD_PX, y: o.y + CUT_PAD_PX, lx: 0, ly: 0, size: Math.min(PARENT_PX, size * o.k), wrap: W * o.k, maxLines: 2, color: this.titleColor(o), bold: true, whole: true })
+          } else if (!p.below) pin(Math.min(PARENT_PX, size * o.k))
           break
         }
         titled(size, p.t, fit.lines(size), this.titleColor(o))
+        if (!this.shows(i, 'title')) { if (size * o.k >= TITLE_PX) pin(Math.min(PARENT_PX, size * o.k)); break }
         // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
         // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
         // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
