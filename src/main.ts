@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, BAND_SHOWN_PX, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, followMove, INNER_PX, INSIDE_PX, LEAF_OPEN_PX, leafWidth, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, same, spanZoom, underBand, wheelFactor, wholeInView, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget } from './core/undo.ts'
@@ -63,8 +63,6 @@ class App implements Ctx {
   private noticeTimer = 0
   /** The view was at rest on the last frame, and the address and history were brought up to it. */
   private placed = false
-  /** The view's rest has been handled (atRest) since it last moved. */
-  private rested = false
   /** Cards the changes just fetched touched, to light when their layout is swapped in. */
   private pendingFlash: string[] = []
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
@@ -168,6 +166,8 @@ class App implements Ctx {
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
         // card held from before it (a column that spans a phone's width, held after its product's crumb was tapped).
         if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = this.where()
+        // Resting where it landed, the go-to's place is the place a drag from here keeps (render.ts findHere).
+        if (this.aim && this.atAim()) this.renderer.hereZ = this.cam.z
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
@@ -175,9 +175,6 @@ class App implements Ctx {
       } else if (!this.placed) this.afterDraw()
       // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
       this.placed = this.cam.settled && !moving
-      // Once at rest and no finger, pointer or wheel is on the map, the view is put in its place's layout (atRest).
-      if (!this.placed) this.rested = false
-      else if (!this.rested && this.world && !this.gesturing()) { this.rested = true; this.atRest() }
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -313,6 +310,7 @@ class App implements Ctx {
         const [ox, oy, ow] = [old.world.rect[old.here[k] * 4], old.world.rect[old.here[k] * 4 + 1], old.world.rect[old.here[k] * 4 + 2]]
         const r = world.rect
         this.cam.remap(ox, oy, r[ni * 4], r[ni * 4 + 1], r[ni * 4 + 2] / ow)
+        this.renderer.hereZ = this.cam.z
         break
       }
       if (old.selected > 0) {
@@ -344,6 +342,9 @@ class App implements Ctx {
     this.useBuild(b, anchor)
   }
 
+  /** Whether the map shows the layout whose products are read by width (useBuild). */
+  readLayout(): boolean { return !!this.builds?.read && this.backlog === this.builds.read.backlog }
+
   /** The product whose card is nearest the view's centre (on it, 0 away), or the portfolio when there is none. */
   private nearestProduct(): number {
     const [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2)
@@ -362,26 +363,11 @@ class App implements Ctx {
     const n = b.world.rect, nx = n[anchor * 4], ny = n[anchor * 4 + 1], k = n[anchor * 4 + 2] / ow
     this.cam.remap(ox, oy, nx, ny, k)
     if (this.aim) { const [x, y, z] = this.aim.end; this.aim.end = [nx + (x - ox) * k, ny + (y - oy) * k, z / k] }
-    this.restZ /= k
+    if (this.zoomFrom != null) this.zoomFrom /= k
+    // The place carries over by id (setWorld) and is kept at the new zoom: a layout swap is no zoom (render.ts findHere).
+    r.hereZ = this.cam.z
     this.herePath = ''
     this.dirty = true
-  }
-
-  /** The zoom the view last came to rest at, to tell a gesture that zoomed in from one that zoomed out (atRest). */
-  private restZ = Infinity
-
-  /**
-   * The view came to rest after a gesture or a flight: it is put in the layout its place suits (ensureFor: a product
-   * unfolds to the map's shape once a pinch or the wheel rests in it); and a product the view rests in after zooming in
-   * is never a closed card: while its cards cannot be named yet, the view eases on to its landing.
-   */
-  private atRest() {
-    const place = this.where().at(-1)!
-    this.ensureFor(place)
-    const zoomedIn = this.cam.z > this.restZ * 1.001
-    this.restZ = this.cam.z
-    if (zoomedIn && place > 0 && this.backlog.tree.nodes[place].kind === 'product' && !this.atAim() && this.renderer.innerShown(place) <= 0.02)
-      this.flyToPlace(place, () => this.landing(place, true).view, false)
   }
 
   private $empty() {
@@ -523,6 +509,10 @@ class App implements Ctx {
   followMove(nodeId: string) {
     const t = this.backlog.tree, i = t.byId.get(nodeId) ?? -1
     if (i <= 0) return
+    // The card was the place (an item landed on, marked done or its undo): the view lands on it again where it now is,
+    // framed in the clear map (less the dock or the sheet), and it stays the place.
+    const place = this.where().at(-1)!
+    if (place === i) { this.select(nodeId, true); return }
     const f = followMove(this.rectOf(i), [this.cam.x, this.cam.y, this.cam.z], this.stage(), this.renderer.inner(t.parent[i]) > 0.5)
     if (f.kind === 'dive') { this.select(nodeId, true); return }
     this.select(nodeId)
@@ -530,10 +520,13 @@ class App implements Ctx {
     const from = this.view(), frame = this.framing(i, this.cam.z)
     // The card or a card holding it lands at this zoom with the card whole (an undo putting a card back into This week,
     // landed on before; an item landed on, marked done): the view goes to that landing, which is then the place, not to
-    // the card centred off to one side under its column's band.
-    if (frame) {
-      const [x, y, z] = this.aimAt(frame.node, () => this.landing(frame.node).view)
-      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[frame.node].id })
+    // the card centred off to one side under its column's band. Else the place holding it, where its landing shows the
+    // card whole (a card marked done from its product's overview): never a pan that leaves the place cut.
+    const up = place > 0 && t.isAncestor(place, i) ? { node: place, view: this.upAim(place) } : null
+    const to = frame ? { node: frame.node, view: () => this.landing(frame.node).view } : up && wholeInView(this.rectOf(i), up.view(), this.stage()) ? up : null
+    if (to) {
+      const [x, y, z] = this.aimAt(to.node, to.view)
+      this.places.record(from, { x, y, z, selected: nodeId, here: this.backlog.data[to.node].id })
       return
     }
     const [x, y, z] = this.flyToView(f.view)
@@ -746,10 +739,12 @@ class App implements Ctx {
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
-    const [x, y, w, hh] = r.screenRect(next)
-    if (x < 0 || y < 0 || x + w > this.cam.w || y + hh > this.cam.h) {
-      const vw = this.cam.w / this.cam.z, vh = this.cam.h / this.cam.z
-      this.cam.flyTo(rect[next * 4] + rect[next * 4 + 2] / 2 - vw / 2, rect[next * 4 + 1] + rect[next * 4 + 3] / 2 - vh / 2, vw, vh, performance.now(), 1)
+    // A card out of the clear map is brought into it at this zoom: in its middle where it fits, else its top left (its
+    // header) in view, a column taller than the map read from its top. The zoom is kept, and so is the place: the flight
+    // there is aimed at it, as a flight bows out on its way and would otherwise pass the place to a card it crosses.
+    if (!wholeInView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())) {
+      const v = diveView(this.rectOf(next), this.stage(), 1, this.cam.z, this.cam.z)
+      this.aimAt(place, () => v)
     }
   }
 
@@ -855,12 +850,16 @@ class App implements Ctx {
     // A product's first column (This week) lands at the clear area's left margin, not in the middle: nothing is left of
     // it, and the room goes to the column after it, which then shows whole where it fits.
     const lead = (v: [number, number, number]) => (p > 0 && t.nodes[i].cell && t.children[p][0] === i && t.children[p].length > 1 ? leftAligned(v, card, stage, this.rectOf(t.children[p][1]), minZ) : v)
-    // A product read by width (a phone, 200%: layout.ts readShape) lands across the clear width, top first: its first row
-    // of columns (This week, This month) at the top, their names and their cards' names readable, the rest read by
-    // panning down.
-    if (t.nodes[i].kind === 'product' && t.nodes[i].size) {
-      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL)
-      return { node: i, view: diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z) }
+    // A product read by width (a phone, 200%: layout.ts readShape) lands across PRODUCT_FILL of the clear width, top first:
+    // its first row of columns (This week, This month) at the top, their names and their cards' names readable, the rest
+    // read by panning down.
+    // So does every card inside it that holds cards (a column, an epic, whose items it wraps to the map's width: layout.ts
+    // epicCard): by width each is never smaller than the landing one level up (it is narrower), never wider than the
+    // map, and its cards read larger than on the product (not a whole column's fit: a 181 px strip with 11 px names at 320).
+    const product = this.chain(i)[1] ?? 0
+    if (product > 0 && t.nodes[product].size && t.children[i].length) {
+      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), v = diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z)
+      return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
     }
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     // A height of 0 fits the width alone.
@@ -1006,7 +1005,10 @@ class App implements Ctx {
     const kind = this.backlog.tree.nodes[place].kind, named = kind === 'product' || kind === 'epic'
     this.ensureFor(place)
     let land = this.landing(place, named)
-    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(this.rectOf(at), land.view, this.stage())) land = this.landing(at)
+    // The `at` card inside the place keeps the place's landing while its top (its header) is in view there: a column
+    // selected by a key, taller than the map, is read from its top in its product, which stays the place.
+    const [ax, ay, aw, ah] = this.rectOf(at > 0 ? at : place), head: Rect = [ax, ay, aw, Math.min(ah, BAND_SHOWN_PX / land.view[2])]
+    if (inn > 0 && at > 0 && this.backlog.tree.isAncestor(inn, at) && !wholeInView(head, land.view, this.stage())) land = this.landing(at)
     this.cam.set(...land.view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
     const lands = land.node
@@ -1035,33 +1037,112 @@ class App implements Ctx {
     return { z: this.leafCeiling(card), card }
   }
 
+  /** The zoom a zoom gesture (the wheel, a pinch, + and -) began at; null between gestures. */
+  private zoomFrom: number | null = null
+  private settleTimer = 0
+
+  /** A zoom gesture begins: the ceiling's notice from the last one goes (said once per card stopped at, it stays unsaid there). */
+  private zoomStarts() {
+    if (this.zoomFrom != null) return
+    this.zoomFrom = this.cam.z
+    this.quietCeiling()
+  }
+
+  /** The ceiling's notice ("Nothing further in here") goes at the next gesture, a drag or a zoom. */
+  private quietCeiling() {
+    const el = $('notice')
+    if (!el.hidden && el.textContent?.startsWith('Nothing further')) { el.hidden = true; clearTimeout(this.noticeTimer) }
+  }
+
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2) {
+    this.zoomStarts()
     // The place follows the branch under the point the zoom is about (render.ts findHere).
     this.renderer.anchor = [sx, sy]
     const ceiling = this.zoomCeiling(sx, sy)
     this.ceilingHint(f, this.cam.targetZ * f, ceiling, 'Escape steps out')
     this.cam.zoomAt(sx, sy, f, ceiling.z, this.floorZoom() * 0.6)
     this.dirty = true
+    // Once the wheel or the keys have stopped and the zoom has eased in, the view settles as a pinch's does when the fingers lift.
+    clearTimeout(this.settleTimer)
+    const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) this.settleTimer = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
+    this.settleTimer = window.setTimeout(rest, 300)
   }
 
   /**
-   * A wheel or a pinch has come to rest about screen point (sx, sy): out past the portfolio's fit, the portfolio eases
-   * back to its fit; stopped at the zoom's ceiling about a point off the card that set it (a gutter, a band), the view eases
-   * the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
+   * A zoom gesture (the wheel, a pinch, + and -) has come to rest about screen point (sx, sy). A pan never comes here:
+   * it changes neither the zoom, the place nor the layout. On a map that reads products by width (a phone, 200%) the
+   * view eases to the nearest landing (restOnLanding). On a desktop, out past the portfolio's fit the portfolio eases back
+   * to its fit, and a product zoomed into is never left a closed card: while its cards cannot be named yet, the view
+   * eases on to its landing. Stopped at the zoom's ceiling about a point off the card that set it (a gutter, a band), the
+   * view eases the least way onto that card (logic.ts coverPan), so the stop never rests on a strip of empty stage.
    */
   private settleZoom(sx: number, sy: number) {
-    // Measured in the portfolio's own layout: a product unfolded to the map's shape (useBuild) has its own world, whose
-    // whole fit says nothing about the portfolio's (against it a wheel into Harbor read as out past fit). A stop out at
-    // the portfolio folds the product back first (ensureFor), so a pinch out of an unfolded product still eases to fit.
-    if (this.where().length <= 1) this.ensureFor(0)
-    const flat = !this.builds?.read || this.backlog === this.builds.flat.backlog
-    if (flat && this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
+    const from = this.zoomFrom
+    this.zoomFrom = null
+    if (this.builds?.read) { if (this.restOnLanding(sx, sy)) return }
+    else {
+      if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
+      const place = this.where().at(-1)!
+      if (from != null && this.cam.z > from * 1.001 && place > 0 && this.backlog.tree.nodes[place].kind === 'product' && !this.atAim() && this.renderer.innerShown(place) <= 0.02) {
+        this.flyToPlace(place, () => this.landing(place, true).view, false)
+        return
+      }
+    }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
     const [px, py] = this.cam.toScreen(x, y)
     const [dx, dy] = coverPan([px, py, w * z, hh * z], this.cam.w, this.cam.h)
     if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([this.cam.x - dx / z, this.cam.y - dy / z, z])
+  }
+
+  /**
+   * On a map that reads products by width, a zoom gesture at rest about screen point (sx, sy) eases to the nearest
+   * landing (logic.ts restRung): the portfolio's fit; the by-width landing of the product under the point; or, inside a
+   * product read by width, the landing of the column, epic or item under the point. The layout is switched only here and
+   * on a go-to, never mid-gesture or on a pan. A landing taller than the map keeps the point's spot (the part read stays
+   * in view), except that from the portfolio a product lands top first. False with no product on the map, and on past an
+   * item's landing: the view stays (at most at the zoom's ceiling, settleZoom).
+   */
+  private restOnLanding(sx: number, sy: number): boolean {
+    const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage()
+    const [ax, ay] = this.cam.toWorld(sx, sy)
+    const line = this.chain(ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
+    const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
+    if (P <= 0) { if (this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
+    const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
+    const now = this.rectOf(P)[2] * this.cam.z, inside = this.readLayout()
+    // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
+    // in its read layout, so only once the view is in it. From the portfolio's layout the product is the deepest landing.
+    const rungs: Rung[] = [{ node: 0, w: fr[P * 4 + 2] * fit }, { node: P, w: PRODUCT_FILL * clearW }]
+    if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: this.rectOf(P)[2] * l.view[2] }) }
+    const to = restRung(now, rungs)
+    // On past an item's landing toward the zoom's ceiling is no half-way: there the open face takes the room its quotes
+    // need (ceilingPx), and the view stays where the gesture left it.
+    if (!to || (inside && to === rungs.at(-1) && now > to.w && !t.children[to.node].length)) return false
+    if (to.node === 0) {
+      // The portfolio read by width (a dozen products two across) keeps the gesture's spot, as a product does.
+      this.ensureFor(0)
+      const wy = this.cam.toWorld(sx, sy)[1]
+      this.aimAt(0, () => this.keepSpot(this.portfolioView(), 0, wy, sy))
+      return true
+    }
+    if (!inside) this.useBuild(read, P)
+    const node = to.node, wy = this.cam.toWorld(sx, sy)[1]
+    this.aimAt(node, () => (inside ? this.keepSpot(this.landing(node).view, node, wy, sy) : this.landing(node).view))
+    return true
+  }
+
+  /**
+   * Landing `view` of card i, moved up or down so world height `wy` stays at screen height `sy` where the card is taller
+   * than the clear map: its top no lower than the landing puts it, its foot no higher than the clear map's foot.
+   */
+  private keepSpot(view: [number, number, number], i: number, wy: number, sy: number): [number, number, number] {
+    const [lx, ly, z] = view, [, cy, , ch] = this.rectOf(i), H = this.cam.h, s = this.stage()
+    const [, top, , tall] = (s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]).reduce((b, a) => (a[2] > b[2] ? a : b))
+    if (ch * z <= tall) return view
+    const keep = wy - (sy - H / 2) / z, most = cy + ch - (top + tall - H / 2) / z
+    return [lx, Math.min(Math.max(keep, ly), Math.max(ly, most)), z]
   }
 
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
@@ -1093,7 +1174,6 @@ class App implements Ctx {
     // tap selects even if the map moved under the finger meanwhile.
     let down: { x: number; y: number; t: number; px: number; py: number; wx: number; wy: number } | null = null
     let vx = 0, vy = 0, lastMove = 0
-    let wheelRest = 0
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
       this.wheelAt = performance.now()
@@ -1102,10 +1182,6 @@ class App implements Ctx {
       // One notch zooms the same step at every page zoom and screen (logic.ts wheelFactor).
       const sx = e.clientX - r.left, sy = e.clientY - r.top
       this.zoomBy(wheelFactor(dy, e.ctrlKey), sx, sy)
-      // Once the wheel has stopped and its zoom has eased in, the view settles as a pinch's does when the fingers lift.
-      clearTimeout(wheelRest)
-      const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) wheelRest = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
-      wheelRest = window.setTimeout(rest, 300)
     }, { passive: false })
     // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
     // about their midpoint with the world point under it following the fingers; lifting ends a pinch with no selection.
@@ -1128,6 +1204,7 @@ class App implements Ctx {
       // place on the map, kept that far from the fingers as they move: never about a blank strip below the cards.
       const [ax, ay] = pinchAnchor(mx, my)
       const [wx, wy] = this.cam.toWorld(ax, ay)
+      this.zoomStarts()
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
@@ -1137,6 +1214,7 @@ class App implements Ctx {
       lastType = e.pointerType
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
+      this.quietCeiling()
       pts.set(e.pointerId, local(e))
       this.pointers = pts.size
       if (pts.size === 2) { startPinch(); return }
@@ -1420,6 +1498,8 @@ Object.assign(window, {
     /** Cards lit by a change in the last `ms` milliseconds. */
     lit: (ms = 3200) => app.renderer.flashing().filter(([, t]) => performance.now() - t < ms).map(([id]) => id),
     zoom: () => app.cam.z,    view: () => app.view(),
+    /** Whether the map shows its products read by width (a phone, 200%: layout.ts readShape) rather than the portfolio's layout. */
+    read: () => app.readLayout(),
     quoteRects: (id: string) => app.renderer.quoteRects(id),
     moreRects: () => app.renderer.moreRects(),
     chipRects: () => app.renderer.chipRects(),

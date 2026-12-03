@@ -317,3 +317,14 @@ Found when joining the streams and fixed: wheel-out's ease back to fit was measu
 so wheeling into Harbor at 200% threw the view back to the portfolio.
 Chosen: at 200% the 12-team portfolio does not fit four whole rows, because names would drop under 12 px.
 Not done: a one-epic quarter's band capped at 30% of its column (it would change the desktop roadmap).
+
+# Round nine, 2026-12-02
+
+## Scores
+Opus 8, Fable 8.8, Neon 8.7, Astra 8.8. Every seat: desktop is a 9, and the phone and 200% product landing is fixed
+("the right premise, and it works"). What holds them: on a narrow map the switch between the portfolio grid and a
+product read by width, and the landings inside a product, are decided case by case. A pan unfolds products, a pinch
+rests half-way with the wrong product's week on screen, a column or epic lands smaller than its product or cut by the
+edge. The next build: one rule for narrow maps (every landing inside a product read by width, fitted by width, never
+below the landing one level up; a zoom gesture at rest eases to the nearest landing; a pan only moves), and Fit moved
+off the map into the page's chrome on narrow maps.
