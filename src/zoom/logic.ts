@@ -333,6 +333,23 @@ export function ceilingCard(t: CardTree, wx: number, wy: number): number {
 }
 
 /**
+ * Whether world point (wx, wy), inside card `holder` and on none of its cards, is in a gutter between two of them: a
+ * card each side of it across, both beside it, or one above and one below it, both over it, no further apart than a
+ * quarter of the narrower (across) or the shorter (down) of the two. Anywhere else is the holder's empty body: the room
+ * under a program product's short quarter columns, 151 px between the row above and the row below.
+ */
+export function inGutter(t: CardTree, holder: number, wx: number, wy: number): boolean {
+  const rs = t.children(holder).map(c => t.rect(c))
+  const pair = (k: 0 | 1, at: number, other: number) => {
+    const by = rs.filter(r => r[1 - k] <= other && r[1 - k] + r[3 - k] >= other)
+    const before = by.filter(r => r[k] + r[k + 2] <= at).reduce<Rect | null>((b, r) => (!b || r[k] + r[k + 2] > b[k] + b[k + 2] ? r : b), null)
+    const after = by.filter(r => r[k] >= at).reduce<Rect | null>((b, r) => (!b || r[k] < b[k] ? r : b), null)
+    return !!before && !!after && after[k] - (before[k] + before[k + 2]) <= 0.25 * Math.min(before[k + 2], after[k + 2])
+  }
+  return pair(0, wx, wy) || pair(1, wy, wx)
+}
+
+/**
  * The screen point a pinch zooms about, for fingers whose midpoint is `at` on a map w x h: the midpoint itself where it
  * is on the map; off it (two fingers on the folded sheet's grip, below the map), the nearest point of `place` (the
  * place's card on screen) on the map, else the nearest point of the map. A pinch is never anchored where no card is.
@@ -357,6 +374,23 @@ export function coverPan([x, y, cw, ch]: Rect, w: number, h: number): [number, n
   const axis = (a: number, size: number, span: number) =>
     size >= span ? (a > 0 ? -a : a + size < span ? span - a - size : 0) : (a < 0 ? -a : a + size > span ? span - a - size : 0)
   return [axis(x, cw, w), axis(y, ch, h)]
+}
+
+/**
+ * The least pan (screen px, to add to every position) that brings one of `spots` (where cards' names stand on screen:
+ * each drawn card's top left corner) whole into one of the clear areas `areas`, `m` px in; null with no spot. A spot
+ * larger than an area is cut to it from its top left, where a name starts. So a drag let go over a gap inside a column,
+ * every name off the stage (1920: This month over 73% of the map and not a word on it), eases the shortest way to one.
+ */
+export function landmarkPan(spots: readonly Rect[], areas: readonly Rect[], m = 12): [number, number] | null {
+  let best: [number, number] | null = null
+  for (const a of areas) {
+    for (const [x, y, w, h] of spots) {
+      const [dx, dy] = revealPan([x, y, Math.min(w, a[2] - 2 * m), Math.min(h, a[3] - 2 * m)], a, m)
+      if (!best || Math.hypot(dx, dy) < Math.hypot(...best)) best = [dx, dy]
+    }
+  }
+  return best
 }
 
 /**
@@ -431,6 +465,31 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
     if (next == null && held > 0 && map.children(cur).includes(held) && holds(seen(held))) next = held
     if (next == null) break
     out.push(next); cur = next
+  }
+  return out
+}
+
+/**
+ * The place after a drag took the view off the place it was in, found from `from` (the cards that still hold the view,
+ * root first) on a stage W x H: going down from its deepest card, the one card inside it that covers `share` of the
+ * stage, else the card inside it that holds the stage's centre and covers `least`, else the largest of those covering
+ * `share`, and so on no deeper than `depth`
+ * cards. So a long drag from Harbor's Later that leaves Ledgerly over 41% of a 390 phone's map, and no other product on
+ * it, names Ledgerly, not "Portfolio · 3 products".
+ */
+export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, share = 0.25, least = 0.15): number[] {
+  const out = [...from]
+  const cover = (c: number) => {
+    const [x, y, w, h] = map.rect(c)
+    return (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0))) / (W * H)
+  }
+  const mid = (c: number) => { const [x, y, w, h] = map.rect(c); return W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h }
+  while (out.length < depth) {
+    const kids = map.children(out.at(-1)!).map(c => ({ c, k: cover(c) }))
+    const big = kids.filter(k => k.k >= share)
+    const next = big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
+    if (next == null) break
+    out.push(next)
   }
   return out
 }
@@ -537,6 +596,22 @@ export function leftAligned(view: [number, number, number], card: Rect, stage: S
   // The card's left edge at `to` and its vertical middle where it was, at zoom z2.
   const mid = card[1] + card[3] / 2, smid = (mid - cy) * z + stage.h / 2
   return [card[0] + (stage.w / 2 - to) / z2, mid + (stage.h / 2 - smid) / z2, z2]
+}
+
+/** How wide a short column's cards are drawn at most where shortColumnZoom caps its landing: their names about 22 px. */
+export const CAPPED_CARD_PX = 230
+
+/**
+ * The zoom a column read by width lands at, from `z` (its fit across the clear width): where its first two cards
+ * (`cards`, in reading order, world units) do not then show whole in `room` px of height under the column's top (a 200%
+ * map, 374 px high: its head took 130 px and one card with a 37 px name showed), the zoom at which they do, and no more
+ * than the one at which its cards are CAPPED_CARD_PX wide; else `z`. A column of fewer than two cards keeps `z`.
+ */
+export function shortColumnZoom(z: number, column: Rect, cards: readonly Rect[], room: number): number {
+  if (cards.length < 2) return z
+  const foot = cards[1][1] + cards[1][3] - column[1]
+  if (foot * z <= room) return z
+  return Math.min(z, room / foot, CAPPED_CARD_PX / cards[0][2])
 }
 
 /** The most of the header band of the card holding a landed card that may show above it, in CSS px. */

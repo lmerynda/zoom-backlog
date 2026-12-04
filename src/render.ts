@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
+import { CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -902,6 +902,9 @@ export class Renderer {
    */
   hereZ = NaN
 
+  /** The deepest the place has been since the zoom last changed (findHere). */
+  private panDepth = 0
+
   /** How far the view is past card i's landing zoom (a ratio), set by the page on a desktop map only (logic.ts findPlace). */
   landed: ((i: number) => number) | null = null
 
@@ -914,6 +917,8 @@ export class Renderer {
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h
     const pan = Math.abs(Math.log(this.cam.z / this.hereZ)) < 1e-6
+    // How deep the place was before the view was moved at this zoom: a drag that took it to the portfolio may go back in so far.
+    this.panDepth = pan ? Math.max(this.panDepth, this.here.length) : 0
     // A drag keeps the place while it covers PLACE_KEPT of the stage; under that (Trailhead named with 40 px of it shown)
     // the place falls to the deepest card holding it that does, and is found from there.
     let held = this.here
@@ -926,7 +931,8 @@ export class Renderer {
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
     const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i], landed: this.landed ?? undefined }
     const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, held)
-    if (pan) return found.slice(0, this.here.length)
+    // The place a drag left falls to a card still holding the view, then goes on into the one card the picture shows (logic.ts pannedPlace).
+    if (pan) return pannedPlace(map, W, H, found.slice(0, this.panDepth), this.panDepth)
     this.hereZ = this.cam.z
     return found
   }

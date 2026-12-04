@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -226,6 +226,8 @@ class App implements Ctx {
         this.minimap?.draw(this.cam)
         this.afterDraw()
       } else if (!this.placed) this.afterDraw()
+      // A drag or a fling come to rest and drawn so: it shows a name (landmark).
+      if (this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { this.panned = false; this.landmark() }
       // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
       this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
@@ -274,6 +276,9 @@ class App implements Ctx {
       const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
       const words = liveWords(c, st, { product: from, selected: was.selected })?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null, after: '' }
       this.renderer.selected = -1
+      // The view eases to the place's rest frame, as a fresh load of its address (?in=<place>) frames it: the frame that
+      // revealed the card is not left over the hole it took (200%: This week's top at y -429, 200 of 374 px empty).
+      if (!this.gesturing()) { const f = this.linkFrame(place, -1); this.aimAt(f.node, f.view) }
       this.dirty = true
       this.refreshPanels()
       liveNotice({ what: say(words), words }, () => this.showCard(d.id))
@@ -1067,7 +1072,16 @@ class App implements Ctx {
     // map, and its cards read larger than on the product (not a whole column's fit: a 181 px strip with 11 px names at 320).
     const product = this.chain(i)[1] ?? 0
     if (product > 0 && t.nodes[product].size && t.children[i].length) {
-      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), v = diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z)
+      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), across = stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6), v = diveView(card, { ...stage, clear: across }, PRODUCT_FILL, z, z)
+      // A column on a short map that is no phone (200%) whose first two cards would not show under its head lands smaller,
+      // from the clear area's top left corner, until they do, its names about 22 px (logic.ts shortColumnZoom); the column
+      // beside it shows in the room on its right. A phone's column stays across its width, its sheet open or not.
+      const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
+      if (t.nodes[i].cell && a && !matchMedia(PHONE).matches) {
+        const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
+        const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
+        if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }
+      }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
     }
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
@@ -1155,6 +1169,7 @@ class App implements Ctx {
   private aimAt(i: number, view: () => [number, number, number], ms?: number): [number, number, number] {
     this.ensureFor(i)
     this.renderer.anchor = null
+    this.panned = false
     const end = this.flyToView(view(), ms)
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     this.dirty = true
@@ -1247,10 +1262,13 @@ class App implements Ctx {
     const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, wx, wy)
     // On a desktop, over a column's or an epic's band or a gap between its cards, the wheel stops at that card's
     // landing, which stays the place: it never dives on to the nearest card (1440 This week's band reached z 20.85 on
-    // "Sync you can trust", 43% of the map blank band). A gutter between a product's columns still dives on to the nearest
-    // column (round seven K1); a map read by width rests on its landings (restOnLanding).
+    // "Sync you can trust", 43% of the map blank band). So too over a product's band or its empty body (1440 Atlas
+    // Payments, five notches under its short quarter columns went from z 3.94 to 13.07 on nothing). A gutter between a
+    // product's columns still dives on to the nearest column (round seven K1, logic.ts inGutter); a map read by width rests
+    // on its landings (restOnLanding).
     const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
-    if (!this.builds?.read && tall <= 0 && holder > 0 && t.nodes[holder].kind !== 'product' && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
+    const gutter = () => t.nodes[holder].kind === 'product' && inGutter({ rect: i => this.rectOf(i), children: i => t.children[i] }, holder, wx, wy)
+    if (!this.builds?.read && tall <= 0 && holder > 0 && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh) && !gutter()) {
       const l = this.landing(holder, true)
       if (l.node === holder) return { z: l.view[2], card: holder, band: true }
     }
@@ -1270,6 +1288,7 @@ class App implements Ctx {
   private zoomStarts() {
     if (this.zoomFrom != null) return
     this.zoomFrom = this.cam.z
+    this.panned = false
     this.zoomPlace = this.where()
     this.zoomSteps = 0
     this.stepOnly = false
@@ -1330,9 +1349,19 @@ class App implements Ctx {
     const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
     // On a desktop too a press is one landing, as Help says (it zoomed 1.5x and entered on the second press, painting
     // two zoom changes under reduced motion): + goes into that card, landing as a dive does; - steps up to the card
-    // holding the place, or the portfolio's frame, as Escape does. Past an item, + zooms on and says there is no further.
+    // holding the place, or the portfolio's frame, as Escape does. On an item, + says there is no further.
     if (!this.builds?.read && this.zoomFrom == null) {
-      if (into > 0) { this.selectWithin(this.flyToNode(into, true)); return }
+      // An item is the last landing: + onto one selects it, as a dive does (its ring, its links lit, ?at= in the address);
+      // + on one already landed on says so and moves nothing (it zoomed on to the ceiling, reflowing the face, first).
+      const leaf = (i: number) => i > 0 && !this.backlog.tree.children[i].length
+      const to = into > 0 ? into : f > 1 && leaf(place) && this.cam.z < this.landing(place).view[2] * 0.99 ? place : -1
+      if (to > 0) {
+        const landed = this.flyToNode(to, true)
+        if (!leaf(landed)) this.selectWithin(landed)
+        else { this.renderer.selected = landed; this.dirty = true; this.refreshPanels() }
+        return
+      }
+      if (f > 1 && leaf(place)) { this.notice('Nothing further in here; Escape steps out.'); return }
       if (f < 1 && place > 0) { this.goUp(); return }
     }
     if (card <= 0) { this.zoomBy(f, cx, cy); return }
@@ -1450,6 +1479,29 @@ class App implements Ctx {
     const [px, py] = this.cam.toScreen(x, y)
     const [dx, dy] = coverPan([px, py, w * z, hh * z], this.cam.w, this.cam.h)
     if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([this.cam.x - dx / z, this.cam.y - dy / z, z])
+  }
+
+  /** A drag or a fling was let go and the view has not come to rest since: at rest it shows a name (landmark). */
+  private panned = false
+
+  /**
+   * A drag or a fling at rest: where no card's or band's name is whole in the clear map (a drag let go over a gap inside a
+   * column at an item's zoom: 1920, This month over 73% of the map and not a word on it), the view eases the shortest way
+   * that brings a drawn card's top strip, where its name stands, into the clear map (logic.ts landmarkPan), at the same
+   * zoom; the place then follows what it shows, as after any drag.
+   */
+  private landmark() {
+    const r = this.renderer, t = this.backlog.tree, s = this.stage(), areas = s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]
+    const whole = ([x, y, w, hh]: Rect) => areas.some(a => x >= a[0] - 0.5 && y >= a[1] - 0.5 && x + w <= a[0] + a[2] + 0.5 && y + hh <= a[1] + a[3] + 0.5)
+    if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) return
+    const tall = Math.max(...areas.map(a => a[3])), spots: Rect[] = []
+    for (let i = 1; i < t.nodes.length; i++) {
+      if (r.innerShown(t.parent[i]) < 0.5) continue
+      const [x, y, w, hh] = r.screenRect(i)
+      if (w >= 60) spots.push([x, y, w, Math.min(hh, Math.max(140, 0.3 * tall))])
+    }
+    const pan = landmarkPan(spots, areas)
+    if (pan && Math.hypot(...pan) >= 1) this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
   }
 
   /**
@@ -1652,7 +1704,10 @@ class App implements Ctx {
         // A second tap close in time and place dives into the card, as a double-click does.
         if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
         else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }
-      } else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+      } else {
+        if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+        this.panned = true
+      }
       down = null
       canvas.style.cursor = 'grab'
     }
