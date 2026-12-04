@@ -154,34 +154,59 @@ describe('dockSpot', () => {
   const grown = (r: R, by: number): R => [r[0] - by, r[1] - by, r[2] + 2 * by, r[3] + 2 * by]
   const gap = ([x, y, w, h]: R, [cx, cy, cw, ch]: R) => Math.hypot(Math.max(0, cx - (x + w), x - (cx + cw)), Math.max(0, cy - (y + h), y - (cy + ch)))
   it('docks a chip right above its card where its line leaves the top, 8 px off the ring and 12 px inside the map, with a tick to the card', () => {
-    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 8)])!
+    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 8)], 12, [0, 0], DOCK_GAP)!
     expect(d.at[1]).toBe(44 - 8 - 22)
     expect(d.at[1]).toBeGreaterThanOrEqual(12)
     expect(d.at[0] <= 200 && d.at[0] + 212 >= 200).toBe(true)
     expect(d.tick).toEqual([200, 44, 200, 36])
   })
   it('goes to the side nearest where the line leaves: the foot for a line leaving the foot', () => {
-    const d = dockSpot(card, [300, 644], 187, 22, W, H, [grown(card, 8)])!
+    const d = dockSpot(card, [300, 644], 187, 22, W, H, [grown(card, 8)], 12, [0, 0], DOCK_GAP)!
     expect(d.at[1]).toBe(644 + 8)
     expect(d.tick[1]).toBe(644)
   })
   it('never docks inside a face, its own or another, nor on a word or a chip: it takes the next free spot near the card', () => {
     const other: R = [12, 0, 366, 30]
-    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 4), grown(other, 4)])!
+    const d = dockSpot(card, [200, 44], 212, 22, W, H, [grown(card, 4), grown(other, 4)], 12, [0, 0], DOCK_GAP)!
     for (const r of [card, other]) expect(gap([d.at[0], d.at[1], 212, 22], r)).toBeGreaterThanOrEqual(4)
     expect(gap([d.at[0], d.at[1], 212, 22], card)).toBeLessThanOrEqual(DOCK_GAP)
   })
   it('gives up, for a "+1 link" in the card, where no spot within DOCK_GAP px of the card is free (a 12 px gutter, cards above and below)', () => {
     const above: R = [12, 0, 366, 40], below: R = [12, 648, 366, 52]
-    expect(dockSpot(card, [12, 300], 212, 22, W, H, [grown(card, 4), grown(above, 4), grown(below, 4)])).toBeNull()
+    expect(dockSpot(card, [12, 300], 212, 22, W, H, [grown(card, 4), grown(above, 4), grown(below, 4)], 12, [0, 0], DOCK_GAP)).toBeNull()
   })
   it('keeps the chip whole inside the map: none beside a card that fills the map', () => {
-    expect(dockSpot([0, 0, W, H], [195, 0], 120, 22, W, H, [])).toBeNull()
+    expect(dockSpot([0, 0, W, H], [195, 0], 120, 22, W, H, [], 12, [0, 0], DOCK_GAP)).toBeNull()
   })
   it('docks a chip wider than its card across it, sharing all of the card\'s width', () => {
     const narrow: R = [150, 300, 90, 80]
-    const d = dockSpot(narrow, [195, 300], 212, 22, W, H, [grown(narrow, 4)])!
+    const d = dockSpot(narrow, [195, 300], 212, 22, W, H, [grown(narrow, 4)], 12, [0, 0], DOCK_GAP)!
     expect(d.at[1]).toBe(300 - 4 - 22)
     expect(d.tick[0] >= 150 && d.tick[0] <= 240).toBe(true)
+  })
+  it('meets the card and the pill on their flat edges: past a 22 px card corner and an 11 px pill cap, a line leaving at the corner', () => {
+    const d = dockSpot(card, [378, 44], 212, 22, W, H, [grown(card, 8)], 12, [22, 11], DOCK_GAP)!
+    // Without the radii the tick sat 6 px in from the shared edge, on the card's rounded corner and the pill's cap.
+    expect(dockSpot(card, [378, 44], 212, 22, W, H, [grown(card, 8)], 12, [0, 0], DOCK_GAP)!.tick[0]).toBe(372)
+    expect(d.tick[0]).toBeLessThanOrEqual(12 + 366 - 22)
+    expect(d.tick[0]).toBeLessThanOrEqual(d.at[0] + 212 - 11)
+    expect(d.tick[0]).toBeGreaterThanOrEqual(d.at[0] + 11)
+    expect(d.tick[1]).toBe(44)
+  })
+  it('meets a pill docked beside a card at its cap\'s middle, inside the card\'s flat side', () => {
+    const left: R = [200, 300, 178, 60], others: R[] = [[0, 0, W, 280], [0, 380, W, 320], grown(left, 4)]
+    const d = dockSpot(left, [200, 310], 120, 22, W, H, others, 12, [14, 11], DOCK_GAP)!
+    expect(d.tick[0]).toBe(200)
+    expect(d.tick[1]).toBe(d.at[1] + 11)
+    expect(d.tick[1] >= 300 + 14 && d.tick[1] <= 360 - 14).toBe(true)
+  })
+  it('takes no spot where the card\'s and the pill\'s flat edges do not face each other', () => {
+    // A card 30 px wide: only its top is free (its sides and foot are taken). With 14 px corners it has 2 px of flat top,
+    // where the tick goes; with 16 px corners none, so no chip docks there.
+    const tiny: R = [100, 300, 30, 40], taken: R[] = [grown(tiny, 4), [0, 296, 96, 100], [134, 296, W, 100], [0, 340, W, 360]]
+    expect(dockSpot(tiny, [115, 300], 40, 22, W, H, taken, 12, [0, 0], DOCK_GAP)).not.toBeNull()
+    const d = dockSpot(tiny, [115, 300], 40, 22, W, H, taken, 12, [14, 11], DOCK_GAP)!
+    expect(d.tick[0] >= 114 && d.tick[0] <= 116 && d.tick[0] >= d.at[0] + 11 && d.tick[0] <= d.at[0] + 29).toBe(true)
+    expect(dockSpot(tiny, [115, 300], 40, 22, W, H, taken, 12, [16, 11], DOCK_GAP)).toBeNull()
   })
 })

@@ -6542,6 +6542,90 @@ try {
       await p.context().close()
     }
 
+    // L3: every line drawn on a narrow map ends at a card or at a chip: 320 Payments Q3 (a piece of the stubbed link ran
+    // from the epic to 6 px inside the map), 390, 320 and 200% This week and This month (a dashed "continues" line ran down
+    // the edge and stopped on nothing), 390 Reminders (two links to one card off the map: one chip, a 6 px piece).
+    const ends13 = () => {
+      const near = (x, y, r, by) => !!r && x >= r[0] - by && x <= r[0] + r[2] + by && y >= r[1] - by && y <= r[1] + r[3] + by
+      const chips = window.__zbChips()
+      return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
+    }
+    const loose13 = []
+    for (const [size, q] of [['320', '?in=h:atlas-payments:2027-Q3'], ['390', '?in=h:harbor:week'], ['390', '?in=h:harbor:month'], ['320', '?in=h:harbor:week'], ['320', '?in=h:harbor:month'], ['200%', '?in=h:harbor:week'], ['200%', '?in=h:harbor:month'], ['390', '?in=i:e-remind'], ['390', '?in=i:e-sync'], ['320', '?in=i:e-sync&at=i:sync-queue'], ['390', '?in=h:atlas-payments:2027-Q3']]) {
+      const p = await open13(size, q)
+      for (const l of await p.evaluate(ends13)) loose13.push(`${size} ${q}: ${l}`)
+      await shot13(p, `L3-${size}-${q}`)
+      await p.context().close()
+    }
+    check('R13 L3 11 narrow landings: every line drawn ends at a card or a chip', loose13.length === 0, loose13.slice(0, 6).join(' | '))
+    {
+      const p = await open13('390', '?in=i:e-remind')
+      const named = await p.evaluate(() => window.__zbChips().filter(c => c.id === 'i:tpl').map(c => c.near).sort())
+      check('R13 L3 390 ?in=i:e-remind: both links to Email templates, the epic\'s and its item\'s, are named on the map', named.join(',') === 'i:e-remind,i:remind-send', named.join(','))
+      await p.context().close()
+    }
+
+    // L4: chips keep 8 px off the ring as painted (its faint outer ring 9 px past the card; they sat 1 px from it at 390,
+    // 320 and 200%, 5.4 at 1440); a stub in a ringed card keeps 8 px inside its border (200% Payments Q3: on the epic's
+    // inner line beside the dashed ring); a tick meets the card and the pill past their rounded corners.
+    const ring13 = () => {
+      const ring = window.__zbRing(), sel = window.__zb.selected(), text = window.__zbText()
+      const r = ring && window.__zb.cardRect(ring.id), out = ring && (ring.id === sel ? 9 : 4)
+      const gap = (a, b) => Math.max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]))
+      return window.__zbChips().map(c => {
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
+        const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
+        const own = window.__zb.cardRect(c.near), inOwn = pill[0] >= own[0] && pill[1] >= own[1] && pill[0] + pill[2] <= own[0] + own[2] && pill[1] + pill[3] <= own[1] + own[3]
+        const ringed = !!ring && (ring.id === c.near)
+        const tick = c.tick && (() => {
+          // The pill's caps are round to about half its height (render.ts: the smaller of that and 0.92 of its words' size).
+          // A build that cannot say its cards' corner radius (__zbCorner) cannot show its ticks clear of them.
+          const cr = window.__zb.cardRect(c.near), rr = window.__zbCorner?.(c.near) ?? null, pr = pill[3] / 2 - 0.25
+          if (rr == null) return { at: NaN, card: [NaN, NaN], pill: [NaN, NaN], known: false }
+          return c.tick[0] === c.tick[2]
+            ? { at: c.tick[0], card: [cr[0] + rr, cr[0] + cr[2] - rr], pill: [pill[0] + pr, pill[0] + pill[2] - pr], known: true }
+            : { at: c.tick[1], card: [cr[1] + rr, cr[1] + cr[3] - rr], pill: [pill[1] + pill[3] / 2 - 1, pill[1] + pill[3] / 2 + 1], known: true }
+        })()
+        return { text: c.text.replace(/\n/g, ' '), stub: c.stub, inOwn, ring: r && !(c.stub && inOwn) ? Math.round(gap(pill, [r[0] - out, r[1] - out, r[2] + 2 * out, r[3] + 2 * out]) * 10) / 10 : null, inset: c.stub && inOwn && ringed ? Math.round(Math.min(pill[0] - own[0], pill[1] - own[1], own[0] + own[2] - pill[0] - pill[2], own[1] + own[3] - pill[1] - pill[3]) * 10) / 10 : null, tick }
+      })
+    }
+    const offRing13 = [], ticks13 = [], insets13 = []
+    for (const [size, q] of [['390', '?in=i:sync-queue&at=i:sync-queue'], ['320', '?in=i:sync-queue&at=i:sync-queue'], ['200%', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=i:e-sync&at=i:sync-queue'], ['200%', '?in=i:e-sync&at=i:sync-queue'], ['1440', '?in=i:sync-queue&at=i:sync-queue'], ['1920', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=h:harbor:week'], ['320', '?in=i:e-sync'], ['390', '?in=i:e-remind'], ['200%', '?in=i:e-sync']]) {
+      const p = await open13(size, q)
+      for (const r of await p.evaluate(ring13)) {
+        if (r.ring != null) offRing13.push({ at: `${size} ${q}`, ...r })
+        if (r.tick) ticks13.push({ at: `${size} ${q}`, ...r })
+      }
+      await shot13(p, `L4-${size}-${q}`)
+      await p.context().close()
+    }
+    for (const size of ['390', '200%']) {
+      const p = await open13(size, '?in=h:atlas-payments:2027-Q3')
+      const s = await stub13(p, 'i:it-paym-3-5')
+      if (s) await tap13(p, s)
+      for (const r of await p.evaluate(ring13)) if (r.stub) insets13.push({ at: size, ...r })
+      await shot13(p, `L4-${size}-stub-ringed`)
+      await p.context().close()
+    }
+    const near13 = offRing13.filter(r => r.ring < 8 - 0.5)
+    check(`R13 L4 ${offRing13.length} chips beside a ring: each 8 px or more off the ring as painted`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
+    const curved13 = ticks13.filter(r => !r.tick.known || r.tick.at < Math.max(r.tick.card[0], r.tick.pill[0]) - 0.5 || r.tick.at > Math.min(r.tick.card[1], r.tick.pill[1]) + 0.5)
+    check(`R13 L4 ${ticks13.length} ticks: each meets its card and its pill on their flat edges, past their rounded corners`, ticks13.length >= 4 && curved13.length === 0, curved13.slice(0, 4).map(r => `${r.at} "${r.text}" at ${Math.round(r.tick.at)} card ${r.tick.card.map(Math.round)} pill ${r.tick.pill.map(Math.round)}`).join(' | '))
+    check('R13 L4 390 and 200% Payments Q3 with the stub\'s item selected: "+1 link" keeps 8 px inside the ringed epic', insets13.length === 2 && insets13.every(r => r.inset != null && r.inset >= 8 - 0.5), insets13.map(r => `${r.at} ${r.inset}`).join(' | '))
+
+    // L6: 1440 and 1920 Sync epic, the queue selected: "blocks: Merge edits…" docks within 40 px of the queue, a short
+    // tick to it (a line ran over the epic and down the map's edge to a chip 290 px away).
+    for (const size of ['1440', '1920']) {
+      const p = await open13(size, '?in=i:e-sync&at=i:sync-queue')
+      const v = await p.evaluate(() => {
+        const c = window.__zbChips().find(k => k.id === 'i:sync-merge'), q = window.__zb.cardRect('i:sync-queue')
+        if (!c) return null
+        return { gap: Math.round(Math.hypot(Math.max(0, q[0] - (c.x + c.w), c.x - (q[0] + q[2])), Math.max(0, q[1] - (c.y + c.h), c.y - (q[1] + q[3])))), path: !!c.path, tick: c.tick && Math.round(Math.hypot(c.tick[2] - c.tick[0], c.tick[3] - c.tick[1])), lines: window.__zbEdges().filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry').map(e => e.drawn.length) }
+      })
+      await shot13(p, `L6-${size}`)
+      check(`R13 L6 ${size} ?in=i:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
+      await p.context().close()
+    }
   }
   // ======== end round thirteen links
 
