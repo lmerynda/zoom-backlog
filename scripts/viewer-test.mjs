@@ -2508,8 +2508,14 @@ try {
       const was = await horizon()
       await p.locator('#details [data-act="move"]').selectOption('later'); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
       const moved = await horizon()
-      const key = async combo => { await p.locator('#canvas').focus(); await p.keyboard.press(combo); await p.waitForTimeout(600); await rest5(p); return horizon() }
-      const undone = await key('Control+z'), redone = await key('Control+Shift+z'), again = await key('Control+z')
+      // Each key's change is a round trip to the server: wait for the horizon it should give (up to 5 s; a fixed 600 ms
+      // read the old one under load, and the card left in Later failed every check after this one), then read it.
+      const key = async (combo, want) => {
+        await p.locator('#canvas').focus(); await p.keyboard.press(combo)
+        for (const t0 = Date.now(); Date.now() - t0 < 5000 && (await horizon()) !== want;) await p.waitForTimeout(100)
+        await rest5(p); return horizon()
+      }
+      const undone = await key('Control+z', was), redone = await key('Control+Shift+z', 'later'), again = await key('Control+z', was)
       check('K7 Ctrl+Z undoes your latest change, Ctrl+Shift+Z redoes it, Ctrl+Z undoes it again', moved === 'later' && undone === was && redone === 'later' && again === was, `${was} > ${moved} > ${undone} > ${redone} > ${again}`)
       await p.locator('#btn-help').click()
       const help = await p.locator('#dlg-help').innerText()
