@@ -4133,8 +4133,8 @@ try {
       await p.context().close()
     }
 
-    // K9: Enter on the notice's Undo where the log is out of sight puts focus on the restored item's heading in Details
-    // (200%, a phone's open sheet) or on the folded sheet's grip, never on the page.
+    // K9: Enter on the notice's Undo where the log is out of sight (200%, a phone's open sheet, its folded sheet) keeps
+    // focus on the notice's button, which now offers Redo (round thirteen P5), never on the page.
     for (const [vp, opt, fold, want] of [
       [{ width: 720, height: 450 }, { dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 'grip'],
     ]) {
@@ -4144,9 +4144,9 @@ try {
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
       if (fold) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300); await rest8(p) }
       await p.locator('#undo-note [data-act="undo-note"]').focus(); await p.keyboard.press('Enter'); await status(it.id, 'open')(p)
-      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, id: e?.id, title: e?.matches('#details .title') ? e.textContent : null, open: document.getElementById('dock').classList.contains('open') } })
+      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, note: !!e?.closest('#undo-note'), text: e?.textContent, open: document.getElementById('dock').classList.contains('open') } })
       await shot8(p, `K9-undo-focus-${vp.width}${fold ? '-folded' : ''}`)
-      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo puts focus on ${want === 'grip' ? 'the folded grip' : 'the restored item\'s Details heading'}, not the page`, want === 'grip' ? a.id === 'sheet-grip' && !a.open : a.title === it.title, JSON.stringify(a))
+      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo keeps focus on the notice's button, now Redo, the sheet ${want === 'grip' ? 'folded' : 'as it was'}, not the page`, a.note && a.text === 'Redo' && a.open === (vp.width < 700 && want !== 'grip'), JSON.stringify(a))
       await p.context().close()
     }
 
@@ -6182,9 +6182,9 @@ try {
       check('R11 K5 1440: wheeling in over This week, it is the place once it covers 0.4 of the map\'s short side', v.here === 'h:harbor:week' && v.crumbs.at(-1) === 'This week' && v.details === 'This week', `${say11(v)} shown ${Math.round(s.w)}x${Math.round(s.h)} crumbs ${v.crumbs.join(' > ')}`)
       await p.context().close()
       const q = await open11('d1440', '?in=p:harbor')
-      await q.locator('#canvas').focus(); await q.keyboard.press('+'); await after11(q); await q.keyboard.press('+'); await after11(q)
+      await q.locator('#canvas').focus(); await q.keyboard.press('+'); await after11(q)
       const w = await look11(q)
-      check('R11 K5 1440: + twice from the product, nothing pointed at or selected, is in This week', w.here === 'h:harbor:week' && w.crumbs.at(-1) === 'This week', say11(w))
+      check('R11 K5 1440: + from the product, nothing pointed at or selected, is in This week in one press (round thirteen P4)', w.here === 'h:harbor:week' && w.crumbs.at(-1) === 'This week', say11(w))
       await q.context().close()
     }
 
@@ -6636,6 +6636,236 @@ try {
     }
   }
   // ======== end round thirteen links
+
+  // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
+  // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
+  // selection says so.
+  {
+    const rest13 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V13 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open13 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch13 = !!opt.touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest13(p)
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13P-${name.replace(/\W+/g, '-')}.png` })
+    const look13 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search) }))
+    /** A strong flick (a finger on a phone, the mouse elsewhere): (dx, dy) CSS px in about 160 ms, let go moving. */
+    const flick13 = async (p, dx, dy) => {
+      const box = await p.locator('#canvas').boundingBox(), x0 = box.x + box.width / 2, y0 = box.y + box.height * 0.45
+      if (p.touch13) {
+        p.cdp13 ??= await p.context().newCDPSession(p)
+        const t = (type, x, y) => p.cdp13.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+        await t('touchStart', x0, y0)
+        for (let k = 1; k <= 8; k++) { await t('touchMove', x0 + (dx * k) / 8, y0 + (dy * k) / 8); await p.waitForTimeout(20) }
+        await t('touchEnd')
+      } else {
+        await p.mouse.move(x0, y0); await p.mouse.down()
+        for (let k = 1; k <= 8; k++) { await p.mouse.move(x0 + (dx * k) / 8, y0 + (dy * k) / 8); await p.waitForTimeout(20) }
+        await p.mouse.up()
+      }
+    }
+    /** What is on the stage: names drawn, cards and bands with 40 x 22 px or more on it, and the share of it the place covers. */
+    const stage13 = p => p.evaluate(() => {
+      const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight
+      const vw = b => Math.max(0, Math.min(W, b[0] + b[2]) - Math.max(0, b[0])), vh = b => Math.max(0, Math.min(H, b[1] + b[3]) - Math.max(0, b[1]))
+      const words = window.__zbText().filter(t => t.alpha > 0.5 && vw(t.box) > 0 && vh(t.box) > 0).length
+      const cards = [...window.__zbCards(), ...window.__zbBands()].filter(c => vw(c.box) >= 40 && vh(c.box) >= 22).length
+      const here = window.__zb.here().at(-1) ?? '', r = here ? window.__zb.cardRect(here) : null
+      return { words, cards, here, share: r ? (vw(r) * vh(r)) / (W * H) : 1 }
+    })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // P1: five strong flicks or drags each way from every kind of landing leave cards and words on the stage (two upward
+    // flicks on a phone's portfolio, or two drags from Harbor at 1440, left none), and the place named covers 15% of the
+    // stage or more (Trailhead was named with 40 px of it showing).
+    for (const [size, q] of [['p390', ''], ['p390', '?in=i:export-menu'], ['p320', ''], ['p320', '?in=h:harbor:week'], ['z200', '?in=h:harbor:week'], ['d1440', ''], ['d1440', '?in=p:harbor'], ['d1920', '?in=i:sync-queue'], ['d1440', '?in=p:atlas-payments']]) {
+      const p = await open13(size, q), [{ width: W, height: H }] = V13[size], bad = []
+      for (const [dx, dy, way] of [[0, -1, 'up'], [0, 1, 'down'], [-1, 0, 'left'], [1, 0, 'right']]) {
+        for (let k = 0; k < 5; k++) { await flick13(p, dx * W * 0.45, dy * H * 0.35); await p.waitForTimeout(80) }
+        await rest13(p)
+        const s = await stage13(p)
+        if (!s.words || !s.cards || (s.here && s.share < 0.15)) bad.push(`${way}: ${JSON.stringify(s)}`)
+        if (!s.words || !s.cards) await shot13(p, `P1-${size}-${q}-${way}`)
+        // Each way from the landing itself.
+        await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest13(p)
+      }
+      check(`R13 P1 ${size} ${q || 'portfolio'}: five strong flicks or drags each way leave cards and words on the stage, the place named on it`, !bad.length, bad.join(' | '))
+      await p.context().close()
+    }
+
+    // P2: 1440 and 1920, the wheel turned over a column's band or the gap above its first card stops at that column's
+    // landing, the column still the place (five notches reached z 20.85 on "Sync you can trust", 43% of the map blank band).
+    for (const [size, col] of [['d1440', 'h:harbor:week'], ['d1440', 'h:harbor:later'], ['d1920', 'h:harbor:week']]) {
+      for (const over of ['band', 'gap']) {
+        const p = await open13(size, `?in=${col}`), a = await look13(p)
+        const box = await p.locator('#canvas').boundingBox(), band = await p.evaluate(c => window.__zb.bandRect(c), col)
+        const first = await p.evaluate(c => window.__zb.children(c).map(k => window.__zb.cardRect(k.id)).reduce((a, r) => (r[1] < a[1] ? r : a)), col)
+        await p.mouse.move(box.x + first[0] + 30, box.y + (over === 'band' ? band[1] + band[3] / 2 : (band[1] + band[3] + first[1]) / 2))
+        await p.evaluate(() => { window.__said13 = ''; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said13 = n.textContent }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+        for (let k = 0; k < 5; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(120) }
+        await rest13(p)
+        const b = await look13(p), said = await p.evaluate(() => window.__said13)
+        check(`R13 P2 ${size}: the wheel over ${col}'s ${over} stops at its landing, the column the place`, b.here === col && b.z <= a.z * 1.01 && said.startsWith('Point at a card'), `${a.z.toFixed(3)} -> ${b.z.toFixed(3)} ${b.here}; "${said}"`)
+        if (over === 'band') await shot13(p, `P2-${size}-${col}-wheel`)
+        await p.context().close()
+      }
+    }
+
+    // P3: a groomer's change where the log is out of sight: a card dropped off the map is shown in Changes, its row in view
+    // and focus on its Undo (Show closed the notice and left another card selected); a goal changed says its horizon and
+    // Show opens that horizon's plan (it said nothing).
+    const seq13 = async () => (await api('/api/products/harbor')).changes.at(-1).seq
+    const post13 = (ops, actor = 'groomer') => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor, runId: 'r13-page', reason: 'Round thirteen page check', ops }) })
+    const undo13 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq13()}/undo`, { method: 'POST' })
+    const note13 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    const focus13 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.height > 0, text: a.textContent.trim().slice(0, 40) } })
+    for (const size of ['p390', 'p320', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:week')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { status: 'open' }, after: { status: 'dropped' } }])
+      const said = await note13(p), seq = await seq13()
+      if (said) await p.locator('#undo-note button').click()
+      await rest13(p)
+      const f = await focus13(p)
+      check(`R13 P3 ${size}: the groomer dropping a card says so, and Show opens Changes on that change, its Undo in view and focused`, said === 'Groomer dropped "Move Export into the note menu"' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen, `"${said}"; ${JSON.stringify(f)}`)
+      await shot13(p, `P3-${size}-dropped-show`)
+      await undo13(); await p.context().close()
+    }
+    for (const size of ['p390', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:month'), plan = (await api('/api/products/harbor')).plans.week
+      await post13([{ op: 'plan.set', before: plan, after: { ...plan, goal: 'Nobody loses a note offline, ever.' } }])
+      const said = await note13(p)
+      if (said) await p.locator('#undo-note button').click()
+      await rest13(p)
+      const v = await look13(p), f = await focus13(p)
+      check(`R13 P3 ${size}: the groomer changing a goal names its horizon, and Show opens that horizon's plan`, said === 'Groomer changed This week\'s goal' && v.here === 'h:harbor:week' && v.sel === 'h:harbor:week' && f.text === 'This week', `"${said}"; ${JSON.stringify(v)} ${JSON.stringify(f)}`)
+      await undo13(); await p.context().close()
+    }
+    // P3: a change made elsewhere (the groomer, an undo by the API) that takes the selected card out of the place says so
+    // wherever you are, the selection goes so the address is the view's, and Show goes to the card (an API undo left
+    // ?in=h:harbor:month&at=i:export-menu naming a card back in This week, and said nothing).
+    for (const size of ['d1440', 'p390']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }])
+      const moved = await note13(p); await rest13(p)
+      const a = await look13(p)
+      if (moved) { await p.locator('#undo-note button').click(); await rest13(p) }
+      const shown = await look13(p)
+      await undo13()
+      const back = await note13(p); await rest13(p)
+      const b = await look13(p)
+      check(`R13 P3 ${size}: the groomer moving the selected card out of the place says so, the address the view's, Show goes to it`, moved === 'Groomer moved "Move Export into the note menu" to This month' && a.sel === null && a.url === '?in=h:harbor:week' && shown.here === 'h:harbor:month' && shown.sel === 'i:export-menu', `"${moved}"; ${JSON.stringify(a)}; Show ${JSON.stringify(shown)}`)
+      check(`R13 P3 ${size}: an undo by the API moving it back says "moved back to This week", the address the view's`, back === '"Move Export into the note menu" moved back to This week' && b.sel === null && b.here === 'h:harbor:month' && b.url === '?in=h:harbor:month', `"${back}"; ${JSON.stringify(b)}`)
+      await shot13(p, `P3-${size}-api-undo`)
+      await p.context().close()
+    }
+
+    // P2: 390, a "+1 link" stub tapped on the Search epic's landing selects "Merge edits…" at the map's foot: the sheet
+    // opening eases that card into the strip it leaves (it sat at y 587 under a 325 px map).
+    {
+      const p = await open13('p390', '?in=i:e-search'), chip = (await p.evaluate(() => window.__zb.chipRects()))[0]
+      const box = await p.locator('#canvas').boundingBox()
+      if (chip) await p.touchscreen.tap(box.x + chip.box[0] + chip.box[2] / 2, box.y + chip.box[1] + chip.box[3] / 2)
+      await p.waitForTimeout(600); await rest13(p)
+      const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
+      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
+      await shot13(p, 'P2-390-stub-sheet')
+      await p.context().close()
+    }
+
+    // P4: on a desktop, + at the portfolio with the pointer off the map and nothing selected enters its first product in
+    // one press (it zoomed 1.5x and entered on the second), and - from inside it returns to the portfolio's frame in one
+    // press (it stayed inside); under reduced motion each press paints one zoom change (1.320 -> 1.980 -> 3.938).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open13(size), a = await look13(p), first = (await p.evaluate(() => window.__zb.children('')))[0].id
+      await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
+      await p.keyboard.press('+'); await p.waitForTimeout(150); await rest13(p)
+      const b = await look13(p)
+      await p.keyboard.press('-'); await p.waitForTimeout(150); await rest13(p)
+      const c = await look13(p)
+      check(`R13 P4 ${size}: + at the portfolio enters its first product in one press, and - returns to the portfolio's frame in one`, b.here === first && c.here === '' && Math.abs(c.z / a.z - 1) < 0.005, `${a.z.toFixed(3)} -> + ${b.here} ${b.z.toFixed(3)} -> - "${c.here}" ${c.z.toFixed(3)}; first ${first}`)
+      await p.context().close()
+    }
+    {
+      const p = await open13('d1440', '', { reducedMotion: 'reduce' })
+      await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
+      const press = async key => {
+        await p.evaluate(() => { window.__tl13 = [window.__zb.zoom()]; const t0 = performance.now(); const f = () => { window.__tl13.push(window.__zb.zoom()); if (performance.now() - t0 < 1100) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+        await p.keyboard.press(key); await p.waitForTimeout(1200)
+        const tl = await p.evaluate(() => window.__tl13)
+        return { moves: tl.filter((z, k) => k > 0 && Math.abs(Math.log(z / tl[k - 1])) > 1e-6).length, from: tl[0], to: tl.at(-1), here: (await look13(p)).here }
+      }
+      const steps = [await press('+'), await press('+'), await press('-')]
+      check('R13 P4 1440 reduced motion: each + and - paints one zoom change, into the product, This week, and back out', steps.every(s => s.moves === 1) && steps[0].here === 'p:harbor' && steps[1].here === 'h:harbor:week' && steps[2].here === 'p:harbor', steps.map(s => `${s.here} ${s.from.toFixed(3)}->${s.to.toFixed(3)} in ${s.moves}`).join(' | '))
+      await p.context().close()
+    }
+
+    // P5: a rename notice gives each name its own quotes and "…", the old name 8 characters or more, in its room (320:
+    // three lines in a two-line box; 390 and 200%: cut off with no "…" and no closing quote).
+    const longName13 = 'Keep exported notes available when the device goes offline — Żółć 日本語 with a long tail of words'
+    const noteFit13 = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), w = n.querySelector('.what'), names = [...w.querySelectorAll('.t')]
+      const line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
+      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+    })
+    for (const size of ['p320', 'p390', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
+      if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest13(p) }
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(longName13)
+      await p.keyboard.press('Enter'); await note13(p); await rest13(p)
+      const n = await noteFit13(p), whole = (t, k) => t.shown === t.full || (t.shown.endsWith('…') && t.full.startsWith(t.shown.slice(0, -1)) && (k > 0 || [...t.shown].length - 1 >= 8))
+      check(`R13 P5 ${size}: a rename notice names both names, each in its quotes, cut with its own "…", the old one 8 characters or more, in two lines`, n.names.length === 2 && n.names.every(whole) && n.names[0].full === was && n.names[1].full.startsWith('Keep exported') && n.fits && n.text.endsWith('"') && (n.text.match(/"/g) ?? []).length === 4, JSON.stringify(n))
+      await shot13(p, `P5-${size}-rename`)
+      await undo13(); await p.context().close()
+    }
+    // P5: at 200% the groomer's notice takes two lines as at 320, its name whole (cut to 17 characters on one line).
+    {
+      const p = await open13('z200', '?in=h:harbor:week')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }]); await note13(p)
+      const n = await noteFit13(p)
+      check('R13 P5 200%: the groomer\'s notice takes two lines, the card\'s name whole', n.names.length === 1 && n.names[0].shown === n.names[0].full && n.fits && n.lines === 2 && n.text === 'Groomer moved "Move Export into the note menu" to This month', JSON.stringify(n))
+      await shot13(p, 'P5-200-groomer')
+      await undo13(); await p.context().close()
+    }
+    // P5: after a move by the Horizon select focus is on the rebuilt select, in view (it fell to BODY at 1440 and 390; at
+    // 390 the sheet scrolled it away); Undo and Redo taken in the notice keep focus on the notice's button.
+    for (const size of ['d1440', 'p390']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      if (size === 'p390') { await p.locator('#sheet-grip').click(); await rest13(p) }
+      await p.locator('#details select[data-act="move"]').selectOption('month'); await note13(p); await rest13(p)
+      await p.waitForFunction(() => document.activeElement?.dataset.act === 'move', null, { timeout: 3000 }).catch(() => {})
+      const f = await p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), panel = a.closest('.panel')?.getBoundingClientRect(); return { tag: a.tagName, act: a.dataset.act ?? '', value: a.value ?? '', seen: !!panel && r.top >= panel.top - 0.5 && r.bottom <= panel.bottom - 40 && r.top >= 0 && r.bottom <= innerHeight, at: [r.top, r.bottom, panel?.bottom] } })
+      check(`R13 P5 ${size}: after a move by the Horizon select, focus is on the select, in view`, f.tag === 'SELECT' && f.act === 'move' && f.value === 'month' && f.seen, JSON.stringify(f))
+      const steps = []
+      for (let k = 0; k < 2; k++) {
+        await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await note13(p); await rest13(p)
+        steps.push(await p.evaluate(() => { const a = document.activeElement; return `${a.closest('#undo-note') ? 'notice' : a.tagName} ${a.textContent.trim().slice(0, 12)}` }))
+      }
+      check(`R13 P5 ${size}: Undo, then Redo, taken in the notice keep focus on the notice's button`, steps[0] === 'notice Redo' && steps[1] === 'notice Undo', steps.join(' | '))
+      await undo13(); await p.context().close()
+    }
+
+    // P6: 320, the sheet opened on an item: Mark done and Drop at its foot are drawn over the fade, not faded (they read as disabled).
+    {
+      const p = await open13('p320', '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#sheet-grip').click(); await rest13(p); await p.waitForTimeout(300)
+      const at = await p.evaluate(() => { const panel = document.getElementById('panel-details'), pr = panel.getBoundingClientRect(), b = [...panel.querySelectorAll('[data-act="done"], [data-act="drop"]')].map(e => e.getBoundingClientRect()); return { faded: panel.classList.contains('more-below'), under: b.length === 2 && b.every(r => r.bottom > pr.bottom - 44 && r.top < pr.bottom), clips: b.map(r => ({ x: Math.round(r.left + 9), y: Math.round(r.top + 4), width: Math.round(r.width - 18), height: Math.round(Math.min(r.bottom, pr.bottom) - r.top - 8) })) } })
+      const lit = await Promise.all(at.clips.map(clip => p.screenshot({ clip })))
+      await p.evaluate(() => document.getElementById('panel-details').classList.remove('more-below')); await p.waitForTimeout(300)
+      const clear = await Promise.all(at.clips.map(clip => p.screenshot({ clip })))
+      check('R13 P6 320: Mark done and Drop at the sheet\'s foot, where it fades, are drawn as without the fade', at.faded && at.under && lit.length === 2 && lit.every((s, k) => s.equals(clear[k])), JSON.stringify(at))
+      await shot13(p, 'P6-320-sheet')
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen page
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
