@@ -153,6 +153,12 @@ const LEADER = 24
 const CHIP_CLEAR = 12
 /** A chip keeps this many CSS px off the selected card (its ring is drawn 7 px out), and this many off a card, a word or a quote on a narrow map. */
 const RING_CLEAR = 8, CHIP_PAD = 4
+/**
+ * How far a narrow map's docked chip keeps off the selection's ring as painted, in turn: 8 px where the gutter has room, else
+ * 4, else 1, never on it (390, 320 and 200% item landings leave 41 px over the card: at 8 px only a "+2 links" stub fitted
+ * there, and the item's links lost their names).
+ */
+const RING_TIERS = [RING_CLEAR, 4, 1]
 /** How far, in CSS px, a desktop link's chip may dock from the card its line leaves, joined by a tick, before it goes to the map's edge. */
 const DESK_DOCK = 40
 /**
@@ -2327,10 +2333,10 @@ export class Renderer {
       else if (!narrow) { c.draw(c.part); c.rest() } else this.undrawn(c)
     }
     const ringOff = this.ringRect(RING_CLEAR)
-    if (narrow) { this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true); return }
+    if (narrow) { this.dockChips(left, quotes, floats(0), RING_TIERS.map(by => this.ringRect(by)), DOCK_GAP, true); return }
     // A desktop link too is named beside its card where a spot within DESK_DOCK px is free, not at the end of its line
     // round the map (1440 Persist: a line over the epic and down the map's edge to a chip 290 px from its card).
-    placed.push(...this.dockChips(left, quotes, floats(0), ringOff, DESK_DOCK, false))
+    placed.push(...this.dockChips(left, quotes, floats(0), [ringOff], DESK_DOCK, false))
     const aside = floats(0)
     for (const [reach, room, lines, m, pad, size] of tries) {
       const floating = floats(pad), u = size / 12
@@ -2482,26 +2488,26 @@ export class Renderer {
    * On a narrow map (a phone, 200%) a link leaving the map is named beside the card it leaves, never at the map's edge
    * (390 Payments Q3: "blocks: Automate refund flow" 355 px below its epic, 2 px from the edge): its chip docks within
    * DOCK_GAP px of that card, nearest where its line leaves it (dockSpot), 12 px inside the map, off every card (its own
-   * included: "blocks: Retry…" lay inside the queue's open face at 390), band, word, quote, overlay and other chip, and 8 px
-   * off the selected card's ring; a short tick in the line's colour joins the two, and the line itself, which only ran to
+   * included: "blocks: Retry…" lay inside the queue's open face at 390), band, word, quote, overlay and other chip, and off
+   * the selected card's ring as painted (each of `ringOffs` in turn: 8 px, then less where the gutter is short); a short tick in the line's colour joins the two, and the line itself, which only ran to
    * the map's edge, is not drawn. Its whole name first, at the place's chip size and then 12 px, then two lines, then
    * shortened. Where no such spot is near, the card says "+1 link" in a corner of its own, clear of its words, with no
    * line at all (320: a grey line ran on from Persist's edge out of the map beside the stub); where its card has no such
    * corner either, the link draws nothing on this map (Details lists it).
    */
-  private dockChips(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], ringOff: [number, number, number, number][], gap: number, stubs: boolean): [number, number, number, number][] {
+  private dockChips(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], ringOffs: [number, number, number, number][][], gap: number, stubs: boolean): [number, number, number, number][] {
     const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip, big = this.chipPx()
     const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
-    const fixed = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r), ...this.frames], CHIP_PAD), ...ringOff]
+    const fixed = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r), ...this.frames], CHIP_PAD)]
     const placed: [number, number, number, number][] = []
     const sizes = big > 12 ? [big, 12] : [12]
     const shapes: [number, number, number][] = [...sizes.map((sz): [number, number, number] => [360, 1, sz]), [150, 2, 12], [220, 1, 12], [150, 1, 12], [100, 1, 12]]
-    for (const [room, lines, size] of shapes) {
+    for (const ringOff of ringOffs) for (const [room, lines, size] of shapes) {
       for (;;) {
         const found = left.flatMap(([, c], j) => {
           const said = this.chipWords(c, Math.min((room * size) / 12, W - 2 * m), lines, size)
           if (!said) return []
-          const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...fixed, ...grow(placed, CHIP_PAD)], m, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], gap)
+          const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...fixed, ...ringOff, ...grow(placed, CHIP_PAD)], m, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], gap)
           return spot ? [{ j, said, spot, d: Math.hypot(spot.tick[2] - c.from[0], spot.tick[3] - c.from[1]) }] : []
         })
         if (!found.length) break

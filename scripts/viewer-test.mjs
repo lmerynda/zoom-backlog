@@ -5118,7 +5118,7 @@ try {
     // C6: chips' words are 12 px at least and grow with the place's (1440's epic landing: 10 px chips beside 34 px names);
     // a pill's insets are even round its letters; no leader runs within 12 px of Fit; a link inside one epic whose far end
     // is off the map stays a dashed "continues" line with no stub on a narrow map (320: "Merge edit…" over a card border).
-    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue&at=i:sync-queue', 12], [phone320, '?in=i:sync-queue&at=i:sync-queue', 12]]) {
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue', 12], [phone320, '?in=i:sync-queue', 12]]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = []
       const pills = v.chips.filter(c => !c.stub)
@@ -5150,10 +5150,11 @@ try {
       check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
-    // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing
+    // C6: at the queue's landing at 320 its "blocks:" link to Retry has a whole chip. (Selected, its ring leaves no gutter
+    // 1 px clear of it there, and the queue says "+2 links": round thirteen L4.) (200%'s epic landing with nothing
     // selected: round ten L2, in the Round ten links block.)
     {
-      const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
+      const s = await open9(phone320[0], '?in=i:sync-queue', phone320[1])
       const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
       check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
       await shot9(s, 'C6-phone-320-item')
@@ -6613,8 +6614,9 @@ try {
       await shot13(p, `L4-${size}-stub-ringed`)
       await p.context().close()
     }
-    const near13 = offRing13.filter(r => r.ring < 8 - 0.5)
-    check(`R13 L4 ${offRing13.length} chips beside a ring: each 8 px or more off the ring as painted`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
+    // On a desktop 8 px; on a narrow map 8 where its gutter has room, never less than 1 (render.ts RING_TIERS).
+    const near13 = offRing13.filter(r => r.ring < (/^19|^14/.test(r.at) ? 8 : 1) - 0.5)
+    check(`R13 L4 ${offRing13.length} chips beside a ring: none on the ring as painted, desktop ones 8 px or more off it`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
     const curved13 = ticks13.filter(r => !r.tick.known || r.tick.at < Math.max(r.tick.card[0], r.tick.pill[0]) - 0.5 || r.tick.at > Math.min(r.tick.card[1], r.tick.pill[1]) + 0.5)
     check(`R13 L4 ${ticks13.length} ticks: each meets its card and its pill on their flat edges, past their rounded corners`, ticks13.length >= 4 && curved13.length === 0, curved13.slice(0, 4).map(r => `${r.at} "${r.text}" at ${Math.round(r.tick.at)} card ${r.tick.card.map(Math.round)} pill ${r.tick.pill.map(Math.round)}`).join(' | '))
     check('R13 L4 390 and 200% Payments Q3 with the stub\'s item selected: "+1 link" keeps 8 px inside the ringed epic', insets13.length === 2 && insets13.every(r => r.inset != null && r.inset >= 8 - 0.5), insets13.map(r => `${r.at} ${r.inset}`).join(' | '))
