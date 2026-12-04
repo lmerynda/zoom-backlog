@@ -6993,6 +6993,82 @@ try {
   }
   // ======== end round thirteen faces
 
+  // ======== Round fourteen camera (council C1-C6): wherever a gesture or a change leaves the view, it shows a name you can
+  // read, the place it names is the one you see, and it is the frame a fresh load of the address gives.
+  {
+    const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open14 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch14 = !!opt.touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest14(p)
+      return p
+    }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14C-${name.replace(/\W+/g, '-')}.png` })
+    const look14 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search) }))
+    /** The names (a card's, an open item's, a band's, or the pinned label of one the stage's edge cuts) drawn readable and whole on the stage, clear of the minimap, the map buttons and the dock. */
+    const names14 = p => p.evaluate(() => {
+      const s = document.getElementById('stage').getBoundingClientRect(), W = s.width, H = s.height
+      const over = ['minimap', 'zoomctl', 'dock'].map(id => document.getElementById(id).getBoundingClientRect()).filter(r => r.width && r.height).map(r => [r.left - s.left, r.top - s.top, r.width, r.height])
+      const hits = ([x, y, w, h], [a, b, c, d]) => x < a + c && a < x + w && y < b + d && b < y + h
+      return window.__zbText().filter(t => /^(title|otitle|htitle|tsticky|hsticky)$/.test(t.role) && t.alpha > 0.5 && t.px >= t.floor - 0.01 && t.box[0] >= -0.5 && t.box[1] >= -0.5 && t.box[0] + t.box[2] <= W + 0.5 && t.box[1] + t.box[3] <= H + 0.5 && !over.some(o => hits(t.box, o))).map(t => t.text.replace(/\n/g, ' '))
+    })
+    /** A slow drag of (dx, dy) CSS px, held still before it is let go (no fling): a finger on a touch map, else the mouse. */
+    const drag14 = async (p, x0, y0, dx, dy) => {
+      if (p.touch14) {
+        p.cdp14 ??= await p.context().newCDPSession(p)
+        const t = (type, x, y) => p.cdp14.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+        await t('touchStart', x0, y0)
+        for (let k = 1; k <= 10; k++) { await t('touchMove', x0 + (dx * k) / 10, y0 + (dy * k) / 10); await p.waitForTimeout(16) }
+        await p.waitForTimeout(190); await t('touchEnd')
+      } else {
+        await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0 + dx, y0 + dy, { steps: 10 }); await p.waitForTimeout(190); await p.mouse.up()
+      }
+    }
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // C1: from every kind of landing at every size, five slow drags up and left, then five down and right; and from the
+    // queue's landing, drags until the stage's centre sits deep inside This month, 0.9 across and 0.89 down it (1920: the
+    // view settled over a gap there, 73% of the stage, with not one name on it). Each time the view comes to rest a name
+    // is whole on the clear stage.
+    {
+      const bad = []
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+        for (const q of ['', '?in=p:harbor', '?in=h:harbor:month', '?in=i:e-sync', '?in=i:sync-queue', '?in=p:atlas-payments']) {
+          const p = await open14(size, q), [{ height: H }] = V14[size], box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, H)
+          const ways = [[-1, -1, 'up-left'], [1, 1, 'down-right']]
+          for (const [sx, sy, way] of ways) {
+            const dx = sx * box.width * 0.4, dy = sy * seen * 0.3, x0 = box.x + box.width / 2 - dx / 2, y0 = box.y + seen * 0.45 - dy / 2
+            for (let k = 0; k < 5; k++) await drag14(p, x0, y0, dx, dy)
+            await rest14(p); await p.waitForTimeout(300); await rest14(p)
+            if (!(await names14(p)).length) { bad.push(`${size} ${q || 'portfolio'} ${way} ${JSON.stringify(await look14(p))}`); await shot14(p, `C1-${size}-${q}-${way}`) }
+          }
+          if (q === '?in=i:sync-queue') {
+            await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p)
+            for (let n = 0; n < 14; n++) {
+              const r = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+              const mx = Math.max(-0.75 * box.width, Math.min(0.75 * box.width, box.width / 2 - 0.9 * r[2] - r[0])), my = Math.max(-0.75 * seen, Math.min(0.75 * seen, seen / 2 - 0.89 * r[3] - r[1]))
+              if (Math.abs(mx) + Math.abs(my) < 2) break
+              await drag14(p, box.x + (mx < 0 ? 0.88 : 0.12) * box.width, box.y + (my < 0 ? 0.88 : 0.12) * seen, mx, my)
+            }
+            await rest14(p); await p.waitForTimeout(300); await rest14(p)
+            if (!(await names14(p)).length) bad.push(`${size} into This month's gap ${JSON.stringify(await look14(p))}`)
+            await shot14(p, `C1-${size}-month-gap`)
+          }
+          await p.context().close()
+        }
+      }
+      check('R14 C1: drags from the portfolio, a product, a column, an epic, an item and a program product, and into a gap inside This month, rest with a name whole on the stage at 1440, 1920, 200%, 390 and 320', !bad.length, bad.join(' | '))
+    }
+  }
+  // ======== end Round fourteen camera
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

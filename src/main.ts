@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -226,6 +226,8 @@ class App implements Ctx {
         this.minimap?.draw(this.cam)
         this.afterDraw()
       } else if (!this.placed) this.afterDraw()
+      // A drag or a fling come to rest and drawn so: it shows a name (landmark).
+      if (this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { this.panned = false; this.landmark() }
       // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
       this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
@@ -1143,6 +1145,7 @@ class App implements Ctx {
   private aimAt(i: number, view: () => [number, number, number], ms?: number): [number, number, number] {
     this.ensureFor(i)
     this.renderer.anchor = null
+    this.panned = false
     const end = this.flyToView(view(), ms)
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     this.dirty = true
@@ -1258,6 +1261,7 @@ class App implements Ctx {
   private zoomStarts() {
     if (this.zoomFrom != null) return
     this.zoomFrom = this.cam.z
+    this.panned = false
     this.zoomPlace = this.where()
     this.zoomSteps = 0
     this.stepOnly = false
@@ -1438,6 +1442,29 @@ class App implements Ctx {
     const [px, py] = this.cam.toScreen(x, y)
     const [dx, dy] = coverPan([px, py, w * z, hh * z], this.cam.w, this.cam.h)
     if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([this.cam.x - dx / z, this.cam.y - dy / z, z])
+  }
+
+  /** A drag or a fling was let go and the view has not come to rest since: at rest it shows a name (landmark). */
+  private panned = false
+
+  /**
+   * A drag or a fling at rest: where no card's or band's name is whole in the clear map (a drag let go over a gap inside a
+   * column at an item's zoom: 1920, This month over 73% of the map and not a word on it), the view eases the shortest way
+   * that brings a drawn card's top strip, where its name stands, into the clear map (logic.ts landmarkPan), at the same
+   * zoom; the place then follows what it shows, as after any drag.
+   */
+  private landmark() {
+    const r = this.renderer, t = this.backlog.tree, s = this.stage(), areas = s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]
+    const whole = ([x, y, w, hh]: Rect) => areas.some(a => x >= a[0] - 0.5 && y >= a[1] - 0.5 && x + w <= a[0] + a[2] + 0.5 && y + hh <= a[1] + a[3] + 0.5)
+    if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) return
+    const tall = Math.max(...areas.map(a => a[3])), spots: Rect[] = []
+    for (let i = 1; i < t.nodes.length; i++) {
+      if (r.innerShown(t.parent[i]) < 0.5) continue
+      const [x, y, w, hh] = r.screenRect(i)
+      if (w >= 60) spots.push([x, y, w, Math.min(hh, Math.max(140, 0.3 * tall))])
+    }
+    const pan = landmarkPan(spots, areas)
+    if (pan && Math.hypot(...pan) >= 1) this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
   }
 
   /**
@@ -1640,7 +1667,10 @@ class App implements Ctx {
         // A second tap close in time and place dives into the card, as a double-click does.
         if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
         else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }
-      } else if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+      } else {
+        if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+        this.panned = true
+      }
       down = null
       canvas.style.cursor = 'grab'
     }

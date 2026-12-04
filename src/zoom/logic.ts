@@ -360,6 +360,23 @@ export function coverPan([x, y, cw, ch]: Rect, w: number, h: number): [number, n
 }
 
 /**
+ * The least pan (screen px, to add to every position) that brings one of `spots` (where cards' names stand on screen:
+ * each drawn card's top left corner) whole into one of the clear areas `areas`, `m` px in; null with no spot. A spot
+ * larger than an area is cut to it from its top left, where a name starts. So a drag let go over a gap inside a column,
+ * every name off the stage (1920: This month over 73% of the map and not a word on it), eases the shortest way to one.
+ */
+export function landmarkPan(spots: readonly Rect[], areas: readonly Rect[], m = 12): [number, number] | null {
+  let best: [number, number] | null = null
+  for (const a of areas) {
+    for (const [x, y, w, h] of spots) {
+      const [dx, dy] = revealPan([x, y, Math.min(w, a[2] - 2 * m), Math.min(h, a[3] - 2 * m)], a, m)
+      if (!best || Math.hypot(dx, dy) < Math.hypot(...best)) best = [dx, dy]
+    }
+  }
+  return best
+}
+
+/**
  * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
  * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.
  */
