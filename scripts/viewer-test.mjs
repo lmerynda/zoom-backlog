@@ -7969,7 +7969,7 @@ try {
           said.push(await names(p))
           await shot15(p, `N3-320-${step}`)
         }
-        check('R15 N3 320: a rename after a 78-character shared start shows two different names in Rename, Undo and Redo, the words where they differ kept', said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.names[0].includes('airplane') && s.names[1].includes('low-battery') && s.label.includes(AIR) && s.label.includes(LOW) && s.fits), said.map(s => s.text).join(' | '))
+        check('R15 N3 320: a rename after a 78-character shared start shows two different names in Rename, Undo and Redo, the words where they differ kept', said.every(s => s.names.length >= 2 && new Set(s.names).size === s.names.length && s.names.some(n => n.includes('airplane')) && s.names.some(n => n.includes('low-battery')) && s.label.includes(AIR) && s.label.includes(LOW) && s.fits), said.map(s => s.text).join(' | '))
         const now = (await harbor15()).changes.at(-1).seq
         if ((now - before) % 2) await undo15(now)
         await p.context().close()
@@ -7991,12 +7991,13 @@ try {
         const seq = await post15([upd15('dark-flash', { title: DARK }, { title: START })])
         await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
         const s = await names(p)
-        said.push({ size, ok: s.names.length === 2 && s.names[0].startsWith('Stop the white flash') && s.names[0] !== s.names[1] && s.names[0].endsWith('launch') && s.names[1].endsWith('start') && s.fits, text: s.text })
+        said.push({ size, ok: s.names.length === 2 && s.names[0].startsWith('Stop the') && s.names[0] !== s.names[1] && s.names[0].endsWith('launch') && s.names[1].endsWith('start') && s.fits, text: s.text })
         await shot15(p, `N3-${size}-groomer-rename`)
         await undo15(seq); await p.context().close()
       }
-      // (1920 fits the two names whole; 1440 cuts them.)
-      check('R15 N3 1440, 1920: a groomer\'s rename seen from Ledgerly keeps the card\'s head ("Stop the white flash") and tells the names apart', said.every(s => s.ok), said.map(s => `${s.size}: ${s.text}`).join(' | '))
+      // (1920 fits the two names whole; 1440 cuts the old one. Round sixteen N1: the new name whole goes first, the old one
+      // keeping its first two words and the word where it differs, "Stop the … launch".)
+      check('R15 N3 1440, 1920: a groomer\'s rename seen from Ledgerly keeps the card\'s first words ("Stop the") and tells the names apart', said.every(s => s.ok), said.map(s => `${s.size}: ${s.text}`).join(' | '))
     }
 
     // N4: on a phone with the sheet folded, Show's focus on the grip says what the card is and where ("Item, This month"),
@@ -8251,6 +8252,173 @@ try {
     }
   }
   // ======== end round sixteen faces
+
+  // ======== Round sixteen notices (council N1-N4): a name cut for its room is cut at whole words, "…" standing for three
+  // words or more, the new name of a rename whole where it fits; every route that focuses a row of Details keeps the card's
+  // heading pinned over it; a phone's crumbs keep the place's name whole before any parent's.
+  {
+    const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open16 = async (size, q = '') => {
+      const [viewport, opt] = V16[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p)
+      return p
+    }
+    const shot16 = (p, name) => p.screenshot({ path: `${SHOTS}/R16N-${name.replace(/\W+/g, '-')}.png` })
+    const harbor16 = () => api('/api/products/harbor')
+    const post16 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r16-notices', reason: 'Round sixteen notices check', ops }) })).seq
+    const undo16 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const upd16 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const DARK16 = 'Stop the white flash of the dark theme at launch', START16 = 'Stop the white flash of the dark theme at start', TABLETS16 = `${DARK16} on older Android tablets`, SHORT16 = 'Stop the white flash at launch'
+    const AIR16 = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW16 = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
+    const words16 = s => s.trim().split(/\s+/u).filter(Boolean)
+    // A name as shown says its whole name honestly: whole words of it in order, each "…" for three of its words or more,
+    // none left out where no "…" stands; or, with no "…", a run of its whole words (the words a rename changed).
+    const honest16 = (shown, full) => {
+      const W = words16(full), frags = shown.split('…').map(words16)
+      if (!shown.includes('…')) { const f = words16(shown); return f.length > 0 && W.some((_, s) => s + f.length <= W.length && f.every((w, k) => W[s + k] === w)) }
+      let at = 0
+      for (let i = 0; i < frags.length; i++) {
+        const f = frags[i]
+        if (!f.length) continue
+        let j = -1
+        for (let s = at; s + f.length <= W.length && j < 0; s++) if (f.every((w, k) => W[s + k] === w)) j = s
+        if (j < 0 || (i === 0 && j !== 0) || (i > 0 && j - at < 3)) return false
+        at = j + f.length
+      }
+      return shown.endsWith('…') ? W.length - at >= 3 : at === W.length
+    }
+    const note16 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => {
+      const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+    })).catch(() => null)
+    /** Every name the notice shows is honest, the old name (its first) keeps the first two words of its whole name. */
+    const named16 = n => !!n && n.fits && n.names.length > 0 && n.names.every(t => honest16(t.shown, t.full)) && n.names[0].shown.startsWith(words16(n.names[0].full).slice(0, 2).join(' '))
+
+    // N1: a rename after a 78-character shared start, made at 320 and undone and redone: the notice keeps the name's first
+    // words and both words that changed, whole ('Renamed "…airplane-mode sess…" to "…low-battery sessio…"').
+    {
+      const EXPORT = (await harbor16()).items.find(i => i.id === 'export-menu').title
+      const setup = await post16([upd16('export-menu', { title: EXPORT }, { title: AIR16 })])
+      const p = await open16('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor16()).changes.at(-1).seq
+      await p.locator('#sheet-grip').click(); await rest16(p)
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(LOW16)
+      await p.keyboard.press('Enter'); await rest16(p)
+      const said = []
+      for (const step of ['did', 'Undo', 'Redo']) {
+        if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest16(p) }
+        said.push(await note16(p))
+        await shot16(p, `N1-320-air-${step}`)
+      }
+      check('R16 N1 320: a rename after a long shared start keeps the name\'s first words ("Keep the") and both changed words whole, in Rename, Undo and Redo, each cut at whole words', said.every(n => named16(n) && /(^|[\s"])airplane-mode([\s"…]|$)/u.test(n.text) && /(^|[\s"])low-battery([\s"…]|$)/u.test(n.text) && n.label.includes(AIR16) && n.label.includes(LOW16)), said.map(n => n?.text).join(' | '))
+      const now = (await harbor16()).changes.at(-1).seq
+      if ((now - before) % 2) await undo16(now)
+      await p.context().close(); await undo16(setup)
+    }
+    // N1: your own rename at 390 to a shorter name that fits: the new name is shown whole, the old one cut first ('…to
+    // "…at launch"'); at 320, 200% and 1440 too wherever it fits beside a cut of the old one.
+    {
+      const out = []
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open16(size, '?in=h:harbor:week&at=i:dark-flash')
+        if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest16(p) }
+        await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(SHORT16)
+        await p.keyboard.press('Enter'); const n = await note16(p); await rest16(p)
+        out.push({ size, ok: named16(n) && n.names.length === 2 && n.names[1].shown === SHORT16, text: n?.text })
+        await shot16(p, `N1-${size}-own-rename`)
+        await undo16((await harbor16()).changes.at(-1).seq); await p.context().close()
+      }
+      check('R16 N1 390, 320, 200%, 1440: your rename to a name that fits shows the new name whole, the old one cut at whole words keeping its first words', out.every(o => o.ok), out.map(o => `${o.size}: ${o.text}`).join(' | '))
+    }
+    // N1: a groomer's renames seen at 320 and 390 (words added; one word changed) and from Ledgerly at 1440 and 1920: every
+    // name cut at whole words, its first words kept ('"…launch" to "…launch on o…"'; 1440 '"… dark theme … launch"').
+    {
+      const out = []
+      for (const [size, q, to] of [['p320', '?in=h:harbor:week', TABLETS16], ['p320', '?in=h:harbor:week', START16], ['p390', '?in=h:harbor:week', TABLETS16], ['p390', '?in=p:ledgerly', START16], ['d1440', '?in=p:ledgerly', START16], ['d1920', '?in=p:ledgerly', START16], ['z200', '?in=p:ledgerly', TABLETS16]]) {
+        const p = await open16(size, q)
+        const seq = await post16([upd16('dark-flash', { title: DARK16 }, { title: to })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
+        const n = await note16(p)
+        out.push({ size, ok: named16(n) && n.label.includes(`"${DARK16}" to "${to}"`), text: n?.text })
+        await shot16(p, `N1-${size}-groomer-${to === START16 ? 'start' : 'tablets'}`)
+        await undo16(seq); await p.context().close()
+      }
+      check('R16 N1 320, 390, 200%, 1440, 1920: a groomer\'s rename notice cuts its names only at whole words, "…" for three words or more, the card\'s first words kept', out.every(o => o.ok), out.map(o => `${o.size}: ${o.text}`).join(' | '))
+    }
+    // N1: a move's notice at 320 and 390 cuts the card's name at whole words ('…dark theme at lau…" to Later').
+    {
+      const out = []
+      for (const size of ['p320', 'p390']) {
+        const p = await open16(size, '?in=h:harbor:week&at=i:dark-flash')
+        await p.locator('#sheet-grip').click(); await rest16(p)
+        await p.locator('#details select[data-act="move"]').selectOption('later'); const n = await note16(p); await rest16(p)
+        out.push({ size, ok: named16(n) && n.text.endsWith('" to Later'), text: n?.text })
+        await shot16(p, `N1-${size}-move`)
+        await undo16((await harbor16()).changes.at(-1).seq); await p.context().close()
+      }
+      check('R16 N1 320, 390: a move\'s notice cuts the card\'s name at whole words and says where it went', out.every(o => o.ok), out.map(o => `${o.size}: ${o.text}`).join(' | '))
+    }
+
+    // N2: the change log says a rename as 'renamed to "…"', the card named by its old name cut at whole words, the added
+    // words marked ("Stop the white flash of the dark th…: title …theme at launch [on older Android tablets]").
+    {
+      const p = await open16('d1440', '?in=p:harbor')
+      const seq = await post16([upd16('dark-flash', { title: DARK16 }, { title: TABLETS16 })])
+      await p.locator(`#log li[data-seq="${seq}"]`).waitFor({ timeout: 5000 }).catch(() => {})
+      const r = await p.evaluate(s => { const li = document.querySelector(`#log li[data-seq="${s}"] .diff li`); return li ? { text: li.textContent, ins: [...li.querySelectorAll('ins')].map(e => e.textContent) } : null }, seq)
+      const m = r?.text.match(/^(.*): renamed to "(.*)"$/u)
+      await shot16(p, 'N2-1440-log-rename')
+      check('R16 N2 1440: a rename\'s log row reads \'<old name cut at whole words>: renamed to "…"\' with the added words marked', !!m && honest16(m[1], DARK16) && m[2].endsWith('at launch on older Android tablets') && r.ins.join('').trim() === 'on older Android tablets', JSON.stringify(r))
+      await undo16(seq); await p.context().close()
+    }
+
+    // N3: a quote search focuses the quote under the card's heading pinned whole at the panel's top, no field cut under it,
+    // the quote whole above the fade (1440: the heading cut 5 px under the panel's top; 200% and 390: scrolled away, "Epic"
+    // or a link 4 px under the tabs); at 320 the pinned heading takes two lines, "Persist the unsent edit queue to disk" whole.
+    {
+      const out = []
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) for (const q of ['only in memory', 'hidden three menus', 'fraud rules before']) {
+        const p = await open16(size, '')
+        if (size.startsWith('p')) await p.locator('#btn-search').tap(); else await p.keyboard.press('Control+k')
+        await p.locator('#search input').fill(q); await p.waitForTimeout(300)
+        if (size.startsWith('p')) await p.locator('[role=option]').first().tap(); else await p.keyboard.press('Enter')
+        await rest16(p)
+        const v = await p.evaluate(() => {
+          const panel = document.getElementById('panel-details'), b = panel.getBoundingClientRect(), top = b.top + panel.clientTop
+          const title = document.querySelector('#details h2.title'), t = title.getBoundingClientRect(), a = document.activeElement, f = a.getBoundingClientRect()
+          const cut = [...document.querySelectorAll('#details > *')].filter(e => e !== title).map(e => e.getBoundingClientRect()).filter(r => r.top < t.bottom - 0.5 && r.bottom > t.bottom + 0.5).length
+          const over = [0.2, 0.5, 0.8].every(k => document.elementFromPoint(t.left + 30, t.top + k * t.height)?.closest('h2.title') === title)
+          return { focus: a.className, title: [Math.round(t.top), Math.round(t.bottom)], top: Math.round(top), clamped: title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1, cut, over, quote: [Math.round(f.top), Math.round(f.bottom)], foot: Math.round(Math.min(innerHeight, b.bottom) - (panel.classList.contains('more-below') ? 44 : 0)) }
+        })
+        const ok = v.focus.includes('quote') && v.title[0] >= v.top - 0.5 && v.title[1] <= v.quote[0] + 0.5 && v.over && v.cut === 0 && v.quote[1] <= v.foot + 0.5 && !(size === 'p320' && q === 'only in memory' && v.clamped)
+        out.push({ size, q, ok, v })
+        if (q === 'only in memory') await shot16(p, `N3-${size}-quote-pinned`)
+        await p.context().close()
+      }
+      check('R16 N3 1440, 1920, 200%, 390, 320: a quote search keeps the card\'s heading whole at the panel\'s top over the focused quote, no field cut under it, the quote above the fade; at 320 the queue\'s heading whole on two lines', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N4: a phone's crumbs give the place's name the room first: its parent folds to "…" before either name is cut (320 read
+    // "… / Sync you c… / Merge edits from two devi…").
+    {
+      const out = []
+      for (const [size, q] of [['p320', '?in=i:sync-merge'], ['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-queue'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:sync-merge']]) {
+        const p = await open16(size, q)
+        const c = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ name: e.textContent, folded: e.classList.contains('folded'), shown: e.classList.contains('folded') ? getComputedStyle(e, '::before').content : e.textContent, cut: e.scrollWidth > e.clientWidth + 0.5 })))
+        out.push({ size, q, ok: c.length >= 1 && c.every(e => !e.cut) && !c.at(-1).folded, c })
+        if (q === '?in=i:sync-merge') await shot16(p, `N4-${size}-crumbs`)
+        await p.context().close()
+      }
+      check('R16 N4 320, 390: the crumbs show the place\'s name whole, its parent whole or folded to "…", never two cut names', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+  }
+  // ======== end round sixteen notices
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
