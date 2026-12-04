@@ -424,3 +424,17 @@ can be flicked or dragged off the stage entirely (P1) and that a wheel over a ba
 pointed at. Every seat asks for the 11-column program product laid four across. The next build: whatever the map
 shows and wherever you leave it, you can tell where you are and how to get back; a link's two ends are named
 together and every drawn line ends in a chip; a notice's Show always goes somewhere.
+
+## Status, round thirteen (after the build)
+Fixed in three streams and merged:
+- Pan and fling keep the map on the stage with a rubber band; the wheel over a band stops at its column's landing;
+  the place is re-picked after a drag or zoom-out. Desktop + and − are one landing per press.
+- A groomer's Drop or goal edit gets a notice whose Show goes to its Changes entry or plan; someone else's move of
+  the selected card is told and the selection follows. Rename notices give both names room; focus returns after
+  Move, Undo and Redo.
+- A link's two ends read as one sentence in Details; the second tap follows the focused relation; every drawn line
+  ends in a chip or card; chips clear the painted ring; desktop chips dock beside their card.
+- Narrow product landings draw 14-16 px names over 12 px feet; pinned labels keep eight characters or are not
+  drawn; closed-epic summaries are whole or absent; the glow paces itself on slow renderers.
+Not done, measured: the 11-column program product laid four across does not raise its names at 1440 (one size per
+product, held by its longest name) and shrinks the portfolio's names, so it was not kept.
