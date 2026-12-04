@@ -225,7 +225,9 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
       if (p < 0) { if (r > t1) { inside = false; break } if (r > t0) t0 = r } else { if (r < t0) { inside = false; break } if (r < t1) t1 = r }
     }
     if (!inside) { cur = null; continue }
-    const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1
+    // A vertex inside is kept as given, not recomputed (ax + (bx - ax) need not be bx): callers tell an end on the map by it.
+    const sx = t0 === 0 ? ax : ax + dx * t0, sy = t0 === 0 ? ay : ay + dy * t0
+    const ex = t1 === 1 ? sp[k + 2] : ax + dx * t1, ey = t1 === 1 ? sp[k + 3] : ay + dy * t1
     if (!cur || t0 > 0) { cur = [sx, sy]; out.push(cur) }
     cur.push(ex, ey)
     if (t1 < 1) cur = null

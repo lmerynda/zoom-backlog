@@ -6993,6 +6993,71 @@ try {
   }
   // ======== end round thirteen faces
 
+  // ======== Round fourteen links (council L1-L3): a card reached by a link's chip names its links as a fresh load of its
+  // address does, never a line from the map's edge with no chip; chips keep 8 px off the painted ring (else "+2 links"),
+  // line up with their card 8 px inside its container, their ticks a few px into flat edges; a stub sits off the ring as
+  // far as its card's words allow; a lit relation is one sentence, every other relation a sentence too, one row lit at a
+  // time, and no field is left cut under the sheet's tabs.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest14 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
+    const sizes14 = { 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const open14 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch = touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p)
+      return p
+    }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const tap14 = async (p, c) => { const b = await p.locator('#canvas').boundingBox(), x = b.x + c.x + c.w / 2, y = b.y + c.y + c.h / 2; if (p.touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await rest14(p) }
+    /** Each drawn line's ends that are at no card of its and no chip (a line from the map's edge naming nothing). */
+    const loose14 = () => {
+      const near = (x, y, r, by) => !!r && x >= r[0] - by && x <= r[0] + r[2] + by && y >= r[1] - by && y <= r[1] + r[3] + by
+      const chips = window.__zbChips()
+      return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
+    }
+    const named14 = p => p.evaluate(() => window.__zbChips().map(c => `${c.stub ? 'stub' : 'chip'} ${c.text.replace(/\n/g, ' ')} -> ${c.id}`).sort().join(' | '))
+
+    // L1: every chip (and every stub's second tap) from the queue's landings and Merge edits' own, at five sizes: where it
+    // lands names its links as a fresh load of the address it lands on, and no line ends on nothing (1440: from the queue,
+    // "blocks: Merge edits…" landed on a cyan line from the map's left edge with no chip, and it stayed).
+    const arrivals14 = [], unlike14 = [], loose = []
+    for (const size of Object.keys(sizes14)) {
+      for (const q of ['?in=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge']) {
+        const first = await open14(size, q)
+        const list = await first.evaluate(() => window.__zbChips().map(c => ({ text: c.text, stub: c.stub })))
+        await first.context().close()
+        for (const { text, stub } of list) {
+          const p = await open14(size, q)
+          const find = () => p.evaluate(t => window.__zbChips().find(c => c.text === t) ?? window.__zbChips().find(c => c.stub) ?? null, text)
+          const c = await find()
+          if (c) await tap14(p, c)
+          if (c && stub) { const again = await p.evaluate(() => window.__zbChips().find(k => k.stub) ?? null); if (again) await tap14(p, again) }
+          await p.waitForTimeout(400)
+          const at = await p.evaluate(() => location.search), sheet = await p.evaluate(() => !!document.querySelector('#dock.open')), got = await named14(p), ends = await p.evaluate(loose14)
+          await shot14(p, `L1-${size}-${q}-${text.slice(0, 16)}`)
+          await p.context().close()
+          const fresh = await open14(size, decodeURIComponent(at))
+          // With the phone's sheet as the arrival left it: a map 187 px tall names a link where a whole one would not.
+          if (sheet) { await fresh.evaluate(async () => (await import('/src/ui/layout.ts')).openSheet('details')); await rest14(fresh) }
+          const want = await named14(fresh)
+          await fresh.context().close()
+          arrivals14.push(`${size} ${q} "${text}" -> ${at}`)
+          if (got !== want) unlike14.push(`${size} ${q} "${text}" -> ${at}: [${got}] fresh [${want}]`)
+          for (const l of ends) loose.push(`${size} ${q} "${text}" -> ${at}: ${l}`)
+        }
+      }
+    }
+    check(`R14 L1 ${arrivals14.length} arrivals by a link's chip or stub at five sizes: each names its links as a fresh load of its address does (the sheet open as it was)`, arrivals14.length >= 20 && unlike14.length === 0, unlike14.slice(0, 3).join(' || '))
+    check(`R14 L1 the same ${arrivals14.length} arrivals: every line drawn ends at a card or a chip`, arrivals14.length >= 20 && loose.length === 0, loose.slice(0, 4).join(' | '))
+  }
+  // ======== end round fourteen links
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
