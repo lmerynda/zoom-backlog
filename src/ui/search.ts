@@ -4,7 +4,7 @@ import { match } from '../zoom/logic.ts'
 import { productNodeId, type Backlog } from '../model.ts'
 import type { Evidence } from '../core/types.ts'
 import { clear, h } from './dom.ts'
-import { focusFound, markFound } from './details.ts'
+import { focusFound, focusInPanel, markFound } from './details.ts'
 
 /** Where a hit was found when it is not a card's own name: the text, the hit at [at, at + len), and what it is. */
 export interface Found { kind: 'quote' | 'summary' | 'goal' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
@@ -200,7 +200,8 @@ export class SearchBox {
     // (at 320 it was 12 Tabs away at y 1041; at 200% focus sat on the heading at y -285).
     if (f.kind === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
     const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(f.sourceId!)}"]`)
-    button?.focus({ preventScroll: true })
+    // Its row whole in sight (kind, date, pill), as fly's focus on the heading scrolled Details back to its top.
+    focusInPanel(button, button?.closest('li') ?? undefined)
     button?.click()
   }
 
