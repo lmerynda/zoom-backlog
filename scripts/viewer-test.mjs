@@ -6523,6 +6523,53 @@ try {
       await p.context().close()
     }
 
+    // F3: a pinned label helps or is not drawn: one cut short keeps eight letters ("Sea…", "Keybo…" in 47 px slivers said
+    // nothing; such a sliver is a peek), and a row of cards cut at the map's foot names them one way, at one size (390
+    // Payments: one card's own 11 px name beside its neighbour's 13 px label). Free drags and wheels as the council made them.
+    {
+      const stubs = []
+      // A drag (dx, dy) or a wheel (0, 0, delta) from the map's middle left, as the council's free-gesture runs made them.
+      const runs = [['d1440', '?in=p:harbor', [[-300, -200], [-200, -250], [0, 0, -400], [300, 100], [0, 0, 300], [250, 300]]], ['p390', '?in=p:harbor', [[0, -250], [0, -250], [-120, 0], [100, 300]]], ['p390', '?in=p:atlas-payments', [[0, -300], [0, -300], [-150, -100], [0, -300]]]]
+      for (const [size, q, moves] of runs) {
+        const p = await open13(size, q), touch = size.startsWith('p'), cdp = touch ? await p.context().newCDPSession(p) : null
+        // A pinned label ending in "…" with fewer than eight characters before it.
+        const look = async at => stubs.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /sticky/.test(t.role) && t.text.endsWith('…') && t.text.replace(/\n/g, ' ').replace('…', '').trimEnd().length < 8).map(t => `${t.id} "${t.text.replace(/\n/g, ' ')}"`))).map(s => `${size} ${q} ${at}: ${s}`))
+        await look('landing')
+        for (const [k, [dx, dy, wheel]] of moves.entries()) {
+          const vp = p.viewportSize(), sx = Math.min(vp.width - 30, vp.width * 0.4), sy = touch ? 380 : vp.height * 0.5
+          if (wheel) { await p.mouse.move(sx, sy); await p.mouse.wheel(0, wheel) }
+          else if (touch) {
+            const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+            await t('touchStart', sx, sy); for (let n = 1; n <= 8; n++) { await t('touchMove', sx + (dx * n) / 8, sy + (dy * n) / 8); await p.waitForTimeout(20) } await t('touchEnd')
+          } else { await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + dx, sy + dy, { steps: 8 }); await p.mouse.up() }
+          await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
+          await look(`move ${k}`)
+        }
+        await shot13(p, `F3-${size}-${q.replace(/[?=&:]/g, '_')}-moved`)
+        await p.context().close()
+      }
+      check('R13 F3 free drags and wheels at 1440 and 390: no pinned label cut short under eight letters', stubs.length === 0, stubs.slice(0, 6).join(' | '))
+    }
+    {
+      const rows = [], mixed = []
+      for (const size of ['p390', 'p320', 'z200']) {
+        for (const q of ['?in=p:harbor', '?in=p:atlas-payments', '?in=p:trailhead', '?in=p:atlas-identity', '?in=h:atlas-payments:month']) {
+          const p = await open13(size, q)
+          const v = await p.evaluate(() => {
+            const H = document.getElementById('stage').clientHeight, words = window.__zbText().filter(x => x.alpha > 0.5), by = new Map()
+            for (const c of window.__zbCards().filter(c => /^i:/.test(c.id) && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
+              const w = words.find(x => x.id === c.id && (x.role === 'title' || x.role === 'tsticky')), k = Math.round(c.box[1])
+              if (w) (by.get(k) ?? by.set(k, []).get(k)).push(`${w.role}@${w.px.toFixed(1)}`)
+            }
+            return [...by.values()].filter(r => r.length > 1)
+          })
+          rows.push(...v); mixed.push(...v.filter(r => new Set(r).size > 1).map(r => `${size} ${q}: ${r.join(' beside ')}`))
+          await p.context().close()
+        }
+      }
+      check('R13 F3 narrow landings: a row of cards cut at the map\'s foot names them one way, at one size', rows.length >= 1 && mixed.length === 0, `${rows.length} rows; ${mixed.join(' | ')}`)
+    }
+
     // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
     // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
     // notes from the…" and 390 "A note can be shared with…".

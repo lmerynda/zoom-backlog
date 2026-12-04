@@ -1242,7 +1242,7 @@ export class Renderer {
     let peek = false
     if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H)) { alpha *= PEEK; peek = true }
+      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, sw, sh))) { alpha *= PEEK; peek = true }
     }
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
@@ -1801,12 +1801,14 @@ export class Renderer {
         const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
-        // they hold it, else a small label pinned in the part that shows, else those lines with the last ending in "…" (more
-        // below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all. No visible
-        // card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where a label fits.
+        // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390
+        // Payments drew one cut card's 11 px name beside its neighbour's 13 px label), else those lines with the last ending
+        // in "…" (more below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all.
+        // No visible card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where
+        // a label fits.
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
-          if (p.below && rows >= 1 && rows < own.lines(size)) pin(Math.min(PARENT_PX, size * o.k))
+          if (p.below && rows >= 1 && rows < own.lines(size)) pin(size * o.k)
           if (p.below && rows >= 1 && !this.shows(i, 'tsticky')) {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
@@ -2132,8 +2134,9 @@ export class Renderer {
    * words do not name it (its name past the map's edge, under the minimap or the map buttons, too long for the part that
    * shows) says its name in a `px` label (PARENT_PX) pinned in the part that shows: at its top, else its foot, in the
    * widest stretch of that row clear of what lies over the map (the minimap, the map buttons); on up to three lines whole,
-   * else on one ending in "…". In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row
-   * holds whole may end in "…" (a closed face tries its own lines at its own size first).
+   * else on one ending in "…" that keeps eight letters at least: "Sea…" in a 47 px sliver says nothing, and such a card is a
+   * peek (holdsLabel). In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row holds
+   * whole may end in "…" (a closed face tries its own lines at its own size first).
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
     const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h)
@@ -2150,11 +2153,24 @@ export class Renderer {
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
           if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
+          if (!whole && this.wrap(this.data[i].title, px, true, b - a, 1)[0].replace('…', '').trimEnd().length < 8) break
           this.text(i, role, this.data[i].title, { k: 1, x: a, y: top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: b - a, maxLines: lines, color: this.titleColor(o), bold: true, whole, clip })
           if (this.shows(i, role)) return
         }
       }
     }
+  }
+
+  /** The width in CSS px of eight letters and an ellipsis of a bold label `px` tall: the least a label cut short keeps. */
+  private eightPx(px: number) { return (this.width('abcdefgh…', true) * px) / FONT_PX }
+
+  /**
+   * Whether a part `sw` x `sh` px of card i holds its pinned label (pinName): eight letters of it at PARENT_PX, or its
+   * whole name on the lines the part holds. A card the map's edge leaves less of is a peek, not a blank box.
+   */
+  private holdsLabel(i: number, sw: number, sh: number): boolean {
+    const room = sw - 2 * CUT_PAD_PX, lines = Math.max(1, Math.min(3, Math.floor((sh - 2 * CUT_PAD_PX) / (PARENT_PX * 1.2))))
+    return room >= this.eightPx(PARENT_PX) || !this.wrap(this.data[i].title, PARENT_PX, true, room, lines).some(l => l.endsWith('…'))
   }
 
   /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */
