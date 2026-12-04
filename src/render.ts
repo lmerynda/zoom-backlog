@@ -1667,7 +1667,10 @@ export class Renderer {
     const drawn = this.words.length
     // Only the selected card's quotes are in the details panel: any other card says how many it holds ("1 quote").
     const where = i === this.selected ? ' in the details panel' : ''
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: Math.min(y, bottom - H * 1.2) })
+    // Under quotes it follows them; alone it is the face's foot, as a closed card's is, never a line under the name with the
+    // card empty below it (320 This week: ~50 px under "1 quote"), unless what lies over the map (the minimap) covers that.
+    const foot = bottom - H * 1.2, footClear = !this.avoid.some(r => overlap([o.x + pad * kk, o.y + foot * kk, wrap * kk, H * 1.2 * kk], r))
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: shown || !footClear ? Math.min(y, foot) : foot })
     if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
@@ -1844,7 +1847,7 @@ export class Renderer {
     // keeps for them, less on a small card), or neither.
     // Its size keeps pace with the name (footPxAt) where the card has room for that over the words above; else as before.
     const tail = (name: number, bar: boolean) => {
-      if (!this.shows(i, 'title')) return
+      if (!this.shows(i, 'title') && !this.shows(i, 'tsticky')) return
       const gap = low + Math.min(4, 4 / o.k) - 1e-6, units = (px: number) => Math.ceil((px / o.k) * 4) / 4
       // A tally that says where else its epic is takes two lines where one does not hold it (twoRowFoot).
       const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows; return { fs, fy, by: fy - 8, px } }
@@ -1913,7 +1916,22 @@ export class Renderer {
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         // A product the map's edge cuts too narrow for its name at its size keeps it as a small label pinned in the part that
         // shows, as a band the top edge cuts does: no product on the map is a nameless sliver (a pinch stopped in a gutter).
-        if (cut && !this.shows(i, 'title')) { pin(PARENT_PX); break }
+        // With CUT_FACE_PX or more of it in view both ways it keeps its bar and foot under that label (390: a 174 x 172 px
+        // part of Trailhead after flicks said only its name).
+        if (cut && !this.shows(i, 'title')) {
+          const kept = Math.min(lw, lh) * o.k >= CUT_FACE_PX
+          // Its label there as large as it goes whole, up to its name's size, so its foot is never larger than it.
+          let px = PARENT_PX
+          if (kept) for (let s = size * o.k; s > PARENT_PX; s *= 0.9) if (this.labelSpots(i, [o.x, o.y, lw * o.k, lh * o.k], s, false).length) { px = s; break }
+          pin(px)
+          const label = this.labels.get(`${i}|tsticky`)?.t
+          if (kept && label?.visible) {
+            const b = label.getBounds()
+            low = (b.y + b.height - o.y) / o.k
+            tail(px / o.k, true)
+          }
+          break
+        }
         if (!this.shows(i, 'title')) break
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
@@ -2796,6 +2814,8 @@ function mapPart(r: [number, number, number, number], w: number, h: number): [nu
 type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean }
 /** On a side the map's edge cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
 const CUT_PAD_PX = 6
+/** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
+const CUT_FACE_PX = 120
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k

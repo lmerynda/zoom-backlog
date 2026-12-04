@@ -7091,6 +7091,43 @@ try {
       await p.context().close()
     }
     check('R14 F2 phone and 200% portfolios: every product\'s foot 12 px or more, or every card keeps its goal', port.every(r => r.ok), port.map(r => r.said).join('; '))
+
+    // F3: a product card the map's edge cuts to its pinned name keeps its bar and foot with 120 px or more of it in view
+    // both ways (390: a 174 x 172 px part of Trailhead after flicks said only "Trailhead"). Two drags at 1440 cut the
+    // portfolio's left column to 127 px.
+    {
+      const p = await open14('d1440', ''), seen = []
+      for (const [dx, dy] of [[-90, 0], [-60, 0]]) {
+        await p.mouse.move(720, 450); await p.mouse.down(); await p.mouse.move(720 + dx, 450 + dy, { steps: 10 }); await p.waitForTimeout(200); await p.mouse.up()
+        await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
+        seen.push(...await p.evaluate(() => {
+          const S = document.getElementById('stage').getBoundingClientRect(), T = window.__zbText().filter(t => t.alpha > 0.5)
+          return window.__zbCards().filter(c => c.id.startsWith('p:')).map(c => {
+            const w = Math.min(S.width, c.box[0] + c.box[2]) - Math.max(0, c.box[0]), h = Math.min(S.height, c.box[1] + c.box[3]) - Math.max(0, c.box[1])
+            return { id: c.id, w, h, roles: T.filter(t => t.id === c.id).map(t => t.role), cut: w < c.box[2] - 1 || h < c.box[3] - 1 }
+          }).filter(c => c.cut && c.w >= 120 && c.h >= 120 && c.roles.includes('tsticky'))
+        }))
+      }
+      const bare = seen.filter(c => !c.roles.includes('foot')).map(c => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)} ${c.roles.join(',')}`)
+      check('R14 F3 1440 portfolio dragged: a product card cut to its pinned name with 120 px or more in view keeps its foot', seen.length >= 1 && bare.length === 0, `${seen.length} cut to a label; ${bare.join(' | ')}`)
+      await shot14(p, 'F3-d1440-portfolio-cut')
+      await p.context().close()
+    }
+    // F3: a 320 column landing's open item face that only counts its quotes puts the count at its foot, as a closed card
+    // does, not under its name over ~50 px of empty card ("Stop the white flash…" in This week).
+    {
+      const p = await open14('p320', '?in=h:harbor:week')
+      const v = await p.evaluate(() => {
+        const S = document.getElementById('stage').getBoundingClientRect(), T = window.__zbText().filter(t => t.alpha > 0.5)
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= S.height && T.some(t => t.id === c.id && t.role === 'omore') && !T.some(t => t.id === c.id && /^q\d/.test(t.role))).map(c => {
+          const own = T.filter(t => t.id === c.id)
+          return { id: c.id, empty: c.box[1] + c.box[3] - Math.max(...own.map(t => t.box[1] + t.box[3])) }
+        })
+      })
+      check('R14 F3 320 This week: an open face that counts its quotes ends at that count, 24 px or less over its border', v.length >= 1 && v.every(c => c.empty <= 24), v.map(c => `${c.id} ${Math.round(c.empty)} px under`).join(', '))
+      await shot14(p, 'F3-p320-week')
+      await p.context().close()
+    }
   }
   // ======== end round fourteen faces
 
