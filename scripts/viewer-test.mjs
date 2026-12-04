@@ -7084,6 +7084,27 @@ try {
       await shot14(p, `C2-${size}-moved-out`)
       await undo14(); await note14(p); await p.context().close()
     }
+
+    // C3: a long drag off Later's landing that leaves a product over a quarter of the map names a product the picture shows:
+    // the only one over a quarter of it, else the one holding its centre; never the portfolio (390: Ledgerly over 41% of
+    // the map, no other product on it, and the place "Portfolio · 3 products").
+    for (const [size, dx, dy] of [['p390', -40, -30], ['d1440', -40, -20]]) {
+      const p = await open14(size, '?in=h:harbor:later'), box = await p.locator('#canvas').boundingBox()
+      const cx = box.x + box.width / 2, cy = box.y + Math.min(box.height, V14[size][0].height) * 0.4
+      await p.mouse.move(cx, cy); await p.mouse.down()
+      for (let k = 1; k <= 30; k++) { await p.mouse.move(cx + k * dx, cy + k * dy); await p.waitForTimeout(16) }
+      await p.waitForTimeout(190); await p.mouse.up()
+      await rest14(p); await p.waitForTimeout(300); await rest14(p)
+      const v = await look14(p), cover = await p.evaluate(() => {
+        const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight
+        return window.__zb.children('').map(({ id }) => { const r = window.__zb.cardRect(id); return { id, k: (Math.max(0, Math.min(W, r[0] + r[2]) - Math.max(0, r[0])) * Math.max(0, Math.min(H, r[1] + r[3]) - Math.max(0, r[1]))) / (W * H), mid: W / 2 >= r[0] && W / 2 <= r[0] + r[2] && H / 2 >= r[1] && H / 2 <= r[1] + r[3] } }).filter(c => c.k > 0.02).sort((a, b) => b.k - a.k)
+      })
+      const product = v.here ? await p.evaluate(h => { let a = h; while (window.__zbParent(a)) a = window.__zbParent(a); return a }, v.here) : ''
+      const it = cover.find(c => c.id === product)
+      check(`R14 C3 ${size}: a long drag that leaves ${cover.map(c => `${c.id} ${Math.round(c.k * 100)}%`).join(', ')} of the map names a product the picture shows, not the portfolio`, cover.some(c => c.k >= 0.25) && !!it && (it.k >= 0.25 || (it.mid && it.k >= 0.15)), `${JSON.stringify(v)} in "${product}"`)
+      await shot14(p, `C3-${size}-long-drag`)
+      await p.context().close()
+    }
   }
   // ======== end Round fourteen camera
 

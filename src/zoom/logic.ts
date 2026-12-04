@@ -453,6 +453,31 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
 }
 
 /**
+ * The place after a drag took the view off the place it was in, found from `from` (the cards that still hold the view,
+ * root first) on a stage W x H: going down from its deepest card, the one card inside it that covers `share` of the
+ * stage, else the card inside it that holds the stage's centre and covers `least`, else the largest of those covering
+ * `share`, and so on no deeper than `depth`
+ * cards. So a long drag from Harbor's Later that leaves Ledgerly over 41% of a 390 phone's map, and no other product on
+ * it, names Ledgerly, not "Portfolio · 3 products".
+ */
+export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, share = 0.25, least = 0.15): number[] {
+  const out = [...from]
+  const cover = (c: number) => {
+    const [x, y, w, h] = map.rect(c)
+    return (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0))) / (W * H)
+  }
+  const mid = (c: number) => { const [x, y, w, h] = map.rect(c); return W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h }
+  while (out.length < depth) {
+    const kids = map.children(out.at(-1)!).map(c => ({ c, k: cover(c) }))
+    const big = kids.filter(k => k.k >= share)
+    const next = big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
+    if (next == null) break
+    out.push(next)
+  }
+  return out
+}
+
+/**
  * The map stage as a landing sees it: its size in CSS px and the parts of it nothing floats over (the minimap, the
  * map buttons), each a band across the stage above and below the overlays or a band down it beside them.
  */
