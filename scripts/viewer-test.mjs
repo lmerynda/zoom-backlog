@@ -5914,7 +5914,7 @@ try {
     // F1: at a product's and a column's landing on a phone and at 200% every closed epic is its name, bar and count: its bar
     // within 30 px under its name's last line, or its summary's where it has room for one (390 Q3 "Refunds without tickets" 328x371 had 240 px between them, "Search
     // that finds things" 80-130 px); its epic landing still opens it, items and all.
-    for (const [[vp, opt, name], q, least] of [[p390, '?in=p:harbor', 3], [p390, '?in=p:atlas-payments', 6], [p390, '?in=h:atlas-payments:2027-Q3', 1], [p390, '?in=h:harbor:month', 2],
+    for (const [[vp, opt, name], q, least] of [[p390, '?in=p:harbor', 3], [p390, '?in=p:atlas-payments', 6], [p390, '?in=h:atlas-payments:2027-Q3', 1], [p390, '?in=h:harbor:month', 1],
       [p320, '?in=p:harbor', 1], [p320, '?in=h:harbor:week', 1], [z200, '?in=p:harbor', 2], [z200, '?in=p:atlas-payments', 2], [z200, '?in=h:harbor:month', 1]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), epics = v.cards.filter(c => c.whole && c.kids > 0 && c.inside <= 0.02 && c.title), bad = []
@@ -5922,7 +5922,8 @@ try {
         const end = Math.max(...c.own.filter(w => w.role === 'title' || w.role === 'summary').map(w => w.box[1] + w.box[3]))
         if (!c.bar || !c.feet.length) bad.push(`${one11(c)} without its bar and count`)
         // (Round thirteen: 42 px. A card is sized for its product landing's 14 px name over a 12 px count; at 390's month
-        // landing "Search that finds things" keeps 40 px under its name where its summary, too long to read whole, is left out.)
+        // landing "Search that finds things" keeps 40 px under its name where its summary, too long to read whole, is left out;
+        // its cards are taller there, so one closed epic, not two, is whole on that landing.)
         else if (c.bar[1] - end > 42) bad.push(`${one11(c)} ${Math.round(c.bar[1] - end)} px between its words and its bar`)
       }
       check(`R11 F1 ${name} ${q}: every closed epic is its name, bar and count, the bar within 30 px under its words`, epics.length >= least && bad.length === 0, `${epics.length} epics; ${bad.slice(0, 4).join(' | ')}`)

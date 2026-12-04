@@ -1252,7 +1252,7 @@ export class Renderer {
     let peek = false
     if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, sw, sh))) { alpha *= PEEK; peek = true }
+      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
@@ -2150,9 +2150,23 @@ export class Renderer {
    * whole may end in "…" (a closed face tries its own lines at its own size first).
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
-    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h)
-    if (w < NAMED_W || h < NAMED_H || this.shows(i, role)) return
-    const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), clip: [number, number, number, number] = [x, y, w, h]
+    if (this.shows(i, role)) return
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h]
+    for (const s of this.labelSpots(i, r, px, cut)) {
+      this.text(i, role, this.data[i].title, { k: 1, x: s.a, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
+      if (this.shows(i, role)) return
+    }
+  }
+
+  /**
+   * Where card i's pinned label (pinName) can go in the part of `r` the map shows, best first: whole on up to three lines,
+   * then (`cut`) on one ending in "…" that keeps eight characters, each at the part's top or foot in a stretch of that row
+   * clear of what lies over the map. None: the card is a peek (holdsLabel).
+   */
+  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), out: { a: number; top: number; room: number; lines: number; whole: boolean }[] = []
+    if (w < NAMED_W || h < NAMED_H) return out
+    const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), title = this.data[i].title
     for (const whole of cut ? [true, false] : [true]) {
       const lines = whole ? Math.max(1, Math.min(3, Math.floor((h - 2 * pad) / line))) : 1, tall = lines * line
       for (const top of [y + pad, y + h - pad - tall]) {
@@ -2164,24 +2178,18 @@ export class Renderer {
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
           if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
-          if (!whole && !this.eightOn(i, px, b - a)) break
-          this.text(i, role, this.data[i].title, { k: 1, x: a, y: top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: b - a, maxLines: lines, color: this.titleColor(o), bold: true, whole, clip })
-          if (this.shows(i, role)) return
+          const set = this.wrap(title, px, true, b - a, lines)
+          if (whole ? set.some(l => l.endsWith('…')) : set[0].replace('…', '').trimEnd().length < 8) continue
+          out.push({ a, top, room: b - a, lines, whole })
         }
       }
     }
+    return out
   }
 
-  /** Whether card i's name set bold `px` tall in a line `room` px wide keeps eight characters before its "…": the least a label cut short says. */
-  private eightOn(i: number, px: number, room: number) { return this.wrap(this.data[i].title, px, true, room, 1)[0].replace('…', '').trimEnd().length >= 8 }
-
-  /**
-   * Whether a part `sw` x `sh` px of card i holds its pinned label (pinName): eight characters of it at PARENT_PX, or its
-   * whole name on the lines the part holds. A card the map's edge leaves less of is a peek, not a blank box.
-   */
-  private holdsLabel(i: number, sw: number, sh: number): boolean {
-    const room = sw - 2 * CUT_PAD_PX, lines = Math.max(1, Math.min(3, Math.floor((sh - 2 * CUT_PAD_PX) / (PARENT_PX * 1.2))))
-    return this.eightOn(i, PARENT_PX, room) || !this.wrap(this.data[i].title, PARENT_PX, true, room, lines).some(l => l.endsWith('…'))
+  /** Whether card i, `r` on screen, has a spot for its pinned label (labelSpots): one with none is a peek, not a blank box. */
+  private holdsLabel(i: number, r: [number, number, number, number]): boolean {
+    return this.labelSpots(i, r, PARENT_PX, true).length > 0
   }
 
   /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */
