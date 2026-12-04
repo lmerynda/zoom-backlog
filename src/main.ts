@@ -186,13 +186,6 @@ class App implements Ctx {
         this.app.renderer.resize(this.stageEl.clientWidth, this.stageEl.clientHeight, devicePixelRatio)
         this.dirty = true
       }
-      const moving = this.cam.step(now, dt)
-      // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
-      // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
-      const at = `${this.cam.x},${this.cam.y},${this.cam.z},${this.cam.w},${this.cam.h}`
-      if (at !== drawn) { drawn = at; this.dirty = true }
-      if (moving || this.dirty || !this.cam.settled) {
-        this.renderer.avoid = this.overlays()
       // The map's products bound a pan (camera.ts past); under a finger the view is not eased back to them.
       if (this.world) {
         let b = this.boundsOf.get(this.world)
@@ -200,6 +193,13 @@ class App implements Ctx {
         this.cam.bounds = b
       }
       this.cam.held = this.pointers > 0
+      const moving = this.cam.step(now, dt)
+      // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
+      // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
+      const at = `${this.cam.x},${this.cam.y},${this.cam.z},${this.cam.w},${this.cam.h}`
+      if (at !== drawn) { drawn = at; this.dirty = true }
+      if (moving || this.dirty || !this.cam.settled) {
+        this.renderer.avoid = this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
