@@ -464,3 +464,12 @@ Fixed in four streams and merged:
   align with their card; a lit relation reads as one sentence.
 Not done: the 1440 program product's names stay at 11 px; 390 program portfolio feet stay at 10 px to keep goals;
 the 390 epic landing's stub sits 4 px from the ring.
+
+# Round fifteen, 2026-12-04
+
+## Scores
+Opus 9.1, Fable 8.9, Neon 9.6, Astra 8.9. Every round-fourteen finding holds, both of Astra's earlier blockers
+included. Fable drops under 9 for a regression from round fourteen's wheel fix: a wheel-in over an ancestor's strip
+or body at 1440 and 1920 now zooms out. Astra stays under it because Show on a card inside an epic does not draw the
+card, and a quote search does not bring the matched quote into view and focus. The next build: a request to go
+somewhere never goes backwards and always ends with the thing asked for in sight and in focus.
