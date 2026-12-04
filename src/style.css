@@ -74,7 +74,6 @@ main { flex: 1; display: flex; min-height: 0; }
 /* At 200% too the notice takes two lines, as on a phone, before a name is cut (it kept 17 characters of one); its "·"
    goes as on a phone, where it stood alone after the second line ("…to / This month · Show") */
 :root[data-zoom="bar"] #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
-:root[data-zoom="bar"] #undo-note .sep { display: none; }
 #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #empty h2 { color: var(--title); margin: 0; }
 #empty[hidden] { display: none; }
@@ -104,6 +103,9 @@ main { flex: 1; display: flex; min-height: 0; }
 #details .title { padding-left: 8px; margin-left: -8px; }
 #details .title:focus { outline: none; }
 :root[data-input="key"] #details .title:focus { box-shadow: inset 2px 0 0 var(--focus); }
+/* while a link's row is lit (a "+1 link" stub), the card's heading stays at the panel's top over it, on one line, above the
+   panel's buttons (z-index 1) scrolling under it */
+#details.pin-title .title { position: sticky; top: -16px; z-index: 2; margin: 0 -16px 6px; padding: 6px 16px 6px 16px; background: var(--panel-ground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the reader's heading takes focus as it opens, so a screen reader starts there: it is not a control and shows no ring */
 #reader-title:focus { outline: none; }
 .title { font-size: 20px; line-height: 1.25; margin: 6px 0 6px; font-weight: 700; color: var(--title); }
@@ -194,7 +196,7 @@ ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
  * no line-through from its title), never on a line of its own
  */
 .reason .end { white-space: nowrap; }
-.reason .state { display: inline-block; margin-left: 8px; vertical-align: 1px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; line-height: 17px; font-weight: 600; color: var(--dim); }
+.reason .state { display: inline-block; margin-left: 8px; vertical-align: 1px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dim); }
 /* a row lit by a live change: its muted words go up to body text, so they read 4.5:1 on the amber glow */
 .change.fresh .diff, .change.fresh .muted, .change.fresh .chip { color: var(--text); }
 .change-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
@@ -267,7 +269,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #undo-note { position: absolute; --l: 224px; --r: 62px; bottom: 12px; left: var(--l); right: var(--r); margin: 0 auto; width: fit-content; max-width: calc(100% - var(--l) - var(--r)); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; background: var(--panel); color: var(--title); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 #undo-note[hidden] { display: none; }
 #undo-note .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#undo-note .sep { color: var(--dim); }
 #undo-note button { flex: none; min-height: 32px; padding: 0 14px; background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 7px; font-weight: 700; }
 #undo-note button:hover { background: #fff; }
 
@@ -399,6 +400,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .panel { border: 0; border-radius: 0; background: none; padding: 12px 14px 16px; }
   #dock { --panel-ground: var(--solid); position: relative; }
   .panel::after { margin: -44px -14px 0; }
+  #details.pin-title .title { top: -12px; margin-inline: -14px; padding: 3px 14px; }
   #log-title { top: -12px; margin: -12px -14px 0; padding: 12px 14px 10px; border-radius: 0; }
   /* Open, the sheet's tabs name the panel and Details names the card: the grip folds to its Map button beside the tabs */
   #dock.open .grip { position: absolute; top: 12px; right: 60px; width: auto; min-height: 44px; padding: 0; }
@@ -433,7 +435,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #undo-note { --l: 10px; --r: 10px; bottom: 8px; }
   #undo-note button { min-height: 44px; }
   /* its words cut short, a "·" alone before the button read as a stray mark: the button alone parts them */
-  #undo-note .sep { display: none; }
   /* two lines, so where the card went reads whole: only its name is cut (src/ui/undonote.ts fitNote) */
   #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
   /*

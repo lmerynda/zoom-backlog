@@ -70,8 +70,10 @@ const name = () => {
   // Only the portfolio's Inside list holds products.
   const n = details.querySelectorAll('.inside [data-node^="p:"]').length
   gripName.textContent = n ? `Portfolio · ${n} ${n === 1 ? 'product' : 'products'}` : words
+  // And what it is and where ("Item, Later"), as the grip's description.
+  $('grip-says').textContent = details.dataset.says ?? ''
 }
-new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true })
+new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-says'] })
 name()
 
 // A panel with more below its fold says so: style.css fades its foot while `more-below` is set.

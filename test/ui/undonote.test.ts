@@ -35,20 +35,24 @@ describe('the Undo notice', () => {
     expect(say({ lead: 'Groomer renamed', title: 'a', tail: 'to', next: 'b', after: 'in Harbor Notes' })).toBe('Groomer renamed "a" to "b" in Harbor Notes')
     // Round thirteen P5: a rename's new name is a name of its own after "to", quoted and cut on its own.
     expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline', step: 'undone' })).toEqual({ what: 'Undone: renamed "Export" to "Keep exported notes available offline"', words: { lead: 'Undone: renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline', after: '' }, word: 'Redo' })
-    expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: `${'ż'.repeat(60)}`, step: 'did' }).words.next).toBe(`${'ż'.repeat(47)}…`)
+    // Round fifteen N3: the words keep both names whole (the notice cuts them to its room, fitNote): a cut to 48 characters
+    // first made two names sharing a 78-character start read the same.
+    expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: `${'ż'.repeat(60)}`, step: 'did' }).words.next).toBe('ż'.repeat(60))
   })
   // Round fourteen N5: a rename whose two names cut from the front read the same is cut where they differ (at 320 it said
   // 'Undone: renamed "Stop the white fl…" to "Stop the white fl…"').
   it('cuts a rename\'s two names from the word they first differ in where cuts from the front would read the same', () => {
     const long = 'Stop the white flash of the dark theme at launch', short = 'Stop the white flash at launch'
     expect(cutNames([long, short], 17)).toEqual(['…of the dark theme…', '…at launch'])
-    expect(cutNames([short, long], 17)).toEqual(['…at launch', '…of the dark theme…'])
+    // Round fifteen N3: the old name keeps its head where it fits with what differs.
+    expect(cutNames([short, long], 17)).toEqual(['Stop … at launch', '…of the dark theme…'])
     // Cuts from the front that differ, or names whole, stay as they are; one name is cut from the front.
     expect(cutNames(['Export', 'Keep exported notes available offline'], 10)).toEqual(['Export', 'Keep expor…'])
     expect(cutNames([long, short], 60)).toEqual([long, short])
     expect(cutNames([long], 10)).toEqual(['Stop the w…'])
     // A rename's old name keeps 8 characters however small the room.
-    expect(cutNames(['Persist the queue', 'Persist the unsent edit queue'], 0)).toEqual(['Persist…', '…'])
+    // (Round fifteen N3: with no room the new name is a bare "…" and the old one what differs, never its shared start.)
+    expect(cutNames(['Persist the queue', 'Persist the unsent edit queue'], 0)).toEqual(['…queue', '…'])
     expect(cutNames(['Persist the queue', 'Persist the unsent edit queue'], 8)).toEqual(['…queue', '…unsent e…'])
     // The new name only adds words: the old one is shown whole from the differing word, the new one with what it adds.
     expect(cutNames(['Sync queue', 'Sync queue for Żółć 日本語 notes'], 8)).toEqual(['…queue', '…queue fo…'])
@@ -57,9 +61,27 @@ describe('the Undo notice', () => {
     expect(cutNames([a, b], 10)).toEqual([`…${'ż'.repeat(5)}a🙂 ta…`, `…${'ż'.repeat(5)}b🙂 ta…`])
     expect(cutNames(['Same name', 'Same name'], 4)).toEqual(['Same name'.slice(0, 8) + '…', 'Same…'])
   })
-  it('cuts a long name to 48 characters, never splitting a character', () => {
+  it('keeps a long name whole in its words; the cut to the room never splits a character', () => {
     const t = `${'é'.repeat(47)}🙂🙂`
-    expect(noticeText({ did: 'Dropped', title: t, step: 'redone' }).what).toBe(`Redone: dropped "${'é'.repeat(47)}…"`)
+    expect(noticeText({ did: 'Dropped', title: t, step: 'redone' }).what).toBe(`Redone: dropped "${t}"`)
+    expect(cutNames([t], 48)).toEqual([`${'é'.repeat(47)}🙂…`])
+  })
+  // Round fifteen N3 (Astra 3, Fable 2): after a shared 78-character start, "airplane-mode sessions" to "low-battery
+  // sessions" showed two identical names at 320 in Rename, Undo and Redo. The head of the old name and the words where
+  // they differ are kept, the shared middle cut; the whole names stay in the words, for the accessible label.
+  it('keeps the head of a rename\'s old name and the words where the two differ, cutting the shared middle', () => {
+    const was = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions'
+    const now = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
+    expect(cutNames([was, now], 36)).toEqual(['Keep the … airplane-mode sessions', '…low-battery sessions'])
+    expect(cutNames([was, now], 50)).toEqual(['Keep the last confirmed … airplane-mode sessions', '…low-battery sessions'])
+    expect(cutNames([was, now], 22)).toEqual(['…airplane-mode sessions', '…low-battery sessions'])
+    expect(cutNames([was, now], 12)).toEqual(['…airplane-mod…', '…low-battery…'])
+    for (const n of [0, 1, 8, 12, 20, 30, 40, 60, 99]) { const [a, b] = cutNames([was, now], n); expect(a).not.toBe(b) }
+    expect(cutNames([was, now], 100)).toEqual([was, now])
+    const t = noticeText({ did: 'Renamed', title: was, tail: 'to', next: now, step: 'undone' })
+    expect(t.what).toBe(`Undone: renamed "${was}" to "${now}"`)
+    // Fable 2 at 1440: the card stays named by its head ('"…launch" to "…start"' named none).
+    expect(cutNames(['Stop the white flash of the dark theme at launch', 'Stop the white flash of the dark theme at start'], 30)).toEqual(['Stop the white flash … launch', '…start'])
   })
 })
 

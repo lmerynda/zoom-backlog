@@ -36,6 +36,17 @@ export function cardWords(d: NodeData): string {
 }
 
 /**
+ * What a card is and where, in two or three words ("Item, Later", "Horizon, Harbor Notes"): what a phone's folded sheet
+ * grip says of the card it names, which a screen reader heard as a bare "button" after Show.
+ */
+export function kindPlace(ctx: Ctx, d: NodeData | null): string {
+  if (!d || d.kind === 'root') return ''
+  if (d.kind === 'item' || d.kind === 'epic') return [KIND_WORD[d.kind], d.sub === 'open' && d.horizon ? horizonName(d.horizon) : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]].filter(Boolean).join(', ')
+  const product = ctx.backlog.products.find(p => p.id === d.productId)?.name
+  return [quarterOf(d) ? 'Quarter' : d.kind === 'done' ? 'Done column' : KIND_WORD[d.kind], d.kind === 'product' ? null : product].filter(Boolean).join(', ')
+}
+
+/**
  * The cards inside a container, one button each, in the order the map ranks them (the tree's children):
  * the way to browse the map from the keyboard or a screen reader. A button selects the card and flies to it.
  */
@@ -206,10 +217,44 @@ function lightFound(root: HTMLElement, d: NodeData | null) {
   found.shown = true
 }
 
+/**
+ * Scrolls the panel holding `el` (only the panel, never the page) so `el` is whole in the part of it on screen: under its
+ * top and its sticky heading (its scroll-padding), above the fade at its foot and the viewport's foot, 8 px clear. `around`
+ * (a log row, a quote's list item) comes whole into view with it where the room holds it. Show focused the Details heading
+ * at y -199 above a 320 sheet starting at 347; a log Undo's Redo sat at 596-640 under a 568 px screen.
+ */
+export function revealInPanel(el: HTMLElement, around: Element[] = headed(el)) {
+  const panel = el.closest<HTMLElement>('.panel')
+  if (!panel) return
+  const s = getComputedStyle(panel), p = panel.getBoundingClientRect()
+  const top = Math.max(0, p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0)) + 8
+  const bottom = Math.min(innerHeight, p.top + panel.clientTop + panel.clientHeight) - FADE_PX
+  const by = (r: { top: number; bottom: number }) => r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0
+  const rs = [el, ...around].map(e => e.getBoundingClientRect()), a = { top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) }
+  panel.scrollTop += a.bottom - a.top <= bottom - top ? by(a) : by(rs[0])
+}
+
+/** A Details heading comes into sight with the chips over it ("Item", "Horizon"): a strip of them was left under a phone's tabs. */
+const headed = (el: HTMLElement): Element[] => el.matches('h2.title') && el.previousElementSibling?.matches('.chips') ? [el.previousElementSibling] : []
+
+/** Focuses `el` whole in sight in its panel (revealInPanel): a focus Show, search or a notice places is never off screen. */
+export function focusInPanel(el: HTMLElement | null | undefined, around?: Element) {
+  if (!el) return
+  revealInPanel(el, around ? [around] : undefined)
+  el.focus({ preventScroll: true })
+}
+
 /** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
 export function focusFirstQuote(root: HTMLElement): boolean {
   const q = root.querySelector<HTMLElement>('button.quote')
-  q?.focus()
+  focusInPanel(q, q?.closest('li') ?? undefined)
+  return !!q
+}
+
+/** Focuses the quote a search found on the card Details shows (markFound), whole in sight; false when Details lists none. */
+export function focusFound(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote.found')
+  focusInPanel(q)
   return !!q
 }
 
@@ -255,21 +300,26 @@ export function focusLink(root: HTMLElement, cardId: string, id: string): boolea
   el.focus({ preventScroll: true })
   const scroller = root.closest<HTMLElement>('.panel')
   if (scroller) {
+    // The card's heading stays pinned at the panel's top over the lit row (320 Payments Q3: "Design fraud rules" was
+    // scrolled to y -52 while the map showed its epic): the row goes under it, not under the panel's top.
+    const title = root.querySelector<HTMLElement>('h2.title')
+    root.classList.add('pin-title')
+    const top = scroller.getBoundingClientRect().top + scroller.clientTop + (title?.offsetHeight ?? 0)
     // With its heading ("Blocks"), 8 px under the panel's top where the row's sentence fits under it; the sentence itself
     // in any case, clear of the fading foot.
     const r = el.closest('li')!.getBoundingClientRect(), b = scroller.getBoundingClientRect()
     const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
     const most = scroller.scrollHeight - scroller.clientHeight, at = scroller.scrollTop
     const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
-    let by = r.bottom > b.bottom - FADE_PX || head < b.top ? reach(Math.min(r.top - b.top - 8, Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX)))) : 0
+    let by = r.bottom > b.bottom - FADE_PX || head < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - (b.bottom - FADE_PX)))) : 0
     // No field is left cut by the panel's top (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs):
     // it goes out of sight where the row stays whole under it, else it comes whole into sight where the row stays clear of
     // the fade.
-    const cut = [...root.children].map(e => e.getBoundingClientRect()).find(c => c.top - by < b.top - 0.5 && c.bottom - by > b.top + 0.5)
+    const cut = [...root.children].filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
     if (cut) {
-      const down = reach(cut.bottom - b.top), up = reach(cut.top - b.top)
-      if (cut.bottom - down <= b.top + 0.5 && r.top - down >= b.top) by = down
-      else if (cut.top - up >= b.top - 0.5 && r.bottom - up <= b.bottom - FADE_PX) by = up
+      const down = reach(cut.bottom - top), up = reach(cut.top - top)
+      if (cut.bottom - down <= top + 0.5 && r.top - down >= top) by = down
+      else if (cut.top - up >= top - 0.5 && r.bottom - up <= b.bottom - FADE_PX) by = up
     }
     scroller.scrollTop = at + by
   }
@@ -278,8 +328,11 @@ export function focusLink(root: HTMLElement, cardId: string, id: string): boolea
 
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   fillDetails(root, ctx, d)
+  root.dataset.says = kindPlace(ctx, d)
   lightFound(root, d)
-  if (litLink && litLink.cardId === d?.id) lightLink(root, litLink.id)
+  const lit = !!litLink && litLink.cardId === d?.id
+  root.classList.toggle('pin-title', lit)
+  if (lit) lightLink(root, litLink!.id)
 }
 
 function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {

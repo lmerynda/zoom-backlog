@@ -2735,13 +2735,13 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
       const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone and at 200% no lone "·", round eleven L6, round fourteen N4) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width <= 720 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" Undo' (no "·" before its button: round fifteen N5) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('" Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
       const after = await noteBox(p)
-      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone and at 200% no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width <= 720 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" Redo' (no "·": round fifteen N5)`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith('" Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {
@@ -2756,7 +2756,7 @@ try {
       const at4 = (await noteBox(p)).shown
       await p.waitForTimeout(Math.max(0, 5600 - (Date.now() - t0)))
       const at6 = (await noteBox(p)).shown
-      check('R7 P3 Mark done says \'Marked done "…" · Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" · Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
+      check('R7 P3 Mark done says \'Marked done "…" Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
       // A notice under the pointer waits for it to leave.
       await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
       await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
@@ -5245,8 +5245,8 @@ try {
       await p.context().close()
     }
 
-    // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … · Redo' (never
-    // still Undo); round ten L4: a redo says 'Redone: … · Undo'.
+    // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … Redo' (never
+    // still Undo); round ten L4: a redo says 'Redone: … Undo'. (Round fifteen N5: no "·" before the button.)
     const harbor9 = () => api('/api/products/harbor')
     const status9 = async id => (await harbor9()).items.find(i => i.id === id).status
     const note9 = p => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? null : n.innerText.replace(/\s+/g, ' ').trim() })
@@ -5262,11 +5262,11 @@ try {
       await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
       const byKey = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
       await shot9(p, 'P2-1440-ctrl-z')
-      check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" · Redo\', never Undo', byKey === `Undone: marked done "${it.title}" · Redo`, `${byKey}; ${await status9(it.id)}`)
+      check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" Redo\', never Undo', byKey === `Undone: marked done "${it.title}" Redo`, `${byKey}; ${await status9(it.id)}`)
       await p.keyboard.press('Control+Shift+z')
       const redone = await until9(p, async () => (await status9(it.id)) === 'done' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
       await shot9(p, 'P2-1440-ctrl-shift-z')
-      check('R10 L4 1440: Ctrl+Shift+Z redoes it and the notice says \'Redone: marked done "…" · Undo\'', redone === `Redone: marked done "${it.title}" · Undo`, `${redone}; ${await status9(it.id)}`)
+      check('R10 L4 1440: Ctrl+Shift+Z redoes it and the notice says \'Redone: marked done "…" Undo\'', redone === `Redone: marked done "${it.title}" Undo`, `${redone}; ${await status9(it.id)}`)
       await synced9(p); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the notice's own Undo, then its Redo.
@@ -5275,10 +5275,10 @@ try {
       await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Dropped') })
       await p.locator('#undo-note [data-act="undo-note"]').click()
       const byNote = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
-      check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" · Redo\'', byNote === `Undone: dropped "${it.title}" · Redo`, `${byNote}; ${await status9(it.id)}`)
+      check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" Redo\'', byNote === `Undone: dropped "${it.title}" Redo`, `${byNote}; ${await status9(it.id)}`)
       await p.locator('#undo-note [data-act="undo-note"]').click()
       const byRedo = await until9(p, async () => (await status9(it.id)) === 'dropped' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
-      check('R10 L4 1440: its Redo drops the item again and the notice says \'Redone: dropped "…" · Undo\'', byRedo === `Redone: dropped "${it.title}" · Undo`, String(byRedo))
+      check('R10 L4 1440: its Redo drops the item again and the notice says \'Redone: dropped "…" Undo\'', byRedo === `Redone: dropped "${it.title}" Undo`, String(byRedo))
       await synced9(p); await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the log's Undo.
@@ -5286,7 +5286,7 @@ try {
       await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Marked done') })
       await p.locator('#log li.change').first().locator('[data-act="undo"]').click()
       const byLog = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
-      check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" · Redo`, `${byLog}; ${await status9(it.id)}`)
+      check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" Redo`, `${byLog}; ${await status9(it.id)}`)
       await p.context().close()
     }
 
@@ -7478,7 +7478,10 @@ try {
       const rg = document.createRange(); rg.selectNodeContents(says); const sr = [...rg.getClientRects()]
       rg.selectNodeContents(btn); const br = [...rg.getClientRects()]
       const panel = lit.closest('.panel').getBoundingClientRect()
-      const cut = [...document.querySelector('#details').children].map(e => e.getBoundingClientRect()).filter(c => c.top < panel.top - 0.5 && c.bottom > panel.top + 0.5).map(c => `${Math.round(c.top - panel.top)}..${Math.round(c.bottom - panel.top)}`)
+      // (Round fifteen N4: the card's heading is pinned at the panel's top over a lit link: what shows starts under it.)
+      const head = document.querySelector('#details.pin-title h2.title'), top = head ? head.getBoundingClientRect().bottom : panel.top
+      // A field is cut where a strip of it shows with its first line (its label) out of sight; its margin under the heading is not.
+      const cut = [...document.querySelector('#details').children].filter(e => e !== head).map(e => [e.getBoundingClientRect(), (e.firstElementChild ?? e).getBoundingClientRect()]).filter(([c, f]) => c.top < top - 0.5 && c.bottom > top + 0.5 && f.top < top - 0.5).map(([c]) => `${Math.round(c.top - top)}..${Math.round(c.bottom - top)}`)
       return {
         rows: rows.length, lit: true, text: lit.innerText.replace(/\s+/g, ' ').trim(),
         band: Math.round(br[0].top - sr[sr.length - 1].bottom), lead: Math.round(parseFloat(getComputedStyle(lit).lineHeight) - sr[sr.length - 1].height), size: [getComputedStyle(says).fontSize, getComputedStyle(btn).fontSize], color: getComputedStyle(says).color === getComputedStyle(document.querySelector('#details .summary')).color,
@@ -7755,7 +7758,7 @@ try {
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
       const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
       if (size !== 'd1440') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); const drawn = await sep14(p); await shot14(p, `N4-${size}-notice`); check(`R14 N4 ${size}: the groomer's notice in two lines draws no lone "·"`, !drawn); await undo14(seq) }
-      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice keeps its "·" before Undo', drawn); await undo14((await harbor14()).changes.at(-1).seq) }
+      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice draws no "·" before Undo either (round fifteen N5: it read as a lone dot)', !drawn); await undo14((await harbor14()).changes.at(-1).seq) }
       await p.context().close()
     }
 
@@ -7841,6 +7844,215 @@ try {
     }
   }
   // ======== end round fourteen notices
+
+  // ======== Round fifteen notices (council N1-N5): a request to go somewhere ends with the thing asked for in sight and in
+  // focus: Show's heading, a log Undo's Redo, a searched quote, whole in the visible panel; a rename's names tell apart.
+  {
+    const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
+    const open15 = async (size, q = '') => {
+      const [viewport, opt] = V15[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go15(p, q)
+      return p
+    }
+    const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15N-${name.replace(/\W+/g, '-')}.png` })
+    const harbor15 = () => api('/api/products/harbor')
+    const post15 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r15-notices', reason: 'Round fifteen notices check', ops }) })).seq
+    const undo15 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const upd15 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const show15 = async p => { const b = p.locator('#undo-note [data-act="live-show"]'); await b.waitFor({ timeout: 5000 }); await b.click(); await rest15(p) }
+    // The focused control against the part of its panel on screen: under the panel's top and sticky heading, above its
+    // fade (drawn while more is below) and the viewport's foot.
+    const seen15 = p => p.evaluate(() => {
+      const a = document.activeElement, r = a.getBoundingClientRect(), panel = a.closest('.panel')
+      const pr = panel?.getBoundingClientRect()
+      const top = Math.max(0, pr ? pr.top + (parseFloat(getComputedStyle(panel).scrollPaddingTop) || 0) : 0)
+      const bottom = Math.min(innerHeight, pr ? pr.bottom : innerHeight) - (panel?.classList.contains('more-below') ? 44 : 0)
+      return { tag: a.tagName, act: a.dataset.act ?? a.className, lines: a.dataset.lines ?? null, text: a.textContent.trim().slice(0, 80), y: [Math.round(r.top), Math.round(r.bottom)], room: [Math.round(top), Math.round(bottom)], whole: !!panel && r.height > 0 && r.top >= top - 0.5 && r.bottom <= bottom + 0.5 }
+    })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const QUEUE15 = (await harbor15()).items.find(i => i.id === 'sync-queue').title, SLEEP15 = 'Persist the unsent edit queue before sleeping'
+
+    // N1: a groomer renames the queue (inside the Sync epic) while Details is open on its citations (the last quote read
+    // and closed): Show focuses its heading whole in the visible panel (320: y -199 under a sheet starting at 347; 200%:
+    // y -285). From Ledgerly with Details scrolled to its foot, the same.
+    {
+      const out = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open15(size, '?at=i:sync-queue')
+        if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest15(p) }
+        const last = p.locator('#details .quote').last(); await last.scrollIntoViewIfNeeded(); await last.click()
+        await p.locator('#reader-title').waitFor(); await p.keyboard.press('Escape'); await rest15(p)
+        const seq = await post15([upd15('sync-queue', { title: QUEUE15 }, { title: SLEEP15 })])
+        await show15(p)
+        const f = await seen15(p)
+        out.push({ size, from: 'citations', ok: f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
+        await shot15(p, `N1-${size}-show-while-reading`)
+        await undo15(seq); await p.context().close()
+      }
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest15(p) }
+        await p.evaluate(() => { const s = document.getElementById('panel-details'); s.scrollTop = s.scrollHeight })
+        const seq = await post15([upd15('sync-queue', { title: QUEUE15 }, { title: SLEEP15 })])
+        await show15(p)
+        const f = await seen15(p), sel = await p.evaluate(() => window.__zb.selected())
+        out.push({ size, from: 'ledgerly', ok: sel === 'i:sync-queue' && f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
+        await shot15(p, `N1-${size}-show-from-ledgerly`)
+        await undo15(seq); await p.context().close()
+      }
+      check('R15 N1: Show on a groomer\'s rename of the queue focuses its heading whole in the visible panel, from its open citations (320, 390, 200%) and from Ledgerly (all five sizes)', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N1 (Astra 4): from Ledgerly, Show on a groomer's drop focuses its Undo in Harbor's log, and Enter's Redo there is whole
+    // above the panel's fade and the screen's foot (320: Undo at 507-551 in the fade, Redo at 596-640 under a 568 px screen).
+    {
+      const out = []
+      for (const size of ['p320', 'p390', 'z200', 'd1440']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        const seq = await post15([upd15('export-menu', { status: 'open' }, { status: 'dropped' })])
+        await show15(p)
+        const u = await seen15(p)
+        await p.keyboard.press('Enter')
+        // The undo is made once the log holds it: focus moves to the row's Redo (a slow refresh took 4 s on a loaded machine).
+        await p.waitForFunction(() => document.activeElement?.textContent === 'Redo', null, { timeout: 10000 }).catch(() => {})
+        await rest15(p)
+        const r = await seen15(p)
+        out.push({ size, ok: u.act === 'undo' && u.whole && r.act === 'undo' && r.text === 'Redo' && r.whole, u, r })
+        await shot15(p, `N1-${size}-log-redo`)
+        const st = await harbor15()
+        if (st.items.find(i => i.id === 'export-menu').status === 'dropped') await undo15(st.changes.at(-1).seq)
+        await p.context().close()
+      }
+      check('R15 N1: after Show on a drop from Ledgerly, the focused Undo and then the row\'s Redo are whole above the fade and the screen\'s foot (320, 390, 200%, 1440)', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N2: a search for a quote ("Before anything else touches sync", line 6 of the queue's planning call) goes to the quote:
+    // its button whole in sight in Details and focused, so Enter opens the reader on line 6 (320 showed line 5 with the
+    // quote at y 1041, twelve Tabs away; 200% focused the heading at y -285).
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open15(size, '')
+      await p.locator('#btn-search').click(); await p.locator('#search input').fill('before anything else touches sync'); await p.waitForTimeout(200)
+      await p.keyboard.press('Enter'); await rest15(p)
+      const f = await seen15(p), sel = await p.evaluate(() => window.__zb.selected())
+      await shot15(p, `N2-${size}-quote-found`)
+      await p.keyboard.press('Enter')
+      const cited = await p.locator('#reader li.cited').first().waitFor({ timeout: 3000 }).then(() => p.waitForTimeout(300)).then(() => p.evaluate(() => { const c = document.querySelector('#reader li.cited'), r = c.getBoundingClientRect(), l = document.querySelector('#reader .lines').getBoundingClientRect(); return { text: c.textContent.toLowerCase(), whole: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5 } })).catch(() => null)
+      await shot15(p, `N2-${size}-quote-read`)
+      check(`R15 N2 ${size}: a quote search's Enter selects the queue and focuses the quote on line 6 whole in sight; Enter then opens it there`, sel === 'i:sync-queue' && f.tag === 'BUTTON' && f.lines === '6-6' && f.whole && !!cited && cited.whole && cited.text.includes('before anything else touches sync'), `${sel} ${JSON.stringify(f)} ${JSON.stringify(cited)}`)
+      await p.context().close()
+    }
+
+    // N3: a rename after a long shared start ("…in airplane-mode sessions" to "…in low-battery sessions") never shows two
+    // names the same, in Rename, Undo and Redo at 320, nor in the groomer's notice at 200%, whose Show is named with both
+    // whole; and at 1440 and 1920 a groomer's rename keeps the card's head ('"…launch" to "…start"' named no card).
+    {
+      const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
+      const EXPORT = (await harbor15()).items.find(i => i.id === 'export-menu').title
+      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
+      const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
+      {
+        const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
+        await p.locator('#sheet-grip').click(); await rest15(p)
+        await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(LOW)
+        await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest15(p)
+        const said = []
+        for (const step of ['did', 'Undo', 'Redo']) {
+          if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest15(p) }
+          said.push(await names(p))
+          await shot15(p, `N3-320-${step}`)
+        }
+        check('R15 N3 320: a rename after a 78-character shared start shows two different names in Rename, Undo and Redo, the words where they differ kept', said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.names[0].includes('airplane') && s.names[1].includes('low-battery') && s.label.includes(AIR) && s.label.includes(LOW) && s.fits), said.map(s => s.text).join(' | '))
+        const now = (await harbor15()).changes.at(-1).seq
+        if ((now - before) % 2) await undo15(now)
+        await p.context().close()
+      }
+      {
+        const p = await open15('z200', '?in=h:harbor:week')
+        const seq = await post15([upd15('export-menu', { title: AIR }, { title: LOW })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+        const s = await names(p)
+        await shot15(p, 'N3-200-groomer-rename')
+        check('R15 N3 200%: the groomer\'s rename notice shows two different names and its Show is named with both whole', s.names.length === 2 && s.names[0] !== s.names[1] && s.label === `Show: Groomer renamed "${AIR}" to "${LOW}"` && s.fits, `${s.text} | ${s.label}`)
+        await undo15(seq); await p.context().close()
+      }
+      await undo15(setup)
+      const DARK = 'Stop the white flash of the dark theme at launch', START = 'Stop the white flash of the dark theme at start'
+      const said = []
+      for (const size of ['d1440', 'd1920']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        const seq = await post15([upd15('dark-flash', { title: DARK }, { title: START })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+        const s = await names(p)
+        said.push({ size, ok: s.names.length === 2 && s.names[0].startsWith('Stop the white flash') && s.names[0] !== s.names[1] && s.names[0].endsWith('launch') && s.names[1].endsWith('start') && s.fits, text: s.text })
+        await shot15(p, `N3-${size}-groomer-rename`)
+        await undo15(seq); await p.context().close()
+      }
+      // (1920 fits the two names whole; 1440 cuts them.)
+      check('R15 N3 1440, 1920: a groomer\'s rename seen from Ledgerly keeps the card\'s head ("Stop the white flash") and tells the names apart', said.every(s => s.ok), said.map(s => `${s.size}: ${s.text}`).join(' | '))
+    }
+
+    // N4: on a phone with the sheet folded, Show's focus on the grip says what the card is and where ("Item, This month"),
+    // not a bare "button"; and at 320 a "+1 link" stub's tap keeps the selected card's heading in view over its lit
+    // relation (it was scrolled to y -52).
+    for (const size of ['p390', 'p320']) {
+      const p = await open15(size, '?in=h:harbor:week')
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })])
+      await show15(p)
+      const g = await p.evaluate(() => { const a = document.activeElement, d = a.getAttribute('aria-describedby'); return { id: a.id, says: d ? d.split(' ').map(i => document.getElementById(i)?.textContent ?? '').join(' ') : null } })
+      check(`R15 N4 ${size}: after Show with the sheet folded, the focused grip is described by the card's kind and place`, g.id === 'sheet-grip' && g.says === 'Item, This month', JSON.stringify(g))
+      await undo15(seq); await p.context().close()
+    }
+    {
+      const p = await open15('p320', '?in=h:atlas-payments:2027-Q3')
+      const chips = await p.evaluate(() => window.__zb.chipRects()), box = await p.locator('#canvas').boundingBox()
+      const stub = chips.find(c => /link/.test(c.text ?? c.label ?? '')) ?? chips[0]
+      await p.touchscreen.tap(box.x + stub.box[0] + stub.box[2] / 2, box.y + stub.box[1] + stub.box[3] / 2); await rest15(p)
+      const v = await p.evaluate(() => {
+        const panel = document.getElementById('panel-details'), b = panel.getBoundingClientRect(), t = document.querySelector('#details h2.title').getBoundingClientRect(), lit = document.querySelector('#details ul.links li.found')?.getBoundingClientRect()
+        return { sel: window.__zb.selected(), scroll: panel.scrollTop, title: [Math.round(t.top), Math.round(t.bottom)], lit: lit ? [Math.round(lit.top), Math.round(lit.bottom)] : null, panel: [Math.round(b.top), Math.round(b.bottom)], focus: document.activeElement.textContent.trim().slice(0, 40), over: [0.1, 0.5, 0.9].every(f => document.elementFromPoint(t.left + 40, t.top + f * t.height)?.closest('h2.title') != null) }
+      })
+      await shot15(p, 'N4-320-stub-tap')
+      check('R15 N4 320: a "+1 link" stub tap keeps the selected card\'s heading in view above its lit relation, flush with the panel\'s top once scrolled, nothing drawn over it', !!v.sel && !!v.lit && v.title[0] >= v.panel[0] - 0.5 && (v.scroll === 0 || v.title[0] <= v.panel[0] + 1.5) && v.over && v.title[1] <= v.lit[0] + 0.5 && v.lit[1] <= v.panel[1] - 44 + 0.5, JSON.stringify(v))
+      await p.context().close()
+    }
+
+    // N5: the desktop notice draws no lone "·" before its button; New product's name reads "e.g. Harbor Notes" and an empty
+    // Create says so in the form, not in the browser's bubble; Changes' "undone" pill is 12 px or more on a phone (11).
+    {
+      const p = await open15('d1440', '?in=p:ledgerly')
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })])
+      await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+      const text = await p.evaluate(() => document.getElementById('undo-note').textContent)
+      await shot15(p, 'N5-1440-notice')
+      check('R15 N5 1440: the notice draws no "·" between its words and Show', !text.includes('·'), text)
+      await undo15(seq)
+      await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
+      const ph = await p.locator('#dlg-product input[name="name"]').getAttribute('placeholder')
+      await p.locator('#dlg-product [data-act="save-product"]').click(); await p.waitForTimeout(150)
+      const e = await p.evaluate(() => ({ err: document.querySelector('#dlg-product .form-error').textContent, focus: document.activeElement.name ?? '', bubble: !document.querySelector('#dlg-product form').noValidate }))
+      await shot15(p, 'N5-1440-empty-product')
+      await p.locator('#dlg-product button.quiet').click()
+      check('R15 N5 1440: New product\'s name reads "e.g. Harbor Notes", and an empty Create says "Give the product a name." in the form, focus on the name', ph === 'e.g. Harbor Notes' && e.err === 'Give the product a name.' && e.focus === 'name' && !e.bubble, `${ph} ${JSON.stringify(e)}`)
+      await p.context().close()
+    }
+    {
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await undo15(seq)
+      const p = await open15('p390', '?in=p:harbor')
+      await p.locator('#sheet-grip').click(); await p.locator('#tab-log').click(); await rest15(p)
+      const px = await p.evaluate(() => [...document.querySelectorAll('#log .reason .state')].map(s => parseFloat(getComputedStyle(s).fontSize)))
+      await shot15(p, 'N5-390-undone-pill')
+      check('R15 N5 390: Changes\' "undone" pills are 12 px or more', px.length > 0 && px.every(x => x >= 12), JSON.stringify(px.slice(0, 4)))
+      await p.context().close()
+    }
+  }
+  // ======== end round fifteen notices
 
   // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
   // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.

@@ -4,7 +4,7 @@ import { match } from '../zoom/logic.ts'
 import { productNodeId, type Backlog } from '../model.ts'
 import type { Evidence } from '../core/types.ts'
 import { clear, h } from './dom.ts'
-import { markFound } from './details.ts'
+import { focusFound, focusInPanel, markFound } from './details.ts'
 
 /** Where a hit was found when it is not a card's own name: the text, the hit at [at, at + len), and what it is. */
 export interface Found { kind: 'quote' | 'summary' | 'goal' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
@@ -189,14 +189,19 @@ export class SearchBox {
     this.close(false)
     const f = hit.found
     if (f?.sourceId) markFound(hit.id, f.sourceId, f.kind === 'quote' ? f.from ?? null : null)
-    if (f?.kind !== 'source') { this.onPick(hit.id); return }
-    // On a phone, Details is in the sheet: it opens first, so the button is in sight when the reader closes. (The page's
-    // layout module is loaded here, not at the top: it reads the page as it loads, and search's own tests have none.)
+    if (f?.kind !== 'source' && f?.kind !== 'quote') { this.onPick(hit.id); return }
+    // On a phone, Details is in the sheet: it opens first, so the quote or the material's button is in sight there (and
+    // when the reader closes). (The page's layout module is loaded here, not at the top: it reads the page as it loads,
+    // and search's own tests have none.)
     const { openSheet, PHONE } = await import('./layout.ts')
     if (matchMedia(PHONE).matches) openSheet('details')
     this.onPick(hit.id)
+    // A quote found goes to the quote: its button whole in sight in Details and focused, so Enter opens the cited line
+    // (at 320 it was 12 Tabs away at y 1041; at 200% focus sat on the heading at y -285).
+    if (f.kind === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
     const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(f.sourceId!)}"]`)
-    button?.focus({ preventScroll: true })
+    // Its row whole in sight (kind, date, pill), as fly's focus on the heading scrolled Details back to its top.
+    focusInPanel(button, button?.closest('li') ?? undefined)
     button?.click()
   }
 
