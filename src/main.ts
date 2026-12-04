@@ -1231,11 +1231,12 @@ class App implements Ctx {
     const t = this.backlog.tree, r = this.world.rect, tall = this.renderer.tallAt(sx, sy)
     const [wx, wy] = this.cam.toWorld(sx, sy)
     const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, wx, wy)
-    // On a desktop, over a card's band or a gap between its cards (inside a product), the wheel stops at that card's
+    // On a desktop, over a column's or an epic's band or a gap between its cards, the wheel stops at that card's
     // landing, which stays the place: it never dives on to the nearest card (1440 This week's band reached z 20.85 on
-    // "Sync you can trust", 43% of the map blank band). A map read by width rests on its landings (restOnLanding).
+    // "Sync you can trust", 43% of the map blank band). A gutter between a product's columns still dives on to the nearest
+    // column (round seven K1); a map read by width rests on its landings (restOnLanding).
     const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
-    if (!this.builds?.read && tall <= 0 && holder > 0 && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
+    if (!this.builds?.read && tall <= 0 && holder > 0 && t.nodes[holder].kind !== 'product' && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
       const l = this.landing(holder, true)
       if (l.node === holder) return { z: l.view[2], card: holder, band: true }
     }

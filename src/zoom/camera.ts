@@ -40,6 +40,11 @@ export class Camera {
   bounds: readonly (readonly [number, number, number, number])[] = []
   /** The part of the stage nothing is laid over (screen rect: the dock, the minimap aside), that the bounds keep cards in; null the whole stage. */
   clear: readonly [number, number, number, number] | null = null
+  /**
+   * The view was moved by the reader (a drag, a fling, the wheel) since the page last put it somewhere: only then do the
+   * bounds take it back. A landing, a link or a refit is never pulled (a turned phone's column was moved 57 px up).
+   */
+  private loose = false
   /** A finger or the mouse is down on the map: the view is not eased back to its bounds under it. */
   held = false
   private steering = 0
@@ -92,7 +97,7 @@ export class Camera {
   get targetZ() { return Math.exp(this.targetLogZ) }
 
   /** Nothing in motion or about to move: no flight, no zoom easing toward a wheel's target, no glide. */
-  get settled() { return !this.fly && Math.abs(this.targetLogZ - Math.log(this.z)) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vy) <= 0.02 && (this.held || !this.past().some(o => Math.abs(o) > 0.5)) }
+  get settled() { return !this.fly && Math.abs(this.targetLogZ - Math.log(this.z)) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vy) <= 0.02 && (this.held || !this.loose || !this.past().some(o => Math.abs(o) > 0.5)) }
 
   /**
    * How far the view is past its bounds on each axis, in screen px, signed as the view's centre is past them (0 inside):
@@ -130,7 +135,7 @@ export class Camera {
   private place(x: number, y: number, z: number) {
     this.x = x; this.y = y; this.z = z
     this.targetLogZ = Math.log(z)
-    this.anchor = null; this.fly = null; this.vx = this.vy = 0
+    this.anchor = null; this.fly = null; this.vx = this.vy = 0; this.loose = false
   }
 
   /**
@@ -141,6 +146,7 @@ export class Camera {
   zoomAt(sx: number, sy: number, factor: number, maxZ = Infinity, minZ = 0) {
     // No zoom (a sideways scroll) is no move: it neither stops a flight nor takes the camera.
     if (factor === 1) return
+    this.loose = true
     this.hand()
     // A zoom during a flight (a second notch while the first one's step flies) goes on from where the flight is, not
     // from the zoom it set out from.
@@ -217,6 +223,7 @@ export class Camera {
     this.hand()
     this.fly = null
     // Past the bounds, a drag further out moves the view less the further past it is: a rubber band, eased back on release.
+    this.loose = true
     const [ox, oy] = this.past(), give = (d: number, o: number) => (d * o < 0 ? d / (1 + Math.abs(o) / RUBBER_PX) ** 2 : d)
     dx = give(dx, ox); dy = give(dy, oy)
     this.x -= dx / this.z
@@ -224,7 +231,7 @@ export class Camera {
     if (this.anchor) { this.anchor.wx -= dx / this.z; this.anchor.wy -= dy / this.z }
   }
 
-  release(vx: number, vy: number) { if (vx || vy) this.hand(); this.vx = vx; this.vy = vy }
+  release(vx: number, vy: number) { if (vx || vy) { this.hand(); this.loose = true } this.vx = vx; this.vy = vy }
 
   /**
    * Fits a world rect along the van Wijk–Nuij optimal path: far jumps pull back, glide and dive
@@ -237,6 +244,7 @@ export class Camera {
     this.anchor = null
     this.vx = this.vy = 0
     const f = flight(this.x, this.y, this.w / this.z, x + w / 2, y + h / 2, this.w / z1)
+    this.loose = false
     const ms = Math.min(this.maxFlightMs, dur ?? Math.max(350, 300 + f.S * 120))
     const end = f.at(f.S)
     const lands: [number, number, number] = [end[0], end[1], this.w / end[2]]
@@ -300,7 +308,7 @@ export class Camera {
       this.vx = this.vy = 0
     }
     // Let go past the bounds (a drag, a fling, a pinch or a zoom about a far point ended there): the view eases back to them.
-    if (!this.held && !this.anchor) {
+    if (this.loose && !this.held && !this.anchor) {
       const [ox, oy] = this.past(), k = 1 - Math.exp(-dt / 90)
       if (Math.abs(ox) > 0.5 || Math.abs(oy) > 0.5) {
         this.x -= (Math.abs(ox) > 0.5 ? ox : 0) * k / this.z
