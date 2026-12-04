@@ -7051,6 +7051,46 @@ try {
         check(`R14 F1 a ${tag} name: never under its siblings, never pulls their size down, at most 3 lines (4 on a narrow product), its foot kept`, drawn.length >= 4 && bad.length === 0, `${drawn.length} views draw it; ${bad.slice(0, 5).join(' | ')}`)
       }
     }
+
+    // F2: a desktop roadmap's row cards grow into the room its card leaves under its rows, so 1920 Atlas Payments names its
+    // cards at 13 px or more (12 over 12, ~110 px empty under its rows) and 1440 no smaller than before (11 over 10.1).
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const sizesOf = () => {
+        const S = document.getElementById('stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5)
+        const ids = new Set(window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= S.width && c.box[1] + c.box[3] <= S.height).map(c => c.id))
+        const of = role => words.filter(t => ids.has(t.id) && t.role === role).map(t => t.px)
+        return { names: of('title'), feet: of('foot') }
+      }
+      const said = [], bad = []
+      for (const [size, name, foot] of [['d1920', 13, 12], ['d1440', 11, 10]]) {
+        const p = await open14(size, '?in=p:atlas-payments'), v = await p.evaluate(sizesOf)
+        said.push(`${size} ${v.names.length} names ${Math.min(...v.names).toFixed(1)}-${Math.max(...v.names).toFixed(1)} feet ${Math.min(...v.feet).toFixed(1)}`)
+        if (v.names.length < 12 || Math.min(...v.names) < name - 0.05 || Math.min(...v.feet) < foot - 0.05) bad.push(`${size} under ${name} over ${foot}`)
+        await shot14(p, `F2-${size}-atlas-payments`)
+        await p.context().close()
+      }
+      check('R14 F2 Atlas Payments: 1920 names its cards at 13 px or more over 12 px feet, 1440 at 11 or more over 10', bad.length === 0, `${said.join('; ')}; ${bad.join(' | ')}`)
+    }
+    // F2: a phone's or 200% portfolio draws its products' feet at 12 px where that costs no goal line (320 and 200% drew
+    // 10 px feet on cards with no goal); where 12 px would leave no goal line, every card keeps its goal.
+    const port = []
+    for (const size of ['p320', 'z200', 'p390']) {
+      const p = await open14(size, '')
+      const v = await p.evaluate(() => {
+        const S = document.getElementById('stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5)
+        const cards = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= S.width && c.box[1] + c.box[3] <= S.height)
+        const of = (id, role) => words.find(t => t.id === id && t.role === role)
+        return cards.map(c => ({ id: c.id, foot: of(c.id, 'foot')?.px, goal: !!of(c.id, 'goal') }))
+      })
+      const low = v.filter(c => c.foot == null || (c.foot < 12 - 0.05 && !c.goal)).map(c => `${c.id} ${c.foot?.toFixed(1) ?? 'no foot'}`)
+      const goals = v.filter(c => c.goal).length
+      port.push({ size, ok: v.length >= 3 && low.length === 0 && (goals === 0 || goals === v.length), said: `${size} ${v.length} cards, ${goals} with goals, feet ${[...new Set(v.map(c => c.foot?.toFixed(1)))].join('/')} ${low.slice(0, 3).join(' ')}` })
+      await shot14(p, `F2-${size}-portfolio`)
+      await p.context().close()
+    }
+    check('R14 F2 phone and 200% portfolios: every product\'s foot 12 px or more, or every card keeps its goal', port.every(r => r.ok), port.map(r => r.said).join('; '))
   }
   // ======== end round fourteen faces
 

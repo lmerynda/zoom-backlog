@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
 import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, quarterGoal, windowText, type NodeData } from '../src/model.ts'
-import { cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, ROW_H, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
+import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, stackedSize, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
 /** A desktop's portfolio grid, for the jobs of the containers inside it. */
@@ -192,13 +192,17 @@ describe('a product\'s columns (council R12)', () => {
   it('stacks up to five cards one lane wide, widens into lanes up to fifteen, and packs more as base cards', () => {
     const { bl, node } = build([...many(5), ...many(6, 'later'), ...many(16, 'month')])
     expect(stacked(bl.tree, node('h:p:week').i)).toBe(true)
-    expect(cardSize(bl.tree, node('i:week0').i)).toEqual([240, ROW_H])
+    // A row card: a base card's width, ROW_H tall or taller where the product's card leaves room (productColumns).
+    const row = cardSize(bl.tree, node('i:week0').i)
+    expect(row[0]).toBe(240)
+    expect(row[1]).toBeGreaterThanOrEqual(ROW_H)
+    expect(row[1]).toBeLessThanOrEqual(CARD_H)
     expect(bl.tree.nodes[node('h:p:week').i].size![0]).toBe(268)
     // Six cards: two lanes, filled row by row in rank order, each card still a row card.
     const later = node('h:p:later').i
     expect(stacked(bl.tree, later)).toBe(true)
     expect(bl.tree.nodes[later].size![0]).toBe(530)
-    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, ROW_H])
+    expect(cardSize(bl.tree, node('i:later0').i)).toEqual(row)
     const job = layoutJobs(bl.tree, DESK).find(j => j.id === later)!
     expect(job.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
     // Sixteen: past three lanes, packed as base cards.
@@ -339,12 +343,31 @@ describe('roadmap quarters', () => {
 
   it('give a roadmap\'s Done of four or more cards two lanes where that draws the product larger (council round four C5)', () => {
     // The 12-team program's Atlas Payments: ten horizons, then Done with four cards, in two rows.
-    const { sizes, cells } = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([4])[0], null)
+    const { sizes, cells, rowH } = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([4])[0], null)
     expect(Math.max(...cells.map(c => c[1]))).toBe(1)
-    expect(sizes.at(-1)).toEqual(stackSize(2, 2, 80))
+    expect(sizes.at(-1)).toEqual(stackedSize(2, [rowH, rowH, rowH, rowH], 80))
     // Three cards stay one lane.
-    expect(productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([3])[0], null).sizes.at(-1)).toEqual(columnSize(3))
-    expect(productColumns([], [], null)).toEqual({ sizes: [], cells: [] })
+    expect(productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([3])[0], null).sizes.at(-1)![0]).toBe(columnSize(3)[0])
+    expect(productColumns([], [], null)).toEqual({ sizes: [], cells: [], rowH: ROW_H })
+  })
+
+  it('on a desktop, grow row cards into the room the product\'s card leaves under its rows, never drawing it smaller (council round fourteen F2)', () => {
+    const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
+    const counts = [2, 3, 1, 1, 1, 1, 1, 1, 1, 2]
+    // The columns' and Done's (four cards, two lanes) sizes for row cards h tall, and the scale they draw at.
+    const scaleAt = (h: number) => wrapColumns([...counts.map(n => stackedSize(columnLanes(n), Array<number>(n).fill(h), 80)), stackedSize(2, [h, h, h, h], 80)], aspect).scale
+    // Atlas Payments: eleven short columns in two rows, its card wide for them: taller row cards at the same scale.
+    const pay = productColumns(rowCards(counts), rowCards([4])[0], null)
+    expect(pay.rowH).toBeGreaterThan(ROW_H)
+    expect(pay.rowH).toBeLessThanOrEqual(CARD_H)
+    expect(scaleAt(pay.rowH)).toBeGreaterThanOrEqual(scaleAt(ROW_H) * (1 - 1e-9))
+    // A column of five already as tall as the card holds: row cards stay ROW_H.
+    expect(productColumns(rowCards([5, 1]), [], null).rowH).toBe(ROW_H)
+    // A column past STACK_MAX packs base cards: its size never takes the taller row.
+    const full = productColumns(rowCards([16, 1]), [], null)
+    expect(full.sizes[0]).toEqual(columnSize(16))
+    // Read by width (a phone), rows are as tall as their own cards.
+    expect(productColumns(rowCards([1, 1]), [], { width: 390, across: 2 }).rowH).toBe(ROW_H)
   })
 
   it('wrap by the product\'s shape: a few columns in one row, a two-year roadmap in rows read like text', () => {

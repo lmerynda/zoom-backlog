@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
+import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -182,8 +182,11 @@ describe('an epic in a product read by width (council round nine K3)', () => {
     expect(w1.rect[x1 * 4] + w1.rect[x1 * 4 + 2] / 2).toBeCloseTo(w1.rect[e1 * 4] + w1.rect[e1 * 4 + 2] / 2, 6)
   })
   it('a desktop\'s epic, and one in a column too full to stack, keep the row card', () => {
-    const desk = build(null)
-    expect(desk.tree.nodes[desk.tree.byId.get('i:e')!].size).toBeUndefined()
+    // A desktop's epic is a row card like the item beside it, never in lanes (its rows as tall as the product's card leaves
+    // room for: model.ts productColumns).
+    const desk = build(null), de = desk.tree.byId.get('i:e')!
+    expect(desk.tree.nodes[de].lanes).toBeUndefined()
+    expect(cardSize(desk.tree, de)).toEqual(cardSize(desk.tree, desk.tree.byId.get('i:w')!))
     const many = [item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 }), ...Array.from({ length: 15 }, (_, k) => item(`l${k}`, { rank: k + 2 }))]
     const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open')
     expect(bl.tree.nodes[bl.tree.byId.get('i:e')!].size).toBeUndefined()
@@ -215,8 +218,10 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics).tree.nodes.find(n => n.id === id)!
     expect(at('folded', 'i:e').size).toEqual(at('folded', 'i:d').size)
     expect(at('open', 'i:e').size).toBeUndefined()
-    // A desktop lays it out as a row card either way.
-    expect(buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree.nodes.find(n => n.id === 'i:e')!.size).toBeUndefined()
+    // A desktop lays it out as a row card either way: as tall as the epic beside it, never in lanes.
+    const desk = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree, de = desk.byId.get('i:e')!
+    expect(desk.nodes[de].lanes).toBeUndefined()
+    expect(cardSize(desk, de)).toEqual(cardSize(desk, desk.byId.get('i:d')!))
   })
   it('folded, an item or Done\'s card is as tall as its closed face at the product\'s landing: its name at 23 units over a 12 px foot (council round thirteen F2)', () => {
     const scale = 0.6, long = 'Stop the white flash of the dark theme at launch', four = rowCardHeight(long, 1, false, scale)

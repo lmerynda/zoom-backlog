@@ -118,6 +118,8 @@ const PARENT_PX = 13
  * a phone's epic landing reads its items as its column landing does (19.7 px there, 13.6 at the epic's before).
  */
 const PLACE_NAME_PX = 18
+/** The name size a card in a column of a desktop product at its landing tries first, CSS px (nameFit). */
+const ROW_NAME_PX = 13
 /** An epic read by width names itself over its count in its band (header): the count at its name over this, and units of slack. */
 const LANED_FOOT = 1.5, LANED_SLACK = 6
 /** The strength of a card the map's edge leaves less of than NAMED_W x NAMED_H px: a hint of more beyond. */
@@ -375,27 +377,41 @@ export class Renderer {
    * The least card i's foot is drawn at: footPx, and on a phone READ_FLOOR_PX for the place's own cards (an epic's items, a
    * column's cards, named 16 px or more), where 10 px feet under 16 px names read as small print (390 epic landing). A card
    * deeper than that (a product's overview, its columns' cards two across named at 11 px) keeps META_PX, its foot following
-   * its name; so do a portfolio's products: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
-   * for the goal (390 program portfolio). Under a name drawn `name` CSS px, an item's or epic's foot keeps pace with it: 11 px under a 13
-   * px name, 12 under 14 or more (1440 Harbor's product landing drew 10 px feet under 13 px names in cards with 30 px to
-   * spare).
+   * its name; so do a portfolio's products, at READ_FLOOR_PX where that costs no goal line (productFootPx). Under a name
+   * drawn `name` CSS px, an item's or epic's foot keeps pace with it: 11 px under a 13 px name, 12 under 14 or more (1440
+   * Harbor's product landing drew 10 px feet under 13 px names in cards with 30 px to spare).
    */
   private footPxAt(i: number, name = 0) {
     const kind = this.data[i].kind, P = Math.max(0, this.place)
     // In a product read by width that is the place or holds it, every item's and epic's foot reads at READ_FOOT_PX: its
     // cards are sized for that (layout.ts rowCardHeight; 390 Harbor's landing drew 10 px feet, 200% 10.1).
     const read = (kind === 'item' || kind === 'epic') && P > 0 && this.tree.isAncestor(P, i) && this.inReadProduct(P)
-    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P && kind !== 'product' ? READ_FLOOR_PX : this.footPx
+    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P ? (kind === 'product' ? this.productFootPx() : READ_FLOOR_PX) : this.footPx
     const paced = this.data[i].kind === 'item' || this.data[i].kind === 'epic' ? name : 0
     return Math.max(own, paced >= 14 - 0.05 ? READ_FLOOR_PX : paced >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
   }
 
   /**
-   * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
-   * on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   * The foot of a phone's portfolio products this frame: READ_FLOOR_PX where the grid's cards keep as many goal lines at it
+   * as at footPx (goalLinesAt), else footPx: 320 and 200% program portfolios drew 10 px feet under cards with no goal, and
+   * on 390's 141 px cards a 12 px foot and its new material leave no line for the goal.
    */
-  private footSize(i: number, k: number) {
-    const floor = Math.ceil((this.footPxAt(i) / k) * 4) / 4
+  private productFootPx(): number {
+    if (this.footMemo.frame !== this.frameNo) {
+      // Set first: the goal lines below read the products' faces at the foot they are given, never at this one.
+      this.footMemo = { frame: this.frameNo, px: this.footPx }
+      this.footMemo.px = this.goalLinesAt(READ_FLOOR_PX) >= this.goalLinesAt(this.footPx) ? READ_FLOOR_PX : this.footPx
+    }
+    return this.footMemo.px
+  }
+  private footMemo = { frame: -1, px: 0 }
+
+  /**
+   * The foot line's size in card i's units at scale k for a foot of `px` CSS px least (footPxAt): 15.5, grown up to 30%
+   * where that lifts it to its floor; on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   */
+  private footSize(i: number, k: number, px = this.footPxAt(i)) {
+    const floor = Math.ceil((px / k) * 4) / 4
     return Math.max(Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, floor)), this.cam.w < NARROW_W ? floor : 0)
   }
 
@@ -1493,18 +1509,18 @@ export class Renderer {
    * (`size`, on one line or `two`), the foot (its count with the bar over it, new material beside the count or on the line
    * above the bar), then the goal (`gy`, `gs`): `lines` is what is left for the goal between the name and those, so a
    * long name's card drops its goal's last line, never its count. The goal grows where that lifts it to GOAL_PX (a compact
-   * card: a phone's or a 200% portfolio), as a foot does.
+   * card: a phone's or a 200% portfolio), as a foot does. Its foot is  CSS px least (footPxAt).
    */
-  private productFace(i: number, k: number, lw: number, lh: number, p: Pads) {
+  private productFace(i: number, k: number, lw: number, lh: number, p: Pads, foot = this.footPxAt(i)) {
     const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
     const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r), this.productShare() / k)
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
-    const footS = this.footSize(i, k)
-    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
+    const footS = this.footSize(i, k, foot)
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
-    if (d.alert && !this.footFit(i, d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    if (d.alert && !this.footFit(i, d, fs, k, W, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
@@ -1513,17 +1529,21 @@ export class Renderer {
    * one card has none, no card draws its goal, so the grid's cards show the same lines.
    */
   private goalLines(): number {
-    if (this.goalLinesMemo.frame === this.frameNo) return this.goalLinesMemo.n
+    if (this.goalLinesMemo.frame !== this.frameNo) this.goalLinesMemo = { frame: this.frameNo, n: this.goalLinesAt() }
+    return this.goalLinesMemo.n
+  }
+  private goalLinesMemo = { frame: -1, n: Infinity }
+
+  /** goalLines with every product's foot at `foot` CSS px least where given, else at its own (footPxAt). */
+  private goalLinesAt(foot?: number): number {
     let n = Infinity
     for (const c of this.tree.children[0]) {
       if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
       const f = this.facePart(c, true)
-      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p).lines)
+      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p, foot ?? this.footPxAt(c)).lines)
     }
-    this.goalLinesMemo = { frame: this.frameNo, n }
     return n
   }
-  private goalLinesMemo = { frame: -1, n: Infinity }
 
   /** Whether card i is the place the page says the view is in (main.ts where()). */
   private isPlace(i: number) { return this.place === i }
@@ -1689,7 +1709,10 @@ export class Renderer {
     for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
     // A card inside the place first tries PLACE_NAME_PX and a step under it (16.2 px at 320), over its foot only: its foot
     // keeps its floor before its name grows.
-    const grown = this.tree.parent[i] === this.place && 23 * k < PLACE_NAME_PX ? [PLACE_NAME_PX / k, (PLACE_NAME_PX * 0.9) / k].filter(s => s > 23) : []
+    // A card in a column of a desktop product that is the place tries ROW_NAME_PX, in the room its row card has
+    // (model.ts productColumns: taller where the product's card leaves room): 1440 Atlas Payments drew 11 px names.
+    const P = this.place, row = P > 0 && this.data[P].kind === 'product' && this.tree.parent[this.tree.parent[i]] === P && !this.inReadProduct(P)
+    const grown = this.tree.parent[i] === this.place && 23 * k < PLACE_NAME_PX ? [PLACE_NAME_PX / k, (PLACE_NAME_PX * 0.9) / k].filter(s => s > 23) : row && 23 * k < ROW_NAME_PX ? [ROW_NAME_PX / k] : []
     const sizes = ladder.filter(s => s >= least)
     // A card in the place so small that 23 units is under 11 px (a 320 epic's items two across, 112 px wide) names itself at
     // 11 px, on more lines, rather than under its floor; a neighbour stays under the place's cap.
