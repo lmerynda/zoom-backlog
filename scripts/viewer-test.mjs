@@ -7647,6 +7647,112 @@ try {
   }
   // ======== end round fourteen notices
 
+  // ======== Round fifteen notices (council N1-N5): a request to go somewhere ends with the thing asked for in sight and in
+  // focus: Show's heading, a log Undo's Redo, a searched quote, whole in the visible panel; a rename's names tell apart.
+  {
+    const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
+    const open15 = async (size, q = '') => {
+      const [viewport, opt] = V15[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go15(p, q)
+      return p
+    }
+    const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15N-${name.replace(/\W+/g, '-')}.png` })
+    const harbor15 = () => api('/api/products/harbor')
+    const post15 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r15-notices', reason: 'Round fifteen notices check', ops }) })).seq
+    const undo15 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const upd15 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const show15 = async p => { const b = p.locator('#undo-note [data-act="live-show"]'); await b.waitFor({ timeout: 5000 }); await b.click(); await rest15(p) }
+    // The focused control against the part of its panel on screen: under the panel's top and sticky heading, above its
+    // fade (drawn while more is below) and the viewport's foot.
+    const seen15 = p => p.evaluate(() => {
+      const a = document.activeElement, r = a.getBoundingClientRect(), panel = a.closest('.panel')
+      const pr = panel?.getBoundingClientRect()
+      const top = Math.max(0, pr ? pr.top + (parseFloat(getComputedStyle(panel).scrollPaddingTop) || 0) : 0)
+      const bottom = Math.min(innerHeight, pr ? pr.bottom : innerHeight) - (panel?.classList.contains('more-below') ? 44 : 0)
+      return { tag: a.tagName, act: a.dataset.act ?? a.className, lines: a.dataset.lines ?? null, text: a.textContent.trim().slice(0, 80), y: [Math.round(r.top), Math.round(r.bottom)], room: [Math.round(top), Math.round(bottom)], whole: !!panel && r.height > 0 && r.top >= top - 0.5 && r.bottom <= bottom + 0.5 }
+    })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const QUEUE15 = (await harbor15()).items.find(i => i.id === 'sync-queue').title, SLEEP15 = 'Persist the unsent edit queue before sleeping'
+
+    // N1: a groomer renames the queue (inside the Sync epic) while Details is open on its citations (the last quote read
+    // and closed): Show focuses its heading whole in the visible panel (320: y -199 under a sheet starting at 347; 200%:
+    // y -285). From Ledgerly with Details scrolled to its foot, the same.
+    {
+      const out = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open15(size, '?at=i:sync-queue')
+        if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest15(p) }
+        const last = p.locator('#details .quote').last(); await last.scrollIntoViewIfNeeded(); await last.click()
+        await p.locator('#reader-title').waitFor(); await p.keyboard.press('Escape'); await rest15(p)
+        const seq = await post15([upd15('sync-queue', { title: QUEUE15 }, { title: SLEEP15 })])
+        await show15(p)
+        const f = await seen15(p)
+        out.push({ size, from: 'citations', ok: f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
+        await shot15(p, `N1-${size}-show-while-reading`)
+        await undo15(seq); await p.context().close()
+      }
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest15(p) }
+        await p.evaluate(() => { const s = document.getElementById('panel-details'); s.scrollTop = s.scrollHeight })
+        const seq = await post15([upd15('sync-queue', { title: QUEUE15 }, { title: SLEEP15 })])
+        await show15(p)
+        const f = await seen15(p), sel = await p.evaluate(() => window.__zb.selected())
+        out.push({ size, from: 'ledgerly', ok: sel === 'i:sync-queue' && f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
+        await shot15(p, `N1-${size}-show-from-ledgerly`)
+        await undo15(seq); await p.context().close()
+      }
+      check('R15 N1: Show on a groomer\'s rename of the queue focuses its heading whole in the visible panel, from its open citations (320, 390, 200%) and from Ledgerly (all five sizes)', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N1 (Astra 4): from Ledgerly, Show on a groomer's drop focuses its Undo in Harbor's log, and Enter's Redo there is whole
+    // above the panel's fade and the screen's foot (320: Undo at 507-551 in the fade, Redo at 596-640 under a 568 px screen).
+    {
+      const out = []
+      for (const size of ['p320', 'p390', 'z200', 'd1440']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        const seq = await post15([upd15('export-menu', { status: 'open' }, { status: 'dropped' })])
+        await show15(p)
+        const u = await seen15(p)
+        await p.keyboard.press('Enter')
+        await p.waitForFunction(() => document.querySelector('#undo-note button')?.textContent === 'Redo', null, { timeout: 5000 }).catch(() => {})
+        await rest15(p)
+        const r = await seen15(p)
+        out.push({ size, ok: u.act === 'undo' && u.whole && r.act === 'undo' && r.text === 'Redo' && r.whole, u, r })
+        await shot15(p, `N1-${size}-log-redo`)
+        const st = await harbor15()
+        if (st.items.find(i => i.id === 'export-menu').status === 'dropped') await undo15(st.changes.at(-1).seq)
+        await p.context().close()
+      }
+      check('R15 N1: after Show on a drop from Ledgerly, the focused Undo and then the row\'s Redo are whole above the fade and the screen\'s foot (320, 390, 200%, 1440)', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N2: a search for a quote ("Before anything else touches sync", line 6 of the queue's planning call) goes to the quote:
+    // its button whole in sight in Details and focused, so Enter opens the reader on line 6 (320 showed line 5 with the
+    // quote at y 1041, twelve Tabs away; 200% focused the heading at y -285).
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open15(size, '')
+      await p.locator('#btn-search').click(); await p.locator('#search input').fill('before anything else touches sync'); await p.waitForTimeout(200)
+      await p.keyboard.press('Enter'); await rest15(p)
+      const f = await seen15(p), sel = await p.evaluate(() => window.__zb.selected())
+      await shot15(p, `N2-${size}-quote-found`)
+      await p.keyboard.press('Enter')
+      const cited = await p.locator('#reader li.cited').first().waitFor({ timeout: 3000 }).then(() => p.waitForTimeout(300)).then(() => p.evaluate(() => { const c = document.querySelector('#reader li.cited'), r = c.getBoundingClientRect(), l = document.querySelector('#reader .lines').getBoundingClientRect(); return { text: c.textContent.toLowerCase(), whole: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5 } })).catch(() => null)
+      await shot15(p, `N2-${size}-quote-read`)
+      check(`R15 N2 ${size}: a quote search's Enter selects the queue and focuses the quote on line 6 whole in sight; Enter then opens it there`, sel === 'i:sync-queue' && f.tag === 'BUTTON' && f.lines === '6-6' && f.whole && !!cited && cited.whole && cited.text.includes('before anything else touches sync'), `${sel} ${JSON.stringify(f)} ${JSON.stringify(cited)}`)
+      await p.context().close()
+    }
+
+  }
+  // ======== end round fifteen notices
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

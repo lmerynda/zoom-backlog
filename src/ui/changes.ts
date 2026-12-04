@@ -134,26 +134,11 @@ export function undoWords(c: Change, changes: Change[]): { word: 'Undo' | 'Redo'
   return { word, label: `${word} #${root.seq}: ${root.reason}` }
 }
 
-function undoButton(root: HTMLElement, ctx: Ctx, productId: string, c: Change, state: ProductState) {
+function undoButton(ctx: Ctx, productId: string, c: Change, state: ProductState) {
   // Material added or read stays: a change of nothing else has nothing to undo, and the server refuses it.
   if (!invert(c).length) return h('span', { class: 'muted', 'data-act': 'kept' }, 'Material is kept')
   const { word, label } = undoWords(c, state.changes)
-  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq).then(() => { const row = root.querySelector(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`); if (row) revealRow(row) }) }, word)
-}
-
-/**
- * A log row (after Undo from it, rebuilt wherever the log now puts it; a Show for a card gone) is brought into view in its panel: its top
- * below the sticky heading, its foot above the fade (style.css #panel-log scroll-padding). Only the panel scrolls,
- * never the page around it, as scrollIntoView would.
- */
-export function revealRow(row: Element) {
-  const panel = row.closest<HTMLElement>('.panel')
-  if (!panel) return
-  const s = getComputedStyle(panel), r = row.getBoundingClientRect(), p = panel.getBoundingClientRect()
-  const top = r.top - (p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0))
-  const below = r.bottom - (p.top + panel.clientTop + panel.clientHeight - (parseFloat(s.scrollPaddingBottom) || 0))
-  if (top < 0) panel.scrollTop += top
-  else if (below > 0) panel.scrollTop += Math.min(below, top)
+  return h('button', { class: 'quiet small', type: 'button', 'data-act': 'undo', 'aria-label': label, title: label, onclick: () => void ctx.undo(productId, c.seq) }, word)
 }
 
 export interface LogEntry { productId: string; productName: string; change: Change; state: ProductState }
@@ -232,6 +217,6 @@ export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], show
         showProduct && h('span', { class: 'chip' }, productName)),
       h('p', { class: 'reason' }, chain.length ? (([head, last]) => h('span', null, head, h('span', { class: 'end' }, last, h('span', { class: 'state' }, undone ? 'undone' : 'redone'))))(titleEnd(headline(c, state))) : h('span', null, headline(c, state))),
       h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
-      h('div', { class: 'change-foot' }, undoButton(root, ctx, productId, tip, state)))
+      h('div', { class: 'change-foot' }, undoButton(ctx, productId, tip, state)))
   })))
 }

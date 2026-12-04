@@ -10,9 +10,9 @@ import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
-import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
+import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
-import { cardWords, focusFirstQuote, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
+import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
@@ -325,7 +325,7 @@ class App implements Ctx {
       // (the card stays in sight on the map); else the Details heading, as a goal's Show opens its plan.
       if (!column && matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
       if ((column && matchMedia(PHONE).matches) || sheetState().tab === 'log') openSheet('details')
-      this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+      focusInPanel(this.details.querySelector<HTMLElement>('.title'))
       return
     }
     if (pid == null || seq == null) return
@@ -337,8 +337,7 @@ class App implements Ctx {
     openSheet('log')
     const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
     if (!row) return
-    revealRow(row)
-    ;(row.querySelector<HTMLElement>('[data-act="undo"]') ?? row).focus({ preventScroll: true })
+    focusInPanel(row.querySelector<HTMLElement>('[data-act="undo"]') ?? row, row)
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -580,7 +579,7 @@ class App implements Ctx {
     if (matchMedia(PHONE).matches && (!sheetState().open || (!sheet && sheetState().tab === 'log'))) { focusGrip(); return }
     // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
     if (sheetState().tab === 'log') openSheet('details')
-    this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+    focusInPanel(this.details.querySelector<HTMLElement>('.title'))
   }
 
   async openReader(productId: ProductId, ev: Evidence) { await this.showSource(productId, ev.sourceId, [ev]) }
@@ -686,9 +685,9 @@ class App implements Ctx {
       // An undo or redo made from the notice keeps focus on the notice's button, which now takes the step back.
       const redo = row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row
       if ($('undo-note').contains(document.activeElement)) { /* stays */ }
-      else if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
+      else if (redo?.getClientRects().length) focusInPanel(redo, row!)
       else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
-      else this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+      else focusInPanel(this.details.querySelector<HTMLElement>('.title'))
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.notice(`Change #${seq} is already undone. The log is refreshed.`)

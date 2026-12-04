@@ -206,10 +206,44 @@ function lightFound(root: HTMLElement, d: NodeData | null) {
   found.shown = true
 }
 
+/**
+ * Scrolls the panel holding `el` (only the panel, never the page) so `el` is whole in the part of it on screen: under its
+ * top and its sticky heading (its scroll-padding), above the fade at its foot and the viewport's foot, 8 px clear. `around`
+ * (a log row, a quote's list item) comes whole into view with it where the room holds it. Show focused the Details heading
+ * at y -199 above a 320 sheet starting at 347; a log Undo's Redo sat at 596-640 under a 568 px screen.
+ */
+export function revealInPanel(el: HTMLElement, around: Element[] = headed(el)) {
+  const panel = el.closest<HTMLElement>('.panel')
+  if (!panel) return
+  const s = getComputedStyle(panel), p = panel.getBoundingClientRect()
+  const top = Math.max(0, p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0)) + 8
+  const bottom = Math.min(innerHeight, p.top + panel.clientTop + panel.clientHeight) - FADE_PX
+  const by = (r: { top: number; bottom: number }) => r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0
+  const rs = [el, ...around].map(e => e.getBoundingClientRect()), a = { top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) }
+  panel.scrollTop += a.bottom - a.top <= bottom - top ? by(a) : by(rs[0])
+}
+
+/** A Details heading comes into sight with the chips over it ("Item", "Horizon"): a strip of them was left under a phone's tabs. */
+const headed = (el: HTMLElement): Element[] => el.matches('h2.title') && el.previousElementSibling?.matches('.chips') ? [el.previousElementSibling] : []
+
+/** Focuses `el` whole in sight in its panel (revealInPanel): a focus Show, search or a notice places is never off screen. */
+export function focusInPanel(el: HTMLElement | null | undefined, around?: Element) {
+  if (!el) return
+  revealInPanel(el, around ? [around] : undefined)
+  el.focus({ preventScroll: true })
+}
+
 /** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
 export function focusFirstQuote(root: HTMLElement): boolean {
   const q = root.querySelector<HTMLElement>('button.quote')
-  q?.focus()
+  focusInPanel(q, q?.closest('li') ?? undefined)
+  return !!q
+}
+
+/** Focuses the quote a search found on the card Details shows (markFound), whole in sight; false when Details lists none. */
+export function focusFound(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote.found')
+  focusInPanel(q)
   return !!q
 }
 
