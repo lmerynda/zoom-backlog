@@ -1004,7 +1004,7 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean; breaks?: boolean }): number {
     if (!str) return 0
     const key = `${i}|${role}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
@@ -1013,7 +1013,8 @@ export class Renderer {
     const sig = `${str}|${size}|${Math.round(o.wrap)}|${maxLines}|${bold}`
     let l = this.labels.get(key)
     if (!l || l.sig !== sig) {
-      const lines = this.wrap(str, size, bold, o.wrap, maxLines)
+      // `breaks`: lines given, split at each newline, not wrapped.
+      const lines = o.breaks ? str.split('\n') : this.wrap(str, size, bold, o.wrap, maxLines)
       if (!l) {
         const t = new BitmapText({ text: '', style: { fontFamily: bold ? 'BL-Bold' : 'BL-Regular', fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
         t.visible = false
@@ -1947,7 +1948,8 @@ export class Renderer {
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number, floor = this.footPxAt(i)) {
     const two = this.footRows(i) === 2 ? this.twoRowFoot(i, d, full, base.wrap) : null
-    if (two) { two.lines.forEach((line, k) => this.text(i, k ? 'foot2' : 'foot', line, { ...base, size: full, color: metaColor(tone), ly: ly + k * full * 1.2, whole: true })); return }
+    // Its two lines set as they are given (twoRowFoot measured each), one label.
+    if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" and "0 of 3 done · in This week" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its

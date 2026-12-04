@@ -285,6 +285,8 @@ export const stackScale = (sizes: [number, number][], cells: [number, number][],
 
 /** The least a product read by width draws its cards' feet at its landing, CSS px (render.ts footPxAt). */
 export const READ_FOOT_PX = 12
+/** The name size (CSS px) a card in a product read by width is sized to hold at its landing, up to its 23 units: no larger, so one across on a 320 phone, at 0.95 px a unit, keeps its cards short. */
+export const READ_NAME_PX = 16
 
 /** How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line. */
 export function boldLines(text: string, size: number, room: number): number {
@@ -305,7 +307,7 @@ export function boldLines(text: string, size: number, room: number): number {
  * white flash of the dark theme at launch"), and a one-line name leaves no empty half card under it.
  */
 export function rowCardHeight(title: string, footLines: 0 | 1 | 2, bar: boolean, scale: number): number {
-  const n = CARD_NAME_UNITS, pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (CARD_W - 32 - n * 1.45) * 0.96))
+  const n = Math.min(CARD_NAME_UNITS, READ_NAME_PX / Math.max(scale, 1e-6)), pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (CARD_W - 32 - n * 1.45) * 0.96))
   // The foot's size as the face rounds it, up to a quarter unit, and ROW_SLACK for the face's own measure.
   const fs = Math.ceil(Math.max(15.5, READ_FOOT_PX / Math.max(scale, 1e-6)) * 4) / 4
   return pads + lines * n * 1.2 + (footLines ? 4 + fs * 1.2 * footLines : 2) + (bar ? 8 : 0) + ROW_SLACK
