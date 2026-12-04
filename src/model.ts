@@ -80,30 +80,40 @@ const tallColumn = (heights: number[]): [number, number] => stackedSize(columnLa
 /** A product's band as a share of its card: a tenth over one row of columns, less over more, so the columns get the room. */
 export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
+/** Taller row cards a desktop product tries, tallest first (productColumns): up to a base card's CARD_H. */
+const ROW_TALL = [CARD_H, 140, 130, 120]
+
 /**
  * A product's columns, each open horizon's cards (`cards`: their heights in units, a row card's ROW_H) and then Done's
  * (`done`, the same): their sizes and grid cells. A map that reads products by width (`read`, layout.ts readShape: a
  * phone, 200%) stacks them in rows top-down (stackColumns), each as tall as its cards (an epic read by width is taller:
  * epicCard; a card at a product's landing as tall as its face: rowCardHeight); a desktop wraps them into the product's
  * landscape card (wrapColumns), where Done with four cards or more takes two lanes if that draws the product's columns
- * larger (a roadmap wrapped into rows, whose second row Done would otherwise make tall).
+ * larger (a roadmap wrapped into rows, whose second row Done would otherwise make tall), and its row cards are `rowH`
+ * tall: the tallest of ROW_TALL that draws its columns no smaller, else ROW_H.
  */
-export function productColumns(cards: number[][], doneCards: number[], read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
+export function productColumns(cards: number[][], doneCards: number[], read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][]; rowH: number } {
   const done = doneCards.length
   if (read) {
     const sizes = [...cards.map(tallColumn), ...(done ? [tallColumn(doneCards)] : [])]
-    return { sizes, cells: stackColumns(sizes, read.width, read.across) }
+    return { sizes, cells: stackColumns(sizes, read.width, read.across), rowH: ROW_H }
   }
   const counts = cards.map(c => c.length)
   const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
-  const plan = (doneLanes: number) => {
-    const sizes = [...counts.map(columnSize), ...(done ? [stackSize(doneLanes, Math.max(1, Math.ceil(done / doneLanes)), COLUMN_BAND)] : [])]
-    return { sizes, ...wrapColumns(sizes, aspect) }
+  // A stacked column's row cards `rowH` tall; a column of more than STACK_MAX packs base cards and keeps ROW_H.
+  const column = (n: number, lanes: number, rowH: number) => stackedSize(lanes, Array<number>(n).fill(n <= STACK_MAX ? rowH : ROW_H), COLUMN_BAND)
+  const plan = (doneLanes: number, rowH: number) => {
+    const sizes = [...counts.map(n => column(n, columnLanes(n), rowH)), ...(done ? [column(done, doneLanes, rowH)] : [])]
+    return { sizes, rowH, ...wrapColumns(sizes, aspect) }
   }
-  const one = plan(columnLanes(done))
-  const two = done >= 4 && columnLanes(done) === 1 ? plan(2) : null
-  const { sizes, cells } = two && two.scale > one.scale * 1.0001 ? two : one
-  return { sizes, cells }
+  const one = plan(columnLanes(done), ROW_H)
+  const two = done >= 4 && columnLanes(done) === 1 ? plan(2, ROW_H) : null
+  const best = two && two.scale > one.scale * 1.0001 ? two : one
+  // Row cards as tall as the product's landscape card leaves room for at the same scale: a wide roadmap's rows end with
+  // room under them (1920 Atlas Payments: ~110 px), and its names drew at 11 px in two lines over 10 px feet at 1440.
+  const lanes = best === two ? 2 : columnLanes(done)
+  const { sizes, cells, rowH } = ROW_TALL.map(h => plan(lanes, h)).find(p => p.scale >= best.scale * (1 - 1e-9)) ?? best
+  return { sizes, cells, rowH }
 }
 
 /**
@@ -243,7 +253,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // Done's cards are closed faces too: an epic's with its bar.
     const doneOf = (it: Item) => (read && epics === 'folded' && done.length <= STACK_MAX ? rowCard(rowCardHeight(it.title, it.evidence.length > 0 || it.kind === 'epic' ? 1 : 0, it.kind === 'epic', scale)) : null)
     const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k]))?.size[1] ?? ROW_H))
-    const { sizes, cells } = productColumns(heights, done.map(it => doneOf(it)?.size[1] ?? ROW_H), read)
+    const { sizes, cells, rowH } = productColumns(heights, done.map(it => doneOf(it)?.size[1] ?? ROW_H), read)
+    // On a desktop a stacked column's row cards are rowH tall (productColumns).
+    const row = (cards: number) => (rowH !== ROW_H && cards <= STACK_MAX ? rowCard(rowH) : null)
     const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
     add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
@@ -269,12 +281,12 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
       })
       for (const it of own) {
-        addItem(it, itemId(it.id), horizonNodeId(pid, h), it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col]))
+        addItem(it, itemId(it.id), horizonNodeId(pid, h), (it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col])) ?? row(counts[col]))
         if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id), null)
       }
       for (const e of visiting) {
         const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
-        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
+        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...(shapeOf(e.id, h, counts[col]) ?? row(counts[col])) }, {
           // Named plainly, as the epic: never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
           // It carries its home's bar: the same progress, whichever card of the epic it is.
@@ -287,7 +299,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done),
       })
-      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
+      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...(doneOf(it) ?? row(done.length)) }, itemData(it))
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {

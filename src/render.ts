@@ -118,6 +118,8 @@ const PARENT_PX = 13
  * a phone's epic landing reads its items as its column landing does (19.7 px there, 13.6 at the epic's before).
  */
 const PLACE_NAME_PX = 18
+/** The name size a card in a column of a desktop product at its landing tries first, CSS px (nameFit). */
+const ROW_NAME_PX = 13
 /** An epic read by width names itself over its count in its band (header): the count at its name over this, and units of slack. */
 const LANED_FOOT = 1.5, LANED_SLACK = 6
 /** The strength of a card the map's edge leaves less of than NAMED_W x NAMED_H px: a hint of more beyond. */
@@ -187,6 +189,8 @@ type Chip = { key: string; x: number; y: number; color: number; alpha: number; i
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection;
  * `clip`, the screen rect its words must lie in (the part of a cut card that shows). */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
+/** A closed card's name: the size in CSS px it fits whole at, and whether it is long (cut, not shrunk) at a size. */
+type ClosedName = { px: number; long: (px: number) => boolean }
 
 export class Renderer {
   tree!: Tree
@@ -227,8 +231,8 @@ export class Renderer {
   private repStamp = new Int32Array(0)
   /** The frame each card was last drawn in: the hover ring rings only a card this frame drew. */
   private drawnStamp = new Int32Array(0)
-  /** This frame's shared name size per container (columnName), keyed by frame and container. */
-  private shareMemo = new Map<number, [string, number]>()
+  /** This frame's closed names per container (closedNames), keyed by frame and container. */
+  private shareMemo = new Map<number, [string, ClosedName[]]>()
   /** This frame's open face plans (openPlan), by card. */
   private planMemo = new Map<number, { frame: number; plan: ReturnType<Renderer['openPlan']> }>()
   private nameMemo = new Uint8Array(0)
@@ -373,27 +377,41 @@ export class Renderer {
    * The least card i's foot is drawn at: footPx, and on a phone READ_FLOOR_PX for the place's own cards (an epic's items, a
    * column's cards, named 16 px or more), where 10 px feet under 16 px names read as small print (390 epic landing). A card
    * deeper than that (a product's overview, its columns' cards two across named at 11 px) keeps META_PX, its foot following
-   * its name; so do a portfolio's products: on a phone's 141-153 px cards a 12 px foot and its new material leave no line
-   * for the goal (390 program portfolio). Under a name drawn `name` CSS px, an item's or epic's foot keeps pace with it: 11 px under a 13
-   * px name, 12 under 14 or more (1440 Harbor's product landing drew 10 px feet under 13 px names in cards with 30 px to
-   * spare).
+   * its name; so do a portfolio's products, at READ_FLOOR_PX where that costs no goal line (productFootPx). Under a name
+   * drawn `name` CSS px, an item's or epic's foot keeps pace with it: 11 px under a 13 px name, 12 under 14 or more (1440
+   * Harbor's product landing drew 10 px feet under 13 px names in cards with 30 px to spare).
    */
   private footPxAt(i: number, name = 0) {
     const kind = this.data[i].kind, P = Math.max(0, this.place)
     // In a product read by width that is the place or holds it, every item's and epic's foot reads at READ_FOOT_PX: its
     // cards are sized for that (layout.ts rowCardHeight; 390 Harbor's landing drew 10 px feet, 200% 10.1).
     const read = (kind === 'item' || kind === 'epic') && P > 0 && this.tree.isAncestor(P, i) && this.inReadProduct(P)
-    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P && kind !== 'product' ? READ_FLOOR_PX : this.footPx
+    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P ? (kind === 'product' ? this.productFootPx() : READ_FLOOR_PX) : this.footPx
     const paced = this.data[i].kind === 'item' || this.data[i].kind === 'epic' ? name : 0
     return Math.max(own, paced >= 14 - 0.05 ? READ_FLOOR_PX : paced >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
   }
 
   /**
-   * The foot line's size in card i's units at scale k: 15.5, grown up to 30% where that lifts it to its floor (footPxAt);
-   * on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   * The foot of a phone's portfolio products this frame: READ_FLOOR_PX where the grid's cards keep as many goal lines at it
+   * as at footPx (goalLinesAt), else footPx: 320 and 200% program portfolios drew 10 px feet under cards with no goal, and
+   * on 390's 141 px cards a 12 px foot and its new material leave no line for the goal.
    */
-  private footSize(i: number, k: number) {
-    const floor = Math.ceil((this.footPxAt(i) / k) * 4) / 4
+  private productFootPx(): number {
+    if (this.footMemo.frame !== this.frameNo) {
+      // Set first: the goal lines below read the products' faces at the foot they are given, never at this one.
+      this.footMemo = { frame: this.frameNo, px: this.footPx }
+      this.footMemo.px = this.goalLinesAt(READ_FLOOR_PX) >= this.goalLinesAt(this.footPx) ? READ_FLOOR_PX : this.footPx
+    }
+    return this.footMemo.px
+  }
+  private footMemo = { frame: -1, px: 0 }
+
+  /**
+   * The foot line's size in card i's units at scale k for a foot of `px` CSS px least (footPxAt): 15.5, grown up to 30%
+   * where that lifts it to its floor; on a phone grown to its floor whatever that takes (390 program portfolio: 11.8 px at 30%).
+   */
+  private footSize(i: number, k: number, px = this.footPxAt(i)) {
+    const floor = Math.ceil((px / k) * 4) / 4
     return Math.max(Math.min(15.5 * 1.3 * Math.max(1, this.unitScale(i) / k), Math.max(15.5, floor)), this.cam.w < NARROW_W ? floor : 0)
   }
 
@@ -963,19 +981,24 @@ export class Renderer {
       else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
       else words.push(w)
     }
+    // A word longer than the line breaks after its hyphens ("Internationalization-/and-localization-/pipeline"): its
+    // pieces join with no space. Only then is a word cut.
+    const parts: [string, string][] = []
+    for (const w of words) {
+      const bits = w.includes('-') && this.width(w, bold) > limit ? w.split(/(?<=-)(?=.)/) : [w]
+      bits.forEach((b, n) => parts.push([n ? '' : ' ', b]))
+    }
     const lines: string[] = []
-    let cur = ''
-    for (let k = 0; k < words.length; k++) {
-      const w = words[k]
-      const next = cur ? `${cur} ${w}` : w
+    let cur = '', over = false
+    for (const [glue, w] of parts) {
+      const next = cur ? `${cur}${glue}${w}` : w
       if (this.width(next, bold) <= limit || !cur) { cur = next; continue }
       lines.push(cur); cur = w
-      if (lines.length === maxLines) { cur = ''; words.length = k; break }
+      if (lines.length === maxLines) { cur = ''; over = true; break }
     }
     if (cur) lines.push(cur)
-    for (let k = 0; k < Math.min(lines.length, maxLines) - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
-    const over = lines.length > maxLines || words.join(' ').length < text.replace(/\s+/g, ' ').trim().length
-    const out = lines.slice(0, maxLines)
+    for (let k = 0; k < lines.length - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
+    const out = lines
     if (over && out.length) {
       let last = out[out.length - 1]
       while (last.length > 1 && this.width(`${last}…`, bold) > limit) last = last.slice(0, -1).trimEnd()
@@ -1492,18 +1515,18 @@ export class Renderer {
    * (`size`, on one line or `two`), the foot (its count with the bar over it, new material beside the count or on the line
    * above the bar), then the goal (`gy`, `gs`): `lines` is what is left for the goal between the name and those, so a
    * long name's card drops its goal's last line, never its count. The goal grows where that lifts it to GOAL_PX (a compact
-   * card: a phone's or a 200% portfolio), as a foot does.
+   * card: a phone's or a 200% portfolio), as a foot does. Its foot is  CSS px least (footPxAt).
    */
-  private productFace(i: number, k: number, lw: number, lh: number, p: Pads) {
+  private productFace(i: number, k: number, lw: number, lh: number, p: Pads, foot = this.footPxAt(i)) {
     const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
     const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r), this.productShare() / k)
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
-    const footS = this.footSize(i, k)
-    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((this.footPxAt(i) / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
+    const footS = this.footSize(i, k, foot)
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
-    if (d.alert && !this.footFit(i, d, fs, k, W)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    if (d.alert && !this.footFit(i, d, fs, k, W, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
@@ -1512,17 +1535,21 @@ export class Renderer {
    * one card has none, no card draws its goal, so the grid's cards show the same lines.
    */
   private goalLines(): number {
-    if (this.goalLinesMemo.frame === this.frameNo) return this.goalLinesMemo.n
+    if (this.goalLinesMemo.frame !== this.frameNo) this.goalLinesMemo = { frame: this.frameNo, n: this.goalLinesAt() }
+    return this.goalLinesMemo.n
+  }
+  private goalLinesMemo = { frame: -1, n: Infinity }
+
+  /** goalLines with every product's foot at `foot` CSS px least where given, else at its own (footPxAt). */
+  private goalLinesAt(foot?: number): number {
     let n = Infinity
     for (const c of this.tree.children[0]) {
       if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
       const f = this.facePart(c, true)
-      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p).lines)
+      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p, foot ?? this.footPxAt(c)).lines)
     }
-    this.goalLinesMemo = { frame: this.frameNo, n }
     return n
   }
-  private goalLinesMemo = { frame: -1, n: Infinity }
 
   /** Whether card i is the place the page says the view is in (main.ts where()). */
   private isPlace(i: number) { return this.place === i }
@@ -1646,7 +1673,10 @@ export class Renderer {
     const drawn = this.words.length
     // Only the selected card's quotes are in the details panel: any other card says how many it holds ("1 quote").
     const where = i === this.selected ? ' in the details panel' : ''
-    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: Math.min(y, bottom - H * 1.2) })
+    // Under quotes it follows them; alone it is the face's foot, as a closed card's is, never a line under the name with the
+    // card empty below it (320 This week: ~50 px under "1 quote"), unless what lies over the map (the minimap) covers that.
+    const foot = bottom - H * 1.2, footClear = !this.avoid.some(r => overlap([o.x + pad * kk, o.y + foot * kk, wrap * kk, H * 1.2 * kk], r))
+    if (rest > 0) this.text(i, 'omore', shown ? `${rest} more ${word(rest)}${where}` : `${rest} ${word(rest)}${where}`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: shown || !footClear ? Math.min(y, foot) : foot })
     if (this.words.length > drawn) this.moreLines.push({ box: this.words[drawn], node: i })
     return true
   }
@@ -1676,7 +1706,7 @@ export class Renderer {
    * a line holds fewer than eight letters or the name stacks one word a line on three lines (a sliver: "A / ledger /
    * we / trust"), as it is drawn whole or not at all.
    */
-  private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
+  private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined; long: (s: number) => boolean } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
     const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
@@ -1688,7 +1718,10 @@ export class Renderer {
     for (let s = 23 * 0.72 * 0.9; s * k > 18; s *= 0.9) ladder.push(s)
     // A card inside the place first tries PLACE_NAME_PX and a step under it (16.2 px at 320), over its foot only: its foot
     // keeps its floor before its name grows.
-    const grown = this.tree.parent[i] === this.place && 23 * k < PLACE_NAME_PX ? [PLACE_NAME_PX / k, (PLACE_NAME_PX * 0.9) / k].filter(s => s > 23) : []
+    // A card in a column of a desktop product that is the place tries ROW_NAME_PX, in the room its row card has
+    // (model.ts productColumns: taller where the product's card leaves room): 1440 Atlas Payments drew 11 px names.
+    const P = this.place, row = P > 0 && this.data[P].kind === 'product' && this.tree.parent[this.tree.parent[i]] === P && !this.inReadProduct(P)
+    const grown = this.tree.parent[i] === this.place && 23 * k < PLACE_NAME_PX ? [PLACE_NAME_PX / k, (PLACE_NAME_PX * 0.9) / k].filter(s => s > 23) : row && 23 * k < ROW_NAME_PX ? [ROW_NAME_PX / k] : []
     const sizes = ladder.filter(s => s >= least)
     // A card in the place so small that 23 units is under 11 px (a 320 epic's items two across, 112 px wide) names itself at
     // 11 px, on more lines, rather than under its floor; a neighbour stays under the place's cap.
@@ -1696,10 +1729,19 @@ export class Renderer {
     const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
     const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
     const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefgh', true) * s) / FONT_PX
-    // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
+    // A long name: one that neither fits over its foot at s nor in three lines. It is cut with "…" in the lines its card
+    // holds over its foot, `most` at most (three, four on a narrow product's landing), never shrunk under its siblings nor
+    // the card's foot (closedShare): 1440 This week drew a 110-letter name at 10.7 px beside 21.4, and 390 Harbor every
+    // name at 11.9 for one of 70 letters.
+    const most = this.cam.w < NARROW_W && this.data[this.place]?.kind === 'product' ? 4 : 3
+    const long = (s: number) => !fits(s, fit(s, room)) && !fits(s, 3)
+    // Over its foot where it fits there; a long name as above (all the card where its foot leaves it one line); else in all
+    // the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
-      return fits(s, n) ? n : Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
+      if (fits(s, n)) return n
+      if (long(s)) return Math.min(most, n >= 2 ? n : fit(s, all))
+      return Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
     }
     const stacked = (s: number) => { const ls = this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)); return p.cut && ls.length >= 3 && ls.every(l => !l.trim().includes(' ')) }
     const whole = (s: number) => wide(s) && fits(s, lines(s)) && !stacked(s)
@@ -1708,7 +1750,7 @@ export class Renderer {
     // A name that keeps its foot only a little under floor takes that size for itself, never for its siblings
     // (closedShare reads `size`): "Stop the white flash…" at 390 dropped its "1 quote" for 2 px.
     const footed = over == null && (d.foot || d.blockers) ? [0.97, (floor - 0.5) / floor].map(f => least * f).find(s => overFoot(s)) : undefined
-    return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed }
+    return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed, long: (s: number) => wide(s) && long(s) }
   }
 
   /**
@@ -1749,16 +1791,21 @@ export class Renderer {
    */
   private closedShare(p: number): number {
     const q = this.tree.parent[p], kind = this.data[p]?.kind
-    if (q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
-    return Math.min(...this.tree.children[q].filter(c => this.innerShown(c) > 0.02).map(c => this.ownShare(c)))
+    const cols = q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done') ? [p] : this.tree.children[q].filter(c => this.innerShown(c) > 0.02)
+    // The least of the names', save a long one (nameFit `long`) at the size the rest share: that one is cut there, so one
+    // long name never pulls its siblings', nor the product's, size down. Smallest first, while the next least makes it long.
+    const names = cols.flatMap(c => this.closedNames(c)).sort((a, b) => a.px - b.px)
+    while (names.length > 1 && names[0].long(names[1].px)) names.shift()
+    return names[0]?.px ?? Infinity
   }
 
-  private ownShare(p: number): number {
+  /** Each closed card's name in container p this frame: the size in CSS px it fits whole at, and whether it is long at a size. */
+  private closedNames(p: number): ClosedName[] {
     const key = `${this.frameNo}|${p}`
     const hit = this.shareMemo.get(p)
     if (hit && hit[0] === key) return hit[1]
     const tall = this.tall ? this.screenRect(this.tall.node) : null
-    let share = Infinity
+    const names: ClosedName[] = []
     for (const c of this.tree.children[p]) {
       const kind = this.data[c].kind
       if (kind !== 'item' && kind !== 'epic') continue
@@ -1770,10 +1817,10 @@ export class Renderer {
       const part = this.facePart(c, true)
       if (!part) continue
       const fit = this.nameFit(c, part.k, [part.lw, part.lh], part.p)
-      if (fit.whole(fit.size)) share = Math.min(share, fit.size * part.k)
+      if (fit.whole(fit.size)) names.push({ px: fit.size * part.k, long: px => fit.long(px / part.k) })
     }
-    this.shareMemo.set(p, [key, share])
-    return share
+    this.shareMemo.set(p, [key, names])
+    return names
   }
   /**
    * What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide.
@@ -1806,7 +1853,7 @@ export class Renderer {
     // keeps for them, less on a small card), or neither.
     // Its size keeps pace with the name (footPxAt) where the card has room for that over the words above; else as before.
     const tail = (name: number, bar: boolean) => {
-      if (!this.shows(i, 'title')) return
+      if (!this.shows(i, 'title') && !this.shows(i, 'tsticky')) return
       const gap = low + Math.min(4, 4 / o.k) - 1e-6, units = (px: number) => Math.ceil((px / o.k) * 4) / 4
       // A tally that says where else its epic is takes two lines where one does not hold it (twoRowFoot).
       const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows; return { fs, fy, by: fy - 8, px } }
@@ -1823,9 +1870,10 @@ export class Renderer {
         // At the size its siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it:
         // never shrunk to the part the map's edge leaves of it.
         const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / o.k
-        const shared = share < Infinity && own.whole(share) ? share : own.size
+        // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
+        const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
         // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
-        const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
+        const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
         // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390
@@ -1874,7 +1922,22 @@ export class Renderer {
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         // A product the map's edge cuts too narrow for its name at its size keeps it as a small label pinned in the part that
         // shows, as a band the top edge cuts does: no product on the map is a nameless sliver (a pinch stopped in a gutter).
-        if (cut && !this.shows(i, 'title')) { pin(PARENT_PX); break }
+        // With CUT_FACE_PX or more of it in view both ways it keeps its bar and foot under that label (390: a 174 x 172 px
+        // part of Trailhead after flicks said only its name).
+        if (cut && !this.shows(i, 'title')) {
+          const kept = Math.min(lw, lh) * o.k >= CUT_FACE_PX
+          // Its label there as large as it goes whole, up to its name's size, so its foot is never larger than it.
+          let px = PARENT_PX
+          if (kept) for (let s = size * o.k; s > PARENT_PX; s *= 0.9) if (this.labelSpots(i, [o.x, o.y, lw * o.k, lh * o.k], s, false).length) { px = s; break }
+          pin(px)
+          const label = this.labels.get(`${i}|tsticky`)?.t
+          if (kept && label?.visible) {
+            const b = label.getBounds()
+            low = (b.y + b.height - o.y) / o.k
+            tail(px / o.k, true)
+          }
+          break
+        }
         if (!this.shows(i, 'title')) break
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
@@ -2757,6 +2820,8 @@ function mapPart(r: [number, number, number, number], w: number, h: number): [nu
 type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean }
 /** On a side the map's edge cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
 const CUT_PAD_PX = 6
+/** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
+const CUT_FACE_PX = 120
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k

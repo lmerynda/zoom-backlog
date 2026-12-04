@@ -288,12 +288,18 @@ export const READ_FOOT_PX = 12
 /** The name size (CSS px) a card in a product read by width is sized to hold at its landing, up to its 23 units: no larger, so one across on a 320 phone, at 0.95 px a unit, keeps its cards short. */
 export const READ_NAME_PX = 16
 
-/** How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line. */
+/**
+ * How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line,
+ * save a word longer than the line: that one breaks after its hyphens, as render.ts wrap breaks it.
+ */
 export function boldLines(text: string, size: number, room: number): number {
   let lines = 1, at = 0
   for (const w of text.split(/\s+/).filter(Boolean)) {
-    const ww = emWidth(w) * size, sp = at ? emWidth(' ') * size : 0
-    if (at > 0 && at + sp + ww > room) { lines++; at = ww } else at += sp + ww
+    const bits = w.includes('-') && emWidth(w) * size > room ? w.split(/(?<=-)(?=.)/) : [w]
+    bits.forEach((b, n) => {
+      const ww = emWidth(b) * size, sp = at && !n ? emWidth(' ') * size : 0
+      if (at > 0 && at + sp + ww > room) { lines++; at = ww } else at += sp + ww
+    })
   }
   return lines
 }
