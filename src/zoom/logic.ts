@@ -333,6 +333,23 @@ export function ceilingCard(t: CardTree, wx: number, wy: number): number {
 }
 
 /**
+ * Whether world point (wx, wy), inside card `holder` and on none of its cards, is in a gutter between two of them: a
+ * card each side of it across, both beside it, or one above and one below it, both over it, no further apart than a
+ * quarter of the narrower (across) or the shorter (down) of the two. Anywhere else is the holder's empty body: the room
+ * under a program product's short quarter columns, 151 px between the row above and the row below.
+ */
+export function inGutter(t: CardTree, holder: number, wx: number, wy: number): boolean {
+  const rs = t.children(holder).map(c => t.rect(c))
+  const pair = (k: 0 | 1, at: number, other: number) => {
+    const by = rs.filter(r => r[1 - k] <= other && r[1 - k] + r[3 - k] >= other)
+    const before = by.filter(r => r[k] + r[k + 2] <= at).reduce<Rect | null>((b, r) => (!b || r[k] + r[k + 2] > b[k] + b[k + 2] ? r : b), null)
+    const after = by.filter(r => r[k] >= at).reduce<Rect | null>((b, r) => (!b || r[k] < b[k] ? r : b), null)
+    return !!before && !!after && after[k] - (before[k] + before[k + 2]) <= 0.25 * Math.min(before[k + 2], after[k + 2])
+  }
+  return pair(0, wx, wy) || pair(1, wy, wx)
+}
+
+/**
  * The screen point a pinch zooms about, for fingers whose midpoint is `at` on a map w x h: the midpoint itself where it
  * is on the map; off it (two fingers on the folded sheet's grip, below the map), the nearest point of `place` (the
  * place's card on screen) on the map, else the nearest point of the map. A pinch is never anchored where no card is.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ceilingCard, ceilingPx, type CardTree, type Rect } from '../../src/zoom/logic.ts'
+import { ceilingCard, ceilingPx, inGutter, type CardTree, type Rect } from '../../src/zoom/logic.ts'
 
 /**
  * A portfolio (0) of two products (1, 2) with a gutter between them; product 1 holds This week (3) and This month (4)
@@ -36,5 +36,31 @@ describe('the zoom has a ceiling everywhere', () => {
     expect(ceilingPx(1440)).toBeCloseTo(1368)
     expect(ceilingPx(390)).toBe(520)
     expect(ceilingPx(0)).toBe(520)
+  })
+})
+
+describe('inGutter: a gutter between two cards, or the holder\'s empty body', () => {
+  // A program product (0) with a row of columns, the second short (1, 2, 3), and a row below (4, 5).
+  const prog: Rect[] = [[0, 0, 1000, 700], [20, 60, 140, 380], [173, 60, 140, 114], [326, 60, 140, 380], [20, 453, 140, 114], [173, 453, 140, 114]]
+  const pk = [[1, 2, 3, 4, 5], [], [], [], [], []]
+  const pt: CardTree = { rect: i => prog[i], children: i => pk[i] }
+  it('between two columns side by side, 13 apart: a gutter', () => {
+    expect(inGutter(pt, 0, 166, 100)).toBe(true)
+    expect(inGutter(tree, 1, 640, 500)).toBe(true)
+  })
+  it('between a row and the row below, 13 apart: a gutter', () => {
+    expect(inGutter(pt, 0, 90, 446)).toBe(true)
+  })
+  it('under a short column, 279 above the row below: the empty body', () => {
+    expect(inGutter(pt, 0, 240, 300)).toBe(false)
+    expect(inGutter(pt, 0, 240, 446)).toBe(false)
+  })
+  it('above the columns (the band), past the last column or past every row: the empty body', () => {
+    expect(inGutter(pt, 0, 90, 30)).toBe(false)
+    expect(inGutter(pt, 0, 700, 100)).toBe(false)
+    expect(inGutter(pt, 0, 90, 650)).toBe(false)
+  })
+  it('a holder with no cards has no gutter', () => {
+    expect(inGutter(tree, 4, 900, 500)).toBe(false)
   })
 })

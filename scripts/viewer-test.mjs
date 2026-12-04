@@ -7105,6 +7105,24 @@ try {
       await shot14(p, `C3-${size}-long-drag`)
       await p.context().close()
     }
+
+    // C4: 1440 Atlas Payments, the wheel turned over the empty body under its short Q2 2027 column, 15 px above the row
+    // below: it stops at the product's landing and says "Point at a card to go further in" (five notches went from z 3.94
+    // to 13.07 on nothing, and said nothing).
+    {
+      const p = await open14('d1440', '?in=p:atlas-payments'), a = await look14(p), box = await p.locator('#canvas').boundingBox()
+      const [q2, below] = await p.evaluate(() => ['h:atlas-payments:2027-Q2', 'h:atlas-payments:2028-Q4'].map(id => window.__zb.cardRect(id)))
+      const at = [q2[0] + q2[2] / 2, below[1] - 15]
+      const on = await p.evaluate(([x, y]) => window.__zbCards().filter(c => x >= c.box[0] && y >= c.box[1] && x <= c.box[0] + c.box[2] && y <= c.box[1] + c.box[3]).map(c => c.id), at)
+      await p.mouse.move(box.x + at[0], box.y + at[1])
+      await p.evaluate(() => { window.__said14 = ''; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said14 = n.textContent }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+      for (let k = 0; k < 5; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(120) }
+      await rest14(p)
+      const b = await look14(p), said = await p.evaluate(() => window.__said14)
+      check('R14 C4 1440: the wheel over Atlas Payments\' empty body stops at its landing and says to point at a card', on.every(id => id === 'p:atlas-payments') && b.here === 'p:atlas-payments' && b.z <= a.z * 1.01 && said.startsWith('Point at a card'), `under the pointer ${on.join(',')}; ${a.z.toFixed(2)} -> ${b.z.toFixed(2)} ${b.here}; "${said}"`)
+      await shot14(p, 'C4-1440-body-wheel')
+      await p.context().close()
+    }
   }
   // ======== end Round fourteen camera
 

@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -1241,10 +1241,13 @@ class App implements Ctx {
     const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, wx, wy)
     // On a desktop, over a column's or an epic's band or a gap between its cards, the wheel stops at that card's
     // landing, which stays the place: it never dives on to the nearest card (1440 This week's band reached z 20.85 on
-    // "Sync you can trust", 43% of the map blank band). A gutter between a product's columns still dives on to the nearest
-    // column (round seven K1); a map read by width rests on its landings (restOnLanding).
+    // "Sync you can trust", 43% of the map blank band). So too over a product's band or its empty body (1440 Atlas
+    // Payments, five notches under its short quarter columns went from z 3.94 to 13.07 on nothing). A gutter between a
+    // product's columns still dives on to the nearest column (round seven K1, logic.ts inGutter); a map read by width rests
+    // on its landings (restOnLanding).
     const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
-    if (!this.builds?.read && tall <= 0 && holder > 0 && t.nodes[holder].kind !== 'product' && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
+    const gutter = () => t.nodes[holder].kind === 'product' && inGutter({ rect: i => this.rectOf(i), children: i => t.children[i] }, holder, wx, wy)
+    if (!this.builds?.read && tall <= 0 && holder > 0 && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh) && !gutter()) {
       const l = this.landing(holder, true)
       if (l.node === holder) return { z: l.view[2], card: holder, band: true }
     }
