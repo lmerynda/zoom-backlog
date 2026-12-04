@@ -43,6 +43,8 @@ const COLUMN_TITLE = 26, COLUMN_SUB = 22
 const SUB_K = 0.6, SUB_PAD_PX = 16
 /** A window under a small name may take its floor (11 px) up to this share of the name's size, rather than be left out. */
 const SUB_K_FLOOR = 0.7
+/** On a narrow map's product landing, where a window's floor is READ_FLOOR_PX (goalFloor), it may take up to this share: 390's quarters keep "Apr to Jun" at 12 px under 15.8. */
+const SUB_K_READ = 0.78
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
@@ -324,7 +326,7 @@ export class Renderer {
     const n = tree.size
     this.openMemo = new Float32Array(n); this.openStamp = new Int32Array(n).fill(-1)
     this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1); this.drawnStamp = new Int32Array(n).fill(-1)
-    this.nameMemo = new Uint8Array(n); this.nameStamp = new Int32Array(n).fill(-1); this.shareMemo.clear()
+    this.nameMemo = new Uint8Array(n); this.nameStamp = new Int32Array(n).fill(-1); this.shareMemo.clear(); this.sideMemo.clear()
     for (const l of this.labels.values()) l.t.destroy()
     this.labelNode.clear()
     for (const s of this.iconSprites.values()) s.destroy()
@@ -1777,6 +1779,41 @@ export class Renderer {
   }
 
   /**
+   * Item or epic i's name size on its closed face at scale k in its `lw` x `lh` part with insets p (facePart): the size its
+   * siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it, never shrunk to the
+   * part the map's edge leaves of it; `own` its fit on its whole card, `fit` in the part that shows.
+   */
+  private cardName(i: number, k: number, lw: number, lh: number, p: Pads) {
+    const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / k
+    // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
+    const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
+    // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
+    const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared
+    return { own, size, fit: p.cut ? this.nameFit(i, k, [lw, lh], p) : own }
+  }
+
+  /**
+   * Whether a closed item or epic in container `parent` that the map's side cuts is its pinned label this frame (its name
+   * not whole in the part that shows): then every one the side cuts is (face), so a cut column reads in one style.
+   */
+  private sideLabels(parent: number): boolean {
+    const hit = this.sideMemo.get(parent)
+    if (hit && hit[0] === this.frameNo) return hit[1]
+    let any = false
+    for (const c of this.tree.children[parent]) {
+      const kind = this.data[c].kind
+      if ((kind !== 'item' && kind !== 'epic') || this.innerShown(c) > 0.02 || this.faceOpen(c)) continue
+      const part = this.facePart(c)
+      if (!part || !part.p.side) continue
+      const { size, fit } = this.cardName(c, part.k, part.lw, part.lh, part.p)
+      if (!fit.whole(size)) { any = true; break }
+    }
+    this.sideMemo.set(parent, [this.frameNo, any])
+    return any
+  }
+  private sideMemo = new Map<number, [number, boolean]>()
+
+  /**
    * The size in CSS px item i's name shares with its siblings' (the items and epics of one column or epic) this frame,
    * closed faces and open ones alike: the largest every sibling fits its name whole at on its whole card (each one's
    * nameFit, on the map or not, cut by its edge or not), and never larger than an open face's own name. So a name's size
@@ -1874,18 +1911,16 @@ export class Renderer {
       case 'epic': {
         // At the size its siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it:
         // never shrunk to the part the map's edge leaves of it.
-        const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / o.k
-        // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
-        const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
-        // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
-        const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
+        const { own, size, fit } = this.cardName(i, o.k, lw, lh, p)
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
         // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390
         // Payments drew one cut card's 11 px name beside its neighbour's 13 px label), else those lines with the last ending
         // in "…" (more below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all.
         // No visible card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where
-        // a label fits.
+        // a label fits. A card the map's side cuts in a column where a sibling cut there is its label is a label too: one
+        // style per cut column (200% This week's neighbour drew "Search that finds things" at 22 px over a 13 px label).
+        if (p.side && this.sideLabels(this.tree.parent[i])) { pin(Math.min(PARENT_PX, size * o.k)); break }
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
           if (p.below && rows >= 1 && rows < own.lines(size)) pin(size * o.k)
@@ -2068,6 +2103,18 @@ export class Renderer {
   }
 
   /**
+   * The least a column band's goal, dates and Done's count are drawn at, in its units at scale k in a band hh units tall
+   * (quarter units): BAND_PX, and on a narrow map READ_FLOOR_PX in the product that is the place, whose columns are what it
+   * reads by (390 Atlas Payments drew 10.5 px goals and 11 px dates under 15.8 px names), save where that costs its goals
+   * their second line (twoLineGoal: 200% drew This month's goal whole on two lines at 11.4 px, one cut at 12).
+   */
+  private goalFloor(i: number, k: number, hh: number) {
+    const q = (px: number) => Math.ceil((px / k) * 4) / 4, fl = q(BAND_PX), read = q(READ_FLOOR_PX)
+    if (this.cam.w >= NARROW_W || this.tree.parent[i] !== this.place) return fl
+    return twoLineGoal(hh, goalPad(fl)) >= fl && twoLineGoal(hh, goalPad(read)) < read ? fl : read
+  }
+
+  /**
    * The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar.
    * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
    */
@@ -2157,16 +2204,16 @@ export class Renderer {
         // At the size the product's row of columns shares (bandRow): a column the map cuts keeps it, whole or not at all.
         const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
         if (!this.shows(i, 'htitle')) break
-        const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
+        const fl = this.goalFloor(i, o.k, hh), subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
         // Its goal under its name by NAME_OVER at least: a name too small to stand over a goal at its floor leaves it to Details.
-        const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
+        const top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
         // narrow for that, as far in as the name is from the other edge (9 units: Harbor's This week at 1440); else the band
         // leaves it to the column's closed face and Details. Under a name whose SUB_K is under that floor, the window takes the
         // floor where that is at most SUB_K_FLOOR of the name: a phone's 15.8 px column names keep their dates.
-        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * SUB_K_FLOOR + 1e-9 ? dfl : 0)
+        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * (fl * o.k >= READ_FLOOR_PX - 1e-6 ? SUB_K_READ : SUB_K_FLOOR) + 1e-9 ? dfl : 0)
         const at = (pad: number) => {
           const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) : 0
           return { pad, size: fit >= dfl - 1e-9 ? Math.max(dfl, Math.floor(fit * 4) / 4) : 0 }
@@ -2186,7 +2233,7 @@ export class Renderer {
         // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
         {
           // At the size its sibling columns draw their goals.
-          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
+          const fl = this.goalFloor(i, o.k, hh), top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
           if (top == null) break
           const s0 = this.bandGoal(this.tree.parent[i], top, fl, hh)
           const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)
@@ -2720,7 +2767,9 @@ export class Renderer {
       // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
       const e0 = Math.max(4, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
       for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
-      const spots = [...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
+      // Any card's foot spot tries the ring's 8 px first, so a stub does not hug its border where its line has room for that
+      // (390 Sync epic: "+1 link" 4 px from the queue's corner, 8 once the queue was selected).
+      const spots = [...(foot ? spotsAt(Math.max(RING_CLEAR, inner)).slice(0, 1) : []), ...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
       const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
       if (!at) continue
       const [x, y] = at
@@ -2825,8 +2874,8 @@ function mapPart(r: [number, number, number, number], w: number, h: number): [nu
   return [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
 }
 
-/** A closed face's insets in its card's units, whether the map's edge cuts it, and whether only its foot is cut (`below`). */
-type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean }
+/** A closed face's insets in its card's units, whether the map's edge cuts it, whether only its foot is cut (`below`), and whether a side is (`side`). */
+type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean; side: boolean }
 /** On a side the map's edge cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
 const CUT_PAD_PX = 6
 /** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
@@ -2834,7 +2883,7 @@ const CUT_FACE_PX = 120
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k
-  return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b, below: cut.b && !cut.l && !cut.t && !cut.r }
+  return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b, below: cut.b && !cut.l && !cut.t && !cut.r, side: cut.l || cut.r }
 }
 
 /** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
