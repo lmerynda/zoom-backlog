@@ -6273,7 +6273,8 @@ try {
         return parts.find(([a, b, c, d]) => c - a >= 40 && d - b >= 22)
       }
       const blank = [], feet = []
-      for (const c of window.__zbCards()) if (seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
+      // (Round thirteen F3: a card the map's edge leaves too narrow for eight letters of a label is a faded peek, named nowhere.)
+      for (const c of window.__zbCards()) if (!c.peek && seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
       for (const c of window.__zbBands()) if (seen(c.box) && !words.some(t => t.id === c.id && ['htitle', 'hsticky', 'hparent'].includes(t.role))) blank.push(`band ${c.id} ${c.box.map(Math.round)}`)
       for (const c of window.__zbCards().filter(c => c.id.startsWith('i:'))) {
         const name = words.find(t => t.id === c.id && t.role === 'title'), need = !name ? 0 : name.px >= 13.95 ? 12 : name.px >= 12.95 ? 11 : 0
@@ -6557,7 +6558,7 @@ try {
           const p = await open13(size, q)
           const v = await p.evaluate(() => {
             const H = document.getElementById('stage').clientHeight, words = window.__zbText().filter(x => x.alpha > 0.5), by = new Map()
-            for (const c of window.__zbCards().filter(c => /^i:/.test(c.id) && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
+            for (const c of window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
               const w = words.find(x => x.id === c.id && (x.role === 'title' || x.role === 'tsticky')), k = Math.round(c.box[1])
               if (w) (by.get(k) ?? by.set(k, []).get(k)).push(`${w.role}@${w.px.toFixed(1)}`)
             }
