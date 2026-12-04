@@ -218,7 +218,7 @@ class App implements Ctx {
         if (this.cam.flying) this.renderer.anchor = null
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
         // card held from before it (a column that spans a phone's width, held after its product's crumb was tapped).
-        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = this.where()
+        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.setPlace(this.where())
         // Resting where it landed, the go-to's place is the place a drag from here keeps (render.ts findHere).
         if (this.aim && this.atAim()) this.renderer.hereZ = this.cam.z
         this.dirty = this.renderer.draw(now)
@@ -1600,10 +1600,11 @@ class App implements Ctx {
       // A name is whole, but a rest that leaves the map mostly empty (a 13 px label in a corner over 80% blank at 1440;
       // over half the stage black on a phone) eases at the same zoom to bring cards in (logic.ts fillPan). On a desktop a
       // card counts by its face, an open one by its band; on a phone an open card counts whole, a product not at all: what
-      // is empty there is the black between products.
-      const phone = matchMedia(PHONE).matches, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
+      // is empty there is the black between products. At the portfolio the products are the cards, counted whole (390: a
+      // drag rested 70% black, its cards counted as none).
+      const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
       for (let i = 1; i < t.nodes.length; i++) {
-        if (r.innerShown(t.parent[i]) < 0.5 || (phone && t.nodes[i].kind === 'product')) continue
+        if (r.innerShown(t.parent[i]) < 0.5 || (phone && !portfolio && t.nodes[i].kind === 'product')) continue
         const [x, y, w, hh] = r.screenRect(i)
         if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
         faces.push(!phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh])

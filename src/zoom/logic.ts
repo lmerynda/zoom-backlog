@@ -515,24 +515,41 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
  * stage, else the card inside it that holds the stage's centre and covers `least`, else the largest of those covering
  * `share`, and so on no deeper than `depth`
  * cards. So a long drag from Harbor's Later that leaves Ledgerly over 41% of a 390 phone's map, and no other product on
- * it, names Ledgerly, not "Portfolio · 3 products".
+ * it, names Ledgerly, not "Portfolio · 3 products". A drag names a product or a column; an epic or an item (`kinds.card`)
+ * only where its face covers CARD_NAMED of the stage (320: a flick off Harbor named "Stop the white flash…" with three
+ * equal week cards on the map); and no deeper than `depth`, except one column further where it fills COLUMN_FILLS.
  */
-export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, share = 0.25, least = 0.15): number[] {
-  const out = [...from]
+export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, kinds: PannedKinds = {}, share = 0.25, least = 0.15): number[] {
   const cover = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     return (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0))) / (W * H)
   }
   const mid = (c: number) => { const [x, y, w, h] = map.rect(c); return W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h }
+  const named = (c: number) => !kinds.card?.(c) || cover(c) >= CARD_NAMED
+  // The cards that still hold the view are kept only while an epic or an item among them shows its face over half the stage.
+  const out = [...from]
+  while (out.length > 1 && !named(out.at(-1)!)) out.pop()
   while (out.length < depth) {
-    const kids = map.children(out.at(-1)!).map(c => ({ c, k: cover(c) }))
+    const kids = map.children(out.at(-1)!).filter(named).map(c => ({ c, k: cover(c) }))
     const big = kids.filter(k => k.k >= share)
     const next = big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
     if (next == null) break
     out.push(next)
   }
+  // One level further only for a column that fills the stage (1440, Trailhead named while only its This week showed).
+  if (out.length >= depth) {
+    const col = map.children(out.at(-1)!).find(c => !!kinds.column?.(c) && cover(c) > COLUMN_FILLS)
+    if (col != null) out.push(col)
+  }
   return out
 }
+
+/** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
+export interface PannedKinds { card?(i: number): boolean; column?(i: number): boolean }
+/** The least share of the stage an epic's or an item's face covers for a drag to name it the place. */
+export const CARD_NAMED = 0.5
+/** The share of the stage over which a column is named the place after a drag, one level under the place before it. */
+export const COLUMN_FILLS = 0.8
 
 /**
  * The map stage as a landing sees it: its size in CSS px and the parts of it nothing floats over (the minimap, the
