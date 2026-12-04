@@ -2164,7 +2164,7 @@ export class Renderer {
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
           if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
-          if (!whole && this.wrap(this.data[i].title, px, true, b - a, 1)[0].replace('…', '').trimEnd().length < 8) break
+          if (!whole && !this.eightOn(i, px, b - a)) break
           this.text(i, role, this.data[i].title, { k: 1, x: a, y: top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: b - a, maxLines: lines, color: this.titleColor(o), bold: true, whole, clip })
           if (this.shows(i, role)) return
         }
@@ -2172,16 +2172,16 @@ export class Renderer {
     }
   }
 
-  /** The width in CSS px of eight letters and an ellipsis of a bold label `px` tall: the least a label cut short keeps. */
-  private eightPx(px: number) { return (this.width('abcdefgh…', true) * px) / FONT_PX }
+  /** Whether card i's name set bold `px` tall in a line `room` px wide keeps eight characters before its "…": the least a label cut short says. */
+  private eightOn(i: number, px: number, room: number) { return this.wrap(this.data[i].title, px, true, room, 1)[0].replace('…', '').trimEnd().length >= 8 }
 
   /**
-   * Whether a part `sw` x `sh` px of card i holds its pinned label (pinName): eight letters of it at PARENT_PX, or its
+   * Whether a part `sw` x `sh` px of card i holds its pinned label (pinName): eight characters of it at PARENT_PX, or its
    * whole name on the lines the part holds. A card the map's edge leaves less of is a peek, not a blank box.
    */
   private holdsLabel(i: number, sw: number, sh: number): boolean {
     const room = sw - 2 * CUT_PAD_PX, lines = Math.max(1, Math.min(3, Math.floor((sh - 2 * CUT_PAD_PX) / (PARENT_PX * 1.2))))
-    return room >= this.eightPx(PARENT_PX) || !this.wrap(this.data[i].title, PARENT_PX, true, room, lines).some(l => l.endsWith('…'))
+    return this.eightOn(i, PARENT_PX, room) || !this.wrap(this.data[i].title, PARENT_PX, true, room, lines).some(l => l.endsWith('…'))
   }
 
   /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */

@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { besideHeight, CARD_H, CARD_W, contentAspect, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, rowCardHeight, STACK_MAX, stackColumns, stackScale, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
+import { besideHeight, CARD_H, CARD_W, contentAspect, emWidth, epicCard, PRODUCT_PAD, READ_FOOT_PX, readBand, readCard, ROW_H, rowCardHeight, STACK_MAX, stackColumns, stackScale, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -228,9 +228,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       if (epics === 'open') return n ? epicCard(n, read) : null
       // Folded, an epic is its name, bar and count; an epic with no items here yet as well ("Share a note by link" at 390
       // was a row card with its summary cut to fill it). A count that says where else the epic is (a copy's home, a home's
-      // items elsewhere) keeps two lines.
-      const e = openById.get(epic), away = !!e && (e.horizon !== h || kidsOf(epic).some(c => c.status === 'open' && c.horizon !== e.horizon))
-      return rowCard(rowCardHeight(e?.title ?? '', away ? 2 : 1, true, scale))
+      // items elsewhere) keeps two lines where one at READ_FOOT_PX does not hold it (a 320 phone's one across does).
+      const e = openById.get(epic), progress = tally(kidsOf(epic)), away = e ? kidsOf(epic).filter(c => c.status === 'open' && c.horizon !== e.horizon).length : 0
+      const foot = !e ? '' : e.horizon !== h ? copyFoot(progress, e.horizon) : away ? `${tallyText(progress, 'No items yet')} · ${away} elsewhere` : ''
+      return rowCard(rowCardHeight(e?.title ?? '', foot && emWidth(foot) * READ_FOOT_PX > (CARD_W - 32) * scale ? 2 : 1, true, scale))
     }
     // Beside them, an item is as tall as its open face at an epic's landing needs (layout.ts besideHeight), its band as
     // tall in units as a row card's.
