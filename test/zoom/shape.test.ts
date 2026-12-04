@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, rowCardHeight } from '../../src/zoom/layout.ts'
+import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -219,15 +219,19 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree.nodes.find(n => n.id === 'i:e')!.size).toBeUndefined()
   })
   it('folded, an item or Done\'s card is as tall as its closed face at the product\'s landing: its name at 23 units over a 12 px foot (council round thirteen F2)', () => {
-    const scale = 0.6, one = rowCardHeight('Fix ledger docs', 1, false, scale), four = rowCardHeight('Stop the white flash of the dark theme at launch', 1, false, scale)
-    // Each line of name 23 units and a fifth; a foot at 12 px on screen (20 units at 0.6 px a unit), an epic's bar 8 more.
-    expect(four - one).toBeCloseTo(3 * 23 * 1.2, 6)
-    expect(rowCardHeight('Fix ledger docs', 1, true, scale) - one).toBe(8)
+    const scale = 0.6, long = 'Stop the white flash of the dark theme at launch', four = rowCardHeight(long, 1, false, scale)
+    // Each line of name 23 units and a fifth ("Stop the white flash of the dark" takes three, the whole name four); a foot at
+    // 12 px on screen (20 units at 0.6 px a unit); an epic's bar 8 more.
+    expect(four - rowCardHeight('Stop the white flash of the dark', 1, false, scale)).toBeCloseTo(23 * 1.2, 6)
+    expect(rowCardHeight(long, 1, true, scale) - four).toBe(8)
     // A tally that says where else its epic is ("0 of 3 done ·" over "in This week") keeps a second foot line.
-    expect(rowCardHeight('Fix ledger docs', 2, true, scale) - rowCardHeight('Fix ledger docs', 1, true, scale)).toBeCloseTo(20 * 1.2, 6)
-    expect(one - rowCardHeight('Fix ledger docs', 0, false, scale)).toBeGreaterThanOrEqual(20 * 1.2)
-    // A larger scale (a 320 phone's one across) keeps the face's own 15.5-unit foot; no scale at all stays finite.
-    expect(rowCardHeight('Fix ledger docs', 1, false, 2)).toBeLessThan(one)
+    expect(rowCardHeight(long, 2, true, scale) - rowCardHeight(long, 1, true, scale)).toBeCloseTo(20 * 1.2, 6)
+    expect(four - rowCardHeight(long, 0, false, scale)).toBeGreaterThanOrEqual(20 * 1.2)
+    // Never shorter than before: a short name keeps a row card's ROW_H, a folded epic its foldedHeight.
+    expect(rowCardHeight('Fix ledger docs', 1, false, scale)).toBe(ROW_H)
+    expect(rowCardHeight('Sync', 1, true, 2)).toBe(FOLDED_ONE)
+    // A larger scale (a 320 phone's one across) sizes for 16 px names and the face's own 15.5-unit foot; no scale stays finite.
+    expect(rowCardHeight(long, 1, false, 2)).toBeLessThan(four)
     expect(Number.isFinite(rowCardHeight('', 2, true, 0))).toBe(true)
     expect(boldLines('', 23, 100)).toBe(1)
     expect(boldLines('Ünïcödé '.repeat(9), 23, 100)).toBeGreaterThan(1)
@@ -240,7 +244,7 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
   })
   it('open, an item beside the epic is as tall as its open face needs, never taller than a row card', () => {
     const open = build('open'), folded = build('folded'), w = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:w')!]
-    expect(w(folded).size![1]).toBeLessThan(ROW_H)
+    expect(w(folded).size![1]).toBe(ROW_H)
     const h = w(open).size![1]
     expect(h).toBeLessThan(ROW_H * 0.8)
     expect(w(open).header * h).toBeCloseTo(0.16 * CARD_H, 6)

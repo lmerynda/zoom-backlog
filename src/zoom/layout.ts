@@ -304,14 +304,25 @@ export function boldLines(text: string, size: number, room: number): number {
  * units on the lines that takes (four at most: a longer name shrinks) over its foot of `footLines` lines (none, one, or
  * two for an epic's tally that says where else it is: render.ts footRows) at READ_FOOT_PX, an epic's bar between. So no
  * name there shrinks to fit a row card of 110 units (390 Harbor drew every name at 11 px, its feet at 10, for "Stop the
- * white flash of the dark theme at launch"), and a one-line name leaves no empty half card under it.
+ * white flash of the dark theme at launch"). Never shorter than before (an epic's foldedHeight, else a row card's ROW_H):
+ * a card grows where its face needs it, and a 320 phone's column landings keep the frames their links are drawn for.
  */
 export function rowCardHeight(title: string, footLines: 0 | 1 | 2, bar: boolean, scale: number): number {
   const n = Math.min(CARD_NAME_UNITS, READ_NAME_PX / Math.max(scale, 1e-6)), pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (CARD_W - 32 - n * 1.45) * 0.96))
   // The foot's size as the face rounds it, up to a quarter unit, and ROW_SLACK for the face's own measure.
   const fs = Math.ceil(Math.max(15.5, READ_FOOT_PX / Math.max(scale, 1e-6)) * 4) / 4
-  return pads + lines * n * 1.2 + (footLines ? 4 + fs * 1.2 * footLines : 2) + (bar ? 8 : 0) + ROW_SLACK
+  return Math.max(bar ? foldedHeight(title) : ROW_H, pads + lines * n * 1.2 + (footLines ? 4 + fs * 1.2 * footLines : 2) + (bar ? 8 : 0) + ROW_SLACK)
 }
+
+/**
+ * The height in units of an epic folded in a product read by width before its face asks more (rowCardHeight): a name of
+ * one line at a product's landing (18 units beside its icon on a row card's 190 units, in the face's glyph widths:
+ * emWidth) takes FOLDED_ONE units, a longer one a row card's ROW_H.
+ */
+export function foldedHeight(title: string): number {
+  return emWidth(title) * 18 <= 190 ? FOLDED_ONE : ROW_H
+}
+export const FOLDED_ONE = 80
 /** Units a row card read by width keeps over what its face is measured to need (rowCardHeight). */
 const ROW_SLACK = 4
 
