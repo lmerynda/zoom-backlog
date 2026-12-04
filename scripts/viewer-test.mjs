@@ -6623,7 +6623,10 @@ try {
       const p = await open13(size, '?in=h:atlas-payments:2027-Q3')
       const s = await stub13(p, 'i:it-paym-3-5')
       if (s) await tap13(p, s)
-      for (const r of await p.evaluate(ring13)) if (r.stub) insets13.push({ at: size, ...r })
+      // (Round fifteen C5: the tap rests on the epic's landing, where the item it selects is drawn and ringed and its link
+      // is a chip naming the far card, no longer a stub inside the ringed epic.)
+      const sel = await p.evaluate(() => ({ sel: window.__zb.selected(), ringed: window.__zbRing()?.id ?? null }))
+      for (const r of await p.evaluate(ring13)) insets13.push({ at: size, ...sel, ...r })
       await shot13(p, `L4-${size}-stub-ringed`)
       await p.context().close()
     }
@@ -6632,7 +6635,7 @@ try {
     check(`R13 L4 ${offRing13.length} chips beside a ring: none on the ring as painted, desktop ones 8 px or more off it`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
     const curved13 = ticks13.filter(r => !r.tick.known || r.tick.at < Math.max(r.tick.card[0], r.tick.pill[0]) - 0.5 || r.tick.at > Math.min(r.tick.card[1], r.tick.pill[1]) + 0.5)
     check(`R13 L4 ${ticks13.length} ticks: each meets its card and its pill on their flat edges, past their rounded corners`, ticks13.length >= 4 && curved13.length === 0, curved13.slice(0, 4).map(r => `${r.at} "${r.text}" at ${Math.round(r.tick.at)} card ${r.tick.card.map(Math.round)} pill ${r.tick.pill.map(Math.round)}`).join(' | '))
-    check('R13 L4 390 and 200% Payments Q3 with the stub\'s item selected: "+1 link" keeps 8 px inside the ringed epic', insets13.length === 2 && insets13.every(r => r.inset != null && r.inset >= 8 - 0.5), insets13.map(r => `${r.at} ${r.inset}`).join(' | '))
+    check('R13 L4 390 and 200% Payments Q3, its stub tapped: the item is selected and ringed, its link a chip naming the far card off the ring', insets13.length === 2 && insets13.every(r => r.sel === 'i:it-paym-3-5' && r.ringed === r.sel && !r.stub && r.text.startsWith('blocks: Automate refund') && r.ring != null && r.ring >= 1 - 0.5), JSON.stringify(insets13.map(r => ({ at: r.at, sel: r.sel, ringed: r.ringed, text: r.text, ring: r.ring }))))
 
     // L6: 1440 and 1920 Sync epic, the queue selected: "blocks: Merge edits…" docks within 40 px of the queue, a short
     // tick to it (a line ran over the epic and down the map's edge to a chip 290 px away).
