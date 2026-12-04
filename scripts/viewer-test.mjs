@@ -7079,6 +7079,19 @@ try {
       check(`R14 N2 ${size}: after Show on the selected card moved away, and on its "moved back", focus names the card`, !!moved && !!back && a.ok && b.ok, `"${moved}" ${JSON.stringify(a.f)}; "${back}" ${JSON.stringify(b.f)}`)
       await p.context().close()
     }
+
+    // N3: one groomer change moves the selected dark-theme fix to Later and Export to This month: the notice names the
+    // selected card and where it went, the other counted, and Show goes to it (it said "Groomer changed 2 cards").
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash')
+      const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' }), upd14('dark-flash', { horizon: 'week' }, { horizon: 'later' })]), said = await note14(p)
+      const n = await p.evaluate(() => ({ name: document.querySelector('#undo-note .t')?.dataset.full ?? '', shown: document.querySelector('#undo-note .t')?.textContent ?? '' }))
+      await shot14(p, `N3-${size}-batch-notice`)
+      if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const v = await look14(p)
+      check(`R14 N3 ${size}: a groomer batch holding the selected card names it and its destination, the rest counted, and Show goes to it`, !!said && said.startsWith('Groomer moved "') && said.endsWith('" to Later and 1 more') && n.name.startsWith('Stop the white flash') && v.sel === 'i:dark-flash' && v.here === 'h:harbor:later', `"${said}" ${JSON.stringify(n)}; ${JSON.stringify(v)}`)
+      await undo14(seq); await p.context().close()
+    }
   }
   // ======== end round fourteen notices
 

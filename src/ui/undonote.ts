@@ -8,7 +8,7 @@
 // the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
-import type { Change, ProductState } from '../core/types.ts'
+import type { Change, Op, ProductState } from '../core/types.ts'
 import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
 import { horizonNodeId } from '../model.ts'
@@ -112,24 +112,36 @@ function show(o: Offer) {
  * What a change the groomer made says where the change log is out of sight: 'Groomer moved "…" to This month', and the
  * card its Show goes to; a plan's goal names its horizon ('Groomer changed This week's goal'), whose Show goes to that
  * horizon's column; null for a change of no card or plan (a source read) or not the groomer's. Seen from outside the
- * product (`from` the product the view is in, null for the portfolio), it names the product: '… in Harbor Notes'.
+ * product (`view.product` the product the view is in, null for the portfolio), it names the product: '… in Harbor
+ * Notes'. `view.selected` is the selected card's node id, null for none.
  */
-export function liveWords(c: Change, st: ProductState, from: string | null): { what: string; words: Words; node: string } | null {
+export function liveWords(c: Change, st: ProductState, view: { product: string | null; selected: string | null }): { what: string; words: Words; node: string } | null {
   if (c.actor !== 'groomer') return null
-  const after = from === st.product.id ? '' : `in ${st.product.name}`
+  const after = view.product === st.product.id ? '' : `in ${st.product.name}`
   const cards = c.ops.flatMap(op => (op.op === 'item.update' ? [op.id] : op.op === 'item.create' ? [op.item.id] : []))
   const plan = c.ops.find(op => op.op === 'plan.set'), hz = plan?.op === 'plan.set' ? (plan.after ?? plan.before)?.horizon : undefined
   if (!cards.length && hz) { const words = { lead: `Groomer changed ${horizonName(hz)}'s goal`, title: null, tail: '', next: null, after }; return { what: say(words), words, node: horizonNodeId(st.product.id, hz) } }
   if (!cards.length) return null
-  const node = `i:${cards[0]}`, title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
-  const out = (lead: string, name: string | null, tail = '', next: string | null = null) => { const words = { lead: `Groomer ${lead}`, title: name, tail, next, after }; return { what: say(words), words, node } }
-  if (c.ops.length > 1) return new Set(cards).size === 1 ? out('changed', title(cards[0])) : out(`changed ${new Set(cards).size} cards`, null)
-  const op = c.ops[0]
-  if (op.op === 'item.create') return out('added', clip(op.item.title), `to ${horizonName(op.item.horizon)}`)
-  if (op.op !== 'item.update') return null
-  const a = op.after
-  return a.status === 'done' ? out('marked', title(op.id), 'done') : a.status === 'dropped' ? out('dropped', title(op.id)) : a.status === 'open' ? out('reopened', title(op.id))
-    : a.horizon ? out('moved', title(op.id), `to ${horizonName(a.horizon)}`) : a.title ? out('renamed', clip(op.before.title ?? ''), 'to', clip(a.title)) : out('changed', title(op.id))
+  const title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
+  const out = (id: string, lead: string, name: string | null, tail = '', next: string | null = null, more = 0) => {
+    const words = { lead: `Groomer ${lead}`, title: name, tail, next, after: [more ? `and ${more} more` : '', after].filter(Boolean).join(' ') }
+    return { what: say(words), words, node: `i:${id}` }
+  }
+  /** One op of one card, said, with `more` other cards of its change counted after it. */
+  const one = (op: Op, more = 0) => {
+    if (op.op === 'item.create') return out(op.item.id, 'added', clip(op.item.title), `to ${horizonName(op.item.horizon)}`, null, more)
+    if (op.op !== 'item.update') return null
+    const a = op.after, said = (lead: string, tail = '') => out(op.id, lead, title(op.id), tail, null, more)
+    return a.status === 'done' ? said('marked', 'done') : a.status === 'dropped' ? said('dropped') : a.status === 'open' ? said('reopened')
+      : a.horizon ? said('moved', `to ${horizonName(a.horizon)}`) : a.title ? out(op.id, 'renamed', clip(op.before.title ?? ''), 'to', clip(a.title), more) : said('changed')
+  }
+  const ids = new Set(cards)
+  // A change of several cards that holds the selected one says what it did to that card, the others counted ('Groomer
+  // moved "…" to Later and 1 more'), and its Show goes there: the selection the change took away is the card you followed.
+  const mine = view.selected ? c.ops.filter(op => op.op === 'item.update' && `i:${op.id}` === view.selected) : []
+  if (ids.size > 1 && mine.length === 1) return one(mine[0], ids.size - 1)
+  if (c.ops.length > 1) return ids.size === 1 ? out(cards[0], 'changed', title(cards[0])) : out(cards[0], `changed ${ids.size} cards`, null)
+  return one(c.ops[0])
 }
 
 /** How long a groomer's change is said, in ms. */

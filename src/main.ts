@@ -272,7 +272,7 @@ class App implements Ctx {
     // the place and the address are the view's, and Show goes to the card where it now is.
     if (held && others.length && s > 0 && place > 0 && !t.isAncestor(place, s)) {
       const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
-      const words = liveWords(c, st, from)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null, after: '' }
+      const words = liveWords(c, st, { product: from, selected: was.selected })?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null, after: '' }
       this.renderer.selected = -1
       this.dirty = true
       this.refreshPanels()
@@ -285,7 +285,7 @@ class App implements Ctx {
     // A change to another product than the one the log is about (Ledgerly's log on a desktop) is out of sight too: the
     // notice names that product, and Show goes there first.
     const unseen = !this.log.getClientRects().length || (from != null && from !== id)
-    const said = unseen ? others.map(c => ({ c, w: liveWords(c, st, from) })).filter(x => !!x.w).at(-1) : null
+    const said = unseen ? others.map(c => ({ c, w: liveWords(c, st, { product: from, selected: was.selected }) })).filter(x => !!x.w).at(-1) : null
     if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq))
   }
 
