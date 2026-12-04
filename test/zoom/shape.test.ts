@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, FOLDED_ONE, besideHeight } from '../../src/zoom/layout.ts'
+import { CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -58,8 +58,8 @@ describe('a product\'s columns stacked to the map', () => {
     expect(stackColumns([], 390, 2)).toEqual([])
   })
   it('productColumns stacks on a narrow map and wraps on a wide one', () => {
-    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), 1, { width: 390, across: 2 }).cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
-    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), 1, null).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
+    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), [ROW_H], { width: 390, across: 2 }).cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
+    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), [ROW_H], null).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
   })
 })
 
@@ -196,26 +196,55 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     const st = state(EPIC.map(i => (i.id === 'e' ? { ...i, title } : i)))
     return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics)
   }
-  it('folded, an epic is a row card no taller than its name, bar and count: shorter for a name of one line, never in lanes', () => {
-    // A name is measured in the face's glyphs (round twelve F4): "Reconciliation by noon" (22 letters, narrow ones) fits one
-    // line, "Search that finds things" (192 units) and "Merge momentum workflows" (wide m's and w's) do not; 22 m's never do.
-    for (const [title, h] of [['Sync you can trust', FOLDED_ONE], ['Reconciliation by noon', FOLDED_ONE], ['Search that finds things', ROW_H], ['Merge momentum workflows', ROW_H], ['m'.repeat(22), ROW_H],
-      ['Refunds without tickets for every merchant', ROW_H], ['Ünïcödé ëpic', FOLDED_ONE], ['', FOLDED_ONE]] as const) {
-      const bl = build('folded', title), e = bl.tree.nodes[bl.tree.byId.get('i:e')!]
-      expect(e.size).toEqual([CARD_W, h])
-      expect(e.lanes).toBeUndefined()
-      // Its band as tall in units as a row card's.
-      expect(e.header * h).toBeCloseTo(0.16 * CARD_H, 6)
-    }
-    expect(FOLDED_ONE).toBeLessThan(ROW_H)
-    // Open, the same epic of three items in two lanes is more than twice as tall.
+  it('folded, an epic is as tall as its name, bar and count: taller for a name of more lines, never in lanes', () => {
+    // A name is measured in the face's glyphs (round twelve F4) at 23 units: "Reconciliation by noon" (narrow letters) takes
+    // fewer lines than "Merge momentum workflows" (wide m's and w's) of about as many letters; 60 m's take the most, four.
+    const h = (title: string) => { const bl = build('folded', title), e = bl.tree.nodes[bl.tree.byId.get('i:e')!]; expect(e.lanes).toBeUndefined(); expect(e.header * e.size![1]).toBeCloseTo(0.16 * CARD_H, 6); return e.size![1] }
+    expect(h('')).toBeLessThan(h('Reconciliation by noon'))
+    expect(h('Reconciliation by noon')).toBeLessThan(h('Merge momentum workflows'))
+    expect(h('Ünïcödé ëpic')).toBe(h(''))
+    expect(h('m '.repeat(60))).toBe(h('m '.repeat(200)))
+    expect(h('m '.repeat(60))).toBeGreaterThan(h('Sync you can trust'))
+    // Open, the same epic of three items in two lanes is half as tall again or more.
     const open = build('open'), folded = build('folded'), e = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:e')!]
-    expect(e(open).size![1]).toBeGreaterThan(2 * e(folded).size![1])
+    expect(e(open).size![1]).toBeGreaterThan(1.5 * e(folded).size![1])
     expect(e(open).lanes).toBe(2)
+  })
+  it('folded, an epic with no items here yet folds as one with items does; open, it keeps a row card (council round thirteen F4)', () => {
+    const st = state([item('e', { kind: 'epic', rank: 0, title: 'Share a note by link' }), item('d', { kind: 'epic', rank: 1, title: 'Share a note by link' }), item('x', { parentId: 'd', rank: 2 })])
+    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics).tree.nodes.find(n => n.id === id)!
+    expect(at('folded', 'i:e').size).toEqual(at('folded', 'i:d').size)
+    expect(at('open', 'i:e').size).toBeUndefined()
+    // A desktop lays it out as a row card either way.
+    expect(buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree.nodes.find(n => n.id === 'i:e')!.size).toBeUndefined()
+  })
+  it('folded, an item or Done\'s card is as tall as its closed face at the product\'s landing: its name at 23 units over a 12 px foot (council round thirteen F2)', () => {
+    const scale = 0.6, long = 'Stop the white flash of the dark theme at launch', four = rowCardHeight(long, 1, false, scale)
+    // Each line of name 23 units and a fifth ("Stop the white flash of the dark" takes three, the whole name four); a foot at
+    // 12 px on screen (20 units at 0.6 px a unit); an epic's bar 8 more.
+    expect(four - rowCardHeight('Stop the white flash of the dark', 1, false, scale)).toBeCloseTo(23 * 1.2, 6)
+    expect(rowCardHeight(long, 1, true, scale) - four).toBe(8)
+    // A tally that says where else its epic is ("0 of 3 done ·" over "in This week") keeps a second foot line.
+    expect(rowCardHeight(long, 2, true, scale) - rowCardHeight(long, 1, true, scale)).toBeCloseTo(20 * 1.2, 6)
+    expect(four - rowCardHeight(long, 0, false, scale)).toBeGreaterThanOrEqual(20 * 1.2)
+    // Never shorter than before: a short name keeps a row card's ROW_H, a folded epic its foldedHeight.
+    expect(rowCardHeight('Fix ledger docs', 1, false, scale)).toBe(ROW_H)
+    expect(rowCardHeight('Sync', 1, true, 2)).toBe(FOLDED_ONE)
+    // A larger scale (a 320 phone's one across) sizes for 16 px names and the face's own 15.5-unit foot; no scale stays finite.
+    expect(rowCardHeight(long, 1, false, 2)).toBeLessThan(four)
+    expect(Number.isFinite(rowCardHeight('', 2, true, 0))).toBe(true)
+    expect(boldLines('', 23, 100)).toBe(1)
+    expect(boldLines('Ünïcödé '.repeat(9), 23, 100)).toBeGreaterThan(1)
+    expect(boldLines('x'.repeat(40), 23, 100)).toBe(1)
+    const st = state([item('a', { title: 'Fix ledger docs', evidence: [{ sourceId: 's', from: 1, to: 1, quote: 'q' }] }), item('d', { status: 'done', title: 'Stop the white flash of the dark theme at launch' })])
+    const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'folded'), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
+    expect(at('i:a').size![1]).toBeLessThan(at('i:d').size![1])
+    expect(at('i:d').size![1]).toBeGreaterThan(ROW_H)
+    expect(at('i:a').header * at('i:a').size![1]).toBeCloseTo(0.16 * CARD_H, 6)
   })
   it('open, an item beside the epic is as tall as its open face needs, never taller than a row card', () => {
     const open = build('open'), folded = build('folded'), w = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:w')!]
-    expect(w(folded).size).toBeUndefined()
+    expect(w(folded).size![1]).toBe(ROW_H)
     const h = w(open).size![1]
     expect(h).toBeLessThan(ROW_H * 0.8)
     expect(w(open).header * h).toBeCloseTo(0.16 * CARD_H, 6)

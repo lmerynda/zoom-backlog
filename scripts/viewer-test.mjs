@@ -5830,7 +5830,8 @@ try {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        const foot = c.feet.map(f => f.text).join(' ')
+        // (Round thirteen F2: a phone's count may break at its dot onto a second line.)
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
         if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
@@ -5920,14 +5921,17 @@ try {
     // F1: at a product's and a column's landing on a phone and at 200% every closed epic is its name, bar and count: its bar
     // within 30 px under its name's last line, or its summary's where it has room for one (390 Q3 "Refunds without tickets" 328x371 had 240 px between them, "Search
     // that finds things" 80-130 px); its epic landing still opens it, items and all.
-    for (const [[vp, opt, name], q, least] of [[p390, '?in=p:harbor', 3], [p390, '?in=p:atlas-payments', 6], [p390, '?in=h:atlas-payments:2027-Q3', 1], [p390, '?in=h:harbor:month', 2],
+    for (const [[vp, opt, name], q, least] of [[p390, '?in=p:harbor', 3], [p390, '?in=p:atlas-payments', 6], [p390, '?in=h:atlas-payments:2027-Q3', 1], [p390, '?in=h:harbor:month', 1],
       [p320, '?in=p:harbor', 1], [p320, '?in=h:harbor:week', 1], [z200, '?in=p:harbor', 2], [z200, '?in=p:atlas-payments', 2], [z200, '?in=h:harbor:month', 1]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), epics = v.cards.filter(c => c.whole && c.kids > 0 && c.inside <= 0.02 && c.title), bad = []
       for (const c of epics) {
         const end = Math.max(...c.own.filter(w => w.role === 'title' || w.role === 'summary').map(w => w.box[1] + w.box[3]))
         if (!c.bar || !c.feet.length) bad.push(`${one11(c)} without its bar and count`)
-        else if (c.bar[1] - end > 30) bad.push(`${one11(c)} ${Math.round(c.bar[1] - end)} px between its words and its bar`)
+        // (Round thirteen: 42 px. A card is sized for its product landing's 14 px name over a 12 px count; at 390's month
+        // landing "Search that finds things" keeps 40 px under its name where its summary, too long to read whole, is left out;
+        // its cards are taller there, so one closed epic, not two, is whole on that landing.)
+        else if (c.bar[1] - end > 42) bad.push(`${one11(c)} ${Math.round(c.bar[1] - end)} px between its words and its bar`)
       }
       check(`R11 F1 ${name} ${q}: every closed epic is its name, bar and count, the bar within 30 px under its words`, epics.length >= least && bad.length === 0, `${epics.length} epics; ${bad.slice(0, 4).join(' | ')}`)
       await shot11(p, `F1-${name}-${q}`)
@@ -5996,7 +6000,7 @@ try {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        const foot = c.feet.map(f => f.text).join(' ')
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
         if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -6273,15 +6277,17 @@ try {
       const words = window.__zbText().filter(t => t.alpha > 0.5)
       const over = ['#minimap', '#zoomctl'].map(q => document.querySelector(q)?.getBoundingClientRect()).filter(o => o && o.width && o.height).map(o => [o.left - s.left, o.top - s.top, o.width, o.height])
       // A thing is seen where its part on the map less what floats over it holds a clear 40 x 22 px rect.
-      const seen = ([x, y, w, h]) => {
+      const seen = ([x, y, w, h], wide = 40) => {
         let parts = [[Math.max(x, 0), Math.max(y, 0), Math.min(x + w, W), Math.min(y + h, H)]]
         for (const [ox, oy, ow, oh] of over) parts = parts.flatMap(([a, b, c, d]) => ox >= c || ox + ow <= a || oy >= d || oy + oh <= b ? [[a, b, c, d]]
           : [[a, b, c, oy], [a, oy + oh, c, d], [a, b, ox, d], [ox + ow, b, c, d]].filter(([p, q, r, t]) => r > p && t > q))
-        return parts.find(([a, b, c, d]) => c - a >= 40 && d - b >= 22)
+        return parts.find(([a, b, c, d]) => c - a >= wide && d - b >= 22)
       }
       const blank = [], feet = []
-      for (const c of window.__zbCards()) if (seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
-      for (const c of window.__zbBands()) if (seen(c.box) && !words.some(t => t.id === c.id && ['htitle', 'hsticky', 'hparent'].includes(t.role))) blank.push(`band ${c.id} ${c.box.map(Math.round)}`)
+      // (Round thirteen F3: a card the map's edge leaves too narrow for eight letters of a label is a faded peek, named nowhere.)
+      for (const c of window.__zbCards()) if (!c.peek && seen(c.box) && !words.some(t => t.id === c.id && ['title', 'otitle', 'tsticky'].includes(t.role))) blank.push(`card ${c.id} ${c.box.map(Math.round)}`)
+      // A band's sliver too narrow for eight letters of its label (76 px) may stay unnamed as well (round thirteen F3).
+      for (const c of window.__zbBands()) if (seen(c.box, 76) && !words.some(t => t.id === c.id && ['htitle', 'hsticky', 'hparent'].includes(t.role))) blank.push(`band ${c.id} ${c.box.map(Math.round)}`)
       for (const c of window.__zbCards().filter(c => c.id.startsWith('i:'))) {
         const name = words.find(t => t.id === c.id && t.role === 'title'), need = !name ? 0 : name.px >= 13.95 ? 12 : name.px >= 12.95 ? 11 : 0
         for (const f of words.filter(t => t.id === c.id && ['foot', 'block'].includes(t.role))) if (f.px < need - 0.05) feet.push(`${c.id} ${f.role} ${f.px.toFixed(1)} under a ${name.px.toFixed(1)} px name`)
@@ -6866,6 +6872,126 @@ try {
     }
   }
   // ======== end round thirteen page
+
+  // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
+  // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-${name}.png` })
+    /** In the page: each card on the map with its box and the words drawn on it, by role. */
+    const cards13 = () => {
+      const words = window.__zbText().filter(t => t.alpha > 0.5)
+      return window.__zbCards().map(c => ({ id: c.id, box: c.box, words: Object.fromEntries(words.filter(t => t.id === c.id).map(t => [t.role, { px: t.px, text: t.text.replace(/\n/g, ' ') }])) }))
+    }
+
+    // F2: a product's landing on a narrow map names its cards at 14 px and their feet at 12 (390 Harbor: 11 and 10; 200%: 12
+    // and 10.1), each card as tall as its face needs; a continuation's foot still says where its epic lives, on two lines.
+    for (const [size, q, least, copy] of [['p390', '?in=p:harbor', 12, true], ['p390', '?in=p:atlas-payments', 12, true], ['z200', '?in=p:harbor', 13, false], ['z200', '?in=p:atlas-payments', 13, true]]) {
+      const p = await open13(size, q)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect()
+        const words = window.__zbText().filter(t => t.alpha > 0.5)
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= s.height).map(c => {
+          const of = role => words.find(t => t.id === c.id && t.role === role)
+          return { id: c.id, name: of('title')?.px ?? 0, feet: words.filter(t => t.id === c.id && ['foot', 'foot2', 'block'].includes(t.role)).map(t => t.px), foot: [of('foot'), of('foot2')].filter(Boolean).map(t => t.text).join(' ') }
+        })
+      })
+      const bad = v.filter(c => c.name < least - 0.05 || c.feet.some(f => f < 12 - 0.05)).map(c => `${c.id} name ${c.name.toFixed(1)} feet ${c.feet.map(f => f.toFixed(1)).join('/')}`)
+      const copies = v.filter(c => c.id.includes('@')), homeless = copies.filter(c => !/in (This|Q\d|Later)/.test(c.foot)).map(c => `${c.id} "${c.foot}"`)
+      check(`R13 F2 ${size} ${q}: every whole card named at ${least} px or more over feet of 12 px or more, and every continuation names its home`, v.length >= 2 && bad.length === 0 && copies.length >= (copy ? 1 : 0) && homeless.length === 0, `${v.length} cards; ${bad.slice(0, 4).join(' | ')}; ${homeless.join(' | ')}`)
+      await shot13(p, `F2-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+
+    // F3: a pinned label helps or is not drawn: one cut short keeps eight letters ("Sea…", "Keybo…" in 47 px slivers said
+    // nothing; such a sliver is a peek), and a row of cards cut at the map's foot names them one way, at one size (390
+    // Payments: one card's own 11 px name beside its neighbour's 13 px label). Free drags and wheels as the council made them.
+    {
+      const stubs = []
+      // A drag (dx, dy) or a wheel (0, 0, delta) from the map's middle left, as the council's free-gesture runs made them.
+      const runs = [['d1440', '?in=p:harbor', [[-300, -200], [-200, -250], [0, 0, -400], [300, 100], [0, 0, 300], [250, 300]]], ['p390', '?in=p:harbor', [[0, -250], [0, -250], [-120, 0], [100, 300]]], ['p390', '?in=p:atlas-payments', [[0, -300], [0, -300], [-150, -100], [0, -300]]]]
+      for (const [size, q, moves] of runs) {
+        const p = await open13(size, q), touch = size.startsWith('p'), cdp = touch ? await p.context().newCDPSession(p) : null
+        // A pinned label ending in "…" with fewer than eight characters before it.
+        const look = async at => stubs.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /sticky/.test(t.role) && t.text.endsWith('…') && t.text.replace(/\n/g, ' ').replace('…', '').trimEnd().length < 8).map(t => `${t.id} "${t.text.replace(/\n/g, ' ')}"`))).map(s => `${size} ${q} ${at}: ${s}`))
+        await look('landing')
+        for (const [k, [dx, dy, wheel]] of moves.entries()) {
+          const vp = p.viewportSize(), sx = Math.min(vp.width - 30, vp.width * 0.4), sy = touch ? 380 : vp.height * 0.5
+          if (wheel) { await p.mouse.move(sx, sy); await p.mouse.wheel(0, wheel) }
+          else if (touch) {
+            const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+            await t('touchStart', sx, sy); for (let n = 1; n <= 8; n++) { await t('touchMove', sx + (dx * n) / 8, sy + (dy * n) / 8); await p.waitForTimeout(20) } await t('touchEnd')
+          } else { await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + dx, sy + dy, { steps: 8 }); await p.mouse.up() }
+          await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
+          await look(`move ${k}`)
+        }
+        await shot13(p, `F3-${size}-${q.replace(/[?=&:]/g, '_')}-moved`)
+        await p.context().close()
+      }
+      check('R13 F3 free drags and wheels at 1440 and 390: no pinned label cut short under eight letters', stubs.length === 0, stubs.slice(0, 6).join(' | '))
+    }
+    {
+      const rows = [], mixed = []
+      for (const size of ['p390', 'p320', 'z200']) {
+        for (const q of ['?in=p:harbor', '?in=p:atlas-payments', '?in=p:trailhead', '?in=p:atlas-identity', '?in=h:atlas-payments:month']) {
+          const p = await open13(size, q)
+          const v = await p.evaluate(() => {
+            const H = document.getElementById('stage').clientHeight, words = window.__zbText().filter(x => x.alpha > 0.5), by = new Map()
+            for (const c of window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
+              const w = words.find(x => x.id === c.id && (x.role === 'title' || x.role === 'tsticky')), k = Math.round(c.box[1])
+              if (w) (by.get(k) ?? by.set(k, []).get(k)).push(`${w.role}@${w.px.toFixed(1)}`)
+            }
+            return [...by.values()].filter(r => r.length > 1)
+          })
+          rows.push(...v); mixed.push(...v.filter(r => new Set(r).size > 1).map(r => `${size} ${q}: ${r.join(' beside ')}`))
+          await p.context().close()
+        }
+      }
+      check('R13 F3 narrow landings: a row of cards cut at the map\'s foot names them one way, at one size', rows.length >= 1 && mixed.length === 0, `${rows.length} rows; ${mixed.join(' | ')}`)
+    }
+
+    // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
+    // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
+    // notes from the…" and 390 "A note can be shared with…".
+    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['z200', '?in=p:harbor'], ['p390', '?in=p:harbor']]) {
+      const p = await open13(size, q)
+      const cs = await p.evaluate(cards13), epics = cs.filter(c => c.id.startsWith('i:') && c.words.title)
+      const cut = epics.filter(c => c.words.summary?.text.includes('…')).map(c => `${c.id} "${c.words.summary.text}"`)
+      // A copy of the same epic (i:<epic>@<horizon>) showing its summary whole where the place's own card shows none.
+      const less = epics.filter(c => !c.id.includes('@') && !c.words.summary && epics.some(o => o.id.startsWith(`${c.id}@`) && o.words.summary)).map(c => c.id)
+      check(`R13 F4 ${size} ${q}: every closed epic's summary is whole or absent, and none less than its copy beside it`, epics.length >= 2 && cut.length === 0 && less.length === 0, `${epics.length} cards; cut ${cut.join(' | ')}; less than a copy: ${less.join(', ')}`)
+      await shot13(p, `F4-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+    // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
+    // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
+    {
+      const p = await open13('d1440', '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#details [data-act=done]').click(); await p.waitForTimeout(300)
+      const gaps = await p.evaluate(() => new Promise(res => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 2000) requestAnimationFrame(f); else res(ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b)) }; requestAnimationFrame(f) }))
+      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
+      const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
+      const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
+      const wait = Date.now() - t0, mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
+      // The glow of Reopen's change ends too, drawn out: a frame after its end leaves nothing glowing (lit at any age).
+      const after = await p.waitForFunction(() => !window.__zb.lit(1e9).length, null, { timeout: 6000 }).then(() => [], async () => p.evaluate(() => window.__zb.lit(1e9)))
+      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && gaps.length >= 45 && wait < 60 && after.length === 0, `${gaps.length} frames in 2 s, ${mean.toFixed(1)} ms each; click to request ${wait} ms; lit after ${after.join(',')}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen faces
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

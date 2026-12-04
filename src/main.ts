@@ -209,7 +209,9 @@ class App implements Ctx {
       // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
       const at = `${this.cam.x},${this.cam.y},${this.cam.z},${this.cam.w},${this.cam.h}`
       if (at !== drawn) { drawn = at; this.dirty = true }
-      if (moving || this.dirty || !this.cam.settled) {
+      // A fading glow draws on its own pace (render.ts glowDue); asked on every frame, so it knows what the last one took.
+      const glow = this.renderer.glowDue(now)
+      if (moving || this.dirty || glow || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.

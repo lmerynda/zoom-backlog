@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
-import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, type World } from './zoom/layout.ts'
+import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -52,6 +52,10 @@ const DOT = 30
 const FONT_PX = 40
 /** How long a changed card glows, in ms. */
 const FLASH_MS = 3200
+/** A resting frame that took this many ms or more to reach the screen marks a slow renderer: its glow is spaced out (glowDue). */
+const SLOW_FRAME_MS = 40
+/** On a slow renderer, a glow's next frame waits this many times what the last frame took: the page is free three quarters of the time. */
+const GLOW_SPACING = 3
 /** The least share of the stage a place covers that a drag keeps it the place (findHere). */
 const PLACE_KEPT = 0.15
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
@@ -319,11 +323,28 @@ export class Renderer {
     this.selected = -1; this.hover = -1; this.here = here; this.tall = null; this.relatedFor = -2
   }
 
-  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
   /** Cards glowing now, with when their change landed. */
   flashing(): [string, number][] { return [...this.flashes] }
 
-  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now) }
+  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
+  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now); this.glowNext = 0 }
+
+  /**
+   * Whether a glow wants a frame drawn at `now`, asked on every animation frame. A frame of a resting map costs what its
+   * whole scene costs to draw: under software GL (headless Chromium, a remote desktop) about 80 ms at 1440 This week, so a
+   * glow drawn on every frame kept the page busy for its three seconds (117-183 ms a frame, a click waiting 1.2 s). Where
+   * the last frame drawn took SLOW_FRAME_MS or more to reach the screen, the glow's next frame waits GLOW_SPACING times
+   * that, leaving the page free most of the time; a GPU's frames keep the display's rate.
+   */
+  glowDue(now: number): boolean {
+    if (this.lastTick > 0 && this.lastDrew === this.lastTick) this.frameCost = now - this.lastTick
+    this.lastTick = now
+    return this.flashes.size > 0 && now >= this.glowNext
+  }
+  private lastTick = 0
+  private lastDrew = 0
+  private frameCost = 0
+  private glowNext = 0
 
   /**
    * The tall item (tallItem) where screen point (sx, sy) is on its drawn card, else -1: below its own card's rect it is
@@ -358,7 +379,11 @@ export class Renderer {
    * spare).
    */
   private footPxAt(i: number, name = 0) {
-    const own = this.cam.w < NARROW_W && this.tree.parent[i] === Math.max(0, this.place) && this.data[i].kind !== 'product' ? READ_FLOOR_PX : this.footPx
+    const kind = this.data[i].kind, P = Math.max(0, this.place)
+    // In a product read by width that is the place or holds it, every item's and epic's foot reads at READ_FOOT_PX: its
+    // cards are sized for that (layout.ts rowCardHeight; 390 Harbor's landing drew 10 px feet, 200% 10.1).
+    const read = (kind === 'item' || kind === 'epic') && P > 0 && this.tree.isAncestor(P, i) && this.inReadProduct(P)
+    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P && kind !== 'product' ? READ_FLOOR_PX : this.footPx
     const paced = this.data[i].kind === 'item' || this.data[i].kind === 'epic' ? name : 0
     return Math.max(own, paced >= 14 - 0.05 ? READ_FLOOR_PX : paced >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
   }
@@ -609,8 +634,8 @@ export class Renderer {
     return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
   }
 
-  /** Whether card i is in a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own. */
-  private readByWidth(i: number): boolean {
+  /** Whether card i is a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own, or lies in one. */
+  private inReadProduct(i: number): boolean {
     let a = i
     while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
     return a > 0 && !!this.tree.nodes[a].size
@@ -999,7 +1024,7 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean; slot?: string }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean; breaks?: boolean; slot?: string }): number {
     if (!str) return 0
     const key = `${i}|${role}${o.slot ?? ''}`
     const bold = !!o.bold, maxLines = o.maxLines ?? 1
@@ -1008,7 +1033,8 @@ export class Renderer {
     const sig = `${str}|${size}|${Math.round(o.wrap)}|${maxLines}|${bold}`
     let l = this.labels.get(key)
     if (!l || l.sig !== sig) {
-      const lines = this.wrap(str, size, bold, o.wrap, maxLines)
+      // `breaks`: lines given, split at each newline, not wrapped.
+      const lines = o.breaks ? str.split('\n') : this.wrap(str, size, bold, o.wrap, maxLines)
       if (!l) {
         const t = new BitmapText({ text: '', style: { fontFamily: bold ? 'BL-Bold' : 'BL-Regular', fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
         t.visible = false
@@ -1138,8 +1164,8 @@ export class Renderer {
   }
 
   /**
-   * Renders one frame at time `now`. Returns whether another frame is needed: a glow is fading, or this frame was
-   * drawn in motion, so the frame where the view comes to rest is drawn too (its words full or absent).
+   * Renders one frame at time `now`. Returns whether another frame is needed: this frame was drawn in motion, so the frame
+   * where the view comes to rest is drawn too (its words full or absent). A fading glow asks for its own frames (glowDue).
    */
   draw(now: number): boolean {
     this.frameNo++
@@ -1184,7 +1210,9 @@ export class Renderer {
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
     this.drawChips(chips)
-    return this.flashes.size > 0 || !this.resting
+    this.lastDrew = now
+    this.glowNext = this.resting && this.frameCost >= SLOW_FRAME_MS ? now + this.frameCost * GLOW_SPACING : now
+    return !this.resting
   }
 
   /**
@@ -1235,7 +1263,7 @@ export class Renderer {
     let peek = false
     if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H)) { alpha *= PEEK; peek = true }
+      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
@@ -1645,7 +1673,7 @@ export class Renderer {
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
-    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
     // foot is 12 and never larger than its name, 1920 Done drew 11.7 over 11.7): it is never shrunk to its 9 px floor.
@@ -1774,7 +1802,8 @@ export class Renderer {
     const tail = (name: number, bar: boolean) => {
       if (!this.shows(i, 'title')) return
       const gap = low + Math.min(4, 4 / o.k) - 1e-6, units = (px: number) => Math.ceil((px / o.k) * 4) / 4
-      const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2; return { fs, fy, by: fy - 8, px } }
+      // A tally that says where else its epic is takes two lines where one does not hold it (twoRowFoot).
+      const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows; return { fs, fy, by: fy - 8, px } }
       const paced = at(this.footPxAt(i, name * o.k), true), f = (bar && d.progress ? paced.by : paced.fy) >= gap ? paced : at(this.footPxAt(i), false)
       if (f.fs * o.k < META_PX - 0.01 || (bar && d.progress ? f.by : f.fy) < gap) return
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: f.by, len: W, th: 4, face: true })
@@ -1793,12 +1822,14 @@ export class Renderer {
         const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
-        // they hold it, else a small label pinned in the part that shows, else those lines with the last ending in "…" (more
-        // below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all. No visible
-        // card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where a label fits.
+        // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390
+        // Payments drew one cut card's 11 px name beside its neighbour's 13 px label), else those lines with the last ending
+        // in "…" (more below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all.
+        // No visible card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where
+        // a label fits.
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
-          if (p.below && rows >= 1 && rows < own.lines(size)) pin(Math.min(PARENT_PX, size * o.k))
+          if (p.below && rows >= 1 && rows < own.lines(size)) pin(size * o.k)
           if (p.below && rows >= 1 && !this.shows(i, 'tsticky')) {
             const lead = size * (ICON + ICON_GAP)
             this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color: this.titleColor(o), ly: p.t, maxLines: Math.min(rows, own.lines(size)), bold: true, lead, whole: false })
@@ -1811,14 +1842,18 @@ export class Renderer {
         // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
         // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
         // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
-        // A desktop's closed epic says it where the room holds it whole (1920's week landing: 130 px empty under "Search that
-        // finds things"), never a line cut short under its name (1440's product landing).
+        // A closed epic says it where the room holds it whole (1920's week landing: 130 px empty under "Search that finds
+        // things"), never a line cut short under its name (1440's product landing; 200% "Searching finds notes from the…").
+        // Where it is a little long for that room it steps down toward its foot's floor before it is left out, so the place
+        // never shows less than a dimmed neighbour drawn smaller (1440 This week dropped "Sync you can trust"'s summary that
+        // This month's copy showed whole).
         if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
-          const whole = !this.readByWidth(i)
           // Over the foot at the size it keeps pace with the name at (tail).
-          const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 - 8
-          const ss = Math.max(fs, Math.min(size * 0.8, 16)), top = low + 4, lines = Math.floor((by - 6 - top) / (ss * 1.2))
-          if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines, whole }))
+          const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
+          const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
+          let ss = Math.max(fs, Math.min(size * 0.8, 16))
+          while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
+          if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
         }
         tail(size, true)
         break
@@ -1873,7 +1908,7 @@ export class Renderer {
           if (!this.onScreen(c, 4)) continue
           if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
-          if (!part) continue
+          if (!part || this.footRows(c) === 2) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
@@ -1889,6 +1924,28 @@ export class Renderer {
     return this.levelMemo.levels.get(kind) ?? 0
   }
   private levelMemo = { frame: -1, levels: new Map<string, number>() }
+
+  /**
+   * The lines card i's foot may take: two for an epic in a product read by width whose tally says where else it is ("0 of
+   * 3 done · in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
+   * on a narrow map a continuation's foot is what says where its epic lives (layout.ts rowCardHeight keeps the room).
+   */
+  private footRows(i: number): 1 | 2 {
+    const d = this.data[i]
+    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && this.inReadProduct(i) ? 2 : 1
+  }
+
+  /**
+   * The lines of a two-row foot (footRows) at `size` units in lines `wrap` wide: its longest form on one line, else its
+   * longest broken at its dot ("0 of 3 done ·" over "in This week"), else its shortest on one.
+   */
+  private twoRowFoot(i: number, d: NodeData, size: number, wrap: number): { lines: string[]; rows: 1 | 2 } {
+    if (this.footRows(i) === 1) return { lines: [], rows: 1 }
+    const all = footNotes(d.progress, d.foot), fits = (s: string) => (this.width(s, false) * size) / FONT_PX <= wrap
+    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [`${s.slice(0, k)} ·`, s.slice(k + 3)] }
+    const one = all.find(fits), two = all.find(s => split(s).length === 2 && split(s).every(fits))
+    return one === all[0] || !two ? { lines: [one ?? all.at(-1)!], rows: 1 } : { lines: split(two), rows: 2 }
+  }
 
   /**
    * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
@@ -1910,6 +1967,9 @@ export class Renderer {
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number, floor = this.footPxAt(i)) {
+    const two = this.footRows(i) === 2 ? this.twoRowFoot(i, d, full, base.wrap) : null
+    // Its two lines set as they are given (twoRowFoot measured each), one label.
+    if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" and "0 of 3 done · in This week" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
@@ -2096,13 +2156,28 @@ export class Renderer {
    * words do not name it (its name past the map's edge, under the minimap or the map buttons, too long for the part that
    * shows) says its name in a `px` label (PARENT_PX) pinned in the part that shows: at its top, else its foot, in the
    * widest stretch of that row clear of what lies over the map (the minimap, the map buttons); on up to three lines whole,
-   * else on one ending in "…". In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row
-   * holds whole may end in "…" (a closed face tries its own lines at its own size first).
+   * else on one ending in "…" that keeps eight letters at least: "Sea…" in a 47 px sliver says nothing, and such a card is a
+   * peek (holdsLabel). In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row holds
+   * whole may end in "…" (a closed face tries its own lines at its own size first).
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
-    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h)
-    if (w < NAMED_W || h < NAMED_H || this.shows(i, role)) return
-    const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), clip: [number, number, number, number] = [x, y, w, h]
+    if (this.shows(i, role)) return
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h]
+    for (const s of this.labelSpots(i, r, px, cut)) {
+      this.text(i, role, this.data[i].title, { k: 1, x: s.a, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
+      if (this.shows(i, role)) return
+    }
+  }
+
+  /**
+   * Where card i's pinned label (pinName) can go in the part of `r` the map shows, best first: whole on up to three lines,
+   * then (`cut`) on one ending in "…" that keeps eight characters, each at the part's top or foot in a stretch of that row
+   * clear of what lies over the map. None: the card is a peek (holdsLabel).
+   */
+  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), out: { a: number; top: number; room: number; lines: number; whole: boolean }[] = []
+    if (w < NAMED_W || h < NAMED_H) return out
+    const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), title = this.data[i].title
     for (const whole of cut ? [true, false] : [true]) {
       const lines = whole ? Math.max(1, Math.min(3, Math.floor((h - 2 * pad) / line))) : 1, tall = lines * line
       for (const top of [y + pad, y + h - pad - tall]) {
@@ -2114,11 +2189,18 @@ export class Renderer {
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
           if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
-          this.text(i, role, this.data[i].title, { k: 1, x: a, y: top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: b - a, maxLines: lines, color: this.titleColor(o), bold: true, whole, clip })
-          if (this.shows(i, role)) return
+          const set = this.wrap(title, px, true, b - a, lines)
+          if (whole ? set.some(l => l.endsWith('…')) : set[0].replace('…', '').trimEnd().length < 8) continue
+          out.push({ a, top, room: b - a, lines, whole })
         }
       }
     }
+    return out
+  }
+
+  /** Whether card i, `r` on screen, has a spot for its pinned label (labelSpots): one with none is a peek, not a blank box. */
+  private holdsLabel(i: number, r: [number, number, number, number]): boolean {
+    return this.labelSpots(i, r, PARENT_PX, true).length > 0
   }
 
   /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */
