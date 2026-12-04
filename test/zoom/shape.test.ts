@@ -213,6 +213,15 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(e(open).size![1]).toBeGreaterThan(2 * e(folded).size![1])
     expect(e(open).lanes).toBe(2)
   })
+  it('folded, an epic with no items here yet folds as one with items does; open, it keeps a row card (council round thirteen F4)', () => {
+    const st = state([item('e', { kind: 'epic', rank: 0, title: 'Share a note by link' }), item('d', { kind: 'epic', rank: 1, title: 'Search that finds things' })])
+    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics).tree.nodes.find(n => n.id === id)!
+    expect(at('folded', 'i:e').size).toEqual([CARD_W, FOLDED_ONE])
+    expect(at('folded', 'i:d').size).toEqual([CARD_W, ROW_H])
+    expect(at('open', 'i:e').size).toBeUndefined()
+    // A desktop lays it out as a row card either way.
+    expect(buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree.nodes.find(n => n.id === 'i:e')!.size).toBeUndefined()
+  })
   it('open, an item beside the epic is as tall as its open face needs, never taller than a row card', () => {
     const open = build('open'), folded = build('folded'), w = (b: ReturnType<typeof build>) => b.tree.nodes[b.tree.byId.get('i:w')!]
     expect(w(folded).size).toBeUndefined()

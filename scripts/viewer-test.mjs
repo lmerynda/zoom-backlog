@@ -6481,6 +6481,53 @@ try {
   }
   // ======== end round twelve page
 
+  // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
+  // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-${name}.png` })
+    /** In the page: each card on the map with its box and the words drawn on it, by role. */
+    const cards13 = () => {
+      const words = window.__zbText().filter(t => t.alpha > 0.5)
+      return window.__zbCards().map(c => ({ id: c.id, box: c.box, words: Object.fromEntries(words.filter(t => t.id === c.id).map(t => [t.role, { px: t.px, text: t.text.replace(/\n/g, ' ') }])) }))
+    }
+
+    // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
+    // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
+    // notes from the…" and 390 "A note can be shared with…".
+    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['z200', '?in=p:harbor'], ['p390', '?in=p:harbor']]) {
+      const p = await open13(size, q)
+      const cs = await p.evaluate(cards13), epics = cs.filter(c => c.id.startsWith('i:') && c.words.title)
+      const cut = epics.filter(c => c.words.summary?.text.includes('…')).map(c => `${c.id} "${c.words.summary.text}"`)
+      // A copy of the same epic (i:<epic>@<horizon>) showing its summary whole where the place's own card shows none.
+      const less = epics.filter(c => !c.id.includes('@') && !c.words.summary && epics.some(o => o.id.startsWith(`${c.id}@`) && o.words.summary)).map(c => c.id)
+      check(`R13 F4 ${size} ${q}: every closed epic's summary is whole or absent, and none less than its copy beside it`, epics.length >= 2 && cut.length === 0 && less.length === 0, `${epics.length} cards; cut ${cut.join(' | ')}; less than a copy: ${less.join(', ')}`)
+      await shot13(p, `F4-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+    // F4: an epic with no items in its column folds to its name, bar and count like the others (390 "Share a note by link"
+    // was a row card's height with its summary cut to fill it).
+    for (const size of ['p390']) {
+      const p = await open13(size, '?in=p:harbor')
+      const cs = await p.evaluate(cards13), share = cs.find(c => c.id === 'i:e-share'), sync = cs.find(c => c.id === 'i:e-sync')
+      check(`R13 F4 ${size} Harbor: an epic with no items here folds to a one-line epic's height`, !!share && !!sync && Math.abs(share.box[3] - sync.box[3]) < 1, `${share?.box.map(Math.round)} beside ${sync?.box.map(Math.round)}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

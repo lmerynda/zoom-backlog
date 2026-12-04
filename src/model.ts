@@ -210,9 +210,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // epicCard); with them folded, as tall as its name, bar and count (foldedHeight).
     const shapeOf = (epic: string, h: Horizon, cards: number) => {
       const n = openKids(epic, h).length
-      if (!read || !n || cards > STACK_MAX) return null
-      if (epics === 'open') return epicCard(n, read)
-      // Folded, an epic is its name, bar and count: a row card, shorter where its name takes one line.
+      if (!read || cards > STACK_MAX) return null
+      if (epics === 'open') return n ? epicCard(n, read) : null
+      // Folded, an epic is its name, bar and count: a row card, shorter where its name takes one line; an epic with no
+      // items here yet as well ("Share a note by link" at 390 was a row card with its summary cut to fill it).
       const fh = foldedHeight(openById.get(epic)?.title ?? '')
       return { size: [CARD_W, fh] as [number, number], header: (0.16 * CARD_H) / fh }
     }

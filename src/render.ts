@@ -594,13 +594,6 @@ export class Renderer {
     return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
   }
 
-  /** Whether card i is in a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own. */
-  private readByWidth(i: number): boolean {
-    let a = i
-    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
-    return a > 0 && !!this.tree.nodes[a].size
-  }
-
   /** Whether card i lies outside the place: neither the place, nor a card holding it, nor one inside it. */
   private outside(i: number): boolean {
     const P = this.place
@@ -1791,14 +1784,18 @@ export class Renderer {
         // A folded epic whose name leaves room over its bar says what it is for there: its summary, in the lines that room
         // holds, between its foot's size and its name's. One height serves a product's landing and a column's, and a name
         // of two lines on the first takes one on the second (390 This month: 68 px empty under "Search that finds things").
-        // A desktop's closed epic says it where the room holds it whole (1920's week landing: 130 px empty under "Search that
-        // finds things"), never a line cut short under its name (1440's product landing).
+        // A closed epic says it where the room holds it whole (1920's week landing: 130 px empty under "Search that finds
+        // things"), never a line cut short under its name (1440's product landing; 200% "Searching finds notes from the…").
+        // Where it is a little long for that room it steps down toward its foot's floor before it is left out, so the place
+        // never shows less than a dimmed neighbour drawn smaller (1440 This week dropped "Sync you can trust"'s summary that
+        // This month's copy showed whole).
         if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
-          const whole = !this.readByWidth(i)
           // Over the foot at the size it keeps pace with the name at (tail).
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 - 8
-          const ss = Math.max(fs, Math.min(size * 0.8, 16)), top = low + 4, lines = Math.floor((by - 6 - top) / (ss * 1.2))
-          if (lines >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: lines, whole }))
+          const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
+          let ss = Math.max(fs, Math.min(size * 0.8, 16))
+          while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
+          if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
         }
         tail(size, true)
         break
