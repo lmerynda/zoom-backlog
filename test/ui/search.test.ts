@@ -66,6 +66,13 @@ describe('search reaches the evidence', () => {
   it("finds a week's plan by its quote, on the horizon card", () => {
     expect(search(backlog([item('a')], true), 'café menu')[0]).toMatchObject({ id: 'h:p:week', found: { kind: 'quote', from: 9 } })
   })
+  // Round fourteen N7: a horizon found by its goal said nothing of why ("This month" for "sync").
+  it('finds a horizon by its goal, with the goal line', () => {
+    const hits = search(backlog([item('a')], true), 'ship it')
+    expect(hits.find(h => h.id === 'h:p:week')).toMatchObject({ found: { kind: 'goal', text: 'Ship it', at: 0, len: 7 } })
+    // A horizon found by its own name shows no goal line.
+    expect(search(backlog([item('a')], true), 'this week').find(h => h.id === 'h:p:week')?.found).toBeUndefined()
+  })
   it('finds an item by its summary, with the snippet', () => {
     const hits = search(backlog([item('x', { title: 'Zzz', summary: 'Done when airplane-mode edits survive' })]), 'airplane')
     expect(hits[0]).toMatchObject({ id: 'i:x', score: 5, found: { kind: 'summary', at: 10, len: 8 } })

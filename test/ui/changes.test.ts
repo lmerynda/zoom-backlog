@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, ProductState } from '../../src/core/types.ts'
-import { cardsTouched, chainWords, foldLog, titleEnd, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
+import { cardsTouched, chainWords, foldLog, headline, titleEnd, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
 
 /** A diff as text: removed words in [-…], added words in [+…], the "to" of a replacement as " → ". */
 const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : g.k === 'to' ? ' → ' : `[+${g.t}]`)).join('')
@@ -131,5 +131,21 @@ describe('the end of a log title that holds its pill', () => {
     expect(titleEnd('Moved "Café crème 🙂"  ')).toEqual(['Moved "Café crème ', '🙂"'])
     expect(titleEnd('Dropped "Zoë’s café"')).toEqual(['Dropped "Zoë’s ', 'café"'])
     expect(titleEnd('a  b')).toEqual(['a  ', 'b'])
+  })
+})
+
+// Round fourteen N7: a groom pass's "groomed" headline said nothing; it reads as who did what.
+describe('a log headline', () => {
+  const st = { product: { id: 'harbor', name: 'Harbor Notes' }, items: [{ id: 'q', title: 'Persist the queue' }], changes: [] } as unknown as ProductState
+  const c = (reason: string, ops: Change['ops'], actor: Change['actor'] = 'groomer'): Change => ({ seq: 1, at: '2026-12-01T10:00:00Z', actor, runId: null, reason, ops, undoes: null, undoneBy: null })
+  it('is the reason where that is a sentence', () => {
+    expect(headline(c('Read both sources', [{ op: 'source.groomed', sourceIds: ['a', 'b'] }]), st)).toBe('Read both sources')
+  })
+  it('reads a one-word reason as who did what, the rest counted', () => {
+    expect(headline(c('groomed', [{ op: 'source.groomed', sourceIds: ['a', 'b', 'c'] }]), st)).toBe('Groomer read 3 sources')
+    expect(headline(c('groomed', [{ op: 'source.groomed', sourceIds: ['a'] }]), st)).toBe('Groomer read 1 source')
+    expect(headline(c(' Żółć ', [{ op: 'item.update', id: 'q', before: { status: 'open' }, after: { status: 'done' } }, { op: 'source.groomed', sourceIds: ['a'] }], 'user'), st)).toBe('You Persist the queue: status open → done, and 1 more')
+    expect(headline(c('', [{ op: 'source.groomed', sourceIds: ['a', 'b'] }]), st)).toBe('Groomer read 2 sources')
+    expect(headline(c('groomed', []), st)).toBe('groomed')
   })
 })
