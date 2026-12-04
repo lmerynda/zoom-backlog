@@ -6993,6 +6993,67 @@ try {
   }
   // ======== end round thirteen faces
 
+  // ======== Round fourteen faces (council F1-F3): a long name never shrinks its siblings or the product's shared size,
+  // the program's names read, and a card the map's edge cuts keeps what it says.
+  {
+    const sizes14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open14 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14-${name}.png` })
+    const post14 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r14-faces', reason: 'Round fourteen faces check', ops }) })
+
+    // F1: renamed to 70 and 110 letters, or to one long hyphenated word, a card keeps the name size its siblings share and
+    // the product's (1440 This week drew it at 10.7 px beside 21.4; 390 Harbor drew every name at 11.9 for it, under its
+    // 12 px feet), in three lines (four on a narrow product's landing) cut with "…", its foot kept.
+    {
+      const it = (await api('/api/products/harbor')).items.find(x => x.id === 'export-menu'), T0 = it.title
+      const views = [['harbor', '?in=p:harbor'], ['column', `?in=h:harbor:${it.horizon}`]]
+      /** In the page: the export card's name and foot, and every other whole item card's name and foot sizes. */
+      const read = () => {
+        const H = document.getElementById('stage').clientHeight, W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
+        const whole = window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
+        const of = (id, role) => words.find(t => t.id === id && t.role === role)
+        const others = whole.filter(c => c.id !== 'i:export-menu').map(c => ({ name: of(c.id, 'title')?.px, foot: of(c.id, 'foot')?.px })).filter(c => c.name)
+        const e = of('i:export-menu', 'title')
+        return { others, e: e && { px: e.px, whole: whole.some(c => c.id === 'i:export-menu'), lines: e.text.split('\n').length, text: e.text.replace(/\n/g, '/'), foot: of('i:export-menu', 'foot')?.px } }
+      }
+      const base = {}
+      for (const size of Object.keys(sizes14)) for (const [v, q] of views) { const p = await open14(size, q); base[`${size} ${v}`] = await p.evaluate(read); await p.context().close() }
+      const names = { 70: 'Move Export and Share into the note menu for every note type and the reader', 110: 'Move Export and Share into the note menu so that people on older tablets can reach it with one thumb, Żółć 日本語', hyphen: 'Internationalization-and-localization-pipeline rework' }
+      for (const [tag, title] of Object.entries(names)) {
+        await post14([{ op: 'item.update', id: 'export-menu', before: { title: T0 }, after: { title } }])
+        const bad = [], drawn = []
+        for (const size of Object.keys(sizes14)) for (const [v, q] of views) {
+          const p = await open14(size, q), r = await p.evaluate(read), b = base[`${size} ${v}`], at = `${size} ${v}`
+          const least = xs => Math.min(...xs.filter(x => x != null))
+          const was = least(b.others.map(c => c.name)), now = least(r.others.map(c => c.name)), feet = least(r.others.map(c => c.foot))
+          if (Math.abs(was - now) > 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
+          // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
+          if (r.e && r.e.px < now - 0.05) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
+          if (r.e?.whole) {
+            drawn.push(at)
+            const most = size.startsWith('p') && v === 'harbor' ? 4 : 3
+            if (r.e.lines > most) bad.push(`${at}: ${r.e.lines} lines "${r.e.text}"`)
+            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet - 0.05)) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
+          }
+          await shot14(p, `F1-${tag}-${size}-${v}`)
+          await p.context().close()
+        }
+        await post14([{ op: 'item.update', id: 'export-menu', before: { title }, after: { title: T0 } }])
+        check(`R14 F1 a ${tag} name: never under its siblings, never pulls their size down, at most 3 lines (4 on a narrow product), its foot kept`, drawn.length >= 4 && bad.length === 0, `${drawn.length} views draw it; ${bad.slice(0, 5).join(' | ')}`)
+      }
+    }
+  }
+  // ======== end round fourteen faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

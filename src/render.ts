@@ -187,6 +187,8 @@ type Chip = { key: string; x: number; y: number; color: number; alpha: number; i
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection;
  * `clip`, the screen rect its words must lie in (the part of a cut card that shows). */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
+/** A closed card's name: the size in CSS px it fits whole at, and whether it is long (cut, not shrunk) at a size. */
+type ClosedName = { px: number; long: (px: number) => boolean }
 
 export class Renderer {
   tree!: Tree
@@ -227,8 +229,8 @@ export class Renderer {
   private repStamp = new Int32Array(0)
   /** The frame each card was last drawn in: the hover ring rings only a card this frame drew. */
   private drawnStamp = new Int32Array(0)
-  /** This frame's shared name size per container (columnName), keyed by frame and container. */
-  private shareMemo = new Map<number, [string, number]>()
+  /** This frame's closed names per container (closedNames), keyed by frame and container. */
+  private shareMemo = new Map<number, [string, ClosedName[]]>()
   /** This frame's open face plans (openPlan), by card. */
   private planMemo = new Map<number, { frame: number; plan: ReturnType<Renderer['openPlan']> }>()
   private nameMemo = new Uint8Array(0)
@@ -957,19 +959,24 @@ export class Renderer {
       else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
       else words.push(w)
     }
+    // A word longer than the line breaks after its hyphens ("Internationalization-/and-localization-/pipeline"): its
+    // pieces join with no space. Only then is a word cut.
+    const parts: [string, string][] = []
+    for (const w of words) {
+      const bits = w.includes('-') && this.width(w, bold) > limit ? w.split(/(?<=-)(?=.)/) : [w]
+      bits.forEach((b, n) => parts.push([n ? '' : ' ', b]))
+    }
     const lines: string[] = []
-    let cur = ''
-    for (let k = 0; k < words.length; k++) {
-      const w = words[k]
-      const next = cur ? `${cur} ${w}` : w
+    let cur = '', over = false
+    for (const [glue, w] of parts) {
+      const next = cur ? `${cur}${glue}${w}` : w
       if (this.width(next, bold) <= limit || !cur) { cur = next; continue }
       lines.push(cur); cur = w
-      if (lines.length === maxLines) { cur = ''; words.length = k; break }
+      if (lines.length === maxLines) { cur = ''; over = true; break }
     }
     if (cur) lines.push(cur)
-    for (let k = 0; k < Math.min(lines.length, maxLines) - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
-    const over = lines.length > maxLines || words.join(' ').length < text.replace(/\s+/g, ' ').trim().length
-    const out = lines.slice(0, maxLines)
+    for (let k = 0; k < lines.length - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
+    const out = lines
     if (over && out.length) {
       let last = out[out.length - 1]
       while (last.length > 1 && this.width(`${last}…`, bold) > limit) last = last.slice(0, -1).trimEnd()
@@ -1670,7 +1677,7 @@ export class Renderer {
    * a line holds fewer than eight letters or the name stacks one word a line on three lines (a sliver: "A / ledger /
    * we / trust"), as it is drawn whole or not at all.
    */
-  private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
+  private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined; long: (s: number) => boolean } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
     const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
@@ -1690,10 +1697,19 @@ export class Renderer {
     const fit = (s: number, r: number) => Math.max(1, Math.floor(r / (s * 1.2)))
     const fits = (s: number, n: number) => !this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), n).some(l => l.endsWith('…'))
     const wide = (s: number) => !p.cut || W - s * (ICON + ICON_GAP) >= (this.width('abcdefgh', true) * s) / FONT_PX
-    // Over its foot where it fits there; else in all the card, three lines at most below 11 px.
+    // A long name: one that neither fits over its foot at s nor in three lines. It is cut with "…" in the lines its card
+    // holds over its foot, `most` at most (three, four on a narrow product's landing), never shrunk under its siblings nor
+    // the card's foot (closedShare): 1440 This week drew a 110-letter name at 10.7 px beside 21.4, and 390 Harbor every
+    // name at 11.9 for one of 70 letters.
+    const most = this.cam.w < NARROW_W && this.data[this.place]?.kind === 'product' ? 4 : 3
+    const long = (s: number) => !fits(s, fit(s, room)) && !fits(s, 3)
+    // Over its foot where it fits there; a long name as above (all the card where its foot leaves it one line); else in all
+    // the card, three lines at most below 11 px.
     const lines = (s: number) => {
       const n = fit(s, room)
-      return fits(s, n) ? n : Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
+      if (fits(s, n)) return n
+      if (long(s)) return Math.min(most, n >= 2 ? n : fit(s, all))
+      return Math.max(n, s * k >= floor ? fit(s, all) : Math.min(3, fit(s, all)))
     }
     const stacked = (s: number) => { const ls = this.wrap(d.title, s, true, W - s * (ICON + ICON_GAP), lines(s)); return p.cut && ls.length >= 3 && ls.every(l => !l.trim().includes(' ')) }
     const whole = (s: number) => wide(s) && fits(s, lines(s)) && !stacked(s)
@@ -1702,7 +1718,7 @@ export class Renderer {
     // A name that keeps its foot only a little under floor takes that size for itself, never for its siblings
     // (closedShare reads `size`): "Stop the white flash…" at 390 dropped its "1 quote" for 2 px.
     const footed = over == null && (d.foot || d.blockers) ? [0.97, (floor - 0.5) / floor].map(f => least * f).find(s => overFoot(s)) : undefined
-    return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed }
+    return { size: over ?? sizes.find(whole) ?? sizes.at(-1) ?? 23, lines, whole, overFoot, footed, long: (s: number) => wide(s) && long(s) }
   }
 
   /**
@@ -1743,16 +1759,21 @@ export class Renderer {
    */
   private closedShare(p: number): number {
     const q = this.tree.parent[p], kind = this.data[p]?.kind
-    if (q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done')) return this.ownShare(p)
-    return Math.min(...this.tree.children[q].filter(c => this.innerShown(c) > 0.02).map(c => this.ownShare(c)))
+    const cols = q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done') ? [p] : this.tree.children[q].filter(c => this.innerShown(c) > 0.02)
+    // The least of the names', save a long one (nameFit `long`) at the size the rest share: that one is cut there, so one
+    // long name never pulls its siblings', nor the product's, size down. Smallest first, while the next least makes it long.
+    const names = cols.flatMap(c => this.closedNames(c)).sort((a, b) => a.px - b.px)
+    while (names.length > 1 && names[0].long(names[1].px)) names.shift()
+    return names[0]?.px ?? Infinity
   }
 
-  private ownShare(p: number): number {
+  /** Each closed card's name in container p this frame: the size in CSS px it fits whole at, and whether it is long at a size. */
+  private closedNames(p: number): ClosedName[] {
     const key = `${this.frameNo}|${p}`
     const hit = this.shareMemo.get(p)
     if (hit && hit[0] === key) return hit[1]
     const tall = this.tall ? this.screenRect(this.tall.node) : null
-    let share = Infinity
+    const names: ClosedName[] = []
     for (const c of this.tree.children[p]) {
       const kind = this.data[c].kind
       if (kind !== 'item' && kind !== 'epic') continue
@@ -1764,10 +1785,10 @@ export class Renderer {
       const part = this.facePart(c, true)
       if (!part) continue
       const fit = this.nameFit(c, part.k, [part.lw, part.lh], part.p)
-      if (fit.whole(fit.size)) share = Math.min(share, fit.size * part.k)
+      if (fit.whole(fit.size)) names.push({ px: fit.size * part.k, long: px => fit.long(px / part.k) })
     }
-    this.shareMemo.set(p, [key, share])
-    return share
+    this.shareMemo.set(p, [key, names])
+    return names
   }
   /**
    * What a closed card says: an icon and its name, then what it holds, in sizes that read once the card is ~105 px wide.
@@ -1817,9 +1838,10 @@ export class Renderer {
         // At the size its siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it:
         // never shrunk to the part the map's edge leaves of it.
         const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / o.k
-        const shared = share < Infinity && own.whole(share) ? share : own.size
+        // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
+        const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
         // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
-        const size = !own.overFoot(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
+        const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
         // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390

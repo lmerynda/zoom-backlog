@@ -236,6 +236,14 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(boldLines('', 23, 100)).toBe(1)
     expect(boldLines('Ünïcödé '.repeat(9), 23, 100)).toBeGreaterThan(1)
     expect(boldLines('x'.repeat(40), 23, 100)).toBe(1)
+    // A word longer than the line breaks after its hyphens, as the face wraps it; one that fits stays whole; a lone or
+    // trailing hyphen makes no empty piece.
+    const hy = 'Internationalization-and-localization-pipeline rework'
+    expect(boldLines(hy, 23, 200)).toBeGreaterThanOrEqual(3)
+    expect(boldLines(hy, 23, 200)).toBeGreaterThan(boldLines(hy.replace(/-/g, ''), 23, 200))
+    expect(boldLines('well-known name', 23, 400)).toBe(1)
+    expect(boldLines('-', 23, 1)).toBe(1)
+    expect(boldLines('a-', 23, 1)).toBe(1)
     const st = state([item('a', { title: 'Fix ledger docs', evidence: [{ sourceId: 's', from: 1, to: 1, quote: 'q' }] }), item('d', { status: 'done', title: 'Stop the white flash of the dark theme at launch' })])
     const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'folded'), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
     expect(at('i:a').size![1]).toBeLessThan(at('i:d').size![1])
