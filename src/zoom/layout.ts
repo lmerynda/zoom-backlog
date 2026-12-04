@@ -168,18 +168,6 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
   return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
 
-/**
- * The height in units of an epic folded in a product read by width (model.ts buildBacklog, epics 'folded'): its name, bar
- * and count. A name of one line at a product's landing (18 units beside its icon on a row card's 190 units, measured in
- * the face's own glyph widths: emWidth) takes FOLDED_ONE units, 49 px at 390 and 109 px at a column's landing; a longer
- * one a row card's ROW_H ("Reconciliation by noon", one line at 181 units, was guessed at 198 and drawn 110 units tall
- * beside 80-unit siblings).
- */
-export function foldedHeight(title: string): number {
-  return emWidth(title) * 18 <= 190 ? FOLDED_ONE : ROW_H
-}
-export const FOLDED_ONE = 80
-
 /** Bold glyph widths in ems of the map's face (Bahnschrift, render.ts FAMILY), measured in Chromium; any other glyph EM_OTHER. */
 const EM: Record<string, number> = {
   a: 0.53, b: 0.54, c: 0.5, d: 0.54, e: 0.54, f: 0.32, g: 0.54, h: 0.56, i: 0.25, j: 0.27, k: 0.53, l: 0.29, m: 0.86, n: 0.56, o: 0.54, p: 0.54, q: 0.54, r: 0.43, s: 0.52, t: 0.33, u: 0.56, v: 0.5, w: 0.77, x: 0.52, y: 0.48, z: 0.49,
@@ -281,12 +269,49 @@ export function readShape(stageW: number, stageH: number, clearW: number): ReadS
 export function stackColumns(sizes: [number, number][], width: number, most: number): [number, number][] {
   const cells = (n: number) => sizes.map((_, k): [number, number] => [k % n, Math.floor(k / n)])
   for (let n = Math.min(most, sizes.length); n > 1; n--) {
-    // As placeWorld fits a product read by width: its cards' box with half a gap each side across its content width.
-    const s = (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells(n), sizes, COLUMN_GAP).w - COLUMN_GAP)
+    const s = stackScale(sizes, cells(n), width)
     if (s * COLUMN_NAME_UNITS >= COLUMN_NAME_PX && s * CARD_NAME_UNITS >= CARD_NAME_PX) return cells(n)
   }
   return cells(1)
 }
+
+/**
+ * CSS px per unit of a product's columns (and the cards stacked in them) at its landing read `width` px wide, its columns
+ * in `cells`: as placeWorld fits a product read by width, its cards' box with half a gap each side across its content
+ * width, the product spanning PRODUCT_FILL of the width. Only the columns' widths count.
+ */
+export const stackScale = (sizes: [number, number][], cells: [number, number][], width: number) =>
+  (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
+
+/** The least a product read by width draws its cards' feet at its landing, CSS px (render.ts footPxAt). */
+export const READ_FOOT_PX = 12
+
+/** How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line. */
+export function boldLines(text: string, size: number, room: number): number {
+  let lines = 1, at = 0
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const ww = emWidth(w) * size, sp = at ? emWidth(' ') * size : 0
+    if (at > 0 && at + sp + ww > room) { lines++; at = ww } else at += sp + ww
+  }
+  return lines
+}
+
+/**
+ * The height in units of a closed item or epic in a product read by width ('folded': its landing and its columns'), drawn
+ * `scale` CSS px per unit at the product's landing: what its closed face (render.ts face) needs to name it at its 23
+ * units on the lines that takes (four at most: a longer name shrinks) over its foot of `footLines` lines (none, one, or
+ * two for an epic's tally that says where else it is: render.ts footRows) at READ_FOOT_PX, an epic's bar between. So no
+ * name there shrinks to fit a row card of 110 units (390 Harbor drew every name at 11 px, its feet at 10, for "Stop the
+ * white flash of the dark theme at launch"), and a one-line name leaves no empty half card under it.
+ */
+export function rowCardHeight(title: string, footLines: 0 | 1 | 2, bar: boolean, scale: number): number {
+  const n = CARD_NAME_UNITS, pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (CARD_W - 32 - n * 1.45) * 0.96))
+  // The foot's size as the face rounds it, up to a quarter unit, and ROW_SLACK for the face's own measure.
+  const fs = Math.ceil(Math.max(15.5, READ_FOOT_PX / Math.max(scale, 1e-6)) * 4) / 4
+  return pads + lines * n * 1.2 + (footLines ? 4 + fs * 1.2 * footLines : 2) + (bar ? 8 : 0) + ROW_SLACK
+}
+/** Units a row card read by width keeps over what its face is measured to need (rowCardHeight). */
+const ROW_SLACK = 4
 
 /** A product read by width draws its band this many CSS px tall at least: its name (half of it) at 22 px, over its tally and new material stacked. */
 export const READ_BAND_PX = 44

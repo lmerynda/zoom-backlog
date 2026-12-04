@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { besideHeight, CARD_H, CARD_W, contentAspect, foldedHeight, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, STACK_MAX, stackColumns, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
+import { besideHeight, CARD_H, CARD_W, contentAspect, epicCard, PRODUCT_PAD, readBand, readCard, ROW_H, rowCardHeight, STACK_MAX, stackColumns, stackScale, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
@@ -82,15 +82,16 @@ export const productHeader = (rows: number) => (rows > 1 ? 0.08 : 0.1)
 
 /**
  * A product's columns, each open horizon's cards (`cards`: their heights in units, a row card's ROW_H) and then Done's
- * `done`: their sizes and grid cells. A map that reads products by width (`read`, layout.ts readShape: a phone, 200%)
- * stacks them in rows top-down (stackColumns), each as tall as its cards (an epic read by width is taller: epicCard);
- * a desktop wraps them into the product's landscape card (wrapColumns), where Done with four cards or more takes two
- * lanes if that draws the product's columns larger (a roadmap wrapped into rows, whose second row Done would otherwise
- * make tall).
+ * (`done`, the same): their sizes and grid cells. A map that reads products by width (`read`, layout.ts readShape: a
+ * phone, 200%) stacks them in rows top-down (stackColumns), each as tall as its cards (an epic read by width is taller:
+ * epicCard; a card at a product's landing as tall as its face: rowCardHeight); a desktop wraps them into the product's
+ * landscape card (wrapColumns), where Done with four cards or more takes two lanes if that draws the product's columns
+ * larger (a roadmap wrapped into rows, whose second row Done would otherwise make tall).
  */
-export function productColumns(cards: number[][], done: number, read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
+export function productColumns(cards: number[][], doneCards: number[], read: ReadShape | null): { sizes: [number, number][]; cells: [number, number][] } {
+  const done = doneCards.length
   if (read) {
-    const sizes = [...cards.map(tallColumn), ...(done ? [columnSize(done)] : [])]
+    const sizes = [...cards.map(tallColumn), ...(done ? [tallColumn(doneCards)] : [])]
     return { sizes, cells: stackColumns(sizes, read.width, read.across) }
   }
   const counts = cards.map(c => c.length)
@@ -103,6 +104,15 @@ export function productColumns(cards: number[][], done: number, read: ReadShape 
   const two = done >= 4 && columnLanes(done) === 1 ? plan(2) : null
   const { sizes, cells } = two && two.scale > one.scale * 1.0001 ? two : one
   return { sizes, cells }
+}
+
+/**
+ * CSS px per unit of the cards of a product of open horizons holding `counts` cards and Done `done`, at its landing read
+ * by `read` (layout.ts stackScale): its columns' widths are their lanes', whatever their cards' heights.
+ */
+function readScale(counts: number[], done: number, read: ReadShape): number {
+  const sizes = [...counts, ...(done ? [done] : [])].map(columnSize)
+  return stackScale(sizes, stackColumns(sizes, read.width, read.across), read.width)
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -206,26 +216,33 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       visiting: open.filter(e => e.kind === 'epic' && e.horizon !== h && openKids(e.id, h).length > 0).sort(byRank),
     }))
     const counts = work.map(w => w.own.length + w.visiting.length)
-    // Read by width with its epics open, an epic in a stacked column is as tall as its items wrapped to the map's width (layout.ts
-    // epicCard); with them folded, as tall as its name, bar and count (foldedHeight).
+    // Read by width with its epics folded (a product's and its columns' landings), a card is as tall as its closed face
+    // needs at the product's landing (layout.ts rowCardHeight), drawn at the scale its columns stack to the map's width at.
+    const scale = read ? readScale(counts, done.length, read) : 0
+    const rowCard = (h: number) => ({ size: [CARD_W, h] as [number, number], header: (0.16 * CARD_H) / h })
+    // With them open (an epic's landing), an epic in a stacked column is as tall as its items wrapped to the map's width
+    // (layout.ts epicCard).
     const shapeOf = (epic: string, h: Horizon, cards: number) => {
       const n = openKids(epic, h).length
       if (!read || cards > STACK_MAX) return null
       if (epics === 'open') return n ? epicCard(n, read) : null
-      // Folded, an epic is its name, bar and count: a row card, shorter where its name takes one line; an epic with no
-      // items here yet as well ("Share a note by link" at 390 was a row card with its summary cut to fill it).
-      const fh = foldedHeight(openById.get(epic)?.title ?? '')
-      return { size: [CARD_W, fh] as [number, number], header: (0.16 * CARD_H) / fh }
+      // Folded, an epic is its name, bar and count; an epic with no items here yet as well ("Share a note by link" at 390
+      // was a row card with its summary cut to fill it). A count that says where else the epic is (a copy's home, a home's
+      // items elsewhere) keeps two lines.
+      const e = openById.get(epic), away = !!e && (e.horizon !== h || kidsOf(epic).some(c => c.status === 'open' && c.horizon !== e.horizon))
+      return rowCard(rowCardHeight(e?.title ?? '', away ? 2 : 1, true, scale))
     }
     // Beside them, an item is as tall as its open face at an epic's landing needs (layout.ts besideHeight), its band as
     // tall in units as a row card's.
     const besideOf = (it: Item, cards: number) => {
-      if (!read || epics !== 'open' || cards > STACK_MAX) return null
-      const h = besideHeight(it.title, it.summary, it.evidence.length, it.blockedBy.filter(b => openById.has(b)).length, read)
-      return { size: [CARD_W, h] as [number, number], header: (0.16 * CARD_H) / h }
+      if (!read || cards > STACK_MAX) return null
+      const blockers = it.blockedBy.filter(b => openById.has(b)).length
+      return rowCard(epics === 'open' ? besideHeight(it.title, it.summary, it.evidence.length, blockers, read) : rowCardHeight(it.title, it.evidence.length + blockers > 0 ? 1 : 0, false, scale))
     }
+    // Done's cards are closed faces too: an epic's with its bar.
+    const doneOf = (it: Item) => (read && epics === 'folded' && done.length <= STACK_MAX ? rowCard(rowCardHeight(it.title, it.evidence.length > 0 || it.kind === 'epic' ? 1 : 0, it.kind === 'epic', scale)) : null)
     const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k]))?.size[1] ?? ROW_H))
-    const { sizes, cells } = productColumns(heights, done.length, read)
+    const { sizes, cells } = productColumns(heights, done.map(it => doneOf(it)?.size[1] ?? ROW_H), read)
     const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
     add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
@@ -269,7 +286,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done),
       })
-      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16 }, itemData(it))
+      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {

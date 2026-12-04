@@ -6504,6 +6504,25 @@ try {
       return window.__zbCards().map(c => ({ id: c.id, box: c.box, words: Object.fromEntries(words.filter(t => t.id === c.id).map(t => [t.role, { px: t.px, text: t.text.replace(/\n/g, ' ') }])) }))
     }
 
+    // F2: a product's landing on a narrow map names its cards at 14 px and their feet at 12 (390 Harbor: 11 and 10; 200%: 12
+    // and 10.1), each card as tall as its face needs; a continuation's foot still says where its epic lives, on two lines.
+    for (const [size, q, least] of [['p390', '?in=p:harbor', 12], ['p390', '?in=p:atlas-payments', 12], ['z200', '?in=p:harbor', 13], ['z200', '?in=p:atlas-payments', 13]]) {
+      const p = await open13(size, q)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect()
+        const words = window.__zbText().filter(t => t.alpha > 0.5)
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= s.height).map(c => {
+          const of = role => words.find(t => t.id === c.id && t.role === role)
+          return { id: c.id, name: of('title')?.px ?? 0, feet: words.filter(t => t.id === c.id && ['foot', 'foot2', 'block'].includes(t.role)).map(t => t.px), foot: [of('foot'), of('foot2')].filter(Boolean).map(t => t.text).join(' ') }
+        })
+      })
+      const bad = v.filter(c => c.name < least - 0.05 || c.feet.some(f => f < 12 - 0.05)).map(c => `${c.id} name ${c.name.toFixed(1)} feet ${c.feet.map(f => f.toFixed(1)).join('/')}`)
+      const copies = v.filter(c => c.id.includes('@')), homeless = copies.filter(c => !/in (This|Q\d|Later)/.test(c.foot)).map(c => `${c.id} "${c.foot}"`)
+      check(`R13 F2 ${size} ${q}: every whole card named at ${least} px or more over feet of 12 px or more, and every continuation names its home`, v.length >= 2 && bad.length === 0 && copies.length >= 1 && homeless.length === 0, `${v.length} cards; ${bad.slice(0, 4).join(' | ')}; ${homeless.join(' | ')}`)
+      await shot13(p, `F2-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+
     // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
     // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
     // notes from the…" and 390 "A note can be shared with…".
@@ -6517,15 +6536,6 @@ try {
       await shot13(p, `F4-${size}-${q.replace(/[?=&:]/g, '_')}`)
       await p.context().close()
     }
-    // F4: an epic with no items in its column folds to its name, bar and count like the others (390 "Share a note by link"
-    // was a row card's height with its summary cut to fill it).
-    for (const size of ['p390']) {
-      const p = await open13(size, '?in=p:harbor')
-      const cs = await p.evaluate(cards13), share = cs.find(c => c.id === 'i:e-share'), sync = cs.find(c => c.id === 'i:e-sync')
-      check(`R13 F4 ${size} Harbor: an epic with no items here folds to a one-line epic's height`, !!share && !!sync && Math.abs(share.box[3] - sync.box[3]) < 1, `${share?.box.map(Math.round)} beside ${sync?.box.map(Math.round)}`)
-      await p.context().close()
-    }
-
     // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
     // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
     {

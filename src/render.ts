@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
-import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, type World } from './zoom/layout.ts'
+import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { CHIP_ROOM, clearAreas, findPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
@@ -366,7 +366,11 @@ export class Renderer {
    * spare).
    */
   private footPxAt(i: number, name = 0) {
-    const own = this.cam.w < NARROW_W && this.tree.parent[i] === Math.max(0, this.place) && this.data[i].kind !== 'product' ? READ_FLOOR_PX : this.footPx
+    const kind = this.data[i].kind, P = Math.max(0, this.place)
+    // In a product read by width that is the place or holds it, every item's and epic's foot reads at READ_FOOT_PX: its
+    // cards are sized for that (layout.ts rowCardHeight; 390 Harbor's landing drew 10 px feet, 200% 10.1).
+    const read = (kind === 'item' || kind === 'epic') && P > 0 && this.tree.isAncestor(P, i) && this.inReadProduct(P)
+    const own = read ? READ_FOOT_PX : this.cam.w < NARROW_W && this.tree.parent[i] === P && kind !== 'product' ? READ_FLOOR_PX : this.footPx
     const paced = this.data[i].kind === 'item' || this.data[i].kind === 'epic' ? name : 0
     return Math.max(own, paced >= 14 - 0.05 ? READ_FLOOR_PX : paced >= 13 - 0.05 ? READ_FLOOR_PX - 1 : 0)
   }
@@ -613,6 +617,13 @@ export class Renderer {
     if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
     const product = this.tree.parent[P]
     return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
+  }
+
+  /** Whether card i is a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own, or lies in one. */
+  private inReadProduct(i: number): boolean {
+    let a = i
+    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
+    return a > 0 && !!this.tree.nodes[a].size
   }
 
   /** Whether card i lies outside the place: neither the place, nor a card holding it, nor one inside it. */
@@ -1641,7 +1652,7 @@ export class Renderer {
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined } {
     const d = this.data[i]
     const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
-    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2, BAR_Y = footY - 8
+    const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
     // foot is 12 and never larger than its name, 1920 Done drew 11.7 over 11.7): it is never shrunk to its 9 px floor.
@@ -1770,7 +1781,8 @@ export class Renderer {
     const tail = (name: number, bar: boolean) => {
       if (!this.shows(i, 'title')) return
       const gap = low + Math.min(4, 4 / o.k) - 1e-6, units = (px: number) => Math.ceil((px / o.k) * 4) / 4
-      const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2; return { fs, fy, by: fy - 8, px } }
+      // A tally that says where else its epic is takes two lines where one does not hold it (twoRowFoot).
+      const at = (px: number, grow: boolean) => { const fs = Math.min(grow ? Math.max(footS, units(px)) : footS, name, Math.max(name * 0.75, units(px))), fy = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows; return { fs, fy, by: fy - 8, px } }
       const paced = at(this.footPxAt(i, name * o.k), true), f = (bar && d.progress ? paced.by : paced.fy) >= gap ? paced : at(this.footPxAt(i), false)
       if (f.fs * o.k < META_PX - 0.01 || (bar && d.progress ? f.by : f.fy) < gap) return
       if (bar) this.progress(d, tone, { ...o, lx: p.l, ly: f.by, len: W, th: 4, face: true })
@@ -1814,7 +1826,7 @@ export class Renderer {
         // This month's copy showed whole).
         if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
           // Over the foot at the size it keeps pace with the name at (tail).
-          const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 - 8
+          const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
           let ss = Math.max(fs, Math.min(size * 0.8, 16))
           while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
@@ -1873,7 +1885,7 @@ export class Renderer {
           if (!this.onScreen(c, 4)) continue
           if (this.tree.children[c].length && this.innerShown(c) > 0.02) { walk(c); continue }
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
-          if (!part) continue
+          if (!part || this.footRows(c) === 2) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
           const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
@@ -1889,6 +1901,28 @@ export class Renderer {
     return this.levelMemo.levels.get(kind) ?? 0
   }
   private levelMemo = { frame: -1, levels: new Map<string, number>() }
+
+  /**
+   * The lines card i's foot may take: two for an epic in a product read by width whose tally says where else it is ("0 of
+   * 3 done · in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
+   * on a narrow map a continuation's foot is what says where its epic lives (layout.ts rowCardHeight keeps the room).
+   */
+  private footRows(i: number): 1 | 2 {
+    const d = this.data[i]
+    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && this.inReadProduct(i) ? 2 : 1
+  }
+
+  /**
+   * The lines of a two-row foot (footRows) at `size` units in lines `wrap` wide: its longest form on one line, else its
+   * longest broken at its dot ("0 of 3 done ·" over "in This week"), else its shortest on one.
+   */
+  private twoRowFoot(i: number, d: NodeData, size: number, wrap: number): { lines: string[]; rows: 1 | 2 } {
+    if (this.footRows(i) === 1) return { lines: [], rows: 1 }
+    const all = footNotes(d.progress, d.foot), fits = (s: string) => (this.width(s, false) * size) / FONT_PX <= wrap
+    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [`${s.slice(0, k)} ·`, s.slice(k + 3)] }
+    const one = all.find(fits), two = all.find(s => split(s).length === 2 && split(s).every(fits))
+    return one === all[0] || !two ? { lines: [one ?? all.at(-1)!], rows: 1 } : { lines: split(two), rows: 2 }
+  }
 
   /**
    * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
@@ -1910,6 +1944,8 @@ export class Renderer {
    * quotes, a tally) in the card's meta colour; a product's new material in amber on the right.
    */
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number, floor = this.footPxAt(i)) {
+    const two = this.footRows(i) === 2 ? this.twoRowFoot(i, d, full, base.wrap) : null
+    if (two) { two.lines.forEach((line, k) => this.text(i, k ? 'foot2' : 'foot', line, { ...base, size: full, color: metaColor(tone), ly: ly + k * full * 1.2, whole: true })); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" and "0 of 3 done · in This week" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
