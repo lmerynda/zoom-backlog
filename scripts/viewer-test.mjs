@@ -2735,13 +2735,13 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
       const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone and at 200% no lone "·", round eleven L6, round fourteen N4) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width <= 720 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" Undo' (no "·" before its button: round fifteen N5) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('" Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
       const after = await noteBox(p)
-      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone and at 200% no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width <= 720 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" Redo' (no "·": round fifteen N5)`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith('" Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {
@@ -2756,7 +2756,7 @@ try {
       const at4 = (await noteBox(p)).shown
       await p.waitForTimeout(Math.max(0, 5600 - (Date.now() - t0)))
       const at6 = (await noteBox(p)).shown
-      check('R7 P3 Mark done says \'Marked done "…" · Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" · Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
+      check('R7 P3 Mark done says \'Marked done "…" Undo\' for five seconds, then goes', n.text === `Marked done "${it.title}" Undo` && at4 && !at6 && n.hit.length === 0, `${JSON.stringify(n)} at 4.2 s ${at4}, at 5.6 s ${at6}`)
       // A notice under the pointer waits for it to leave.
       await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
       await p.waitForFunction(() => document.querySelector('#details [data-act="done"]'))
@@ -5245,8 +5245,8 @@ try {
       await p.context().close()
     }
 
-    // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … · Redo' (never
-    // still Undo); round ten L4: a redo says 'Redone: … · Undo'.
+    // P2: the Undo notice ends with the undo: after Ctrl+Z, its own Undo or the log's, it says 'Undone: … Redo' (never
+    // still Undo); round ten L4: a redo says 'Redone: … Undo'. (Round fifteen N5: no "·" before the button.)
     const harbor9 = () => api('/api/products/harbor')
     const status9 = async id => (await harbor9()).items.find(i => i.id === id).status
     const note9 = p => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? null : n.innerText.replace(/\s+/g, ' ').trim() })
@@ -5262,11 +5262,11 @@ try {
       await p.locator('#canvas').focus(); await p.keyboard.press('Control+z')
       const byKey = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
       await shot9(p, 'P2-1440-ctrl-z')
-      check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" · Redo\', never Undo', byKey === `Undone: marked done "${it.title}" · Redo`, `${byKey}; ${await status9(it.id)}`)
+      check('R9 P2 1440: after Mark done and Ctrl+Z the notice says \'Undone: marked done "…" Redo\', never Undo', byKey === `Undone: marked done "${it.title}" Redo`, `${byKey}; ${await status9(it.id)}`)
       await p.keyboard.press('Control+Shift+z')
       const redone = await until9(p, async () => (await status9(it.id)) === 'done' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
       await shot9(p, 'P2-1440-ctrl-shift-z')
-      check('R10 L4 1440: Ctrl+Shift+Z redoes it and the notice says \'Redone: marked done "…" · Undo\'', redone === `Redone: marked done "${it.title}" · Undo`, `${redone}; ${await status9(it.id)}`)
+      check('R10 L4 1440: Ctrl+Shift+Z redoes it and the notice says \'Redone: marked done "…" Undo\'', redone === `Redone: marked done "${it.title}" Undo`, `${redone}; ${await status9(it.id)}`)
       await synced9(p); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the notice's own Undo, then its Redo.
@@ -5275,10 +5275,10 @@ try {
       await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Dropped') })
       await p.locator('#undo-note [data-act="undo-note"]').click()
       const byNote = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
-      check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" · Redo\'', byNote === `Undone: dropped "${it.title}" · Redo`, `${byNote}; ${await status9(it.id)}`)
+      check('R9 P2 1440: the notice\'s own Undo turns it into \'Undone: dropped "…" Redo\'', byNote === `Undone: dropped "${it.title}" Redo`, `${byNote}; ${await status9(it.id)}`)
       await p.locator('#undo-note [data-act="undo-note"]').click()
       const byRedo = await until9(p, async () => (await status9(it.id)) === 'dropped' && (await note9(p))?.startsWith('Redone') && note9(p), 'redone')
-      check('R10 L4 1440: its Redo drops the item again and the notice says \'Redone: dropped "…" · Undo\'', byRedo === `Redone: dropped "${it.title}" · Undo`, String(byRedo))
+      check('R10 L4 1440: its Redo drops the item again and the notice says \'Redone: dropped "…" Undo\'', byRedo === `Redone: dropped "${it.title}" Undo`, String(byRedo))
       await synced9(p); await p.locator('#canvas').focus(); await p.keyboard.press('Control+z'); await until9(p, async () => (await status9(it.id)) === 'open', 'open')
       await rest9(p)
       // By the log's Undo.
@@ -5286,7 +5286,7 @@ try {
       await p.waitForFunction(() => { const n = document.getElementById('undo-note'); return !n.hidden && n.innerText.startsWith('Marked done') })
       await p.locator('#log li.change').first().locator('[data-act="undo"]').click()
       const byLog = await until9(p, async () => (await status9(it.id)) === 'open' && (await note9(p))?.endsWith('Redo') && note9(p), 'undone')
-      check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" · Redo`, `${byLog}; ${await status9(it.id)}`)
+      check('R9 P2 1440: an Undo from the change log turns the notice into its Redo too', byLog === `Undone: marked done "${it.title}" Redo`, `${byLog}; ${await status9(it.id)}`)
       await p.context().close()
     }
 
@@ -7284,7 +7284,10 @@ try {
       const rg = document.createRange(); rg.selectNodeContents(says); const sr = [...rg.getClientRects()]
       rg.selectNodeContents(btn); const br = [...rg.getClientRects()]
       const panel = lit.closest('.panel').getBoundingClientRect()
-      const cut = [...document.querySelector('#details').children].map(e => e.getBoundingClientRect()).filter(c => c.top < panel.top - 0.5 && c.bottom > panel.top + 0.5).map(c => `${Math.round(c.top - panel.top)}..${Math.round(c.bottom - panel.top)}`)
+      // (Round fifteen N4: the card's heading is pinned at the panel's top over a lit link: what shows starts under it.)
+      const head = document.querySelector('#details.pin-title h2.title'), top = head ? head.getBoundingClientRect().bottom : panel.top
+      // A field is cut where a strip of it shows with its first line (its label) out of sight; its margin under the heading is not.
+      const cut = [...document.querySelector('#details').children].filter(e => e !== head).map(e => [e.getBoundingClientRect(), (e.firstElementChild ?? e).getBoundingClientRect()]).filter(([c, f]) => c.top < top - 0.5 && c.bottom > top + 0.5 && f.top < top - 0.5).map(([c]) => `${Math.round(c.top - top)}..${Math.round(c.bottom - top)}`)
       return {
         rows: rows.length, lit: true, text: lit.innerText.replace(/\s+/g, ' ').trim(),
         band: Math.round(br[0].top - sr[sr.length - 1].bottom), lead: Math.round(parseFloat(getComputedStyle(lit).lineHeight) - sr[sr.length - 1].height), size: [getComputedStyle(says).fontSize, getComputedStyle(btn).fontSize], color: getComputedStyle(says).color === getComputedStyle(document.querySelector('#details .summary')).color,
