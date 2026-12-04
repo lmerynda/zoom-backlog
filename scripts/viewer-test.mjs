@@ -2535,7 +2535,8 @@ try {
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
       const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight }))
-      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 44 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
+      // (Round fourteen L2: a chip's room is 12 + 22 + 8 + 9 = 51 px, the chip 8 px off the ring as painted; at 44 it was 1 px off.)
+      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 51 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
       await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
       // Its lower part, past the epic holding it, is still the item: a wheel there stops at the item's ceiling.
       const box = await p.locator('#canvas').boundingBox(), w0 = s.r[2]
@@ -5660,7 +5661,9 @@ try {
         }
       })
     }
-    const wrong12 = r => [r.stub ? !r.inOwn && 'a stub outside its card' : r.gap > 20 && `${r.gap} px from its card`, r.leader && 'a leader', r.faces.length && `on ${r.faces.join(',')}`, r.frame && 'on a band or edge', r.ring && 'on the ring', r.edge < 12 - 0.5 && `${Math.round(r.edge)} px from the map's edge`].filter(Boolean)
+    // (Round fourteen L2: a docked chip goes 8 px inside the map where 12 leaves it no spot 8 px off the ring: 200%'s item
+    // landing leaves 49 px over the card, 2 short; a stub stays 12 px in.)
+    const wrong12 = r => [r.stub ? !r.inOwn && 'a stub outside its card' : r.gap > 20 && `${r.gap} px from its card`, r.leader && 'a leader', r.faces.length && `on ${r.faces.join(',')}`, r.frame && 'on a band or edge', r.ring && 'on the ring', r.edge < (r.stub ? 12 : 8) - 0.5 && `${Math.round(r.edge)} px from the map's edge`].filter(Boolean)
 
     // L1: every narrow landing of a place a link touches (the sample products and Atlas Payments; an item also selected),
     // at 390, 320 and 200%: no chip far from its card (390 Payments Q3: 355 px below its epic, 2 px from the edge; Harbor's
@@ -5684,7 +5687,7 @@ try {
     })))
     const bad12 = rows12.filter(r => wrong12(r).length)
     const chips12 = rows12.filter(r => !r.stub), gaps12 = chips12.map(r => r.gap).sort((a, b) => a - b)
-    check(`R12 L1 ${landings12.length} narrow landings x 3 sizes: every chip within 20 px of the card its line leaves, off every face, band and edge, 8 px off the ring, 12 px inside the map; every stub inside its own card, with no leader`, rows12.length >= 40 && chips12.length >= 10 && bad12.length === 0, `${chips12.length} chips (gap to their card ${gaps12[0]}-${gaps12.at(-1)} px), ${rows12.length - chips12.length} stubs; ${bad12.slice(0, 5).map(r => `${r.at} "${r.text}" ${r.pill}: ${wrong12(r).join(', ')}`).join(' | ')}`)
+    check(`R12 L1 ${landings12.length} narrow landings x 3 sizes: every chip within 20 px of the card its line leaves, off every face, band and edge, 8 px off the ring, 8 px or more inside the map; every stub inside its own card, with no leader`, rows12.length >= 40 && chips12.length >= 10 && bad12.length === 0, `${chips12.length} chips (gap to their card ${gaps12[0]}-${gaps12.at(-1)} px), ${rows12.length - chips12.length} stubs; ${bad12.slice(0, 5).map(r => `${r.at} "${r.text}" ${r.pill}: ${wrong12(r).join(', ')}`).join(' | ')}`)
 
     // L1 on desktop: the selected queue's chips keep 8 px off its ring at 1440 and 1920 (they touched its outer glow).
     for (const [name, vp] of [['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }]]) {
@@ -7055,6 +7058,53 @@ try {
     }
     check(`R14 L1 ${arrivals14.length} arrivals by a link's chip or stub at five sizes: each names its links as a fresh load of its address does (the sheet open as it was)`, arrivals14.length >= 20 && unlike14.length === 0, unlike14.slice(0, 3).join(' || '))
     check(`R14 L1 the same ${arrivals14.length} arrivals: every line drawn ends at a card or a chip`, arrivals14.length >= 20 && loose.length === 0, loose.slice(0, 4).join(' | '))
+
+    // L2: chip geometry on the queue's landings, the Sync epic's and Merge edits' own, at five sizes.
+    const geo14 = () => {
+      const ring = window.__zbRing(), sel = window.__zb.selected(), text = window.__zbText()
+      const r = ring && window.__zb.cardRect(ring.id), out = ring && (ring.id === sel ? 9 : 4)
+      const gap = (a, b) => Math.max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]))
+      const rd = v => Math.round(v * 10) / 10
+      return window.__zbChips().map(c => {
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
+        const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
+        const card = window.__zb.cardRect(c.near), cr = window.__zbCorner(c.near), par = window.__zbParent(c.near), box = par && window.__zb.cardRect(par)
+        const inside = !!box && pill[0] >= box[0] && pill[1] >= box[1] && pill[0] + pill[2] <= box[0] + box[2] && pill[1] + pill[3] <= box[1] + box[3]
+        // The words of its own card it sits beside on a stub: the lowest bottom of those over its columns, its foot's aside.
+        const above = text.filter(w => w.id === c.near && w.role !== 'chip' && w.role !== 'foot' && w.box[0] < pill[0] + pill[2] && w.box[0] + w.box[2] > pill[0] && w.box[1] < pill[1]).map(w => w.box[1] + w.box[3])
+        return {
+          text: c.text.replace(/\n/g, ' '), stub: c.stub, near: c.near, docked: !!c.tick,
+          ring: r && !c.stub ? rd(gap(pill, [r[0] - out, r[1] - out, r[2] + 2 * out, r[3] + 2 * out])) : null,
+          // In line with its card along the side it docks on: within the card's span, or across all of it when wider.
+          lined: !c.tick ? null : c.tick[0] === c.tick[2] ? (pill[2] <= card[2] + 0.5 ? pill[0] >= card[0] - 0.5 && pill[0] + pill[2] <= card[0] + card[2] + 0.5 : pill[0] <= card[0] + 0.5 && pill[0] + pill[2] >= card[0] + card[2] - 0.5) : (pill[3] <= card[3] + 0.5 ? pill[1] >= card[1] - 0.5 && pill[1] + pill[3] <= card[1] + card[3] + 0.5 : pill[1] <= card[1] + 0.5 && pill[1] + pill[3] >= card[1] + card[3] - 0.5),
+          border: c.tick && inside ? rd(Math.min(pill[0] - box[0], pill[1] - box[1], box[0] + box[2] - pill[0] - pill[2], box[1] + box[3] - pill[1] - pill[3])) : null,
+          // Where the tick meets the card, from the end of its flat edge's span; the span's length.
+          tick: !c.tick ? null : c.tick[0] === c.tick[2] ? { in: rd(Math.min(c.tick[0] - (card[0] + cr), card[0] + card[2] - cr - c.tick[0])), span: rd(card[2] - 2 * cr) } : { in: rd(Math.min(c.tick[1] - (card[1] + cr), card[1] + card[3] - cr - c.tick[1])), span: rd(card[3] - 2 * cr) },
+          stubIn: c.stub && ring && ring.id === c.near ? { inset: rd(card[1] + card[3] - pill[1] - pill[3]), most: rd(Math.min(8, card[1] + card[3] - Math.max(-Infinity, ...above.map(b => b + 2)) - pill[3])) } : null,
+        }
+      })
+    }
+    const all14 = []
+    for (const size of Object.keys(sizes14)) {
+      for (const q of ['?in=i:sync-queue&at=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge', '?in=i:e-sync']) {
+        const p = await open14(size, q)
+        for (const g of await p.evaluate(geo14)) all14.push({ at: `${size} ${q}`, ...g })
+        await shot14(p, `L2-${size}-${q}`)
+        await p.context().close()
+      }
+    }
+    const ringed14 = all14.filter(g => g.ring != null), offRing14 = ringed14.filter(g => g.ring < 8 - 0.5)
+    check(`R14 L2 ${ringed14.length} chips beside a selected card at five sizes: each 8 px or more off its ring as painted`, ringed14.length >= 10 && offRing14.length === 0, offRing14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.ring} px`).join(' | '))
+    const q200 = all14.filter(g => g.at === '200% ?in=i:sync-queue&at=i:sync-queue')
+    check('R14 L2 200% the queue\'s own landing: both its links named in chips, not a stub', q200.length === 2 && q200.every(g => !g.stub), q200.map(g => g.text).join(' | '))
+    const docked14 = all14.filter(g => g.docked), hung14 = docked14.filter(g => !g.lined)
+    check(`R14 L2 ${docked14.length} docked chips: each in line with its card (within its span, or across all of it), none hanging past it`, docked14.length >= 10 && hung14.length === 0, hung14.slice(0, 4).map(g => `${g.at} "${g.text}"`).join(' | '))
+    const framed14 = docked14.filter(g => g.border != null), close14 = framed14.filter(g => g.border < 8 - 0.5)
+    check(`R14 L2 ${framed14.length} docked chips inside an open container: each 8 px or more inside its border`, framed14.length >= 4 && close14.length === 0, close14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.border} px`).join(' | '))
+    const ticks14 = docked14.filter(g => g.tick.span >= 40), perched14 = ticks14.filter(g => g.tick.in < 6 - 0.5)
+    check(`R14 L2 ${ticks14.length} ticks on a flat edge 40 px or longer: each 6 px or more past the corner's curve`, ticks14.length >= 10 && perched14.length === 0, perched14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.tick.in} px in`).join(' | '))
+    const stubs14 = all14.filter(g => g.stubIn), low14 = stubs14.filter(g => g.stubIn.inset < g.stubIn.most - 0.5)
+    check(`R14 L2 ${stubs14.length} stubs in a selected card: each off its ring by 8 px, or as far as the card's words above it allow (390 Sync epic: a three-line name leaves 4 px)`, stubs14.length >= 3 && low14.length === 0, low14.map(g => `${g.at} "${g.text}" ${g.stubIn.inset} of ${g.stubIn.most} px`).join(' | '))
   }
   // ======== end round fourteen links
 
