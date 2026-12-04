@@ -136,10 +136,16 @@ p button.link { min-height: 0; }
 ul.links button.link { display: inline-flex; align-items: center; }
 /* The link a "+1 link" stub went to (details.ts focusLink): its whole sentence, both ends, in one box of one tone; focused,
    the box's own edge is the focus ring (a second white outline inside it made it two-tone) */
-ul.links li.found { border-radius: 6px; background: rgba(148, 163, 184, 0.16); box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.55); margin: 8px -6px; padding: 6px 6px 0; }
+ul.links li.found { border-radius: 6px; background: rgba(148, 163, 184, 0.16); box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.55); margin: 8px -6px; padding: 8px 6px; }
 ul.links li.found:focus-within { box-shadow: 0 0 0 2px var(--focus); }
 ul.links li.found button.link:focus-visible { outline: none; }
-ul.links li .says { display: block; color: var(--text); font-size: 13px; }
+/* Lit, each relation is one sentence run on as text, its subject in the body's colour and size ("Persist the unsent edit
+   queue to disk blocks Merge edits from two devices"): the far card's name is an inline link whose target grows past its
+   line without moving it (a 44 px target on a phone, padding over a negative margin) */
+ul.links.sentences li { line-height: 1.4; margin: 12px 0; }
+ul.links.sentences li.found { margin: 12px -6px; }
+ul.links.sentences li .says { color: var(--text); }
+ul.links.sentences button.link { display: inline-block; line-height: 1; min-height: 0; padding: 5px 0; margin: -5px 0; }
 select { padding: 5px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--solid); }
 ul.plain { list-style: none; margin: 0; padding: 0; }
 ul.plain li { margin: 4px 0; }
@@ -402,6 +408,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* a link inside a sentence keeps the line's height (WCAG 2.5.8's inline exception) */
   #dock p button.link { min-height: 0; }
   #dock ul.plain li button.link { text-align: left; }
+  #dock ul.links.sentences button.link { min-height: 0; padding: 15px 0; margin: -15px 0; }
+  #dock ul.links.sentences li { margin: 16px 0; }
+  #dock ul.links.sentences li.found { margin: 16px -6px; }
   button.small { padding: 2px 14px; }
   /* Rename sits on the text column; its 44 px target extends to the right, not left */
   button.ghost { padding: 0 12px 0 0; }

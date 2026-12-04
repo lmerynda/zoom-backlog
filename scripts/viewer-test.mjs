@@ -7105,6 +7105,45 @@ try {
     check(`R14 L2 ${ticks14.length} ticks on a flat edge 40 px or longer: each 6 px or more past the corner's curve`, ticks14.length >= 10 && perched14.length === 0, perched14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.tick.in} px in`).join(' | '))
     const stubs14 = all14.filter(g => g.stubIn), low14 = stubs14.filter(g => g.stubIn.inset < g.stubIn.most - 0.5)
     check(`R14 L2 ${stubs14.length} stubs in a selected card: each off its ring by 8 px, or as far as the card's words above it allow (390 Sync epic: a three-line name leaves 4 px)`, stubs14.length >= 3 && low14.length === 0, low14.map(g => `${g.at} "${g.text}" ${g.stubIn.inset} of ${g.stubIn.most} px`).join(' | '))
+
+    // L3: a lit relation is one sentence, its subject the size and colour of the far card's name's line, run on with no
+    // blank band; every other relation reads the same way without the box; one row is lit at a time; no field is cut
+    // under the sheet's tabs.
+    const sentence14 = p => p.evaluate(() => {
+      const rows = [...document.querySelectorAll('#details ul.links li')]
+      const lit = rows.find(li => li.classList.contains('found')), says = lit?.querySelector('.says'), btn = lit?.querySelector('button.link')
+      if (!says || !btn) return { rows: rows.length, lit: !!lit }
+      const rg = document.createRange(); rg.selectNodeContents(says); const sr = [...rg.getClientRects()]
+      rg.selectNodeContents(btn); const br = [...rg.getClientRects()]
+      const panel = lit.closest('.panel').getBoundingClientRect()
+      const cut = [...document.querySelector('#details').children].map(e => e.getBoundingClientRect()).filter(c => c.top < panel.top - 0.5 && c.bottom > panel.top + 0.5).map(c => `${Math.round(c.top - panel.top)}..${Math.round(c.bottom - panel.top)}`)
+      return {
+        rows: rows.length, lit: true, text: lit.innerText.replace(/\s+/g, ' ').trim(),
+        band: Math.round(br[0].top - sr[sr.length - 1].bottom), lead: Math.round(parseFloat(getComputedStyle(lit).lineHeight) - sr[sr.length - 1].height), size: [getComputedStyle(says).fontSize, getComputedStyle(btn).fontSize], color: getComputedStyle(says).color === getComputedStyle(document.querySelector('#details .summary')).color,
+        bare: rows.filter(li => li !== lit && !li.querySelector('.says')).map(li => li.innerText.trim()), boxed: rows.filter(li => li !== lit && getComputedStyle(li).boxShadow !== 'none').length, cut,
+      }
+    })
+    for (const [size, q, src, sentence] of [['390', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['320', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['200%', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow']]) {
+      const p = await open14(size, q)
+      const s = await p.evaluate(src => window.__zbChips().find(c => c.stub && c.src === src) ?? null, src)
+      if (s) await tap14(p, s)
+      const v = await sentence14(p)
+      await shot14(p, `L3-${size}-${q}`)
+      check(`R14 L3 ${size} ${q}: the stub lights "${sentence}" as one run-on sentence (subject in the body's size and colour, the name on its line or the next, no blank band), the other relations sentences without the box, no field cut under the tabs`, !!s && v.lit && v.text === sentence && v.band <= v.lead + 1 && v.size[0] === v.size[1] && v.color && v.bare.length === 0 && v.boxed === 0 && v.cut.length === 0, JSON.stringify(v))
+      await p.context().close()
+    }
+    {
+      // Two relations of one card lit in turn (two stubs of one card on a wide map): one row lit, one #link-says.
+      const p = await open14('1440', '?at=i:sync-queue')
+      const v = await p.evaluate(async () => {
+        const m = await import('/src/ui/details.ts'), root = document.querySelector('#details')
+        const a = m.focusLink(root, 'i:sync-queue', 'i:sync-retry'), b = m.focusLink(root, 'i:sync-queue', 'i:sync-merge')
+        const lit = [...root.querySelectorAll('ul.links li.found')]
+        return { a, b, lit: lit.map(li => li.innerText.replace(/\s+/g, ' ').trim()), ids: root.querySelectorAll('#link-says').length, buttons: root.querySelectorAll('ul.links button.found').length, described: [...root.querySelectorAll('[aria-describedby="link-says"]')].map(e => e.textContent) }
+      })
+      check('R14 L3 1440 the queue\'s two relations lit in turn: one row lit, the last, and one element with the id link-says', v.a && v.b && v.lit.length === 1 && v.lit[0].endsWith('Merge edits from two devices') && v.ids === 1 && v.buttons === 1 && v.described.length === 1, JSON.stringify(v))
+      await p.context().close()
+    }
   }
   // ======== end round fourteen links
 

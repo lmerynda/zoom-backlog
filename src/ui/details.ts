@@ -220,20 +220,26 @@ let litLink: { cardId: string; id: string } | null = null
 export function litLinkOn(cardId: string): string | null { return litLink?.cardId === cardId ? litLink.id : null }
 
 /**
- * Lights the row naming card `id` in Details' Blocked by or Blocks list as a whole sentence, both ends together: "Design
- * fraud rules blocks" over the far card's button (390 Payments Q3: the row said only "Automate refund flow", the item it
- * leaves named 242 px up, scrolled away, while the map ringed its folded epic). Returns the row's button, or null.
+ * Lights the row naming card `id` in Details' Blocked by or Blocks list as a whole sentence, both ends together, run on as
+ * one line of text: "Design fraud rules blocks Automate refund flow", the far card's name its link (390 Payments Q3: the
+ * row said only "Automate refund flow", the item it leaves named 242 px up, scrolled away, while the map ringed its folded
+ * epic; then the subject sat on a grey line of its own over a blank band). Every other relation reads as a sentence too,
+ * without the lit row's box; one row is lit at a time (a second stub tap on the same card lit a second row and gave two
+ * elements the id link-says). Returns the row's button, or null.
  */
 function lightLink(root: HTMLElement, id: string): HTMLElement | null {
   const el = root.querySelector<HTMLElement>(`ul.links button[data-node="${CSS.escape(id)}"]`)
   const li = el?.closest('li')
   if (!el || !li) return null
+  for (const o of root.querySelectorAll('ul.links .found')) o.classList.remove('found')
+  for (const o of root.querySelectorAll('ul.links [aria-describedby="link-says"]')) o.removeAttribute('aria-describedby')
+  root.querySelector('#link-says')?.removeAttribute('id')
+  for (const ul of root.querySelectorAll('ul.links')) ul.classList.add('sentences')
+  for (const row of root.querySelectorAll<HTMLElement>('ul.links li')) if (!row.querySelector('.says')) row.prepend(h('span', { class: 'says' }, `${row.dataset.says ?? ''} `))
   li.classList.add('found')
   el.classList.add('found')
-  if (!li.querySelector('.says')) {
-    li.prepend(h('span', { class: 'says', id: 'link-says' }, li.dataset.says ?? ''))
-    el.setAttribute('aria-describedby', 'link-says')
-  }
+  li.querySelector('.says')!.id = 'link-says'
+  el.setAttribute('aria-describedby', 'link-says')
   return el
 }
 
@@ -253,7 +259,19 @@ export function focusLink(root: HTMLElement, cardId: string, id: string): boolea
     // in any case, clear of the fading foot.
     const r = el.closest('li')!.getBoundingClientRect(), b = scroller.getBoundingClientRect()
     const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
-    if (r.bottom > b.bottom - FADE_PX || head < b.top) scroller.scrollTop += Math.min(r.top - b.top - 8, Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX)))
+    const most = scroller.scrollHeight - scroller.clientHeight, at = scroller.scrollTop
+    const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
+    let by = r.bottom > b.bottom - FADE_PX || head < b.top ? reach(Math.min(r.top - b.top - 8, Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX)))) : 0
+    // No field is left cut by the panel's top (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs):
+    // it goes out of sight where the row stays whole under it, else it comes whole into sight where the row stays clear of
+    // the fade.
+    const cut = [...root.children].map(e => e.getBoundingClientRect()).find(c => c.top - by < b.top - 0.5 && c.bottom - by > b.top + 0.5)
+    if (cut) {
+      const down = reach(cut.bottom - b.top), up = reach(cut.top - b.top)
+      if (cut.bottom - down <= b.top + 0.5 && r.top - down >= b.top) by = down
+      else if (cut.top - up >= b.top - 0.5 && r.bottom - up <= b.bottom - FADE_PX) by = up
+    }
+    scroller.scrollTop = at + by
   }
   return true
 }
