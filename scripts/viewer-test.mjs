@@ -7672,7 +7672,7 @@ try {
       const p = await open15(size, q)
       const cols = await p.evaluate(() => {
         const W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
-        const cut = window.__zbCards().filter(c => /^i:/.test(c.id) && !c.peek && (c.box[0] < -0.5 || c.box[0] + c.box[2] > W + 0.5))
+        const cut = window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && (c.box[0] < -0.5 || c.box[0] + c.box[2] > W + 0.5))
         const by = {}
         for (const c of cut) {
           const style = words.some(t => t.id === c.id && t.role === 'tsticky') ? 'label' : words.some(t => t.id === c.id && t.role === 'title') ? 'face' : 'blank'
