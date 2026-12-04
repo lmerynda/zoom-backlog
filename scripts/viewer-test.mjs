@@ -2535,7 +2535,8 @@ try {
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
       const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight }))
-      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 44 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
+      // (Round fourteen L2: a chip's room is 12 + 22 + 8 + 9 = 51 px, the chip 8 px off the ring as painted; at 44 it was 1 px off.)
+      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 51 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
       await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
       // Its lower part, past the epic holding it, is still the item: a wheel there stops at the item's ceiling.
       const box = await p.locator('#canvas').boundingBox(), w0 = s.r[2]
@@ -5663,7 +5664,9 @@ try {
         }
       })
     }
-    const wrong12 = r => [r.stub ? !r.inOwn && 'a stub outside its card' : r.gap > 20 && `${r.gap} px from its card`, r.leader && 'a leader', r.faces.length && `on ${r.faces.join(',')}`, r.frame && 'on a band or edge', r.ring && 'on the ring', r.edge < 12 - 0.5 && `${Math.round(r.edge)} px from the map's edge`].filter(Boolean)
+    // (Round fourteen L2: a docked chip goes 8 px inside the map where 12 leaves it no spot 8 px off the ring: 200%'s item
+    // landing leaves 49 px over the card, 2 short; a stub stays 12 px in.)
+    const wrong12 = r => [r.stub ? !r.inOwn && 'a stub outside its card' : r.gap > 20 && `${r.gap} px from its card`, r.leader && 'a leader', r.faces.length && `on ${r.faces.join(',')}`, r.frame && 'on a band or edge', r.ring && 'on the ring', r.edge < (r.stub ? 12 : 8) - 0.5 && `${Math.round(r.edge)} px from the map's edge`].filter(Boolean)
 
     // L1: every narrow landing of a place a link touches (the sample products and Atlas Payments; an item also selected),
     // at 390, 320 and 200%: no chip far from its card (390 Payments Q3: 355 px below its epic, 2 px from the edge; Harbor's
@@ -5687,7 +5690,7 @@ try {
     })))
     const bad12 = rows12.filter(r => wrong12(r).length)
     const chips12 = rows12.filter(r => !r.stub), gaps12 = chips12.map(r => r.gap).sort((a, b) => a - b)
-    check(`R12 L1 ${landings12.length} narrow landings x 3 sizes: every chip within 20 px of the card its line leaves, off every face, band and edge, 8 px off the ring, 12 px inside the map; every stub inside its own card, with no leader`, rows12.length >= 40 && chips12.length >= 10 && bad12.length === 0, `${chips12.length} chips (gap to their card ${gaps12[0]}-${gaps12.at(-1)} px), ${rows12.length - chips12.length} stubs; ${bad12.slice(0, 5).map(r => `${r.at} "${r.text}" ${r.pill}: ${wrong12(r).join(', ')}`).join(' | ')}`)
+    check(`R12 L1 ${landings12.length} narrow landings x 3 sizes: every chip within 20 px of the card its line leaves, off every face, band and edge, 8 px off the ring, 8 px or more inside the map; every stub inside its own card, with no leader`, rows12.length >= 40 && chips12.length >= 10 && bad12.length === 0, `${chips12.length} chips (gap to their card ${gaps12[0]}-${gaps12.at(-1)} px), ${rows12.length - chips12.length} stubs; ${bad12.slice(0, 5).map(r => `${r.at} "${r.text}" ${r.pill}: ${wrong12(r).join(', ')}`).join(' | ')}`)
 
     // L1 on desktop: the selected queue's chips keep 8 px off its ring at 1440 and 1920 (they touched its outer glow).
     for (const [name, vp] of [['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }]]) {
@@ -7159,6 +7162,157 @@ try {
     }
   }
   // ======== end Round fourteen camera
+
+  // ======== Round fourteen links (council L1-L3): a card reached by a link's chip names its links as a fresh load of its
+  // address does, never a line from the map's edge with no chip; chips keep 8 px off the painted ring (else "+2 links"),
+  // line up with their card 8 px inside its container, their ticks a few px into flat edges; a stub sits off the ring as
+  // far as its card's words allow; a lit relation is one sentence, every other relation a sentence too, one row lit at a
+  // time, and no field is left cut under the sheet's tabs.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest14 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
+    const sizes14 = { 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const open14 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch = touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p)
+      return p
+    }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const tap14 = async (p, c) => { const b = await p.locator('#canvas').boundingBox(), x = b.x + c.x + c.w / 2, y = b.y + c.y + c.h / 2; if (p.touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await rest14(p) }
+    /** Each drawn line's ends that are at no card of its and no chip (a line from the map's edge naming nothing). */
+    const loose14 = () => {
+      const near = (x, y, r, by) => !!r && x >= r[0] - by && x <= r[0] + r[2] + by && y >= r[1] - by && y <= r[1] + r[3] + by
+      const chips = window.__zbChips()
+      return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
+    }
+    const named14 = p => p.evaluate(() => window.__zbChips().map(c => `${c.stub ? 'stub' : 'chip'} ${c.text.replace(/\n/g, ' ')} -> ${c.id}`).sort().join(' | '))
+
+    // L1: every chip (and every stub's second tap) from the queue's landings and Merge edits' own, at five sizes: where it
+    // lands names its links as a fresh load of the address it lands on, and no line ends on nothing (1440: from the queue,
+    // "blocks: Merge edits…" landed on a cyan line from the map's left edge with no chip, and it stayed).
+    const arrivals14 = [], unlike14 = [], loose = []
+    for (const size of Object.keys(sizes14)) {
+      for (const q of ['?in=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge']) {
+        const first = await open14(size, q)
+        const list = await first.evaluate(() => window.__zbChips().map(c => ({ text: c.text, stub: c.stub })))
+        await first.context().close()
+        for (const { text, stub } of list) {
+          const p = await open14(size, q)
+          const find = () => p.evaluate(t => window.__zbChips().find(c => c.text === t) ?? window.__zbChips().find(c => c.stub) ?? null, text)
+          const c = await find()
+          if (c) await tap14(p, c)
+          if (c && stub) { const again = await p.evaluate(() => window.__zbChips().find(k => k.stub) ?? null); if (again) await tap14(p, again) }
+          await p.waitForTimeout(400)
+          const at = await p.evaluate(() => location.search), sheet = await p.evaluate(() => !!document.querySelector('#dock.open')), got = await named14(p), ends = await p.evaluate(loose14)
+          await shot14(p, `L1-${size}-${q}-${text.slice(0, 16)}`)
+          await p.context().close()
+          const fresh = await open14(size, decodeURIComponent(at))
+          // With the phone's sheet as the arrival left it: a map 187 px tall names a link where a whole one would not.
+          if (sheet) { await fresh.evaluate(async () => (await import('/src/ui/layout.ts')).openSheet('details')); await rest14(fresh) }
+          const want = await named14(fresh)
+          await fresh.context().close()
+          arrivals14.push(`${size} ${q} "${text}" -> ${at}`)
+          if (got !== want) unlike14.push(`${size} ${q} "${text}" -> ${at}: [${got}] fresh [${want}]`)
+          for (const l of ends) loose.push(`${size} ${q} "${text}" -> ${at}: ${l}`)
+        }
+      }
+    }
+    check(`R14 L1 ${arrivals14.length} arrivals by a link's chip or stub at five sizes: each names its links as a fresh load of its address does (the sheet open as it was)`, arrivals14.length >= 20 && unlike14.length === 0, unlike14.slice(0, 3).join(' || '))
+    check(`R14 L1 the same ${arrivals14.length} arrivals: every line drawn ends at a card or a chip`, arrivals14.length >= 20 && loose.length === 0, loose.slice(0, 4).join(' | '))
+
+    // L2: chip geometry on the queue's landings, the Sync epic's and Merge edits' own, at five sizes.
+    const geo14 = () => {
+      const ring = window.__zbRing(), sel = window.__zb.selected(), text = window.__zbText()
+      const r = ring && window.__zb.cardRect(ring.id), out = ring && (ring.id === sel ? 9 : 4)
+      const gap = (a, b) => Math.max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]))
+      const rd = v => Math.round(v * 10) / 10
+      return window.__zbChips().map(c => {
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
+        const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
+        const card = window.__zb.cardRect(c.near), cr = window.__zbCorner(c.near), par = window.__zbParent(c.near), box = par && window.__zb.cardRect(par)
+        const inside = !!box && pill[0] >= box[0] && pill[1] >= box[1] && pill[0] + pill[2] <= box[0] + box[2] && pill[1] + pill[3] <= box[1] + box[3]
+        // The words of its own card it sits beside on a stub: the lowest bottom of those over its columns, its foot's aside.
+        const above = text.filter(w => w.id === c.near && w.role !== 'chip' && w.role !== 'foot' && w.box[0] < pill[0] + pill[2] && w.box[0] + w.box[2] > pill[0] && w.box[1] < pill[1]).map(w => w.box[1] + w.box[3])
+        return {
+          text: c.text.replace(/\n/g, ' '), stub: c.stub, near: c.near, docked: !!c.tick,
+          ring: r && !c.stub ? rd(gap(pill, [r[0] - out, r[1] - out, r[2] + 2 * out, r[3] + 2 * out])) : null,
+          // In line with its card along the side it docks on: within the card's span, or across all of it when wider.
+          lined: !c.tick ? null : c.tick[0] === c.tick[2] ? (pill[2] <= card[2] + 0.5 ? pill[0] >= card[0] - 0.5 && pill[0] + pill[2] <= card[0] + card[2] + 0.5 : pill[0] <= card[0] + 0.5 && pill[0] + pill[2] >= card[0] + card[2] - 0.5) : (pill[3] <= card[3] + 0.5 ? pill[1] >= card[1] - 0.5 && pill[1] + pill[3] <= card[1] + card[3] + 0.5 : pill[1] <= card[1] + 0.5 && pill[1] + pill[3] >= card[1] + card[3] - 0.5),
+          border: c.tick && inside ? rd(Math.min(pill[0] - box[0], pill[1] - box[1], box[0] + box[2] - pill[0] - pill[2], box[1] + box[3] - pill[1] - pill[3])) : null,
+          // Where the tick meets the card, from the end of its flat edge's span; the span's length.
+          tick: !c.tick ? null : c.tick[0] === c.tick[2] ? { in: rd(Math.min(c.tick[0] - (card[0] + cr), card[0] + card[2] - cr - c.tick[0])), span: rd(card[2] - 2 * cr) } : { in: rd(Math.min(c.tick[1] - (card[1] + cr), card[1] + card[3] - cr - c.tick[1])), span: rd(card[3] - 2 * cr) },
+          stubIn: c.stub && ring && ring.id === c.near ? { inset: rd(card[1] + card[3] - pill[1] - pill[3]), most: rd(Math.min(8, card[1] + card[3] - Math.max(-Infinity, ...above.map(b => b + 2)) - pill[3])) } : null,
+        }
+      })
+    }
+    const all14 = []
+    for (const size of Object.keys(sizes14)) {
+      for (const q of ['?in=i:sync-queue&at=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge', '?in=i:e-sync']) {
+        const p = await open14(size, q)
+        for (const g of await p.evaluate(geo14)) all14.push({ at: `${size} ${q}`, ...g })
+        await shot14(p, `L2-${size}-${q}`)
+        await p.context().close()
+      }
+    }
+    const ringed14 = all14.filter(g => g.ring != null), offRing14 = ringed14.filter(g => g.ring < 8 - 0.5)
+    check(`R14 L2 ${ringed14.length} chips beside a selected card at five sizes: each 8 px or more off its ring as painted`, ringed14.length >= 10 && offRing14.length === 0, offRing14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.ring} px`).join(' | '))
+    const q200 = all14.filter(g => g.at === '200% ?in=i:sync-queue&at=i:sync-queue')
+    check('R14 L2 200% the queue\'s own landing: both its links named in chips, not a stub', q200.length === 2 && q200.every(g => !g.stub), q200.map(g => g.text).join(' | '))
+    const docked14 = all14.filter(g => g.docked), hung14 = docked14.filter(g => !g.lined)
+    check(`R14 L2 ${docked14.length} docked chips: each in line with its card (within its span, or across all of it), none hanging past it`, docked14.length >= 10 && hung14.length === 0, hung14.slice(0, 4).map(g => `${g.at} "${g.text}"`).join(' | '))
+    const framed14 = docked14.filter(g => g.border != null), close14 = framed14.filter(g => g.border < 8 - 0.5)
+    check(`R14 L2 ${framed14.length} docked chips inside an open container: each 8 px or more inside its border`, framed14.length >= 4 && close14.length === 0, close14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.border} px`).join(' | '))
+    const ticks14 = docked14.filter(g => g.tick.span >= 40), perched14 = ticks14.filter(g => g.tick.in < 6 - 0.5)
+    check(`R14 L2 ${ticks14.length} ticks on a flat edge 40 px or longer: each 6 px or more past the corner's curve`, ticks14.length >= 10 && perched14.length === 0, perched14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.tick.in} px in`).join(' | '))
+    const stubs14 = all14.filter(g => g.stubIn), low14 = stubs14.filter(g => g.stubIn.inset < g.stubIn.most - 0.5)
+    check(`R14 L2 ${stubs14.length} stubs in a selected card: each off its ring by 8 px, or as far as the card's words above it allow (390 Sync epic: a three-line name leaves 4 px)`, stubs14.length >= 3 && low14.length === 0, low14.map(g => `${g.at} "${g.text}" ${g.stubIn.inset} of ${g.stubIn.most} px`).join(' | '))
+
+    // L3: a lit relation is one sentence, its subject the size and colour of the far card's name's line, run on with no
+    // blank band; every other relation reads the same way without the box; one row is lit at a time; no field is cut
+    // under the sheet's tabs.
+    const sentence14 = p => p.evaluate(() => {
+      const rows = [...document.querySelectorAll('#details ul.links li')]
+      const lit = rows.find(li => li.classList.contains('found')), says = lit?.querySelector('.says'), btn = lit?.querySelector('button.link')
+      if (!says || !btn) return { rows: rows.length, lit: !!lit }
+      const rg = document.createRange(); rg.selectNodeContents(says); const sr = [...rg.getClientRects()]
+      rg.selectNodeContents(btn); const br = [...rg.getClientRects()]
+      const panel = lit.closest('.panel').getBoundingClientRect()
+      const cut = [...document.querySelector('#details').children].map(e => e.getBoundingClientRect()).filter(c => c.top < panel.top - 0.5 && c.bottom > panel.top + 0.5).map(c => `${Math.round(c.top - panel.top)}..${Math.round(c.bottom - panel.top)}`)
+      return {
+        rows: rows.length, lit: true, text: lit.innerText.replace(/\s+/g, ' ').trim(),
+        band: Math.round(br[0].top - sr[sr.length - 1].bottom), lead: Math.round(parseFloat(getComputedStyle(lit).lineHeight) - sr[sr.length - 1].height), size: [getComputedStyle(says).fontSize, getComputedStyle(btn).fontSize], color: getComputedStyle(says).color === getComputedStyle(document.querySelector('#details .summary')).color,
+        bare: rows.filter(li => li !== lit && !li.querySelector('.says')).map(li => li.innerText.trim()), boxed: rows.filter(li => li !== lit && getComputedStyle(li).boxShadow !== 'none').length, cut,
+      }
+    })
+    for (const [size, q, src, sentence] of [['390', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['320', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['200%', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow']]) {
+      const p = await open14(size, q)
+      const s = await p.evaluate(src => window.__zbChips().find(c => c.stub && c.src === src) ?? null, src)
+      if (s) await tap14(p, s)
+      const v = await sentence14(p)
+      await shot14(p, `L3-${size}-${q}`)
+      check(`R14 L3 ${size} ${q}: the stub lights "${sentence}" as one run-on sentence (subject in the body's size and colour, the name on its line or the next, no blank band), the other relations sentences without the box, no field cut under the tabs`, !!s && v.lit && v.text === sentence && v.band <= v.lead + 1 && v.size[0] === v.size[1] && v.color && v.bare.length === 0 && v.boxed === 0 && v.cut.length === 0, JSON.stringify(v))
+      await p.context().close()
+    }
+    {
+      // Two relations of one card lit in turn (two stubs of one card on a wide map): one row lit, one #link-says.
+      const p = await open14('1440', '?at=i:sync-queue')
+      const v = await p.evaluate(async () => {
+        const m = await import('/src/ui/details.ts'), root = document.querySelector('#details')
+        const a = m.focusLink(root, 'i:sync-queue', 'i:sync-retry'), b = m.focusLink(root, 'i:sync-queue', 'i:sync-merge')
+        const lit = [...root.querySelectorAll('ul.links li.found')]
+        return { a, b, lit: lit.map(li => li.innerText.replace(/\s+/g, ' ').trim()), ids: root.querySelectorAll('#link-says').length, buttons: root.querySelectorAll('ul.links button.found').length, described: [...root.querySelectorAll('[aria-describedby="link-says"]')].map(e => e.textContent) }
+      })
+      check('R14 L3 1440 the queue\'s two relations lit in turn: one row lit, the last, and one element with the id link-says', v.a && v.b && v.lit.length === 1 && v.lit[0].endsWith('Merge edits from two devices') && v.ids === 1 && v.buttons === 1 && v.described.length === 1, JSON.stringify(v))
+      await p.context().close()
+    }
+  }
+  // ======== end round fourteen links
 
   // ======== Round fourteen faces (council F1-F3): a long name never shrinks its siblings or the product's shared size,
   // the program's names read, and a card the map's edge cuts keeps what it says.

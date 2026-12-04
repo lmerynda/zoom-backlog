@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip, TICK_INSET } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -186,9 +186,10 @@ describe('dockSpot', () => {
   })
   it('meets the card and the pill on their flat edges: past a 22 px card corner and an 11 px pill cap, a line leaving at the corner', () => {
     const d = dockSpot(card, [378, 44], 212, 22, W, H, [grown(card, 8)], 12, [22, 11], DOCK_GAP)!
-    // Without the radii the tick sat 6 px in from the shared edge, on the card's rounded corner and the pill's cap.
-    expect(dockSpot(card, [378, 44], 212, 22, W, H, [grown(card, 8)], 12, [0, 0], DOCK_GAP)!.tick[0]).toBe(372)
-    expect(d.tick[0]).toBeLessThanOrEqual(12 + 366 - 22)
+    // Without the radii the tick sat 6 px in from the shared edge, on the card's rounded corner and the pill's cap; it now
+    // goes TICK_INSET further in where the flat edge has room (round fourteen: it sat on the corner's tangent).
+    expect(dockSpot(card, [378, 44], 212, 22, W, H, [grown(card, 8)], 12, [0, 0], DOCK_GAP)!.tick[0]).toBe(372 - TICK_INSET)
+    expect(d.tick[0]).toBeLessThanOrEqual(12 + 366 - 22 - TICK_INSET)
     expect(d.tick[0]).toBeLessThanOrEqual(d.at[0] + 212 - 11)
     expect(d.tick[0]).toBeGreaterThanOrEqual(d.at[0] + 11)
     expect(d.tick[1]).toBe(44)
@@ -208,5 +209,50 @@ describe('dockSpot', () => {
     const d = dockSpot(tiny, [115, 300], 40, 22, W, H, taken, 12, [14, 11], DOCK_GAP)!
     expect(d.tick[0] >= 114 && d.tick[0] <= 116 && d.tick[0] >= d.at[0] + 11 && d.tick[0] <= d.at[0] + 29).toBe(true)
     expect(dockSpot(tiny, [115, 300], 40, 22, W, H, taken, 12, [16, 11], DOCK_GAP)).toBeNull()
+  })
+})
+
+describe('dockSpot lines a chip up with its card (round fourteen L2)', () => {
+  const grown = (r: R, by: number): R => [r[0] - by, r[1] - by, r[2] + 2 * by, r[3] + 2 * by]
+  it('puts a chip narrower than its card on the card\'s left edge, not hanging toward the container (1440 Sync epic: x 62 under a card at 124)', () => {
+    const card: R = [124, 248, 359, 216]
+    const d = dockSpot(card, [304, 464], 282, 29, 1050, 848, [grown(card, 4), grown(card, 17)], 12, [22, 14.5], 40)!
+    expect(d.at[0]).toBe(124)
+    expect(d.at[1]).toBeGreaterThanOrEqual(464 + 17)
+    expect(d.tick[0]).toBe(304)
+  })
+  it('puts it on the card\'s right edge where the left is taken, and hangs it past the card only where neither is free', () => {
+    const card: R = [124, 248, 359, 216]
+    const right = dockSpot(card, [304, 464], 282, 29, 1050, 848, [grown(card, 17), [100, 470, 30, 40]], 12, [22, 14.5], 40)!
+    expect(right.at[0]).toBe(124 + 359 - 282)
+    // A word under the card's middle takes every spot in line with it; above and beside are taken: the chip hangs right.
+    const hung = dockSpot(card, [304, 464], 282, 29, 1050, 848, [grown(card, 17), [250, 470, 50, 40], [0, 0, 1050, 230], [500, 0, 550, 470]], 12, [22, 14.5], 40)!
+    expect(hung.at[0]).toBeGreaterThanOrEqual(300)
+    expect(hung.at[0]).toBeLessThanOrEqual(483 - 24)
+  })
+  it('centres a chip wider than its card on it (200% Sync epic: "blocks: Merge edits…" 212 px under a 174 px queue)', () => {
+    const card: R = [50, 164, 174, 109]
+    const d = dockSpot(card, [137, 273], 212, 22, 464, 374, [grown(card, 4)], 12, [18, 11], DOCK_GAP)!
+    expect(d.at[0]).toBe(50 + 87 - 106)
+    expect(d.at[1]).toBe(273 + 4)
+  })
+  it('docks just clear of the ring where the next 4 px step would leave the map: 200% queue landing, 8 px off the painted ring', () => {
+    const card: R = [12, 49, 440, 275], ring = grown(card, 9 + 8)
+    const top = dockSpot(card, [223, 49], 212, 22, 464, 374, [ring], 8, [18, 11], DOCK_GAP)!
+    expect(top.at[1] + 22).toBe(49 - 17)
+    expect(top.at[1]).toBeGreaterThanOrEqual(8)
+    const foot = dockSpot(card, [433, 324], 187, 22, 464, 374, [ring], 8, [18, 11], DOCK_GAP)!
+    expect(foot.at[1]).toBe(324 + 17)
+    expect(foot.at[1] + 22).toBeLessThanOrEqual(374 - 8)
+    // At 12 px from the map's edge there is no such room, at any step.
+    expect(dockSpot(card, [223, 49], 212, 22, 464, 374, [ring, [0, 330, 464, 44]], 12, [18, 11], DOCK_GAP)).toBeNull()
+  })
+  it('meets the card TICK_INSET px into its flat edge where it has room, and just past the corner where it has not', () => {
+    const card: R = [100, 300, 300, 100]
+    const d = dockSpot(card, [100, 300], 120, 22, 600, 600, [grown(card, 4)], 12, [22, 11], DOCK_GAP)!
+    expect(d.tick[0]).toBe(100 + 22 + TICK_INSET)
+    const slim: R = [100, 300, 48, 100]
+    const s = dockSpot(slim, [100, 300], 40, 22, 600, 600, [grown(slim, 4)], 12, [22, 0], DOCK_GAP)!
+    expect(s.tick[0]).toBe(122)
   })
 })
