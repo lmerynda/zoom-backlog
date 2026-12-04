@@ -8252,6 +8252,46 @@ try {
       check('R16 N2 1440: a rename\'s log row reads \'<old name cut at whole words>: renamed to "…"\' with the added words marked', !!m && honest16(m[1], DARK16) && m[2].endsWith('at launch on older Android tablets') && r.ins.join('').trim() === 'on older Android tablets', JSON.stringify(r))
       await undo16(seq); await p.context().close()
     }
+
+    // N3: a quote search focuses the quote under the card's heading pinned whole at the panel's top, no field cut under it,
+    // the quote whole above the fade (1440: the heading cut 5 px under the panel's top; 200% and 390: scrolled away, "Epic"
+    // or a link 4 px under the tabs); at 320 the pinned heading takes two lines, "Persist the unsent edit queue to disk" whole.
+    {
+      const out = []
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) for (const q of ['only in memory', 'hidden three menus', 'fraud rules before']) {
+        const p = await open16(size, '')
+        if (size.startsWith('p')) await p.locator('#btn-search').tap(); else await p.keyboard.press('Control+k')
+        await p.locator('#search input').fill(q); await p.waitForTimeout(300)
+        if (size.startsWith('p')) await p.locator('[role=option]').first().tap(); else await p.keyboard.press('Enter')
+        await rest16(p)
+        const v = await p.evaluate(() => {
+          const panel = document.getElementById('panel-details'), b = panel.getBoundingClientRect(), top = b.top + panel.clientTop
+          const title = document.querySelector('#details h2.title'), t = title.getBoundingClientRect(), a = document.activeElement, f = a.getBoundingClientRect()
+          const cut = [...document.querySelectorAll('#details > *')].filter(e => e !== title).map(e => e.getBoundingClientRect()).filter(r => r.top < t.bottom - 0.5 && r.bottom > t.bottom + 0.5).length
+          const over = [0.2, 0.5, 0.8].every(k => document.elementFromPoint(t.left + 30, t.top + k * t.height)?.closest('h2.title') === title)
+          return { focus: a.className, title: [Math.round(t.top), Math.round(t.bottom)], top: Math.round(top), clamped: title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1, cut, over, quote: [Math.round(f.top), Math.round(f.bottom)], foot: Math.round(Math.min(innerHeight, b.bottom) - (panel.classList.contains('more-below') ? 44 : 0)) }
+        })
+        const ok = v.focus.includes('quote') && v.title[0] >= v.top - 0.5 && v.title[1] <= v.quote[0] + 0.5 && v.over && v.cut === 0 && v.quote[1] <= v.foot + 0.5 && !(size === 'p320' && q === 'only in memory' && v.clamped)
+        out.push({ size, q, ok, v })
+        if (q === 'only in memory') await shot16(p, `N3-${size}-quote-pinned`)
+        await p.context().close()
+      }
+      check('R16 N3 1440, 1920, 200%, 390, 320: a quote search keeps the card\'s heading whole at the panel\'s top over the focused quote, no field cut under it, the quote above the fade; at 320 the queue\'s heading whole on two lines', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N4: a phone's crumbs give the place's name the room first: its parent folds to "…" before either name is cut (320 read
+    // "… / Sync you c… / Merge edits from two devi…").
+    {
+      const out = []
+      for (const [size, q] of [['p320', '?in=i:sync-merge'], ['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-queue'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:sync-merge']]) {
+        const p = await open16(size, q)
+        const c = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ name: e.textContent, folded: e.classList.contains('folded'), shown: e.classList.contains('folded') ? getComputedStyle(e, '::before').content : e.textContent, cut: e.scrollWidth > e.clientWidth + 0.5 })))
+        out.push({ size, q, ok: c.length >= 1 && c.every(e => !e.cut) && !c.at(-1).folded, c })
+        if (q === '?in=i:sync-merge') await shot16(p, `N4-${size}-crumbs`)
+        await p.context().close()
+      }
+      check('R16 N4 320, 390: the crumbs show the place\'s name whole, its parent whole or folded to "…", never two cut names', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
   }
   // ======== end round sixteen notices
 
