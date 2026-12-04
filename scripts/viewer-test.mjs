@@ -7123,6 +7123,42 @@ try {
       await p.context().close()
     }
 
+    // N6: Add material's "Paste some text or choose a file" and its title error, and New product's name error, go as soon
+    // as the field is answered (they stayed under a filled box); at 390 and 320 every field and button of both is 44 px
+    // tall or more (32-36 px). Nothing is saved: each dialog is cancelled.
+    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+      const p = await open14(size, '?in=p:harbor'), phone = size.startsWith('p'), out = []
+      const err = id => p.evaluate(d => document.querySelector(`${d} .form-error`).textContent, id)
+      const small = id => p.evaluate(d => [...document.querySelectorAll(`${d} .form input, ${d} .form select, ${d} .form button`)].map(e => [e.name || e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44), id)
+      if (phone) await p.locator('#btn-more').click()
+      await p.locator('#btn-material').click(); await p.locator('#dlg-material').waitFor()
+      const m = await small('#dlg-material')
+      // A title of spaces passes the browser's own "required" check and gets the form's error.
+      await p.locator('#dlg-material input[name="title"]').pressSequentially(' ')
+      await p.locator('#dlg-material [data-act="save-material"]').click(); const e1 = await err('#dlg-material')
+      await p.locator('#dlg-material input[name="title"]').pressSequentially('P'); const e2 = await err('#dlg-material')
+      await p.locator('#dlg-material [data-act="save-material"]').click(); const e3 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').pressSequentially('  '); const e4 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').pressSequentially('x'); const e5 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').fill(''); await p.locator('#dlg-material [data-act="save-material"]').click(); const e6 = await err('#dlg-material')
+      await p.locator('#dlg-material input[type="file"]').setInputFiles({ name: 'call.txt', mimeType: 'text/plain', buffer: Buffer.from('Maya: hello') }); const e7 = await err('#dlg-material')
+      if (size === 'p320') await shot14(p, 'N6-320-material')
+      await p.locator('#dlg-material button.quiet').click()
+      out.push(`material ${JSON.stringify([e1, e2, e3, e4, e5, e6, e7])}`)
+      if (phone) await p.locator('#btn-more').click()
+      await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
+      const n = await small('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially(' ')
+      await p.locator('#dlg-product [data-act="save-product"]').click(); const n1 = await err('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially(' '); const n2 = await err('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially('Ż'); const n3 = await err('#dlg-product')
+      if (size === 'p320') await shot14(p, 'N6-320-product')
+      await p.locator('#dlg-product button.quiet').click()
+      check(`R14 N6 ${size}: a form's error goes as its field is answered (a character that is not a space, or a file)`, e1 === 'Give the material a title.' && e2 === '' && e3 === 'Paste some text or choose a file.' && e4 === e3 && e5 === '' && e6 === e3 && e7 === '' && n1 === 'Give the product a name.' && n2 === n1 && n3 === '', `${out.join(' ')} product ${JSON.stringify([n1, n2, n3])}`)
+      if (phone) check(`R14 N6 ${size}: Add material's and New product's fields and buttons are 44 px tall or more`, !m.length && !n.length, JSON.stringify({ m, n }))
+      await p.context().close()
+    }
+
     // N7: Fit's name never says "Show" (voice control and a role query took it for the notice's Show): with a groomer's
     // notice up, one button is named Show.
     for (const [size, q, name] of [['d1440', '?in=h:harbor:week', 'Fit: the whole product in view'], ['d1440', '?in=p:harbor', 'Fit: everything in view'], ['z200', '?in=h:harbor:week', 'Fit product: the whole product in view'], ['p390', '', 'Fit all: everything in view']]) {

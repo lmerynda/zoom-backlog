@@ -408,6 +408,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* Rename sits on the text column; its 44 px target extends to the right, not left */
   button.ghost { padding: 0 12px 0 0; }
   #dock select, #dock input { min-height: 44px; }
+  /* Add material and New product: their fields and buttons are 44 px targets too (32-36 px before) */
+  .form input, .form select, .form button { min-height: 44px; }
   /*
    * Fit sits in the sheet's grip row, at its right beside Details (src/ui/layout.ts placeZoom), never on the map. Open,
    * the grip folds to its Map button: Fit keeps the row's right end, Map beside it, the tabs left of both.
