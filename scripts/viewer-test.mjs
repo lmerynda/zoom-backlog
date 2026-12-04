@@ -6525,6 +6525,22 @@ try {
       check(`R13 F4 ${size} Harbor: an epic with no items here folds to a one-line epic's height`, !!share && !!sync && Math.abs(share.box[3] - sync.box[3]) < 1, `${share?.box.map(Math.round)} beside ${sync?.box.map(Math.round)}`)
       await p.context().close()
     }
+
+    // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
+    // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
+    {
+      const p = await open13('d1440', '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#details [data-act=done]').click(); await p.waitForTimeout(300)
+      const gaps = await p.evaluate(() => new Promise(res => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 2000) requestAnimationFrame(f); else res(ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b)) }; requestAnimationFrame(f) }))
+      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
+      const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
+      const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
+      const wait = Date.now() - t0, median = gaps[gaps.length >> 1]
+      // The glow of Reopen's change ends too, drawn out: a frame after its end leaves nothing glowing (lit at any age).
+      const after = await p.waitForFunction(() => !window.__zb.lit(1e9).length, null, { timeout: 6000 }).then(() => [], async () => p.evaluate(() => window.__zb.lit(1e9)))
+      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && median < 34 && wait < 250 && after.length === 0, `median frame ${median?.toFixed(1)} ms over ${gaps.length} frames; click to request ${wait} ms; lit after ${after.join(',')}`)
+      await p.context().close()
+    }
   }
   // ======== end round thirteen faces
 

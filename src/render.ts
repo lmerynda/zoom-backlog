@@ -52,6 +52,10 @@ const DOT = 30
 const FONT_PX = 40
 /** How long a changed card glows, in ms. */
 const FLASH_MS = 3200
+/** A resting frame that took this many ms or more to reach the screen marks a slow renderer: its glow is spaced out (glowDue). */
+const SLOW_FRAME_MS = 40
+/** On a slow renderer, a glow's next frame waits this many times what the last frame took: the page is free three quarters of the time. */
+const GLOW_SPACING = 3
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
 /** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
@@ -306,11 +310,28 @@ export class Renderer {
     this.selected = -1; this.hover = -1; this.here = here; this.tall = null; this.relatedFor = -2
   }
 
-  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
   /** Cards glowing now, with when their change landed. */
   flashing(): [string, number][] { return [...this.flashes] }
 
-  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now) }
+  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
+  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now); this.glowNext = 0 }
+
+  /**
+   * Whether a glow wants a frame drawn at `now`, asked on every animation frame. A frame of a resting map costs what its
+   * whole scene costs to draw: under software GL (headless Chromium, a remote desktop) about 80 ms at 1440 This week, so a
+   * glow drawn on every frame kept the page busy for its three seconds (117-183 ms a frame, a click waiting 1.2 s). Where
+   * the last frame drawn took SLOW_FRAME_MS or more to reach the screen, the glow's next frame waits GLOW_SPACING times
+   * that, leaving the page free most of the time; a GPU's frames keep the display's rate.
+   */
+  glowDue(now: number): boolean {
+    if (this.lastTick > 0 && this.lastDrew === this.lastTick) this.frameCost = now - this.lastTick
+    this.lastTick = now
+    return this.flashes.size > 0 && now >= this.glowNext
+  }
+  private lastTick = 0
+  private lastDrew = 0
+  private frameCost = 0
+  private glowNext = 0
 
   /**
    * The tall item (tallItem) where screen point (sx, sy) is on its drawn card, else -1: below its own card's rect it is
@@ -1111,8 +1132,8 @@ export class Renderer {
   }
 
   /**
-   * Renders one frame at time `now`. Returns whether another frame is needed: a glow is fading, or this frame was
-   * drawn in motion, so the frame where the view comes to rest is drawn too (its words full or absent).
+   * Renders one frame at time `now`. Returns whether another frame is needed: this frame was drawn in motion, so the frame
+   * where the view comes to rest is drawn too (its words full or absent). A fading glow asks for its own frames (glowDue).
    */
   draw(now: number): boolean {
     this.frameNo++
@@ -1157,7 +1178,9 @@ export class Renderer {
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
     this.drawChips(chips)
-    return this.flashes.size > 0 || !this.resting
+    this.lastDrew = now
+    this.glowNext = this.resting && this.frameCost >= SLOW_FRAME_MS ? now + this.frameCost * GLOW_SPACING : now
+    return !this.resting
   }
 
   /**
