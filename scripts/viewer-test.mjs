@@ -4127,8 +4127,8 @@ try {
       await p.context().close()
     }
 
-    // K9: Enter on the notice's Undo where the log is out of sight puts focus on the restored item's heading in Details
-    // (200%, a phone's open sheet) or on the folded sheet's grip, never on the page.
+    // K9: Enter on the notice's Undo where the log is out of sight (200%, a phone's open sheet, its folded sheet) keeps
+    // focus on the notice's button, which now offers Redo (round thirteen P5), never on the page.
     for (const [vp, opt, fold, want] of [
       [{ width: 720, height: 450 }, { dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 'grip'],
     ]) {
@@ -4138,9 +4138,9 @@ try {
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
       if (fold) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300); await rest8(p) }
       await p.locator('#undo-note [data-act="undo-note"]').focus(); await p.keyboard.press('Enter'); await status(it.id, 'open')(p)
-      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, id: e?.id, title: e?.matches('#details .title') ? e.textContent : null, open: document.getElementById('dock').classList.contains('open') } })
+      const a = await p.evaluate(() => { const e = document.activeElement; return { tag: e?.tagName, note: !!e?.closest('#undo-note'), text: e?.textContent, open: document.getElementById('dock').classList.contains('open') } })
       await shot8(p, `K9-undo-focus-${vp.width}${fold ? '-folded' : ''}`)
-      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo puts focus on ${want === 'grip' ? 'the folded grip' : 'the restored item\'s Details heading'}, not the page`, want === 'grip' ? a.id === 'sheet-grip' && !a.open : a.title === it.title, JSON.stringify(a))
+      check(`R8 K9 ${vp.width}${fold ? ' folded' : ''}: Enter on the notice's Undo keeps focus on the notice's button, now Redo, the sheet ${want === 'grip' ? 'folded' : 'as it was'}, not the page`, a.note && a.text === 'Redo' && a.open === (vp.width < 700 && want !== 'grip'), JSON.stringify(a))
       await p.context().close()
     }
 
