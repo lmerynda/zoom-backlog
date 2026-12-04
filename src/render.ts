@@ -43,6 +43,8 @@ const COLUMN_TITLE = 26, COLUMN_SUB = 22
 const SUB_K = 0.6, SUB_PAD_PX = 16
 /** A window under a small name may take its floor (11 px) up to this share of the name's size, rather than be left out. */
 const SUB_K_FLOOR = 0.7
+/** On a narrow map's product landing, where a window's floor is READ_FLOOR_PX (goalFloor), it may take up to this share: 390's quarters keep "Apr to Jun" at 12 px under 15.8. */
+const SUB_K_READ = 0.78
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
@@ -2101,6 +2103,18 @@ export class Renderer {
   }
 
   /**
+   * The least a column band's goal, dates and Done's count are drawn at, in its units at scale k in a band hh units tall
+   * (quarter units): BAND_PX, and on a narrow map READ_FLOOR_PX in the product that is the place, whose columns are what it
+   * reads by (390 Atlas Payments drew 10.5 px goals and 11 px dates under 15.8 px names), save where that costs its goals
+   * their second line (twoLineGoal: 200% drew This month's goal whole on two lines at 11.4 px, one cut at 12).
+   */
+  private goalFloor(i: number, k: number, hh: number) {
+    const q = (px: number) => Math.ceil((px / k) * 4) / 4, fl = q(BAND_PX), read = q(READ_FLOOR_PX)
+    if (this.cam.w >= NARROW_W || this.tree.parent[i] !== this.place) return fl
+    return twoLineGoal(hh, goalPad(fl)) >= fl && twoLineGoal(hh, goalPad(read)) < read ? fl : read
+  }
+
+  /**
    * The header band of an open container: icon and name, what it says on the right, a horizon's goal, a progress bar.
    * `band` is the band's own strength; o.alpha is its words', which arrive once the closed face is gone.
    */
@@ -2190,16 +2204,16 @@ export class Renderer {
         // At the size the product's row of columns shares (bandRow): a column the map cuts keeps it, whole or not at all.
         const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
         if (!this.shows(i, 'htitle')) break
-        const subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), Math.ceil((BAND_PX / o.k) * 4) / 4))
+        const fl = this.goalFloor(i, o.k, hh), subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
         // Its goal under its name by NAME_OVER at least: a name too small to stand over a goal at its floor leaves it to Details.
-        const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
+        const top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
         // narrow for that, as far in as the name is from the other edge (9 units: Harbor's This week at 1440); else the band
         // leaves it to the column's closed face and Details. Under a name whose SUB_K is under that floor, the window takes the
         // floor where that is at most SUB_K_FLOOR of the name: a phone's 15.8 px column names keep their dates.
-        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * SUB_K_FLOOR + 1e-9 ? dfl : 0)
+        const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * (fl * o.k >= READ_FLOOR_PX - 1e-6 ? SUB_K_READ : SUB_K_FLOOR) + 1e-9 ? dfl : 0)
         const at = (pad: number) => {
           const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) : 0
           return { pad, size: fit >= dfl - 1e-9 ? Math.max(dfl, Math.floor(fit * 4) / 4) : 0 }
@@ -2219,7 +2233,7 @@ export class Renderer {
         // It shrinks toward its floor as a goal does, then says only how many ("4 finished"): never "3 items and 1 epic…".
         {
           // At the size its sibling columns draw their goals.
-          const fl = Math.ceil((BAND_PX / o.k) * 4) / 4, top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
+          const fl = this.goalFloor(i, o.k, hh), top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
           if (top == null) break
           const s0 = this.bandGoal(this.tree.parent[i], top, fl, hh)
           const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)

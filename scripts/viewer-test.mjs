@@ -7686,6 +7686,23 @@ try {
       await p.context().close()
     }
 
+    // F2: a narrow map's product landing sets its columns' goals, dates and Done's count at 12 px or more (390 Atlas Payments
+    // drew 10.5 px goals and 11 px quarter dates), and keeps the quarters' dates ("Apr to Jun"); save where 12 px would cut
+    // a goal it draws whole on two lines (200%: This month's goal whole at 11.4 px).
+    for (const [size, q] of [['p390', '?in=p:atlas-payments'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments'], ['p320', '?in=p:harbor'], ['z200', '?in=p:atlas-payments'], ['z200', '?in=p:harbor']]) {
+      const p = await open15(size, q)
+      const band = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /^(h|d):/.test(t.id) && ['hgoal', 'hsub', 'hfoot'].includes(t.role)).map(t => ({ id: t.id, role: t.role, px: +t.px.toFixed(2), text: t.text })))
+      const small = band.filter(t => t.px < 12 - 0.05), cut = band.filter(t => t.role === 'hgoal' && t.text.endsWith('…'))
+      if (size === 'z200') check(`R15 F2 200% ${q}: its columns' goals stay whole (two lines where they need them), at 11 px or more`, band.length > 0 && cut.length === 0 && band.every(t => t.px >= 11 - 0.05), JSON.stringify(band))
+      else check(`R15 F2 ${size} ${q}: every column goal, date and Done count on the product's landing is 12 px or more`, band.length > 0 && small.length === 0, JSON.stringify(small.length ? small : band.slice(0, 3)))
+      if (size === 'p390' && q === '?in=p:atlas-payments') {
+        const dates = band.filter(t => t.role === 'hsub' && /^h:atlas-payments:20\d\d-Q\d$/.test(t.id))
+        check('R15 F2 390 Atlas Payments: its four quarter columns keep their dates ("Apr to Jun") at 12 px', dates.length === 4 && dates.every(t => / to /.test(t.text) && t.px >= 12 - 0.05), JSON.stringify(dates))
+        await shot15(p, 'F2-390-payments')
+      }
+      await p.context().close()
+    }
+
   }
   // ======== end round fifteen faces
 
