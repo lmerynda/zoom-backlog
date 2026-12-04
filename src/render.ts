@@ -1332,7 +1332,7 @@ export class Renderer {
     if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
     if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek, aside })
-    else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] }), this.frames.push([x, y, w, headerShare(this.tree, i) * h], [x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
+    else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
     const dim = dimmed ? DIM : 1
@@ -1379,7 +1379,11 @@ export class Renderer {
     // A frame round the place as wide as the map draws no edge: its hairlines would cross the whole view; a narrower one a
     // muted 1 px edge, so no bright rule of the epic holding an item runs beside the item.
     const framed = this.frame(i)
-    if (!(framed && x <= 0 && x + w >= this.cam.w)) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
+    // Chips keep off an open card's edge only where it is painted (this.frames): a frame as wide as the map draws none, and
+    // its four strips would wall off a 320 item's empty gutter ("blocks: Merge edits…" fell back to "+1 link").
+    const edged = !(framed && x <= 0 && x + w >= this.cam.w)
+    if (edged && this.innerShown(i) > 0.02) this.frames.push([x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
+    if (edged) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
     const o = { k, x, y, alpha, dim: dimmed }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
@@ -2157,8 +2161,9 @@ export class Renderer {
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k, { x: fx, y: fy } = frame
-    const fill = () => g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
-      .fill({ color: bandFill(tone), alpha: band })
+    // Only a band painted keeps chips off it (this.frames): a strip too thin for its name is not drawn, nor walls off a gutter.
+    const fill = () => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
+      .fill({ color: bandFill(tone), alpha: band }) }
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
     // not drawn huge and cut by the map's top behind the place's own band; the strip of it on the map names it small and

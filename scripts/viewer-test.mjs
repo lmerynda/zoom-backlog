@@ -8196,6 +8196,16 @@ try {
       await p.context().close()
     }
 
+    // F3: only painted bands and borders keep chips off: a 320 item whose epic's strip is too thin to draw docks both its
+    // chips whole ("blocks: Merge edits…" fell back to a "+1 link" stub under the unpainted strip).
+    {
+      const p = await open16('p320', '?in=i:sync-queue&at=i:sync-queue')
+      const chips = await p.evaluate(() => window.__zbChips().map(c => ({ id: c.id, stub: c.stub, text: c.text })))
+      check('R16 F3 320 selected queue: both its links are named in whole chips, no "+1 link" stub', chips.length === 2 && chips.every(c => !c.stub && c.text.startsWith('blocks: ')), JSON.stringify(chips))
+      await shot16(p, 'F3-320-item')
+      await p.context().close()
+    }
+
   }
   // ======== end round sixteen faces
 
