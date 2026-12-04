@@ -120,6 +120,15 @@ describe('a pan past the map\'s cards', () => {
     expect(Math.abs(c.past()[1])).toBeLessThan(0.5)
     expect(c.settled).toBe(true)
   })
+  it('keeps them in the clear part of the stage, not under what is laid over it (1920: the strip kept lay under the dock)', () => {
+    const c = mapped(); c.clear = [0, 0, 600, 500]
+    // Their left end no further right than 600 - 150 (a quarter of the clear width) on the stage: the view's centre at 50.
+    expect(c.past(50, 200)[0]).toBeCloseTo(0, 9)
+    expect(c.past(40, 200)[0]).toBeCloseTo(-10, 9)
+    // Their right end no further left than 150 px into the clear part: the centre at 2000 - 150 + 500.
+    expect(c.past(2350, 200)[0]).toBeCloseTo(0, 9)
+    expect(c.past(2354, 200)[0]).toBeCloseTo(4, 9)
+  })
   it('has no bounds with no cards', () => {
     const c = cam(700); c.set(1e6, -1e6, 1)
     expect(c.past()).toEqual([0, 0])

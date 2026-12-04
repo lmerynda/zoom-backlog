@@ -38,6 +38,8 @@ export class Camera {
    * eases back to the edge (past). Empty: no bounds.
    */
   bounds: readonly (readonly [number, number, number, number])[] = []
+  /** The part of the stage nothing is laid over (screen rect: the dock, the minimap aside), that the bounds keep cards in; null the whole stage. */
+  clear: readonly [number, number, number, number] | null = null
   /** A finger or the mouse is down on the map: the view is not eased back to its bounds under it. */
   held = false
   private steering = 0
@@ -94,23 +96,27 @@ export class Camera {
 
   /**
    * How far the view is past its bounds on each axis, in screen px, signed as the view's centre is past them (0 inside):
-   * on each axis the stage keeps at least KEEP_PX, or KEEP_SHARE of the stage, of the cards in its rows or columns (all
-   * of them where they are smaller), so a card is always in view (two flicks on a phone's portfolio left none).
+   * on each axis the clear part of the stage (`clear`) keeps at least KEEP_PX, or KEEP_SHARE of it, of the cards in its
+   * rows or columns (all of them where they are smaller), so a card is always in view (two flicks on a phone's portfolio
+   * left none; at 1920 the strip kept lay under the dock).
    */
   past(x = this.x, y = this.y): [number, number] {
     const b = this.bounds, z = this.z
     if (!b.length) return [0, 0]
-    const axis = (c: number, half: number, k: 0 | 1, other: number, oHalf: number) => {
+    const [sx, sy, sw, sh] = this.clear ?? [0, 0, this.w, this.h]
+    // The world interval the clear part shows on an axis, for a view centred at c: [c + lo, c + hi].
+    const span = (a: number, size: number, full: number): [number, number] => [(a - full / 2) / z, (a + size - full / 2) / z]
+    const axis = (c: number, [s0, s1]: [number, number], k: 0 | 1, other: number, [o0, o1]: [number, number]) => {
       // The cards beside the view on the other axis (its rows when moving across), else all of them: a ragged last row is
       // kept in view by its own end, not by the longest row's.
-      const near = b.filter(r => r[1 - k] < other + oHalf && r[1 - k] + r[3 - k] > other - oHalf), set = near.length ? near : b
+      const near = b.filter(r => r[1 - k] < other + o1 && r[1 - k] + r[3 - k] > other + o0), set = near.length ? near : b
       const lo = Math.min(...set.map(r => r[k])), hi = Math.max(...set.map(r => r[k] + r[k + 2]))
-      const need = Math.min((hi - lo) * z, Math.max(KEEP_PX, half * 2 * KEEP_SHARE)) / z
-      const min = lo + need - half, max = hi - need + half
+      const need = Math.min((hi - lo) * z, Math.max(KEEP_PX, (s1 - s0) * z * KEEP_SHARE)) / z
+      const min = lo + need - s1, max = hi - need - s0
       return c < min ? (c - min) * z : c > max ? (c - max) * z : 0
     }
-    const hw = this.w / 2 / z, hh = this.h / 2 / z
-    return [axis(x, hw, 0, y, hh), axis(y, hh, 1, x, hw)]
+    const ax = span(sx, sw, this.w), ay = span(sy, sh, this.h)
+    return [axis(x, ax, 0, y, ay), axis(y, ay, 1, x, ax)]
   }
 
   /** Duration of the flight in progress, in ms (0 when not flying). */

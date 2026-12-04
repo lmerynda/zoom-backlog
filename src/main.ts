@@ -83,7 +83,7 @@ class App implements Ctx {
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
   private freshRows = new Map<string, number>()
   private moved = 0
-  /** Each layout's products as world rects: the bounds a pan keeps in view (camera.ts past). */
+  /** Each layout's cards that hold no cards, as world rects: the bounds a pan keeps in view (camera.ts past). */
   private boundsOf = new WeakMap<World, Rect[]>()
 
   readonly stageEl = $('stage')
@@ -196,8 +196,12 @@ class App implements Ctx {
       // The map's products bound a pan (camera.ts past); under a finger the view is not eased back to them.
       if (this.world) {
         let b = this.boundsOf.get(this.world)
-        if (!b) this.boundsOf.set(this.world, (b = this.backlog.tree.children[0].map(i => this.rectOf(i))))
+        // The cards that hold no cards (items, empty columns and products), not the products' whole cards: at an item's zoom
+        // the strip kept of a product's or a column's edge was its blank margin.
+        const t = this.backlog.tree
+        if (!b) this.boundsOf.set(this.world, (b = t.nodes.flatMap((_, i) => (i > 0 && !t.children[i].length ? [this.rectOf(i)] : []))))
         this.cam.bounds = b
+        this.cam.clear = this.stage().clear.reduce<Rect | null>((a, r) => (!a || r[2] * r[3] > a[2] * a[3] ? r : a), null)
       }
       this.cam.held = this.pointers > 0
       const moving = this.cam.step(now, dt)
