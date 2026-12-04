@@ -473,3 +473,18 @@ included. Fable drops under 9 for a regression from round fourteen's wheel fix: 
 or body at 1440 and 1920 now zooms out. Astra stays under it because Show on a card inside an epic does not draw the
 card, and a quote search does not bring the matched quote into view and focus. The next build: a request to go
 somewhere never goes backwards and always ends with the thing asked for in sight and in focus.
+
+## Status, round fifteen (after the build)
+Fixed in three streams and merged (full browser suite 1412 checks, 0 failures on the merged tree):
+- A wheel notch in never zooms out: over an ancestor's strip, body or margin it holds and says "Point at a card to go
+  further in"; at an item's ceiling it stays on that item. Show, a stub tap and a re-rest land on the nearest frame
+  that draws the selected card (its epic's landing when it sits inside one); a groomer's drop re-rests; a drag rests
+  with cards filling the map and names the product whose cards show on a near-tie.
+- Show, a log Undo and a quote search focus what they bring whole in the visible panel; a quote hit opens Details on
+  the matched quote, focused, so Enter opens the cited line. A rename keeps the head and the words that differ, with
+  both full titles in its accessible name. The phone grip says kind and place; the notice has no lone "·"; New
+  product reads "e.g. Harbor Notes" with themed inline errors; the "undone" pill is 12 px.
+- A cut column draws all its cut cards in one style; phone product landings set goals and dates at 12 px; a card's
+  "+1 link" stub tries 8 px off its border first.
+Not done: after a drag the place may still go deeper than before (round fourteen's rule that a drag names the
+product shown needs it); on a 320 phone the queue's map card still draws its first quote, not the one searched.
