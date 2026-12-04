@@ -7647,6 +7647,48 @@ try {
   }
   // ======== end round fourteen notices
 
+  // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
+  // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open15 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes15[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15-${name}.png` })
+
+    // F1: in a column the map's side cuts, the cut cards are all full faces or all pinned labels (200% This week's neighbour
+    // drew "Search that finds things" at 22 px, three lines cut by the Details edge, over "Cap the image cache…" as a 13 px label).
+    const f1 = [['z200', '?in=h:harbor:week'], ['z200', '?in=h:harbor:month'], ['z200', '?in=h:atlas-payments:month'], ['d1440', '?in=h:harbor:week'], ['d1920', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:month'], ['p390', '?in=h:harbor:week'], ['p320', '?in=h:harbor:week']]
+    for (const [size, q] of f1) {
+      const p = await open15(size, q)
+      const cols = await p.evaluate(() => {
+        const W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
+        const cut = window.__zbCards().filter(c => /^i:/.test(c.id) && !c.peek && (c.box[0] < -0.5 || c.box[0] + c.box[2] > W + 0.5))
+        const by = {}
+        for (const c of cut) {
+          const style = words.some(t => t.id === c.id && t.role === 'tsticky') ? 'label' : words.some(t => t.id === c.id && t.role === 'title') ? 'face' : 'blank'
+          ;(by[window.__zbParent(c.id)] ??= []).push(`${c.id} ${style}`)
+        }
+        return by
+      })
+      const mixed = Object.entries(cols).filter(([, cs]) => new Set(cs.map(c => c.split(' ')[1])).size > 1 || cs.some(c => c.endsWith('blank')))
+      check(`R15 F1 ${size} ${q}: every column the map's side cuts names its cut cards in one style (all faces or all pinned labels), none blank`, mixed.length === 0, JSON.stringify(cols))
+      if (size === 'z200' && q === '?in=h:harbor:week') await shot15(p, 'F1-z200-week')
+      await p.context().close()
+    }
+
+  }
+  // ======== end round fifteen faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

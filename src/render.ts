@@ -324,7 +324,7 @@ export class Renderer {
     const n = tree.size
     this.openMemo = new Float32Array(n); this.openStamp = new Int32Array(n).fill(-1)
     this.repMemo = new Int32Array(n); this.repStamp = new Int32Array(n).fill(-1); this.drawnStamp = new Int32Array(n).fill(-1)
-    this.nameMemo = new Uint8Array(n); this.nameStamp = new Int32Array(n).fill(-1); this.shareMemo.clear()
+    this.nameMemo = new Uint8Array(n); this.nameStamp = new Int32Array(n).fill(-1); this.shareMemo.clear(); this.sideMemo.clear()
     for (const l of this.labels.values()) l.t.destroy()
     this.labelNode.clear()
     for (const s of this.iconSprites.values()) s.destroy()
@@ -1777,6 +1777,41 @@ export class Renderer {
   }
 
   /**
+   * Item or epic i's name size on its closed face at scale k in its `lw` x `lh` part with insets p (facePart): the size its
+   * siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it, never shrunk to the
+   * part the map's edge leaves of it; `own` its fit on its whole card, `fit` in the part that shows.
+   */
+  private cardName(i: number, k: number, lw: number, lh: number, p: Pads) {
+    const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / k
+    // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
+    const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
+    // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
+    const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared
+    return { own, size, fit: p.cut ? this.nameFit(i, k, [lw, lh], p) : own }
+  }
+
+  /**
+   * Whether a closed item or epic in container `parent` that the map's side cuts is its pinned label this frame (its name
+   * not whole in the part that shows): then every one the side cuts is (face), so a cut column reads in one style.
+   */
+  private sideLabels(parent: number): boolean {
+    const hit = this.sideMemo.get(parent)
+    if (hit && hit[0] === this.frameNo) return hit[1]
+    let any = false
+    for (const c of this.tree.children[parent]) {
+      const kind = this.data[c].kind
+      if ((kind !== 'item' && kind !== 'epic') || this.innerShown(c) > 0.02 || this.faceOpen(c)) continue
+      const part = this.facePart(c)
+      if (!part || !part.p.side) continue
+      const { size, fit } = this.cardName(c, part.k, part.lw, part.lh, part.p)
+      if (!fit.whole(size)) { any = true; break }
+    }
+    this.sideMemo.set(parent, [this.frameNo, any])
+    return any
+  }
+  private sideMemo = new Map<number, [number, boolean]>()
+
+  /**
    * The size in CSS px item i's name shares with its siblings' (the items and epics of one column or epic) this frame,
    * closed faces and open ones alike: the largest every sibling fits its name whole at on its whole card (each one's
    * nameFit, on the map or not, cut by its edge or not), and never larger than an open face's own name. So a name's size
@@ -1874,18 +1909,16 @@ export class Renderer {
       case 'epic': {
         // At the size its siblings share (columnName), or its own on its whole card (nameFit) where that one does not fit it:
         // never shrunk to the part the map's edge leaves of it.
-        const all = this.facePart(i, true)!, own = this.nameFit(i, all.k, [all.lw, all.lh], all.p), share = this.columnName(i) / o.k
-        // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
-        const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
-        // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
-        const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared, fit = p.cut ? this.nameFit(i, o.k, [lw, lh], p) : own
+        const { own, size, fit } = this.cardName(i, o.k, lw, lh, p)
         // A cut card its size does not name whole in the part that shows, in eight letters a line, is never "A / ledger / we /
         // trust" nor a name shrunk under its siblings': cut at its foot it keeps the lines of its name that show, whole where
         // they hold it, else a label pinned in the part that shows at its name's own size (one treatment along a row: 390
         // Payments drew one cut card's 11 px name beside its neighbour's 13 px label), else those lines with the last ending
         // in "…" (more below); cut at a side its name is the pinned label ('tsticky', as a cut band's is), whole or not at all.
         // No visible card is blank (1440's This month beside This week at zoom 16), and none reads "Cap the image cach…" where
-        // a label fits.
+        // a label fits. A card the map's side cuts in a column where a sibling cut there is its label is a label too: one
+        // style per cut column (200% This week's neighbour drew "Search that finds things" at 22 px over a 13 px label).
+        if (p.side && this.sideLabels(this.tree.parent[i])) { pin(Math.min(PARENT_PX, size * o.k)); break }
         if (p.cut && !fit.whole(size)) {
           const rows = Math.floor((lh - p.t - p.b) / (size * 1.2))
           if (p.below && rows >= 1 && rows < own.lines(size)) pin(size * o.k)
@@ -2825,8 +2858,8 @@ function mapPart(r: [number, number, number, number], w: number, h: number): [nu
   return [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
 }
 
-/** A closed face's insets in its card's units, whether the map's edge cuts it, and whether only its foot is cut (`below`). */
-type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean }
+/** A closed face's insets in its card's units, whether the map's edge cuts it, whether only its foot is cut (`below`), and whether a side is (`side`). */
+type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: boolean; side: boolean }
 /** On a side the map's edge cuts, a closed face keeps only this many CSS px of inset: the part that shows is for words. */
 const CUT_PAD_PX = 6
 /** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
@@ -2834,7 +2867,7 @@ const CUT_FACE_PX = 120
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k
-  return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b, below: cut.b && !cut.l && !cut.t && !cut.r }
+  return { l: cut.l ? c : 16, t: cut.t ? c : 14, r: cut.r ? c : 16, b: cut.b ? c : 8, cut: cut.l || cut.t || cut.r || cut.b, below: cut.b && !cut.l && !cut.t && !cut.r, side: cut.l || cut.r }
 }
 
 /** A closed polyline (x, y pairs) around a rounded rect, each corner a quarter circle in six steps. */
