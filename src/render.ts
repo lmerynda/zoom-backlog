@@ -134,8 +134,8 @@ const LANED_FOOT = 1.5, LANED_SLACK = 6
 const PEEK = 0.4
 /**
  * A peek's mark: its type's icon at this many CSS px, PEEK_PAD px inside the part of it that shows and clear of what floats
- * over the map. A peek with no room for it is not drawn: an empty outline reads as a card still loading (1440 week: Later's
- * 33 px sliver drew four blank boxes), and the column's own tint already says there is more beyond the edge.
+ * over the map. A peek with no room for it is only a faint tint of its body, with no edge or shadow: an empty outline reads
+ * as a card still loading (1440 week: Later's 33 px sliver drew four blank boxes).
  */
 const PEEK_ICON_PX = 12, PEEK_PAD = 8
 /**
@@ -276,7 +276,7 @@ export class Renderer {
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
    */
-  private cards: { i: number; r: [number, number, number, number]; peek: boolean; aside: boolean }[] = []
+  private cards: { i: number; r: [number, number, number, number]; peek: null | 'icon' | 'tint'; aside: boolean }[] = []
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
@@ -1327,13 +1327,13 @@ export class Renderer {
       if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
     const mark = peek ? this.peekSpot([x, y, w, h]) : null
-    if (peek && !mark) return
+    const tint = peek && !mark
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
     const aside = this.asideColumn(i)
     if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
-    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek, aside })
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside })
     else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
@@ -1352,7 +1352,7 @@ export class Renderer {
     const hot = i === this.hover, sel = i === this.selected
     // A live change: the card lands lit (a halo in its own colour, its edge flared to white and its body
     // brightened) and holds most of that for the first second before it fades.
-    if (w > 60) {
+    if (w > 60 && !tint) {
       // The soft shadow that lifts a card off the stage.
       const sp = Math.min(18, w * 0.06)
       for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
@@ -1375,6 +1375,7 @@ export class Renderer {
     }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
+    if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
     const edge = hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
