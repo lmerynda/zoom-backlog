@@ -2544,8 +2544,9 @@ export class Renderer {
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const [ax, ay, aw, ah] = this.screenRect(c.near)
       const x0 = Math.max(ax, m), y0 = Math.max(ay, m), x1 = Math.min(ax + aw, W - m), y1 = Math.min(ay + ah, H - m)
-      // 2 px off words: their boxes already hold a line's leading; 4 off a quote's border, as off a card's.
-      const blocks = [...floating, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
+      // 2 px off words: their boxes already hold a line's leading; 4 off a quote's border, as off a card's; off every open
+      // container's band and edge (390 Email templates: "+2 links" lay on This week's foot edge under the card).
+      const blocks = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
       // On its foot's line, at its right (320 epic: beside "2 quotes"); else in a corner, its foot's first.
       // In a corner it keeps off the card's rounded border: in from the side by 12 px, past the corner's curve (390 Ledgerly: "+2 links"
       // lay on Email templates' corner).
