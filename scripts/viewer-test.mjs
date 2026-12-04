@@ -6481,6 +6481,70 @@ try {
   }
   // ======== end round twelve page
 
+  // ======== Round thirteen links (council L1-L6): a link's two ends are named together, and every line drawn ends in a
+  // chip or a card. A stub's first tap lights its link in Details as one sentence ("Design fraud rules blocks Automate
+  // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
+  // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
+    const sizes13 = { 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch = touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest13(p)
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const tap13 = async (p, c) => { const b = await p.locator('#canvas').boundingBox(), x = b.x + c.x + c.w / 2, y = b.y + c.y + c.h / 2; if (p.touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await rest13(p) }
+    const stub13 = (p, src) => p.evaluate(s => window.__zbChips().find(c => c.stub && (!s || c.src === s)) ?? null, src)
+    /** The row Details lit, read as a whole, and where it and its button's words sit in the panel. */
+    const lit13 = p => p.evaluate(() => {
+      const b = document.querySelector('#details ul.links button.found'), li = b?.closest('li'), panel = b?.closest('.panel')?.getBoundingClientRect()
+      if (!b || !li) return { sel: window.__zb.selected(), row: null }
+      const r = li.getBoundingClientRect(), bb = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b)
+      const t = rg.getBoundingClientRect()
+      return { sel: window.__zb.selected(), row: li.innerText.replace(/\s+/g, ' ').trim(), node: b.dataset.node, focus: document.activeElement === b, top: Math.round(r.top - panel.top), bottom: Math.round(panel.bottom - 44 - r.bottom), wordsTop: Math.round(t.top - bb.top), wordsBottom: Math.round(bb.bottom - t.bottom), outline: getComputedStyle(b).outlineStyle, box: getComputedStyle(li).boxShadow }
+    })
+    const says13 = (lit, sentence) => lit.row === sentence
+
+    // L1: the stub's first tap lights its link as one sentence, both ends together, whole in the panel above its fade,
+    // the far card's button focused: 390, 320, 200% Payments Q3 (the row said only "Automate refund flow", "Design fraud
+    // rules" 242 px up out of sight) and a neighbour's stub at the 390 Search epic landing.
+    for (const [size, q, src, sentence] of [['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['390', '?in=i:e-search', 'i:sync-merge', 'Merge edits from two devices is blocked by Persist the unsent edit queue to disk']]) {
+      const p = await open13(size, q)
+      const s = await stub13(p, src)
+      if (s) await tap13(p, s)
+      const lit = await lit13(p)
+      await shot13(p, `L1-${size}-${q}`)
+      check(`R13 L1 ${size} ${q}: the stub's first tap lights "${sentence}", whole above the panel's fade, its far card's button focused`, !!s && lit.sel === src && says13(lit, sentence) && lit.focus && lit.top >= 0 && lit.bottom >= 0, JSON.stringify(lit))
+      await p.context().close()
+    }
+
+    // L2 and L5: 320 Sync epic: the sheet opening turns the queue's "+1 link" into "+2 links"; the second tap on it still
+    // goes to the link the first lit (it lit the other link instead); the lit row's name sits in the middle of its target
+    // (it was pinned to the top over a blank strip).
+    {
+      const p = await open13('320', '?in=i:e-sync')
+      const s1 = await stub13(p, 'i:sync-queue')
+      if (s1) await tap13(p, s1)
+      const lit = await lit13(p), s2 = await stub13(p, 'i:sync-queue')
+      await shot13(p, 'L2-320-first-tap')
+      if (s2) await tap13(p, s2)
+      const next = await p.evaluate(() => window.__zb.selected())
+      check(`R13 L2 320 ?in=i:e-sync: the second tap on the queue's stub ("${s1?.text}" then "${s2?.text}") goes to the link the first lit`, !!s1 && !!s2 && lit.node === 'i:sync-merge' && next === 'i:sync-merge', `lit ${lit.node}, then ${next}`)
+      check('R13 L5 320: the lit relation is one box of one tone, its row\'s edge the focus ring with no outline inside it, the name in the middle of its 44 px target', lit.row != null && lit.focus && lit.outline === 'none' && lit.box !== 'none' && Math.abs(lit.wordsTop - lit.wordsBottom) <= 1, `button outline ${lit.outline}, row box ${lit.box}; words ${lit.wordsTop} px from its top, ${lit.wordsBottom} from its foot`)
+      await p.context().close()
+    }
+
+  }
+  // ======== end round thirteen links
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

@@ -170,8 +170,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     actions,
     it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
-    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
-    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
+    // Each row knows its sentence ("Design fraud rules blocks"), which it says when a stub lights it (focusLink).
+    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, b))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, b.id))))),
     field('Where this comes from', quotes(ctx, st, it.evidence)),
   ]
 }
@@ -211,22 +212,47 @@ export function focusFirstQuote(root: HTMLElement): boolean {
   return !!q
 }
 
+/** The link a "+1 link" stub lit in Details: the card Details shows and the far card's id, until Details shows another card. */
+let litLink: { cardId: string; id: string } | null = null
+
+/** The far card of the link Details has lit on card `cardId` (a stub's first tap showed it), or null: where the next tap goes. */
+export function litLinkOn(cardId: string): string | null { return litLink?.cardId === cardId ? litLink.id : null }
+
+/**
+ * Lights the row naming card `id` in Details' Blocked by or Blocks list as a whole sentence, both ends together: "Design
+ * fraud rules blocks" over the far card's button (390 Payments Q3: the row said only "Automate refund flow", the item it
+ * leaves named 242 px up, scrolled away, while the map ringed its folded epic). Returns the row's button, or null.
+ */
+function lightLink(root: HTMLElement, id: string): HTMLElement | null {
+  const el = root.querySelector<HTMLElement>(`ul.links button[data-node="${CSS.escape(id)}"]`)
+  const li = el?.closest('li')
+  if (!el || !li) return null
+  li.classList.add('found')
+  el.classList.add('found')
+  if (!li.querySelector('.says')) {
+    li.prepend(h('span', { class: 'says', id: 'link-says' }, li.dataset.says ?? ''))
+    el.setAttribute('aria-describedby', 'link-says')
+  }
+  return el
+}
+
 /**
  * Lights and focuses the row of Details' Blocked by or Blocks list naming card `id` (the way on from a link's "+1 link"
- * stub), scrolling the panel to it clear of its fading foot; false when Details lists no such link.
+ * stub on card `cardId`, which Details shows), scrolling the panel to it clear of its fading foot; false when Details
+ * lists no such link. The row stays lit while Details shows that card, a live re-render too.
  */
-export function focusLink(root: HTMLElement, id: string): boolean {
-  const el = root.querySelector<HTMLElement>(`ul.links button[data-node="${CSS.escape(id)}"]`)
+export function focusLink(root: HTMLElement, cardId: string, id: string): boolean {
+  const el = lightLink(root, id)
   if (!el) return false
-  el.classList.add('found')
+  litLink = { cardId, id }
   el.focus({ preventScroll: true })
   const scroller = root.closest<HTMLElement>('.panel')
   if (scroller) {
-    // With its heading ("Blocks"), 8 px under the panel's top: the verb reads with the row (320: the heading sat 47 px
-    // up under the tab row, the row above it cut in half); the row itself kept clear of the fading foot.
-    const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    // With its heading ("Blocks"), 8 px under the panel's top where the row's sentence fits under it; the sentence itself
+    // in any case, clear of the fading foot.
+    const r = el.closest('li')!.getBoundingClientRect(), b = scroller.getBoundingClientRect()
     const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
-    if (r.bottom > b.bottom - FADE_PX || head < b.top) scroller.scrollTop += Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX))
+    if (r.bottom > b.bottom - FADE_PX || head < b.top) scroller.scrollTop += Math.min(r.top - b.top - 8, Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX)))
   }
   return true
 }
@@ -234,6 +260,7 @@ export function focusLink(root: HTMLElement, id: string): boolean {
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   fillDetails(root, ctx, d)
   lightFound(root, d)
+  if (litLink && litLink.cardId === d?.id) lightLink(root, litLink.id)
 }
 
 function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
@@ -241,6 +268,7 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   const id = d?.id ?? ''
   if (id !== shownId) {
     shownId = id
+    litLink = null
     const scroller = root.closest<HTMLElement>('.panel') ?? root
     scroller.scrollTop = 0
   }
