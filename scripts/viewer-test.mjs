@@ -8206,6 +8206,33 @@ try {
       await p.context().close()
     }
 
+    // F4: a wide map's link keeps its runs along the map's side 24 px off it (1440 epic landing: the queue's amber line ran 9
+    // px from the Details panel); the phone's first-visit line keeps 12 px over the first row of cards (390: 4 px).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open16(size, '?in=i:e-sync&at=i:e-sync')
+      const near = await p.evaluate(() => {
+        const W = document.getElementById('stage').clientWidth, out = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const x = part[k]
+          if (x === part[k + 2] && ((x > 0.5 && x < 24 - 0.5) || (x < W - 0.5 && x > W - 24 + 0.5))) out.push(`${e.s}>${e.t} x ${Math.round(x)} of ${W}`)
+        }
+        return { out, n: window.__zbEdges().filter(e => e.drawn.length).length }
+      })
+      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it`, near.n >= 2 && near.out.length === 0, JSON.stringify(near))
+      if (size === 'd1440') await shot16(p, 'F4-1440-epic')
+      await p.context().close()
+    }
+    {
+      const p = await open16('p390', '', false)
+      const r = await p.evaluate(() => {
+        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), b = w.getBoundingClientRect()
+        const under = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] < b.right - s.left && c.box[0] + c.box[2] > b.left - s.left)
+        return { shown: !w.hidden && b.height > 0, gap: +(Math.min(...under.map(c => c.box[1])) - (b.bottom - s.top)).toFixed(1), px: parseFloat(getComputedStyle(w).fontSize) }
+      })
+      check('R16 F4 390 first visit: the gesture line keeps 12 px or more over the first row of products, at 12 px', r.shown && r.gap >= 12 && r.px >= 12, JSON.stringify(r))
+      await shot16(p, 'F4-390-welcome')
+      await p.context().close()
+    }
   }
   // ======== end round sixteen faces
 

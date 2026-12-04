@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
@@ -188,6 +188,8 @@ const DOCK_EDGE_TIGHT = 8
 const FRAME_CLEAR = 5
 /** How far, in CSS px, a desktop link's chip may dock from the card its line leaves, joined by a tick, before it goes to the map's edge. */
 const DESK_DOCK = 40
+/** How far, in CSS px, a wide map's link keeps a run along the map's side off it, where its gutter has room (offSides). */
+const LINE_SIDE = 24
 /**
  * How far a chip, a stub and a leader keep inside the map's edge, in CSS px, and where a link's line is cut (`line`): on
  * a wide map a chip and a leader 12 (1440: a chip 7 px from it, its leader 3, beside the dock), the line at the edge. A
@@ -2423,6 +2425,8 @@ export class Renderer {
         const [tx, ty, tw, th] = this.screenRect(this.tall!.node), x = tx + tw / 2
         full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
       }
+      // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card.
+      if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames])
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)

@@ -328,6 +328,34 @@ export function strayLink(parts: number[][], W: number, H: number, edge = 16, le
 }
 
 /**
+ * A link's screen polyline (x, y pairs, axis-aligned) with each inner run along a W x H map's side that lies within `m` px
+ * of it moved in to `m` px, where the moved run and the two it joins cross none of `blocks` (each grown by `clear`) and
+ * keep their direction. Its first and last runs (which leave cards) stay. So no line hugs the map's edge beside a panel
+ * (1440's epic landing: the queue's amber line ran 9 px from the Details panel for 360 px).
+ */
+export function offSides(pts: number[], W: number, H: number, m: number, blocks: [number, number, number, number][], clear = 6): number[] {
+  const out = pts.slice(), n = out.length / 2
+  const grown = blocks.map(([x, y, w, h]): [number, number, number, number] => [x - clear, y - clear, w + 2 * clear, h + 2 * clear])
+  for (let j = 1; j + 2 < n; j++) {
+    const ax = out[j * 2], ay = out[j * 2 + 1], bx = out[j * 2 + 2], by = out[j * 2 + 3]
+    const v = ax === bx, h = ay === by
+    if (v === h) continue
+    // The axis the run lies across, its position on it, and the map's size on it.
+    const c = v ? 0 : 1, at = v ? ax : ay, size = v ? W : H, lo = Math.min(v ? ay : ax, v ? by : bx), hi = Math.max(v ? ay : ax, v ? by : bx)
+    if (hi < 0 || lo > (v ? H : W)) continue
+    const to = at >= 0 && at < m ? m : at <= size && at > size - m ? size - m : null
+    if (to == null) continue
+    const before = out[(j - 1) * 2 + c], after = out[(j + 2) * 2 + c]
+    if (Math.sign(to - before) !== Math.sign(at - before) || Math.sign(to - after) !== Math.sign(at - after)) continue
+    // The moved run, and what the runs it joins gain or lose at its ends.
+    const run = v ? [to, ay, to, by] : [ax, to, bx, to], ends = v ? [[at, ay, to, ay], [at, by, to, by]] : [[ax, at, ax, to], [bx, at, bx, to]]
+    if ([run, ...ends].some(p => pathCrosses(p, grown))) continue
+    out[j * 2 + c] = to; out[j * 2 + 2 + c] = to
+  }
+  return out
+}
+
+/**
  * Whether a link leaving a W x H map at (x, y) leaves by its left or right side rather than its top or foot: the edge
  * nearest the point (a narrow map cuts its lines 6 px in, so an exit is not on the edge itself).
  */
