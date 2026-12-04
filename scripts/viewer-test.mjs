@@ -2834,7 +2834,7 @@ try {
       await p.context().close()
     }
 
-    // P6 nits. The first-visit line on a phone's portfolio sits 4 px or more clear of the cards under it, the twelve-team
+    // P6 nits. The first-visit line on a phone's portfolio sits clear of the cards under it, the twelve-team
     // program included; Help's Enter row says it opens an item's first quote; an epic's part names its home first.
     {
       const { execFileSync } = await import('node:child_process')
@@ -2847,7 +2847,8 @@ try {
         return { shown: el.getClientRects().length > 0, top: Math.round(r.top - s.top), gap: Math.round(Math.min(...under.map(c => c[1])) - bottom), n: under.length, font: cs.fontSize, pad: cs.padding }
       })
       await p.screenshot({ path: `${SHOTS}/R7-P6-390-first-visit-program.png` })
-      check('R7 P6 phone 390 first visit: the line sits 4 px from the top, 4 px or more clear of the cards under it, at 12 px', w.shown && w.top === 4 && w.gap >= 4 && w.n > 0 && w.font === '12px' && w.pad === '3px 10px', JSON.stringify(w))
+      // (Round sixteen F4: docked at the map's top under the crumb, 12 px or more clear of them; it was 4 px down and 4 clear.)
+      check("R7 P6 phone 390 first visit: the line is docked at the map's top, 12 px or more clear of the cards under it, at 12 px", w.shown && w.top === 0 && w.gap >= 12 && w.n > 0 && w.font === '12px' && w.pad === '2px 12px', JSON.stringify(w))
       await p.context().close()
     }
     {
