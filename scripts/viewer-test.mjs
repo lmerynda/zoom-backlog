@@ -7093,6 +7093,16 @@ try {
       await undo14(seq); await p.context().close()
     }
 
+    // N4: the notice's "·" is drawn only on one line beside its button (1440); where the words take two lines (200%, a
+    // phone) it is not drawn (at 200% it stood alone: "…to / This month · Show").
+    const sep14 = p => p.evaluate(() => { const s = document.querySelector('#undo-note .sep'); return !!s && s.getClientRects().length > 0 })
+    for (const size of ['z200', 'p390', 'p320', 'd1440']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      if (size !== 'd1440') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); const drawn = await sep14(p); await shot14(p, `N4-${size}-notice`); check(`R14 N4 ${size}: the groomer's notice in two lines draws no lone "·"`, !drawn); await undo14(seq) }
+      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice keeps its "·" before Undo', drawn); await undo14((await harbor14()).changes.at(-1).seq) }
+      await p.context().close()
+    }
+
     // N7: Fit's name never says "Show" (voice control and a role query took it for the notice's Show): with a groomer's
     // notice up, one button is named Show.
     for (const [size, q, name] of [['d1440', '?in=h:harbor:week', 'Fit: the whole product in view'], ['d1440', '?in=p:harbor', 'Fit: everything in view'], ['z200', '?in=h:harbor:week', 'Fit product: the whole product in view'], ['p390', '', 'Fit all: everything in view']]) {
