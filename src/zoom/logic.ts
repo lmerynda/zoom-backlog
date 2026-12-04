@@ -472,9 +472,10 @@ export function fitZoom(w: number, h: number, stage: Stage, fill: number): numbe
 
 /**
  * The room a leaf's landing on a portrait stage leaves over it: a link chip (22 px) 12 px in and 8 px clear of the card's
- * selection ring, docked to the card its line leaves (render.ts dockChips; at 34 px it fitted only as a "+1 link").
+ * selection ring as painted, 9 px past the card, docked to the card its line leaves (render.ts dockChips; at 34 px it
+ * fitted only as a "+1 link", at 44 only 1 px off the ring).
  */
-export const CHIP_ROOM = 44
+export const CHIP_ROOM = 12 + 22 + 8 + 9
 
 /**
  * Where going into a card lands, as the view's centre and zoom: the card fits `fill` of the stage's clear area it is

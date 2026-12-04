@@ -17,6 +17,17 @@ describe('clipPolyline', () => {
     expect(clipPolyline([-50, -50, -10, -50], 0, 0, 100, 100)).toEqual([])
     expect(clipPolyline([], 0, 0, 100, 100)).toEqual([])
   })
+  it('keeps the very vertices it is given where they are inside, so a caller can tell which end stayed on the map', () => {
+    // -473.25... + (105.00...801 - -473.25...) is 105.00...796 in floating point: an end recomputed so reads as cut, and
+    // 1440's Merge edits landing, reached by a chip, drew its link from the map's edge with no chip (round fourteen L1).
+    const full = [-1196.017191977071, 301.82091690544894, -473.25214899712796, 301.8209169054509, -473.25214899712796, 424.0000000000056, 105.00000000000801, 424.0000000000056]
+    const parts = clipPolyline(full, 1, 1, 1049, 847)
+    expect(parts).toHaveLength(1)
+    expect(parts[0].slice(-2)).toEqual(full.slice(-2))
+    const back = clipPolyline([...full.slice(-2), ...full.slice(-4, -2), ...full.slice(0, 2)], 1, 1, 1049, 847)
+    expect(back[0].slice(0, 2)).toEqual(full.slice(-2))
+    expect(clipPolyline([0.1, 0.7, 33.3, 66.6, 99.9, 0.3], 0, 0, 100, 100)).toEqual([[0.1, 0.7, 33.3, 66.6, 99.9, 0.3]])
+  })
 })
 
 describe('strayLink', () => {

@@ -225,7 +225,9 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
       if (p < 0) { if (r > t1) { inside = false; break } if (r > t0) t0 = r } else { if (r < t0) { inside = false; break } if (r < t1) t1 = r }
     }
     if (!inside) { cur = null; continue }
-    const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1
+    // A vertex inside is kept as given, not recomputed (ax + (bx - ax) need not be bx): callers tell an end on the map by it.
+    const sx = t0 === 0 ? ax : ax + dx * t0, sy = t0 === 0 ? ay : ay + dy * t0
+    const ex = t1 === 1 ? sp[k + 2] : ax + dx * t1, ey = t1 === 1 ? sp[k + 3] : ay + dy * t1
     if (!cur || t0 > 0) { cur = [sx, sy]; out.push(cur) }
     cur.push(ex, ey)
     if (t1 < 1) cur = null
@@ -372,24 +374,46 @@ export function pathCrosses(pts: number[], rects: [number, number, number, numbe
 /** How far, in CSS px, a docked chip may sit from its source card at most: further, it reads as another card's. */
 export const DOCK_GAP = 20
 
+/** How far past a rounded corner's tangent, in CSS px, a docked chip's tick meets a flat edge where the edge has room. */
+export const TICK_INSET = 6
+
 /**
  * Where a link's w x h chip docks beside its source `card` (x, y, w, h) on a W x H map, and the tick joining the two: the
  * spot `m` px or more inside the map, clear of every rect in `blocks` (each already grown by what it keeps clear: the
  * cards, the source among them, by a few px, the selected card by its ring), within `gap` px of the card (DOCK_GAP on a
- * narrow map) and beside
- * one of its sides (sharing 24 px of it or all of the chip), nearest `from`, where the link's line leaves the card. The
- * tick runs straight from that side to the chip nearest `from`, meeting both on their flat edges: past the card's corner
- * radius and the pill's (`radii`, [card, pill]), never on a curve (390: a tick 6 px in met the pill's round cap and the
+ * narrow map) and beside one of its sides, nearest `from`, where the link's line leaves the card. Along that side it lines
+ * up with the card: its edge on the card's (left or top first), else anywhere within the card's span, and a chip wider
+ * than the card spans it, centred first (1440: "blocks: Merge edits…" hung 62 px past the queue's left edge, toward the
+ * epic's border). Only where no such spot is free does it hang past the card, sharing 24 px of the side or all of the
+ * chip. Each side is tried at every 4 px from the card and where the chip just clears a block or the map's margin (200%:
+ * 8 px off the ring fits 2 px nearer the card than the next 4 px step). The tick runs straight from that side to the chip
+ * nearest `from`, meeting both on their flat edges a few px past the card's corner radius and the pill's (`radii`, [card,
+ * pill]) where they have room, else just past them; never on a curve (390: a tick 6 px in met the pill's round cap and the
  * card's rounded corner beside its border). Null when no spot is that near: the card then says "+1 link" itself.
  */
 export function dockSpot([cx, cy, cw, ch]: [number, number, number, number], from: [number, number], w: number, h: number, W: number, H: number, blocks: [number, number, number, number][], m: number, [cr, pr]: [number, number], gap: number): { at: [number, number]; tick: number[] } | null {
   const step = 4, share = Math.min(24, w, h), spots: { x: number; y: number; d: number }[] = []
   const toFrom = (x: number, y: number) => Math.hypot(Math.max(0, x - from[0], from[0] - (x + w)), Math.max(0, y - from[1], from[1] - (y + h)))
-  for (let g = 4; g <= gap; g += step) {
-    // Above and below: slid across the card's width; left and right: down its height.
-    for (const y of [cy - g - h, cy + ch + g]) for (let x = cx - w + share; x <= cx + cw - share + 1e-9; x += step) spots.push({ x, y, d: toFrom(x, y) + g / 100 })
-    for (const x of [cx - g - w, cx + cw + g]) for (let y = cy - h + share; y <= cy + ch - share + 1e-9; y += step) spots.push({ x, y, d: toFrom(x, y) + g / 100 })
+  // Where along a side of length `len` starting at `at` a chip `size` long goes, `f` the line's exit along it: in line with
+  // the card (rank 0 its start, 1 its end, 2 centred on the exit, 3 anywhere between), else hanging past it (rank 9).
+  const along = (at: number, len: number, size: number, f: number) => {
+    const lo = Math.min(at, at + len - size), hi = Math.max(at, at + len - size), out: [number, number][] = []
+    if (size <= len) out.push([at, 0], [at + len - size, 1], [Math.min(hi, Math.max(lo, f - size / 2)), 2])
+    else out.push([at + len / 2 - size / 2, 0])
+    for (let v = lo; v <= hi + 1e-9; v += step) out.push([v, 3])
+    for (let v = at - size + share; v <= at + len - share + 1e-9; v += step) if (v < lo - 1e-9 || v > hi + 1e-9) out.push([v, 9])
+    return out
   }
+  // How far from the card each side is tried: every 4 px, where the chip just clears a block, and at the map's margin.
+  const gaps = (edges: number[]) => [...new Set([...Array.from({ length: Math.floor(gap / step) }, (_, k) => (k + 1) * step), ...edges])].filter(g => g >= step - 1e-9 && g <= gap + 1e-9)
+  const above = gaps([cy - h - m, ...blocks.map(b => cy - b[1])]), below = gaps([H - m - h - cy - ch, ...blocks.map(b => b[1] + b[3] - cy - ch)])
+  const left = gaps([cx - w - m, ...blocks.map(b => cx - b[0])]), right = gaps([W - m - w - cx - cw, ...blocks.map(b => b[0] + b[2] - cx - cw)])
+  const rank = (r: number) => (r === 9 ? 1000 : r * 1e-4)
+  const xs = along(cx, cw, w, from[0]), ys = along(cy, ch, h, from[1])
+  for (const g of above) for (const [x, r] of xs) spots.push({ x, y: cy - g - h, d: toFrom(x, cy - g - h) + g / 100 + rank(r) })
+  for (const g of below) for (const [x, r] of xs) spots.push({ x, y: cy + ch + g, d: toFrom(x, cy + ch + g) + g / 100 + rank(r) })
+  for (const g of left) for (const [y, r] of ys) spots.push({ x: cx - g - w, y, d: toFrom(cx - g - w, y) + g / 100 + rank(r) })
+  for (const g of right) for (const [y, r] of ys) spots.push({ x: cx + cw + g, y, d: toFrom(cx + cw + g, y) + g / 100 + rank(r) })
   spots.sort((a, b) => a.d - b.d)
   for (const { x, y } of spots) {
     if (x < m - 1e-9 || y < m - 1e-9 || x + w > W - m + 1e-9 || y + h > H - m + 1e-9) continue
@@ -398,13 +422,15 @@ export function dockSpot([cx, cy, cw, ch]: [number, number, number, number], fro
     if (blocks.some(([bx, by, bw, bh]) => x < bx + bw && bx < x + w && y < by + bh && by < y + h)) continue
     const near = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
     // Where the two flat edges face each other along the tick's axis: lo..hi, or no tick fits there.
-    const above = sx >= share - 1e-9 && (y + h <= cy || y >= cy + ch)
-    const [lo, hi] = above
-      ? [Math.max(x + Math.max(pr, 6), cx + Math.max(cr, 6)), Math.min(x + w - Math.max(pr, 6), cx + cw - Math.max(cr, 6))]
-      : [Math.max(y + pr, cy + Math.max(cr, 4)), Math.min(y + h - pr, cy + ch - Math.max(cr, 4))]
+    const over = sx >= share - 1e-9 && (y + h <= cy || y >= cy + ch)
+    // A few px into the flat span where it has room (a tick on the corner's tangent reads as perched on the curve), else just past it.
+    const span = (inset: number): [number, number] => over
+      ? [Math.max(x + Math.max(pr, 6) + inset, cx + Math.max(cr, 6) + inset), Math.min(x + w - Math.max(pr, 6) - inset, cx + cw - Math.max(cr, 6) - inset)]
+      : [Math.max(y + pr, cy + Math.max(cr, 4) + inset), Math.min(y + h - pr, cy + ch - Math.max(cr, 4) - inset)]
+    const roomy = span(TICK_INSET), [lo, hi] = roomy[0] <= roomy[1] + 1e-9 ? roomy : span(0)
     if (lo > hi + 1e-9) continue
     let tick: number[]
-    if (above) {
+    if (over) {
       const tx = near(from[0], lo, hi)
       tick = y + h <= cy ? [tx, cy, tx, y + h] : [tx, cy + ch, tx, y]
     } else {
