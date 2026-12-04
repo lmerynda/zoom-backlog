@@ -25,6 +25,12 @@ describe('offSides', () => {
     expect(offSides(queue, W, H, 24, [[1015, 400, 100, 100]])).toEqual(queue)
     expect(offSides(queue, W, H, 24, [[953, 150, 70, 440]])).toEqual(queue)
   })
+  it('keeps a run that would newly pass under what lies over the map (the map buttons), moves one already under it', () => {
+    const buttons: [number, number, number, number] = [1000, 600, 38, 110]
+    expect(offSides(queue, W, H, 24, [epic], [buttons])).toEqual(queue)
+    const wide: [number, number, number, number] = [1000, 600, 44, 110]
+    expect(offSides(queue, W, H, 24, [epic], [wide])[8]).toBe(1026)
+  })
   it('never moves a first or last run, which leave or reach a card', () => {
     const ends = [1041, 100, 1041, 300, 600, 300, 600, 500, 1045, 500, 1045, 700]
     expect(offSides(ends, W, H, 24, [])).toEqual(ends)

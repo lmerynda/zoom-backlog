@@ -8218,8 +8218,22 @@ try {
         }
         return { out, n: window.__zbEdges().filter(e => e.drawn.length).length }
       })
-      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it`, near.n >= 2 && near.out.length === 0, JSON.stringify(near))
       if (size === 'd1440') await shot16(p, 'F4-1440-epic')
+      // Dragged down at 1440, the run would meet the map buttons in that margin: it stays where it was, never moved under them.
+      // (At 1920 its line already ends at its chip above them.)
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest16(p)
+      const under = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect()
+        const [ox, oy, ow, oh] = [o.left - s.left, o.top - s.top, o.width, o.height], out = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) >= ox && Math.min(x0, x1) <= ox + ow && Math.max(y0, y1) >= oy && Math.min(y0, y1) <= oy + oh) out.push(`${e.s}>${e.t} ${[x0, y0, x1, y1].map(Math.round)}`)
+        }
+        return out
+      })
+      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it${size === 'd1440' ? ', nor moves under the map buttons once dragged' : ''}`, near.n >= 2 && near.out.length === 0 && (size !== 'd1440' || under.length === 0), JSON.stringify({ ...near, under }))
       await p.context().close()
     }
     {

@@ -2425,8 +2425,9 @@ export class Renderer {
         const [tx, ty, tw, th] = this.screenRect(this.tall!.node), x = tx + tw / 2
         full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
       }
-      // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card.
-      if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames])
+      // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card
+      // and of what lies over the map (the map buttons sit in that margin).
+      if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames], this.avoid)
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
