@@ -7703,6 +7703,20 @@ try {
       await p.context().close()
     }
 
+    // F3: a "+1 link" stub on its card's foot line keeps 8 px off the card's border wherever that line has room, selected or
+    // not (390 Sync epic: 4 px from the queue's corner until the queue was selected, then 8).
+    for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-queue']) {
+      const p = await open15('p390', q)
+      const r = await p.evaluate(() => {
+        const label = window.__zbText().find(t => t.role === 'chip' && /^\+\d+ links?$/.test(t.text)), chip = window.__zbChips().find(c => c.stub)
+        return { label: label?.box, near: chip?.near, card: chip && window.__zb.cardRect(chip.near) }
+      })
+      // The pill runs 6 px past its label's ink on the right and 2 below it.
+      const right = r.card && r.label ? r.card[0] + r.card[2] - (r.label[0] + r.label[2] + 6) : -1, below = r.card && r.label ? r.card[1] + r.card[3] - (r.label[1] + r.label[3] + 2) : -1
+      check(`R15 F3 390 ${q}: the queue's "+1 link" stub keeps 8 px off its card's border, right and below`, r.near === 'i:sync-queue' && right >= 7.5 && below >= 7.5, `${r.near}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
+      if (q === '?in=i:e-sync') await shot15(p, 'F3-390-sync')
+      await p.context().close()
+    }
   }
   // ======== end round fifteen faces
 

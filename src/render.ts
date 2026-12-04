@@ -2767,7 +2767,9 @@ export class Renderer {
       // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
       const e0 = Math.max(4, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
       for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
-      const spots = [...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
+      // Any card's foot spot tries the ring's 8 px first, so a stub does not hug its border where its line has room for that
+      // (390 Sync epic: "+1 link" 4 px from the queue's corner, 8 once the queue was selected).
+      const spots = [...(foot ? spotsAt(Math.max(RING_CLEAR, inner)).slice(0, 1) : []), ...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
       const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
       if (!at) continue
       const [x, y] = at
