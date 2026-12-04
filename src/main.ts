@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -1060,7 +1060,16 @@ class App implements Ctx {
     // map, and its cards read larger than on the product (not a whole column's fit: a 181 px strip with 11 px names at 320).
     const product = this.chain(i)[1] ?? 0
     if (product > 0 && t.nodes[product].size && t.children[i].length) {
-      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), v = diveView(card, { ...stage, clear: stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6) }, PRODUCT_FILL, z, z)
+      const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), across = stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6), v = diveView(card, { ...stage, clear: across }, PRODUCT_FILL, z, z)
+      // A column on a short map (200%) whose first two cards would not show under its head lands smaller, from the clear
+      // area's top left corner, until they do, its names about 22 px (logic.ts shortColumnZoom); the column beside it
+      // shows in the room on its right.
+      const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
+      if (t.nodes[i].cell && a) {
+        const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
+        const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
+        if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }
+      }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
     }
     if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }

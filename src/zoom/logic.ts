@@ -597,6 +597,22 @@ export function leftAligned(view: [number, number, number], card: Rect, stage: S
   return [card[0] + (stage.w / 2 - to) / z2, mid + (stage.h / 2 - smid) / z2, z2]
 }
 
+/** How wide a short column's cards are drawn at most where shortColumnZoom caps its landing: their names about 22 px. */
+export const CAPPED_CARD_PX = 230
+
+/**
+ * The zoom a column read by width lands at, from `z` (its fit across the clear width): where its first two cards
+ * (`cards`, in reading order, world units) do not then show whole in `room` px of height under the column's top (a 200%
+ * map, 374 px high: its head took 130 px and one card with a 37 px name showed), the zoom at which they do, and no more
+ * than the one at which its cards are CAPPED_CARD_PX wide; else `z`. A column of fewer than two cards keeps `z`.
+ */
+export function shortColumnZoom(z: number, column: Rect, cards: readonly Rect[], room: number): number {
+  if (cards.length < 2) return z
+  const foot = cards[1][1] + cards[1][3] - column[1]
+  if (foot * z <= room) return z
+  return Math.min(z, room / foot, CAPPED_CARD_PX / cards[0][2])
+}
+
 /** The most of the header band of the card holding a landed card that may show above it, in CSS px. */
 export const BAND_SHOWN_PX = 48
 

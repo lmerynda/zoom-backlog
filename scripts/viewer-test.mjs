@@ -7123,6 +7123,20 @@ try {
       await shot14(p, 'C4-1440-body-wheel')
       await p.context().close()
     }
+
+    // C5: 200% (720 x 450), a column's landing shows at least two of its cards whole under its head, their names at most
+    // about 22 px (This week gave 130 of 374 px to its head and showed one card with a 37 px name).
+    for (const col of ['h:harbor:week', 'h:harbor:later', 'h:atlas-payments:week']) {
+      const p = await open14('z200', `?in=${col}`), v = await look14(p)
+      const s = await p.evaluate(c => {
+        const st = document.getElementById('stage'), W = st.clientWidth, H = st.clientHeight
+        const kids = window.__zb.children(c).map(k => k.id), whole = kids.filter(id => { const r = window.__zb.cardRect(id); return r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= W + 0.5 && r[1] + r[3] <= H + 0.5 })
+        return { whole: whole.length, names: window.__zbText().filter(t => t.role === 'title' && kids.includes(t.id) && t.alpha > 0.5).map(t => +t.px.toFixed(1)) }
+      }, col)
+      check(`R14 C5 200%: ${col}'s landing shows two or more of its cards whole, names at most 22.5 px`, v.here === col && s.whole >= 2 && s.names.length >= 2 && Math.max(...s.names) <= 22.5, `${JSON.stringify(v)}; ${s.whole} whole, names ${s.names.join(', ')}`)
+      await shot14(p, `C5-200-${col}`)
+      await p.context().close()
+    }
   }
   // ======== end Round fourteen camera
 
