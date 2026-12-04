@@ -892,7 +892,8 @@ class App implements Ctx {
     if (this.world) {
       const fit = $('zoom-fit'), product = !!this.fitTarget(), home = document.documentElement.dataset.zoom
       const words = home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
-      const say = `${words}: ${product ? 'show this product' : 'show everything'}`
+      // Never "show" in its name: voice control and getByRole('button', { name: 'Show' }) took it for a notice's Show.
+      const say = `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
     }

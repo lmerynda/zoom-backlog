@@ -368,11 +368,11 @@ try {
   // ---- K1: Fit inside a product shows the whole product, and says so; pressed again, the whole portfolio
   const nameHoldsLabel = await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].filter(b => b.offsetWidth && /\p{L}/u.test(b.textContent)).map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')]).filter(([t, l]) => !l.toLowerCase().startsWith(t.toLowerCase())))
   check('P1 every labelled button with words is named starting with the words it shows (WCAG 2.5.3)', nameHoldsLabel.length === 0, JSON.stringify(nameHoldsLabel))
-  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show this product')
+  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: the whole product in view')
   await page.locator('#zoom-fit').click()
   await settle()
   check('K1 Fit inside a product shows the product whole', (await here()).join() === ',p:harbor' && await wholeInClear(page, 'p:harbor'), (await here()).join())
-  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show everything')
+  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: everything in view')
   // ---- B5: browse the map from the keyboard: the focusable canvas, arrows, Enter, the Inside list, the live line
   await page.locator('#zoom-fit').click()
   await settle()
@@ -3085,15 +3085,15 @@ try {
       await p.context().close()
     }
 
-    // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
-    // Fit then says "Fit: show everything" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
+    // K7: Fit is named for what it does: inside a product "Fit: the whole product in view", which lands on the product, whose
+    // Fit then says "Fit: everything in view" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
     for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:e-sync', true, 'Fit product', 'Fit all']]) {
       const p = await open6(vp, q, { touch })
       const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
       const a = await label()
       await p.locator('#zoom-fit').click(); await rest6(p)
       const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await label()
-      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === `${product}: show this product` && here === 'p:harbor' && b === `${all}: show everything`, `${a} -> ${here}, ${b}`)
+      check(`R6 K7 ${vp.width} ${q}: Fit says "the whole product in view", shows Harbor, then says "everything in view"`, a === `${product}: the whole product in view` && here === 'p:harbor' && b === `${all}: everything in view`, `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
   }
@@ -5214,15 +5214,15 @@ try {
         const f = await fit9(p)
         await shot9(p, `P1-${set}-${name}-portfolio`)
         if (vp.width >= 1440) check(`R9 P1 ${set} ${name}: the map buttons stay on the map's foot, + − Fit`, f.home === 'map' && f.words === 'Fit' && f.plusMinus.every(Boolean) && f.noCount.length === 0, JSON.stringify(f))
-        else if (vp.width >= 700) check(`R9 P1 ${set} ${name}: Fit is in the toolbar, off the map, saying "Fit all", and every whole product shows its count`, f.home === 'bar' && f.inBar && !f.onMap && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
-        else check(`R9 P1 ${set} ${name}: Fit is in the sheet's grip row beside Details, 44 px, saying "Fit all", and every whole product shows its count`, f.home === 'sheet' && f.gripRow && !f.onMap && f.h >= 44 && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        else if (vp.width >= 700) check(`R9 P1 ${set} ${name}: Fit is in the toolbar, off the map, saying "Fit all", and every whole product shows its count`, f.home === 'bar' && f.inBar && !f.onMap && f.words === 'Fit all' && f.name === 'Fit all: everything in view' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        else check(`R9 P1 ${set} ${name}: Fit is in the sheet's grip row beside Details, 44 px, saying "Fit all", and every whole product shows its count`, f.home === 'sheet' && f.gripRow && !f.onMap && f.h >= 44 && f.words === 'Fit all' && f.name === 'Fit all: everything in view' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
         // Inside a product Fit says it shows the product, and takes the view back out to the portfolio from there.
         if (set === 'samples') {
           await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready()); await rest9(p)
           const inside = await fit9(p)
           await p.locator('#zoom-fit').click(); await rest9(p)
           const at = await p.evaluate(() => window.__zb.here().at(-1))
-          check(`R9 P1 ${name}: in a column Fit says "${vp.width < 1440 ? 'Fit product' : 'Fit'}" and goes to Harbor Notes`, inside.words === (vp.width < 1440 ? 'Fit product' : 'Fit') && inside.name === `${vp.width < 1440 ? 'Fit product' : 'Fit'}: show this product` && at === 'p:harbor', `${JSON.stringify(inside)} then ${at}`)
+          check(`R9 P1 ${name}: in a column Fit says "${vp.width < 1440 ? 'Fit product' : 'Fit'}" and goes to Harbor Notes`, inside.words === (vp.width < 1440 ? 'Fit product' : 'Fit') && inside.name === `${vp.width < 1440 ? 'Fit product' : 'Fit'}: the whole product in view` && at === 'p:harbor', `${JSON.stringify(inside)} then ${at}`)
         }
         await p.context().close()
       }
@@ -7091,6 +7091,33 @@ try {
       const v = await look14(p)
       check(`R14 N3 ${size}: a groomer batch holding the selected card names it and its destination, the rest counted, and Show goes to it`, !!said && said.startsWith('Groomer moved "') && said.endsWith('" to Later and 1 more') && n.name.startsWith('Stop the white flash') && v.sel === 'i:dark-flash' && v.here === 'h:harbor:later', `"${said}" ${JSON.stringify(n)}; ${JSON.stringify(v)}`)
       await undo14(seq); await p.context().close()
+    }
+
+    // N7: Fit's name never says "Show" (voice control and a role query took it for the notice's Show): with a groomer's
+    // notice up, one button is named Show.
+    for (const [size, q, name] of [['d1440', '?in=h:harbor:week', 'Fit: the whole product in view'], ['d1440', '?in=p:harbor', 'Fit: everything in view'], ['z200', '?in=h:harbor:week', 'Fit product: the whole product in view'], ['p390', '', 'Fit all: everything in view']]) {
+      const p = await open14(size, q), label = await p.locator('#zoom-fit').getAttribute('aria-label')
+      let shows = -1
+      if (size === 'z200') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); shows = await p.getByRole('button', { name: /show/i }).count(); await undo14(seq) }
+      check(`R14 N7 ${size} ${q || 'portfolio'}: Fit is named "${name}", with no "show" in it`, label === name && (shows === -1 || shows === 1), `${label}; ${shows} named show`)
+      await p.context().close()
+    }
+    // N7: a groom pass's log row headed "groomed" reads "Groomer read 3 sources"; search's horizon hit found by its goal
+    // shows the goal line ("This month" for "sync" said nothing of why).
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const p = await open14('d1440', '?in=p:atlas-payments')
+      const heads = await p.evaluate(() => [...document.querySelectorAll('#log li.change .reason')].map(r => r.textContent))
+      check('R14 N7 1440 program: no change-log headline is the bare word "groomed"; a groom pass reads "Groomer read N sources"', heads.length > 0 && !heads.some(t => /^\s*\S+\s*$/.test(t)) && heads.some(t => /^Groomer read \d+ sources?$/.test(t)), JSON.stringify(heads.slice(0, 6)))
+      await shot14(p, 'N7-1440-program-log')
+      await go14(p, '?in=p:harbor')
+      await p.keyboard.press('/'); await p.locator('#search input').fill('sync'); await p.waitForTimeout(200)
+      const rows = await p.evaluate(() => [...document.querySelectorAll('#search .results li[role="option"]')].map(li => ({ label: li.getAttribute('aria-label'), snip: li.querySelector('.r-snip')?.textContent ?? null })))
+      const month = rows.find(r => r.label.startsWith('This month, Horizon, Harbor Notes'))
+      check('R14 N7 1440: search "sync" lists This month with the goal line that matched', !!month && month.label.includes(', goal: Sync you can trust') && (month.snip ?? '').startsWith('Sync you can trust'), JSON.stringify(month ?? rows.slice(0, 4)))
+      await shot14(p, 'N7-1440-search-goal')
+      await p.context().close()
     }
   }
   // ======== end round fourteen notices
