@@ -361,6 +361,12 @@ export function flight(x0: number, y0: number, w0: number, x1: number, y1: numbe
     const S = Math.abs(Math.log(w1 / w0)) / RHO
     return { S, at: s => [x0 + dx * (S ? s / S : 1), y0 + dy * (S ? s / S : 1), w0 * Math.exp(k * RHO * s)] }
   }
+  // A move at the same zoom within two views' widths is a straight pan: it never bows out and back in (320, the ease that
+  // filled the map after a flick went z 1.25 to 1.14 and back, and the place was found afresh on the way: an item).
+  if (Math.abs(Math.log(w1 / w0)) < 1e-6 && u1 <= 2 * w0) {
+    const S = u1 / w0
+    return { S, at: s => [x0 + (dx * s) / S, y0 + (dy * s) / S, w1] }
+  }
   const b = (i: 0 | 1) => {
     const wi = i ? w1 : w0
     return (w1 * w1 - w0 * w0 + (i ? -1 : 1) * r2 * r2 * u1 * u1) / (2 * wi * r2 * u1)
