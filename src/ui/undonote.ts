@@ -1,9 +1,9 @@
 // After each change you make to a card (Mark done, Drop, Reopen, a move by the Horizon select, Rename): a notice over the
-// map for five seconds, 'Moved "…" to This month · Undo', whose Undo undoes that change as its row in the change log
+// map for five seconds, 'Moved "…" to This month, Undo', whose Undo undoes that change as its row in the change log
 // does. Every undo or redo of such a change, however it is made (the notice, Ctrl+Z and Ctrl+Shift+Z, the log), says so
-// for five seconds with the step that reverses it: 'Undone: moved "…" to This month · Redo', then 'Redone: … · Undo'.
+// for five seconds with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
 // Where the change log is out of sight (a phone, 200%) a groomer's change says itself there for six seconds: 'Groomer
-// moved "…" to This month · Show'. A notice says the change and its result whole: where its words do not fit (one line
+// moved "…" to This month, Show'. A notice says the change and its result whole: where its words do not fit (one line
 // on a desktop, two on a phone) only the card's name is cut short, never where it went. It waits while the pointer or
 // the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
@@ -125,7 +125,6 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
   const quoted = (s: string | null, gap: boolean) => (s != null ? [gap ? ' "' : '"', h('span', { class: 't', 'data-full': s }, s), '"'] : [])
   el.replaceChildren(
     h('span', { class: 'what' }, words.lead, ...quoted(words.title, !!words.lead), words.tail ? ` ${words.tail}` : '', ...quoted(words.next, true), words.after ? ` ${words.after}` : ''),
-    h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
     h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
   // A step taken from the notice (Undo, then Redo) keeps focus on its button, which takes the next step.

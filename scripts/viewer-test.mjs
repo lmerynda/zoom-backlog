@@ -7560,7 +7560,7 @@ try {
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
       const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
       if (size !== 'd1440') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); const drawn = await sep14(p); await shot14(p, `N4-${size}-notice`); check(`R14 N4 ${size}: the groomer's notice in two lines draws no lone "·"`, !drawn); await undo14(seq) }
-      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice keeps its "·" before Undo', drawn); await undo14((await harbor14()).changes.at(-1).seq) }
+      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice draws no "·" before Undo either (round fifteen N5: it read as a lone dot)', !drawn); await undo14((await harbor14()).changes.at(-1).seq) }
       await p.context().close()
     }
 
@@ -7824,6 +7824,34 @@ try {
       await p.context().close()
     }
 
+    // N5: the desktop notice draws no lone "·" before its button; New product's name reads "e.g. Harbor Notes" and an empty
+    // Create says so in the form, not in the browser's bubble; Changes' "undone" pill is 12 px or more on a phone (11).
+    {
+      const p = await open15('d1440', '?in=p:ledgerly')
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })])
+      await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+      const text = await p.evaluate(() => document.getElementById('undo-note').textContent)
+      await shot15(p, 'N5-1440-notice')
+      check('R15 N5 1440: the notice draws no "·" between its words and Show', !text.includes('·'), text)
+      await undo15(seq)
+      await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
+      const ph = await p.locator('#dlg-product input[name="name"]').getAttribute('placeholder')
+      await p.locator('#dlg-product [data-act="save-product"]').click(); await p.waitForTimeout(150)
+      const e = await p.evaluate(() => ({ err: document.querySelector('#dlg-product .form-error').textContent, focus: document.activeElement.name ?? '', bubble: !document.querySelector('#dlg-product form').noValidate }))
+      await shot15(p, 'N5-1440-empty-product')
+      await p.locator('#dlg-product button.quiet').click()
+      check('R15 N5 1440: New product\'s name reads "e.g. Harbor Notes", and an empty Create says "Give the product a name." in the form, focus on the name', ph === 'e.g. Harbor Notes' && e.err === 'Give the product a name.' && e.focus === 'name' && !e.bubble, `${ph} ${JSON.stringify(e)}`)
+      await p.context().close()
+    }
+    {
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await undo15(seq)
+      const p = await open15('p390', '?in=p:harbor')
+      await p.locator('#sheet-grip').click(); await p.locator('#tab-log').click(); await rest15(p)
+      const px = await p.evaluate(() => [...document.querySelectorAll('#log .reason .state')].map(s => parseFloat(getComputedStyle(s).fontSize)))
+      await shot15(p, 'N5-390-undone-pill')
+      check('R15 N5 390: Changes\' "undone" pills are 12 px or more', px.length > 0 && px.every(x => x >= 12), JSON.stringify(px.slice(0, 4)))
+      await p.context().close()
+    }
   }
   // ======== end round fifteen notices
 
