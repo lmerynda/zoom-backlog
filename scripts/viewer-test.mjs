@@ -7137,6 +7137,23 @@ try {
       await shot14(p, `C5-200-${col}`)
       await p.context().close()
     }
+
+    // C6: on a desktop, + from an epic's landing (pointer off the map, nothing selected) lands on its first item selected,
+    // as a dive does: its ring, ?at= in the address (it landed unselected, ?in=). A second + there says "Nothing further
+    // in here" and moves nothing (it zoomed on to the ceiling, reflowing the face, first).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open14(size, '?in=i:e-sync')
+      await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
+      await p.evaluate(() => { window.__said14 = []; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said14.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+      await p.keyboard.press('+'); await p.waitForTimeout(150); await rest14(p)
+      const a = await look14(p), ring = await p.evaluate(() => window.__zbRing()?.id ?? null)
+      await p.evaluate(() => { window.__zs14 = []; const t0 = performance.now(); const f = () => { window.__zs14.push(window.__zb.zoom()); if (performance.now() - t0 < 1000) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await p.keyboard.press('+'); await p.waitForTimeout(1100); await rest14(p)
+      const b = await look14(p), zs = await p.evaluate(() => window.__zs14), said = await p.evaluate(() => window.__said14)
+      check(`R14 C6 ${size}: + from the epic's landing lands on its first item selected, ringed, ?at= in the address`, a.here === 'i:sync-queue' && a.sel === 'i:sync-queue' && ring === 'i:sync-queue' && a.url === '?at=i:sync-queue', `${JSON.stringify(a)} ring ${ring}`)
+      check(`R14 C6 ${size}: + on the item says "Nothing further in here" and moves nothing`, said.at(-1)?.startsWith('Nothing further in here') && zs.every(z => Math.abs(z / a.z - 1) < 1e-6) && b.z === a.z, `${a.z.toFixed(2)} -> ${Math.max(...zs).toFixed(2)}; "${said.join(' | ')}"`)
+      await p.context().close()
+    }
   }
   // ======== end Round fourteen camera
 

@@ -1337,9 +1337,19 @@ class App implements Ctx {
     const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
     // On a desktop too a press is one landing, as Help says (it zoomed 1.5x and entered on the second press, painting
     // two zoom changes under reduced motion): + goes into that card, landing as a dive does; - steps up to the card
-    // holding the place, or the portfolio's frame, as Escape does. Past an item, + zooms on and says there is no further.
+    // holding the place, or the portfolio's frame, as Escape does. On an item, + says there is no further.
     if (!this.builds?.read && this.zoomFrom == null) {
-      if (into > 0) { this.selectWithin(this.flyToNode(into, true)); return }
+      // An item is the last landing: + onto one selects it, as a dive does (its ring, its links lit, ?at= in the address);
+      // + on one already landed on says so and moves nothing (it zoomed on to the ceiling, reflowing the face, first).
+      const leaf = (i: number) => i > 0 && !this.backlog.tree.children[i].length
+      const to = into > 0 ? into : f > 1 && leaf(place) && this.cam.z < this.landing(place).view[2] * 0.99 ? place : -1
+      if (to > 0) {
+        const landed = this.flyToNode(to, true)
+        if (!leaf(landed)) this.selectWithin(landed)
+        else { this.renderer.selected = landed; this.dirty = true; this.refreshPanels() }
+        return
+      }
+      if (f > 1 && leaf(place)) { this.notice('Nothing further in here; Escape steps out.'); return }
       if (f < 1 && place > 0) { this.goUp(); return }
     }
     if (card <= 0) { this.zoomBy(f, cx, cy); return }
