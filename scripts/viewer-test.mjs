@@ -6535,10 +6535,10 @@ try {
       const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
       const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
       const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
-      const wait = Date.now() - t0, median = gaps[gaps.length >> 1]
+      const wait = Date.now() - t0, mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
       // The glow of Reopen's change ends too, drawn out: a frame after its end leaves nothing glowing (lit at any age).
       const after = await p.waitForFunction(() => !window.__zb.lit(1e9).length, null, { timeout: 6000 }).then(() => [], async () => p.evaluate(() => window.__zb.lit(1e9)))
-      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && median < 34 && wait < 250 && after.length === 0, `median frame ${median?.toFixed(1)} ms over ${gaps.length} frames; click to request ${wait} ms; lit after ${after.join(',')}`)
+      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && gaps.length >= 45 && wait < 60 && after.length === 0, `${gaps.length} frames in 2 s, ${mean.toFixed(1)} ms each; click to request ${wait} ms; lit after ${after.join(',')}`)
       await p.context().close()
     }
   }
