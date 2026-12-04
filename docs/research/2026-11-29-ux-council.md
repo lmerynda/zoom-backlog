@@ -448,3 +448,19 @@ free drag at 1920 can settle on coloured surfaces with no readable word. Opus's 
 card away on a narrow map the view stays over the hole. Fable's P1 comes from data the samples lack: a 70+ character
 name shrinks itself, or the whole product, below the type floors. The next build: wherever a change or a gesture
 leaves you, you see something you can read, and it is the place you were told.
+
+## Status, round fourteen (after the build)
+Fixed in four streams and merged:
+- A drag that settles with no name on the stage eases the shortest way to one; a change made elsewhere that takes
+  the selected card out of the place re-rests the place's own frame; after a drag the place is the product shown;
+  the wheel over a product's body stops at its landing; 200% columns land with two cards whole; desktop + selects
+  an item and says "Nothing further in here" at its ceiling.
+- A groomer notice seen from another product names that product and Show goes there first; focus lands on the shown
+  card; a batch names the selected card; rename notices cut where the names differ; form errors clear as you type;
+  phone dialogs have 44 px targets.
+- A long name is cut over its foot and never shrinks its siblings or the product's shared size; desktop roadmap row
+  cards grow into spare height (1920 program names 12 to 13.8 px); cut product cards keep bar and foot.
+- A card reached by a link's chip draws its chips as a fresh load does; chips keep 8 px off the painted ring and
+  align with their card; a lit relation reads as one sentence.
+Not done: the 1440 program product's names stay at 11 px; 390 program portfolio feet stay at 10 px to keep goals;
+the 390 epic landing's stub sits 4 px from the ring.
