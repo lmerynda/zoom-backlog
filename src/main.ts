@@ -1426,7 +1426,7 @@ class App implements Ctx {
       const was = this.where().at(-1)!
       if (!this.restOnLanding(sx, sy, this.zoomFrom, App.STEP_MS)) return false
       this.stepOnly = true
-      if (f > 1 && this.aim?.node === was) this.ceilingHint(f, Infinity, ceiling, 'Escape steps out')
+      if (f > 1 && this.aim?.node === was) this.ceilingHint(f, Infinity, { ...ceiling, band: was > 0 && this.backlog.tree.children[was].length > 0 }, 'Escape steps out')
       return true
     }
     if (fresh && kind === 'key' && this.builds?.read && step1()) return
@@ -1575,7 +1575,7 @@ class App implements Ctx {
     if (inward && from != null && this.zoomView && back0) {
       const v = this.zoomView
       this.aimAt(began, () => v, ms)
-      this.ceilingHint(2, Infinity, this.zoomCeiling(sx, sy), 'Escape steps out')
+      this.ceilingHint(2, Infinity, { ...this.zoomCeiling(sx, sy), band: !(began > 0 && !t.children[began].length) }, 'Escape steps out')
       this.restedAt = [sx, sy]
       return true
     }

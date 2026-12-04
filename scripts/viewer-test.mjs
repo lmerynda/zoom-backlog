@@ -7222,6 +7222,17 @@ try {
       await p.context().close()
     }
 
+    // C1: a notch held at a landing that holds cards says to point at one, at every size (200% said "Nothing further in
+    // here" over Harbor's strip at This week's landing, where its cards go further in).
+    for (const size of ['d1440', 'z200']) {
+      const p = await open15(size, '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox()
+      await p.evaluate(() => { window.__said15 = ''; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said15 = n.textContent }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+      await p.mouse.move(box.x + box.width / 2, box.y + 8); await p.mouse.wheel(0, -240); await p.waitForTimeout(250); await rest15(p)
+      const v = await look15(p), said = await p.evaluate(() => window.__said15)
+      check(`R15 C1 ${size}: a notch over Harbor's strip at This week's landing holds and says to point at a card`, v.here === 'h:harbor:week' && said.startsWith('Point at a card'), `${JSON.stringify(v)} "${said}"`)
+      await p.context().close()
+    }
+
     const seq15 = async () => (await api('/api/products/harbor')).changes.at(-1).seq
     const post15 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r15-camera', reason: 'Round fifteen camera check', ops }) })
     const undo15 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq15()}/undo`, { method: 'POST' })
