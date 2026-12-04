@@ -6553,13 +6553,62 @@ try {
         const box = await p.locator('#canvas').boundingBox(), band = await p.evaluate(c => window.__zb.bandRect(c), col)
         const first = await p.evaluate(c => window.__zb.children(c).map(k => window.__zb.cardRect(k.id)).reduce((a, r) => (r[1] < a[1] ? r : a)), col)
         await p.mouse.move(box.x + first[0] + 30, box.y + (over === 'band' ? band[1] + band[3] / 2 : (band[1] + band[3] + first[1]) / 2))
+        await p.evaluate(() => { window.__said13 = ''; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said13 = n.textContent }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
         for (let k = 0; k < 5; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(120) }
         await rest13(p)
-        const b = await look13(p), said = await p.locator('#notice').isVisible() ? await p.locator('#notice').innerText() : ''
+        const b = await look13(p), said = await p.evaluate(() => window.__said13)
         check(`R13 P2 ${size}: the wheel over ${col}'s ${over} stops at its landing, the column the place`, b.here === col && b.z <= a.z * 1.01 && said.startsWith('Point at a card'), `${a.z.toFixed(3)} -> ${b.z.toFixed(3)} ${b.here}; "${said}"`)
         if (over === 'band') await shot13(p, `P2-${size}-${col}-wheel`)
         await p.context().close()
       }
+    }
+
+    // P3: a groomer's change where the log is out of sight: a card dropped off the map is shown in Changes, its row in view
+    // and focus on its Undo (Show closed the notice and left another card selected); a goal changed says its horizon and
+    // Show opens that horizon's plan (it said nothing).
+    const seq13 = async () => (await api('/api/products/harbor')).changes.at(-1).seq
+    const post13 = (ops, actor = 'groomer') => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor, runId: 'r13-page', reason: 'Round thirteen page check', ops }) })
+    const undo13 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq13()}/undo`, { method: 'POST' })
+    const note13 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    const focus13 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.height > 0, text: a.textContent.trim().slice(0, 40) } })
+    for (const size of ['p390', 'p320', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:week')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { status: 'open' }, after: { status: 'dropped' } }])
+      const said = await note13(p), seq = await seq13()
+      if (said) await p.locator('#undo-note button').click()
+      await rest13(p)
+      const f = await focus13(p)
+      check(`R13 P3 ${size}: the groomer dropping a card says so, and Show opens Changes on that change, its Undo in view and focused`, said === 'Groomer dropped "Move Export into the note menu"' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen, `"${said}"; ${JSON.stringify(f)}`)
+      await shot13(p, `P3-${size}-dropped-show`)
+      await undo13(); await p.context().close()
+    }
+    for (const size of ['p390', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:month'), plan = (await api('/api/products/harbor')).plans.week
+      await post13([{ op: 'plan.set', before: plan, after: { ...plan, goal: 'Nobody loses a note offline, ever.' } }])
+      const said = await note13(p)
+      if (said) await p.locator('#undo-note button').click()
+      await rest13(p)
+      const v = await look13(p), f = await focus13(p)
+      check(`R13 P3 ${size}: the groomer changing a goal names its horizon, and Show opens that horizon's plan`, said === 'Groomer changed This week\'s goal' && v.here === 'h:harbor:week' && v.sel === 'h:harbor:week' && f.text === 'This week', `"${said}"; ${JSON.stringify(v)} ${JSON.stringify(f)}`)
+      await undo13(); await p.context().close()
+    }
+    // P3: a change made elsewhere (the groomer, an undo by the API) that takes the selected card out of the place says so
+    // wherever you are, the selection goes so the address is the view's, and Show goes to the card (an API undo left
+    // ?in=h:harbor:month&at=i:export-menu naming a card back in This week, and said nothing).
+    for (const size of ['d1440', 'p390']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }])
+      const moved = await note13(p); await rest13(p)
+      const a = await look13(p)
+      if (moved) { await p.locator('#undo-note button').click(); await rest13(p) }
+      const shown = await look13(p)
+      await undo13()
+      const back = await note13(p); await rest13(p)
+      const b = await look13(p)
+      check(`R13 P3 ${size}: the groomer moving the selected card out of the place says so, the address the view's, Show goes to it`, moved === 'Groomer moved "Move Export into the note menu" to This month' && a.sel === null && a.url === '?in=h:harbor:week' && shown.here === 'h:harbor:month' && shown.sel === 'i:export-menu', `"${moved}"; ${JSON.stringify(a)}; Show ${JSON.stringify(shown)}`)
+      check(`R13 P3 ${size}: an undo by the API moving it back says "moved back to This week", the address the view's`, back === '"Move Export into the note menu" moved back to This week' && b.sel === null && b.here === 'h:harbor:month' && b.url === '?in=h:harbor:month', `"${back}"; ${JSON.stringify(b)}`)
+      await shot13(p, `P3-${size}-api-undo`)
+      await p.context().close()
     }
 
     // P2: 390, a "+1 link" stub tapped on the Search epic's landing selects "Merge edits…" at the map's foot: the sheet
@@ -6572,6 +6621,64 @@ try {
       const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
       check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
       await shot13(p, 'P2-390-stub-sheet')
+      await p.context().close()
+    }
+
+    // P5: a rename notice gives each name its own quotes and "…", the old name 8 characters or more, in its room (320:
+    // three lines in a two-line box; 390 and 200%: cut off with no "…" and no closing quote).
+    const longName13 = 'Keep exported notes available when the device goes offline — Żółć 日本語 with a long tail of words'
+    const noteFit13 = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), w = n.querySelector('.what'), names = [...w.querySelectorAll('.t')]
+      const line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
+      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+    })
+    for (const size of ['p320', 'p390', 'z200']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
+      if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest13(p) }
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(longName13)
+      await p.keyboard.press('Enter'); await note13(p); await rest13(p)
+      const n = await noteFit13(p), whole = (t, k) => t.shown === t.full || (t.shown.endsWith('…') && t.full.startsWith(t.shown.slice(0, -1)) && (k > 0 || [...t.shown].length - 1 >= 8))
+      check(`R13 P5 ${size}: a rename notice names both names, each in its quotes, cut with its own "…", the old one 8 characters or more, in two lines`, n.names.length === 2 && n.names.every(whole) && n.names[0].full === was && n.names[1].full.startsWith('Keep exported') && n.fits && n.text.endsWith('"') && (n.text.match(/"/g) ?? []).length === 4, JSON.stringify(n))
+      await shot13(p, `P5-${size}-rename`)
+      await undo13(); await p.context().close()
+    }
+    // P5: at 200% the groomer's notice takes two lines as at 320, its name whole (cut to 17 characters on one line).
+    {
+      const p = await open13('z200', '?in=h:harbor:week')
+      await post13([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }]); await note13(p)
+      const n = await noteFit13(p)
+      check('R13 P5 200%: the groomer\'s notice takes two lines, the card\'s name whole', n.names.length === 1 && n.names[0].shown === n.names[0].full && n.fits && n.lines === 2 && n.text === 'Groomer moved "Move Export into the note menu" to This month', JSON.stringify(n))
+      await shot13(p, 'P5-200-groomer')
+      await undo13(); await p.context().close()
+    }
+    // P5: after a move by the Horizon select focus is on the rebuilt select, in view (it fell to BODY at 1440 and 390; at
+    // 390 the sheet scrolled it away); Undo and Redo taken in the notice keep focus on the notice's button.
+    for (const size of ['d1440', 'p390']) {
+      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      if (size === 'p390') { await p.locator('#sheet-grip').click(); await rest13(p) }
+      await p.locator('#details select[data-act="move"]').selectOption('month'); await note13(p); await rest13(p)
+      await p.waitForFunction(() => document.activeElement?.dataset.act === 'move', null, { timeout: 3000 }).catch(() => {})
+      const f = await p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), panel = a.closest('.panel')?.getBoundingClientRect(); return { tag: a.tagName, act: a.dataset.act ?? '', value: a.value ?? '', seen: !!panel && r.top >= panel.top - 0.5 && r.bottom <= panel.bottom - 40 && r.top >= 0 && r.bottom <= innerHeight, at: [r.top, r.bottom, panel?.bottom] } })
+      check(`R13 P5 ${size}: after a move by the Horizon select, focus is on the select, in view`, f.tag === 'SELECT' && f.act === 'move' && f.value === 'month' && f.seen, JSON.stringify(f))
+      const steps = []
+      for (let k = 0; k < 2; k++) {
+        await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await note13(p); await rest13(p)
+        steps.push(await p.evaluate(() => { const a = document.activeElement; return `${a.closest('#undo-note') ? 'notice' : a.tagName} ${a.textContent.trim().slice(0, 12)}` }))
+      }
+      check(`R13 P5 ${size}: Undo, then Redo, taken in the notice keep focus on the notice's button`, steps[0] === 'notice Redo' && steps[1] === 'notice Undo', steps.join(' | '))
+      await undo13(); await p.context().close()
+    }
+
+    // P6: 320, the sheet opened on an item: Mark done and Drop at its foot are drawn over the fade, not faded (they read as disabled).
+    {
+      const p = await open13('p320', '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#sheet-grip').click(); await rest13(p); await p.waitForTimeout(300)
+      const at = await p.evaluate(() => { const panel = document.getElementById('panel-details'), pr = panel.getBoundingClientRect(), b = [...panel.querySelectorAll('[data-act="done"], [data-act="drop"]')].map(e => e.getBoundingClientRect()); return { faded: panel.classList.contains('more-below'), under: b.length === 2 && b.every(r => r.bottom > pr.bottom - 44 && r.top < pr.bottom), clips: b.map(r => ({ x: Math.round(r.left + 9), y: Math.round(r.top + 4), width: Math.round(r.width - 18), height: Math.round(Math.min(r.bottom, pr.bottom) - r.top - 8) })) } })
+      const lit = await Promise.all(at.clips.map(clip => p.screenshot({ clip })))
+      await p.evaluate(() => document.getElementById('panel-details').classList.remove('more-below')); await p.waitForTimeout(300)
+      const clear = await Promise.all(at.clips.map(clip => p.screenshot({ clip })))
+      check('R13 P6 320: Mark done and Drop at the sheet\'s foot, where it fades, are drawn as without the fade', at.faded && at.under && lit.length === 2 && lit.every((s, k) => s.equals(clear[k])), JSON.stringify(at))
+      await shot13(p, 'P6-320-sheet')
       await p.context().close()
     }
   }

@@ -10,12 +10,12 @@ const st = (title: string) => ({ items: [{ id: 'sync-queue', title }], changes: 
 describe('the Undo notice', () => {
   it('speaks for Mark done, Drop, Reopen, a move and a rename, by the card\'s name, and for nothing else', () => {
     const s = st('Persist the unsent edit queue to disk')
-    expect(noticeWords(ch(1, [status('sync-queue', 'open', 'done')]), s)).toEqual({ did: 'Marked done', title: 'Persist the unsent edit queue to disk', tail: '' })
-    expect(noticeWords(ch(2, [status('sync-queue', 'open', 'dropped')]), s)).toEqual({ did: 'Dropped', title: 'Persist the unsent edit queue to disk', tail: '' })
-    expect(noticeWords(ch(3, [status('sync-queue', 'done', 'open')]), s)).toEqual({ did: 'Reopened', title: 'Persist the unsent edit queue to disk', tail: '' })
+    expect(noticeWords(ch(1, [status('sync-queue', 'open', 'done')]), s)).toEqual({ did: 'Marked done', title: 'Persist the unsent edit queue to disk', tail: '', next: null })
+    expect(noticeWords(ch(2, [status('sync-queue', 'open', 'dropped')]), s)).toEqual({ did: 'Dropped', title: 'Persist the unsent edit queue to disk', tail: '', next: null })
+    expect(noticeWords(ch(3, [status('sync-queue', 'done', 'open')]), s)).toEqual({ did: 'Reopened', title: 'Persist the unsent edit queue to disk', tail: '', next: null })
     // Round twelve P1: a move and a rename say their result (it had no notice at all).
-    expect(noticeWords(ch(4, [{ op: 'item.update', id: 'sync-queue', before: { title: 'Café 🙂' }, after: { title: 'Persist the unsent edit queue to disk' } } as Op]), s)).toEqual({ did: 'Renamed', title: 'Café 🙂', tail: 'to "Persist the unsent edit queue to disk"' })
-    expect(noticeWords(ch(8, [{ op: 'item.update', id: 'sync-queue', before: { horizon: 'week', rank: 3 }, after: { horizon: 'month', rank: 12 } } as Op]), s)).toEqual({ did: 'Moved', title: 'Persist the unsent edit queue to disk', tail: 'to This month' })
+    expect(noticeWords(ch(4, [{ op: 'item.update', id: 'sync-queue', before: { title: 'Café 🙂' }, after: { title: 'Persist the unsent edit queue to disk' } } as Op]), s)).toEqual({ did: 'Renamed', title: 'Café 🙂', tail: 'to', next: 'Persist the unsent edit queue to disk' })
+    expect(noticeWords(ch(8, [{ op: 'item.update', id: 'sync-queue', before: { horizon: 'week', rank: 3 }, after: { horizon: 'month', rank: 12 } } as Op]), s)).toEqual({ did: 'Moved', title: 'Persist the unsent edit queue to disk', tail: 'to This month', next: null })
     expect(noticeWords(ch(9, [{ op: 'item.update', id: 'sync-queue', before: { horizon: 'month' }, after: { horizon: '2028-Q3' } } as Op]), s)?.tail).toBe('to Q3 2028')
     expect(noticeWords(ch(10, [{ op: 'item.update', id: 'sync-queue', before: { summary: 'a' }, after: { summary: 'b' } } as Op]), s)).toBeNull()
     expect(noticeWords(ch(5, [status('gone', 'open', 'done')]), s)).toBeNull()
@@ -30,8 +30,11 @@ describe('the Undo notice', () => {
   })
   it('keeps where a moved card went apart from its name, the only part ever cut', () => {
     const m = noticeText({ did: 'Moved', title: 'Move Export into the note menu', tail: 'to This month', step: 'undone' })
-    expect(m).toEqual({ what: 'Undone: moved "Move Export into the note menu" to This month', words: { lead: 'Undone: moved', title: 'Move Export into the note menu', tail: 'to This month' }, word: 'Redo' })
-    expect(say({ lead: 'Groomer changed 2 cards', title: null, tail: '' })).toBe('Groomer changed 2 cards')
+    expect(m).toEqual({ what: 'Undone: moved "Move Export into the note menu" to This month', words: { lead: 'Undone: moved', title: 'Move Export into the note menu', tail: 'to This month', next: null }, word: 'Redo' })
+    expect(say({ lead: 'Groomer changed 2 cards', title: null, tail: '', next: null })).toBe('Groomer changed 2 cards')
+    // Round thirteen P5: a rename's new name is a name of its own after "to", quoted and cut on its own.
+    expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline', step: 'undone' })).toEqual({ what: 'Undone: renamed "Export" to "Keep exported notes available offline"', words: { lead: 'Undone: renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline' }, word: 'Redo' })
+    expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: `${'ż'.repeat(60)}`, step: 'did' }).words.next).toBe(`${'ż'.repeat(47)}…`)
   })
   it('cuts a long name to 48 characters, never splitting a character', () => {
     const t = `${'é'.repeat(47)}🙂🙂`
@@ -45,7 +48,7 @@ describe('the groomer\'s notice', () => {
   const s = { items: [{ id: 'export-menu', title: 'Move Export into the note menu' }, { id: 'sync-queue', title: 'Persist the unsent edit queue to disk' }], changes: [] } as unknown as ProductState
   const upd = (id: string, before: object, after: object) => ({ op: 'item.update', id, before, after }) as Op
   it('says a move, a status and a rename by the card\'s name and goes to that card', () => {
-    expect(liveWords(g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), s)).toEqual({ what: 'Groomer moved "Move Export into the note menu" to This month', words: { lead: 'Groomer moved', title: 'Move Export into the note menu', tail: 'to This month' }, node: 'i:export-menu' })
+    expect(liveWords(g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), s)).toEqual({ what: 'Groomer moved "Move Export into the note menu" to This month', words: { lead: 'Groomer moved', title: 'Move Export into the note menu', tail: 'to This month', next: null }, node: 'i:export-menu' })
     expect(liveWords(g([upd('export-menu', { horizon: 'month' }, { horizon: '2028-Q3' })]), s)?.what).toBe('Groomer moved "Move Export into the note menu" to Q3 2028')
     expect(liveWords(g([upd('sync-queue', { status: 'open' }, { status: 'done' })]), s)?.what).toBe('Groomer marked "Persist the unsent edit queue to disk" done')
     expect(liveWords(g([upd('sync-queue', { status: 'open' }, { status: 'dropped' })]), s)?.what).toBe('Groomer dropped "Persist the unsent edit queue to disk"')
@@ -55,6 +58,13 @@ describe('the groomer\'s notice', () => {
   it('counts the cards of a change of several, and goes to the first', () => {
     expect(liveWords(g([upd('sync-queue', { rank: 1 }, { rank: 2 }), upd('export-menu', { rank: 2 }, { rank: 1 })]), s)).toMatchObject({ what: 'Groomer changed 2 cards', node: 'i:sync-queue' })
     expect(liveWords(g([upd('sync-queue', { rank: 1 }, { rank: 2 }), upd('sync-queue', { summary: 'a' }, { summary: 'b' })]), s)?.what).toBe('Groomer changed "Persist the unsent edit queue to disk"')
+  })
+  // Round thirteen P3: a goal changed names its horizon, and its Show goes to that horizon's column (it said nothing).
+  it('says a goal changed by its horizon and goes to that column', () => {
+    const plan = { horizon: 'week', goal: 'Nobody loses a note offline.', from: '2026-11-30', to: '2026-12-06', evidence: [] }
+    const sp = { ...s, product: { id: 'harbor' } } as unknown as ProductState
+    expect(liveWords(g([{ op: 'plan.set', before: plan, after: { ...plan, goal: 'Nobody loses a note, ever.' } } as Op]), sp)).toEqual({ what: "Groomer changed This week's goal", words: { lead: "Groomer changed This week's goal", title: null, tail: '', next: null }, node: 'h:harbor:week' })
+    expect(liveWords(g([{ op: 'plan.set', before: null, after: { ...plan, horizon: 'month' } } as Op]), sp)?.node).toBe('h:harbor:month')
   })
   it('says nothing of the user\'s own changes, nor of a change of no card', () => {
     expect(liveWords({ ...g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), actor: 'user' }, s)).toBeNull()

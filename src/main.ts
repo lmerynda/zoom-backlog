@@ -10,7 +10,7 @@ import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
-import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
+import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusLink, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
@@ -18,7 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
-import { liveNotice, liveWords, noteUndid } from './ui/undonote.ts'
+import { liveNotice, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -254,12 +254,69 @@ class App implements Ctx {
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
+    // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
+    const was = this.view(), t0 = this.backlog.tree
+    const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
-    // Where the log is out of sight (a phone, 200% on Details), a card the groomer moved would leave the view without a
-    // word: the notice says it, and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
-    const said = this.log.getClientRects().length ? null : fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1)
-    // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
-    if (said) liveNotice(said, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
+    // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
+    const others = fresh.filter(c => c.actor === 'groomer' || (!this.own.has(`${id}/${c.seq}`) && !this.sending))
+    const t = this.backlog.tree, s = t.byId.get(was.selected ?? '') ?? -1, place = t.byId.get(was.here ?? '') ?? -1
+    // A change made elsewhere took the selected card out of the place the view is in (an undo by the API sent it back to
+    // This week under This month's frame, the grip still naming it): it is said wherever you are, the selection goes so
+    // the place and the address are the view's, and Show goes to the card where it now is.
+    if (held && others.length && s > 0 && place > 0 && !t.isAncestor(place, s)) {
+      const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
+      const words = liveWords(c, st)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null }
+      this.renderer.selected = -1
+      this.dirty = true
+      this.refreshPanels()
+      liveNotice({ what: say(words), words }, () => this.showCard(d.id))
+      return
+    }
+    // Where the log is out of sight (a phone, 200% on Details), a groomer's change would leave the view without a word: the
+    // notice says it. Its Show goes to the card where it now is, glowing (it vanished from This week with no notice); to a
+    // goal's horizon, its plan in Details; and to a card gone from the map (dropped), its row in Changes with its Undo.
+    const said = this.log.getClientRects().length ? null : others.map(c => ({ c, w: liveWords(c, st) })).filter(x => !!x.w).at(-1)
+    if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq))
+  }
+
+  /** This tab's own changes ("product/seq"), and how many it is sending: a live change not among them was made elsewhere. */
+  private own = new Set<string>()
+  private sending = 0
+
+  /** A change this tab sends (a change, an undo), counted while on its way and kept as its own once made. */
+  private async mine<C extends { seq: number }>(productId: ProductId, sent: Promise<C>): Promise<C> {
+    this.sending++
+    try {
+      const c = await sent
+      this.own.add(`${productId}/${c.seq}`)
+      return c
+    } finally { this.sending-- }
+  }
+
+  /**
+   * A notice's Show: a card where it now is, as every move rests (restAfterChange's rule), its column framed as
+   * ?in=<column>&at=<card>, glowing; a column (a goal changed) as the place, selected, its plan in Details; a card no
+   * longer on the map, change `seq` of product `pid` in Changes, its row in view and focus on its Undo.
+   */
+  private showCard(node: string, pid?: ProductId, seq?: number) {
+    const i = this.backlog.tree.byId.get(node) ?? -1
+    if (i > 0) {
+      const column = !!this.backlog.tree.nodes[i].cell
+      this.restOn(column ? i : this.columnOf(i), i)
+      this.renderer.flash([node], performance.now())
+      this.dirty = true
+      if (!column) return
+      if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
+      this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+      return
+    }
+    if (pid == null || seq == null) return
+    openSheet('log')
+    const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
+    if (!row) return
+    revealRow(row)
+    ;(row.querySelector<HTMLElement>('[data-act="undo"]') ?? row).focus({ preventScroll: true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -556,7 +613,7 @@ class App implements Ctx {
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
     const from = this.madeHere()
     try {
-      const c = await api.change(productId, req)
+      const c = await this.mine(productId, api.change(productId, req))
       this.remember(`${productId}/${c.seq}`, from)
       this.sentFrom = from
       await this.refreshProduct(productId, c.seq)
@@ -589,7 +646,7 @@ class App implements Ctx {
     const t = this.backlog.tree, holders: string[] = []
     for (const id of [from.here, from.selected]) for (let a = t.parent[t.byId.get(id ?? '') ?? 0] ?? -1; a > 0; a = t.parent[a]) holders.push(t.nodes[a].id)
     try {
-      const c = await api.undo(productId, seq)
+      const c = await this.mine(productId, api.undo(productId, seq))
       this.remember(key, from)
       // An undone or redone Mark done or Drop says so in the notice at once, offering the step back (Redo, then Undo): the
       // product as shown holds the change `c` undid, which names the chain's first change.
@@ -604,8 +661,10 @@ class App implements Ctx {
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
       // Where the log is out of sight (a phone's sheet or a short screen on Details), focus goes to the restored card's
       // heading in Details, or on a phone with the sheet folded to the grip that names it: never to the page.
+      // An undo or redo made from the notice keeps focus on the notice's button, which now takes the step back.
       const redo = row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row
-      if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
+      if ($('undo-note').contains(document.activeElement)) { /* stays */ }
+      else if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
       else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
       else this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
     } catch (e) {
