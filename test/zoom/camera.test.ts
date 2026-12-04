@@ -129,6 +129,15 @@ describe('a pan past the map\'s cards', () => {
     expect(c.past(2350, 200)[0]).toBeCloseTo(0, 9)
     expect(c.past(2354, 200)[0]).toBeCloseTo(4, 9)
   })
+  it('leaves a view the page put past them where it is (a turned phone\'s refit was pulled 57 px up)', () => {
+    const c = mapped(); c.set(5000, 250, 1)
+    expect(c.settled).toBe(true)
+    run(c, 500)
+    expect(c.x).toBe(5000)
+    const d = mapped(); d.flyTo(4500, 0, 1000, 500, 0, 1)
+    run(d, 2000)
+    expect(d.x).toBeCloseTo(5000, 6)
+  })
   it('has no bounds with no cards', () => {
     const c = cam(700); c.set(1e6, -1e6, 1)
     expect(c.past()).toEqual([0, 0])
