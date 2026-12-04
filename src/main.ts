@@ -1073,11 +1073,11 @@ class App implements Ctx {
     const product = this.chain(i)[1] ?? 0
     if (product > 0 && t.nodes[product].size && t.children[i].length) {
       const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), across = stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6), v = diveView(card, { ...stage, clear: across }, PRODUCT_FILL, z, z)
-      // A column on a short map (200%) whose first two cards would not show under its head lands smaller, from the clear
-      // area's top left corner, until they do, its names about 22 px (logic.ts shortColumnZoom); the column beside it
-      // shows in the room on its right.
+      // A column on a short map that is no phone (200%) whose first two cards would not show under its head lands smaller,
+      // from the clear area's top left corner, until they do, its names about 22 px (logic.ts shortColumnZoom); the column
+      // beside it shows in the room on its right. A phone's column stays across its width, its sheet open or not.
       const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
-      if (t.nodes[i].cell && a) {
+      if (t.nodes[i].cell && a && !matchMedia(PHONE).matches) {
         const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
         const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
         if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }

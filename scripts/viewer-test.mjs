@@ -4643,13 +4643,16 @@ try {
     }
     // K2: a column of a product read by width lands across the map, top first, never smaller than its product's landing
     // (320: This week a 181 px strip with 11.2 px names at zoom 0.845 under the product's 1.253; 200%: 1.673 under 1.817),
-    // its product drawn open round it (Later drew Harbor's closed face); a double tap on its band lands the same.
+    // its product drawn open round it (Later drew Harbor's closed face); a double tap on its band lands the same. (Round
+    // fourteen C5: at 200%, where across the map its head and one card filled the 374 px stage, it lands from the clear
+    // area's top left corner with two cards under its head, still never smaller than its product's landing.)
+    const corner9 = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[0] <= 30 && r[1] >= -0.5 && r[1] <= 40 }
     for (const [vp, opt, name] of [[...SMALL, '320'], [...PHONE, '390'], [...Z200, '200%']]) {
       const pz = (await (async () => { const p = await open9(vp, '?in=p:harbor', opt); const v = await look9(p); await p.context().close(); return v })()).z
       for (const col of ['h:harbor:week', 'h:harbor:later', 'd:harbor']) {
         const p = await open9(vp, `?in=${col}`, opt)
         const v = await look9(p, [col]), open = await p.evaluate(() => window.__zbInside('p:harbor'))
-        check(`R9 K2 ${name}: ${col} lands across the map, top first, at its product's zoom or more, Harbor open round it`, v.here.at(-1) === col && across(v, col) && v.z >= pz * 0.999 && open === 1, `z ${v.z.toFixed(3)} (product ${pz.toFixed(3)}) ${JSON.stringify(v.r)} inside ${open}`)
+        check(`R9 K2 ${name}: ${col} lands ${name === '200%' ? 'from the top left corner' : 'across the map, top first'}, at its product's zoom or more, Harbor open round it`, v.here.at(-1) === col && (name === '200%' ? corner9(v, col) : across(v, col)) && v.z >= pz * 0.999 && open === 1, `z ${v.z.toFixed(3)} (product ${pz.toFixed(3)}) ${JSON.stringify(v.r)} inside ${open}`)
         await shot9(p, `K2-${name}-${col}`)
         await p.context().close()
       }
