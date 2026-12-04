@@ -368,11 +368,11 @@ try {
   // ---- K1: Fit inside a product shows the whole product, and says so; pressed again, the whole portfolio
   const nameHoldsLabel = await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].filter(b => b.offsetWidth && /\p{L}/u.test(b.textContent)).map(b => [b.textContent.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-label')]).filter(([t, l]) => !l.toLowerCase().startsWith(t.toLowerCase())))
   check('P1 every labelled button with words is named starting with the words it shows (WCAG 2.5.3)', nameHoldsLabel.length === 0, JSON.stringify(nameHoldsLabel))
-  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show this product')
+  check('K1 Fit inside a product says it shows the product',(await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: the whole product in view')
   await page.locator('#zoom-fit').click()
   await settle()
   check('K1 Fit inside a product shows the product whole', (await here()).join() === ',p:harbor' && await wholeInClear(page, 'p:harbor'), (await here()).join())
-  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: show everything')
+  check('K1 at the product\'s fit Fit says it shows everything', (await page.locator('#zoom-fit').getAttribute('aria-label')) === 'Fit: everything in view')
   // ---- B5: browse the map from the keyboard: the focusable canvas, arrows, Enter, the Inside list, the live line
   await page.locator('#zoom-fit').click()
   await settle()
@@ -2734,13 +2734,13 @@ try {
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
       const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
-      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone no lone "·", round eleven L6) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width < 700 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
+      check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" · Undo' (on a phone and at 200% no lone "·", round eleven L6, round fourteen N4) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith(vp.width <= 720 ? '" Undo' : '" · Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
       await p.waitForFunction(() => document.getElementById('undo-note').innerText.trim().endsWith('Redo'))
       await rest7(p)
       const after = await noteBox(p)
-      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width < 700 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
+      check(`R7 P3 + R9 P2 ${vp.width}x${vp.height}: the notice's Undo undoes the drop and the notice says 'Undone: dropped "…" · Redo' (on a phone and at 200% no "·")`, (await status(it.id)) === 'open' && after.shown && after.text.startsWith('Undone: dropped "') && after.text.endsWith(vp.width <= 720 ? '" Redo' : '" · Redo'), `${await status(it.id)} ${JSON.stringify(after)}`)
       await p.context().close()
     }
     {
@@ -3085,15 +3085,15 @@ try {
       await p.context().close()
     }
 
-    // K7: Fit is named for what it does: inside a product "Fit: show this product", which lands on the product, whose
-    // Fit then says "Fit: show everything" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
+    // K7: Fit is named for what it does: inside a product "Fit: the whole product in view", which lands on the product, whose
+    // Fit then says "Fit: everything in view" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
     for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:e-sync', true, 'Fit product', 'Fit all']]) {
       const p = await open6(vp, q, { touch })
       const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
       const a = await label()
       await p.locator('#zoom-fit').click(); await rest6(p)
       const here = await p.evaluate(() => window.__zb.here().at(-1)), b = await label()
-      check(`R6 K7 ${vp.width} ${q}: Fit says "show this product", shows Harbor, then says "show everything"`, a === `${product}: show this product` && here === 'p:harbor' && b === `${all}: show everything`, `${a} -> ${here}, ${b}`)
+      check(`R6 K7 ${vp.width} ${q}: Fit says "the whole product in view", shows Harbor, then says "everything in view"`, a === `${product}: the whole product in view` && here === 'p:harbor' && b === `${all}: everything in view`, `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
   }
@@ -5214,15 +5214,15 @@ try {
         const f = await fit9(p)
         await shot9(p, `P1-${set}-${name}-portfolio`)
         if (vp.width >= 1440) check(`R9 P1 ${set} ${name}: the map buttons stay on the map's foot, + − Fit`, f.home === 'map' && f.words === 'Fit' && f.plusMinus.every(Boolean) && f.noCount.length === 0, JSON.stringify(f))
-        else if (vp.width >= 700) check(`R9 P1 ${set} ${name}: Fit is in the toolbar, off the map, saying "Fit all", and every whole product shows its count`, f.home === 'bar' && f.inBar && !f.onMap && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
-        else check(`R9 P1 ${set} ${name}: Fit is in the sheet's grip row beside Details, 44 px, saying "Fit all", and every whole product shows its count`, f.home === 'sheet' && f.gripRow && !f.onMap && f.h >= 44 && f.words === 'Fit all' && f.name === 'Fit all: show everything' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        else if (vp.width >= 700) check(`R9 P1 ${set} ${name}: Fit is in the toolbar, off the map, saying "Fit all", and every whole product shows its count`, f.home === 'bar' && f.inBar && !f.onMap && f.words === 'Fit all' && f.name === 'Fit all: everything in view' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
+        else check(`R9 P1 ${set} ${name}: Fit is in the sheet's grip row beside Details, 44 px, saying "Fit all", and every whole product shows its count`, f.home === 'sheet' && f.gripRow && !f.onMap && f.h >= 44 && f.words === 'Fit all' && f.name === 'Fit all: everything in view' && f.noCount.length === 0 && f.x <= 0, JSON.stringify(f))
         // Inside a product Fit says it shows the product, and takes the view back out to the portfolio from there.
         if (set === 'samples') {
           await p.goto(`${BASE}/?in=h:harbor:week`); await p.waitForFunction(() => window.__zb?.ready()); await rest9(p)
           const inside = await fit9(p)
           await p.locator('#zoom-fit').click(); await rest9(p)
           const at = await p.evaluate(() => window.__zb.here().at(-1))
-          check(`R9 P1 ${name}: in a column Fit says "${vp.width < 1440 ? 'Fit product' : 'Fit'}" and goes to Harbor Notes`, inside.words === (vp.width < 1440 ? 'Fit product' : 'Fit') && inside.name === `${vp.width < 1440 ? 'Fit product' : 'Fit'}: show this product` && at === 'p:harbor', `${JSON.stringify(inside)} then ${at}`)
+          check(`R9 P1 ${name}: in a column Fit says "${vp.width < 1440 ? 'Fit product' : 'Fit'}" and goes to Harbor Notes`, inside.words === (vp.width < 1440 ? 'Fit product' : 'Fit') && inside.name === `${vp.width < 1440 ? 'Fit product' : 'Fit'}: the whole product in view` && at === 'p:harbor', `${JSON.stringify(inside)} then ${at}`)
         }
         await p.context().close()
       }
@@ -7130,6 +7130,201 @@ try {
     }
   }
   // ======== end round fourteen faces
+
+  // ======== Round fourteen notices (council N1-N7): a notice says which product it is about and its Show goes there,
+  // to the very change, with focus on it; a batch names the selected card; the words fit; forms answer the user.
+  {
+    const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open14 = async (size, q = '') => {
+      const [viewport, opt] = V14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go14(p, q)
+      return p
+    }
+    const go14 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p) }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14N-${name.replace(/\W+/g, '-')}.png` })
+    const look14 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), log: document.getElementById('log-title').textContent }))
+    const harbor14 = () => api('/api/products/harbor')
+    const post14 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r14-notices', reason: 'Round fourteen notices check', ops }) })).seq
+    const undo14 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const note14 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden && document.querySelector('#undo-note button')?.dataset.act === 'live-show', null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    const focus14 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { tag: a.tagName, id: a.id, act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 && r.height > 0, text: a.textContent.trim().slice(0, 60) } })
+    const upd14 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const EXPORT14 = 'Move Export into the note menu'
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // N1: a groomer's change to Harbor seen while you are in another product names Harbor, and Show goes to Harbor first,
+    // then to the very change: the card where it now is, the goal's plan, or a dropped card's row in Harbor's Changes with
+    // focus on its Undo (it opened Ledgerly's Changes on an unrelated row at 320, and Trailhead's at 200%; at 1440 nothing
+    // was said, Ledgerly's log in view).
+    for (const [size, from] of [['d1440', 'p:ledgerly'], ['d1920', 'p:ledgerly'], ['z200', 'p:trailhead'], ['p390', 'p:ledgerly'], ['p320', 'p:ledgerly'], ['d1440', 'p:atlas-payments'], ['p390', 'p:atlas-payments']]) {
+      const p = await open14(size, `?in=${from}`), week = (await harbor14()).plans.week
+      for (const [kind, ops, expect] of [
+        ['drop', [upd14('export-menu', { status: 'open' }, { status: 'dropped' })], (v, f, seq) => v.log === 'Changes in Harbor Notes' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen],
+        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], v => v.here === 'h:harbor:month' && v.sel === 'i:export-menu'],
+        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], v => v.sel === 'i:export-menu' && v.here === 'd:harbor'],
+        ['goal', [{ op: 'plan.set', before: week, after: { ...week, goal: 'Nobody loses a note offline, ever.' } }], v => v.here === 'h:harbor:week' && v.sel === 'h:harbor:week'],
+        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], v => v.sel === 'i:export-menu' && v.here.startsWith('h:harbor:')],
+      ]) {
+        const seq = await post14(ops), said = await note14(p)
+        if (kind === 'drop') await shot14(p, `N1-${size}-${from}-${kind}-notice`)
+        if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+        const v = await look14(p), f = await focus14(p)
+        check(`R14 N1 ${size} from ${from}: the groomer's ${kind} in Harbor names Harbor Notes, and Show goes there, to the change`, !!said && said.startsWith('Groomer ') && said.endsWith(' in Harbor Notes') && expect(v, f, seq), `"${said}"; ${JSON.stringify(v)} ${JSON.stringify(f)}`)
+        if (kind === 'drop' || kind === 'move') await shot14(p, `N1-${size}-${from}-${kind}-show`)
+        await undo14(seq); await p.waitForTimeout(300)
+        await go14(p, `?in=${from}`)
+      }
+      await p.context().close()
+    }
+
+    // N2: after Show on a move, a Mark done, a rename or a "moved back", focus is on what names the card shown: the Details
+    // heading, or on a phone with the sheet folded the grip naming it (it fell to BODY at every size).
+    const named14 = async (p, title) => {
+      const f = await focus14(p), sheet = await p.evaluate(() => document.getElementById('sheet-grip')?.getAttribute('aria-expanded'))
+      const ok = f.seen && ((f.tag === 'H2' && f.act.includes('title') && f.text === title) || (f.id === 'sheet-grip' && sheet === 'false' && f.text.includes(title.slice(0, 12))))
+      return { ok, f }
+    }
+    for (const size of ['z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week')
+      for (const [kind, ops, title] of [
+        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], EXPORT14],
+        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], EXPORT14],
+        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], 'Export from the note menu'],
+      ]) {
+        const seq = await post14(ops), said = await note14(p)
+        if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+        const { ok, f } = await named14(p, title)
+        check(`R14 N2 ${size}: after Show on the groomer's ${kind}, focus names the card shown`, !!said && ok, `"${said}"; ${JSON.stringify(f)}`)
+        if (kind === 'move') await shot14(p, `N2-${size}-${kind}-focus`)
+        await undo14(seq); await p.waitForTimeout(300)
+        await go14(p, '?in=h:harbor:week')
+      }
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]), moved = await note14(p)
+      if (moved) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const a = await named14(p, EXPORT14)
+      await undo14(seq)
+      const back = await note14(p)
+      if (back) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const b = await named14(p, EXPORT14)
+      check(`R14 N2 ${size}: after Show on the selected card moved away, and on its "moved back", focus names the card`, !!moved && !!back && a.ok && b.ok, `"${moved}" ${JSON.stringify(a.f)}; "${back}" ${JSON.stringify(b.f)}`)
+      await p.context().close()
+    }
+
+    // N3: one groomer change moves the selected dark-theme fix to Later and Export to This month: the notice names the
+    // selected card and where it went, the other counted, and Show goes to it (it said "Groomer changed 2 cards").
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash')
+      const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' }), upd14('dark-flash', { horizon: 'week' }, { horizon: 'later' })]), said = await note14(p)
+      const n = await p.evaluate(() => ({ name: document.querySelector('#undo-note .t')?.dataset.full ?? '', shown: document.querySelector('#undo-note .t')?.textContent ?? '' }))
+      await shot14(p, `N3-${size}-batch-notice`)
+      if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const v = await look14(p)
+      check(`R14 N3 ${size}: a groomer batch holding the selected card names it and its destination, the rest counted, and Show goes to it`, !!said && said.startsWith('Groomer moved "') && said.endsWith('" to Later and 1 more') && n.name.startsWith('Stop the white flash') && v.sel === 'i:dark-flash' && v.here === 'h:harbor:later', `"${said}" ${JSON.stringify(n)}; ${JSON.stringify(v)}`)
+      await undo14(seq); await p.context().close()
+    }
+
+    // N4: the notice's "·" is drawn only on one line beside its button (1440); where the words take two lines (200%, a
+    // phone) it is not drawn (at 200% it stood alone: "…to / This month · Show").
+    const sep14 = p => p.evaluate(() => { const s = document.querySelector('#undo-note .sep'); return !!s && s.getClientRects().length > 0 })
+    for (const size of ['z200', 'p390', 'p320', 'd1440']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      if (size !== 'd1440') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); const drawn = await sep14(p); await shot14(p, `N4-${size}-notice`); check(`R14 N4 ${size}: the groomer's notice in two lines draws no lone "·"`, !drawn); await undo14(seq) }
+      else { await p.locator('#details select[data-act="move"]').selectOption('month'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice keeps its "·" before Undo', drawn); await undo14((await harbor14()).changes.at(-1).seq) }
+      await p.context().close()
+    }
+
+    // N5: a rename that keeps the name's start ("Stop the white flash of the dark theme at launch" to "Stop the white flash
+    // at launch"), then undone and redone: the two names never read the same (320 said 'Undone: renamed "Stop the white
+    // fl…" to "Stop the white fl…"').
+    for (const size of ['p320', 'p390', 'z200']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash'), before = (await harbor14()).changes.at(-1).seq
+      if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest14(p) }
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill('Stop the white flash at launch')
+      await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest14(p)
+      const said = []
+      for (const step of ['did', 'Undo', 'Redo']) {
+        if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest14(p) }
+        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
+        if (step === 'Undo') await shot14(p, `N5-${size}-undone-rename`)
+      }
+      check(`R14 N5 ${size}: a rename's notice, undone and redone, never shows its two names the same`, said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.fits), said.map(s => s.text).join(' | '))
+      const now = (await harbor14()).changes.at(-1).seq
+      if ((now - before) % 2) await undo14(now)
+      await p.context().close()
+    }
+
+    // N6: Add material's "Paste some text or choose a file" and its title error, and New product's name error, go as soon
+    // as the field is answered (they stayed under a filled box); at 390 and 320 every field and button of both is 44 px
+    // tall or more (32-36 px). Nothing is saved: each dialog is cancelled.
+    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+      const p = await open14(size, '?in=p:harbor'), phone = size.startsWith('p'), out = []
+      const err = id => p.evaluate(d => document.querySelector(`${d} .form-error`).textContent, id)
+      const small = id => p.evaluate(d => [...document.querySelectorAll(`${d} .form input, ${d} .form select, ${d} .form button`)].map(e => [e.name || e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44), id)
+      if (phone) await p.locator('#btn-more').click()
+      await p.locator('#btn-material').click(); await p.locator('#dlg-material').waitFor()
+      const m = await small('#dlg-material')
+      // A title of spaces passes the browser's own "required" check and gets the form's error.
+      await p.locator('#dlg-material input[name="title"]').pressSequentially(' ')
+      await p.locator('#dlg-material [data-act="save-material"]').click(); const e1 = await err('#dlg-material')
+      await p.locator('#dlg-material input[name="title"]').pressSequentially('P'); const e2 = await err('#dlg-material')
+      await p.locator('#dlg-material [data-act="save-material"]').click(); const e3 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').pressSequentially('  '); const e4 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').pressSequentially('x'); const e5 = await err('#dlg-material')
+      await p.locator('#dlg-material textarea').fill(''); await p.locator('#dlg-material [data-act="save-material"]').click(); const e6 = await err('#dlg-material')
+      await p.locator('#dlg-material input[type="file"]').setInputFiles({ name: 'call.txt', mimeType: 'text/plain', buffer: Buffer.from('Maya: hello') }); const e7 = await err('#dlg-material')
+      if (size === 'p320') await shot14(p, 'N6-320-material')
+      await p.locator('#dlg-material button.quiet').click()
+      out.push(`material ${JSON.stringify([e1, e2, e3, e4, e5, e6, e7])}`)
+      if (phone) await p.locator('#btn-more').click()
+      await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
+      const n = await small('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially(' ')
+      await p.locator('#dlg-product [data-act="save-product"]').click(); const n1 = await err('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially(' '); const n2 = await err('#dlg-product')
+      await p.locator('#dlg-product input[name="name"]').pressSequentially('Ż'); const n3 = await err('#dlg-product')
+      if (size === 'p320') await shot14(p, 'N6-320-product')
+      await p.locator('#dlg-product button.quiet').click()
+      check(`R14 N6 ${size}: a form's error goes as its field is answered (a character that is not a space, or a file)`, e1 === 'Give the material a title.' && e2 === '' && e3 === 'Paste some text or choose a file.' && e4 === e3 && e5 === '' && e6 === e3 && e7 === '' && n1 === 'Give the product a name.' && n2 === n1 && n3 === '', `${out.join(' ')} product ${JSON.stringify([n1, n2, n3])}`)
+      if (phone) check(`R14 N6 ${size}: Add material's and New product's fields and buttons are 44 px tall or more`, !m.length && !n.length, JSON.stringify({ m, n }))
+      await p.context().close()
+    }
+
+    // N7: Fit's name never says "Show" (voice control and a role query took it for the notice's Show): with a groomer's
+    // notice up, one button is named Show.
+    for (const [size, q, name] of [['d1440', '?in=h:harbor:week', 'Fit: the whole product in view'], ['d1440', '?in=p:harbor', 'Fit: everything in view'], ['z200', '?in=h:harbor:week', 'Fit product: the whole product in view'], ['p390', '', 'Fit all: everything in view']]) {
+      const p = await open14(size, q), label = await p.locator('#zoom-fit').getAttribute('aria-label')
+      let shows = -1
+      if (size === 'z200') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); shows = await p.getByRole('button', { name: /show/i }).count(); await undo14(seq) }
+      check(`R14 N7 ${size} ${q || 'portfolio'}: Fit is named "${name}", with no "show" in it`, label === name && (shows === -1 || shows === 1), `${label}; ${shows} named show`)
+      await p.context().close()
+    }
+    // N7: a groom pass's log row headed "groomed" reads "Groomer read 3 sources"; search's horizon hit found by its goal
+    // shows the goal line ("This month" for "sync" said nothing of why).
+    {
+      const p = await open14('d1440', '?in=p:atlas-payments')
+      const heads = await p.evaluate(() => [...document.querySelectorAll('#log li.change .reason')].map(r => r.textContent))
+      check('R14 N7 1440 program: no change-log headline is the bare word "groomed"; a groom pass reads "Groomer read N sources"', heads.length > 0 && !heads.some(t => /^\s*\S+\s*$/.test(t)) && heads.some(t => /^Groomer read \d+ sources?$/.test(t)), JSON.stringify(heads.slice(0, 6)))
+      await shot14(p, 'N7-1440-program-log')
+      await go14(p, '?in=p:harbor')
+      await p.keyboard.press('/'); await p.locator('#search input').fill('sync'); await p.waitForTimeout(200)
+      const rows = await p.evaluate(() => [...document.querySelectorAll('#search .results li[role="option"]')].map(li => ({ label: li.getAttribute('aria-label'), snip: li.querySelector('.r-snip')?.textContent ?? null })))
+      const month = rows.find(r => r.label.startsWith('This month, Horizon, Harbor Notes'))
+      check('R14 N7 1440: search "sync" lists This month with the goal line that matched', !!month && month.label.includes(', goal: Sync you can trust') && (month.snip ?? '').startsWith('Sync you can trust'), JSON.stringify(month ?? rows.slice(0, 4)))
+      await shot14(p, 'N7-1440-search-goal')
+      await p.context().close()
+    }
+  }
+  // ======== end round fourteen notices
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
