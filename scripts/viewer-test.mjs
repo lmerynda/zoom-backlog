@@ -7270,6 +7270,59 @@ try {
       }
     }
 
+    // C4: wherever a drag or a fling comes to rest, cards fill the map: card faces and open cards' bands cover 15% of the
+    // stage or more on a desktop; on a phone cards (open ones whole, products not) cover half of it (1440 Q3 2027 dragged about rested with 5% covered: one row of cut
+    // cards over a blank stage, the whole-name rule met by a 13 px label in a corner). Seeded drags, as a council seat made them.
+    {
+      const cover15 = (p, phone) => p.evaluate(phone => {
+        const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = Math.min(c.height, innerHeight - c.top)
+        const boxes = [...window.__zbCards().map(k => k.box), ...window.__zbBands().map(k => (phone ? (k.id.startsWith('p:') ? [0, 0, 0, 0] : window.__zb.cardRect(k.id)) : k.box))]
+        let hit = 0
+        for (let i = 0; i < 32; i++) for (let j = 0; j < 20; j++) { const x = ((i + 0.5) * W) / 32, y = ((j + 0.5) * H) / 20; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
+        return hit / 640
+      }, phone)
+      let seed = 7
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      for (const size of ['d1440', 'd1920', 'p390', 'p320']) {
+        const bad = [], p = await open15(size), touch = size.startsWith('p'), least = touch ? 0.5 : 0.15
+        const cdp = touch ? await p.context().newCDPSession(p) : null
+        const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+        for (const q of ['?in=h:atlas-payments:2027-Q3', '?in=p:atlas-payments', '?in=h:harbor:later']) {
+          await go15(p, q)
+          const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V15[size][0].height - box.y), cx = box.x + box.width / 2, cy = box.y + seen / 2
+          for (let k = 0; k < 8; k++) {
+            const dx = Math.round((rnd() - 0.5) * box.width * 1.6), dy = Math.round((rnd() - 0.5) * seen * 1.6)
+            if (touch) { await t('touchStart', cx, cy); for (let s = 1; s <= 8; s++) { await t('touchMove', cx + (dx * s) / 8, cy + (dy * s) / 8); await p.waitForTimeout(16) } await t('touchEnd') }
+            else { await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx + dx, cy + dy, { steps: 5 }); await p.mouse.up() }
+            await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(600); await rest15(p)
+            const k15 = await cover15(p, touch)
+            if (k15 < least) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(await look15(p))}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
+          }
+        }
+        check(`R15 C4 ${size}: every drag or fling rests with cards over ${least * 100}% of the stage or more`, !bad.length, bad.slice(0, 5).join(' | '))
+        await p.context().close()
+      }
+    }
+
+    // C4: a long drag off Later's landing at 1440 that leaves Ledgerly and Harbor about as much of the stage names the one
+    // whose cards the stage shows (Ledgerly 34% with its cards, Harbor 33% with its empty body, and the place Harbor).
+    {
+      const p = await open15('d1440', '?in=h:harbor:later'), s = await p.locator('#canvas').boundingBox(), cx = s.x + s.width / 2, cy = s.y + 350
+      await p.mouse.move(cx, cy); await p.mouse.down(); for (let i = 1; i <= 30; i++) { await p.mouse.move(cx + i * -25, cy); await p.waitForTimeout(16) } await p.waitForTimeout(190); await p.mouse.up()
+      await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(600); await rest15(p)
+      const r = await p.evaluate(() => {
+        const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = c.height
+        const seen = id => { const r = window.__zb.cardRect(id); return (Math.max(0, Math.min(W, r[0] + r[2]) - Math.max(0, r[0])) * Math.max(0, Math.min(H, r[1] + r[3]) - Math.max(0, r[1]))) / (W * H) }
+        const products = window.__zb.children('').map(({ id }) => ({ id, k: seen(id), cards: window.__zb.children(id).reduce((t, c) => t + seen(c.id), 0) })).filter(x => x.k > 0.02)
+        let a = window.__zb.here().at(-1) ?? ''; while (window.__zbParent(a)) a = window.__zbParent(a)
+        return { products, product: a }
+      })
+      const most = r.products.reduce((b, x) => (!b || x.cards > b.cards ? x : b), null)
+      check('R15 C4 1440: a long drag off Later names the product whose cards the stage shows the most of', !!most && r.product === most.id, JSON.stringify(r))
+      await shot15(p, 'C4-1440-long-drag')
+      await p.context().close()
+    }
+
     // C5: on Atlas Payments' Q3 2027, a tap on a link's "+N link" stub selects the card the link leaves, an item inside a
     // folded epic: the view rests where that card is drawn whole, its name on the stage, ringed (320: a 50 x 29 px box at
     // the sheet's edge, the epic ringed).

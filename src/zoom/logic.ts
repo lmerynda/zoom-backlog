@@ -393,6 +393,41 @@ export function landmarkPan(spots: readonly Rect[], areas: readonly Rect[], m = 
   return best
 }
 
+/** The share of area `a` that `boxes` cover, sampled on a 24 x 15 grid. */
+export function coverShare(boxes: readonly Rect[], [ax, ay, aw, ah]: Rect, dx = 0, dy = 0): number {
+  if (aw <= 0 || ah <= 0) return 0
+  let hit = 0
+  for (let i = 0; i < 24; i++) {
+    for (let j = 0; j < 15; j++) {
+      const x = ax + ((i + 0.5) * aw) / 24 - dx, y = ay + ((j + 0.5) * ah) / 15 - dy
+      if (boxes.some(([bx, by, bw, bh]) => x >= bx && y >= by && x <= bx + bw && y <= by + bh)) hit++
+    }
+  }
+  return hit / 360
+}
+
+/**
+ * Where a drag left the clear map `area` mostly empty (what `faces`, the cards' faces and bands on screen, cover is under
+ * `least` of it), the pan (screen px, to add to every position) that brings a face whole into it `m` px in (revealPan) and
+ * so covers the most of it, a pan as long as the area's diagonal costing a tenth of the area; null where none covers a
+ * twentieth more than now (1440 Q3 2027 dragged off left 75% of the stage blank under one row of cut cards; a 390 fling,
+ * 55% of the stage black, its cards hard against one edge).
+ */
+export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 12): [number, number] | null {
+  const now = coverShare(faces, area)
+  if (now >= least) return null
+  const diag = Math.hypot(area[2], area[3])
+  let best: { pan: [number, number]; k: number; score: number } | null = null
+  for (const f of faces) {
+    const pan = revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m)
+    const d = Math.hypot(...pan)
+    if (d < 1) continue
+    const k = coverShare(faces, area, pan[0], pan[1]), score = k - (0.1 * d) / diag
+    if (!best || score > best.score) best = { pan, k, score }
+  }
+  return best && best.k >= now + 0.05 ? best.pan : null
+}
+
 /**
  * The map as findPlace reads it: cards on screen and the cards inside each. How open a card is drawn is no part of it:
  * the place is decided by where the cards are, and a card is drawn open because it is the place, never the reverse.

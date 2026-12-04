@@ -922,10 +922,21 @@ export class Renderer {
     // A drag keeps the place while it covers PLACE_KEPT of the stage; under that (Trailhead named with 40 px of it shown)
     // the place falls to the deepest card holding it that does, and is found from there.
     let held = this.here
+    const seen = (i: number) => { const [x, y, w, h] = this.screenRect(i); return (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0))) / (W * H) }
     while (pan && held.length > 1) {
-      const [x, y, w, h] = this.screenRect(held.at(-1)!)
-      if (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0)) >= PLACE_KEPT * W * H) break
+      if (seen(held.at(-1)!) >= PLACE_KEPT) break
       held = held.slice(0, -1)
+    }
+    // A drag (no zoom anchor) leaves the place to a card beside it that the picture shows more of: over five points more of the stage, or
+    // as much (within five) with more of its cards in view (1440, a long drag off Later: Ledgerly 34%, Harbor 33% and
+    // only its empty body, the place still Harbor while Ledgerly's cards were the ones read).
+    if (pan && !this.anchor && held.length > 1) {
+      const me = held.at(-1)!, kids = (i: number) => this.tree.children[i].reduce((s, c) => s + seen(c), 0)
+      const rival = this.tree.children[held.at(-2)!].filter(c => c !== me).reduce((b, c) => (b < 0 || seen(c) > seen(b) ? c : b), -1)
+      if (rival > 0 && (seen(rival) > seen(me) + 0.05 || (seen(rival) >= seen(me) - 0.05 && kids(rival) > kids(me) + 0.05))) {
+        const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i] }
+        return pannedPlace(map, W, H, [...held.slice(0, -1), rival], Math.max(this.panDepth, held.length))
+      }
     }
     if (pan && held === this.here && held.length > 1) return held
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))

@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -1512,7 +1512,22 @@ class App implements Ctx {
   private landmark() {
     const r = this.renderer, t = this.backlog.tree, s = this.stage(), areas = s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]
     const whole = ([x, y, w, hh]: Rect) => areas.some(a => x >= a[0] - 0.5 && y >= a[1] - 0.5 && x + w <= a[0] + a[2] + 0.5 && y + hh <= a[1] + a[3] + 0.5)
-    if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) return
+    if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) {
+      // A name is whole, but a rest that leaves the map mostly empty (a 13 px label in a corner over 80% blank at 1440;
+      // over half the stage black on a phone) eases at the same zoom to bring cards in (logic.ts fillPan). On a desktop a
+      // card counts by its face, an open one by its band; on a phone an open card counts whole, a product not at all: what
+      // is empty there is the black between products.
+      const phone = matchMedia(PHONE).matches, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
+      for (let i = 1; i < t.nodes.length; i++) {
+        if (r.innerShown(t.parent[i]) < 0.5 || (phone && t.nodes[i].kind === 'product')) continue
+        const [x, y, w, hh] = r.screenRect(i)
+        if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
+        faces.push(!phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh])
+      }
+      const fill = fillPan(faces, area, phone ? 0.5 : 0.15)
+      if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
+      return
+    }
     const tall = Math.max(...areas.map(a => a[3])), spots: Rect[] = []
     for (let i = 1; i < t.nodes.length; i++) {
       if (r.innerShown(t.parent[i]) < 0.5) continue
