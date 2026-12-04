@@ -8179,6 +8179,23 @@ try {
       await p.context().close()
     }
 
+    // F2: a band the map cuts, or a frame strip, taller than a landing's 48 px strip after a drag names itself in step with
+    // it, up to its name's size and 22 px (1920 Done: a 398 px slab said "Done" at 13 px); a landing's strip stays at 13.
+    for (const [size, q, id, dy] of [['d1920', '?in=i:it-paym-e0-0', 'd:atlas-payments', 350], ['d1440', '?in=i:sync-queue', 'i:e-sync', 300]]) {
+      const p = await open16(size, q)
+      const label = () => p.evaluate(i => {
+        const H = document.getElementById('stage').clientHeight, b = window.__zbBands().find(x => x.id === i), t = window.__zbText().find(x => x.id === i && ['hparent', 'hsticky'].includes(x.role) && x.alpha > 0.5)
+        return { shown: b ? Math.round(Math.min(H, b.box[1] + b.box[3]) - Math.max(0, b.box[1])) : 0, px: t ? +t.px.toFixed(1) : 0 }
+      }, id)
+      const at = await label(), box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx, cy + dy, { steps: 5 }); await p.mouse.up()
+      await rest16(p)
+      const after = await label()
+      check(`R16 F2 ${size} ${q}: ${id}'s strip says its name at 13 px on the landing and at 22 px once a drag shows 150 px or more of it`, at.px === 13 && after.shown >= 150 && after.px >= 21.9, JSON.stringify({ landing: at, dragged: after }))
+      if (size === 'd1920') await shot16(p, 'F2-1920-done')
+      await p.context().close()
+    }
+
   }
   // ======== end round sixteen faces
 

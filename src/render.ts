@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
+import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -115,6 +115,12 @@ const GOAL_PX = 11, GOAL_MAX = 24
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
+/**
+ * The most a band's strip label grows to (stripPx), CSS px: a band the map cuts at its top or foot, taller than a landing's
+ * strip (BAND_SHOWN_PX) after a drag, names itself larger in step with what shows of it, up to its own name's size or this
+ * (1920 Done: a 310 px slab said "Done" at 13 px).
+ */
+const STRIP_PX_MAX = 22
 /**
  * A card inside the place names itself this large (CSS px) where its card holds that over its foot, past its 23 units:
  * a phone's epic landing reads its items as its column landing does (19.7 px there, 13.6 at the epic's before).
@@ -2161,7 +2167,10 @@ export class Renderer {
     if (this.frame(i)) {
       const top = Math.max(fy, 0), bottom = Math.min(fy + bh, this.cam.h), left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
       if (bottom - top < PARENT_PX * 1.2 + 6) return
-      this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - PARENT_PX * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: meta, wrap: right - left, whole: true })
+      for (const px of new Set([this.stripPx(i, bottom - top), PARENT_PX])) {
+        this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - px * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: px, color: meta, wrap: right - left, whole: true })
+        if (this.shows(i, 'hparent')) break
+      }
       // A strip whose name is not drawn (under an overlay, or no room beside it) goes with it.
       if (this.shows(i, 'hparent')) fill()
       return
@@ -2290,7 +2299,19 @@ export class Renderer {
     // A band whose name is not drawn (past an edge of the map, under the minimap, too long for the part that shows) is named
     // by a label pinned in the part that shows (pinName): a column wheeled into and panned, a 320 phone's epic band wider
     // than the map, Later's band at the foot of 390's week landing, the quarters beside 1440's Q3.
-    if (!this.shows(i, 'htitle')) this.pinName(i, 'hsticky', [fx, fy, w, bh], frame)
+    if (!this.shows(i, 'htitle')) {
+      const shown = Math.min(fy + bh, this.cam.h) - Math.max(fy, 0), cutY = fy < -0.5 || fy + bh > this.cam.h + 0.5
+      for (const px of new Set([cutY ? this.stripPx(i, shown) : PARENT_PX, PARENT_PX])) this.pinName(i, 'hsticky', [fx, fy, w, bh], frame, px)
+    }
+  }
+
+  /**
+   * The size of band i's label in a strip `shown` px tall (its frame strip, or what the map's top or foot leaves of it):
+   * PARENT_PX in a landing's strip (BAND_SHOWN_PX), larger in step with a taller one, up to its name's size and STRIP_PX_MAX,
+   * and never more than the strip holds with 3 px above and below.
+   */
+  private stripPx(i: number, shown: number): number {
+    return Math.max(PARENT_PX, Math.min(STRIP_PX_MAX, this.bandTitlePx(i), (PARENT_PX * shown) / BAND_SHOWN_PX, (shown - 6) / 1.2))
   }
 
   /**
