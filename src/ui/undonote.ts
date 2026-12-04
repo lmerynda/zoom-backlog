@@ -15,7 +15,6 @@ import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
 
 const SHOW_MS = 5000
-const clip = (s: string, n = 48) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s }
 
 /**
  * A notice's words: what was done, the card's name (quoted; none for "2 cards"), the result ("to This month"), a
@@ -52,7 +51,7 @@ function wire(el: HTMLElement) {
 
 /** The notice's words for an offer: 'Marked done "…"', 'Undone: marked done "…"', 'Redone: marked done "…"', and its button. */
 export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: string; next?: string | null }): { what: string; words: Words; word: 'Undo' | 'Redo' } {
-  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: clip(o.title), tail: o.tail ?? '', next: o.next != null ? clip(o.next) : null, after: '' }
+  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: o.title, tail: o.tail ?? '', next: o.next ?? null, after: '' }
   return { what: say(words), words, word: o.step === 'undone' ? 'Redo' : 'Undo' }
 }
 
@@ -82,14 +81,16 @@ const NAME_KEPT = 8
 
 /**
  * A notice's names cut to `n` characters each, with "…" (a name that fits whole stays whole; a rename's old name keeps
- * NAME_KEPT or more). Where a rename's two names cut from the front would read the same ('renamed "Stop the white fl…"
- * to "Stop the white fl…"'), both are cut from the word where they first differ: '"…of the dark theme…" to "…at launch"'.
+ * NAME_KEPT or more). The names are whole till here (the words and the accessible label carry them whole): a rename's two
+ * names that share their first words and do not fit whole keep the old name's head and the words where they differ, the
+ * shared middle cut: '"Keep the last … airplane-mode sessions" to "…low-battery sessions"' (cut to 48 characters first,
+ * a 78-character shared start read the same twice: '"Keep the last confi…" to "Keep the last confi…"').
  */
 export function cutNames(full: string[], n: number): string[] {
   const cs = full.map(f => [...f])
   const m = cs.map((f, k) => Math.max(n, cs.length > 1 && k === 0 ? Math.min(NAME_KEPT, f.length) : 0))
   const front = cs.map((f, k) => (m[k] >= f.length ? full[k] : `${f.slice(0, m[k]).join('').trimEnd()}…`))
-  if (cs.length !== 2 || front[0] !== front[1] || full[0] === full[1]) return front
+  if (cs.length !== 2 || full[0] === full[1] || cs.every((f, k) => m[k] >= f.length)) return front
   let d = 0
   while (cs[0][d] === cs[1][d]) d++
   // From the start of the word the first difference is in; a word longer than the cut is entered halfway to it.
@@ -97,7 +98,21 @@ export function cutNames(full: string[], n: number): string[] {
   while (s > 0 && /\S/u.test(cs[0][s - 1])) s--
   const w = Math.min(...m)
   if (d - s >= w) s = d - Math.floor(w / 2)
-  return cs.map((f, k) => `${s > 0 ? '…' : ''}${f.slice(s, s + m[k]).join('').trim()}${s + m[k] < f.length ? '…' : ''}`)
+  if (s === 0) return front
+  return cs.map((f, k) => {
+    const rest = f.slice(s), kept = rest.slice(0, m[k]).join('').trim(), diff = rest.length <= m[k] ? rest.join('') : kept ? `${kept}…` : ''
+    // The old name's head: its first whole words that fit before " … " and what differs.
+    const room = m[k] - rest.length - 3, head = k === 0 && room > 0 ? headOf(f.slice(0, s).join('').trimEnd(), room) : ''
+    return head ? `${head} … ${diff}` : `…${diff}`
+  })
+}
+
+/** The first whole words of `text` that fit in `room` characters; '' when not even the first does. */
+function headOf(text: string, room: number): string {
+  const c = [...text]
+  if (c.length <= room) return text
+  const cut = c.slice(0, room + 1).join(''), sp = cut.lastIndexOf(' ')
+  return sp > 0 ? cut.slice(0, sp).trimEnd() : ''
 }
 
 /** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
@@ -141,18 +156,18 @@ export function liveWords(c: Change, st: ProductState, view: { product: string |
   const plan = c.ops.find(op => op.op === 'plan.set'), hz = plan?.op === 'plan.set' ? (plan.after ?? plan.before)?.horizon : undefined
   if (!cards.length && hz) { const words = { lead: `Groomer changed ${horizonName(hz)}'s goal`, title: null, tail: '', next: null, after }; return { what: say(words), words, node: horizonNodeId(st.product.id, hz) } }
   if (!cards.length) return null
-  const title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
+  const title = (id: string) => st.items.find(i => i.id === id)?.title ?? id
   const out = (id: string, lead: string, name: string | null, tail = '', next: string | null = null, more = 0) => {
     const words = { lead: `Groomer ${lead}`, title: name, tail, next, after: [more ? `and ${more} more` : '', after].filter(Boolean).join(' ') }
     return { what: say(words), words, node: `i:${id}` }
   }
   /** One op of one card, said, with `more` other cards of its change counted after it. */
   const one = (op: Op, more = 0) => {
-    if (op.op === 'item.create') return out(op.item.id, 'added', clip(op.item.title), `to ${horizonName(op.item.horizon)}`, null, more)
+    if (op.op === 'item.create') return out(op.item.id, 'added', op.item.title, `to ${horizonName(op.item.horizon)}`, null, more)
     if (op.op !== 'item.update') return null
     const a = op.after, said = (lead: string, tail = '') => out(op.id, lead, title(op.id), tail, null, more)
     return a.status === 'done' ? said('marked', 'done') : a.status === 'dropped' ? said('dropped') : a.status === 'open' ? said('reopened')
-      : a.horizon ? said('moved', `to ${horizonName(a.horizon)}`) : a.title ? out(op.id, 'renamed', clip(op.before.title ?? ''), 'to', clip(a.title), more) : said('changed')
+      : a.horizon ? said('moved', `to ${horizonName(a.horizon)}`) : a.title ? out(op.id, 'renamed', op.before.title ?? '', 'to', a.title, more) : said('changed')
   }
   const ids = new Set(cards)
   // A change of several cards that holds the selected one says what it did to that card, the others counted ('Groomer

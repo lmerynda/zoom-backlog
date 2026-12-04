@@ -7750,6 +7750,55 @@ try {
       await p.context().close()
     }
 
+    // N3: a rename after a long shared start ("…in airplane-mode sessions" to "…in low-battery sessions") never shows two
+    // names the same, in Rename, Undo and Redo at 320, nor in the groomer's notice at 200%, whose Show is named with both
+    // whole; and at 1440 and 1920 a groomer's rename keeps the card's head ('"…launch" to "…start"' named no card).
+    {
+      const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
+      const EXPORT = (await harbor15()).items.find(i => i.id === 'export-menu').title
+      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
+      const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
+      {
+        const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
+        await p.locator('#sheet-grip').click(); await rest15(p)
+        await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(LOW)
+        await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest15(p)
+        const said = []
+        for (const step of ['did', 'Undo', 'Redo']) {
+          if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest15(p) }
+          said.push(await names(p))
+          await shot15(p, `N3-320-${step}`)
+        }
+        check('R15 N3 320: a rename after a 78-character shared start shows two different names in Rename, Undo and Redo, the words where they differ kept', said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.names[0].includes('airplane') && s.names[1].includes('low-battery') && s.label.includes(AIR) && s.label.includes(LOW) && s.fits), said.map(s => s.text).join(' | '))
+        const now = (await harbor15()).changes.at(-1).seq
+        if ((now - before) % 2) await undo15(now)
+        await p.context().close()
+      }
+      {
+        const p = await open15('z200', '?in=h:harbor:week')
+        const seq = await post15([upd15('export-menu', { title: AIR }, { title: LOW })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+        const s = await names(p)
+        await shot15(p, 'N3-200-groomer-rename')
+        check('R15 N3 200%: the groomer\'s rename notice shows two different names and its Show is named with both whole', s.names.length === 2 && s.names[0] !== s.names[1] && s.label === `Show: Groomer renamed "${AIR}" to "${LOW}"` && s.fits, `${s.text} | ${s.label}`)
+        await undo15(seq); await p.context().close()
+      }
+      await undo15(setup)
+      const DARK = 'Stop the white flash of the dark theme at launch', START = 'Stop the white flash of the dark theme at start'
+      const said = []
+      for (const size of ['d1440', 'd1920']) {
+        const p = await open15(size, '?in=p:ledgerly')
+        const seq = await post15([upd15('dark-flash', { title: DARK }, { title: START })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 })
+        const s = await names(p)
+        said.push({ size, ok: s.names.length === 2 && s.names[0].startsWith('Stop the white flash') && s.names[0] !== s.names[1] && s.names[0].endsWith('launch') && s.names[1].endsWith('start') && s.fits, text: s.text })
+        await shot15(p, `N3-${size}-groomer-rename`)
+        await undo15(seq); await p.context().close()
+      }
+      // (1920 fits the two names whole; 1440 cuts them.)
+      check('R15 N3 1440, 1920: a groomer\'s rename seen from Ledgerly keeps the card\'s head ("Stop the white flash") and tells the names apart', said.every(s => s.ok), said.map(s => `${s.size}: ${s.text}`).join(' | '))
+    }
+
   }
   // ======== end round fifteen notices
 
