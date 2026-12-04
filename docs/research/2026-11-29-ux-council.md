@@ -438,3 +438,13 @@ Fixed in three streams and merged:
   drawn; closed-epic summaries are whole or absent; the glow paces itself on slow renderers.
 Not done, measured: the 11-column program product laid four across does not raise its names at 1440 (one size per
 product, held by its longest name) and shrinks the portfolio's names, so it was not kept.
+
+# Round fourteen, 2026-12-04
+
+## Scores
+Opus 9.0, Fable 9.1, Neon 9.4, Astra 8.9. Every round-thirteen finding holds; free gestures no longer lose the map.
+Astra stays under 9 for two P1s: a groomer notice seen from another product opens that product's history, and a
+free drag at 1920 can settle on coloured surfaces with no readable word. Opus's P1: when a groomer moves the selected
+card away on a narrow map the view stays over the hole. Fable's P1 comes from data the samples lack: a 70+ character
+name shrinks itself, or the whole product, below the type floors. The next build: wherever a change or a gesture
+leaves you, you see something you can read, and it is the place you were told.
