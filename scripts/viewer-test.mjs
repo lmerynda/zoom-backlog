@@ -2508,8 +2508,14 @@ try {
       const was = await horizon()
       await p.locator('#details [data-act="move"]').selectOption('later'); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
       const moved = await horizon()
-      const key = async combo => { await p.locator('#canvas').focus(); await p.keyboard.press(combo); await p.waitForTimeout(600); await rest5(p); return horizon() }
-      const undone = await key('Control+z'), redone = await key('Control+Shift+z'), again = await key('Control+z')
+      // Each key's change is a round trip to the server: wait for the horizon it should give (up to 5 s; a fixed 600 ms
+      // read the old one under load, and the card left in Later failed every check after this one), then read it.
+      const key = async (combo, want) => {
+        await p.locator('#canvas').focus(); await p.keyboard.press(combo)
+        for (const t0 = Date.now(); Date.now() - t0 < 5000 && (await horizon()) !== want;) await p.waitForTimeout(100)
+        await rest5(p); return horizon()
+      }
+      const undone = await key('Control+z', was), redone = await key('Control+Shift+z', 'later'), again = await key('Control+z', was)
       check('K7 Ctrl+Z undoes your latest change, Ctrl+Shift+Z redoes it, Ctrl+Z undoes it again', moved === 'later' && undone === was && redone === 'later' && again === was, `${was} > ${moved} > ${undone} > ${redone} > ${again}`)
       await p.locator('#btn-help').click()
       const help = await p.locator('#dlg-help').innerText()
@@ -5112,7 +5118,7 @@ try {
     // C6: chips' words are 12 px at least and grow with the place's (1440's epic landing: 10 px chips beside 34 px names);
     // a pill's insets are even round its letters; no leader runs within 12 px of Fit; a link inside one epic whose far end
     // is off the map stays a dashed "continues" line with no stub on a narrow map (320: "Merge edit…" over a card border).
-    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue&at=i:sync-queue', 12], [phone320, '?in=i:sync-queue&at=i:sync-queue', 12]]) {
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue', 12], [phone320, '?in=i:sync-queue', 12]]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = []
       const pills = v.chips.filter(c => !c.stub)
@@ -5144,10 +5150,11 @@ try {
       check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
-    // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing
+    // C6: at the queue's landing at 320 its "blocks:" link to Retry has a whole chip. (Selected, its ring leaves no gutter
+    // 1 px clear of it there, and the queue says "+2 links": round thirteen L4.) (200%'s epic landing with nothing
     // selected: round ten L2, in the Round ten links block.)
     {
-      const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
+      const s = await open9(phone320[0], '?in=i:sync-queue', phone320[1])
       const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
       check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
       await shot9(s, 'C6-phone-320-item')
@@ -6480,6 +6487,155 @@ try {
     }
   }
   // ======== end round twelve page
+
+  // ======== Round thirteen links (council L1-L6): a link's two ends are named together, and every line drawn ends in a
+  // chip or a card. A stub's first tap lights its link in Details as one sentence ("Design fraud rules blocks Automate
+  // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
+  // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
+    const sizes13 = { 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch = touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest13(p)
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const tap13 = async (p, c) => { const b = await p.locator('#canvas').boundingBox(), x = b.x + c.x + c.w / 2, y = b.y + c.y + c.h / 2; if (p.touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await rest13(p) }
+    const stub13 = (p, src) => p.evaluate(s => window.__zbChips().find(c => c.stub && (!s || c.src === s)) ?? null, src)
+    /** The row Details lit, read as a whole, and where it and its button's words sit in the panel. */
+    const lit13 = p => p.evaluate(() => {
+      const b = document.querySelector('#details ul.links button.found'), li = b?.closest('li'), panel = b?.closest('.panel')?.getBoundingClientRect()
+      if (!b || !li) return { sel: window.__zb.selected(), row: null }
+      const r = li.getBoundingClientRect(), bb = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b)
+      const t = rg.getBoundingClientRect()
+      return { sel: window.__zb.selected(), row: li.innerText.replace(/\s+/g, ' ').trim(), node: b.dataset.node, focus: document.activeElement === b, top: Math.round(r.top - panel.top), bottom: Math.round(panel.bottom - 44 - r.bottom), wordsTop: Math.round(t.top - bb.top), wordsBottom: Math.round(bb.bottom - t.bottom), outline: getComputedStyle(b).outlineStyle, box: getComputedStyle(li).boxShadow }
+    })
+    const says13 = (lit, sentence) => lit.row === sentence
+
+    // L1: the stub's first tap lights its link as one sentence, both ends together, whole in the panel above its fade,
+    // the far card's button focused: 390, 320, 200% Payments Q3 (the row said only "Automate refund flow", "Design fraud
+    // rules" 242 px up out of sight) and a neighbour's stub at the 390 Search epic landing.
+    for (const [size, q, src, sentence] of [['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['390', '?in=i:e-search', 'i:sync-merge', 'Merge edits from two devices is blocked by Persist the unsent edit queue to disk']]) {
+      const p = await open13(size, q)
+      const s = await stub13(p, src)
+      if (s) await tap13(p, s)
+      const lit = await lit13(p)
+      await shot13(p, `L1-${size}-${q}`)
+      check(`R13 L1 ${size} ${q}: the stub's first tap lights "${sentence}", whole above the panel's fade, its far card's button focused`, !!s && lit.sel === src && says13(lit, sentence) && lit.focus && lit.top >= 0 && lit.bottom >= 0, JSON.stringify(lit))
+      await p.context().close()
+    }
+
+    // L2 and L5: 320 Sync epic: the sheet opening turns the queue's "+1 link" into "+2 links"; the second tap on it still
+    // goes to the link the first lit (it lit the other link instead); the lit row's name sits in the middle of its target
+    // (it was pinned to the top over a blank strip).
+    {
+      const p = await open13('320', '?in=i:e-sync')
+      const s1 = await stub13(p, 'i:sync-queue')
+      if (s1) await tap13(p, s1)
+      const lit = await lit13(p), s2 = await stub13(p, 'i:sync-queue')
+      await shot13(p, 'L2-320-first-tap')
+      if (s2) await tap13(p, s2)
+      const next = await p.evaluate(() => window.__zb.selected())
+      check(`R13 L2 320 ?in=i:e-sync: the second tap on the queue's stub ("${s1?.text}" then "${s2?.text}") goes to the link the first lit`, !!s1 && !!s2 && lit.node === 'i:sync-merge' && next === 'i:sync-merge', `lit ${lit.node}, then ${next}`)
+      check('R13 L5 320: the lit relation is one box of one tone, its row\'s edge the focus ring with no outline inside it, the name in the middle of its 44 px target', lit.row != null && lit.focus && lit.outline === 'none' && lit.box !== 'none' && Math.abs(lit.wordsTop - lit.wordsBottom) <= 1, `button outline ${lit.outline}, row box ${lit.box}; words ${lit.wordsTop} px from its top, ${lit.wordsBottom} from its foot`)
+      await p.context().close()
+    }
+
+    // L3: every line drawn on a narrow map ends at a card or at a chip: 320 Payments Q3 (a piece of the stubbed link ran
+    // from the epic to 6 px inside the map), 390, 320 and 200% This week and This month (a dashed "continues" line ran down
+    // the edge and stopped on nothing), 390 Reminders (two links to one card off the map: one chip, a 6 px piece).
+    const ends13 = () => {
+      const near = (x, y, r, by) => !!r && x >= r[0] - by && x <= r[0] + r[2] + by && y >= r[1] - by && y <= r[1] + r[3] + by
+      const chips = window.__zbChips()
+      return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
+    }
+    const loose13 = []
+    for (const [size, q] of [['320', '?in=h:atlas-payments:2027-Q3'], ['390', '?in=h:harbor:week'], ['390', '?in=h:harbor:month'], ['320', '?in=h:harbor:week'], ['320', '?in=h:harbor:month'], ['200%', '?in=h:harbor:week'], ['200%', '?in=h:harbor:month'], ['390', '?in=i:e-remind'], ['390', '?in=i:e-sync'], ['320', '?in=i:e-sync&at=i:sync-queue'], ['390', '?in=h:atlas-payments:2027-Q3']]) {
+      const p = await open13(size, q)
+      for (const l of await p.evaluate(ends13)) loose13.push(`${size} ${q}: ${l}`)
+      await shot13(p, `L3-${size}-${q}`)
+      await p.context().close()
+    }
+    check('R13 L3 11 narrow landings: every line drawn ends at a card or a chip', loose13.length === 0, loose13.slice(0, 6).join(' | '))
+    {
+      const p = await open13('390', '?in=i:e-remind')
+      const named = await p.evaluate(() => window.__zbChips().filter(c => c.id === 'i:tpl').map(c => c.near).sort())
+      check('R13 L3 390 ?in=i:e-remind: both links to Email templates, the epic\'s and its item\'s, are named on the map', named.join(',') === 'i:e-remind,i:remind-send', named.join(','))
+      await p.context().close()
+    }
+
+    // L4: chips keep 8 px off the ring as painted (its faint outer ring 9 px past the card; they sat 1 px from it at 390,
+    // 320 and 200%, 5.4 at 1440); a stub in a ringed card keeps 8 px inside its border (200% Payments Q3: on the epic's
+    // inner line beside the dashed ring); a tick meets the card and the pill past their rounded corners.
+    const ring13 = () => {
+      const ring = window.__zbRing(), sel = window.__zb.selected(), text = window.__zbText()
+      const r = ring && window.__zb.cardRect(ring.id), out = ring && (ring.id === sel ? 9 : 4)
+      const gap = (a, b) => Math.max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]))
+      return window.__zbChips().map(c => {
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
+        const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
+        const own = window.__zb.cardRect(c.near), inOwn = pill[0] >= own[0] && pill[1] >= own[1] && pill[0] + pill[2] <= own[0] + own[2] && pill[1] + pill[3] <= own[1] + own[3]
+        const ringed = !!ring && (ring.id === c.near)
+        const tick = c.tick && (() => {
+          // The pill's caps are round to about half its height (render.ts: the smaller of that and 0.92 of its words' size).
+          // A build that cannot say its cards' corner radius (__zbCorner) cannot show its ticks clear of them.
+          const cr = window.__zb.cardRect(c.near), rr = window.__zbCorner?.(c.near) ?? null, pr = pill[3] / 2 - 0.25
+          if (rr == null) return { at: NaN, card: [NaN, NaN], pill: [NaN, NaN], known: false }
+          return c.tick[0] === c.tick[2]
+            ? { at: c.tick[0], card: [cr[0] + rr, cr[0] + cr[2] - rr], pill: [pill[0] + pr, pill[0] + pill[2] - pr], known: true }
+            : { at: c.tick[1], card: [cr[1] + rr, cr[1] + cr[3] - rr], pill: [pill[1] + pill[3] / 2 - 1, pill[1] + pill[3] / 2 + 1], known: true }
+        })()
+        return { text: c.text.replace(/\n/g, ' '), stub: c.stub, inOwn, ring: r && !(c.stub && inOwn) ? Math.round(gap(pill, [r[0] - out, r[1] - out, r[2] + 2 * out, r[3] + 2 * out]) * 10) / 10 : null, inset: c.stub && inOwn && ringed ? Math.round(Math.min(pill[0] - own[0], pill[1] - own[1], own[0] + own[2] - pill[0] - pill[2], own[1] + own[3] - pill[1] - pill[3]) * 10) / 10 : null, tick }
+      })
+    }
+    const offRing13 = [], ticks13 = [], insets13 = []
+    for (const [size, q] of [['390', '?in=i:sync-queue&at=i:sync-queue'], ['320', '?in=i:sync-queue&at=i:sync-queue'], ['200%', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=i:e-sync&at=i:sync-queue'], ['200%', '?in=i:e-sync&at=i:sync-queue'], ['1440', '?in=i:sync-queue&at=i:sync-queue'], ['1920', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=h:harbor:week'], ['320', '?in=i:e-sync'], ['390', '?in=i:e-remind'], ['200%', '?in=i:e-sync']]) {
+      const p = await open13(size, q)
+      for (const r of await p.evaluate(ring13)) {
+        if (r.ring != null) offRing13.push({ at: `${size} ${q}`, ...r })
+        if (r.tick) ticks13.push({ at: `${size} ${q}`, ...r })
+      }
+      await shot13(p, `L4-${size}-${q}`)
+      await p.context().close()
+    }
+    for (const size of ['390', '200%']) {
+      const p = await open13(size, '?in=h:atlas-payments:2027-Q3')
+      const s = await stub13(p, 'i:it-paym-3-5')
+      if (s) await tap13(p, s)
+      for (const r of await p.evaluate(ring13)) if (r.stub) insets13.push({ at: size, ...r })
+      await shot13(p, `L4-${size}-stub-ringed`)
+      await p.context().close()
+    }
+    // On a desktop 8 px; on a narrow map 8 where its gutter has room, never less than 1 (render.ts RING_TIERS).
+    const near13 = offRing13.filter(r => r.ring < (/^19|^14/.test(r.at) ? 8 : 1) - 0.5)
+    check(`R13 L4 ${offRing13.length} chips beside a ring: none on the ring as painted, desktop ones 8 px or more off it`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
+    const curved13 = ticks13.filter(r => !r.tick.known || r.tick.at < Math.max(r.tick.card[0], r.tick.pill[0]) - 0.5 || r.tick.at > Math.min(r.tick.card[1], r.tick.pill[1]) + 0.5)
+    check(`R13 L4 ${ticks13.length} ticks: each meets its card and its pill on their flat edges, past their rounded corners`, ticks13.length >= 4 && curved13.length === 0, curved13.slice(0, 4).map(r => `${r.at} "${r.text}" at ${Math.round(r.tick.at)} card ${r.tick.card.map(Math.round)} pill ${r.tick.pill.map(Math.round)}`).join(' | '))
+    check('R13 L4 390 and 200% Payments Q3 with the stub\'s item selected: "+1 link" keeps 8 px inside the ringed epic', insets13.length === 2 && insets13.every(r => r.inset != null && r.inset >= 8 - 0.5), insets13.map(r => `${r.at} ${r.inset}`).join(' | '))
+
+    // L6: 1440 and 1920 Sync epic, the queue selected: "blocks: Merge edits…" docks within 40 px of the queue, a short
+    // tick to it (a line ran over the epic and down the map's edge to a chip 290 px away).
+    for (const size of ['1440', '1920']) {
+      const p = await open13(size, '?in=i:e-sync&at=i:sync-queue')
+      const v = await p.evaluate(() => {
+        const c = window.__zbChips().find(k => k.id === 'i:sync-merge'), q = window.__zb.cardRect('i:sync-queue')
+        if (!c) return null
+        return { gap: Math.round(Math.hypot(Math.max(0, q[0] - (c.x + c.w), c.x - (q[0] + q[2])), Math.max(0, q[1] - (c.y + c.h), c.y - (q[1] + q[3])))), path: !!c.path, tick: c.tick && Math.round(Math.hypot(c.tick[2] - c.tick[0], c.tick[3] - c.tick[1])), lines: window.__zbEdges().filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry').map(e => e.drawn.length) }
+      })
+      await shot13(p, `L6-${size}`)
+      check(`R13 L6 ${size} ?in=i:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen links
 
   // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
   // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
