@@ -316,8 +316,10 @@ class App implements Ctx {
       this.restOn(column ? i : this.columnOf(i), i)
       this.renderer.flash([node], performance.now())
       this.dirty = true
-      if (!column) return
-      if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
+      // Focus goes to what names the card shown, never to the page: on a phone with the sheet folded, the grip naming it
+      // (the card stays in sight on the map); else the Details heading, as a goal's Show opens its plan.
+      if (!column && matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
+      if ((column && matchMedia(PHONE).matches) || sheetState().tab === 'log') openSheet('details')
       this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
       return
     }

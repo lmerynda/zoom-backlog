@@ -7042,6 +7042,43 @@ try {
       }
       await p.context().close()
     }
+
+    // N2: after Show on a move, a Mark done, a rename or a "moved back", focus is on what names the card shown: the Details
+    // heading, or on a phone with the sheet folded the grip naming it (it fell to BODY at every size).
+    const named14 = async (p, title) => {
+      const f = await focus14(p), sheet = await p.evaluate(() => document.getElementById('sheet-grip')?.getAttribute('aria-expanded'))
+      const ok = f.seen && ((f.tag === 'H2' && f.act.includes('title') && f.text === title) || (f.id === 'sheet-grip' && sheet === 'false' && f.text.includes(title.slice(0, 12))))
+      return { ok, f }
+    }
+    for (const size of ['z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week')
+      for (const [kind, ops, title] of [
+        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], EXPORT14],
+        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], EXPORT14],
+        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], 'Export from the note menu'],
+      ]) {
+        const seq = await post14(ops), said = await note14(p)
+        if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+        const { ok, f } = await named14(p, title)
+        check(`R14 N2 ${size}: after Show on the groomer's ${kind}, focus names the card shown`, !!said && ok, `"${said}"; ${JSON.stringify(f)}`)
+        if (kind === 'move') await shot14(p, `N2-${size}-${kind}-focus`)
+        await undo14(seq); await p.waitForTimeout(300)
+        await go14(p, '?in=h:harbor:week')
+      }
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'z200', 'p390', 'p320']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]), moved = await note14(p)
+      if (moved) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const a = await named14(p, EXPORT14)
+      await undo14(seq)
+      const back = await note14(p)
+      if (back) { await p.locator('#undo-note button').click(); await rest14(p) }
+      const b = await named14(p, EXPORT14)
+      check(`R14 N2 ${size}: after Show on the selected card moved away, and on its "moved back", focus names the card`, !!moved && !!back && a.ok && b.ok, `"${moved}" ${JSON.stringify(a.f)}; "${back}" ${JSON.stringify(b.f)}`)
+      await p.context().close()
+    }
   }
   // ======== end round fourteen notices
 
