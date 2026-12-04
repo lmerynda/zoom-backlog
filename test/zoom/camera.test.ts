@@ -77,3 +77,71 @@ describe('a zoom with no time to move', () => {
     expect(c.settled).toBe(false)
   })
 })
+
+// Round thirteen P1: pan and fling have bounds (two flicks on a phone's portfolio left an empty stage).
+describe('a pan past the map\'s cards', () => {
+  /** A 1000 x 500 stage at zoom 1 over two rows of cards: a long one, and a short one under it (a ragged last row). */
+  const mapped = () => { const c = cam(700); c.bounds = [[0, 0, 2000, 400], [0, 500, 600, 400]]; c.set(500, 250, 1); return c }
+  const run = (c: Camera, ms: number) => { for (let t = 0; t < ms; t += 16) c.step(t, 16) }
+  it('is not past them while 250 px (a quarter of the stage) of them is on it on each axis, and is past them beyond', () => {
+    const c = mapped()
+    expect(c.past()).toEqual([0, 0])
+    expect(c.past(2000 + 500 - 250, 200)).toEqual([0, 0])
+    expect(c.past(2000 + 500 - 250 + 10, 200)[0]).toBeCloseTo(10, 9)
+    expect(c.past(500, -250 + 125 - 7)[1]).toBeCloseTo(-7, 9)
+    // In the short row's band, its own end bounds it, not the long row's.
+    expect(c.past(600 + 500 - 250, 900)[0]).toBeCloseTo(0, 9)
+    expect(c.past(1500, 900)[0]).toBeGreaterThan(600)
+  })
+  it('keeps the whole of cards smaller than a quarter of the stage', () => {
+    const c = cam(700); c.bounds = [[0, 0, 100, 50]]; c.set(50, 25, 1)
+    expect(c.past(50 + 450, 25)).toEqual([0, 0])
+    expect(c.past(50 + 451, 25)[0]).toBeCloseTo(1, 9)
+  })
+  it('meets a drag past them with a rubber band, and eases back once let go', () => {
+    const c = mapped()
+    c.held = true
+    for (let k = 0; k < 20; k++) c.panBy(-100, 0)
+    const over = c.past()[0]
+    expect(over).toBeGreaterThan(0)
+    expect(over).toBeLessThan(400)
+    run(c, 100)
+    expect(c.past()[0]).toBe(over)
+    c.held = false
+    expect(c.settled).toBe(false)
+    run(c, 1500)
+    expect(Math.abs(c.past()[0])).toBeLessThan(0.5)
+    expect(c.settled).toBe(true)
+  })
+  it('stops a fling past them and brings the view back', () => {
+    const c = mapped()
+    c.release(0, -40)
+    run(c, 3000)
+    expect(Math.abs(c.past()[1])).toBeLessThan(0.5)
+    expect(c.settled).toBe(true)
+  })
+  it('keeps them in the clear part of the stage, not under what is laid over it (1920: the strip kept lay under the dock)', () => {
+    const c = mapped(); c.clear = [0, 0, 600, 500]
+    // Their left end no further right than 600 - 150 (a quarter of the clear width) on the stage: the view's centre at 50.
+    expect(c.past(50, 200)[0]).toBeCloseTo(0, 9)
+    expect(c.past(40, 200)[0]).toBeCloseTo(-10, 9)
+    // Their right end no further left than 150 px into the clear part: the centre at 2000 - 150 + 500.
+    expect(c.past(2350, 200)[0]).toBeCloseTo(0, 9)
+    expect(c.past(2354, 200)[0]).toBeCloseTo(4, 9)
+  })
+  it('leaves a view the page put past them where it is (a turned phone\'s refit was pulled 57 px up)', () => {
+    const c = mapped(); c.set(5000, 250, 1)
+    expect(c.settled).toBe(true)
+    run(c, 500)
+    expect(c.x).toBe(5000)
+    const d = mapped(); d.flyTo(4500, 0, 1000, 500, 0, 1)
+    run(d, 2000)
+    expect(d.x).toBeCloseTo(5000, 6)
+  })
+  it('has no bounds with no cards', () => {
+    const c = cam(700); c.set(1e6, -1e6, 1)
+    expect(c.past()).toEqual([0, 0])
+    c.panBy(-500, 0)
+    expect(c.x).toBe(1e6 + 500)
+  })
+})

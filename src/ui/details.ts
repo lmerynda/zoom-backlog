@@ -85,7 +85,7 @@ let editing: Editing | null = null
 function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
   // Every change made here (Mark done, Drop, Reopen, a move, Rename) says what it did and where to, with an Undo, over the map.
-  const offerUndo = (did: { did: string; tail?: string }) => (c: Change | null) => { if (c) undoNotice({ title: it.title, tail: '', ...did }, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
+  const offerUndo = (did: { did: string; tail?: string; next?: string }) => (c: Change | null) => { if (c) undoNotice({ title: it.title, tail: '', next: null, ...did }, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
   const inEpic = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
@@ -108,7 +108,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       ed.saving = next
       const c = await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
       if (!c) { ed.saving = undefined; return }
-      offerUndo({ did: 'Renamed', tail: `to "${next}"` })(c)
+      offerUndo({ did: 'Renamed', tail: 'to', next })(c)
     }
     // Leaving the editor gives focus back to Rename, not to the page.
     const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
@@ -146,7 +146,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
     // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
-    const moved = (c: Change | null) => { goTo(c); offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c) }
+    // Focus is on the rebuilt control, in view (it fell to the page, and the phone's sheet scrolled it away for the notice).
+    const moved = (c: Change | null) => { goTo(c); offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c); if (c) document.querySelector<HTMLElement>('#details [data-act="move"]')?.focus() }
     if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(moved); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)

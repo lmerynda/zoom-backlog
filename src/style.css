@@ -71,6 +71,8 @@ main { flex: 1; display: flex; min-height: 0; }
 :root[data-zoom="bar"] #zoomctl button { width: auto; height: auto; min-width: 34px; padding: 5px 11px; background: rgba(148, 163, 184, 0.08); border-radius: 8px; backdrop-filter: none; white-space: nowrap; }
 :root[data-zoom="bar"] #zoomctl button:hover { background: rgba(148, 163, 184, 0.16); }
 :root[data-zoom="bar"] #undo-note { --r: 12px; }
+/* At 200% too the notice takes two lines, as on a phone, before a name is cut (it kept 17 characters of one) */
+:root[data-zoom="bar"] #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
 #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #empty h2 { color: var(--title); margin: 0; }
 #empty[hidden] { display: none; }
@@ -84,6 +86,10 @@ main { flex: 1; display: flex; min-height: 0; }
 /* a panel with more below its fold fades out at its foot (src/ui/layout.ts marks it), so a cut line reads as "more" */
 .panel::after { content: ""; display: block; position: sticky; bottom: -16px; height: 44px; margin: -44px -16px 0; background: linear-gradient(to bottom, transparent, var(--panel-ground) 85%); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 .panel.more-below::after { opacity: 1; }
+/* Details' controls are drawn over that fade, never faded under it: at 320 Mark done and Drop at the sheet's foot read as disabled */
+#panel-details :is(button, select) { position: relative; z-index: 1; scroll-margin: 12px 0 52px; }
+#panel-details button.quiet { background: linear-gradient(rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.08)), var(--panel-ground); }
+#panel-details button.quiet:hover { background: linear-gradient(rgba(148, 163, 184, 0.16), rgba(148, 163, 184, 0.16)), var(--panel-ground); }
 /* the Changes heading stays at the top of its panel while the log scrolls under it */
 #log-title { position: sticky; top: -16px; z-index: 1; margin: -16px -16px 0; padding: 16px 16px 10px; background: var(--panel-ground); border-radius: 10px 10px 0 0; }
 /* a row brought into view (after its Undo) stops below that heading and above the foot fade */
