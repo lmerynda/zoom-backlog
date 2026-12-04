@@ -276,6 +276,9 @@ class App implements Ctx {
       const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
       const words = liveWords(c, st)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null }
       this.renderer.selected = -1
+      // The view eases to the place's rest frame, as a fresh load of its address (?in=<place>) frames it: the frame that
+      // revealed the card is not left over the hole it took (200%: This week's top at y -429, 200 of 374 px empty).
+      if (!this.gesturing()) { const f = this.linkFrame(place, -1); this.aimAt(f.node, f.view) }
       this.dirty = true
       this.refreshPanels()
       liveNotice({ what: say(words), words }, () => this.showCard(d.id))

@@ -7066,6 +7066,24 @@ try {
       }
       check('R14 C1: drags from the portfolio, a product, a column, an epic, an item and a program product, and into a gap inside This month, rest with a name whole on the stage at 1440, 1920, 200%, 390 and 320', !bad.length, bad.join(' | '))
     }
+
+    // C2: a groomer moves the selected card out of the place the view is in: the view rests on the place's own frame, the
+    // one a fresh load of the address it now shows gives (200%: This week's top at y -429, 200 of 374 px empty below).
+    const seq14 = async () => (await api('/api/products/harbor')).changes.at(-1).seq
+    const post14 = (ops, actor = 'groomer') => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor, runId: 'r14-camera', reason: 'Round fourteen camera check', ops }) })
+    const undo14 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq14()}/undo`, { method: 'POST' })
+    const note14 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    for (const size of ['z200', 'p390', 'p320', 'd1440', 'd1920']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      await post14([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'later' } }])
+      const said = await note14(p); await rest14(p); await p.waitForTimeout(300); await rest14(p)
+      const a = await look14(p), at = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      const fresh = await open14(size, a.url), b = await look14(fresh), to = await fresh.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      await fresh.context().close()
+      check(`R14 C2 ${size}: the groomer moving the selected card out of This week leaves the view on This week's own frame, as a fresh load of ${a.url} gives`, !!said && a.sel === null && a.url === '?in=h:harbor:week' && a.here === b.here && Math.abs(a.z / b.z - 1) < 0.005 && Math.abs(at[0] - to[0]) <= 2 && Math.abs(at[1] - to[1]) <= 2, `"${said}"; ${JSON.stringify(a)} week ${at.map(Math.round)}; fresh ${JSON.stringify(b)} week ${to.map(Math.round)}`)
+      await shot14(p, `C2-${size}-moved-out`)
+      await undo14(); await note14(p); await p.context().close()
+    }
   }
   // ======== end Round fourteen camera
 
