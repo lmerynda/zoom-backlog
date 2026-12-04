@@ -6993,6 +6993,144 @@ try {
   }
   // ======== end round thirteen faces
 
+  // ======== Round fourteen faces (council F1-F3): a long name never shrinks its siblings or the product's shared size,
+  // the program's names read, and a card the map's edge cuts keeps what it says.
+  {
+    const sizes14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open14 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14-${name}.png` })
+    const post14 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r14-faces', reason: 'Round fourteen faces check', ops }) })
+
+    // F1: renamed to 70 and 110 letters, or to one long hyphenated word, a card keeps the name size its siblings share and
+    // the product's (1440 This week drew it at 10.7 px beside 21.4; 390 Harbor drew every name at 11.9 for it, under its
+    // 12 px feet), in three lines (four on a narrow product's landing) cut with "…", its foot kept.
+    {
+      const it = (await api('/api/products/harbor')).items.find(x => x.id === 'export-menu'), T0 = it.title
+      const views = [['harbor', '?in=p:harbor'], ['column', `?in=h:harbor:${it.horizon}`]]
+      /** In the page: the export card's name and foot, and every other whole item card's name and foot sizes. */
+      const read = () => {
+        const H = document.getElementById('stage').clientHeight, W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
+        const whole = window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
+        const of = (id, role) => words.find(t => t.id === id && t.role === role)
+        const others = whole.filter(c => c.id !== 'i:export-menu').map(c => ({ name: of(c.id, 'title')?.px, foot: of(c.id, 'foot')?.px })).filter(c => c.name)
+        const e = of('i:export-menu', 'title')
+        return { others, e: e && { px: e.px, whole: whole.some(c => c.id === 'i:export-menu'), lines: e.text.split('\n').length, text: e.text.replace(/\n/g, '/'), foot: of('i:export-menu', 'foot')?.px } }
+      }
+      const base = {}
+      for (const size of Object.keys(sizes14)) for (const [v, q] of views) { const p = await open14(size, q); base[`${size} ${v}`] = await p.evaluate(read); await p.context().close() }
+      const names = { 70: 'Move Export and Share into the note menu for every note type and the reader', 110: 'Move Export and Share into the note menu so that people on older tablets can reach it with one thumb, Żółć 日本語', hyphen: 'Internationalization-and-localization-pipeline rework' }
+      for (const [tag, title] of Object.entries(names)) {
+        await post14([{ op: 'item.update', id: 'export-menu', before: { title: T0 }, after: { title } }])
+        const bad = [], drawn = []
+        for (const size of Object.keys(sizes14)) for (const [v, q] of views) {
+          const p = await open14(size, q), r = await p.evaluate(read), b = base[`${size} ${v}`], at = `${size} ${v}`
+          const least = xs => Math.min(...xs.filter(x => x != null))
+          const was = least(b.others.map(c => c.name)), now = least(r.others.map(c => c.name)), feet = least(r.others.map(c => c.foot))
+          if (Math.abs(was - now) > 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
+          // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
+          if (r.e && r.e.px < now - 0.05) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
+          if (r.e?.whole) {
+            drawn.push(at)
+            const most = size.startsWith('p') && v === 'harbor' ? 4 : 3
+            if (r.e.lines > most) bad.push(`${at}: ${r.e.lines} lines "${r.e.text}"`)
+            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet - 0.05)) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
+          }
+          await shot14(p, `F1-${tag}-${size}-${v}`)
+          await p.context().close()
+        }
+        await post14([{ op: 'item.update', id: 'export-menu', before: { title }, after: { title: T0 } }])
+        check(`R14 F1 a ${tag} name: never under its siblings, never pulls their size down, at most 3 lines (4 on a narrow product), its foot kept`, drawn.length >= 4 && bad.length === 0, `${drawn.length} views draw it; ${bad.slice(0, 5).join(' | ')}`)
+      }
+    }
+
+    // F2: a desktop roadmap's row cards grow into the room its card leaves under its rows, so 1920 Atlas Payments names its
+    // cards at 13 px or more (12 over 12, ~110 px empty under its rows) and 1440 no smaller than before (11 over 10.1).
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const sizesOf = () => {
+        const S = document.getElementById('stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5)
+        const ids = new Set(window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= S.width && c.box[1] + c.box[3] <= S.height).map(c => c.id))
+        const of = role => words.filter(t => ids.has(t.id) && t.role === role).map(t => t.px)
+        return { names: of('title'), feet: of('foot') }
+      }
+      const said = [], bad = []
+      for (const [size, name, foot] of [['d1920', 13, 12], ['d1440', 11, 10]]) {
+        const p = await open14(size, '?in=p:atlas-payments'), v = await p.evaluate(sizesOf)
+        said.push(`${size} ${v.names.length} names ${Math.min(...v.names).toFixed(1)}-${Math.max(...v.names).toFixed(1)} feet ${Math.min(...v.feet).toFixed(1)}`)
+        if (v.names.length < 12 || Math.min(...v.names) < name - 0.05 || Math.min(...v.feet) < foot - 0.05) bad.push(`${size} under ${name} over ${foot}`)
+        await shot14(p, `F2-${size}-atlas-payments`)
+        await p.context().close()
+      }
+      check('R14 F2 Atlas Payments: 1920 names its cards at 13 px or more over 12 px feet, 1440 at 11 or more over 10', bad.length === 0, `${said.join('; ')}; ${bad.join(' | ')}`)
+    }
+    // F2: a phone's or 200% portfolio draws its products' feet at 12 px where that costs no goal line (320 and 200% drew
+    // 10 px feet on cards with no goal); where 12 px would leave no goal line, every card keeps its goal.
+    const port = []
+    for (const size of ['p320', 'z200', 'p390']) {
+      const p = await open14(size, '')
+      const v = await p.evaluate(() => {
+        const S = document.getElementById('stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5)
+        const cards = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= S.width && c.box[1] + c.box[3] <= S.height)
+        const of = (id, role) => words.find(t => t.id === id && t.role === role)
+        return cards.map(c => ({ id: c.id, foot: of(c.id, 'foot')?.px, goal: !!of(c.id, 'goal') }))
+      })
+      const low = v.filter(c => c.foot == null || (c.foot < 12 - 0.05 && !c.goal)).map(c => `${c.id} ${c.foot?.toFixed(1) ?? 'no foot'}`)
+      const goals = v.filter(c => c.goal).length
+      port.push({ size, ok: v.length >= 3 && low.length === 0 && (goals === 0 || goals === v.length), said: `${size} ${v.length} cards, ${goals} with goals, feet ${[...new Set(v.map(c => c.foot?.toFixed(1)))].join('/')} ${low.slice(0, 3).join(' ')}` })
+      await shot14(p, `F2-${size}-portfolio`)
+      await p.context().close()
+    }
+    check('R14 F2 phone and 200% portfolios: every product\'s foot 12 px or more, or every card keeps its goal', port.every(r => r.ok), port.map(r => r.said).join('; '))
+
+    // F3: a product card the map's edge cuts to its pinned name keeps its bar and foot with 120 px or more of it in view
+    // both ways (390: a 174 x 172 px part of Trailhead after flicks said only "Trailhead"). Two drags at 1440 cut the
+    // portfolio's left column to 127 px.
+    {
+      const p = await open14('d1440', ''), seen = []
+      for (const [dx, dy] of [[-90, 0], [-60, 0]]) {
+        await p.mouse.move(720, 450); await p.mouse.down(); await p.mouse.move(720 + dx, 450 + dy, { steps: 10 }); await p.waitForTimeout(200); await p.mouse.up()
+        await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
+        seen.push(...await p.evaluate(() => {
+          const S = document.getElementById('stage').getBoundingClientRect(), T = window.__zbText().filter(t => t.alpha > 0.5)
+          return window.__zbCards().filter(c => c.id.startsWith('p:')).map(c => {
+            const w = Math.min(S.width, c.box[0] + c.box[2]) - Math.max(0, c.box[0]), h = Math.min(S.height, c.box[1] + c.box[3]) - Math.max(0, c.box[1])
+            return { id: c.id, w, h, roles: T.filter(t => t.id === c.id).map(t => t.role), cut: w < c.box[2] - 1 || h < c.box[3] - 1 }
+          }).filter(c => c.cut && c.w >= 120 && c.h >= 120 && c.roles.includes('tsticky'))
+        }))
+      }
+      const bare = seen.filter(c => !c.roles.includes('foot')).map(c => `${c.id} ${Math.round(c.w)}x${Math.round(c.h)} ${c.roles.join(',')}`)
+      check('R14 F3 1440 portfolio dragged: a product card cut to its pinned name with 120 px or more in view keeps its foot', seen.length >= 1 && bare.length === 0, `${seen.length} cut to a label; ${bare.join(' | ')}`)
+      await shot14(p, 'F3-d1440-portfolio-cut')
+      await p.context().close()
+    }
+    // F3: a 320 column landing's open item face that only counts its quotes puts the count at its foot, as a closed card
+    // does, not under its name over ~50 px of empty card ("Stop the white flash…" in This week).
+    {
+      const p = await open14('p320', '?in=h:harbor:week')
+      const v = await p.evaluate(() => {
+        const S = document.getElementById('stage').getBoundingClientRect(), T = window.__zbText().filter(t => t.alpha > 0.5)
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= S.height && T.some(t => t.id === c.id && t.role === 'omore') && !T.some(t => t.id === c.id && /^q\d/.test(t.role))).map(c => {
+          const own = T.filter(t => t.id === c.id)
+          return { id: c.id, empty: c.box[1] + c.box[3] - Math.max(...own.map(t => t.box[1] + t.box[3])) }
+        })
+      })
+      check('R14 F3 320 This week: an open face that counts its quotes ends at that count, 24 px or less over its border', v.length >= 1 && v.every(c => c.empty <= 24), v.map(c => `${c.id} ${Math.round(c.empty)} px under`).join(', '))
+      await shot14(p, 'F3-p320-week')
+      await p.context().close()
+    }
+  }
+  // ======== end round fourteen faces
+
   // ======== Round fourteen notices (council N1-N7): a notice says which product it is about and its Show goes there,
   // to the very change, with focus on it; a batch names the selected card; the words fit; forms answer the user.
   {
