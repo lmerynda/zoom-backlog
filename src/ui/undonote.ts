@@ -11,20 +11,24 @@
 import type { Change, ProductState } from '../core/types.ts'
 import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
+import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
 
 const SHOW_MS = 5000
 const clip = (s: string, n = 48) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s }
 
-/** A notice's words: what was done, the card's name (quoted; none for "2 cards"), and the result ("to This month"). */
-export type Words = { lead: string; title: string | null; tail: string }
+/**
+ * A notice's words: what was done, the card's name (quoted; none for "2 cards"), the result ("to This month"), and a
+ * second name after it (a rename's new name, quoted; null for none).
+ */
+export type Words = { lead: string; title: string | null; tail: string; next: string | null }
 /** The words as one line of text. */
-export const say = (w: Words) => [w.lead, w.title != null ? `"${w.title}"` : '', w.tail].filter(Boolean).join(' ')
+export const say = (w: Words) => [w.lead, w.title != null ? `"${w.title}"` : '', w.tail, w.next != null ? `"${w.next}"` : ''].filter(Boolean).join(' ')
 
 /** Where the change the notice names stands: just made, undone, or redone; its button takes the step back. */
 type Step = 'did' | 'undone' | 'redone'
-/** What a change did, for its notice: 'Moved', the card's name, 'to This month'. */
-type Did = { did: string; title: string; tail: string }
+/** What a change did, for its notice: 'Moved', the card's name, 'to This month'; 'Renamed', the old name, 'to', the new one. */
+type Did = { did: string; title: string; tail: string; next: string | null }
 /** What the notice offers: to undo change `seq` of a product (which, after an undo, redoes). */
 type Offer = Did & { productId: string; seq: number; step: Step; undo: (productId: string, seq: number) => void }
 
@@ -46,42 +50,51 @@ function wire(el: HTMLElement) {
 }
 
 /** The notice's words for an offer: 'Marked done "…"', 'Undone: marked done "…"', 'Redone: marked done "…"', and its button. */
-export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: string }): { what: string; words: Words; word: 'Undo' | 'Redo' } {
-  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: clip(o.title), tail: o.tail ?? '' }
+export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: string; next?: string | null }): { what: string; words: Words; word: 'Undo' | 'Redo' } {
+  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: clip(o.title), tail: o.tail ?? '', next: o.next != null ? clip(o.next) : null }
   return { what: say(words), words, word: o.step === 'undone' ? 'Redo' : 'Undo' }
 }
 
 /**
- * Fits the shown notice's words to its room, one line where they keep to one (a desktop), else two (a phone): the card's
- * name is cut, a character at a time, till what was done and where it went read whole. Called as it shows, moves (into a
- * phone's sheet and back) or the window changes.
+ * Fits the shown notice's words to its room, one line where they keep to one (a desktop), else two (a phone, 200%): the
+ * names are cut, each in its own quotes with its own "…", to one length (a name shorter than it whole), till what was
+ * done and where it went read whole; a rename's old name keeps NAME_KEPT characters (the new one ran on to a third line
+ * at 320, and off the box with no "…" at 390). Called as it shows, moves (into a phone's sheet and back) or the window changes.
  */
 export function fitNote() {
-  const el = note(), what = el.querySelector<HTMLElement>('.what'), t = what?.querySelector<HTMLElement>('.t')
-  if (!what || !t || el.hidden || !what.getClientRects().length) return
-  const full = [...(t.dataset.full ?? '')], css = getComputedStyle(what)
+  const el = note(), what = el.querySelector<HTMLElement>('.what'), names = [...(what?.querySelectorAll<HTMLElement>('.t') ?? [])]
+  if (!what || !names.length || el.hidden || !what.getClientRects().length) return
+  const full = names.map(t => [...(t.dataset.full ?? '')]), css = getComputedStyle(what)
   const wraps = css.whiteSpace !== 'nowrap', line = parseFloat(css.lineHeight) || 20
   const fits = () => (wraps ? what.scrollHeight <= line * 2 + 1 : what.scrollWidth <= what.clientWidth + 0.5)
-  const cut = (n: number) => { t.textContent = n >= full.length ? full.join('') : `${full.slice(0, n).join('').trimEnd()}…` }
-  cut(full.length)
+  const least = (k: number) => (names.length > 1 && k === 0 ? Math.min(NAME_KEPT, full[k].length) : 0)
+  const cut = (n: number) => names.forEach((t, k) => { const m = Math.max(n, least(k)), f = full[k]; t.textContent = m >= f.length ? f.join('') : `${f.slice(0, m).join('').trimEnd()}…` })
+  const most = Math.max(...full.map(f => f.length))
+  cut(most)
   if (fits()) return
-  let lo = 0, hi = full.length - 1
+  let lo = 0, hi = most - 1
   while (lo < hi) { const m = Math.ceil((lo + hi) / 2); cut(m); if (fits()) lo = m; else hi = m - 1 }
   cut(lo)
 }
+
+/** The least of a rename's old name a notice keeps, cut for room. */
+const NAME_KEPT = 8
 
 /** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
 function put(words: Words, word: string, act: string, label: string, onclick: () => void, ms: number) {
   const el = note()
   wire(el)
   held = { pointer: el.matches(':hover'), focus: el.contains(document.activeElement) }
+  const kept = held.focus
   showMs = ms
-  const name = words.title != null ? [' "', h('span', { class: 't', 'data-full': words.title }, words.title), '"'] : []
+  const quoted = (s: string | null, gap: boolean) => (s != null ? [gap ? ' "' : '"', h('span', { class: 't', 'data-full': s }, s), '"'] : [])
   el.replaceChildren(
-    h('span', { class: 'what' }, words.lead, ...name, words.tail ? ` ${words.tail}` : ''),
+    h('span', { class: 'what' }, words.lead, ...quoted(words.title, !!words.lead), words.tail ? ` ${words.tail}` : '', ...quoted(words.next, true)),
     h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
     h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
+  // A step taken from the notice (Undo, then Redo) keeps focus on its button, which takes the next step.
+  if (kept) el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
   // Your own change's notice docked in a phone's open sheet, over Details: Details starts at its top under it, never cut
   // under its edge. A groomer's notice leaves Details where you are reading it (a live re-render keeps its scroll).
   if (act === 'undo-note' && el.parentElement?.id === 'dock') document.getElementById('panel-details')?.scrollTo({ top: 0 })
@@ -96,21 +109,24 @@ function show(o: Offer) {
 
 /**
  * What a change the groomer made says where the change log is out of sight: 'Groomer moved "…" to This month', and the
- * card its Show goes to; null for a change of no card (a plan's goal, a source read) or not the groomer's.
+ * card its Show goes to; a plan's goal names its horizon ('Groomer changed This week's goal'), whose Show goes to that
+ * horizon's column; null for a change of no card or plan (a source read) or not the groomer's.
  */
 export function liveWords(c: Change, st: ProductState): { what: string; words: Words; node: string } | null {
   if (c.actor !== 'groomer') return null
   const cards = c.ops.flatMap(op => (op.op === 'item.update' ? [op.id] : op.op === 'item.create' ? [op.item.id] : []))
+  const plan = c.ops.find(op => op.op === 'plan.set'), hz = plan?.op === 'plan.set' ? (plan.after ?? plan.before)?.horizon : undefined
+  if (!cards.length && hz) return { what: `Groomer changed ${horizonName(hz)}'s goal`, words: { lead: `Groomer changed ${horizonName(hz)}'s goal`, title: null, tail: '', next: null }, node: horizonNodeId(st.product.id, hz) }
   if (!cards.length) return null
   const node = `i:${cards[0]}`, title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
-  const out = (lead: string, name: string | null, tail = '') => { const words = { lead: `Groomer ${lead}`, title: name, tail }; return { what: say(words), words, node } }
+  const out = (lead: string, name: string | null, tail = '', next: string | null = null) => { const words = { lead: `Groomer ${lead}`, title: name, tail, next }; return { what: say(words), words, node } }
   if (c.ops.length > 1) return new Set(cards).size === 1 ? out('changed', title(cards[0])) : out(`changed ${new Set(cards).size} cards`, null)
   const op = c.ops[0]
   if (op.op === 'item.create') return out('added', clip(op.item.title), `to ${horizonName(op.item.horizon)}`)
   if (op.op !== 'item.update') return null
   const a = op.after
   return a.status === 'done' ? out('marked', title(op.id), 'done') : a.status === 'dropped' ? out('dropped', title(op.id)) : a.status === 'open' ? out('reopened', title(op.id))
-    : a.horizon ? out('moved', title(op.id), `to ${horizonName(a.horizon)}`) : a.title ? out('renamed', clip(op.before.title ?? ''), `to "${clip(a.title)}"`) : out('changed', title(op.id))
+    : a.horizon ? out('moved', title(op.id), `to ${horizonName(a.horizon)}`) : a.title ? out('renamed', clip(op.before.title ?? ''), 'to', clip(a.title)) : out('changed', title(op.id))
 }
 
 /** How long a groomer's change is said, in ms. */
@@ -137,11 +153,11 @@ export function noticeWords(c: Change, st: ProductState): Did | null {
   const a = op.after, keys = Object.keys(a).join()
   const title = st.items.find(i => i.id === op.id)?.title
   if (title == null) return null
-  if (a.horizon) return { did: 'Moved', title, tail: `to ${horizonName(a.horizon)}` }
-  if (keys === 'title' && a.title != null) return { did: 'Renamed', title: op.before.title ?? title, tail: `to "${clip(a.title)}"` }
+  if (a.horizon) return { did: 'Moved', title, tail: `to ${horizonName(a.horizon)}`, next: null }
+  if (keys === 'title' && a.title != null) return { did: 'Renamed', title: op.before.title ?? title, tail: 'to', next: a.title }
   if (keys !== 'status') return null
   const did = a.status === 'done' ? 'Marked done' : a.status === 'dropped' ? 'Dropped' : a.status === 'open' ? 'Reopened' : null
-  return did ? { did, title, tail: '' } : null
+  return did ? { did, title, tail: '', next: null } : null
 }
 
 /**

@@ -10,7 +10,7 @@ import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, coverPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
-import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
+import { cardsTouched, renderLog, revealRow, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusLink, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
@@ -18,7 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
-import { liveNotice, liveWords, noteUndid } from './ui/undonote.ts'
+import { liveNotice, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -83,6 +83,8 @@ class App implements Ctx {
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
   private freshRows = new Map<string, number>()
   private moved = 0
+  /** Each layout's cards that hold no cards, as world rects: the bounds a pan keeps in view (camera.ts past). */
+  private boundsOf = new WeakMap<World, Rect[]>()
 
   readonly stageEl = $('stage')
   readonly details = $('details')
@@ -148,6 +150,13 @@ class App implements Ctx {
         const f = this.linkFrame(place, sel)
         this.aimAt(f.node, f.view)
       }
+      // A card selected outside the place (a link's "+1 link" stub on the next epic's card, at the map's foot): the sheet
+      // opening eases it into the strip left by the least pan, at the same zoom, the place kept (it was left off the map).
+      else if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && !this.backlog.tree.isAncestor(place, sel) && !this.backlog.tree.isAncestor(sel, place)) {
+        this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
+        const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+        this.aimAt(place, () => v)
+      }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       else if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
@@ -184,6 +193,17 @@ class App implements Ctx {
         this.app.renderer.resize(this.stageEl.clientWidth, this.stageEl.clientHeight, devicePixelRatio)
         this.dirty = true
       }
+      // The map's products bound a pan (camera.ts past); under a finger the view is not eased back to them.
+      if (this.world) {
+        let b = this.boundsOf.get(this.world)
+        // The cards that hold no cards (items, empty columns and products), not the products' whole cards: at an item's zoom
+        // the strip kept of a product's or a column's edge was its blank margin.
+        const t = this.backlog.tree
+        if (!b) this.boundsOf.set(this.world, (b = t.nodes.flatMap((_, i) => (i > 0 && !t.children[i].length ? [this.rectOf(i)] : []))))
+        this.cam.bounds = b
+        this.cam.clear = this.stage().clear.reduce<Rect | null>((a, r) => (!a || r[2] * r[3] > a[2] * a[3] ? r : a), null)
+      }
+      this.cam.held = this.pointers > 0
       const moving = this.cam.step(now, dt)
       // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
       // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
@@ -238,12 +258,69 @@ class App implements Ctx {
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
+    // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
+    const was = this.view(), t0 = this.backlog.tree
+    const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
-    // Where the log is out of sight (a phone, 200% on Details), a card the groomer moved would leave the view without a
-    // word: the notice says it, and its Show goes to the card where it now is, glowing (it vanished from This week with no notice).
-    const said = this.log.getClientRects().length ? null : fresh.map(c => liveWords(c, st)).filter(w => !!w).at(-1)
-    // Show rests where the card now is as every move does (restAfterChange's rule): its column, framed as ?in=<column>&at=<card>.
-    if (said) liveNotice(said, () => { const i = this.backlog.tree.byId.get(said.node) ?? -1; if (i > 0) this.restOn(this.columnOf(i), i); this.renderer.flash([said.node], performance.now()); this.dirty = true })
+    // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
+    const others = fresh.filter(c => c.actor === 'groomer' || (!this.own.has(`${id}/${c.seq}`) && !this.sending))
+    const t = this.backlog.tree, s = t.byId.get(was.selected ?? '') ?? -1, place = t.byId.get(was.here ?? '') ?? -1
+    // A change made elsewhere took the selected card out of the place the view is in (an undo by the API sent it back to
+    // This week under This month's frame, the grip still naming it): it is said wherever you are, the selection goes so
+    // the place and the address are the view's, and Show goes to the card where it now is.
+    if (held && others.length && s > 0 && place > 0 && !t.isAncestor(place, s)) {
+      const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
+      const words = liveWords(c, st)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null }
+      this.renderer.selected = -1
+      this.dirty = true
+      this.refreshPanels()
+      liveNotice({ what: say(words), words }, () => this.showCard(d.id))
+      return
+    }
+    // Where the log is out of sight (a phone, 200% on Details), a groomer's change would leave the view without a word: the
+    // notice says it. Its Show goes to the card where it now is, glowing (it vanished from This week with no notice); to a
+    // goal's horizon, its plan in Details; and to a card gone from the map (dropped), its row in Changes with its Undo.
+    const said = this.log.getClientRects().length ? null : others.map(c => ({ c, w: liveWords(c, st) })).filter(x => !!x.w).at(-1)
+    if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq))
+  }
+
+  /** This tab's own changes ("product/seq"), and how many it is sending: a live change not among them was made elsewhere. */
+  private own = new Set<string>()
+  private sending = 0
+
+  /** A change this tab sends (a change, an undo), counted while on its way and kept as its own once made. */
+  private async mine<C extends { seq: number }>(productId: ProductId, sent: Promise<C>): Promise<C> {
+    this.sending++
+    try {
+      const c = await sent
+      this.own.add(`${productId}/${c.seq}`)
+      return c
+    } finally { this.sending-- }
+  }
+
+  /**
+   * A notice's Show: a card where it now is, as every move rests (restAfterChange's rule), its column framed as
+   * ?in=<column>&at=<card>, glowing; a column (a goal changed) as the place, selected, its plan in Details; a card no
+   * longer on the map, change `seq` of product `pid` in Changes, its row in view and focus on its Undo.
+   */
+  private showCard(node: string, pid?: ProductId, seq?: number) {
+    const i = this.backlog.tree.byId.get(node) ?? -1
+    if (i > 0) {
+      const column = !!this.backlog.tree.nodes[i].cell
+      this.restOn(column ? i : this.columnOf(i), i)
+      this.renderer.flash([node], performance.now())
+      this.dirty = true
+      if (!column) return
+      if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
+      this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
+      return
+    }
+    if (pid == null || seq == null) return
+    openSheet('log')
+    const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
+    if (!row) return
+    revealRow(row)
+    ;(row.querySelector<HTMLElement>('[data-act="undo"]') ?? row).focus({ preventScroll: true })
   }
 
   /** The portfolio's grid in the last layout, and so whether the portfolio is read by width (portfolioView). */
@@ -540,7 +617,7 @@ class App implements Ctx {
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
     const from = this.madeHere()
     try {
-      const c = await api.change(productId, req)
+      const c = await this.mine(productId, api.change(productId, req))
       this.remember(`${productId}/${c.seq}`, from)
       this.sentFrom = from
       await this.refreshProduct(productId, c.seq)
@@ -573,7 +650,7 @@ class App implements Ctx {
     const t = this.backlog.tree, holders: string[] = []
     for (const id of [from.here, from.selected]) for (let a = t.parent[t.byId.get(id ?? '') ?? 0] ?? -1; a > 0; a = t.parent[a]) holders.push(t.nodes[a].id)
     try {
-      const c = await api.undo(productId, seq)
+      const c = await this.mine(productId, api.undo(productId, seq))
       this.remember(key, from)
       // An undone or redone Mark done or Drop says so in the notice at once, offering the step back (Redo, then Undo): the
       // product as shown holds the change `c` undid, which names the chain's first change.
@@ -588,8 +665,10 @@ class App implements Ctx {
       const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
       // Where the log is out of sight (a phone's sheet or a short screen on Details), focus goes to the restored card's
       // heading in Details, or on a phone with the sheet folded to the grip that names it: never to the page.
+      // An undo or redo made from the notice keeps focus on the notice's button, which now takes the step back.
       const redo = row?.querySelector<HTMLElement>('[data-act="undo"]') ?? row
-      if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
+      if ($('undo-note').contains(document.activeElement)) { /* stays */ }
+      else if (redo?.getClientRects().length) redo.focus({ preventScroll: false })
       else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
       else this.details.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
     } catch (e) {
@@ -1148,9 +1227,19 @@ class App implements Ctx {
    * holding the point, or from a band or a gutter the nearest card, stops growing at its ceiling. There is no zoom
    * at which the stage is blank.
    */
-  private zoomCeiling(sx: number, sy: number): { z: number; card: number } {
+  private zoomCeiling(sx: number, sy: number): { z: number; card: number; band?: boolean } {
     const t = this.backlog.tree, r = this.world.rect, tall = this.renderer.tallAt(sx, sy)
-    const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, ...this.cam.toWorld(sx, sy))
+    const [wx, wy] = this.cam.toWorld(sx, sy)
+    const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, wx, wy)
+    // On a desktop, over a column's or an epic's band or a gap between its cards, the wheel stops at that card's
+    // landing, which stays the place: it never dives on to the nearest card (1440 This week's band reached z 20.85 on
+    // "Sync you can trust", 43% of the map blank band). A gutter between a product's columns still dives on to the nearest
+    // column (round seven K1); a map read by width rests on its landings (restOnLanding).
+    const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
+    if (!this.builds?.read && tall <= 0 && holder > 0 && t.nodes[holder].kind !== 'product' && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
+      const l = this.landing(holder, true)
+      if (l.node === holder) return { z: l.view[2], card: holder, band: true }
+    }
     return { z: this.leafCeiling(card), card }
   }
 
@@ -1204,10 +1293,10 @@ class App implements Ctx {
     return view
   }
 
-  /** The ceiling's notice ("Nothing further in here") goes at the next gesture, a drag or a zoom. */
+  /** The ceiling's notice ("Nothing further in here", "Point at a card…") goes at the next gesture, a drag or a zoom. */
   private quietCeiling() {
     const el = $('notice')
-    if (!el.hidden && el.textContent?.startsWith('Nothing further')) { el.hidden = true; clearTimeout(this.noticeTimer) }
+    if (!el.hidden && /^(Nothing further|Point at a card)/.test(el.textContent ?? '')) { el.hidden = true; clearTimeout(this.noticeTimer) }
   }
 
   /**
@@ -1225,6 +1314,13 @@ class App implements Ctx {
   private keyZoom(f: number) {
     const place = this.where().at(-1)!, cx = this.cam.w / 2, cy = this.cam.h / 2
     const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
+    // On a desktop too a press is one landing, as Help says (it zoomed 1.5x and entered on the second press, painting
+    // two zoom changes under reduced motion): + goes into that card, landing as a dive does; - steps up to the card
+    // holding the place, or the portfolio's frame, as Escape does. Past an item, + zooms on and says there is no further.
+    if (!this.builds?.read && this.zoomFrom == null) {
+      if (into > 0) { this.selectWithin(this.flyToNode(into, true)); return }
+      if (f < 1 && place > 0) { this.goUp(); return }
+    }
     if (card <= 0) { this.zoomBy(f, cx, cy); return }
     const [x, y, w, hh] = this.rectOf(card), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
     const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(this.cam.w, sx + w * z), y1 = Math.min(this.cam.h, sy + hh * z)
@@ -1333,6 +1429,8 @@ class App implements Ctx {
       }
     }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
+    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
+    if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
     const [px, py] = this.cam.toScreen(x, y)
@@ -1413,13 +1511,13 @@ class App implements Ctx {
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
-  /** Zooming past the ceiling says once that there is nothing further, and how to step out. */
-  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number }, out: string) {
+  /** Zooming past the ceiling says once that there is nothing further (or, stopped at a card holding cards, how to go on), and how to step out. */
+  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number; band?: boolean }, out: string) {
     if (f < 1) { this.stoppedAt = -1; return }
     if (f === 1 || wanted <= ceiling.z * 1.001) return
     if (this.stoppedAt === ceiling.card) return
     this.stoppedAt = ceiling.card
-    this.notice(`Nothing further in here; ${out}.`)
+    this.notice(`${ceiling.band ? 'Point at a card to go further in' : 'Nothing further in here'}; ${out}.`)
   }
 
   /** Fingers or mouse buttons down on the map, and when the wheel last turned (performance.now()). */
