@@ -237,11 +237,58 @@ export function revealInPanel(el: HTMLElement, around: Element[] = headed(el)) {
 /** A Details heading comes into sight with the chips over it ("Item", "Horizon"): a strip of them was left under a phone's tabs. */
 const headed = (el: HTMLElement): Element[] => el.matches('h2.title') && el.previousElementSibling?.matches('.chips') ? [el.previousElementSibling] : []
 
-/** Focuses `el` whole in sight in its panel (revealInPanel): a focus Show, search or a notice places is never off screen. */
+/**
+ * Focuses `el` whole in sight in its panel (revealInPanel): a focus Show, search or a notice places is never off screen.
+ * A row of Details (a quote a search found, a source, the first quote, a lit link) goes under the card's heading pinned at
+ * the panel's top (revealUnderTitle), as a "+1 link" stub's row does: after a quote search the 1440 heading was cut 5 px
+ * under the panel's top, and at 200% and 390 scrolled away with "Epic" or a link 4 px under the tabs.
+ */
 export function focusInPanel(el: HTMLElement | null | undefined, around?: Element) {
   if (!el) return
-  revealInPanel(el, around ? [around] : undefined)
+  const details = el.closest<HTMLElement>('#details')
+  if (details && !el.matches('h2.title')) revealUnderTitle(details, el, around ?? el.closest('li') ?? el)
+  else revealInPanel(el, around ? [around] : undefined)
   el.focus({ preventScroll: true })
+}
+
+/** The card whose heading Details keeps pinned at its top (a route focused one of its rows), until Details shows another. */
+let pinnedOn: string | null = null
+
+/**
+ * Pins Details' heading at its panel's top and scrolls the panel (only the panel) so `row`, which holds `el`, is whole
+ * under it: with its field's heading ("Blocks", "Where this comes from") 8 px under it where the row fits so, the row
+ * itself in any case, clear of the fading foot and the viewport's foot. No field is left cut by the pinned heading's foot
+ * (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs): it goes out of sight where the row stays
+ * whole, else it comes whole into sight where the row stays clear of the fade. A phone's heading takes two lines where
+ * that leaves no field cut, else one (320: the lit "Blocks" row's field cut under a two-line heading).
+ */
+function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (!scroller) return
+  pinnedOn = shownId
+  root.classList.add('pin-title')
+  root.classList.remove('pin-one')
+  root.classList.toggle('pin-room', scroller.scrollHeight > scroller.clientHeight + 1 || root.classList.contains('pin-room'))
+  const title = root.querySelector<HTMLElement>('h2.title'), at = scroller.scrollTop
+  /** How far the panel scrolls, and whether that leaves no field cut under the heading. */
+  const plan = () => {
+    const b = scroller.getBoundingClientRect()
+    const top = b.top + scroller.clientTop + (title?.offsetHeight ?? 0), foot = Math.min(innerHeight, b.bottom) - FADE_PX
+    const r = row.getBoundingClientRect()
+    const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
+    const most = scroller.scrollHeight - scroller.clientHeight
+    const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
+    let by = r.bottom > foot || head < top || r.top < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - foot))) : 0
+    const cut = [...root.children].filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
+    if (!cut) return { by, whole: true }
+    const down = reach(cut.bottom - top), up = reach(cut.top - top)
+    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true }
+    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true }
+    return { by, whole: false }
+  }
+  let p = plan()
+  if (!p.whole && title && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5 + 12) { root.classList.add('pin-one'); p = plan() }
+  scroller.scrollTop = at + p.by
 }
 
 /** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
@@ -297,32 +344,9 @@ export function focusLink(root: HTMLElement, cardId: string, id: string): boolea
   const el = lightLink(root, id)
   if (!el) return false
   litLink = { cardId, id }
-  el.focus({ preventScroll: true })
-  const scroller = root.closest<HTMLElement>('.panel')
-  if (scroller) {
-    // The card's heading stays pinned at the panel's top over the lit row (320 Payments Q3: "Design fraud rules" was
-    // scrolled to y -52 while the map showed its epic): the row goes under it, not under the panel's top.
-    const title = root.querySelector<HTMLElement>('h2.title')
-    root.classList.add('pin-title')
-    const top = scroller.getBoundingClientRect().top + scroller.clientTop + (title?.offsetHeight ?? 0)
-    // With its heading ("Blocks"), 8 px under the panel's top where the row's sentence fits under it; the sentence itself
-    // in any case, clear of the fading foot.
-    const r = el.closest('li')!.getBoundingClientRect(), b = scroller.getBoundingClientRect()
-    const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
-    const most = scroller.scrollHeight - scroller.clientHeight, at = scroller.scrollTop
-    const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
-    let by = r.bottom > b.bottom - FADE_PX || head < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - (b.bottom - FADE_PX)))) : 0
-    // No field is left cut by the panel's top (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs):
-    // it goes out of sight where the row stays whole under it, else it comes whole into sight where the row stays clear of
-    // the fade.
-    const cut = [...root.children].filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
-    if (cut) {
-      const down = reach(cut.bottom - top), up = reach(cut.top - top)
-      if (cut.bottom - down <= top + 0.5 && r.top - down >= top) by = down
-      else if (cut.top - up >= top - 0.5 && r.bottom - up <= b.bottom - FADE_PX) by = up
-    }
-    scroller.scrollTop = at + by
-  }
+  // The card's heading stays pinned at the panel's top over the lit row (320 Payments Q3: "Design fraud rules" was
+  // scrolled to y -52 while the map showed its epic): the row goes under it, not under the panel's top.
+  focusInPanel(el, el.closest('li')!)
   return true
 }
 
@@ -331,7 +355,9 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   root.dataset.says = kindPlace(ctx, d)
   lightFound(root, d)
   const lit = !!litLink && litLink.cardId === d?.id
-  root.classList.toggle('pin-title', lit)
+  // A live re-render keeps the heading pinned while Details shows the card whose row a route focused.
+  root.classList.toggle('pin-title', !!d && pinnedOn === d.id)
+  if (!root.classList.contains('pin-title')) root.classList.remove('pin-room', 'pin-one')
   if (lit) lightLink(root, litLink!.id)
 }
 
@@ -341,6 +367,7 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (id !== shownId) {
     shownId = id
     litLink = null
+    pinnedOn = null
     const scroller = root.closest<HTMLElement>('.panel') ?? root
     scroller.scrollTop = 0
   }

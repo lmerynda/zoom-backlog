@@ -13,6 +13,7 @@ import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
 import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
+import { cutsOf, renameCuts } from './cut.ts'
 
 const SHOW_MS = 5000
 
@@ -55,76 +56,61 @@ export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: s
   return { what: say(words), words, word: o.step === 'undone' ? 'Redo' : 'Undo' }
 }
 
+/** A notice's words as shown: text, and a name's shown part with its whole name (a span "t"). */
+export type Part = string | { t: string; full: string }
+
+/**
+ * The ways to say a notice's words, most said first (ui/cut.ts): its card's name whole, else cut at its words; a rename's
+ * two names whole, else the old one cut first, the new one kept whole while any cut of the old one fits (renameCuts).
+ * What was done and where it went are never cut.
+ */
+export function noticeForms(w: Words): Part[][] {
+  const tail = w.tail ? ` ${w.tail}` : '', after = w.after ? ` ${w.after}` : ''
+  const quoted = (t: string, full: string, gap: boolean): Part[] => [gap ? ' "' : '"', { t, full }, '"']
+  const keep = (ps: Part[]) => ps.filter(p => p !== '')
+  const title = w.title, next = w.next
+  if (title == null) return [keep([w.lead, tail, after])]
+  if (next == null) return cutsOf(title).map(t => keep([w.lead, ...quoted(t, title, !!w.lead), tail, after]))
+  return renameCuts(title, next).map(c => keep('names' in c
+    ? [w.lead, ...quoted(c.names[0], title, !!w.lead), tail, ...quoted(c.names[1], next, true), after]
+    : [w.lead, ...quoted(c.head, title, !!w.lead), ': ', ...changed(c.from, c.to, title, next), after]))
+}
+
+/** The words a rename changed: "airplane-mode → low-battery", "+ on older Android tablets", "− of the dark theme". */
+function changed(from: string, to: string, was: string, now: string): Part[] {
+  const a = { t: from, full: was }, b = { t: to, full: now }
+  return from && to ? [a, ' → ', b] : to ? ['+ ', b] : ['− ', a]
+}
+
+/** The words the notice shows: fitNote says them again in the room it has as it moves or the window changes. */
+let shown: Words | null = null
+
 /**
  * Fits the shown notice's words to its room, one line where they keep to one (a desktop), else two (a phone, 200%): the
- * names are cut, each in its own quotes with its own "…", to one length (a name shorter than it whole), till what was
- * done and where it went read whole; a rename's old name keeps NAME_KEPT characters (the new one ran on to a third line
- * at 320, and off the box with no "…" at 390). Called as it shows, moves (into a phone's sheet and back) or the window changes.
+ * first of its ways to say them (noticeForms) that fits, else the last. Called as it shows, moves (into a phone's sheet
+ * and back) or the window changes.
  */
 export function fitNote() {
-  const el = note(), what = el.querySelector<HTMLElement>('.what'), names = [...(what?.querySelectorAll<HTMLElement>('.t') ?? [])]
-  if (!what || !names.length || el.hidden || !what.getClientRects().length) return
-  const full = names.map(t => t.dataset.full ?? ''), css = getComputedStyle(what)
-  const wraps = css.whiteSpace !== 'nowrap', line = parseFloat(css.lineHeight) || 20
+  const el = note(), what = el.querySelector<HTMLElement>('.what')
+  if (!what || !shown || el.hidden || !what.getClientRects().length) return
+  const css = getComputedStyle(what), wraps = css.whiteSpace !== 'nowrap', line = parseFloat(css.lineHeight) || 20
   const fits = () => (wraps ? what.scrollHeight <= line * 2 + 1 : what.scrollWidth <= what.clientWidth + 0.5)
-  const cut = (n: number) => cutNames(full, n).forEach((t, k) => { names[k].textContent = t })
-  const most = Math.max(...full.map(f => [...f].length))
-  cut(most)
-  if (fits()) return
-  let lo = 0, hi = most - 1
-  while (lo < hi) { const m = Math.ceil((lo + hi) / 2); cut(m); if (fits()) lo = m; else hi = m - 1 }
-  cut(lo)
-}
-
-/** The least of a rename's old name a notice keeps, cut for room. */
-const NAME_KEPT = 8
-
-/**
- * A notice's names cut to `n` characters each, with "…" (a name that fits whole stays whole; a rename's old name keeps
- * NAME_KEPT or more). The names are whole till here (the words and the accessible label carry them whole): a rename's two
- * names that share their first words and do not fit whole keep the old name's head and the words where they differ, the
- * shared middle cut: '"Keep the last … airplane-mode sessions" to "…low-battery sessions"' (cut to 48 characters first,
- * a 78-character shared start read the same twice: '"Keep the last confi…" to "Keep the last confi…"').
- */
-export function cutNames(full: string[], n: number): string[] {
-  const cs = full.map(f => [...f])
-  const m = cs.map((f, k) => Math.max(n, cs.length > 1 && k === 0 ? Math.min(NAME_KEPT, f.length) : 0))
-  const front = cs.map((f, k) => (m[k] >= f.length ? full[k] : `${f.slice(0, m[k]).join('').trimEnd()}…`))
-  if (cs.length !== 2 || full[0] === full[1] || cs.every((f, k) => m[k] >= f.length)) return front
-  let d = 0
-  while (cs[0][d] === cs[1][d]) d++
-  // From the start of the word the first difference is in; a word longer than the cut is entered halfway to it.
-  let s = d
-  while (s > 0 && /\S/u.test(cs[0][s - 1])) s--
-  const w = Math.min(...m)
-  if (d - s >= w) s = d - Math.floor(w / 2)
-  if (s === 0) return front
-  return cs.map((f, k) => {
-    const rest = f.slice(s), kept = rest.slice(0, m[k]).join('').trim(), diff = rest.length <= m[k] ? rest.join('') : kept ? `${kept}…` : ''
-    // The old name's head: its first whole words that fit before " … " and what differs.
-    const room = m[k] - rest.length - 3, head = k === 0 && room > 0 ? headOf(f.slice(0, s).join('').trimEnd(), room) : ''
-    return head ? `${head} … ${diff}` : `…${diff}`
-  })
-}
-
-/** The first whole words of `text` that fit in `room` characters; '' when not even the first does. */
-function headOf(text: string, room: number): string {
-  const c = [...text]
-  if (c.length <= room) return text
-  const cut = c.slice(0, room + 1).join(''), sp = cut.lastIndexOf(' ')
-  return sp > 0 ? cut.slice(0, sp).trimEnd() : ''
+  for (const form of noticeForms(shown)) {
+    what.replaceChildren(...form.map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t))))
+    if (fits()) return
+  }
 }
 
 /** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
 function put(words: Words, word: string, act: string, label: string, onclick: () => void, ms: number) {
   const el = note()
+  shown = words
   wire(el)
   held = { pointer: el.matches(':hover'), focus: el.contains(document.activeElement) }
   const kept = held.focus
   showMs = ms
-  const quoted = (s: string | null, gap: boolean) => (s != null ? [gap ? ' "' : '"', h('span', { class: 't', 'data-full': s }, s), '"'] : [])
   el.replaceChildren(
-    h('span', { class: 'what' }, words.lead, ...quoted(words.title, !!words.lead), words.tail ? ` ${words.tail}` : '', ...quoted(words.next, true), words.after ? ` ${words.after}` : ''),
+    h('span', { class: 'what' }, ...noticeForms(words)[0].map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t)))),
     h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
   // A step taken from the notice (Undo, then Redo) keeps focus on its button, which takes the next step.

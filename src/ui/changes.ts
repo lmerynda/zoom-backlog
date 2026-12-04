@@ -4,8 +4,10 @@ import { invert, undoRoot } from '../core/undo.ts'
 import { horizonNodeId, itemId, productNodeId } from '../model.ts'
 import { horizonName, isHorizon } from '../core/horizon.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
+import { cutWords, RUN } from './cut.ts'
 
-const clip = (s: string, n = 60) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s }
+// A name or value cut for the row at a word boundary (ui/cut.ts): "Stop the white flash of the dark th…" cut inside a word.
+const clip = (s: string, n = 60) => cutWords(s, n)
 const nice = (k: string, v: unknown): string => {
   if (v == null) return 'none'
   if (k === 'horizon' && typeof v === 'string') return isHorizon(v) ? horizonName(v) : v
@@ -81,9 +83,10 @@ export function wordDiff(before: string, after: string, around = 3): Seg[] {
   return out.map((g, k) => {
     if (g.k !== 'same' || out.length === 1) return g
     const t = tokens(g.t.trim()), lead = /^\s/.test(g.t) ? ' ' : '', trail = /\s$/.test(g.t) ? ' ' : ''
-    if (k === 0) return words(t) > around ? { k: 'same', t: `…${tail(t)}${trail}` } : g
-    if (k === out.length - 1) return words(t) > around ? { k: 'same', t: `${lead}${head(t)}…` } : g
-    return words(t) > 2 * around ? { k: 'same', t: `${lead}${head(t)} … ${tail(t)}${trail}` } : g
+    // Only a run of RUN words or more goes behind "…" ("…the white flash" hid the one word "Stop").
+    if (k === 0) return words(t) >= around + RUN ? { k: 'same', t: `…${tail(t)}${trail}` } : g
+    if (k === out.length - 1) return words(t) >= around + RUN ? { k: 'same', t: `${lead}${head(t)}…` } : g
+    return words(t) >= 2 * around + RUN ? { k: 'same', t: `${lead}${head(t)} … ${tail(t)}${trail}` } : g
   })
 }
 
@@ -113,7 +116,13 @@ export function describeOp(op: Op, st: ProductState): Line[] {
     case 'item.create': return [[`added ${op.item.kind} "${clip(op.item.title)}" to ${horizonName(op.item.horizon)}`]]
     case 'item.update': {
       const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
-      return keys.map(k => [`${clip(title(op.id), 36)}: ${k} `, ...pair(k, (op.before as Record<string, unknown>)[k], (op.after as Record<string, unknown>)[k])])
+      const before = op.before as Record<string, unknown>, after = op.after as Record<string, unknown>
+      return keys.map(k => {
+        // A rename says so, by the name the card had, and quotes the words of its new name that changed (Opus 6: "…: title
+        // …theme at launch [on older Android tablets]" had no verb).
+        if (k === 'title' && typeof before.title === 'string' && typeof after.title === 'string') return [`${clip(before.title, 36)}: renamed to "`, ...wordDiff(before.title, after.title), '"']
+        return [`${clip(title(op.id), 36)}: ${k} `, ...pair(k, before[k], after[k])]
+      })
     }
     case 'plan.set':
       if (!op.after) return [[`${op.before!.horizon} goal removed: ${nice('goal', op.before!.goal)}`]]

@@ -17,7 +17,7 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
-import { focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
+import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
 import { liveNotice, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
@@ -927,6 +927,7 @@ class App implements Ctx {
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
         h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id, false)) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
+      fitCrumbs()
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }

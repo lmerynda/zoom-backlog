@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, ProductState } from '../../src/core/types.ts'
-import { cardsTouched, chainWords, foldLog, headline, titleEnd, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
+import { cardsTouched, chainWords, describeOp, foldLog, headline, titleEnd, wordDiff, undoWords, type LogEntry, type Seg } from '../../src/ui/changes.ts'
 
 /** A diff as text: removed words in [-…], added words in [+…], the "to" of a replacement as " → ". */
 const show = (segs: Seg[]) => segs.map(g => (g.k === 'same' ? g.t : g.k === 'del' ? `[-${g.t}]` : g.k === 'to' ? ' → ' : `[+${g.t}]`)).join('')
@@ -27,7 +27,12 @@ describe('the words a text edit changed', () => {
     expect(show(wordDiff('one two three four five six seven eight', 'one two three nine ten six seven eight'))).toBe('one two three [-four five] → [+nine ten] six seven eight')
   })
   it('cuts a long kept run between two changes to its ends', () => {
-    expect(show(wordDiff('a b c d e f g h i j', 'X b c d e f g h i Y'))).toBe('[-a] → [+X] b c d … g h i [-j] → [+Y]')
+    expect(show(wordDiff('a b c d e f g h i j k l', 'X b c d e f g h i j k Y'))).toBe('[-a] → [+X] b c d … i j k [-l] → [+Y]')
+    // Round sixteen N2: "…" stands for three words or more; a shorter run is shown whole ("…the white flash" hid "Stop").
+    expect(show(wordDiff('a b c d e f g h i j', 'X b c d e f g h i Y'))).toBe('[-a] → [+X] b c d e f g h i [-j] → [+Y]')
+    expect(show(wordDiff('Stop the white flash of the dark theme at launch', 'Stop the white flash at launch'))).toBe('Stop the white flash [-of the dark theme ]at launch')
+    expect(show(wordDiff('a b c d e f g', 'a b c d e f g Ż'))).toBe('…e f g[+ Ż]')
+    expect(show(wordDiff('a b c d e', 'a b c d e Ż'))).toBe('a b c d e[+ Ż]')
   })
   it('compares whole words, keeping non-ASCII and emoji intact', () => {
     expect(show(wordDiff('Café crème 🙂 ok', 'Café noir 🙃 ok'))).toBe('Café [-crème 🙂] → [+noir 🙃] ok')
@@ -147,5 +152,28 @@ describe('a log headline', () => {
     expect(headline(c(' Żółć ', [{ op: 'item.update', id: 'q', before: { status: 'open' }, after: { status: 'done' } }, { op: 'source.groomed', sourceIds: ['a'] }], 'user'), st)).toBe('You Persist the queue: status open → done, and 1 more')
     expect(headline(c('', [{ op: 'source.groomed', sourceIds: ['a', 'b'] }]), st)).toBe('Groomer read 2 sources')
     expect(headline(c('groomed', []), st)).toBe('groomed')
+  })
+})
+
+// Round sixteen N2 (Opus 6): a rename's row read "Stop the white flash of the dark th…: title …theme at launch [on older
+// Android tablets]", cut inside a word and with no verb.
+describe('a rename in the change log', () => {
+  const DARK = 'Stop the white flash of the dark theme at launch'
+  const st = { items: [{ id: 'dark', title: `${DARK} on older Android tablets` }] } as unknown as ProductState
+  const line = (l: ReturnType<typeof describeOp>[number]) => l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : x.k === 'to' ? ' → ' : x.k === 'ins' ? `[+${x.t}]` : `[-${x.t}]`)).join('')
+  it('says "renamed to" the new name, its added words marked, by the old name cut at a word boundary', () => {
+    const [l] = describeOp({ op: 'item.update', id: 'dark', before: { title: DARK }, after: { title: `${DARK} on older Android tablets` } }, st)
+    expect(line(l)).toBe('Stop the white flash of the dark…: renamed to "…theme at launch[+ on older Android tablets]"')
+    const [r] = describeOp({ op: 'item.update', id: 'dark', before: { title: DARK }, after: { title: 'Stop the white flash at launch' } }, st)
+    expect(line(r)).toBe('Stop the white flash of the dark…: renamed to "Stop the white flash [-of the dark theme ]at launch"')
+  })
+  it('cuts other names and values at word boundaries too, a short or one-word name whole', () => {
+    const [s] = describeOp({ op: 'item.update', id: 'dark', before: { status: 'open' }, after: { status: 'done' } }, st)
+    expect(line(s)).toBe('Stop the white flash of the dark…: status [-open] → [+done]')
+    const one = { items: [{ id: 'z', title: 'ż'.repeat(50) }] } as unknown as ProductState
+    expect(line(describeOp({ op: 'item.update', id: 'z', before: { status: 'open' }, after: { status: 'done' } }, one)[0])).toBe(`${'ż'.repeat(35)}…: status [-open] → [+done]`)
+    const short = { items: [{ id: 'q', title: 'Café 🙂' }] } as unknown as ProductState
+    expect(line(describeOp({ op: 'item.update', id: 'q', before: { title: 'Café 🙂' }, after: { title: 'Café 🙂 queue' } }, short)[0])).toBe('Café 🙂: renamed to "Café 🙂[+ queue]"')
+    expect(line(describeOp({ op: 'item.update', id: 'q', before: { title: '' }, after: { title: 'Queue' } }, short)[0])).toBe(': renamed to "[+Queue]"')
   })
 })

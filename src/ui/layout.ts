@@ -134,3 +134,20 @@ export function placeZoom(mapWidth: number) {
   else if (home === 'map' && ctl.parentElement !== stage) $('minimap').after(ctl)
   document.documentElement.dataset.zoom = home
 }
+
+/** Where the crumbs show only the place and its parent (style.css), the rest folded into "…". */
+const SHORT_CRUMBS = matchMedia('(max-width: 699px), (max-height: 599px)')
+
+/**
+ * The place's name has the crumbs' room first: where it and its parent's name do not both fit whole, the parent folds to
+ * "…" (its name still its button's) before either is cut; only a place's name longer than the whole row is cut (320 read
+ * "… / Sync you c… / Merge edits from two devi…"). Called as the crumbs change and as the window does.
+ */
+export function fitCrumbs() {
+  const crumbs = [...$('crumbs').querySelectorAll<HTMLElement>('.crumb')], place = crumbs.at(-1), parent = crumbs.at(-2)
+  for (const c of crumbs) c.classList.remove('folded')
+  if (!place || !parent || !SHORT_CRUMBS.matches) return
+  const cut = (e: HTMLElement) => e.scrollWidth > e.clientWidth + 0.5
+  if (cut(place) || cut(parent)) parent.classList.add('folded')
+}
+addEventListener('resize', fitCrumbs)
