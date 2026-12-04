@@ -222,8 +222,11 @@ export function focusLink(root: HTMLElement, id: string): boolean {
   el.focus({ preventScroll: true })
   const scroller = root.closest<HTMLElement>('.panel')
   if (scroller) {
+    // With its heading ("Blocks"), 8 px under the panel's top: the verb reads with the row (320: the heading sat 47 px
+    // up under the tab row, the row above it cut in half); the row itself kept clear of the fading foot.
     const r = el.getBoundingClientRect(), b = scroller.getBoundingClientRect()
-    if (r.bottom > b.bottom - FADE_PX || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+    const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
+    if (r.bottom > b.bottom - FADE_PX || head < b.top) scroller.scrollTop += Math.max(head - b.top - 8, r.bottom - (b.bottom - FADE_PX))
   }
   return true
 }

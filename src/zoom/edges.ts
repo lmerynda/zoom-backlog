@@ -368,3 +368,42 @@ export function pathCrosses(pts: number[], rects: [number, number, number, numbe
   }
   return false
 }
+
+/** How far, in CSS px, a docked chip may sit from its source card at most: further, it reads as another card's. */
+export const DOCK_GAP = 20
+
+/**
+ * Where a link's w x h chip docks beside its source `card` (x, y, w, h) on a W x H map, and the tick joining the two: the
+ * spot `m` px or more inside the map, clear of every rect in `blocks` (each already grown by what it keeps clear: the
+ * cards, the source among them, by a few px, the selected card by its ring), within DOCK_GAP px of the card and beside
+ * one of its sides (sharing 24 px of it or all of the chip), nearest `from`, where the link's line leaves the card. The
+ * tick runs straight from that side to the chip, in the middle of what the two share, nearest `from`. Null when no spot
+ * is that near: the card then says "+1 link" itself.
+ */
+export function dockSpot([cx, cy, cw, ch]: [number, number, number, number], from: [number, number], w: number, h: number, W: number, H: number, blocks: [number, number, number, number][], m = 12): { at: [number, number]; tick: number[] } | null {
+  const step = 4, share = Math.min(24, w, h), spots: { x: number; y: number; d: number }[] = []
+  const toFrom = (x: number, y: number) => Math.hypot(Math.max(0, x - from[0], from[0] - (x + w)), Math.max(0, y - from[1], from[1] - (y + h)))
+  for (let g = 4; g <= DOCK_GAP; g += step) {
+    // Above and below: slid across the card's width; left and right: down its height.
+    for (const y of [cy - g - h, cy + ch + g]) for (let x = cx - w + share; x <= cx + cw - share + 1e-9; x += step) spots.push({ x, y, d: toFrom(x, y) + g / 100 })
+    for (const x of [cx - g - w, cx + cw + g]) for (let y = cy - h + share; y <= cy + ch - share + 1e-9; y += step) spots.push({ x, y, d: toFrom(x, y) + g / 100 })
+  }
+  spots.sort((a, b) => a.d - b.d)
+  for (const { x, y } of spots) {
+    if (x < m - 1e-9 || y < m - 1e-9 || x + w > W - m + 1e-9 || y + h > H - m + 1e-9) continue
+    const sx = Math.min(x + w, cx + cw) - Math.max(x, cx), sy = Math.min(y + h, cy + ch) - Math.max(y, cy)
+    if (sx < share - 1e-9 && sy < share - 1e-9) continue
+    if (blocks.some(([bx, by, bw, bh]) => x < bx + bw && bx < x + w && y < by + bh && by < y + h)) continue
+    const near = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+    let tick: number[]
+    if (sx >= share - 1e-9 && (y + h <= cy || y >= cy + ch)) {
+      const tx = near(from[0], Math.max(x, cx) + 6, Math.min(x + w, cx + cw) - 6)
+      tick = y + h <= cy ? [tx, cy, tx, y + h] : [tx, cy + ch, tx, y]
+    } else {
+      const ty = near(from[1], Math.max(y, cy) + 4, Math.min(y + h, cy + ch) - 4)
+      tick = x + w <= cx ? [cx, ty, x + w, ty] : [cx + cw, ty, x, ty]
+    }
+    return { at: [x, y], tick }
+  }
+  return null
+}

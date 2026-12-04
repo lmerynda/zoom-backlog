@@ -1623,16 +1623,23 @@ class App implements Ctx {
     this.select(i > 0 ? this.backlog.data[i].id : null)
   }
 
+  /** The link a "+1 link" stub's first tap showed in Details (its source and far card's ids): the next tap goes on. */
+  private stubShown: string | null = null
+
   /**
    * A click or tap on a link's chip goes to the card it names. A "+1 link" stub names none, so it goes to the link: the
    * card its line leaves selected, Details brought forward (a phone's sheet opened) with that link's row lit and focused,
-   * whose tap then goes on (320: a tap on the queue's stub flew to "Merge edits…" with Details folded). Where Details
-   * lists no such row, it goes to the card as a chip does.
+   * whose tap then goes on (320: a tap on the queue's stub flew to "Merge edits…" with Details folded), as does a second
+   * tap on the stub. The card selected is the one the link really leaves: an item inside a folded epic, whose Details
+   * read "Design fraud rules · Blocks: Automate refund flow" (200%: the folded epic's stub flew straight to Q4). Where
+   * Details lists no such row, it goes to the card as a chip does.
    */
-  private toChip(chip: { id: string; near: string; stub: boolean }) {
+  private toChip(chip: { id: string; near: string; src: string; stub: boolean }) {
     if (!chip.stub) { this.select(chip.id, true); return }
-    if (this.view().selected !== chip.near) this.select(chip.near)
+    if (this.view().selected === chip.src && this.stubShown === `${chip.src}>${chip.id}`) { this.stubShown = null; this.select(chip.id, true); return }
+    if (this.view().selected !== chip.src) this.select(chip.src)
     if (!focusLink(this.details, chip.id)) { this.select(chip.id, true); return }
+    this.stubShown = `${chip.src}>${chip.id}`
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
       // The sheet opens under the finger: the tap's own click, hit-tested after the lift, would land on what it put there
       // (its Map button folded it again at 320's epic landing).
