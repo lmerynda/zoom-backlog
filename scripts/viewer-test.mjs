@@ -8127,6 +8127,147 @@ try {
   }
   // ======== end round fifteen faces
 
+  // ======== Round sixteen camera (council C1-C5): every way of moving (the minimap, the wheel, a drag) ends somewhere
+  // true: a place with something readable on it, a selection that belongs to it, and a hint that tells the truth.
+  {
+    const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go16 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p) }
+    const open16 = async (size, q = '') => {
+      const [viewport, opt] = V16[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go16(p, q)
+      return p
+    }
+    const shot16 = (p, name) => p.screenshot({ path: `${SHOTS}/R16C-${name.replace(/\W+/g, '-')}.png` })
+    const look16 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search), log: document.getElementById('log-title').textContent, title: document.querySelector('#details .title')?.textContent ?? '', back: !document.getElementById('btn-back').disabled }))
+    /**
+     * Page point on the minimap of a card's centre (an id), of a share of the minimap ([fx, fy]), or ('black') of the
+     * black between products nearest its lower right corner, 6 px or more from every product, as the minimap draws the world.
+     */
+    const mini16 = (p, at) => p.evaluate(at => {
+      const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
+      if (Array.isArray(at)) return [m.left + m.width * at[0], m.top + m.height * at[1]]
+      const toW = r => [v.x + (r[0] - s.width / 2) / v.z, v.y + (r[1] - s.height / 2) / v.z, r[2] / v.z, r[3] / v.z]
+      const w = toW(window.__zb.cardRect('')), k = Math.min((m.width - 12) / w[2], (m.height - 12) / w[3])
+      const ox = (m.width - w[2] * k) / 2, oy = (m.height - w[3] * k) / 2
+      const onMini = c => [m.left + ox + (c[0] - w[0]) * k, m.top + oy + (c[1] - w[1]) * k, c[2] * k, c[3] * k]
+      if (at === 'black') {
+        const products = window.__zb.children('').map(c => onMini(toW(window.__zb.cardRect(c.id))))
+        const pts = []
+        for (let x = m.left + ox + 2; x <= m.left + m.width - ox - 2; x += 2) for (let y = m.top + oy + 2; y <= m.top + m.height - oy - 2; y += 2) pts.push([x, y])
+        return pts.filter(([x, y]) => products.every(r => x < r[0] - 6 || y < r[1] - 6 || x > r[0] + r[2] + 6 || y > r[1] + r[3] + 6)).sort((a, b) => b[0] + b[1] - a[0] - a[1])[0] ?? null
+      }
+      const c = onMini(toW(window.__zb.cardRect(at)))
+      return [c[0] + c[2] / 2, c[1] + c[3] / 2]
+    }, at)
+    /** The share of the stage card faces and open cards' bands cover, and the names drawn whole and readable on it (round fifteen C4's measure). */
+    const rested16 = p => p.evaluate(() => {
+      const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = Math.min(c.height, innerHeight - c.top)
+      const boxes = [...window.__zbCards().map(k => k.box), ...window.__zbBands().map(k => k.box)]
+      let hit = 0
+      for (let i = 0; i < 32; i++) for (let j = 0; j < 20; j++) { const x = ((i + 0.5) * W) / 32, y = ((j + 0.5) * H) / 20; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
+      const names = window.__zbText().filter(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && l.box[0] >= -0.5 && l.box[1] >= -0.5 && l.box[0] + l.box[2] <= W + 0.5 && l.box[1] + l.box[3] <= H + 0.5).length
+      return { cover: hit / 640, names }
+    })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // C1: with Harbor's queue selected, a click on Ledgerly's This month in the minimap, or a drag of the view there let
+    // go, lands in Ledgerly with nothing of Harbor's selected: Details, Changes and the address are Ledgerly's, a reload
+    // of the address opens the same, and Back returns to the queue (1440 and 1920: Changes said Harbor Notes and Rename
+    // edited the queue while the map showed Ledgerly).
+    for (const size of ['d1440', 'd1920']) {
+      for (const how of ['click', 'drag']) {
+        const p = await open16(size, '?in=i:e-sync&at=i:sync-queue')
+        const to = await mini16(p, 'h:ledgerly:month')
+        if (how === 'click') await p.mouse.click(...to)
+        else { const from = await mini16(p, 'i:sync-queue'); await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(...to, { steps: 12 }); await p.mouse.up() }
+        await p.waitForTimeout(300); await rest16(p); await p.waitForTimeout(700); await rest16(p)
+        const a = await look16(p)
+        const inLedgerly = await p.evaluate(a => { let k = a.here; while (window.__zbParent(k)) k = window.__zbParent(k); return k === 'p:ledgerly' }, a)
+        const owns = !a.sel || await p.evaluate(a => { for (let k = a.sel; k; k = window.__zbParent(k)) if (k === a.here) return true; return false }, a)
+        await shot16(p, `C1-${size}-${how}`)
+        const fresh = await open16(size, a.url), b = await look16(fresh)
+        await fresh.context().close()
+        await p.locator('#btn-back').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); await rest16(p)
+        const back = await look16(p)
+        check(`R16 C1 ${size}: a minimap ${how} from Harbor's queue to Ledgerly's This month leaves nothing of Harbor's selected; Details, Changes, the address and a reload are Ledgerly's, and Back returns to the queue`, inLedgerly && owns && a.sel !== 'i:sync-queue' && a.log === 'Changes in Ledgerly' && !a.url.includes('sync-queue') && b.here === a.here && b.sel === a.sel && back.sel === 'i:sync-queue', `${JSON.stringify(a)} reload ${JSON.stringify(b)} back ${JSON.stringify(back)}`)
+        await p.context().close()
+      }
+    }
+
+    // C2: from Harbor's This week, a click on the minimap's black (its empty lower right) moves nothing; a drag of the
+    // view into it, or off the minimap, let go, rests with cards over 15% of the stage or more, a name whole, a place
+    // inside a product, and Back to This week (1440 and 1920: no card, band or name, the crumb Portfolio, Back disabled).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open16(size, '?in=h:harbor:week')
+      const was = await look16(p)
+      const found = await mini16(p, 'black'), black = found ?? await mini16(p, [0.74, 0.72])
+      await p.mouse.click(...black); await p.waitForTimeout(300); await rest16(p)
+      const a = await look16(p)
+      check(`R16 C2 ${size}: a click on the minimap's black between products moves nothing`, !!found && a.here === was.here && Math.abs(a.z / was.z - 1) < 1e-3 && a.url === was.url, `${JSON.stringify(was)} -> ${JSON.stringify(a)}`)
+      for (const [name, end] of [['into its black', black], ['off the minimap', await mini16(p, [1.22, 0.65])]]) {
+        await go16(p, '?in=h:harbor:week')
+        await p.mouse.move(...(await mini16(p, [0.32, 0.3]))); await p.mouse.down(); await p.mouse.move(...end, { steps: 18 }); await p.mouse.up()
+        await p.waitForTimeout(300); await rest16(p); await p.waitForTimeout(700); await rest16(p)
+        const v = await look16(p), r = await rested16(p)
+        await shot16(p, `C2-${size}-drag-${name}`)
+        await p.locator('#btn-back').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); await rest16(p)
+        const back = await look16(p)
+        check(`R16 C2 ${size}: a minimap drag ${name} let go rests on cards (15% of the stage or more), a whole name and a place in a product; Back returns to This week`, r.cover >= 0.15 && r.names > 0 && v.here !== '' && v.back && back.here === 'h:harbor:week', `${JSON.stringify(v)} ${JSON.stringify(r)} back ${JSON.stringify(back)}`)
+      }
+      await p.context().close()
+    }
+
+    // C3: a wheel notch that holds says why truly and moves nothing first. At a column's or a product's landing, over the
+    // black margin or above the band, it holds at the very zoom and says to point at a card (1440 This week's margin said
+    // "Nothing further in here"; Harbor's landing went 3.938 to 4.156 first, 1920 5.33 to 6.06); at an item's landing the
+    // margin says there is nothing further. Page points as the council measured them.
+    const notch16 = async (p, x, y) => {
+      await p.evaluate(() => { window.__said16 = []; const n = document.getElementById('notice'); n.hidden = true; new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said16.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+      await p.mouse.move(x, y)
+      const z0 = await p.evaluate(() => window.__zb.zoom()), here0 = (await look16(p)).here
+      await p.mouse.wheel(0, -240)
+      let most = z0
+      for (let i = 0; i < 14; i++) { most = Math.max(most, await p.evaluate(() => window.__zb.zoom())); await p.waitForTimeout(40) }
+      await rest16(p)
+      const a = await look16(p)
+      return { z0, most, z: a.z, here0, here: a.here, said: await p.evaluate(() => window.__said16.join(' | ')) }
+    }
+    for (const [size, q, pts, words] of [
+      ['d1440', '?in=h:harbor:week', [[53, 476], [3, 476]], 'Point at a card'], ['d1920', '?in=h:harbor:week', [[77, 566]], 'Point at a card'],
+      ['d1440', '?in=p:harbor', [[315, 94], [21, 476]], 'Point at a card'], ['d1920', '?in=p:harbor', [[21, 566], [400, 100]], 'Point at a card'],
+      ['d1440', '?in=i:sync-queue', [[3, 476]], 'Nothing further'],
+      ['z200', '?in=p:harbor', [[0.5, 0.03], [0.03, 0.5]], 'Point at a card'], ['z200', '?in=i:sync-queue', [[0.5, 0.03], [0.375, 0.5]], 'Nothing further'],
+    ]) {
+      const p = await open16(size, q), bad = []
+      for (const [x, y] of pts) {
+        await go16(p, q)
+        // Shares of the map where under 1 (200%: its toolbar's height varies), else page points.
+        const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V16[size][0].height - box.y)
+        const n = await notch16(p, x < 1 ? box.x + box.width * x : x, y < 1 ? box.y + seen * y : y)
+        if (n.most > n.z0 * 1.001 || Math.abs(n.z / n.z0 - 1) > 1e-3 || n.here !== n.here0 || !n.said.startsWith(words)) bad.push(`(${x},${y}): ${JSON.stringify(n)}`)
+      }
+      check(`R16 C3 ${size} ${q}: a notch in over the margin holds at its zoom, never zooming first, and says "${words}…"`, !bad.length, bad.join(' | '))
+      await shot16(p, `C3-${size}-${q}`)
+      await p.context().close()
+    }
+
+    // C3: a notch over a card's padding, 3 px outside its edge inside its column, is a notch over the card: it goes in as
+    // over the card's middle (1440 This week's landing held silently 1 px off "Sync you can trust").
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open16(size, '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
+      const n = await notch16(p, box.x + r[0] - 3, box.y + r[1] + r[3] / 2)
+      check(`R16 C3 ${size}: a notch 3 px off "Sync you can trust", in This week's padding, zooms in as over the card`, n.z > n.z0 * 1.1 && !n.said, JSON.stringify(n))
+      await p.context().close()
+    }
+  }
+  // ======== end Round sixteen camera
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

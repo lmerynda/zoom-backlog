@@ -411,18 +411,23 @@ export function coverShare(boxes: readonly Rect[], [ax, ay, aw, ah]: Rect, dx = 
  * `least` of it), the pan (screen px, to add to every position) that brings a face whole into it `m` px in (revealPan) and
  * so covers the most of it, a pan as long as the area's diagonal costing a tenth of the area; null where none covers a
  * twentieth more than now (1440 Q3 2027 dragged off left 75% of the stage blank under one row of cut cards; a 390 fling,
- * 55% of the stage black, its cards hard against one edge).
+ * 55% of the stage black, its cards hard against one edge). The share is measured over `over` (by default the area): the
+ * whole map the clear areas span, so a strip of cards over the minimap's corner is no fill (1440, a minimap drag into the
+ * program's empty corner rested with 14% of the stage covered, 16% of the band above the minimap).
  */
-export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 12): [number, number] | null {
-  const now = coverShare(faces, area)
+export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 12, over: Rect = area): [number, number] | null {
+  const now = coverShare(faces, over)
   if (now >= least) return null
   const diag = Math.hypot(area[2], area[3])
+  // Each face brought whole into the area, and steps of a quarter and a half of the area each way: the cards beside a
+  // face too wide to bring whole (a neighbouring product's band and the columns under it) come in by part.
+  const pans: [number, number][] = faces.map(f => revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m))
+  for (const i of [-0.5, -0.25, 0, 0.25, 0.5]) for (const j of [-0.5, -0.25, 0, 0.25, 0.5]) pans.push([i * area[2], j * area[3]])
   let best: { pan: [number, number]; k: number; score: number } | null = null
-  for (const f of faces) {
-    const pan = revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m)
+  for (const pan of pans) {
     const d = Math.hypot(...pan)
     if (d < 1) continue
-    const k = coverShare(faces, area, pan[0], pan[1]), score = k - (0.1 * d) / diag
+    const k = coverShare(faces, over, pan[0], pan[1]), score = k - (0.1 * d) / diag
     if (!best || score > best.score) best = { pan, k, score }
   }
   return best && best.k >= now + 0.05 ? best.pan : null

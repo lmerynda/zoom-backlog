@@ -1,13 +1,32 @@
-// Adapted from zoom-in-architecture's spike/src/minimap.ts (MIT): the top levels and the viewport; click to jump, drag to steer. Changed: the Tree type, and levels drawn are product and horizon.
+// Adapted from zoom-in-architecture's spike/src/minimap.ts (MIT): the top levels and the viewport; click to jump, drag to steer. Changed: the Tree type, the levels drawn are product and horizon, and a click goes to the place it is on.
 import type { Camera } from './camera.ts'
 import type { World } from './layout.ts'
 import type { Tree } from './tree.ts'
 
-/** Strategy-game minimap: the top two levels and the viewport; click to jump, drag to steer. */
+/**
+ * The card a click on the minimap at world point (wx, wy) names: the column it is on (a product's This week, a quarter),
+ * else the product, else -1 (the black between products names nothing). These are the levels the minimap draws.
+ */
+export function minimapPlace(tree: Pick<Tree, 'children' | 'nodes'>, rect: ArrayLike<number>, wx: number, wy: number): number {
+  const on = (i: number) => wx >= rect[i * 4] && wy >= rect[i * 4 + 1] && wx <= rect[i * 4] + rect[i * 4 + 2] && wy <= rect[i * 4 + 1] + rect[i * 4 + 3]
+  const product = tree.children[0].find(on)
+  if (product == null) return -1
+  return tree.children[product].find(c => !!tree.nodes[c].cell && on(c)) ?? product
+}
+
+/** A press that moves this far or less (CSS px) is a click, which names a place; further is a drag, which steers the view. */
+const CLICK_PX = 4
+
+/** Strategy-game minimap: the top two levels and the viewport; click to go to a place, drag to steer. */
 export class Minimap {
+  /** A click: the world point under it. */
   onPick: (wx: number, wy: number) => void = () => {}
+  /** A drag begins, before the view moves. */
+  onGrab: () => void = () => {}
   /** Dragging on the minimap moves the camera continuously, like an RTS. */
   onDrag: (wx: number, wy: number) => void = () => {}
+  /** A drag is let go. */
+  onDrop: () => void = () => {}
   private scale = 1
   private ox = 0
   private oy = 0
@@ -20,11 +39,25 @@ export class Minimap {
     this.canvas = canvas; this.tree = tree; this.world = world
     const toWorld = (e: PointerEvent): [number, number] => [(e.offsetX - this.ox) / this.scale, (e.offsetY - this.oy) / this.scale]
     canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return
       canvas.setPointerCapture(e.pointerId)
-      this.onPick(...toWorld(e))
-      const move = (m: PointerEvent) => this.onDrag(...toWorld(m))
+      const x0 = e.offsetX, y0 = e.offsetY
+      let dragging = false
+      const move = (m: PointerEvent) => {
+        if (!dragging && Math.hypot(m.offsetX - x0, m.offsetY - y0) <= CLICK_PX) return
+        if (!dragging) { dragging = true; this.onGrab() }
+        this.onDrag(...toWorld(m))
+      }
+      const end = (u: PointerEvent) => {
+        canvas.removeEventListener('pointermove', move)
+        canvas.removeEventListener('pointerup', end)
+        canvas.removeEventListener('pointercancel', end)
+        if (dragging) this.onDrop()
+        else if (u.type === 'pointerup') this.onPick(...toWorld(u))
+      }
       canvas.addEventListener('pointermove', move)
-      canvas.addEventListener('pointerup', () => canvas.removeEventListener('pointermove', move), { once: true })
+      canvas.addEventListener('pointerup', end)
+      canvas.addEventListener('pointercancel', end)
     })
   }
 

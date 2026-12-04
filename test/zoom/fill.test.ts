@@ -45,6 +45,21 @@ describe('fillPan', () => {
     expect(fillPan([[400, 300, 100, 100]], area, 0.5)).toBeNull()
   })
 
+  it('measures over the whole map, and brings in part of a neighbour too wide to bring whole', () => {
+    // 1440, the program's empty corner after a minimap drag: a row of cards along the top of a 1050 x 848 stage, and off
+    // its left edge a neighbouring product's band (1557 wide) with its columns under it. 14% of the stage is covered, 16%
+    // of the band above the minimap (the largest clear area): no fill was asked.
+    const stage: R = [0, 0, 1050, 848], above: R = [0, 0, 1050, 716]
+    const faces: R[] = []
+    for (const x of [225, 473, 721, 969]) faces.push([x, 3, 228, 80], [x + 12, 95, 204, 120])
+    faces.push([-1558, 516, 1557, 78], [-1540, 600, 1520, 240])
+    expect(coverShare(faces, stage)).toBeLessThan(0.15)
+    expect(fillPan(faces, above, 0.15)).toBeNull()
+    const pan = fillPan(faces, above, 0.15, 12, stage)!
+    expect(pan[0]).toBeGreaterThan(0)
+    expect(coverShare(faces, stage, ...pan)).toBeGreaterThanOrEqual(0.15)
+  })
+
   it('handles negative positions and faces larger than the map', () => {
     const big: R = [-5000, -4000, 3000, 3000]
     const pan = fillPan([big], area, 0.5)!
