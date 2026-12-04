@@ -6993,6 +6993,58 @@ try {
   }
   // ======== end round thirteen faces
 
+  // ======== Round fourteen notices (council N1-N7): a notice says which product it is about and its Show goes there,
+  // to the very change, with focus on it; a batch names the selected card; the words fit; forms answer the user.
+  {
+    const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open14 = async (size, q = '') => {
+      const [viewport, opt] = V14[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go14(p, q)
+      return p
+    }
+    const go14 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p) }
+    const shot14 = (p, name) => p.screenshot({ path: `${SHOTS}/R14N-${name.replace(/\W+/g, '-')}.png` })
+    const look14 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), log: document.getElementById('log-title').textContent }))
+    const harbor14 = () => api('/api/products/harbor')
+    const post14 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r14-notices', reason: 'Round fourteen notices check', ops }) })).seq
+    const undo14 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const note14 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden && document.querySelector('#undo-note button')?.dataset.act === 'live-show', null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    const focus14 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { tag: a.tagName, id: a.id, act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 && r.height > 0, text: a.textContent.trim().slice(0, 60) } })
+    const upd14 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const EXPORT14 = 'Move Export into the note menu'
+
+    // N1: a groomer's change to Harbor seen while you are in another product names Harbor, and Show goes to Harbor first,
+    // then to the very change: the card where it now is, the goal's plan, or a dropped card's row in Harbor's Changes with
+    // focus on its Undo (it opened Ledgerly's Changes on an unrelated row at 320, and Trailhead's at 200%; at 1440 nothing
+    // was said, Ledgerly's log in view).
+    for (const [size, from] of [['d1440', 'p:ledgerly'], ['z200', 'p:trailhead'], ['p390', 'p:ledgerly'], ['p320', 'p:ledgerly']]) {
+      const p = await open14(size, `?in=${from}`), week = (await harbor14()).plans.week
+      for (const [kind, ops, expect] of [
+        ['drop', [upd14('export-menu', { status: 'open' }, { status: 'dropped' })], (v, f, seq) => v.log === 'Changes in Harbor Notes' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen],
+        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], v => v.here === 'h:harbor:month' && v.sel === 'i:export-menu'],
+        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], v => v.sel === 'i:export-menu' && v.here === 'd:harbor'],
+        ['goal', [{ op: 'plan.set', before: week, after: { ...week, goal: 'Nobody loses a note offline, ever.' } }], v => v.here === 'h:harbor:week' && v.sel === 'h:harbor:week'],
+        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], v => v.sel === 'i:export-menu' && v.here.startsWith('h:harbor:')],
+      ]) {
+        const seq = await post14(ops), said = await note14(p)
+        if (kind === 'drop') await shot14(p, `N1-${size}-${kind}-notice`)
+        if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
+        const v = await look14(p), f = await focus14(p)
+        check(`R14 N1 ${size} from ${from}: the groomer's ${kind} in Harbor names Harbor Notes, and Show goes there, to the change`, !!said && said.startsWith('Groomer ') && said.endsWith(' in Harbor Notes') && expect(v, f, seq), `"${said}"; ${JSON.stringify(v)} ${JSON.stringify(f)}`)
+        if (kind === 'drop' || kind === 'move') await shot14(p, `N1-${size}-${kind}-show`)
+        await undo14(seq); await p.waitForTimeout(300)
+        await go14(p, `?in=${from}`)
+      }
+      await p.context().close()
+    }
+  }
+  // ======== end round fourteen notices
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

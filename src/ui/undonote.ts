@@ -18,12 +18,13 @@ const SHOW_MS = 5000
 const clip = (s: string, n = 48) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s }
 
 /**
- * A notice's words: what was done, the card's name (quoted; none for "2 cards"), the result ("to This month"), and a
- * second name after it (a rename's new name, quoted; null for none).
+ * A notice's words: what was done, the card's name (quoted; none for "2 cards"), the result ("to This month"), a
+ * second name after it (a rename's new name, quoted; null for none), and words after the names that are never cut
+ * ("and 1 more", "in Harbor Notes"; '' for none).
  */
-export type Words = { lead: string; title: string | null; tail: string; next: string | null }
+export type Words = { lead: string; title: string | null; tail: string; next: string | null; after: string }
 /** The words as one line of text. */
-export const say = (w: Words) => [w.lead, w.title != null ? `"${w.title}"` : '', w.tail, w.next != null ? `"${w.next}"` : ''].filter(Boolean).join(' ')
+export const say = (w: Words) => [w.lead, w.title != null ? `"${w.title}"` : '', w.tail, w.next != null ? `"${w.next}"` : '', w.after].filter(Boolean).join(' ')
 
 /** Where the change the notice names stands: just made, undone, or redone; its button takes the step back. */
 type Step = 'did' | 'undone' | 'redone'
@@ -51,7 +52,7 @@ function wire(el: HTMLElement) {
 
 /** The notice's words for an offer: 'Marked done "…"', 'Undone: marked done "…"', 'Redone: marked done "…"', and its button. */
 export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: string; next?: string | null }): { what: string; words: Words; word: 'Undo' | 'Redo' } {
-  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: clip(o.title), tail: o.tail ?? '', next: o.next != null ? clip(o.next) : null }
+  const words = { lead: o.step === 'did' ? o.did : `${o.step === 'undone' ? 'Undone' : 'Redone'}: ${o.did.toLowerCase()}`, title: clip(o.title), tail: o.tail ?? '', next: o.next != null ? clip(o.next) : null, after: '' }
   return { what: say(words), words, word: o.step === 'undone' ? 'Redo' : 'Undo' }
 }
 
@@ -89,7 +90,7 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
   showMs = ms
   const quoted = (s: string | null, gap: boolean) => (s != null ? [gap ? ' "' : '"', h('span', { class: 't', 'data-full': s }, s), '"'] : [])
   el.replaceChildren(
-    h('span', { class: 'what' }, words.lead, ...quoted(words.title, !!words.lead), words.tail ? ` ${words.tail}` : '', ...quoted(words.next, true)),
+    h('span', { class: 'what' }, words.lead, ...quoted(words.title, !!words.lead), words.tail ? ` ${words.tail}` : '', ...quoted(words.next, true), words.after ? ` ${words.after}` : ''),
     h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
     h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
   el.hidden = false
@@ -110,16 +111,18 @@ function show(o: Offer) {
 /**
  * What a change the groomer made says where the change log is out of sight: 'Groomer moved "…" to This month', and the
  * card its Show goes to; a plan's goal names its horizon ('Groomer changed This week's goal'), whose Show goes to that
- * horizon's column; null for a change of no card or plan (a source read) or not the groomer's.
+ * horizon's column; null for a change of no card or plan (a source read) or not the groomer's. Seen from outside the
+ * product (`from` the product the view is in, null for the portfolio), it names the product: '… in Harbor Notes'.
  */
-export function liveWords(c: Change, st: ProductState): { what: string; words: Words; node: string } | null {
+export function liveWords(c: Change, st: ProductState, from: string | null): { what: string; words: Words; node: string } | null {
   if (c.actor !== 'groomer') return null
+  const after = from === st.product.id ? '' : `in ${st.product.name}`
   const cards = c.ops.flatMap(op => (op.op === 'item.update' ? [op.id] : op.op === 'item.create' ? [op.item.id] : []))
   const plan = c.ops.find(op => op.op === 'plan.set'), hz = plan?.op === 'plan.set' ? (plan.after ?? plan.before)?.horizon : undefined
-  if (!cards.length && hz) return { what: `Groomer changed ${horizonName(hz)}'s goal`, words: { lead: `Groomer changed ${horizonName(hz)}'s goal`, title: null, tail: '', next: null }, node: horizonNodeId(st.product.id, hz) }
+  if (!cards.length && hz) { const words = { lead: `Groomer changed ${horizonName(hz)}'s goal`, title: null, tail: '', next: null, after }; return { what: say(words), words, node: horizonNodeId(st.product.id, hz) } }
   if (!cards.length) return null
   const node = `i:${cards[0]}`, title = (id: string) => clip(st.items.find(i => i.id === id)?.title ?? id)
-  const out = (lead: string, name: string | null, tail = '', next: string | null = null) => { const words = { lead: `Groomer ${lead}`, title: name, tail, next }; return { what: say(words), words, node } }
+  const out = (lead: string, name: string | null, tail = '', next: string | null = null) => { const words = { lead: `Groomer ${lead}`, title: name, tail, next, after }; return { what: say(words), words, node } }
   if (c.ops.length > 1) return new Set(cards).size === 1 ? out('changed', title(cards[0])) : out(`changed ${new Set(cards).size} cards`, null)
   const op = c.ops[0]
   if (op.op === 'item.create') return out('added', clip(op.item.title), `to ${horizonName(op.item.horizon)}`)

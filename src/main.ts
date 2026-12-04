@@ -1,7 +1,7 @@
 import { Application } from 'pixi.js'
 import type { Change, Evidence, ProductId, ProductState, Source } from './core/types.ts'
 import { api, ApiError } from './api.ts'
-import { buildBacklog, type Backlog, type NodeData } from './model.ts'
+import { buildBacklog, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
@@ -261,7 +261,7 @@ class App implements Ctx {
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded')
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
-    const was = this.view(), t0 = this.backlog.tree
+    const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -272,7 +272,7 @@ class App implements Ctx {
     // the place and the address are the view's, and Show goes to the card where it now is.
     if (held && others.length && s > 0 && place > 0 && !t.isAncestor(place, s)) {
       const c = others.at(-1)!, d = this.backlog.data[s], column = this.backlog.data[this.columnOf(s)]
-      const words = liveWords(c, st)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null }
+      const words = liveWords(c, st, from)?.words ?? { lead: '', title: d.title, tail: `moved ${c.undoes != null ? 'back ' : ''}to ${column.title}`, next: null, after: '' }
       this.renderer.selected = -1
       this.dirty = true
       this.refreshPanels()
@@ -282,7 +282,10 @@ class App implements Ctx {
     // Where the log is out of sight (a phone, 200% on Details), a groomer's change would leave the view without a word: the
     // notice says it. Its Show goes to the card where it now is, glowing (it vanished from This week with no notice); to a
     // goal's horizon, its plan in Details; and to a card gone from the map (dropped), its row in Changes with its Undo.
-    const said = this.log.getClientRects().length ? null : others.map(c => ({ c, w: liveWords(c, st) })).filter(x => !!x.w).at(-1)
+    // A change to another product than the one the log is about (Ledgerly's log on a desktop) is out of sight too: the
+    // notice names that product, and Show goes there first.
+    const unseen = !this.log.getClientRects().length || (from != null && from !== id)
+    const said = unseen ? others.map(c => ({ c, w: liveWords(c, st, from) })).filter(x => !!x.w).at(-1) : null
     if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq))
   }
 
@@ -303,12 +306,13 @@ class App implements Ctx {
   /**
    * A notice's Show: a card where it now is, as every move rests (restAfterChange's rule), its column framed as
    * ?in=<column>&at=<card>, glowing; a column (a goal changed) as the place, selected, its plan in Details; a card no
-   * longer on the map, change `seq` of product `pid` in Changes, its row in view and focus on its Undo.
+   * longer on the map, change `seq` of product `pid` in Changes, its row in view and focus on its Undo; seen from
+   * another product, the view first goes to the column the card left, so the log is that product's.
    */
   private showCard(node: string, pid?: ProductId, seq?: number) {
-    const i = this.backlog.tree.byId.get(node) ?? -1
+    const t = this.backlog.tree, i = t.byId.get(node) ?? -1
     if (i > 0) {
-      const column = !!this.backlog.tree.nodes[i].cell
+      const column = !!t.nodes[i].cell
       this.restOn(column ? i : this.columnOf(i), i)
       this.renderer.flash([node], performance.now())
       this.dirty = true
@@ -318,6 +322,11 @@ class App implements Ctx {
       return
     }
     if (pid == null || seq == null) return
+    if (this.contextProduct() !== pid) {
+      const hz = this.model.states.get(pid)?.items.find(x => itemId(x.id) === node)?.horizon
+      const k = (hz && t.byId.get(horizonNodeId(pid, hz))) || t.byId.get(productNodeId(pid)) || -1
+      if (k > 0) this.restOn(k, -1)
+    }
     openSheet('log')
     const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
     if (!row) return
