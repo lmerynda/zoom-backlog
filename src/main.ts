@@ -284,6 +284,9 @@ class App implements Ctx {
       liveNotice({ what: say(words), words }, () => this.showCard(d.id))
       return
     }
+    // A change made elsewhere took the selected card off the map (dropped): the view eases to the place's rest frame, as
+    // for a move out (1440: This week stayed at z 6.49 with 310 x 142 cards where a fresh load gives 10.94).
+    if (held && others.length && s <= 0 && place > 0 && !this.gesturing()) { const f = this.linkFrame(place, -1); this.aimAt(f.node, f.view) }
     // Where the log is out of sight (a phone, 200% on Details), a groomer's change would leave the view without a word: the
     // notice says it. Its Show goes to the card where it now is, glowing (it vanished from This week with no notice); to a
     // goal's horizon, its plan in Details; and to a card gone from the map (dropped), its row in Changes with its Undo.
@@ -723,7 +726,11 @@ class App implements Ctx {
 
   /** The view goes to place `place` (0 the portfolio) framed as its link frames it, card `at` selected (-1 none), as a step Back returns from. */
   private restOn(place: number, at: number) {
-    const from = this.view()
+    const from = this.view(), t = this.backlog.tree
+    // The card selected is drawn where the view rests, its name on the map: a card inside an epic, folded at its column's
+    // landing, rests on the epic's landing (Show on the queue framed This week: none of its words drawn, the ring on
+    // "Sync you can trust").
+    if (at > 0 && place > 0) { const holder = t.parent[at]; if (holder !== place && t.nodes[holder].kind === 'epic' && t.isAncestor(place, holder)) place = holder }
     this.upTo = null
     this.ensureFor(place)
     const f = this.linkFrame(place, at)
@@ -1483,6 +1490,9 @@ class App implements Ctx {
     if (c.band && from != null && z >= from * 0.999 && z > c.z * 1.02) return
     // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
     if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
+    // A zoom in held still at its ceiling moves nothing: it never pans onto a card holding the place (1440, at the dark
+    // flash's landing a second notch over the Sync epic's pinned label panned onto the epic, the place going up to it).
+    if (from != null && this.wheelBy > 1 && Math.abs(z / from - 1) < 1e-3) return
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
     const [px, py] = this.cam.toScreen(x, y)
@@ -1828,7 +1838,13 @@ class App implements Ctx {
     if (!chip.stub) { this.select(chip.id, true); return }
     const lit = this.view().selected === chip.src ? litLinkOn(chip.src) : null
     if (lit) { this.select(lit, true); return }
-    if (this.view().selected !== chip.src) this.select(chip.src)
+    if (this.view().selected !== chip.src) {
+      // The card the link leaves is drawn where it is selected: one inside a folded epic rests on the epic's landing
+      // (restOn), never selected as a 50 x 29 px box at the sheet's edge with the epic ringed (320, Q3 2027).
+      const t = this.backlog.tree, src = t.byId.get(chip.src) ?? -1, holder = src > 0 ? t.parent[src] : -1
+      if (holder > 0 && t.nodes[holder].kind === 'epic' && this.renderer.innerShown(holder) < 0.5) this.restOn(holder, src)
+      else this.select(chip.src)
+    }
     if (!focusLink(this.details, chip.src, chip.id)) { this.select(chip.id, true); return }
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
       // The sheet opens under the finger: the tap's own click, hit-tested after the lift, would land on what it put there

@@ -7203,7 +7203,7 @@ try {
           for (let k = 0; k < 2; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(200); await rest15(p); zs.push(await look15(p)) }
           const why = await p.evaluate(zs => {
             const up = (from, to) => { if (from === to) return false; if (!to) return true; for (let k = window.__zbParent(from); k; k = window.__zbParent(k)) if (k === to) return true; return false }
-            const item = id => /^i:/.test(id) && !window.__zb.children(id).length
+            const item = id => id.startsWith('i:') && !window.__zb.children(id).length
             const out = []
             for (let k = 1; k < zs.length; k++) {
               if (zs[k].z < zs[k - 1].z * 0.995) out.push(`notch ${k} zoomed out`)
@@ -7240,9 +7240,11 @@ try {
       for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) pages.push([size, await open15(size, '?in=p:ledgerly')])
       const old = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').title
       await post15([{ op: 'item.update', id: 'sync-queue', before: { title: old }, after: { title: 'Save the unsent edit queue before closing a note' } }])
-      for (const [size, p] of pages) {
-        const said = await note15(p)
-        await p.locator('#undo-note [data-act="live-show"]').click(); await p.waitForTimeout(200); await rest15(p)
+      // Every page's Show at once: the notice is up six seconds.
+      const saids = await Promise.all(pages.map(async ([, p]) => { const said = await note15(p); await p.locator('#undo-note [data-act="live-show"]').click(); return said }))
+      for (const [k, [size, p]] of pages.entries()) {
+        const said = saids[k]
+        await p.waitForTimeout(200); await rest15(p)
         const v = await look15(p), d = await drawn15(p, 'i:sync-queue')
         check(`R15 C2 ${size}: Show on a groomer's rename of the queue, seen from Ledgerly, selects it and lands where its name is drawn, ringed`, !!said && v.sel === 'i:sync-queue' && d.drawn && d.words.join(' ').startsWith('Save the unsent') && d.ring === 'i:sync-queue', `"${said}" ${JSON.stringify(v)} ${JSON.stringify(d)}`)
         await shot15(p, `C2-${size}-show-nested`)
@@ -7266,6 +7268,24 @@ try {
         await shot15(p, `C3-${size}-${after}`)
         await undo15(); await p.context().close()
       }
+    }
+
+    // C5: on Atlas Payments' Q3 2027, a tap on a link's "+N link" stub selects the card the link leaves, an item inside a
+    // folded epic: the view rests where that card is drawn whole, its name on the stage, ringed (320: a 50 x 29 px box at
+    // the sheet's edge, the epic ringed).
+    for (const size of ['p320', 'p390', 'z200']) {
+      const p = await open15(size, '?in=h:atlas-payments:2027-Q3'), box = await p.locator('#canvas').boundingBox()
+      const s = (await p.evaluate(() => window.__zbChips().filter(c => c.stub).map(c => ({ src: c.src, box: [c.x, c.y, c.w, c.h] }))))[0]
+      if (s) {
+        const x = box.x + s.box[0] + s.box[2] / 2, y = box.y + s.box[1] + s.box[3] / 2
+        if (size.startsWith('p')) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y)
+        await p.waitForTimeout(500); await rest15(p); await p.waitForTimeout(300); await rest15(p)
+      }
+      const v = await look15(p), d = v.sel ? await drawn15(p, v.sel) : null
+      const whole = d?.box && await p.evaluate(r => { const c = document.getElementById('canvas').getBoundingClientRect(); return r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= c.width + 0.5 && r[1] + r[3] <= c.height + 0.5 }, d.box)
+      check(`R15 C5 ${size}: a tap on Q3 2027's link stub selects the card the link leaves and rests where it is drawn whole and named, ringed`, !!s && !!d && d.drawn && whole && d.words.length > 0 && d.ring === v.sel, `stub ${JSON.stringify(s?.box)} ${JSON.stringify(v)} ${JSON.stringify(d)}`)
+      await shot15(p, `C5-${size}-stub-tap`)
+      await p.context().close()
     }
   }
   // ======== end Round fifteen camera
