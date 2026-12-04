@@ -6175,9 +6175,9 @@ try {
       check('R11 K5 1440: wheeling in over This week, it is the place once it covers 0.4 of the map\'s short side', v.here === 'h:harbor:week' && v.crumbs.at(-1) === 'This week' && v.details === 'This week', `${say11(v)} shown ${Math.round(s.w)}x${Math.round(s.h)} crumbs ${v.crumbs.join(' > ')}`)
       await p.context().close()
       const q = await open11('d1440', '?in=p:harbor')
-      await q.locator('#canvas').focus(); await q.keyboard.press('+'); await after11(q); await q.keyboard.press('+'); await after11(q)
+      await q.locator('#canvas').focus(); await q.keyboard.press('+'); await after11(q)
       const w = await look11(q)
-      check('R11 K5 1440: + twice from the product, nothing pointed at or selected, is in This week', w.here === 'h:harbor:week' && w.crumbs.at(-1) === 'This week', say11(w))
+      check('R11 K5 1440: + from the product, nothing pointed at or selected, is in This week in one press (round thirteen P4)', w.here === 'h:harbor:week' && w.crumbs.at(-1) === 'This week', say11(w))
       await q.context().close()
     }
 
@@ -6621,6 +6621,33 @@ try {
       const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
       check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
       await shot13(p, 'P2-390-stub-sheet')
+      await p.context().close()
+    }
+
+    // P4: on a desktop, + at the portfolio with the pointer off the map and nothing selected enters its first product in
+    // one press (it zoomed 1.5x and entered on the second), and - from inside it returns to the portfolio's frame in one
+    // press (it stayed inside); under reduced motion each press paints one zoom change (1.320 -> 1.980 -> 3.938).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open13(size), a = await look13(p), first = (await p.evaluate(() => window.__zb.children('')))[0].id
+      await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
+      await p.keyboard.press('+'); await p.waitForTimeout(150); await rest13(p)
+      const b = await look13(p)
+      await p.keyboard.press('-'); await p.waitForTimeout(150); await rest13(p)
+      const c = await look13(p)
+      check(`R13 P4 ${size}: + at the portfolio enters its first product in one press, and - returns to the portfolio's frame in one`, b.here === first && c.here === '' && Math.abs(c.z / a.z - 1) < 0.005, `${a.z.toFixed(3)} -> + ${b.here} ${b.z.toFixed(3)} -> - "${c.here}" ${c.z.toFixed(3)}; first ${first}`)
+      await p.context().close()
+    }
+    {
+      const p = await open13('d1440', '', { reducedMotion: 'reduce' })
+      await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
+      const press = async key => {
+        await p.evaluate(() => { window.__tl13 = [window.__zb.zoom()]; const t0 = performance.now(); const f = () => { window.__tl13.push(window.__zb.zoom()); if (performance.now() - t0 < 1100) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+        await p.keyboard.press(key); await p.waitForTimeout(1200)
+        const tl = await p.evaluate(() => window.__tl13)
+        return { moves: tl.filter((z, k) => k > 0 && Math.abs(Math.log(z / tl[k - 1])) > 1e-6).length, from: tl[0], to: tl.at(-1), here: (await look13(p)).here }
+      }
+      const steps = [await press('+'), await press('+'), await press('-')]
+      check('R13 P4 1440 reduced motion: each + and - paints one zoom change, into the product, This week, and back out', steps.every(s => s.moves === 1) && steps[0].here === 'p:harbor' && steps[1].here === 'h:harbor:week' && steps[2].here === 'p:harbor', steps.map(s => `${s.here} ${s.from.toFixed(3)}->${s.to.toFixed(3)} in ${s.moves}`).join(' | '))
       await p.context().close()
     }
 

@@ -1309,6 +1309,13 @@ class App implements Ctx {
   private keyZoom(f: number) {
     const place = this.where().at(-1)!, cx = this.cam.w / 2, cy = this.cam.h / 2
     const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
+    // On a desktop too a press is one landing, as Help says (it zoomed 1.5x and entered on the second press, painting
+    // two zoom changes under reduced motion): + goes into that card, landing as a dive does; - steps up to the card
+    // holding the place, or the portfolio's frame, as Escape does. Past an item, + zooms on and says there is no further.
+    if (!this.builds?.read && this.zoomFrom == null) {
+      if (into > 0) { this.selectWithin(this.flyToNode(into, true)); return }
+      if (f < 1 && place > 0) { this.goUp(); return }
+    }
     if (card <= 0) { this.zoomBy(f, cx, cy); return }
     const [x, y, w, hh] = this.rectOf(card), [sx, sy] = this.cam.toScreen(x, y), z = this.cam.z
     const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(this.cam.w, sx + w * z), y1 = Math.min(this.cam.h, sy + hh * z)
