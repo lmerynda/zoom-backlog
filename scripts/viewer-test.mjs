@@ -7017,12 +7017,14 @@ try {
     const focus14 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { tag: a.tagName, id: a.id, act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 && r.height > 0, text: a.textContent.trim().slice(0, 60) } })
     const upd14 = (id, before, after) => ({ op: 'item.update', id, before, after })
     const EXPORT14 = 'Move Export into the note menu'
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
 
     // N1: a groomer's change to Harbor seen while you are in another product names Harbor, and Show goes to Harbor first,
     // then to the very change: the card where it now is, the goal's plan, or a dropped card's row in Harbor's Changes with
     // focus on its Undo (it opened Ledgerly's Changes on an unrelated row at 320, and Trailhead's at 200%; at 1440 nothing
     // was said, Ledgerly's log in view).
-    for (const [size, from] of [['d1440', 'p:ledgerly'], ['z200', 'p:trailhead'], ['p390', 'p:ledgerly'], ['p320', 'p:ledgerly']]) {
+    for (const [size, from] of [['d1440', 'p:ledgerly'], ['d1920', 'p:ledgerly'], ['z200', 'p:trailhead'], ['p390', 'p:ledgerly'], ['p320', 'p:ledgerly'], ['d1440', 'p:atlas-payments'], ['p390', 'p:atlas-payments']]) {
       const p = await open14(size, `?in=${from}`), week = (await harbor14()).plans.week
       for (const [kind, ops, expect] of [
         ['drop', [upd14('export-menu', { status: 'open' }, { status: 'dropped' })], (v, f, seq) => v.log === 'Changes in Harbor Notes' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen],
@@ -7032,11 +7034,11 @@ try {
         ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], v => v.sel === 'i:export-menu' && v.here.startsWith('h:harbor:')],
       ]) {
         const seq = await post14(ops), said = await note14(p)
-        if (kind === 'drop') await shot14(p, `N1-${size}-${kind}-notice`)
+        if (kind === 'drop') await shot14(p, `N1-${size}-${from}-${kind}-notice`)
         if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
         const v = await look14(p), f = await focus14(p)
         check(`R14 N1 ${size} from ${from}: the groomer's ${kind} in Harbor names Harbor Notes, and Show goes there, to the change`, !!said && said.startsWith('Groomer ') && said.endsWith(' in Harbor Notes') && expect(v, f, seq), `"${said}"; ${JSON.stringify(v)} ${JSON.stringify(f)}`)
-        if (kind === 'drop' || kind === 'move') await shot14(p, `N1-${size}-${kind}-show`)
+        if (kind === 'drop' || kind === 'move') await shot14(p, `N1-${size}-${from}-${kind}-show`)
         await undo14(seq); await p.waitForTimeout(300)
         await go14(p, `?in=${from}`)
       }
@@ -7171,8 +7173,6 @@ try {
     // N7: a groom pass's log row headed "groomed" reads "Groomer read 3 sources"; search's horizon hit found by its goal
     // shows the goal line ("This month" for "sync" said nothing of why).
     {
-      const { execFileSync } = await import('node:child_process')
-      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
       const p = await open14('d1440', '?in=p:atlas-payments')
       const heads = await p.evaluate(() => [...document.querySelectorAll('#log li.change .reason')].map(r => r.textContent))
       check('R14 N7 1440 program: no change-log headline is the bare word "groomed"; a groom pass reads "Groomer read N sources"', heads.length > 0 && !heads.some(t => /^\s*\S+\s*$/.test(t)) && heads.some(t => /^Groomer read \d+ sources?$/.test(t)), JSON.stringify(heads.slice(0, 6)))
