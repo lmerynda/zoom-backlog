@@ -7,7 +7,7 @@ import { clear, h } from './dom.ts'
 import { markFound } from './details.ts'
 
 /** Where a hit was found when it is not a card's own name: the text, the hit at [at, at + len), and what it is. */
-export interface Found { kind: 'quote' | 'summary' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
+export interface Found { kind: 'quote' | 'summary' | 'goal' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
 export interface Hit { id: string; score: number; found?: Found }
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
@@ -60,14 +60,16 @@ export function search(bl: Backlog, query: string): Hit[] {
   bl.data.forEach((d, i) => {
     // An epic drawn in several horizons is listed once, by its home card.
     if (!i || (d as { copyOf?: string | null }).copyOf) return
-    let s = Math.max(match(q, d.title), d.goal ? match(q, d.goal) - 30 : -1)
+    const byTitle = match(q, d.title), byGoal = d.goal ? match(q, d.goal) - 30 : -1
+    let s = Math.max(byTitle, byGoal)
+    // A horizon found by its goal, not its name, shows the goal line ("This month" for "sync" said nothing of why).
+    let found: Found | undefined = byGoal > byTitle && byGoal >= 0 ? { kind: 'goal', text: d.goal!, ...(locate(d.goal!, q) ?? { at: 0, len: 0 }) } : undefined
     // Words read against where a card sits and its name together ("Atlas Payments Q3 2027"): every word is found,
     // and the card whose own name holds more of them ranks first (the quarter before the items inside it).
     if (qw.length > 1) {
       const title = d.title.toLowerCase(), hay = `${wherePath(bl, d.id).toLowerCase()} ${title}`
-      if (qw.every(w => hay.includes(w))) s = Math.max(s, 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length)
+      if (qw.every(w => hay.includes(w))) { const by = 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length; if (by > s) { s = by; found = undefined } }
     }
-    let found: Found | undefined
     if (s < QUOTE_SCORE) {
       for (const ev of quotesOf(d)) {
         const m = locate(ev.quote, q)
@@ -211,7 +213,7 @@ export class SearchBox {
       // A hit in a quote or a summary shows the words around it under the row's name, the hit marked.
       const snip = f && f.kind !== 'source' ? snippet(f.text, f.at, f.len) : null
       const open = f?.kind === 'quote' ? '“' : '', shut = f?.kind === 'quote' ? '”' : ''
-      const said = snip ? `, ${f!.kind === 'quote' ? 'quote' : 'summary'}: ${open}${f!.text}${shut}` : ''
+      const said = snip ? `, ${f!.kind}: ${open}${f!.text}${shut}` : ''
       // A long name or path ends in an ellipsis; the row's tooltip and its accessible name hold both whole.
       this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: [k === this.at ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': k === this.at, 'aria-label': `${name}, ${where}${said}`, title: `${name}: ${where}${said}`, onclick: () => void this.pick(hit) },
         h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, name), h('span', { class: 'r-where' }, where),

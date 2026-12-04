@@ -197,7 +197,7 @@ During a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing 
 to the page, so a tap selects the card that was under the finger at touch-down and a notch zooms by its usual step.
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
 Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
-whole product the view is in (its label says "Fit: show this product"), then the whole portfolio ("Fit: show everything").
+whole product the view is in (its label says "Fit: the whole product in view"), then the whole portfolio ("Fit: everything in view").
 The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at
 least 1.15 times larger, across its width, top first, to be read by panning down. Arrows select only cards that are
 drawn. A click on a link's chip at the map's edge goes to the card it names. A link's `in` is the place

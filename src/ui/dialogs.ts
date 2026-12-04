@@ -20,6 +20,23 @@ function dialog(id: string, title: string, form: HTMLFormElement) {
   return dlg
 }
 
+/** Puts a form's error in its line, naming the field it is about (`for`), or clears it (null). */
+function say(err: HTMLElement, text: string | null, field?: string) {
+  err.textContent = text ?? ''
+  if (field) err.dataset.for = field
+  else delete err.dataset.for
+}
+
+/**
+ * A field's error goes as soon as the user answers it: the first character that is not a space, or a chosen file
+ * ("Paste some text or choose a file" stayed under a filled box). `missing` says, per field, whether it is still empty.
+ */
+function answered(form: HTMLFormElement, err: HTMLElement, missing: Record<string, () => boolean>) {
+  const check = () => { const f = err.dataset.for; if (f && missing[f] && !missing[f]()) say(err, null) }
+  form.addEventListener('input', check)
+  form.addEventListener('change', check)
+}
+
 export function addMaterialDialog(product: Product, done: () => void, notice: (t: string) => void) {
   const kind = h('select', { name: 'kind' },
     h('option', { value: 'transcript' }, 'Meeting transcript'), h('option', { value: 'notes' }, 'Notes'), h('option', { value: 'document' }, 'Document'))
@@ -43,13 +60,15 @@ export function addMaterialDialog(product: Product, done: () => void, notice: (t
     h('label', null, 'Text', text), h('label', null, 'Or a file (.txt, .md, .vtt, .srt)', file), err,
     h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Cancel')))
   const dlg = dialog('dlg-material', 'Add material', form)
+  const missing = { title: () => !title.value.trim(), text: () => !file.files?.length && !text.value.trim() }
+  answered(form, err, missing)
   form.addEventListener('submit', async e => {
     e.preventDefault()
-    err.textContent = ''
+    say(err, null)
     const meta = { kind: kind.value as SourceKind, title: title.value.trim(), occurredOn: date.value }
     const f = file.files?.[0]
-    if (!meta.title) { err.textContent = 'Give the material a title.'; return }
-    if (!f && !text.value.trim()) { err.textContent = 'Paste some text or choose a file.'; return }
+    if (missing.title()) { say(err, 'Give the material a title.', 'title'); return }
+    if (missing.text()) { say(err, 'Paste some text or choose a file.', 'text'); return }
     submit.disabled = true
     try {
       if (f) await api.uploadSource(product.id, f, meta)
@@ -58,7 +77,7 @@ export function addMaterialDialog(product: Product, done: () => void, notice: (t
       notice(`Added "${meta.title}" to ${product.name}.`)
       done()
     } catch (x) {
-      err.textContent = x instanceof ApiError ? x.message : 'Could not reach the server.'
+      say(err, x instanceof ApiError ? x.message : 'Could not reach the server.')
       submit.disabled = false
     }
   })
@@ -74,16 +93,18 @@ export function newProductDialog(done: (id: ProductId) => void) {
     h('label', null, 'Name', name), h('label', null, 'Vision', vision), err,
     h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Cancel')))
   const dlg = dialog('dlg-product', 'New product', form)
+  const missing = { name: () => !name.value.trim() }
+  answered(form, err, missing)
   form.addEventListener('submit', async e => {
     e.preventDefault()
-    if (!name.value.trim()) { err.textContent = 'Give the product a name.'; return }
+    if (missing.name()) { say(err, 'Give the product a name.', 'name'); return }
     submit.disabled = true
     try {
       const p = await api.createProduct(name.value.trim(), vision.value.trim())
       dlg.close()
       done(p.id)
     } catch (x) {
-      err.textContent = x instanceof ApiError ? x.message : 'Could not reach the server.'
+      say(err, x instanceof ApiError ? x.message : 'Could not reach the server.')
       submit.disabled = false
     }
   })
