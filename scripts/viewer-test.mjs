@@ -5641,7 +5641,7 @@ try {
       const ov = (a, b) => a[0] < b[0] + b[2] - 0.5 && b[0] < a[0] + a[2] - 0.5 && a[1] < b[1] + b[3] - 0.5 && b[1] < a[1] + a[3] - 0.5
       const ring = sel && window.__zbRing() ? window.__zb.cardRect(window.__zbRing().id) : null
       return window.__zbChips().map(c => {
-        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1)
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
         const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
         const own = window.__zb.cardRect(c.near)
         const inOwn = pill[0] >= own[0] && pill[1] >= own[1] && pill[0] + pill[2] <= own[0] + own[2] && pill[1] + pill[3] <= own[1] + own[3]
