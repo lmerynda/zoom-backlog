@@ -8127,6 +8127,61 @@ try {
   }
   // ======== end round fifteen faces
 
+  // ======== Round sixteen faces (council F1-F4): nothing on the map is an empty outline, a cut band names itself at a
+  // size its slab warrants, only what is painted keeps chips off, and lines and the first-visit line keep clear.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open16 = async (size, q = '', welcomed = true) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes16[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(1200); await p.waitForFunction(() => window.__zb.settled()) }
+    const shot16 = (p, name) => p.screenshot({ path: `${SHOTS}/R16-${name}.png` })
+
+    // F1: a card the map's edge leaves too little of to name (a peek) carries its type's icon in the part that shows, or is not
+    // drawn: never an empty outline (1440 week: Later's 33 px sliver drew four blank rounded boxes, read as loading).
+    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3'], ['d1920', '?in=h:atlas-payments:2027-Q3']]) {
+      const p = await open16(size, q)
+      const r = await p.evaluate(() => {
+        const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, icons = window.__zbIcons()
+        return window.__zbCards().filter(c => c.peek).map(c => {
+          const [x, y, w, h] = c.box, v = [Math.max(0, x), Math.max(0, y), Math.min(W, x + w), Math.min(H, y + h)]
+          const icon = icons.find(([ix, iy, iw, ih]) => ix >= v[0] - 0.5 && iy >= v[1] - 0.5 && ix + iw <= v[2] + 0.5 && iy + ih <= v[3] + 0.5 && iw >= 11.5)
+          return `${c.id} ${icon ? 'icon' : 'bare'}`
+        })
+      })
+      const later = q === '?in=h:harbor:week' ? r.filter(c => /^i:(e-share|accounts|shortcuts) icon$/.test(c)).length : 3
+      check(`R16 F1 ${size} ${q}: every peek at the map's edge carries its 12 px type icon in the part that shows, none an empty outline`, r.length > 0 && r.every(c => c.endsWith(' icon')) && later === 3, JSON.stringify(r))
+      if (q === '?in=h:harbor:week') await shot16(p, 'F1-1440-week')
+      await p.context().close()
+    }
+    // F1: a cut card named by its pinned label leads it with its type's icon, as its face's name does (1440's cut This month
+    // after a re-rest: large boxes with a 12 px word in the corner).
+    {
+      const p = await open16('z200', '?in=h:harbor:week')
+      const r = await p.evaluate(() => {
+        const icons = window.__zbIcons()
+        return window.__zbText().filter(t => t.role === 'tsticky' && t.alpha > 0.5).map(t => {
+          const led = icons.some(([ix, iy, iw, ih]) => ix + iw <= t.box[0] + 0.5 && ix + iw >= t.box[0] - 12 && iy < t.box[1] + t.box[3] && iy + ih > t.box[1])
+          return `${t.id} ${led ? 'led' : 'bare'}`
+        })
+      })
+      check('R16 F1 200% This week: each cut neighbour card\'s pinned label leads with its type icon', r.length >= 2 && r.every(c => c.endsWith(' led')), JSON.stringify(r))
+      await shot16(p, 'F1-200-week')
+      await p.context().close()
+    }
+
+  }
+  // ======== end round sixteen faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

@@ -127,6 +127,12 @@ const LANED_FOOT = 1.5, LANED_SLACK = 6
 /** The strength of a card the map's edge leaves less of than NAMED_W x NAMED_H px: a hint of more beyond. */
 const PEEK = 0.4
 /**
+ * A peek's mark: its type's icon at this many CSS px, PEEK_PAD px inside the part of it that shows and clear of what floats
+ * over the map. A peek with no room for it is not drawn: an empty outline reads as a card still loading (1440 week: Later's
+ * 33 px sliver drew four blank boxes), and the column's own tint already says there is more beyond the edge.
+ */
+const PEEK_ICON_PX = 12, PEEK_PAD = 8
+/**
  * A card or band with this much of it on the map (CSS px wide and tall) says its name there (pinName): no visible thing on
  * the map is a blank box (200% This week: a 391 x 37 px card at the foot; 1440 Q3: 63 x 234 px of a quarter's band a side).
  */
@@ -1312,6 +1318,8 @@ export class Renderer {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
       if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
+    const mark = peek ? this.peekSpot([x, y, w, h]) : null
+    if (peek && !mark) return
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
     const aside = this.asideColumn(i)
@@ -1388,6 +1396,8 @@ export class Renderer {
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed })
     }
+    // At the strength the card would have unfaded: a faint icon would settle to nothing at rest.
+    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed })
     const inner = this.innerShown(i)
     if (inner > 0.02) {
       // An open card's rings go under its children: no ring line runs across a card inside it.
@@ -2294,10 +2304,16 @@ export class Renderer {
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
     if (this.shows(i, role)) return
-    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h]
-    for (const s of this.labelSpots(i, r, px, cut)) {
-      this.text(i, role, this.data[i].title, { k: 1, x: s.a, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
-      if (this.shows(i, role)) return
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h], d = this.data[i]
+    // A card's label leads with its type's icon, as its face's name does, where the spot holds both: a cut card is then
+    // more than a large box with a small word in its corner (1440's cut This month after a re-rest).
+    for (const lead of role === 'tsticky' ? [px * (ICON + ICON_GAP), 0] : [0]) {
+      for (const s of this.labelSpots(i, r, px, cut, lead)) {
+        this.text(i, role, d.title, { k: 1, x: s.a + lead, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room - lead, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
+        if (!this.shows(i, role)) continue
+        if (lead) this.icon(i, 'sicon', this.glyph(d), d.blockers ? COLORS.warn : mix(this.tone(d), 0xffffff, 0.45), { k: 1, x: s.a, y: s.top + (px * 1.2 - px * ICON) / 2, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px * ICON })
+        return
+      }
     }
   }
 
@@ -2306,7 +2322,7 @@ export class Renderer {
    * then (`cut`) on one ending in "…" that keeps eight characters, each at the part's top or foot in a stretch of that row
    * clear of what lies over the map. None: the card is a peek (holdsLabel).
    */
-  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
+  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean, lead = 0): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
     const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), out: { a: number; top: number; room: number; lines: number; whole: boolean }[] = []
     if (w < NAMED_W || h < NAMED_H) return out
     const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), title = this.data[i].title
@@ -2320,14 +2336,22 @@ export class Renderer {
           spans = spans.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, ax - 1)], [Math.max(a, ax + aw + 1), b]]).filter(([a, b]) => b - a > 0)
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
-          if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
-          const set = this.wrap(title, px, true, b - a, lines)
+          if (b - a - lead < NAMED_W - 2 * CUT_PAD_PX) break
+          const set = this.wrap(title, px, true, b - a - lead, lines)
           if (whole ? set.some(l => l.endsWith('…')) : set[0].replace('…', '').trimEnd().length < 8) continue
           out.push({ a, top, room: b - a, lines, whole })
         }
       }
     }
     return out
+  }
+
+  /** Where a peek `r` on screen sets its icon (PEEK_ICON_PX): at the top of the part that shows, else its foot; null where neither holds it. */
+  private peekSpot(r: [number, number, number, number]): [number, number] | null {
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), s = PEEK_ICON_PX, m = PEEK_PAD
+    if (w < s + 2 * m || h < s + 2 * m) return null
+    for (const top of [y + m, y + h - m - s]) if (!this.avoid.some(a => overlap([x + m - 4, top - 4, s + 8, s + 8], a))) return [x + m, top]
+    return null
   }
 
   /** Whether card i, `r` on screen, has a spot for its pinned label (labelSpots): one with none is a peek, not a blank box. */
