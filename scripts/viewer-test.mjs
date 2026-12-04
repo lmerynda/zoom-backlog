@@ -5092,7 +5092,8 @@ try {
     }
 
     // C4: a window is shown wherever its band has room for it at 0.6 of the name, or at its 11 px floor where that is at
-    // most 0.7 of the name (390's quarters, at 15.8 px, had room and no dates: 0.6 of their name was under the floor).
+    // most 0.7 of the name (390's quarters, at 15.8 px, had room and no dates: 0.6 of their name was under the floor). On a
+    // phone's product landing that floor is 12 px, up to 0.78 of the name (round fifteen F2).
     for (const [[vp, opt, name], q] of [[phone390, '?in=p:atlas-payments'], [phone390, '?in=p:trailhead']]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), quarters = v.words.filter(w => w.role === 'htitle' && /^Q\d \d{4}$/.test(w.text)), bad = []
@@ -5100,9 +5101,9 @@ try {
         const s = v.words.find(w => w.id === t.id && w.role === 'hsub'), b = await p.evaluate(i => window.__zbBand(i), t.id)
         if (b[0] < 0 || b[0] + b[2] > v.W) continue
         if (!s) bad.push(`${one9(t)} without its window`)
-        else if (s.px < 11 - 0.05 || s.px > Math.max(0.6 * t.px, 11) + 0.05 || s.px > 0.7 * t.px + 0.05) bad.push(`${one9(s)} beside ${one9(t)}`)
+        else if (s.px < 12 - 0.05 || s.px > Math.max(0.6 * t.px, 12) + 0.05 || s.px > 0.78 * t.px + 0.05) bad.push(`${one9(s)} beside ${one9(t)}`)
       }
-      check(`R9 C4 ${name} ${q}: every whole quarter's band shows its window, 11 px to 0.7 of its name`, quarters.length >= 1 && bad.length === 0, `${quarters.length} quarters; ${bad.slice(0, 4).join(' | ')}`)
+      check(`R9 C4 ${name} ${q}: every whole quarter's band shows its window, 12 px to 0.78 of its name`, quarters.length >= 1 && bad.length === 0, `${quarters.length} quarters; ${bad.slice(0, 4).join(' | ')}`)
       await shot9(p, `C4-${name}-${q}`)
       await p.context().close()
     }
@@ -7826,6 +7827,79 @@ try {
     }
   }
   // ======== end round fourteen notices
+
+  // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
+  // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open15 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes15[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15-${name}.png` })
+
+    // F1: in a column the map's side cuts, the cut cards are all full faces or all pinned labels (200% This week's neighbour
+    // drew "Search that finds things" at 22 px, three lines cut by the Details edge, over "Cap the image cache…" as a 13 px label).
+    const f1 = [['z200', '?in=h:harbor:week'], ['z200', '?in=h:harbor:month'], ['z200', '?in=h:atlas-payments:month'], ['d1440', '?in=h:harbor:week'], ['d1920', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:month'], ['p390', '?in=h:harbor:week'], ['p320', '?in=h:harbor:week']]
+    for (const [size, q] of f1) {
+      const p = await open15(size, q)
+      const cols = await p.evaluate(() => {
+        const W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
+        const cut = window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && (c.box[0] < -0.5 || c.box[0] + c.box[2] > W + 0.5))
+        const by = {}
+        for (const c of cut) {
+          const style = words.some(t => t.id === c.id && t.role === 'tsticky') ? 'label' : words.some(t => t.id === c.id && t.role === 'title') ? 'face' : 'blank'
+          ;(by[window.__zbParent(c.id)] ??= []).push(`${c.id} ${style}`)
+        }
+        return by
+      })
+      const mixed = Object.entries(cols).filter(([, cs]) => new Set(cs.map(c => c.split(' ')[1])).size > 1 || cs.some(c => c.endsWith('blank')))
+      check(`R15 F1 ${size} ${q}: every column the map's side cuts names its cut cards in one style (all faces or all pinned labels), none blank`, mixed.length === 0, JSON.stringify(cols))
+      if (size === 'z200' && q === '?in=h:harbor:week') await shot15(p, 'F1-z200-week')
+      await p.context().close()
+    }
+
+    // F2: a narrow map's product landing sets its columns' goals, dates and Done's count at 12 px or more (390 Atlas Payments
+    // drew 10.5 px goals and 11 px quarter dates), and keeps the quarters' dates ("Apr to Jun"); save where 12 px would cut
+    // a goal it draws whole on two lines (200%: This month's goal whole at 11.4 px).
+    for (const [size, q] of [['p390', '?in=p:atlas-payments'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments'], ['p320', '?in=p:harbor'], ['z200', '?in=p:atlas-payments'], ['z200', '?in=p:harbor']]) {
+      const p = await open15(size, q)
+      const band = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /^(h|d):/.test(t.id) && ['hgoal', 'hsub', 'hfoot'].includes(t.role)).map(t => ({ id: t.id, role: t.role, px: +t.px.toFixed(2), text: t.text })))
+      const small = band.filter(t => t.px < 12 - 0.05), cut = band.filter(t => t.role === 'hgoal' && t.text.endsWith('…'))
+      if (size === 'z200') check(`R15 F2 200% ${q}: its columns' goals stay whole (two lines where they need them), at 11 px or more`, band.length > 0 && cut.length === 0 && band.every(t => t.px >= 11 - 0.05), JSON.stringify(band))
+      else check(`R15 F2 ${size} ${q}: every column goal, date and Done count on the product's landing is 12 px or more`, band.length > 0 && small.length === 0, JSON.stringify(small.length ? small : band.slice(0, 3)))
+      if (size === 'p390' && q === '?in=p:atlas-payments') {
+        const dates = band.filter(t => t.role === 'hsub' && /^h:atlas-payments:20\d\d-Q\d$/.test(t.id))
+        check('R15 F2 390 Atlas Payments: its four quarter columns keep their dates ("Apr to Jun") at 12 px', dates.length === 4 && dates.every(t => / to /.test(t.text) && t.px >= 12 - 0.05), JSON.stringify(dates))
+        await shot15(p, 'F2-390-payments')
+      }
+      await p.context().close()
+    }
+
+    // F3: a "+1 link" stub on its card's foot line keeps 8 px off the card's border wherever that line has room, selected or
+    // not (390 Sync epic: 4 px from the queue's corner until the queue was selected, then 8).
+    for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-queue']) {
+      const p = await open15('p390', q)
+      const r = await p.evaluate(() => {
+        const label = window.__zbText().find(t => t.role === 'chip' && /^\+\d+ links?$/.test(t.text)), chip = window.__zbChips().find(c => c.stub)
+        return { label: label?.box, near: chip?.near, card: chip && window.__zb.cardRect(chip.near) }
+      })
+      // The pill runs 6 px past its label's ink on the right and 2 below it.
+      const right = r.card && r.label ? r.card[0] + r.card[2] - (r.label[0] + r.label[2] + 6) : -1, below = r.card && r.label ? r.card[1] + r.card[3] - (r.label[1] + r.label[3] + 2) : -1
+      check(`R15 F3 390 ${q}: the queue's "+1 link" stub keeps 8 px off its card's border, right and below`, r.near === 'i:sync-queue' && right >= 7.5 && below >= 7.5, `${r.near}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
+      if (q === '?in=i:e-sync') await shot15(p, 'F3-390-sync')
+      await p.context().close()
+    }
+  }
+  // ======== end round fifteen faces
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
