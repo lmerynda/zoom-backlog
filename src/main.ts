@@ -150,6 +150,13 @@ class App implements Ctx {
         const f = this.linkFrame(place, sel)
         this.aimAt(f.node, f.view)
       }
+      // A card selected outside the place (a link's "+1 link" stub on the next epic's card, at the map's foot): the sheet
+      // opening eases it into the strip left by the least pan, at the same zoom, the place kept (it was left off the map).
+      else if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && !this.backlog.tree.isAncestor(place, sel) && !this.backlog.tree.isAncestor(sel, place)) {
+        this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
+        const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+        this.aimAt(place, () => v)
+      }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       else if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
@@ -1157,9 +1164,18 @@ class App implements Ctx {
    * holding the point, or from a band or a gutter the nearest card, stops growing at its ceiling. There is no zoom
    * at which the stage is blank.
    */
-  private zoomCeiling(sx: number, sy: number): { z: number; card: number } {
+  private zoomCeiling(sx: number, sy: number): { z: number; card: number; band?: boolean } {
     const t = this.backlog.tree, r = this.world.rect, tall = this.renderer.tallAt(sx, sy)
-    const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, ...this.cam.toWorld(sx, sy))
+    const [wx, wy] = this.cam.toWorld(sx, sy)
+    const card = tall > 0 ? tall : ceilingCard({ rect: i => [r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]], children: i => t.children[i] }, wx, wy)
+    // On a desktop, over a card's band or a gap between its cards (inside a product), the wheel stops at that card's
+    // landing, which stays the place: it never dives on to the nearest card (1440 This week's band reached z 20.85 on
+    // "Sync you can trust", 43% of the map blank band). A map read by width rests on its landings (restOnLanding).
+    const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
+    if (!this.builds?.read && tall <= 0 && holder > 0 && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)) {
+      const l = this.landing(holder, true)
+      if (l.node === holder) return { z: l.view[2], card: holder, band: true }
+    }
     return { z: this.leafCeiling(card), card }
   }
 
@@ -1213,10 +1229,10 @@ class App implements Ctx {
     return view
   }
 
-  /** The ceiling's notice ("Nothing further in here") goes at the next gesture, a drag or a zoom. */
+  /** The ceiling's notice ("Nothing further in here", "Point at a card…") goes at the next gesture, a drag or a zoom. */
   private quietCeiling() {
     const el = $('notice')
-    if (!el.hidden && el.textContent?.startsWith('Nothing further')) { el.hidden = true; clearTimeout(this.noticeTimer) }
+    if (!el.hidden && /^(Nothing further|Point at a card)/.test(el.textContent ?? '')) { el.hidden = true; clearTimeout(this.noticeTimer) }
   }
 
   /**
@@ -1342,6 +1358,8 @@ class App implements Ctx {
       }
     }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
+    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
+    if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
     const [px, py] = this.cam.toScreen(x, y)
@@ -1422,13 +1440,13 @@ class App implements Ctx {
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
-  /** Zooming past the ceiling says once that there is nothing further, and how to step out. */
-  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number }, out: string) {
+  /** Zooming past the ceiling says once that there is nothing further (or, stopped at a card holding cards, how to go on), and how to step out. */
+  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number; band?: boolean }, out: string) {
     if (f < 1) { this.stoppedAt = -1; return }
     if (f === 1 || wanted <= ceiling.z * 1.001) return
     if (this.stoppedAt === ceiling.card) return
     this.stoppedAt = ceiling.card
-    this.notice(`Nothing further in here; ${out}.`)
+    this.notice(`${ceiling.band ? 'Point at a card to go further in' : 'Nothing further in here'}; ${out}.`)
   }
 
   /** Fingers or mouse buttons down on the map, and when the wheel last turned (performance.now()). */

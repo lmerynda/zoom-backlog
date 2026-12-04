@@ -6544,6 +6544,36 @@ try {
       check(`R13 P1 ${size} ${q || 'portfolio'}: five strong flicks or drags each way leave cards and words on the stage, the place named on it`, !bad.length, bad.join(' | '))
       await p.context().close()
     }
+
+    // P2: 1440 and 1920, the wheel turned over a column's band or the gap above its first card stops at that column's
+    // landing, the column still the place (five notches reached z 20.85 on "Sync you can trust", 43% of the map blank band).
+    for (const [size, col] of [['d1440', 'h:harbor:week'], ['d1440', 'h:harbor:later'], ['d1920', 'h:harbor:week']]) {
+      for (const over of ['band', 'gap']) {
+        const p = await open13(size, `?in=${col}`), a = await look13(p)
+        const box = await p.locator('#canvas').boundingBox(), band = await p.evaluate(c => window.__zb.bandRect(c), col)
+        const first = await p.evaluate(c => window.__zb.children(c).map(k => window.__zb.cardRect(k.id)).reduce((a, r) => (r[1] < a[1] ? r : a)), col)
+        await p.mouse.move(box.x + first[0] + 30, box.y + (over === 'band' ? band[1] + band[3] / 2 : (band[1] + band[3] + first[1]) / 2))
+        for (let k = 0; k < 5; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(120) }
+        await rest13(p)
+        const b = await look13(p), said = await p.locator('#notice').isVisible() ? await p.locator('#notice').innerText() : ''
+        check(`R13 P2 ${size}: the wheel over ${col}'s ${over} stops at its landing, the column the place`, b.here === col && b.z <= a.z * 1.01 && said.startsWith('Point at a card'), `${a.z.toFixed(3)} -> ${b.z.toFixed(3)} ${b.here}; "${said}"`)
+        if (over === 'band') await shot13(p, `P2-${size}-${col}-wheel`)
+        await p.context().close()
+      }
+    }
+
+    // P2: 390, a "+1 link" stub tapped on the Search epic's landing selects "Merge edits…" at the map's foot: the sheet
+    // opening eases that card into the strip it leaves (it sat at y 587 under a 325 px map).
+    {
+      const p = await open13('p390', '?in=i:e-search'), chip = (await p.evaluate(() => window.__zb.chipRects()))[0]
+      const box = await p.locator('#canvas').boundingBox()
+      if (chip) await p.touchscreen.tap(box.x + chip.box[0] + chip.box[2] / 2, box.y + chip.box[1] + chip.box[3] / 2)
+      await p.waitForTimeout(600); await rest13(p)
+      const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
+      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
+      await shot13(p, 'P2-390-stub-sheet')
+      await p.context().close()
+    }
   }
   // ======== end round thirteen page
 
