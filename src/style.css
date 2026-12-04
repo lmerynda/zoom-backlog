@@ -104,6 +104,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #details .title { padding-left: 8px; margin-left: -8px; }
 #details .title:focus { outline: none; }
 :root[data-input="key"] #details .title:focus { box-shadow: inset 2px 0 0 var(--focus); }
+/* while a link's row is lit (a "+1 link" stub), the card's heading stays at the panel's top over it, on one line */
+#details.pin-title .title { position: sticky; top: 0; z-index: 1; margin: 0 -16px 6px; padding: 6px 16px 6px 16px; background: var(--panel-ground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the reader's heading takes focus as it opens, so a screen reader starts there: it is not a control and shows no ring */
 #reader-title:focus { outline: none; }
 .title { font-size: 20px; line-height: 1.25; margin: 6px 0 6px; font-weight: 700; color: var(--title); }

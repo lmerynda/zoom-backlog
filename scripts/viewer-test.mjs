@@ -7799,6 +7799,31 @@ try {
       check('R15 N3 1440, 1920: a groomer\'s rename seen from Ledgerly keeps the card\'s head ("Stop the white flash") and tells the names apart', said.every(s => s.ok), said.map(s => `${s.size}: ${s.text}`).join(' | '))
     }
 
+    // N4: on a phone with the sheet folded, Show's focus on the grip says what the card is and where ("Item, This month"),
+    // not a bare "button"; and at 320 a "+1 link" stub's tap keeps the selected card's heading in view over its lit
+    // relation (it was scrolled to y -52).
+    for (const size of ['p390', 'p320']) {
+      const p = await open15(size, '?in=h:harbor:week')
+      const seq = await post15([upd15('export-menu', { horizon: 'week' }, { horizon: 'month' })])
+      await show15(p)
+      const g = await p.evaluate(() => { const a = document.activeElement, d = a.getAttribute('aria-describedby'); return { id: a.id, says: d ? d.split(' ').map(i => document.getElementById(i)?.textContent ?? '').join(' ') : null } })
+      check(`R15 N4 ${size}: after Show with the sheet folded, the focused grip is described by the card's kind and place`, g.id === 'sheet-grip' && g.says === 'Item, This month', JSON.stringify(g))
+      await undo15(seq); await p.context().close()
+    }
+    {
+      const p = await open15('p320', '?in=h:atlas-payments:2027-Q3')
+      const chips = await p.evaluate(() => window.__zb.chipRects()), box = await p.locator('#canvas').boundingBox()
+      const stub = chips.find(c => /link/.test(c.text ?? c.label ?? '')) ?? chips[0]
+      await p.touchscreen.tap(box.x + stub.box[0] + stub.box[2] / 2, box.y + stub.box[1] + stub.box[3] / 2); await rest15(p)
+      const v = await p.evaluate(() => {
+        const panel = document.getElementById('panel-details'), b = panel.getBoundingClientRect(), t = document.querySelector('#details h2.title').getBoundingClientRect(), lit = document.querySelector('#details ul.links li.found')?.getBoundingClientRect()
+        return { sel: window.__zb.selected(), title: [Math.round(t.top), Math.round(t.bottom)], lit: lit ? [Math.round(lit.top), Math.round(lit.bottom)] : null, panel: [Math.round(b.top), Math.round(b.bottom)], focus: document.activeElement.textContent.trim().slice(0, 40) }
+      })
+      await shot15(p, 'N4-320-stub-tap')
+      check('R15 N4 320: a "+1 link" stub tap keeps the selected card\'s heading in view above its lit relation', !!v.sel && !!v.lit && v.title[0] >= v.panel[0] - 0.5 && v.title[1] <= v.lit[0] + 0.5 && v.lit[1] <= v.panel[1] - 44 + 0.5, JSON.stringify(v))
+      await p.context().close()
+    }
+
   }
   // ======== end round fifteen notices
 
