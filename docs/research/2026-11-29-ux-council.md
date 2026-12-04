@@ -488,3 +488,13 @@ Fixed in three streams and merged (full browser suite 1412 checks, 0 failures on
   "+1 link" stub tries 8 px off its border first.
 Not done: after a drag the place may still go deeper than before (round fourteen's rule that a drag names the
 product shown needs it); on a 320 phone the queue's map card still draws its first quote, not the one searched.
+
+# Round sixteen, 2026-12-04
+
+## Scores
+Opus 9.1, Fable 9.2, Neon 9.7, Astra 8.9. Every round-fifteen finding holds; Fable fuzzed 1296 wheel notches and
+none went out or sideways. Three seats are at or over 9. Astra stays at 8.9 for two P1s in the desktop minimap: a
+jump into another product keeps the old product's card selected, and a click in empty minimap space leaves a blank
+stage. Opus names one P1 shared with Astra: over the black margin at a landing the wheel says "Nothing further in
+here". The next build: every way of moving ends somewhere true, with something readable, a selection that belongs
+to the place, and a hint that tells the truth.
