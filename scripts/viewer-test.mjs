@@ -7103,6 +7103,26 @@ try {
       await p.context().close()
     }
 
+    // N5: a rename that keeps the name's start ("Stop the white flash of the dark theme at launch" to "Stop the white flash
+    // at launch"), then undone and redone: the two names never read the same (320 said 'Undone: renamed "Stop the white
+    // fl…" to "Stop the white fl…"').
+    for (const size of ['p320', 'p390', 'z200']) {
+      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash'), before = (await harbor14()).changes.at(-1).seq
+      if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest14(p) }
+      await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill('Stop the white flash at launch')
+      await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest14(p)
+      const said = []
+      for (const step of ['did', 'Undo', 'Redo']) {
+        if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest14(p) }
+        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
+        if (step === 'Undo') await shot14(p, `N5-${size}-undone-rename`)
+      }
+      check(`R14 N5 ${size}: a rename's notice, undone and redone, never shows its two names the same`, said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.fits), said.map(s => s.text).join(' | '))
+      const now = (await harbor14()).changes.at(-1).seq
+      if ((now - before) % 2) await undo14(now)
+      await p.context().close()
+    }
+
     // N7: Fit's name never says "Show" (voice control and a role query took it for the notice's Show): with a groomer's
     // notice up, one button is named Show.
     for (const [size, q, name] of [['d1440', '?in=h:harbor:week', 'Fit: the whole product in view'], ['d1440', '?in=p:harbor', 'Fit: everything in view'], ['z200', '?in=h:harbor:week', 'Fit product: the whole product in view'], ['p390', '', 'Fit all: everything in view']]) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, Op, ProductState } from '../../src/core/types.ts'
-import { liveWords, noticeText, noticeWords, say } from '../../src/ui/undonote.ts'
+import { cutNames, liveWords, noticeText, noticeWords, say } from '../../src/ui/undonote.ts'
 
 const ch = (seq: number, ops: Op[], undoes: number | null = null): Change => ({ seq, at: '2026-12-01T10:00:00Z', actor: 'user', runId: null, reason: `change ${seq}`, ops, undoes, undoneBy: null })
 const status = (id: string, before: string, after: string): Op => ({ op: 'item.update', id, before: { status: before }, after: { status: after } }) as Op
@@ -36,6 +36,26 @@ describe('the Undo notice', () => {
     // Round thirteen P5: a rename's new name is a name of its own after "to", quoted and cut on its own.
     expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline', step: 'undone' })).toEqual({ what: 'Undone: renamed "Export" to "Keep exported notes available offline"', words: { lead: 'Undone: renamed', title: 'Export', tail: 'to', next: 'Keep exported notes available offline', after: '' }, word: 'Redo' })
     expect(noticeText({ did: 'Renamed', title: 'Export', tail: 'to', next: `${'ż'.repeat(60)}`, step: 'did' }).words.next).toBe(`${'ż'.repeat(47)}…`)
+  })
+  // Round fourteen N5: a rename whose two names cut from the front read the same is cut where they differ (at 320 it said
+  // 'Undone: renamed "Stop the white fl…" to "Stop the white fl…"').
+  it('cuts a rename\'s two names from the word they first differ in where cuts from the front would read the same', () => {
+    const long = 'Stop the white flash of the dark theme at launch', short = 'Stop the white flash at launch'
+    expect(cutNames([long, short], 17)).toEqual(['…of the dark theme…', '…at launch'])
+    expect(cutNames([short, long], 17)).toEqual(['…at launch', '…of the dark theme…'])
+    // Cuts from the front that differ, or names whole, stay as they are; one name is cut from the front.
+    expect(cutNames(['Export', 'Keep exported notes available offline'], 10)).toEqual(['Export', 'Keep expor…'])
+    expect(cutNames([long, short], 60)).toEqual([long, short])
+    expect(cutNames([long], 10)).toEqual(['Stop the w…'])
+    // A rename's old name keeps 8 characters however small the room.
+    expect(cutNames(['Persist the queue', 'Persist the unsent edit queue'], 0)).toEqual(['Persist…', '…'])
+    expect(cutNames(['Persist the queue', 'Persist the unsent edit queue'], 8)).toEqual(['…queue', '…unsent e…'])
+    // The new name only adds words: the old one is shown whole from the differing word, the new one with what it adds.
+    expect(cutNames(['Sync queue', 'Sync queue for Żółć 日本語 notes'], 8)).toEqual(['…queue', '…queue fo…'])
+    // A first difference inside a word longer than the room is entered halfway to it, never splitting a character.
+    const a = `${'ż'.repeat(30)}a🙂 tail`, b = `${'ż'.repeat(30)}b🙂 tail`
+    expect(cutNames([a, b], 10)).toEqual([`…${'ż'.repeat(5)}a🙂 ta…`, `…${'ż'.repeat(5)}b🙂 ta…`])
+    expect(cutNames(['Same name', 'Same name'], 4)).toEqual(['Same name'.slice(0, 8) + '…', 'Same…'])
   })
   it('cuts a long name to 48 characters, never splitting a character', () => {
     const t = `${'é'.repeat(47)}🙂🙂`

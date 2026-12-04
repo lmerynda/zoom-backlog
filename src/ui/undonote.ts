@@ -65,12 +65,11 @@ export function noticeText(o: Pick<Offer, 'step' | 'did' | 'title'> & { tail?: s
 export function fitNote() {
   const el = note(), what = el.querySelector<HTMLElement>('.what'), names = [...(what?.querySelectorAll<HTMLElement>('.t') ?? [])]
   if (!what || !names.length || el.hidden || !what.getClientRects().length) return
-  const full = names.map(t => [...(t.dataset.full ?? '')]), css = getComputedStyle(what)
+  const full = names.map(t => t.dataset.full ?? ''), css = getComputedStyle(what)
   const wraps = css.whiteSpace !== 'nowrap', line = parseFloat(css.lineHeight) || 20
   const fits = () => (wraps ? what.scrollHeight <= line * 2 + 1 : what.scrollWidth <= what.clientWidth + 0.5)
-  const least = (k: number) => (names.length > 1 && k === 0 ? Math.min(NAME_KEPT, full[k].length) : 0)
-  const cut = (n: number) => names.forEach((t, k) => { const m = Math.max(n, least(k)), f = full[k]; t.textContent = m >= f.length ? f.join('') : `${f.slice(0, m).join('').trimEnd()}…` })
-  const most = Math.max(...full.map(f => f.length))
+  const cut = (n: number) => cutNames(full, n).forEach((t, k) => { names[k].textContent = t })
+  const most = Math.max(...full.map(f => [...f].length))
   cut(most)
   if (fits()) return
   let lo = 0, hi = most - 1
@@ -80,6 +79,26 @@ export function fitNote() {
 
 /** The least of a rename's old name a notice keeps, cut for room. */
 const NAME_KEPT = 8
+
+/**
+ * A notice's names cut to `n` characters each, with "…" (a name that fits whole stays whole; a rename's old name keeps
+ * NAME_KEPT or more). Where a rename's two names cut from the front would read the same ('renamed "Stop the white fl…"
+ * to "Stop the white fl…"'), both are cut from the word where they first differ: '"…of the dark theme…" to "…at launch"'.
+ */
+export function cutNames(full: string[], n: number): string[] {
+  const cs = full.map(f => [...f])
+  const m = cs.map((f, k) => Math.max(n, cs.length > 1 && k === 0 ? Math.min(NAME_KEPT, f.length) : 0))
+  const front = cs.map((f, k) => (m[k] >= f.length ? full[k] : `${f.slice(0, m[k]).join('').trimEnd()}…`))
+  if (cs.length !== 2 || front[0] !== front[1] || full[0] === full[1]) return front
+  let d = 0
+  while (cs[0][d] === cs[1][d]) d++
+  // From the start of the word the first difference is in; a word longer than the cut is entered halfway to it.
+  let s = d
+  while (s > 0 && /\S/u.test(cs[0][s - 1])) s--
+  const w = Math.min(...m)
+  if (d - s >= w) s = d - Math.floor(w / 2)
+  return cs.map((f, k) => `${s > 0 ? '…' : ''}${f.slice(s, s + m[k]).join('').trim()}${s + m[k] < f.length ? '…' : ''}`)
+}
 
 /** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
 function put(words: Words, word: string, act: string, label: string, onclick: () => void, ms: number) {
