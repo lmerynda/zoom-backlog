@@ -83,6 +83,8 @@ class App implements Ctx {
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
   private freshRows = new Map<string, number>()
   private moved = 0
+  /** Each layout's products as world rects: the bounds a pan keeps in view (camera.ts past). */
+  private boundsOf = new WeakMap<World, Rect[]>()
 
   readonly stageEl = $('stage')
   readonly details = $('details')
@@ -191,6 +193,13 @@ class App implements Ctx {
       if (at !== drawn) { drawn = at; this.dirty = true }
       if (moving || this.dirty || !this.cam.settled) {
         this.renderer.avoid = this.overlays()
+      // The map's products bound a pan (camera.ts past); under a finger the view is not eased back to them.
+      if (this.world) {
+        let b = this.boundsOf.get(this.world)
+        if (!b) this.boundsOf.set(this.world, (b = this.backlog.tree.children[0].map(i => this.rectOf(i))))
+        this.cam.bounds = b
+      }
+      this.cam.held = this.pointers > 0
         this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null

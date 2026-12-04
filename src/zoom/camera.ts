@@ -32,6 +32,14 @@ export class Camera {
    * camera to what the reader asked to see inside `steer`; any other move makes the camera theirs.
    */
   onHand: (() => void) | null = null
+  /**
+   * The map's cards (world rects: the portfolio's products), which a drag, a fling or a zoom never throws off the stage:
+   * past the edge that keeps KEEP of them in view a drag meets resistance and a fling dies, and once let go the view
+   * eases back to the edge (past). Empty: no bounds.
+   */
+  bounds: readonly (readonly [number, number, number, number])[] = []
+  /** A finger or the mouse is down on the map: the view is not eased back to its bounds under it. */
+  held = false
   private steering = 0
   /** Runs `fn` as the page steering the camera, not the reader moving it: no `onHand`. */
   steer<T>(fn: () => T): T {
@@ -82,7 +90,28 @@ export class Camera {
   get targetZ() { return Math.exp(this.targetLogZ) }
 
   /** Nothing in motion or about to move: no flight, no zoom easing toward a wheel's target, no glide. */
-  get settled() { return !this.fly && Math.abs(this.targetLogZ - Math.log(this.z)) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vy) <= 0.02 }
+  get settled() { return !this.fly && Math.abs(this.targetLogZ - Math.log(this.z)) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vy) <= 0.02 && (this.held || !this.past().some(o => Math.abs(o) > 0.5)) }
+
+  /**
+   * How far the view is past its bounds on each axis, in screen px, signed as the view's centre is past them (0 inside):
+   * on each axis the stage keeps at least KEEP_PX, or KEEP_SHARE of the stage, of the cards in its rows or columns (all
+   * of them where they are smaller), so a card is always in view (two flicks on a phone's portfolio left none).
+   */
+  past(x = this.x, y = this.y): [number, number] {
+    const b = this.bounds, z = this.z
+    if (!b.length) return [0, 0]
+    const axis = (c: number, half: number, k: 0 | 1, other: number, oHalf: number) => {
+      // The cards beside the view on the other axis (its rows when moving across), else all of them: a ragged last row is
+      // kept in view by its own end, not by the longest row's.
+      const near = b.filter(r => r[1 - k] < other + oHalf && r[1 - k] + r[3 - k] > other - oHalf), set = near.length ? near : b
+      const lo = Math.min(...set.map(r => r[k])), hi = Math.max(...set.map(r => r[k] + r[k + 2]))
+      const need = Math.min((hi - lo) * z, Math.max(KEEP_PX, half * 2 * KEEP_SHARE)) / z
+      const min = lo + need - half, max = hi - need + half
+      return c < min ? (c - min) * z : c > max ? (c - max) * z : 0
+    }
+    const hw = this.w / 2 / z, hh = this.h / 2 / z
+    return [axis(x, hw, 0, y, hh), axis(y, hh, 1, x, hw)]
+  }
 
   /** Duration of the flight in progress, in ms (0 when not flying). */
   get flightMs() { return this.fly?.dur ?? 0 }
@@ -181,6 +210,9 @@ export class Camera {
   panBy(dx: number, dy: number) {
     this.hand()
     this.fly = null
+    // Past the bounds, a drag further out moves the view less the further past it is: a rubber band, eased back on release.
+    const [ox, oy] = this.past(), give = (d: number, o: number) => (d * o < 0 ? d / (1 + Math.abs(o) / RUBBER_PX) ** 2 : d)
+    dx = give(dx, ox); dy = give(dy, oy)
     this.x -= dx / this.z
     this.y -= dy / this.z
     if (this.anchor) { this.anchor.wx -= dx / this.z; this.anchor.wy -= dy / this.z }
@@ -254,11 +286,21 @@ export class Camera {
     if (Math.abs(this.vx) + Math.abs(this.vy) > 0.02) {
       this.x -= (this.vx * dt) / this.z
       this.y -= (this.vy * dt) / this.z
-      const decay = Math.exp(-dt / 180)
-      this.vx *= decay; this.vy *= decay
+      // A fling past the bounds dies fast there, as a rubber band stops it; the ease back below then takes the view in.
+      const [ox, oy] = this.past(), decay = Math.exp(-dt / 180), stop = Math.exp(-dt / 25)
+      this.vx *= this.vx * ox < 0 ? stop : decay; this.vy *= this.vy * oy < 0 ? stop : decay
       moving = true
     } else {
       this.vx = this.vy = 0
+    }
+    // Let go past the bounds (a drag, a fling, a pinch or a zoom about a far point ended there): the view eases back to them.
+    if (!this.held && !this.anchor) {
+      const [ox, oy] = this.past(), k = 1 - Math.exp(-dt / 90)
+      if (Math.abs(ox) > 0.5 || Math.abs(oy) > 0.5) {
+        this.x -= (Math.abs(ox) > 0.5 ? ox : 0) * k / this.z
+        this.y -= (Math.abs(oy) > 0.5 ? oy : 0) * k / this.z
+        moving = true
+      }
     }
     return moving
   }
@@ -287,6 +329,10 @@ interface Flight {
 type View = [number, number, number]
 
 const RHO = 1.42
+/** The least of the map's cards a pan leaves on the stage on each axis: 120 px, or a quarter of the stage where that is more. */
+const KEEP_PX = 120, KEEP_SHARE = 0.25
+/** How stiff the rubber band past the bounds is: a drag this far past them moves the view a quarter as far. */
+const RUBBER_PX = 80
 
 /**
  * van Wijk & Nuij, "Smooth and efficient zooming and panning" (2003): the path from view

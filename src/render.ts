@@ -52,6 +52,8 @@ const DOT = 30
 const FONT_PX = 40
 /** How long a changed card glows, in ms. */
 const FLASH_MS = 3200
+/** The least share of the stage a place covers that a drag keeps it the place (findHere). */
+const PLACE_KEPT = 0.15
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
 /** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
@@ -382,7 +384,9 @@ export class Renderer {
     // An item with no quotes keeps its own shape: drawn tall, its few words would leave most of the face empty.
     if (i <= 0 || this.tree.children[i].length || !this.data[i].quotes.length || this.cam.h < this.cam.w * 1.25) return null
     const [x, y, w, h] = this.screenRect(i)
-    if (w < itemOpenAt(this.cam.w)[1]) return null
+    // Dragged so its top has left the map, it is its own card again and the cards below it are drawn (a phone's item
+    // dragged up left a blank stage).
+    if (w < itemOpenAt(this.cam.w)[1] || (!this.anchor && y < -1)) return null
     const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
     // It stops a chip's room above the map's foot, as its landing leaves one over it (logic.ts CHIP_ROOM): a link that
     // leaves it has a whole chip there (a phone item once Fit left the map: "blocks: Retry sen…" squeezed in at the top).
@@ -851,13 +855,18 @@ export class Renderer {
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h
     const pan = Math.abs(Math.log(this.cam.z / this.hereZ)) < 1e-6
-    if (pan && this.here.length > 1) {
-      const [x, y, w, h] = this.screenRect(this.here.at(-1)!)
-      if (x < W && y < H && x + w > 0 && y + h > 0) return this.here
+    // A drag keeps the place while it covers PLACE_KEPT of the stage; under that (Trailhead named with 40 px of it shown)
+    // the place falls to the deepest card holding it that does, and is found from there.
+    let held = this.here
+    while (pan && held.length > 1) {
+      const [x, y, w, h] = this.screenRect(held.at(-1)!)
+      if (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0)) >= PLACE_KEPT * W * H) break
+      held = held.slice(0, -1)
     }
+    if (pan && held === this.here && held.length > 1) return held
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
     const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i], landed: this.landed ?? undefined }
-    const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, this.here)
+    const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, held)
     if (pan) return found.slice(0, this.here.length)
     this.hereZ = this.cam.z
     return found

@@ -6481,6 +6481,72 @@ try {
   }
   // ======== end round twelve page
 
+  // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
+  // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
+  // selection says so.
+  {
+    const rest13 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V13 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open13 = async (size, q = '', extra = {}) => {
+      const [viewport, opt] = V13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      p.touch13 = !!opt.touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest13(p)
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13P-${name.replace(/\W+/g, '-')}.png` })
+    const look13 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search) }))
+    /** A strong flick (a finger on a phone, the mouse elsewhere): (dx, dy) CSS px in about 160 ms, let go moving. */
+    const flick13 = async (p, dx, dy) => {
+      const box = await p.locator('#canvas').boundingBox(), x0 = box.x + box.width / 2, y0 = box.y + box.height * 0.45
+      if (p.touch13) {
+        p.cdp13 ??= await p.context().newCDPSession(p)
+        const t = (type, x, y) => p.cdp13.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+        await t('touchStart', x0, y0)
+        for (let k = 1; k <= 8; k++) { await t('touchMove', x0 + (dx * k) / 8, y0 + (dy * k) / 8); await p.waitForTimeout(20) }
+        await t('touchEnd')
+      } else {
+        await p.mouse.move(x0, y0); await p.mouse.down()
+        for (let k = 1; k <= 8; k++) { await p.mouse.move(x0 + (dx * k) / 8, y0 + (dy * k) / 8); await p.waitForTimeout(20) }
+        await p.mouse.up()
+      }
+    }
+    /** What is on the stage: names drawn, cards and bands with 40 x 22 px or more on it, and the share of it the place covers. */
+    const stage13 = p => p.evaluate(() => {
+      const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight
+      const vw = b => Math.max(0, Math.min(W, b[0] + b[2]) - Math.max(0, b[0])), vh = b => Math.max(0, Math.min(H, b[1] + b[3]) - Math.max(0, b[1]))
+      const words = window.__zbText().filter(t => t.alpha > 0.5 && vw(t.box) > 0 && vh(t.box) > 0).length
+      const cards = [...window.__zbCards(), ...window.__zbBands()].filter(c => vw(c.box) >= 40 && vh(c.box) >= 22).length
+      const here = window.__zb.here().at(-1) ?? '', r = here ? window.__zb.cardRect(here) : null
+      return { words, cards, here, share: r ? (vw(r) * vh(r)) / (W * H) : 1 }
+    })
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // P1: five strong flicks or drags each way from every kind of landing leave cards and words on the stage (two upward
+    // flicks on a phone's portfolio, or two drags from Harbor at 1440, left none), and the place named covers 15% of the
+    // stage or more (Trailhead was named with 40 px of it showing).
+    for (const [size, q] of [['p390', ''], ['p390', '?in=i:export-menu'], ['p320', ''], ['p320', '?in=h:harbor:week'], ['z200', '?in=h:harbor:week'], ['d1440', ''], ['d1440', '?in=p:harbor'], ['d1920', '?in=i:sync-queue'], ['d1440', '?in=p:atlas-payments']]) {
+      const p = await open13(size, q), [{ width: W, height: H }] = V13[size], bad = []
+      for (const [dx, dy, way] of [[0, -1, 'up'], [0, 1, 'down'], [-1, 0, 'left'], [1, 0, 'right']]) {
+        for (let k = 0; k < 5; k++) { await flick13(p, dx * W * 0.45, dy * H * 0.35); await p.waitForTimeout(80) }
+        await rest13(p)
+        const s = await stage13(p)
+        if (!s.words || !s.cards || (s.here && s.share < 0.15)) bad.push(`${way}: ${JSON.stringify(s)}`)
+        if (!s.words || !s.cards) await shot13(p, `P1-${size}-${q}-${way}`)
+        // Each way from the landing itself.
+        await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest13(p)
+      }
+      check(`R13 P1 ${size} ${q || 'portfolio'}: five strong flicks or drags each way leave cards and words on the stage, the place named on it`, !bad.length, bad.join(' | '))
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen page
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
