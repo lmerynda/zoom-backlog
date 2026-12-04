@@ -400,3 +400,27 @@ showing blank strips, link chips docked far from their source (or inside an open
 "+1 link" that jumps before saying what the link is, and notices that lose their point. The next build: anything
 with 22 px visible is named; a chip sits at the nearest free spot to its source's exit or becomes a stub with no
 line; every change you make has a notice with Undo that keeps its destination.
+
+## Status, round twelve (after the build)
+Fixed in three streams and merged:
+- Every card or header band with 40 x 22 px on the map names itself (a pinned 13 px label where its own words do
+  not); feet keep pace with names on items and epics; a continuation's foot drops "epic" before its home; folded
+  epics are sized from their measured title.
+- On narrow maps a chip docks beside the card its line leaves, clear of faces, bands and the selected ring, or that
+  card says "+1 link" with no line; a stub's first tap shows the relation lit in Details, the second goes there.
+- Every change you make (Mark done, Drop, Reopen, Move, Rename) has a notice with Undo; Ctrl+Z works from the Horizon
+  select; the groomer's notice keeps its destination on phones and shows wherever the log is out of sight. The phone
+  sheet keeps the selected card in sight; reduced motion is instant on desktop; a groomer's change keeps the view.
+Not done: the 11-column program product laid four across; the 200% column head; the 320 open This week face's
+empty room.
+
+# Round thirteen, 2026-12-03
+
+## Scores
+Opus 9.0, Fable 9.0, Neon 9.2, Astra 8.9. Three seats reach 9; every round-twelve finding holds. Astra stays under it
+for two P1s: Show on a groomer's Drop goes nowhere (and a groomer's goal edit has no notice), and a folded link's
+first tap selects its source without naming both ends where you look. Fable, pushing free gestures, found the map
+can be flicked or dragged off the stage entirely (P1) and that a wheel over a band can name a place you never
+pointed at. Every seat asks for the 11-column program product laid four across. The next build: whatever the map
+shows and wherever you leave it, you can tell where you are and how to get back; a link's two ends are named
+together and every drawn line ends in a chip; a notice's Show always goes somewhere.
