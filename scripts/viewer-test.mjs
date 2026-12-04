@@ -2508,8 +2508,14 @@ try {
       const was = await horizon()
       await p.locator('#details [data-act="move"]').selectOption('later'); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
       const moved = await horizon()
-      const key = async combo => { await p.locator('#canvas').focus(); await p.keyboard.press(combo); await p.waitForTimeout(600); await rest5(p); return horizon() }
-      const undone = await key('Control+z'), redone = await key('Control+Shift+z'), again = await key('Control+z')
+      // Each key's change is a round trip to the server: wait for the horizon it should give (up to 5 s; a fixed 600 ms
+      // read the old one under load, and the card left in Later failed every check after this one), then read it.
+      const key = async (combo, want) => {
+        await p.locator('#canvas').focus(); await p.keyboard.press(combo)
+        for (const t0 = Date.now(); Date.now() - t0 < 5000 && (await horizon()) !== want;) await p.waitForTimeout(100)
+        await rest5(p); return horizon()
+      }
+      const undone = await key('Control+z', was), redone = await key('Control+Shift+z', 'later'), again = await key('Control+z', was)
       check('K7 Ctrl+Z undoes your latest change, Ctrl+Shift+Z redoes it, Ctrl+Z undoes it again', moved === 'later' && undone === was && redone === 'later' && again === was, `${was} > ${moved} > ${undone} > ${redone} > ${again}`)
       await p.locator('#btn-help').click()
       const help = await p.locator('#dlg-help').innerText()
@@ -5112,7 +5118,7 @@ try {
     // C6: chips' words are 12 px at least and grow with the place's (1440's epic landing: 10 px chips beside 34 px names);
     // a pill's insets are even round its letters; no leader runs within 12 px of Fit; a link inside one epic whose far end
     // is off the map stays a dashed "continues" line with no stub on a narrow map (320: "Merge edit…" over a card border).
-    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue&at=i:sync-queue', 12], [phone320, '?in=i:sync-queue&at=i:sync-queue', 12]]) {
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue', 12], [phone320, '?in=i:sync-queue', 12]]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = []
       const pills = v.chips.filter(c => !c.stub)
@@ -5144,10 +5150,11 @@ try {
       check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
-    // C6: once the queue is selected at 320 its "blocks:" link to Retry has a whole chip. (200%'s epic landing with nothing
+    // C6: at the queue's landing at 320 its "blocks:" link to Retry has a whole chip. (Selected, its ring leaves no gutter
+    // 1 px clear of it there, and the queue says "+2 links": round thirteen L4.) (200%'s epic landing with nothing
     // selected: round ten L2, in the Round ten links block.)
     {
-      const s = await open9(phone320[0], '?in=i:sync-queue&at=i:sync-queue', phone320[1])
+      const s = await open9(phone320[0], '?in=i:sync-queue', phone320[1])
       const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
       check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
       await shot9(s, 'C6-phone-320-item')
@@ -6487,125 +6494,155 @@ try {
   }
   // ======== end round twelve page
 
-  // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
-  // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
+  // ======== Round thirteen links (council L1-L6): a link's two ends are named together, and every line drawn ends in a
+  // chip or a card. A stub's first tap lights its link in Details as one sentence ("Design fraud rules blocks Automate
+  // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
+  // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
   {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
-    const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
-    const open13 = async (size, q = '') => {
+    const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
+    const sizes13 = { 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
-      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
-      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      p.touch = touch
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest13(p)
       return p
     }
-    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-${name}.png` })
-    /** In the page: each card on the map with its box and the words drawn on it, by role. */
-    const cards13 = () => {
-      const words = window.__zbText().filter(t => t.alpha > 0.5)
-      return window.__zbCards().map(c => ({ id: c.id, box: c.box, words: Object.fromEntries(words.filter(t => t.id === c.id).map(t => [t.role, { px: t.px, text: t.text.replace(/\n/g, ' ') }])) }))
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-L-${name.replace(/[^\w-]+/g, '-')}.png` })
+    const tap13 = async (p, c) => { const b = await p.locator('#canvas').boundingBox(), x = b.x + c.x + c.w / 2, y = b.y + c.y + c.h / 2; if (p.touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await rest13(p) }
+    const stub13 = (p, src) => p.evaluate(s => window.__zbChips().find(c => c.stub && (!s || c.src === s)) ?? null, src)
+    /** The row Details lit, read as a whole, and where it and its button's words sit in the panel. */
+    const lit13 = p => p.evaluate(() => {
+      const b = document.querySelector('#details ul.links button.found'), li = b?.closest('li'), panel = b?.closest('.panel')?.getBoundingClientRect()
+      if (!b || !li) return { sel: window.__zb.selected(), row: null }
+      const r = li.getBoundingClientRect(), bb = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b)
+      const t = rg.getBoundingClientRect()
+      return { sel: window.__zb.selected(), row: li.innerText.replace(/\s+/g, ' ').trim(), node: b.dataset.node, focus: document.activeElement === b, top: Math.round(r.top - panel.top), bottom: Math.round(panel.bottom - 44 - r.bottom), wordsTop: Math.round(t.top - bb.top), wordsBottom: Math.round(bb.bottom - t.bottom), outline: getComputedStyle(b).outlineStyle, box: getComputedStyle(li).boxShadow }
+    })
+    const says13 = (lit, sentence) => lit.row === sentence
+
+    // L1: the stub's first tap lights its link as one sentence, both ends together, whole in the panel above its fade,
+    // the far card's button focused: 390, 320, 200% Payments Q3 (the row said only "Automate refund flow", "Design fraud
+    // rules" 242 px up out of sight) and a neighbour's stub at the 390 Search epic landing.
+    for (const [size, q, src, sentence] of [['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['390', '?in=i:e-search', 'i:sync-merge', 'Merge edits from two devices is blocked by Persist the unsent edit queue to disk']]) {
+      const p = await open13(size, q)
+      const s = await stub13(p, src)
+      if (s) await tap13(p, s)
+      const lit = await lit13(p)
+      await shot13(p, `L1-${size}-${q}`)
+      check(`R13 L1 ${size} ${q}: the stub's first tap lights "${sentence}", whole above the panel's fade, its far card's button focused`, !!s && lit.sel === src && says13(lit, sentence) && lit.focus && lit.top >= 0 && lit.bottom >= 0, JSON.stringify(lit))
+      await p.context().close()
     }
 
-    // F2: a product's landing on a narrow map names its cards at 14 px and their feet at 12 (390 Harbor: 11 and 10; 200%: 12
-    // and 10.1), each card as tall as its face needs; a continuation's foot still says where its epic lives, on two lines.
-    for (const [size, q, least, copy] of [['p390', '?in=p:harbor', 12, true], ['p390', '?in=p:atlas-payments', 12, true], ['z200', '?in=p:harbor', 13, false], ['z200', '?in=p:atlas-payments', 13, true]]) {
+    // L2 and L5: 320 Sync epic: the sheet opening turns the queue's "+1 link" into "+2 links"; the second tap on it still
+    // goes to the link the first lit (it lit the other link instead); the lit row's name sits in the middle of its target
+    // (it was pinned to the top over a blank strip).
+    {
+      const p = await open13('320', '?in=i:e-sync')
+      const s1 = await stub13(p, 'i:sync-queue')
+      if (s1) await tap13(p, s1)
+      const lit = await lit13(p), s2 = await stub13(p, 'i:sync-queue')
+      await shot13(p, 'L2-320-first-tap')
+      if (s2) await tap13(p, s2)
+      const next = await p.evaluate(() => window.__zb.selected())
+      check(`R13 L2 320 ?in=i:e-sync: the second tap on the queue's stub ("${s1?.text}" then "${s2?.text}") goes to the link the first lit`, !!s1 && !!s2 && lit.node === 'i:sync-merge' && next === 'i:sync-merge', `lit ${lit.node}, then ${next}`)
+      check('R13 L5 320: the lit relation is one box of one tone, its row\'s edge the focus ring with no outline inside it, the name in the middle of its 44 px target', lit.row != null && lit.focus && lit.outline === 'none' && lit.box !== 'none' && Math.abs(lit.wordsTop - lit.wordsBottom) <= 1, `button outline ${lit.outline}, row box ${lit.box}; words ${lit.wordsTop} px from its top, ${lit.wordsBottom} from its foot`)
+      await p.context().close()
+    }
+
+    // L3: every line drawn on a narrow map ends at a card or at a chip: 320 Payments Q3 (a piece of the stubbed link ran
+    // from the epic to 6 px inside the map), 390, 320 and 200% This week and This month (a dashed "continues" line ran down
+    // the edge and stopped on nothing), 390 Reminders (two links to one card off the map: one chip, a 6 px piece).
+    const ends13 = () => {
+      const near = (x, y, r, by) => !!r && x >= r[0] - by && x <= r[0] + r[2] + by && y >= r[1] - by && y <= r[1] + r[3] + by
+      const chips = window.__zbChips()
+      return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
+    }
+    const loose13 = []
+    for (const [size, q] of [['320', '?in=h:atlas-payments:2027-Q3'], ['390', '?in=h:harbor:week'], ['390', '?in=h:harbor:month'], ['320', '?in=h:harbor:week'], ['320', '?in=h:harbor:month'], ['200%', '?in=h:harbor:week'], ['200%', '?in=h:harbor:month'], ['390', '?in=i:e-remind'], ['390', '?in=i:e-sync'], ['320', '?in=i:e-sync&at=i:sync-queue'], ['390', '?in=h:atlas-payments:2027-Q3']]) {
       const p = await open13(size, q)
-      const v = await p.evaluate(() => {
-        const s = document.getElementById('stage').getBoundingClientRect()
-        const words = window.__zbText().filter(t => t.alpha > 0.5)
-        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= s.height).map(c => {
-          const of = role => words.find(t => t.id === c.id && t.role === role)
-          return { id: c.id, name: of('title')?.px ?? 0, feet: words.filter(t => t.id === c.id && ['foot', 'foot2', 'block'].includes(t.role)).map(t => t.px), foot: [of('foot'), of('foot2')].filter(Boolean).map(t => t.text).join(' ') }
-        })
+      for (const l of await p.evaluate(ends13)) loose13.push(`${size} ${q}: ${l}`)
+      await shot13(p, `L3-${size}-${q}`)
+      await p.context().close()
+    }
+    check('R13 L3 11 narrow landings: every line drawn ends at a card or a chip', loose13.length === 0, loose13.slice(0, 6).join(' | '))
+    {
+      const p = await open13('390', '?in=i:e-remind')
+      const named = await p.evaluate(() => window.__zbChips().filter(c => c.id === 'i:tpl').map(c => c.near).sort())
+      check('R13 L3 390 ?in=i:e-remind: both links to Email templates, the epic\'s and its item\'s, are named on the map', named.join(',') === 'i:e-remind,i:remind-send', named.join(','))
+      await p.context().close()
+    }
+
+    // L4: chips keep 8 px off the ring as painted (its faint outer ring 9 px past the card; they sat 1 px from it at 390,
+    // 320 and 200%, 5.4 at 1440); a stub in a ringed card keeps 8 px inside its border (200% Payments Q3: on the epic's
+    // inner line beside the dashed ring); a tick meets the card and the pill past their rounded corners.
+    const ring13 = () => {
+      const ring = window.__zbRing(), sel = window.__zb.selected(), text = window.__zbText()
+      const r = ring && window.__zb.cardRect(ring.id), out = ring && (ring.id === sel ? 9 : 4)
+      const gap = (a, b) => Math.max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]))
+      return window.__zbChips().map(c => {
+        const l = c.stub && text.find(w => w.role === 'chip' && w.text === c.text && w.box[0] >= c.x - 1 && w.box[0] + w.box[2] <= c.x + c.w + 1 && w.box[1] >= c.y - 1 && w.box[1] + w.box[3] <= c.y + c.h + 1)
+        const pill = l ? [l.box[0] - 6, l.box[1] - 2, l.box[2] + 12, l.box[3] + 4] : [c.x, c.y, c.w, c.h]
+        const own = window.__zb.cardRect(c.near), inOwn = pill[0] >= own[0] && pill[1] >= own[1] && pill[0] + pill[2] <= own[0] + own[2] && pill[1] + pill[3] <= own[1] + own[3]
+        const ringed = !!ring && (ring.id === c.near)
+        const tick = c.tick && (() => {
+          // The pill's caps are round to about half its height (render.ts: the smaller of that and 0.92 of its words' size).
+          // A build that cannot say its cards' corner radius (__zbCorner) cannot show its ticks clear of them.
+          const cr = window.__zb.cardRect(c.near), rr = window.__zbCorner?.(c.near) ?? null, pr = pill[3] / 2 - 0.25
+          if (rr == null) return { at: NaN, card: [NaN, NaN], pill: [NaN, NaN], known: false }
+          return c.tick[0] === c.tick[2]
+            ? { at: c.tick[0], card: [cr[0] + rr, cr[0] + cr[2] - rr], pill: [pill[0] + pr, pill[0] + pill[2] - pr], known: true }
+            : { at: c.tick[1], card: [cr[1] + rr, cr[1] + cr[3] - rr], pill: [pill[1] + pill[3] / 2 - 1, pill[1] + pill[3] / 2 + 1], known: true }
+        })()
+        return { text: c.text.replace(/\n/g, ' '), stub: c.stub, inOwn, ring: r && !(c.stub && inOwn) ? Math.round(gap(pill, [r[0] - out, r[1] - out, r[2] + 2 * out, r[3] + 2 * out]) * 10) / 10 : null, inset: c.stub && inOwn && ringed ? Math.round(Math.min(pill[0] - own[0], pill[1] - own[1], own[0] + own[2] - pill[0] - pill[2], own[1] + own[3] - pill[1] - pill[3]) * 10) / 10 : null, tick }
       })
-      const bad = v.filter(c => c.name < least - 0.05 || c.feet.some(f => f < 12 - 0.05)).map(c => `${c.id} name ${c.name.toFixed(1)} feet ${c.feet.map(f => f.toFixed(1)).join('/')}`)
-      const copies = v.filter(c => c.id.includes('@')), homeless = copies.filter(c => !/in (This|Q\d|Later)/.test(c.foot)).map(c => `${c.id} "${c.foot}"`)
-      check(`R13 F2 ${size} ${q}: every whole card named at ${least} px or more over feet of 12 px or more, and every continuation names its home`, v.length >= 2 && bad.length === 0 && copies.length >= (copy ? 1 : 0) && homeless.length === 0, `${v.length} cards; ${bad.slice(0, 4).join(' | ')}; ${homeless.join(' | ')}`)
-      await shot13(p, `F2-${size}-${q.replace(/[?=&:]/g, '_')}`)
-      await p.context().close()
     }
-
-    // F3: a pinned label helps or is not drawn: one cut short keeps eight letters ("Sea…", "Keybo…" in 47 px slivers said
-    // nothing; such a sliver is a peek), and a row of cards cut at the map's foot names them one way, at one size (390
-    // Payments: one card's own 11 px name beside its neighbour's 13 px label). Free drags and wheels as the council made them.
-    {
-      const stubs = []
-      // A drag (dx, dy) or a wheel (0, 0, delta) from the map's middle left, as the council's free-gesture runs made them.
-      const runs = [['d1440', '?in=p:harbor', [[-300, -200], [-200, -250], [0, 0, -400], [300, 100], [0, 0, 300], [250, 300]]], ['p390', '?in=p:harbor', [[0, -250], [0, -250], [-120, 0], [100, 300]]], ['p390', '?in=p:atlas-payments', [[0, -300], [0, -300], [-150, -100], [0, -300]]]]
-      for (const [size, q, moves] of runs) {
-        const p = await open13(size, q), touch = size.startsWith('p'), cdp = touch ? await p.context().newCDPSession(p) : null
-        // A pinned label ending in "…" with fewer than eight characters before it.
-        const look = async at => stubs.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /sticky/.test(t.role) && t.text.endsWith('…') && t.text.replace(/\n/g, ' ').replace('…', '').trimEnd().length < 8).map(t => `${t.id} "${t.text.replace(/\n/g, ' ')}"`))).map(s => `${size} ${q} ${at}: ${s}`))
-        await look('landing')
-        for (const [k, [dx, dy, wheel]] of moves.entries()) {
-          const vp = p.viewportSize(), sx = Math.min(vp.width - 30, vp.width * 0.4), sy = touch ? 380 : vp.height * 0.5
-          if (wheel) { await p.mouse.move(sx, sy); await p.mouse.wheel(0, wheel) }
-          else if (touch) {
-            const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
-            await t('touchStart', sx, sy); for (let n = 1; n <= 8; n++) { await t('touchMove', sx + (dx * n) / 8, sy + (dy * n) / 8); await p.waitForTimeout(20) } await t('touchEnd')
-          } else { await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + dx, sy + dy, { steps: 8 }); await p.mouse.up() }
-          await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
-          await look(`move ${k}`)
-        }
-        await shot13(p, `F3-${size}-${q.replace(/[?=&:]/g, '_')}-moved`)
-        await p.context().close()
-      }
-      check('R13 F3 free drags and wheels at 1440 and 390: no pinned label cut short under eight letters', stubs.length === 0, stubs.slice(0, 6).join(' | '))
-    }
-    {
-      const rows = [], mixed = []
-      for (const size of ['p390', 'p320', 'z200']) {
-        for (const q of ['?in=p:harbor', '?in=p:atlas-payments', '?in=p:trailhead', '?in=p:atlas-identity', '?in=h:atlas-payments:month']) {
-          const p = await open13(size, q)
-          const v = await p.evaluate(() => {
-            const H = document.getElementById('stage').clientHeight, words = window.__zbText().filter(x => x.alpha > 0.5), by = new Map()
-            for (const c of window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
-              const w = words.find(x => x.id === c.id && (x.role === 'title' || x.role === 'tsticky')), k = Math.round(c.box[1])
-              if (w) (by.get(k) ?? by.set(k, []).get(k)).push(`${w.role}@${w.px.toFixed(1)}`)
-            }
-            return [...by.values()].filter(r => r.length > 1)
-          })
-          rows.push(...v); mixed.push(...v.filter(r => new Set(r).size > 1).map(r => `${size} ${q}: ${r.join(' beside ')}`))
-          await p.context().close()
-        }
-      }
-      check('R13 F3 narrow landings: a row of cards cut at the map\'s foot names them one way, at one size', rows.length >= 1 && mixed.length === 0, `${rows.length} rows; ${mixed.join(' | ')}`)
-    }
-
-    // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
-    // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
-    // notes from the…" and 390 "A note can be shared with…".
-    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['z200', '?in=p:harbor'], ['p390', '?in=p:harbor']]) {
+    const offRing13 = [], ticks13 = [], insets13 = []
+    for (const [size, q] of [['390', '?in=i:sync-queue&at=i:sync-queue'], ['320', '?in=i:sync-queue&at=i:sync-queue'], ['200%', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=i:e-sync&at=i:sync-queue'], ['200%', '?in=i:e-sync&at=i:sync-queue'], ['1440', '?in=i:sync-queue&at=i:sync-queue'], ['1920', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=h:harbor:week'], ['320', '?in=i:e-sync'], ['390', '?in=i:e-remind'], ['200%', '?in=i:e-sync']]) {
       const p = await open13(size, q)
-      const cs = await p.evaluate(cards13), epics = cs.filter(c => c.id.startsWith('i:') && c.words.title)
-      const cut = epics.filter(c => c.words.summary?.text.includes('…')).map(c => `${c.id} "${c.words.summary.text}"`)
-      // A copy of the same epic (i:<epic>@<horizon>) showing its summary whole where the place's own card shows none.
-      const less = epics.filter(c => !c.id.includes('@') && !c.words.summary && epics.some(o => o.id.startsWith(`${c.id}@`) && o.words.summary)).map(c => c.id)
-      check(`R13 F4 ${size} ${q}: every closed epic's summary is whole or absent, and none less than its copy beside it`, epics.length >= 2 && cut.length === 0 && less.length === 0, `${epics.length} cards; cut ${cut.join(' | ')}; less than a copy: ${less.join(', ')}`)
-      await shot13(p, `F4-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      for (const r of await p.evaluate(ring13)) {
+        if (r.ring != null) offRing13.push({ at: `${size} ${q}`, ...r })
+        if (r.tick) ticks13.push({ at: `${size} ${q}`, ...r })
+      }
+      await shot13(p, `L4-${size}-${q}`)
       await p.context().close()
     }
-    // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
-    // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
-    {
-      const p = await open13('d1440', '?in=h:harbor:week&at=i:export-menu')
-      await p.locator('#details [data-act=done]').click(); await p.waitForTimeout(300)
-      const gaps = await p.evaluate(() => new Promise(res => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 2000) requestAnimationFrame(f); else res(ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b)) }; requestAnimationFrame(f) }))
-      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
-      const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
-      const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
-      const wait = Date.now() - t0, mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
-      // The glow of Reopen's change ends too, drawn out: a frame after its end leaves nothing glowing (lit at any age).
-      const after = await p.waitForFunction(() => !window.__zb.lit(1e9).length, null, { timeout: 6000 }).then(() => [], async () => p.evaluate(() => window.__zb.lit(1e9)))
-      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && gaps.length >= 45 && wait < 60 && after.length === 0, `${gaps.length} frames in 2 s, ${mean.toFixed(1)} ms each; click to request ${wait} ms; lit after ${after.join(',')}`)
+    for (const size of ['390', '200%']) {
+      const p = await open13(size, '?in=h:atlas-payments:2027-Q3')
+      const s = await stub13(p, 'i:it-paym-3-5')
+      if (s) await tap13(p, s)
+      for (const r of await p.evaluate(ring13)) if (r.stub) insets13.push({ at: size, ...r })
+      await shot13(p, `L4-${size}-stub-ringed`)
+      await p.context().close()
+    }
+    // On a desktop 8 px; on a narrow map 8 where its gutter has room, never less than 1 (render.ts RING_TIERS).
+    const near13 = offRing13.filter(r => r.ring < (/^19|^14/.test(r.at) ? 8 : 1) - 0.5)
+    check(`R13 L4 ${offRing13.length} chips beside a ring: none on the ring as painted, desktop ones 8 px or more off it`, offRing13.length >= 3 && near13.length === 0, `${Math.min(...offRing13.map(r => r.ring))} px least; ${near13.slice(0, 4).map(r => `${r.at} "${r.text}" ${r.ring} px`).join(' | ')}`)
+    const curved13 = ticks13.filter(r => !r.tick.known || r.tick.at < Math.max(r.tick.card[0], r.tick.pill[0]) - 0.5 || r.tick.at > Math.min(r.tick.card[1], r.tick.pill[1]) + 0.5)
+    check(`R13 L4 ${ticks13.length} ticks: each meets its card and its pill on their flat edges, past their rounded corners`, ticks13.length >= 4 && curved13.length === 0, curved13.slice(0, 4).map(r => `${r.at} "${r.text}" at ${Math.round(r.tick.at)} card ${r.tick.card.map(Math.round)} pill ${r.tick.pill.map(Math.round)}`).join(' | '))
+    check('R13 L4 390 and 200% Payments Q3 with the stub\'s item selected: "+1 link" keeps 8 px inside the ringed epic', insets13.length === 2 && insets13.every(r => r.inset != null && r.inset >= 8 - 0.5), insets13.map(r => `${r.at} ${r.inset}`).join(' | '))
+
+    // L6: 1440 and 1920 Sync epic, the queue selected: "blocks: Merge edits…" docks within 40 px of the queue, a short
+    // tick to it (a line ran over the epic and down the map's edge to a chip 290 px away).
+    for (const size of ['1440', '1920']) {
+      const p = await open13(size, '?in=i:e-sync&at=i:sync-queue')
+      const v = await p.evaluate(() => {
+        const c = window.__zbChips().find(k => k.id === 'i:sync-merge'), q = window.__zb.cardRect('i:sync-queue')
+        if (!c) return null
+        return { gap: Math.round(Math.hypot(Math.max(0, q[0] - (c.x + c.w), c.x - (q[0] + q[2])), Math.max(0, q[1] - (c.y + c.h), c.y - (q[1] + q[3])))), path: !!c.path, tick: c.tick && Math.round(Math.hypot(c.tick[2] - c.tick[0], c.tick[3] - c.tick[1])), lines: window.__zbEdges().filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry').map(e => e.drawn.length) }
+      })
+      await shot13(p, `L6-${size}`)
+      check(`R13 L6 ${size} ?in=i:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
       await p.context().close()
     }
   }
-  // ======== end round thirteen faces
+  // ======== end round thirteen links
+
   // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
   // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
   // selection says so.
@@ -6835,6 +6872,126 @@ try {
     }
   }
   // ======== end round thirteen page
+
+  // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
+  // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
+    const open13 = async (size, q = '') => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const shot13 = (p, name) => p.screenshot({ path: `${SHOTS}/R13-${name}.png` })
+    /** In the page: each card on the map with its box and the words drawn on it, by role. */
+    const cards13 = () => {
+      const words = window.__zbText().filter(t => t.alpha > 0.5)
+      return window.__zbCards().map(c => ({ id: c.id, box: c.box, words: Object.fromEntries(words.filter(t => t.id === c.id).map(t => [t.role, { px: t.px, text: t.text.replace(/\n/g, ' ') }])) }))
+    }
+
+    // F2: a product's landing on a narrow map names its cards at 14 px and their feet at 12 (390 Harbor: 11 and 10; 200%: 12
+    // and 10.1), each card as tall as its face needs; a continuation's foot still says where its epic lives, on two lines.
+    for (const [size, q, least, copy] of [['p390', '?in=p:harbor', 12, true], ['p390', '?in=p:atlas-payments', 12, true], ['z200', '?in=p:harbor', 13, false], ['z200', '?in=p:atlas-payments', 13, true]]) {
+      const p = await open13(size, q)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect()
+        const words = window.__zbText().filter(t => t.alpha > 0.5)
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= s.height).map(c => {
+          const of = role => words.find(t => t.id === c.id && t.role === role)
+          return { id: c.id, name: of('title')?.px ?? 0, feet: words.filter(t => t.id === c.id && ['foot', 'foot2', 'block'].includes(t.role)).map(t => t.px), foot: [of('foot'), of('foot2')].filter(Boolean).map(t => t.text).join(' ') }
+        })
+      })
+      const bad = v.filter(c => c.name < least - 0.05 || c.feet.some(f => f < 12 - 0.05)).map(c => `${c.id} name ${c.name.toFixed(1)} feet ${c.feet.map(f => f.toFixed(1)).join('/')}`)
+      const copies = v.filter(c => c.id.includes('@')), homeless = copies.filter(c => !/in (This|Q\d|Later)/.test(c.foot)).map(c => `${c.id} "${c.foot}"`)
+      check(`R13 F2 ${size} ${q}: every whole card named at ${least} px or more over feet of 12 px or more, and every continuation names its home`, v.length >= 2 && bad.length === 0 && copies.length >= (copy ? 1 : 0) && homeless.length === 0, `${v.length} cards; ${bad.slice(0, 4).join(' | ')}; ${homeless.join(' | ')}`)
+      await shot13(p, `F2-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+
+    // F3: a pinned label helps or is not drawn: one cut short keeps eight letters ("Sea…", "Keybo…" in 47 px slivers said
+    // nothing; such a sliver is a peek), and a row of cards cut at the map's foot names them one way, at one size (390
+    // Payments: one card's own 11 px name beside its neighbour's 13 px label). Free drags and wheels as the council made them.
+    {
+      const stubs = []
+      // A drag (dx, dy) or a wheel (0, 0, delta) from the map's middle left, as the council's free-gesture runs made them.
+      const runs = [['d1440', '?in=p:harbor', [[-300, -200], [-200, -250], [0, 0, -400], [300, 100], [0, 0, 300], [250, 300]]], ['p390', '?in=p:harbor', [[0, -250], [0, -250], [-120, 0], [100, 300]]], ['p390', '?in=p:atlas-payments', [[0, -300], [0, -300], [-150, -100], [0, -300]]]]
+      for (const [size, q, moves] of runs) {
+        const p = await open13(size, q), touch = size.startsWith('p'), cdp = touch ? await p.context().newCDPSession(p) : null
+        // A pinned label ending in "…" with fewer than eight characters before it.
+        const look = async at => stubs.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /sticky/.test(t.role) && t.text.endsWith('…') && t.text.replace(/\n/g, ' ').replace('…', '').trimEnd().length < 8).map(t => `${t.id} "${t.text.replace(/\n/g, ' ')}"`))).map(s => `${size} ${q} ${at}: ${s}`))
+        await look('landing')
+        for (const [k, [dx, dy, wheel]] of moves.entries()) {
+          const vp = p.viewportSize(), sx = Math.min(vp.width - 30, vp.width * 0.4), sy = touch ? 380 : vp.height * 0.5
+          if (wheel) { await p.mouse.move(sx, sy); await p.mouse.wheel(0, wheel) }
+          else if (touch) {
+            const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
+            await t('touchStart', sx, sy); for (let n = 1; n <= 8; n++) { await t('touchMove', sx + (dx * n) / 8, sy + (dy * n) / 8); await p.waitForTimeout(20) } await t('touchEnd')
+          } else { await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + dx, sy + dy, { steps: 8 }); await p.mouse.up() }
+          await p.waitForTimeout(900); await p.waitForFunction(() => window.__zb.settled())
+          await look(`move ${k}`)
+        }
+        await shot13(p, `F3-${size}-${q.replace(/[?=&:]/g, '_')}-moved`)
+        await p.context().close()
+      }
+      check('R13 F3 free drags and wheels at 1440 and 390: no pinned label cut short under eight letters', stubs.length === 0, stubs.slice(0, 6).join(' | '))
+    }
+    {
+      const rows = [], mixed = []
+      for (const size of ['p390', 'p320', 'z200']) {
+        for (const q of ['?in=p:harbor', '?in=p:atlas-payments', '?in=p:trailhead', '?in=p:atlas-identity', '?in=h:atlas-payments:month']) {
+          const p = await open13(size, q)
+          const v = await p.evaluate(() => {
+            const H = document.getElementById('stage').clientHeight, words = window.__zbText().filter(x => x.alpha > 0.5), by = new Map()
+            for (const c of window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[1] < H - 22 && c.box[1] + c.box[3] > H + 0.5)) {
+              const w = words.find(x => x.id === c.id && (x.role === 'title' || x.role === 'tsticky')), k = Math.round(c.box[1])
+              if (w) (by.get(k) ?? by.set(k, []).get(k)).push(`${w.role}@${w.px.toFixed(1)}`)
+            }
+            return [...by.values()].filter(r => r.length > 1)
+          })
+          rows.push(...v); mixed.push(...v.filter(r => new Set(r).size > 1).map(r => `${size} ${q}: ${r.join(' beside ')}`))
+          await p.context().close()
+        }
+      }
+      check('R13 F3 narrow landings: a row of cards cut at the map\'s foot names them one way, at one size', rows.length >= 1 && mixed.length === 0, `${rows.length} rows; ${mixed.join(' | ')}`)
+    }
+
+    // F4: a closed epic's summary is whole or absent, and the place never shows less than a neighbour: 1440 This week's "Sync
+    // you can trust" dropped its summary while This month's dimmed copy showed it whole; 200% Harbor drew "Searching finds
+    // notes from the…" and 390 "A note can be shared with…".
+    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['z200', '?in=p:harbor'], ['p390', '?in=p:harbor']]) {
+      const p = await open13(size, q)
+      const cs = await p.evaluate(cards13), epics = cs.filter(c => c.id.startsWith('i:') && c.words.title)
+      const cut = epics.filter(c => c.words.summary?.text.includes('…')).map(c => `${c.id} "${c.words.summary.text}"`)
+      // A copy of the same epic (i:<epic>@<horizon>) showing its summary whole where the place's own card shows none.
+      const less = epics.filter(c => !c.id.includes('@') && !c.words.summary && epics.some(o => o.id.startsWith(`${c.id}@`) && o.words.summary)).map(c => c.id)
+      check(`R13 F4 ${size} ${q}: every closed epic's summary is whole or absent, and none less than its copy beside it`, epics.length >= 2 && cut.length === 0 && less.length === 0, `${epics.length} cards; cut ${cut.join(' | ')}; less than a copy: ${less.join(', ')}`)
+      await shot13(p, `F4-${size}-${q.replace(/[?=&:]/g, '_')}`)
+      await p.context().close()
+    }
+    // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
+    // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
+    {
+      const p = await open13('d1440', '?in=h:harbor:week&at=i:export-menu')
+      await p.locator('#details [data-act=done]').click(); await p.waitForTimeout(300)
+      const gaps = await p.evaluate(() => new Promise(res => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 2000) requestAnimationFrame(f); else res(ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b)) }; requestAnimationFrame(f) }))
+      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
+      const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
+      const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
+      const wait = Date.now() - t0, mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
+      // The glow of Reopen's change ends too, drawn out: a frame after its end leaves nothing glowing (lit at any age).
+      const after = await p.waitForFunction(() => !window.__zb.lit(1e9).length, null, { timeout: 6000 }).then(() => [], async () => p.evaluate(() => window.__zb.lit(1e9)))
+      check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && gaps.length >= 45 && wait < 60 && after.length === 0, `${gaps.length} frames in 2 s, ${mean.toFixed(1)} ms each; click to request ${wait} ms; lit after ${after.join(',')}`)
+      await p.context().close()
+    }
+  }
+  // ======== end round thirteen faces
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

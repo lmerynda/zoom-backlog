@@ -132,8 +132,14 @@ button.link:disabled { color: var(--dim); text-decoration: none; cursor: default
 /* Rename, and a link on a line of its own (Epic, Blocks), are 24 px targets (WCAG 2.5.8); one inside a sentence keeps its line */
 button.ghost, button.link { min-height: 24px; }
 p button.link { min-height: 0; }
-/* The link a "+1 link" stub went to (details.ts focusLink) */
-ul.links button.found { border-radius: 3px; background: rgba(148, 163, 184, 0.16); box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.55); }
+/* A relation's name sits in the middle of its target's height, not pinned to its top over a blank strip */
+ul.links button.link { display: inline-flex; align-items: center; }
+/* The link a "+1 link" stub went to (details.ts focusLink): its whole sentence, both ends, in one box of one tone; focused,
+   the box's own edge is the focus ring (a second white outline inside it made it two-tone) */
+ul.links li.found { border-radius: 6px; background: rgba(148, 163, 184, 0.16); box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.55); margin: 8px -6px; padding: 6px 6px 0; }
+ul.links li.found:focus-within { box-shadow: 0 0 0 2px var(--focus); }
+ul.links li.found button.link:focus-visible { outline: none; }
+ul.links li .says { display: block; color: var(--text); font-size: 13px; }
 select { padding: 5px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--solid); }
 ul.plain { list-style: none; margin: 0; padding: 0; }
 ul.plain li { margin: 4px 0; }
