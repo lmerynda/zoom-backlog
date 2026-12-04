@@ -7722,7 +7722,8 @@ try {
         await show15(p)
         const u = await seen15(p)
         await p.keyboard.press('Enter')
-        await p.waitForFunction(() => document.querySelector('#undo-note button')?.textContent === 'Redo', null, { timeout: 5000 }).catch(() => {})
+        // The undo is made once the log holds it: focus moves to the row's Redo (a slow refresh took 4 s on a loaded machine).
+        await p.waitForFunction(() => document.activeElement?.textContent === 'Redo', null, { timeout: 10000 }).catch(() => {})
         await rest15(p)
         const r = await seen15(p)
         out.push({ size, ok: u.act === 'undo' && u.whole && r.act === 'undo' && r.text === 'Redo' && r.whole, u, r })
@@ -7817,10 +7818,10 @@ try {
       await p.touchscreen.tap(box.x + stub.box[0] + stub.box[2] / 2, box.y + stub.box[1] + stub.box[3] / 2); await rest15(p)
       const v = await p.evaluate(() => {
         const panel = document.getElementById('panel-details'), b = panel.getBoundingClientRect(), t = document.querySelector('#details h2.title').getBoundingClientRect(), lit = document.querySelector('#details ul.links li.found')?.getBoundingClientRect()
-        return { sel: window.__zb.selected(), title: [Math.round(t.top), Math.round(t.bottom)], lit: lit ? [Math.round(lit.top), Math.round(lit.bottom)] : null, panel: [Math.round(b.top), Math.round(b.bottom)], focus: document.activeElement.textContent.trim().slice(0, 40) }
+        return { sel: window.__zb.selected(), scroll: panel.scrollTop, title: [Math.round(t.top), Math.round(t.bottom)], lit: lit ? [Math.round(lit.top), Math.round(lit.bottom)] : null, panel: [Math.round(b.top), Math.round(b.bottom)], focus: document.activeElement.textContent.trim().slice(0, 40), over: [0.1, 0.5, 0.9].every(f => document.elementFromPoint(t.left + 40, t.top + f * t.height)?.closest('h2.title') != null) }
       })
       await shot15(p, 'N4-320-stub-tap')
-      check('R15 N4 320: a "+1 link" stub tap keeps the selected card\'s heading in view above its lit relation', !!v.sel && !!v.lit && v.title[0] >= v.panel[0] - 0.5 && v.title[1] <= v.lit[0] + 0.5 && v.lit[1] <= v.panel[1] - 44 + 0.5, JSON.stringify(v))
+      check('R15 N4 320: a "+1 link" stub tap keeps the selected card\'s heading in view above its lit relation, flush with the panel\'s top once scrolled, nothing drawn over it', !!v.sel && !!v.lit && v.title[0] >= v.panel[0] - 0.5 && (v.scroll === 0 || v.title[0] <= v.panel[0] + 1.5) && v.over && v.title[1] <= v.lit[0] + 0.5 && v.lit[1] <= v.panel[1] - 44 + 0.5, JSON.stringify(v))
       await p.context().close()
     }
 
