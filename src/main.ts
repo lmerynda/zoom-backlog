@@ -1277,8 +1277,11 @@ class App implements Ctx {
 
   /** The zoom a zoom gesture (the wheel, a pinch, + and -) began at; null between gestures. */
   private zoomFrom: number | null = null
-  /** The place a zoom gesture began in, root first. */
+  /** The place a zoom gesture began in, root first, and the view it began at (a zoom in that would go back out holds there). */
   private zoomPlace: number[] = [0]
+  private zoomView: [number, number, number] | null = null
+  /** The screen point a zoom gesture last came to rest about on a map read by width: a notch there again is the pointer unmoved. */
+  private restedAt: [number, number] | null = null
   private settleTimer = 0
 
   /**
@@ -1288,6 +1291,7 @@ class App implements Ctx {
   private zoomStarts() {
     if (this.zoomFrom != null) return
     this.zoomFrom = this.cam.z
+    this.zoomView = [this.cam.x, this.cam.y, this.cam.z]
     this.panned = false
     this.zoomPlace = this.where()
     this.zoomSteps = 0
@@ -1472,6 +1476,11 @@ class App implements Ctx {
       }
     }
     const c = this.zoomCeiling(sx, sy), z = this.cam.z, [x, y, w, hh] = this.rectOf(c.card), [ax, ay] = this.cam.toWorld(sx, sy)
+    // A zoom in never goes back out: over a band, a gap or a body whose landing is shallower than the view (the product's
+    // strip over a column landed on, the margin beside an item's open face) the view holds where it is, the place too,
+    // as over a gap inside a column at its landing; the ceiling's notice says to point at a card (it flew out to the
+    // ancestor's landing: 1440 This week 6.49 to Harbor 3.94, the queue 46.26 to its epic 19.76).
+    if (c.band && from != null && z >= from * 0.999 && z > c.z * 1.02) return
     // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
     if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
@@ -1531,6 +1540,21 @@ class App implements Ctx {
     const start = rungs.reduce((b, r, k) => (r.node === 0 || this.zoomPlace.includes(r.node) ? k : b), 0)
     const to = restRung(start, now, rungs, steps)
     if (!to) return false
+    // A zoom in never goes back out: a landing it would rest on that is shallower than where it began, or a card holding
+    // the place it began in, is no step in (200%: from This month's landing over the product's body, a notch went out to
+    // Harbor). Nor is an item's landing left for its neighbour by a notch with the pointer where it landed (200%: "Stop
+    // the white flash…", then "Move Export…" at the same zoom). The view holds where the gesture began, and says so.
+    const began = this.zoomPlace.at(-1)!, inward = steps > 0 || (steps === 0 && from != null && this.cam.z > from * 1.001)
+    const still = !!this.restedAt && Math.hypot(sx - this.restedAt[0], sy - this.restedAt[1]) < 4
+    const back0 = to.node !== began && (to.node === 0 || t.isAncestor(to.node, began) || (from != null && to.w < pw * from * 0.999) || (began > 0 && !t.children[began].length && still))
+    if (inward && from != null && this.zoomView && back0) {
+      const v = this.zoomView
+      this.aimAt(began, () => v, ms)
+      this.ceilingHint(2, Infinity, this.zoomCeiling(sx, sy), 'Escape steps out')
+      this.restedAt = [sx, sy]
+      return true
+    }
+    this.restedAt = [sx, sy]
     // Out to a landing the gesture began inside: the card it began in, just below that landing.
     const k = this.zoomPlace.indexOf(to.node), innerId = k >= 0 && k + 1 < this.zoomPlace.length ? this.backlog.data[this.zoomPlace[k + 1]].id : null
     const back = (node: number) => (innerId ? this.leftView(node, this.backlog.tree.byId.get(innerId) ?? -1) : null)

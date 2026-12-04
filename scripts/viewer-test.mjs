@@ -7163,6 +7163,113 @@ try {
   }
   // ======== end Round fourteen camera
 
+  // ======== Round fifteen camera (council C1-C5): a request to go somewhere never goes backwards, and ends with the thing
+  // asked for drawn on the map.
+  {
+    const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open15 = async (size, q = '') => {
+      const [viewport, opt] = V15[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go15(p, q)
+      return p
+    }
+    const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
+    const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15C-${name.replace(/\W+/g, '-')}.png` })
+    const look15 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search) }))
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // C1: from every kind of landing at 1440, 1920 and 200%, two wheel notches in with the pointer over each of a grid of
+    // points on the map and its strips, margins and edges (an ancestor's strip, a product's body, a gap, the margin
+    // beside an open face): the zoom never goes down, the place never goes up to a card holding it, and from an item's
+    // landing a second notch, the pointer unmoved, stays on that item (1440 This week's product strip went 6.49 to
+    // Harbor's 3.94; the queue's left margin 46.26 to its epic's 19.76 then This week's 6.49; 200% went on sideways to
+    // the next item at the same zoom).
+    for (const size of ['d1440', 'd1920', 'z200']) {
+      const bad = [], p = await open15(size)
+      for (const q of ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=p:atlas-payments', '?in=h:atlas-payments:2027-Q3']) {
+        await go15(p, q)
+        const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V15[size][0].height - box.y)
+        const pts = [[0.5, 0.03], [0.5, 0.97], [0.03, 0.5], [0.97, 0.5], [0.02, 0.02]]
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) pts.push([(i + 0.5) / 4, (j + 0.5) / 3])
+        let a = await look15(p)
+        for (const [fx, fy] of pts) {
+          await p.mouse.move(box.x + box.width * fx, box.y + seen * fy)
+          const zs = [a]
+          for (let k = 0; k < 2; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(200); await rest15(p); zs.push(await look15(p)) }
+          const why = await p.evaluate(zs => {
+            const up = (from, to) => { if (from === to) return false; if (!to) return true; for (let k = window.__zbParent(from); k; k = window.__zbParent(k)) if (k === to) return true; return false }
+            const item = id => /^i:/.test(id) && !window.__zb.children(id).length
+            const out = []
+            for (let k = 1; k < zs.length; k++) {
+              if (zs[k].z < zs[k - 1].z * 0.995) out.push(`notch ${k} zoomed out`)
+              if (up(zs[k - 1].here, zs[k].here)) out.push(`notch ${k} went up`)
+            }
+            if (item(zs[1].here) && zs[2].here !== zs[1].here) out.push('notch 2 left the item')
+            return out
+          }, zs)
+          if (why.length) { bad.push(`${q || 'portfolio'} at ${fx},${fy}: ${why.join(', ')} (${zs.map(v => `${v.z.toFixed(2)} ${v.here}`).join(' -> ')})`); if (bad.length <= 2) await shot15(p, `C1-${size}-${q}-${fx}-${fy}`) }
+          // Back to the landing only where the notches moved the view: a hold leaves it as it was.
+          if (zs.some(v => Math.abs(v.z / a.z - 1) > 1e-6 || v.here !== a.here)) { await go15(p, q); a = await look15(p) }
+        }
+      }
+      check(`R15 C1 ${size}: a wheel notch in never zooms out, never moves the place up to a card holding it, and stays on an item it lands on, from every landing with the pointer anywhere on the map`, !bad.length, bad.slice(0, 6).join(' | ') + (bad.length > 6 ? ` | and ${bad.length - 6} more` : ''))
+      await p.context().close()
+    }
+
+    const seq15 = async () => (await api('/api/products/harbor')).changes.at(-1).seq
+    const post15 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r15-camera', reason: 'Round fifteen camera check', ops }) })
+    const undo15 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq15()}/undo`, { method: 'POST' })
+    const note15 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
+    /** Card id as drawn: its name's words on the stage (readable, inside the stage), its box, and the ring's card. */
+    const drawn15 = (p, id) => p.evaluate(id => {
+      const s = document.getElementById('stage').getBoundingClientRect(), r = window.__zb.cardRect(id)
+      const words = window.__zbText().filter(t => t.id === id && /^(title|otitle)$/.test(t.role) && t.alpha > 0.5 && t.px >= t.floor - 0.01 && t.box[1] >= -0.5 && t.box[1] + t.box[3] <= s.height + 0.5 && t.box[0] >= -0.5 && t.box[0] + t.box[2] <= s.width + 0.5).map(t => t.text.replace(/\n/g, ' '))
+      return { drawn: window.__zb.drawn(id), words, box: r && r.map(Math.round), ring: window.__zbRing()?.id ?? null }
+    }, id)
+
+    // C2: seen from Ledgerly, a groomer renames Harbor's queue, an item inside the Sync epic: Show selects it and lands where
+    // it is drawn, its name on the stage and the ring on it (it framed This week, the epic folded: none of the queue's
+    // words drawn and the ring on "Sync you can trust").
+    {
+      const pages = []
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) pages.push([size, await open15(size, '?in=p:ledgerly')])
+      const old = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').title
+      await post15([{ op: 'item.update', id: 'sync-queue', before: { title: old }, after: { title: 'Save the unsent edit queue before closing a note' } }])
+      for (const [size, p] of pages) {
+        const said = await note15(p)
+        await p.locator('#undo-note [data-act="live-show"]').click(); await p.waitForTimeout(200); await rest15(p)
+        const v = await look15(p), d = await drawn15(p, 'i:sync-queue')
+        check(`R15 C2 ${size}: Show on a groomer's rename of the queue, seen from Ledgerly, selects it and lands where its name is drawn, ringed`, !!said && v.sel === 'i:sync-queue' && d.drawn && d.words.join(' ').startsWith('Save the unsent') && d.ring === 'i:sync-queue', `"${said}" ${JSON.stringify(v)} ${JSON.stringify(d)}`)
+        await shot15(p, `C2-${size}-show-nested`)
+      }
+      await undo15()
+      for (const [, p] of pages) await p.context().close()
+    }
+
+    // C3: the groomer drops, or marks done, the card selected in This week: the view rests on This week's own frame, as a
+    // fresh load of the address it now shows gives (1440 stayed at z 6.49, cards 310 x 142, where a fresh load gives 10.94).
+    for (const [what, after] of [['drops', 'dropped'], ['marks done', 'done']]) {
+      for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+        const p = await open15(size, '?in=h:harbor:week&at=i:dark-flash')
+        await post15([{ op: 'item.update', id: 'dark-flash', before: { status: 'open' }, after: { status: after } }])
+        await p.waitForFunction(() => window.__zb.selected() !== 'i:dark-flash', null, { timeout: 5000 }).catch(() => {})
+        await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(300); await rest15(p)
+        const a = await look15(p), at = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+        const fresh = await open15(size, a.url), b = await look15(fresh), to = await fresh.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+        await fresh.context().close()
+        check(`R15 C3 ${size}: the groomer ${what} the card selected in This week: the view rests on This week's own frame, as a fresh load of ${a.url} gives`, a.sel === null && a.url === '?in=h:harbor:week' && a.here === b.here && Math.abs(a.z / b.z - 1) < 0.005 && Math.abs(at[0] - to[0]) <= 2 && Math.abs(at[1] - to[1]) <= 2, `${JSON.stringify(a)} week ${at.map(Math.round)}; fresh ${JSON.stringify(b)} week ${to.map(Math.round)}`)
+        await shot15(p, `C3-${size}-${after}`)
+        await undo15(); await p.context().close()
+      }
+    }
+  }
+  // ======== end Round fifteen camera
+
   // ======== Round fourteen links (council L1-L3): a card reached by a link's chip names its links as a fresh load of its
   // address does, never a line from the map's edge with no chip; chips keep 8 px off the painted ring (else "+2 links"),
   // line up with their card 8 px inside its container, their ticks a few px into flat edges; a stub sits off the ring as
