@@ -2834,7 +2834,7 @@ try {
       await p.context().close()
     }
 
-    // P6 nits. The first-visit line on a phone's portfolio sits 4 px or more clear of the cards under it, the twelve-team
+    // P6 nits. The first-visit line on a phone's portfolio sits clear of the cards under it, the twelve-team
     // program included; Help's Enter row says it opens an item's first quote; an epic's part names its home first.
     {
       const { execFileSync } = await import('node:child_process')
@@ -2847,7 +2847,8 @@ try {
         return { shown: el.getClientRects().length > 0, top: Math.round(r.top - s.top), gap: Math.round(Math.min(...under.map(c => c[1])) - bottom), n: under.length, font: cs.fontSize, pad: cs.padding }
       })
       await p.screenshot({ path: `${SHOTS}/R7-P6-390-first-visit-program.png` })
-      check('R7 P6 phone 390 first visit: the line sits 4 px from the top, 4 px or more clear of the cards under it, at 12 px', w.shown && w.top === 4 && w.gap >= 4 && w.n > 0 && w.font === '12px' && w.pad === '3px 10px', JSON.stringify(w))
+      // (Round sixteen F4: docked at the map's top under the crumb, 12 px or more clear of them; it was 4 px down and 4 clear.)
+      check("R7 P6 phone 390 first visit: the line is docked at the map's top, 12 px or more clear of the cards under it, at 12 px", w.shown && w.top === 0 && w.gap >= 12 && w.n > 0 && w.font === '12px' && w.pad === '2px 12px', JSON.stringify(w))
       await p.context().close()
     }
     {
@@ -8338,6 +8339,130 @@ try {
     }
   }
   // ======== end Round sixteen camera
+
+  // ======== Round sixteen faces (council F1-F4): nothing on the map is an empty outline, a cut band names itself at a
+  // size its slab warrants, only what is painted keeps chips off, and lines and the first-visit line keep clear.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open16 = async (size, q = '', welcomed = true) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes16[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(1200); await p.waitForFunction(() => window.__zb.settled()) }
+    const shot16 = (p, name) => p.screenshot({ path: `${SHOTS}/R16-${name}.png` })
+
+    // F1: a card the map's edge leaves too little of to name (a peek) carries its type's icon in the part that shows, or where
+    // that has no room is only a faint tint with no edge: never an empty outline (1440 week: Later's 33 px sliver drew four
+    // blank rounded boxes, read as loading).
+    for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3'], ['d1920', '?in=h:atlas-payments:2027-Q3']]) {
+      const p = await open16(size, q)
+      const r = await p.evaluate(() => {
+        const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, icons = window.__zbIcons()
+        return window.__zbCards().filter(c => c.peek).map(c => {
+          const [x, y, w, h] = c.box, v = [Math.max(0, x), Math.max(0, y), Math.min(W, x + w), Math.min(H, y + h)]
+          const icon = icons.find(([ix, iy, iw, ih]) => ix >= v[0] - 0.5 && iy >= v[1] - 0.5 && ix + iw <= v[2] + 0.5 && iy + ih <= v[3] + 0.5 && iw >= 11.5)
+          return `${c.id} ${c.peek === 'icon' && icon ? 'icon' : c.peek === 'tint' && !icon ? 'tint' : 'bare'}`
+        })
+      })
+      const later = q === '?in=h:harbor:week' ? r.filter(c => /^i:(e-share|accounts|shortcuts) icon$/.test(c)).length : 3
+      check(`R16 F1 ${size} ${q}: every peek at the map's edge carries its 12 px type icon in the part that shows, or is a tint with no edge: none an empty outline`, r.some(c => c.endsWith(' icon')) && r.every(c => !c.endsWith(' bare')) && later === 3, JSON.stringify(r))
+      if (q === '?in=h:harbor:week') await shot16(p, 'F1-1440-week')
+      await p.context().close()
+    }
+    // F1: a cut card named by its pinned label leads it with its type's icon, as its face's name does (1440's cut This month
+    // after a re-rest: large boxes with a 12 px word in the corner).
+    {
+      const p = await open16('z200', '?in=h:harbor:week')
+      const r = await p.evaluate(() => {
+        const icons = window.__zbIcons()
+        return window.__zbText().filter(t => t.role === 'tsticky' && t.alpha > 0.5).map(t => {
+          const led = icons.some(([ix, iy, iw, ih]) => ix + iw <= t.box[0] + 0.5 && ix + iw >= t.box[0] - 12 && iy < t.box[1] + t.box[3] && iy + ih > t.box[1])
+          return `${t.id} ${led ? 'led' : 'bare'}`
+        })
+      })
+      check('R16 F1 200% This week: each cut neighbour card\'s pinned label leads with its type icon', r.length >= 2 && r.every(c => c.endsWith(' led')), JSON.stringify(r))
+      await shot16(p, 'F1-200-week')
+      await p.context().close()
+    }
+
+    // F2: a band the map cuts, or a frame strip, taller than a landing's 48 px strip after a drag names itself in step with
+    // it, up to its name's size and 22 px (1920 Done: a 398 px slab said "Done" at 13 px); a landing's strip stays at 13.
+    for (const [size, q, id, dy] of [['d1920', '?in=i:it-paym-e0-0', 'd:atlas-payments', 350], ['d1440', '?in=i:sync-queue', 'i:e-sync', 300]]) {
+      const p = await open16(size, q)
+      const label = () => p.evaluate(i => {
+        const H = document.getElementById('stage').clientHeight, b = window.__zbBands().find(x => x.id === i), t = window.__zbText().find(x => x.id === i && ['hparent', 'hsticky'].includes(x.role) && x.alpha > 0.5)
+        return { shown: b ? Math.round(Math.min(H, b.box[1] + b.box[3]) - Math.max(0, b.box[1])) : 0, px: t ? +t.px.toFixed(1) : 0 }
+      }, id)
+      const at = await label(), box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx, cy + dy, { steps: 5 }); await p.mouse.up()
+      await rest16(p)
+      const after = await label()
+      check(`R16 F2 ${size} ${q}: ${id}'s strip says its name at 13 px on the landing and at 22 px once a drag shows 150 px or more of it`, at.px === 13 && after.shown >= 150 && after.px >= 21.9, JSON.stringify({ landing: at, dragged: after }))
+      if (size === 'd1920') await shot16(p, 'F2-1920-done')
+      await p.context().close()
+    }
+
+    // F3: only painted bands and borders keep chips off: a 320 item whose epic's strip is too thin to draw docks both its
+    // chips whole ("blocks: Merge edits…" fell back to a "+1 link" stub under the unpainted strip).
+    {
+      const p = await open16('p320', '?in=i:sync-queue&at=i:sync-queue')
+      const chips = await p.evaluate(() => window.__zbChips().map(c => ({ id: c.id, stub: c.stub, text: c.text })))
+      check('R16 F3 320 selected queue: both its links are named in whole chips, no "+1 link" stub', chips.length === 2 && chips.every(c => !c.stub && c.text.startsWith('blocks: ')), JSON.stringify(chips))
+      await shot16(p, 'F3-320-item')
+      await p.context().close()
+    }
+
+    // F4: a wide map's link keeps its runs along the map's side 24 px off it (1440 epic landing: the queue's amber line ran 9
+    // px from the Details panel); the phone's first-visit line keeps 12 px over the first row of cards (390: 4 px).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open16(size, '?in=i:e-sync&at=i:e-sync')
+      const near = await p.evaluate(() => {
+        const W = document.getElementById('stage').clientWidth, out = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const x = part[k]
+          if (x === part[k + 2] && ((x > 0.5 && x < 24 - 0.5) || (x < W - 0.5 && x > W - 24 + 0.5))) out.push(`${e.s}>${e.t} x ${Math.round(x)} of ${W}`)
+        }
+        return { out, n: window.__zbEdges().filter(e => e.drawn.length).length }
+      })
+      if (size === 'd1440') await shot16(p, 'F4-1440-epic')
+      // Dragged down at 1440, the run would meet the map buttons in that margin: it stays where it was, never moved under them.
+      // (At 1920 its line already ends at its chip above them.)
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest16(p)
+      const under = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect()
+        const [ox, oy, ow, oh] = [o.left - s.left, o.top - s.top, o.width, o.height], out = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) >= ox && Math.min(x0, x1) <= ox + ow && Math.max(y0, y1) >= oy && Math.min(y0, y1) <= oy + oh) out.push(`${e.s}>${e.t} ${[x0, y0, x1, y1].map(Math.round)}`)
+        }
+        return out
+      })
+      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it${size === 'd1440' ? ', nor moves under the map buttons once dragged' : ''}`, near.n >= 2 && near.out.length === 0 && (size !== 'd1440' || under.length === 0), JSON.stringify({ ...near, under }))
+      await p.context().close()
+    }
+    {
+      const p = await open16('p390', '', false)
+      const r = await p.evaluate(() => {
+        const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), b = w.getBoundingClientRect()
+        const under = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] < b.right - s.left && c.box[0] + c.box[2] > b.left - s.left)
+        return { shown: !w.hidden && b.height > 0, gap: +(Math.min(...under.map(c => c.box[1])) - (b.bottom - s.top)).toFixed(1), px: parseFloat(getComputedStyle(w).fontSize) }
+      })
+      check('R16 F4 390 first visit: the gesture line keeps 12 px or more over the first row of products, at 12 px', r.shown && r.gap >= 12 && r.px >= 12, JSON.stringify(r))
+      await shot16(p, 'F4-390-welcome')
+      await p.context().close()
+    }
+  }
+  // ======== end round sixteen faces
 
   // ======== Round sixteen notices (council N1-N4): a name cut for its room is cut at whole words, "…" standing for three
   // words or more, the new name of a rename whole where it fits; every route that focuses a row of Details keeps the card's

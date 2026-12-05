@@ -301,8 +301,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #welcome { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
 @container (max-height: 599px) { #welcome { display: none; } }
-/* a phone's margin holds one short line */
-@media (max-width: 699px) { #welcome { top: 4px; padding: 3px 10px; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+/* a phone's margin holds one short line, docked under the crumb across the map's top: 12 px clear of the first row of cards
+   (a pill 4 px down sat 4 px over them) */
+@media (max-width: 699px) { #welcome { top: 0; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 #welcome kbd { color: var(--text); }
 
 /* help */
