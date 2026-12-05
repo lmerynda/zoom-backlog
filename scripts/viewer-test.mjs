@@ -8269,47 +8269,39 @@ try {
       await p.context().close()
     }
 
-    // C4: a drag never names a card it does not show whole: after each seeded drag or flick the place is a product or a
-    // column, an epic or an item only where its face covers half the stage, never two levels deeper than before, and a
-    // column filling over 80% of a desktop's stage is named rather than its product (320 Harbor: a flick named "Stop the white
-    // flash…" at z 1.25 with three equal week cards on the map; 1920 Q3 2027 named "Retire the old payout batches").
+    // C4: a drag never names a card it does not show whole: after each seeded flick the place is a product or a column, an
+    // epic or an item only where its face covers half the stage, never two levels deeper than before (320 Harbor: a flick
+    // named "Stop the white flash…" at z 1.25 with three equal week cards on the map). The seed is where 1920's drags left
+    // it: those passed on the base build in one run of two, so they proved nothing and are gone.
     {
       const placed16 = p => p.evaluate(() => {
         const c = document.querySelector('#canvas').getBoundingClientRect(), W = c.width, Hh = Math.min(c.height, innerHeight - c.top)
         const here = window.__zb.here(), last = here.at(-1) ?? ''
         const cover = id => { const r = window.__zb.cardRect(id); return r ? (Math.max(0, Math.min(W, r[0] + r[2]) - Math.max(0, r[0])) * Math.max(0, Math.min(Hh, r[1] + r[3]) - Math.max(0, r[1]))) / (W * Hh) : 0 }
-        const col = window.__zb.children('').flatMap(pr => window.__zb.children(pr.id)).filter(k => k.id.startsWith('h:')).map(k => ({ id: k.id, k: cover(k.id) })).reduce((b, k) => (!b || k.k > b.k ? k : b), null)
-        return { z: window.__zb.zoom(), here: last, depth: here.length, kind: last.startsWith('i:') ? 'card' : last.startsWith('h:') ? 'column' : last ? 'product' : 'portfolio', cover: cover(last), col }
+        return { z: window.__zb.zoom(), here: last, depth: here.length, kind: last.startsWith('i:') ? 'card' : last.startsWith('h:') ? 'column' : last ? 'product' : 'portfolio', cover: cover(last) }
       })
-      let seed = 11
+      let seed = 1366096640
       const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-      for (const [size, qs] of [['d1920', ['?in=h:atlas-payments:2027-Q3']], ['p320', ['?in=p:harbor', '?in=h:harbor:week']]]) {
-        const p = await open16(size), touch = size.startsWith('p'), bad = []
-        const cdp = touch ? await p.context().newCDPSession(p) : null
+      for (const [size, qs] of [['p320', ['?in=p:harbor', '?in=h:harbor:week']]]) {
+        const p = await open16(size), bad = []
+        const cdp = await p.context().newCDPSession(p)
         const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
         for (const q of qs) {
           await go16(p, q)
-          const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + Math.min(box.height, V16[size][0].height - box.y) / 2
           let prev = await placed16(p)
           for (let k = 0; k < 8; k++) {
-            if (touch) {
-              const dx = Math.round((rnd() - 0.5) * 290), dy = Math.round((rnd() - 0.5) * 430), ms = 60 + rnd() * 200
-              await t('touchStart', 160, 250); for (let s = 1; s <= 8; s++) { await t('touchMove', 160 + (dx * s) / 8, 250 + (dy * s) / 8); await p.waitForTimeout(ms / 8) } await t('touchEnd')
-            } else {
-              const dx = Math.round((rnd() - 0.5) * box.width * 1.7), dy = Math.round((rnd() - 0.5) * box.height * 1.7)
-              await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx + dx, cy + dy, { steps: 5 }); await p.mouse.up()
-            }
+            const dx = Math.round((rnd() - 0.5) * 290), dy = Math.round((rnd() - 0.5) * 430), ms = 60 + rnd() * 200
+            await t('touchStart', 160, 250); for (let s = 1; s <= 8; s++) { await t('touchMove', 160 + (dx * s) / 8, 250 + (dy * s) / 8); await p.waitForTimeout(ms / 8) } await t('touchEnd')
             await p.waitForTimeout(300); await rest16(p); await p.waitForTimeout(800); await rest16(p)
             const s = await placed16(p), why = []
             if (s.depth > prev.depth + 1) why.push('two levels deeper')
             const up = await p.evaluate(([from, to]) => { for (let k = from; k; k = window.__zbParent(k)) if (k === to) return true; return false }, [prev.here, s.here])
             if (s.kind === 'card' && s.here !== prev.here && !up && s.cover < 0.5) why.push(`a card covering ${Math.round(s.cover * 100)}%`)
-            if (!touch && s.kind === 'product' && s.col && s.col.k > 0.8) why.push(`the product while ${s.col.id} fills ${Math.round(s.col.k * 100)}%`)
             if (why.length) { bad.push(`${q} drag ${k}: ${prev.here} -> ${s.here} (${why.join(', ')})`); if (bad.length <= 2) await shot16(p, `C4-${size}-${q}-${k}`) }
             prev = s
           }
         }
-        check(`R16 C4 ${size}: after every seeded drag the place is a product or a column, a card only over half the stage, never two levels deeper, a column over 80% named`, !bad.length, bad.slice(0, 5).join(' | '))
+        check(`R16 C4 ${size}: after every seeded drag the place is a product or a column, a card only over half the stage, never two levels deeper`, !bad.length, bad.slice(0, 5).join(' | '))
         await p.context().close()
       }
     }
