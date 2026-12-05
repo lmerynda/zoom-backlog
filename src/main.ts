@@ -1621,7 +1621,8 @@ class App implements Ctx {
       }
       const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
       const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
-      // A phone wants half its map covered; the ease fires under 55%, as its 24 x 15 sample can read 50% where the map shows 48%.
+      // A phone wants half its map covered: the ease fires under 55%, a margin over half, and takes a pan that reaches it
+      // where one does.
       const fill = fillPan(faces, area, phone ? 0.55 : 0.15, 12, span)
       if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
       return

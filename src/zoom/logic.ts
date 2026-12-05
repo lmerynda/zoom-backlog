@@ -393,17 +393,31 @@ export function landmarkPan(spots: readonly Rect[], areas: readonly Rect[], m = 
   return best
 }
 
-/** The share of area `a` that `boxes` cover, sampled on a 24 x 15 grid. */
+/**
+ * The share of area `a` that `boxes`, moved by (dx, dy), cover: the area of their union clipped to it, exactly. (A 24 x
+ * 15 sample read a 390 phone's three products, one cut 43 px at the top, as 52% where they showed 47%.)
+ */
 export function coverShare(boxes: readonly Rect[], [ax, ay, aw, ah]: Rect, dx = 0, dy = 0): number {
   if (aw <= 0 || ah <= 0) return 0
-  let hit = 0
-  for (let i = 0; i < 24; i++) {
-    for (let j = 0; j < 15; j++) {
-      const x = ax + ((i + 0.5) * aw) / 24 - dx, y = ay + ((j + 0.5) * ah) / 15 - dy
-      if (boxes.some(([bx, by, bw, bh]) => x >= bx && y >= by && x <= bx + bw && y <= by + bh)) hit++
-    }
+  const clipped: [number, number, number, number][] = []
+  for (const [bx, by, bw, bh] of boxes) {
+    const x0 = Math.max(ax, bx + dx), y0 = Math.max(ay, by + dy), x1 = Math.min(ax + aw, bx + dx + bw), y1 = Math.min(ay + ah, by + dy + bh)
+    if (x1 > x0 && y1 > y0) clipped.push([x0, y0, x1, y1])
   }
-  return hit / 360
+  // Slabs between every box's left and right edge; in each, the length of the union of the boxes' spans down.
+  const xs = [...new Set(clipped.flatMap(c => [c[0], c[2]]))].sort((a, b) => a - b)
+  let covered = 0
+  for (let s = 0; s + 1 < xs.length; s++) {
+    const spans = clipped.filter(c => c[0] <= xs[s] && c[2] >= xs[s + 1]).map(c => [c[1], c[3]]).sort((a, b) => a[0] - b[0])
+    let len = 0, top = -Infinity
+    for (const [y0, y1] of spans) {
+      if (y1 <= top) continue
+      len += y1 - Math.max(y0, top)
+      top = y1
+    }
+    covered += len * (xs[s + 1] - xs[s])
+  }
+  return covered / (aw * ah)
 }
 
 /**
@@ -423,11 +437,13 @@ export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 1
   // face too wide to bring whole (a neighbouring product's band and the columns under it) come in by part.
   const pans: [number, number][] = faces.map(f => revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m))
   for (const i of [-0.5, -0.25, 0, 0.25, 0.5]) for (const j of [-0.5, -0.25, 0, 0.25, 0.5]) pans.push([i * area[2], j * area[3]])
+  // A pan that brings the cover to `least` beats every one that does not, however near (390: the nearest gain rested
+  // Harbor's Later at 55% by this sample and 49% of the stage); among the same kind the cover wins, less a little for the way.
   let best: { pan: [number, number]; k: number; score: number } | null = null
   for (const pan of pans) {
     const d = Math.hypot(...pan)
     if (d < 1) continue
-    const k = coverShare(faces, over, pan[0], pan[1]), score = k - (0.1 * d) / diag
+    const k = coverShare(faces, over, pan[0], pan[1]), score = (k >= least ? 1 : 0) + k - (0.1 * d) / diag
     if (!best || score > best.score) best = { pan, k, score }
   }
   return best && best.k >= now + 0.05 ? best.pan : null

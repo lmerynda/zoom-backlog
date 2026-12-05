@@ -7290,12 +7290,13 @@ try {
     // stage or more on a desktop; on a phone cards (open ones whole, products not) cover half of it (1440 Q3 2027 dragged about rested with 5% covered: one row of cut
     // cards over a blank stage, the whole-name rule met by a 13 px label in a corner). Seeded drags, as a council seat made them.
     {
+      // Cover is read every 2 px: a 32 x 20 sample read three products covering 52% of a 390 phone as 48% to 54%, by where its points fell.
       const cover15 = (p, phone) => p.evaluate(phone => {
         const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = Math.min(c.height, innerHeight - c.top)
         const boxes = [...window.__zbCards().map(k => k.box), ...window.__zbBands().map(k => (phone ? (k.id.startsWith('p:') ? [0, 0, 0, 0] : window.__zb.cardRect(k.id)) : k.box))]
         let hit = 0
-        for (let i = 0; i < 32; i++) for (let j = 0; j < 20; j++) { const x = ((i + 0.5) * W) / 32, y = ((j + 0.5) * H) / 20; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
-        return hit / 640
+        const nx = Math.ceil(W / 2), ny = Math.ceil(H / 2); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = ((i + 0.5) * W) / nx, y = ((j + 0.5) * H) / ny; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
+        return hit / (nx * ny)
       }, phone)
       let seed = 7
       const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
@@ -8171,9 +8172,9 @@ try {
       const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = Math.min(c.height, innerHeight - c.top)
       const boxes = [...window.__zbCards().map(k => k.box), ...window.__zbBands().map(k => k.box)]
       let hit = 0
-      for (let i = 0; i < 32; i++) for (let j = 0; j < 20; j++) { const x = ((i + 0.5) * W) / 32, y = ((j + 0.5) * H) / 20; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
+      const nx = Math.ceil(W / 2), ny = Math.ceil(H / 2); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = ((i + 0.5) * W) / nx, y = ((j + 0.5) * H) / ny; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
       const names = window.__zbText().filter(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && l.box[0] >= -0.5 && l.box[1] >= -0.5 && l.box[0] + l.box[2] <= W + 0.5 && l.box[1] + l.box[3] <= H + 0.5).length
-      return { cover: hit / 640, names }
+      return { cover: hit / (nx * ny), names }
     })
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
@@ -8324,8 +8325,8 @@ try {
           const c = document.getElementById('canvas').getBoundingClientRect(), W = c.width, H = Math.min(c.height, innerHeight - c.top)
           const boxes = window.__zb.children('').map(k => window.__zb.cardRect(k.id))
           let hit = 0
-          for (let i = 0; i < 32; i++) for (let j = 0; j < 20; j++) { const x = ((i + 0.5) * W) / 32, y = ((j + 0.5) * H) / 20; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
-          return hit / 640
+          const nx = Math.ceil(W / 2), ny = Math.ceil(H / 2); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = ((i + 0.5) * W) / nx, y = ((j + 0.5) * H) / ny; if (boxes.some(r => x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])) hit++ }
+          return hit / (nx * ny)
         })
         const before = await cover()
         await t('touchStart', 160, 400); for (let k = 1; k <= 10; k++) { await t('touchMove', 160 + (dx * k) / 10, 400 + (dy * k) / 10); await p.waitForTimeout(30) } await p.waitForTimeout(200); await t('touchEnd')
