@@ -928,8 +928,10 @@ export class Renderer {
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h, t = this.tree, set = this.placeSet
     this.placeSet = false
-    // After a drag a product or a column is named; an epic or an item only over half the stage (logic.ts pannedPlace).
-    const kinds: PannedKinds = { card: i => !t.nodes[i].cell && t.nodes[i].kind !== 'product', column: i => !!t.nodes[i].cell }
+    // After a drag a product or a column is named; an epic or an item only over half the stage (logic.ts pannedPlace),
+    // unless it is the place already (1920, an item at its ceiling held a notch and the place went back up to its epic).
+    const was = this.here
+    const kinds: PannedKinds = { card: i => !t.nodes[i].cell && t.nodes[i].kind !== 'product' && !was.includes(i), column: this.landed ? i => !!t.nodes[i].cell : undefined }
     const pan = Math.abs(Math.log(this.cam.z / this.hereZ)) < 1e-6
     // How deep the place was before the view was moved at this zoom: a drag that took it to the portfolio may go back in so far.
     this.panDepth = pan ? Math.max(this.panDepth, this.here.length) : 0
@@ -953,9 +955,10 @@ export class Renderer {
       }
     }
     // A place kept by a drag where one of its columns now fills the stage (1440 Trailhead with only This week showing) is
-    // that column (logic.ts COLUMN_FILLS); never on the frame the page set the place (a phone's product landing, named).
+    // that column (logic.ts COLUMN_FILLS); never on the frame the page set the place, and only on a desktop map: a map read
+    // by width keeps a product's landing the place under a drag down its columns (320, Harbor; round nine K1).
     if (pan && held === this.here && held.length > 1) {
-      const col = set ? -1 : this.tree.children[held.at(-1)!].find(c => !!this.tree.nodes[c].cell && seen(c) > COLUMN_FILLS) ?? -1
+      const col = set || !this.landed ? -1 : this.tree.children[held.at(-1)!].find(c => !!this.tree.nodes[c].cell && seen(c) > COLUMN_FILLS) ?? -1
       return col > 0 ? [...held, col] : held
     }
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))

@@ -8269,7 +8269,7 @@ try {
 
     // C4: a drag never names a card it does not show whole: after each seeded drag or flick the place is a product or a
     // column, an epic or an item only where its face covers half the stage, never two levels deeper than before, and a
-    // column filling over 80% of the stage is named rather than its product (320 Harbor: a flick named "Stop the white
+    // column filling over 80% of a desktop's stage is named rather than its product (320 Harbor: a flick named "Stop the white
     // flash…" at z 1.25 with three equal week cards on the map; 1920 Q3 2027 named "Retire the old payout batches").
     {
       const placed16 = p => p.evaluate(() => {
@@ -8300,8 +8300,9 @@ try {
             await p.waitForTimeout(300); await rest16(p); await p.waitForTimeout(800); await rest16(p)
             const s = await placed16(p), why = []
             if (s.depth > prev.depth + 1) why.push('two levels deeper')
-            if (s.kind === 'card' && s.here !== prev.here && s.cover < 0.5) why.push(`a card covering ${Math.round(s.cover * 100)}%`)
-            if (s.kind === 'product' && s.col && s.col.k > 0.8) why.push(`the product while ${s.col.id} fills ${Math.round(s.col.k * 100)}%`)
+            const up = await p.evaluate(([from, to]) => { for (let k = from; k; k = window.__zbParent(k)) if (k === to) return true; return false }, [prev.here, s.here])
+            if (s.kind === 'card' && s.here !== prev.here && !up && s.cover < 0.5) why.push(`a card covering ${Math.round(s.cover * 100)}%`)
+            if (!touch && s.kind === 'product' && s.col && s.col.k > 0.8) why.push(`the product while ${s.col.id} fills ${Math.round(s.col.k * 100)}%`)
             if (why.length) { bad.push(`${q} drag ${k}: ${prev.here} -> ${s.here} (${why.join(', ')})`); if (bad.length <= 2) await shot16(p, `C4-${size}-${q}-${k}`) }
             prev = s
           }

@@ -1538,12 +1538,17 @@ class App implements Ctx {
     // as over a gap inside a column at its landing; the ceiling's notice says to point at a card (it flew out to the
     // ancestor's landing: 1440 This week 6.49 to Harbor 3.94, the queue 46.26 to its epic 19.76).
     if (c.band && from != null && z >= from * 0.999 && z > c.z * 1.02) return
+    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card
+    // the place; held still on that landing already, it is not fitted again (1440, Harbor's landing 3.938 to 3.937 over
+    // the margin above its band).
+    if (c.band && z >= c.z * 0.98) {
+      if (from != null && Math.abs(z / from - 1) < 1e-3 && this.where().at(-1) === c.card) return
+      this.flyToPlace(c.card, () => this.landing(c.card, true).view, false)
+      return
+    }
     // A zoom in held still at its ceiling moves nothing: it never pans onto a card holding the place (1440, at the dark
-    // flash's landing a second notch over the Sync epic's pinned label panned onto the epic, the place going up to it), nor
-    // fits the landing it holds at again (1440, Harbor's landing 3.938 to 3.937 over the margin above its band).
+    // flash's landing a second notch over the Sync epic's pinned label panned onto the epic, the place going up to it).
     if (from != null && this.wheelBy > 1 && Math.abs(z / from - 1) < 1e-3) return
-    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
-    if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
     // Only a stop off the card (in a gutter, on a band): zoomed about a point on the card, the view stays where it was put.
     if (z < c.z * 0.98 || (ax >= x && ay >= y && ax <= x + w && ay <= y + hh)) return
     const [px, py] = this.cam.toScreen(x, y)
