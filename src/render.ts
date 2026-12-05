@@ -281,6 +281,9 @@ export class Renderer {
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
   private bands: { i: number; r: [number, number, number, number] }[] = []
+
+  /** Whether open card i's header band was drawn on the last frame: an open card whose band is not drawn reads as ground. */
+  bandDrawn(i: number): boolean { return this.bands.some(b => b.i === i) }
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
   private words: [number, number, number, number][] = []
   /** This frame's foot line per card ("2 quotes", "0 of 3 done"), in screen coordinates: a "+1 link" stub sits on it, at its right. */

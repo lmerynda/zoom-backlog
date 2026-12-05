@@ -438,7 +438,7 @@ class App implements Ctx {
     this.minimap.onGrab = () => { this.cam.stop(); this.quietCeiling(); this.miniFrom = this.view() }
     // Moved by panBy, as a drag on the map: past the map's cards it gives like a rubber band, and let go it eases back.
     this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.ownAfter = null; this.cam.panBy((this.cam.x - x) * this.cam.z, (this.cam.y - y) * this.cam.z); this.dirty = true }
-    this.minimap.onDrop = () => { this.panned = true; this.ownAfter = 'place'; if (this.miniFrom) this.places.record(this.miniFrom); this.miniFrom = null }
+    this.minimap.onDrop = () => { this.panned = true; this.landmarked = false; this.ownAfter = 'place'; if (this.miniFrom) this.places.record(this.miniFrom); this.miniFrom = null }
     if (first) {
       this.fitAll(true)
       this.fromAddress()
@@ -1613,11 +1613,16 @@ class App implements Ctx {
         if (r.innerShown(t.parent[i]) < 0.5 || (phone && !portfolio && t.nodes[i].kind === 'product')) continue
         const [x, y, w, hh] = r.screenRect(i)
         if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
+        // An open card on the stage whose band is not drawn (a phone's Done column cut above its band: one card over an
+        // empty stage, counted as 90% covered) is ground: only the cards drawn in it count.
+        const onStage = x < s.w && y < s.h && x + w > 0 && y + hh > 0
+        if (phone && r.innerShown(i) >= 0.5 && onStage && !r.bandDrawn(i)) continue
         faces.push(!phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh])
       }
       const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
       const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
-      const fill = fillPan(faces, area, phone ? 0.5 : 0.15, 12, span)
+      // A phone wants half its map covered; the ease fires under 55%, as its 24 x 15 sample can read 50% where the map shows 48%.
+      const fill = fillPan(faces, area, phone ? 0.55 : 0.15, 12, span)
       if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
       return
     }
@@ -1628,8 +1633,16 @@ class App implements Ctx {
       if (w >= 60) spots.push([x, y, w, Math.min(hh, Math.max(140, 0.3 * tall))])
     }
     const pan = landmarkPan(spots, areas)
-    if (pan && Math.hypot(...pan) >= 1) this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
+    if (pan && Math.hypot(...pan) >= 1) {
+      this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
+      // Once that ease rests, the rest is looked at once more, a name now whole: the map may still be mostly empty (390,
+      // Harbor's Done cut above its card's name: the ease brought "Ship the Tuesday release" in over a 73% empty stage).
+      if (!this.landmarked) { this.landmarked = true; this.panned = true }
+    }
   }
+
+  /** The rest after this drag has been looked at once already (landmark): an ease that brought a name in is looked at once more, never again. */
+  private landmarked = false
 
   /**
    * On a map that reads products by width, a zoom gesture at rest about screen point (sx, sy) eases to the nearest
@@ -1863,6 +1876,7 @@ class App implements Ctx {
       } else {
         if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
         this.panned = true
+        this.landmarked = false
       }
       down = null
       canvas.style.cursor = 'grab'
