@@ -8,10 +8,10 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
+import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -116,6 +116,12 @@ const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
 /**
+ * The most a band's strip label grows to (stripPx), CSS px: a band the map cuts at its top or foot, taller than a landing's
+ * strip (BAND_SHOWN_PX) after a drag, names itself larger in step with what shows of it, up to its own name's size or this
+ * (1920 Done: a 310 px slab said "Done" at 13 px).
+ */
+const STRIP_PX_MAX = 22
+/**
  * A card inside the place names itself this large (CSS px) where its card holds that over its foot, past its 23 units:
  * a phone's epic landing reads its items as its column landing does (19.7 px there, 13.6 at the epic's before).
  */
@@ -126,6 +132,12 @@ const ROW_NAME_PX = 13
 const LANED_FOOT = 1.5, LANED_SLACK = 6
 /** The strength of a card the map's edge leaves less of than NAMED_W x NAMED_H px: a hint of more beyond. */
 const PEEK = 0.4
+/**
+ * A peek's mark: its type's icon at this many CSS px, PEEK_PAD px inside the part of it that shows and clear of what floats
+ * over the map. A peek with no room for it is only a faint tint of its body, with no edge or shadow: an empty outline reads
+ * as a card still loading (1440 week: Later's 33 px sliver drew four blank boxes).
+ */
+const PEEK_ICON_PX = 12, PEEK_PAD = 8
 /**
  * A card or band with this much of it on the map (CSS px wide and tall) says its name there (pinName): no visible thing on
  * the map is a blank box (200% This week: a 391 x 37 px card at the foot; 1440 Q3: 63 x 234 px of a quarter's band a side).
@@ -176,6 +188,8 @@ const DOCK_EDGE_TIGHT = 8
 const FRAME_CLEAR = 5
 /** How far, in CSS px, a desktop link's chip may dock from the card its line leaves, joined by a tick, before it goes to the map's edge. */
 const DESK_DOCK = 40
+/** How far, in CSS px, a wide map's link keeps a run along the map's side off it, where its gutter has room (offSides). */
+const LINE_SIDE = 24
 /**
  * How far a chip, a stub and a leader keep inside the map's edge, in CSS px, and where a link's line is cut (`line`): on
  * a wide map a chip and a leader 12 (1440: a chip 7 px from it, its leader 3, beside the dock), the line at the edge. A
@@ -262,7 +276,7 @@ export class Renderer {
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
    */
-  private cards: { i: number; r: [number, number, number, number]; peek: boolean; aside: boolean }[] = []
+  private cards: { i: number; r: [number, number, number, number]; peek: null | 'icon' | 'tint'; aside: boolean }[] = []
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
@@ -1312,13 +1326,15 @@ export class Renderer {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
       if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
+    const mark = peek ? this.peekSpot([x, y, w, h]) : null
+    const tint = peek && !mark
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
     const aside = this.asideColumn(i)
     if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
-    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek, aside })
-    else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] }), this.frames.push([x, y, w, headerShare(this.tree, i) * h], [x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside })
+    else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
     const dim = dimmed ? DIM : 1
@@ -1336,7 +1352,7 @@ export class Renderer {
     const hot = i === this.hover, sel = i === this.selected
     // A live change: the card lands lit (a halo in its own colour, its edge flared to white and its body
     // brightened) and holds most of that for the first second before it fades.
-    if (w > 60) {
+    if (w > 60 && !tint) {
       // The soft shadow that lifts a card off the stage.
       const sp = Math.min(18, w * 0.06)
       for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
@@ -1359,13 +1375,18 @@ export class Renderer {
     }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
+    if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
     const edge = hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
     // A frame round the place as wide as the map draws no edge: its hairlines would cross the whole view; a narrower one a
     // muted 1 px edge, so no bright rule of the epic holding an item runs beside the item.
     const framed = this.frame(i)
-    if (!(framed && x <= 0 && x + w >= this.cam.w)) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
+    // Chips keep off an open card's edge only where it is painted (this.frames): a frame as wide as the map draws none, and
+    // its four strips would wall off a 320 item's empty gutter ("blocks: Merge edits…" fell back to "+1 link").
+    const edged = !(framed && x <= 0 && x + w >= this.cam.w)
+    if (edged && this.innerShown(i) > 0.02) this.frames.push([x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
+    if (edged) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
     const o = { k, x, y, alpha, dim: dimmed }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
@@ -1388,6 +1409,8 @@ export class Renderer {
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed })
     }
+    // At the strength the card would have unfaded: a faint icon would settle to nothing at rest.
+    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed })
     const inner = this.innerShown(i)
     if (inner > 0.02) {
       // An open card's rings go under its children: no ring line runs across a card inside it.
@@ -2141,8 +2164,9 @@ export class Renderer {
     const r = Math.min(10 * o.k, 22)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k, { x: fx, y: fy } = frame
-    const fill = () => g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
-      .fill({ color: bandFill(tone), alpha: band })
+    // Only a band painted keeps chips off it (this.frames): a strip too thin for its name is not drawn, nor walls off a gutter.
+    const fill = () => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
+      .fill({ color: bandFill(tone), alpha: band }) }
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
     // not drawn huge and cut by the map's top behind the place's own band; the strip of it on the map names it small and
@@ -2151,7 +2175,10 @@ export class Renderer {
     if (this.frame(i)) {
       const top = Math.max(fy, 0), bottom = Math.min(fy + bh, this.cam.h), left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
       if (bottom - top < PARENT_PX * 1.2 + 6) return
-      this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - PARENT_PX * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: PARENT_PX, color: meta, wrap: right - left, whole: true })
+      for (const px of new Set([this.stripPx(i, bottom - top), PARENT_PX])) {
+        this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - px * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: px, color: meta, wrap: right - left, whole: true })
+        if (this.shows(i, 'hparent')) break
+      }
       // A strip whose name is not drawn (under an overlay, or no room beside it) goes with it.
       if (this.shows(i, 'hparent')) fill()
       return
@@ -2280,7 +2307,19 @@ export class Renderer {
     // A band whose name is not drawn (past an edge of the map, under the minimap, too long for the part that shows) is named
     // by a label pinned in the part that shows (pinName): a column wheeled into and panned, a 320 phone's epic band wider
     // than the map, Later's band at the foot of 390's week landing, the quarters beside 1440's Q3.
-    if (!this.shows(i, 'htitle')) this.pinName(i, 'hsticky', [fx, fy, w, bh], frame)
+    if (!this.shows(i, 'htitle')) {
+      const shown = Math.min(fy + bh, this.cam.h) - Math.max(fy, 0), cutY = fy < -0.5 || fy + bh > this.cam.h + 0.5
+      for (const px of new Set([cutY ? this.stripPx(i, shown) : PARENT_PX, PARENT_PX])) this.pinName(i, 'hsticky', [fx, fy, w, bh], frame, px)
+    }
+  }
+
+  /**
+   * The size of band i's label in a strip `shown` px tall (its frame strip, or what the map's top or foot leaves of it):
+   * PARENT_PX in a landing's strip (BAND_SHOWN_PX), larger in step with a taller one, up to its name's size and STRIP_PX_MAX,
+   * and never more than the strip holds with 3 px above and below.
+   */
+  private stripPx(i: number, shown: number): number {
+    return Math.max(PARENT_PX, Math.min(STRIP_PX_MAX, this.bandTitlePx(i), (PARENT_PX * shown) / BAND_SHOWN_PX, (shown - 6) / 1.2))
   }
 
   /**
@@ -2294,10 +2333,16 @@ export class Renderer {
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
     if (this.shows(i, role)) return
-    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h]
-    for (const s of this.labelSpots(i, r, px, cut)) {
-      this.text(i, role, this.data[i].title, { k: 1, x: s.a, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
-      if (this.shows(i, role)) return
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), clip: [number, number, number, number] = [x, y, w, h], d = this.data[i]
+    // A card's label leads with its type's icon, as its face's name does, where the spot holds both: a cut card is then
+    // more than a large box with a small word in its corner (1440's cut This month after a re-rest).
+    for (const lead of role === 'tsticky' ? [px * (ICON + ICON_GAP), 0] : [0]) {
+      for (const s of this.labelSpots(i, r, px, cut, lead)) {
+        this.text(i, role, d.title, { k: 1, x: s.a + lead, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room - lead, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
+        if (!this.shows(i, role)) continue
+        if (lead) this.icon(i, 'sicon', this.glyph(d), d.blockers ? COLORS.warn : mix(this.tone(d), 0xffffff, 0.45), { k: 1, x: s.a, y: s.top + (px * 1.2 - px * ICON) / 2, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px * ICON })
+        return
+      }
     }
   }
 
@@ -2306,7 +2351,7 @@ export class Renderer {
    * then (`cut`) on one ending in "…" that keeps eight characters, each at the part's top or foot in a stretch of that row
    * clear of what lies over the map. None: the card is a peek (holdsLabel).
    */
-  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
+  private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean, lead = 0): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
     const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), out: { a: number; top: number; room: number; lines: number; whole: boolean }[] = []
     if (w < NAMED_W || h < NAMED_H) return out
     const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), title = this.data[i].title
@@ -2320,14 +2365,22 @@ export class Renderer {
           spans = spans.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, ax - 1)], [Math.max(a, ax + aw + 1), b]]).filter(([a, b]) => b - a > 0)
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
-          if (b - a < NAMED_W - 2 * CUT_PAD_PX) break
-          const set = this.wrap(title, px, true, b - a, lines)
+          if (b - a - lead < NAMED_W - 2 * CUT_PAD_PX) break
+          const set = this.wrap(title, px, true, b - a - lead, lines)
           if (whole ? set.some(l => l.endsWith('…')) : set[0].replace('…', '').trimEnd().length < 8) continue
           out.push({ a, top, room: b - a, lines, whole })
         }
       }
     }
     return out
+  }
+
+  /** Where a peek `r` on screen sets its icon (PEEK_ICON_PX): at the top of the part that shows, else its foot; null where neither holds it. */
+  private peekSpot(r: [number, number, number, number]): [number, number] | null {
+    const [x, y, w, h] = mapPart(r, this.cam.w, this.cam.h), s = PEEK_ICON_PX, m = PEEK_PAD
+    if (w < s + 2 * m || h < s + 2 * m) return null
+    for (const top of [y + m, y + h - m - s]) if (!this.avoid.some(a => overlap([x + m - 4, top - 4, s + 8, s + 8], a))) return [x + m, top]
+    return null
   }
 
   /** Whether card i, `r` on screen, has a spot for its pinned label (labelSpots): one with none is a peek, not a blank box. */
@@ -2373,6 +2426,9 @@ export class Renderer {
         const [tx, ty, tw, th] = this.screenRect(this.tall!.node), x = tx + tw / 2
         full = hid(e.t) ? [x, ty + th, x, this.cam.h + 20] : [x, this.cam.h + 20, x, ty + th]
       }
+      // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card
+      // and of what lies over the map (the map buttons sit in that margin).
+      if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames], this.avoid)
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
