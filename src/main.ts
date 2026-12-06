@@ -1018,13 +1018,13 @@ class App implements Ctx {
     return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
-  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
-  private home() {
+  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb); unrecorded for Back's own step up (goBack). */
+  private home(record = true) {
     this.upTo = 0
     const from = this.view()
     const [x, y, z] = this.fitAll(false)
     this.select(null)
-    this.places.record(from, { x, y, z, selected: null, here: null })
+    if (record) this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Card i's world rectangle. */
@@ -2139,12 +2139,19 @@ class App implements Ctx {
 
   private openSearch() { this.search.open() }
 
-  private goBack() { if (!this.places.back()) this.goUp() }
+  /**
+   * Back: one place back through the visit, else (the visit began here: a link, or wheel and drag travel that moved the
+   * first entry along) one level up. That step up becomes the current entry instead of adding one after it, so the next
+   * Back climbs on from it, never down again to where it began (wheel into Sync: Back flipped This week and Sync for
+   * ever); Back is spent at the portfolio.
+   */
+  private goBack() { if (!this.places.back()) this.goUp(false) }
 
   /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
   private upTo: number | null = null
 
-  private goUp() {
+  /** Up one level, as a step Back returns from; with `record` false (Back's own step up) the current entry is moved there instead. */
+  private goUp(record = true) {
     // Escape pressed again before the last step up has landed steps on from where that step is going, so
     // hammering it climbs a level per press instead of re-deciding from wherever the camera is mid-flight.
     const here = this.cam.flying && this.upTo != null ? this.chain(this.upTo) : this.where()
@@ -2153,9 +2160,9 @@ class App implements Ctx {
     // view of its own to show (a product too large to open whole lands on its first column), is stepped over.
     for (let k = here.length - 2; k > 0; k--) {
       const v = this.shows(here[k])
-      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), true); this.upTo = here[k]; return }
+      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), record); this.upTo = here[k]; return }
     }
-    this.home()
+    this.home(record)
   }
 
   /** Works out card i's view going up to it, for a flight there (aimAt); a stage that cannot show it whole any more lands as going in would. */

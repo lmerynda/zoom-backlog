@@ -9252,6 +9252,117 @@ try {
   }
   // ======== end Round seventeen drag
 
+  // ======== Round eighteen NAV (council N1-N4): Back climbs and is spent at the portfolio, whatever moved the view; every
+  // address the app writes after a click or an arrow reopens the same place and selection; an empty link word is no word.
+  {
+    const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }] }
+    const open18 = async (size, q = '') => {
+      const [viewport, opt] = V18[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
+      return p
+    }
+    const shot18 = (p, name) => p.screenshot({ path: `${SHOTS}/R18N-${name.replace(/\W+/g, '-')}.png` })
+    const st18 = p => p.evaluate(() => ({ place: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), url: decodeURIComponent(location.search), off: document.getElementById('btn-back').disabled }))
+    const touch18 = async p => { const cdp = await p.context().newCDPSession(p); return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }) }
+    const at18 = (p, id) => p.evaluate(id => { const c = document.querySelector('#canvas').getBoundingClientRect(), r = window.__zb.cardRect(id), y0 = Math.max(r[1], 0); return [c.x + Math.max(r[0], 0) + Math.min(r[2], c.width - Math.max(r[0], 0)) / 2, c.y + y0 + Math.min(r[3], c.height - y0) / 2] }, id)
+    const wheelInto18 = async (p, ids) => { for (const id of ids) for (let k = 0; k < 6 && !(await p.evaluate(() => window.__zb.here())).includes(id); k++) { await p.mouse.move(...(await at18(p, id))); await p.mouse.wheel(0, -240); await rest18(p) } }
+    const pinch18 = async (p, x, y, d0, d1) => { const t = await touch18(p); await t('touchStart', [[x - d0, y], [x + d0, y]]); for (let s = 1; s <= 14; s++) { const d = d0 + ((d1 - d0) * s) / 14; await t('touchMove', [[x - d, y], [x + d, y]]); await p.waitForTimeout(16) } await t('touchEnd', []); await rest18(p) }
+    const drag18 = async (p, touch, x, y, dx, dy) => {
+      if (touch) { const t = await touch18(p); await t('touchStart', [[x, y]]); for (let s = 1; s <= 12; s++) { await t('touchMove', [[x + (dx * s) / 12, y + (dy * s) / 12]]); await p.waitForTimeout(20) } await t('touchEnd', []) }
+      else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 12 }); await p.mouse.up() }
+      await rest18(p)
+    }
+    /** Back pressed (`button`: the toolbar's, or More's on a phone; `key`: Backspace) until it is spent; the places passed. */
+    const backAll18 = async (p, how = 'button') => {
+      const seen = [(await st18(p)).place]
+      for (let k = 0; k < 10 && !(await st18(p)).off; k++) {
+        if (how === 'key') { await p.locator('#canvas').focus(); await p.keyboard.press('Backspace') }
+        else { if (!(await p.locator('#btn-back').isVisible())) await p.locator('#btn-more').click(); await p.locator('#btn-back').click() }
+        await rest18(p)
+        seen.push((await st18(p)).place)
+      }
+      const end = await st18(p)
+      return { seen, end, ok: end.off && end.place === '' && new Set(seen).size === seen.length }
+    }
+    const say18 = r => `${r.seen.map(s => s || 'Portfolio').join(' > ')}; Back ${r.end.off ? 'off' : 'on'}`
+
+    // N1: Back flipped between two places for ever after wheel, drag or pinch travel, or a fresh deep link (Fable t8, t9, t11).
+    for (const size of ['d1440', 'z200']) {
+      const p = await open18(size)
+      await wheelInto18(p, ['p:harbor', 'h:harbor:week', 'i:e-sync'])
+      const r = await backAll18(p)
+      await shot18(p, `N1-${size}-wheel-back`)
+      check(`R18 N1 ${size}: wheeled from the portfolio into Sync you can trust, Back climbs Sync > This week > Harbor > Portfolio and is then spent`, r.ok && r.seen.join() === 'i:e-sync,h:harbor:week,p:harbor,', say18(r))
+      await p.context().close()
+    }
+    {
+      const p = await open18('d1440')
+      await wheelInto18(p, ['p:harbor', 'h:harbor:week'])
+      const r = await backAll18(p, 'key')
+      check('R18 N1 d1440: wheeled into This week, Backspace climbs to the portfolio and is then spent', r.ok && r.seen.join() === 'h:harbor:week,p:harbor,', say18(r))
+      await p.context().close()
+    }
+    {
+      const p = await open18('d1440', '?in=p:harbor'), b = await p.locator('#canvas').boundingBox()
+      for (const [dx, dy] of [[-900, 0], [0, -700]]) await drag18(p, false, b.x + 600, b.y + 450, dx, dy)
+      const r = await backAll18(p)
+      check('R18 N1 d1440: two map drags from Harbor, Back climbs to the portfolio without returning to any place passed, and is then spent', r.ok && r.seen.length >= 2, say18(r))
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'p390']) {
+      const p = await open18(size, '?in=p:harbor'), r = await backAll18(p)
+      check(`R18 N1 ${size}: a fresh ?in=p:harbor, Back goes to the portfolio once and is then spent`, r.ok && r.seen.join() === 'p:harbor,', say18(r))
+      await p.context().close()
+    }
+    {
+      const p = await open18('p390'), b = await p.locator('#canvas').boundingBox()
+      for (const id of ['p:harbor', 'h:harbor:week']) { const r = await p.evaluate(id => window.__zb.cardRect(id), id); await pinch18(p, b.x + r[0] + r[2] / 2, b.y + r[1] + Math.min(60, r[3] / 2), 30, 60) }
+      const r = await backAll18(p)
+      await shot18(p, 'N1-p390-pinch-back')
+      check('R18 N1 p390: two pinches into This week, More > Back climbs to the portfolio and is then spent', r.ok && r.seen[0] !== '' && r.seen.length >= 2, say18(r))
+      await p.context().close()
+    }
+    // N1 fuzz: wheel, drag and pinch travel from a deep link or the portfolio, then Back until it is spent: it never returns
+    // to a place it passed, and it ends at the portfolio.
+    {
+      let seed = 18
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const starts = ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?at=i:sync-queue', '?in=h:trailhead:month', '?in=p:ledgerly']
+      const bad = [], runs = []
+      for (const size of ['d1440', 'p390']) {
+        const touch = size === 'p390'
+        for (const q of starts) {
+          const p = await open18(size, q), b = await p.locator('#canvas').boundingBox(), moves = []
+          for (let m = 0; m < 4; m++) {
+            if (rnd() < 0.6) {
+              const cards = await p.evaluate(() => window.__zbCards().filter(c => c.box[2] > 40 && c.box[3] > 30).map(c => c.id))
+              const id = cards[Math.floor(rnd() * cards.length)] ?? 'p:harbor', inward = rnd() < 0.7, [cx, cy] = await at18(p, id)
+              if (touch) await pinch18(p, cx, cy, inward ? 30 : 60, inward ? 60 : 30)
+              else { await p.mouse.move(cx, cy); await p.mouse.wheel(0, inward ? -240 : 240); await rest18(p) }
+              moves.push(`${touch ? 'pinch' : 'wheel'} ${inward ? 'in' : 'out'} at ${id}`)
+            } else {
+              const x = b.x + b.width * (0.25 + rnd() * 0.5), y = b.y + b.height * (0.25 + rnd() * 0.5), dx = Math.round((rnd() - 0.5) * b.width), dy = Math.round((rnd() - 0.5) * b.height)
+              await drag18(p, touch, x, y, dx, dy)
+              moves.push(`drag ${dx},${dy}`)
+            }
+          }
+          const r = await backAll18(p)
+          runs.push(`${size} ${q || '/'}: ${say18(r)}`)
+          if (!r.ok) { bad.push(`${size} ${q || '/'} [${moves.join('; ')}]: ${say18(r)}`); await shot18(p, `N1-fuzz-${size}-${q}`) }
+          await p.context().close()
+        }
+      }
+      check('R18 N1 fuzz d1440 and p390: after 4 seeded wheel, pinch and drag moves from each of 7 starts, Back never returns to a place it passed and is spent at the portfolio', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+  }
+  // ======== end Round eighteen NAV
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
