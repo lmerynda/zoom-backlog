@@ -8644,8 +8644,6 @@ try {
     const post17 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r17-notices', reason: 'renamed', ops }) })).seq
     const undo17 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
     const upd17 = (id, before, after) => ({ op: 'item.update', id, before, after })
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'ledgerly')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const DARK17 = (await harbor17()).items.find(i => i.id === 'dark-flash').title
     const TABLETS17 = `${DARK17} on older Android tablets`, STARTUP17 = DARK17.replace(/ launch$/u, ' startup')
     const words17 = s => s.trim().split(/\s+/u).filter(Boolean)
