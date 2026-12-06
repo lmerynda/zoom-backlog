@@ -1373,6 +1373,7 @@ class App implements Ctx {
     this.holding = false
     this.pinching = false
     this.pinchCapped = false
+    this.target = -1
     if (this.cam.settled) this.keepFrame(this.zoomPlace.at(-1)!)
     this.quietCeiling()
   }
@@ -1897,16 +1898,16 @@ class App implements Ctx {
   private pinchCapped = false
 
   /**
-   * A pinch that met its ceiling has been let go: its notice says why it stopped only where the camera held, from where
-   * it rests: at an item, the last landing, "Nothing further"; back on the place it began in, "Point at a card". One
-   * that stepped on in says nothing (320, a 3.7x spread over Harbor's foot met the nearest item's ceiling, rested one
-   * landing in on This week and said "Nothing further in here").
+   * A pinch that met its ceiling has been let go: its notice says why it stopped only where it held, resting on the place
+   * it began in: in an item, the last landing, "Nothing further"; elsewhere "Point at a card". One that went in says
+   * nothing, wherever it rests (320, a 3.7x spread over Harbor's foot rested one landing in on This week and said "Nothing
+   * further in here"; 390, a spread on "Stop the white flash…" from This week entered it and said "Point at a card").
    */
   private pinchRests() {
     if (!this.pinchCapped) return
     this.pinchCapped = false
-    const t = this.backlog.tree, place = this.where().at(-1)!
-    if ((place > 0 && !t.children[place].length) || place === this.zoomPlace.at(-1)) this.ceilingHint(2, Infinity, { z: this.cam.z, card: place }, App.PINCH_OUT)
+    const place = this.where().at(-1)!
+    if (place === this.zoomPlace.at(-1)) this.ceilingHint(2, Infinity, { z: this.cam.z, card: place }, App.PINCH_OUT)
   }
 
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
@@ -1982,7 +1983,9 @@ class App implements Ctx {
       this.zoomStarts()
       this.zoomSteps = null
       this.pinching = true
-      // Its notice comes from the wheel's target test, resolved once where the fingers began (zoomTarget).
+      // What it may go into, and its notice, come from the wheel's target test, resolved once where the fingers began
+      // (zoomTarget): a spread over a band, a gap or a neighbour's sliver holds, as a notch there does.
+      this.target = this.zoomTarget(ax, ay)
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
@@ -2015,6 +2018,8 @@ class App implements Ctx {
       const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom(), p.z0) }
       // Met, the ceiling is said once the fingers lift, from where the pinch rests (pinchRests).
       if (want < this.cam.z) this.stoppedAt = -1
+      // Spread where there is nothing to go into, it holds where it began, and says so once the fingers lift.
+      if (want > p.z0 && this.target < 0) { this.pinchCapped = true; return }
       if (want > ceiling.z * 1.001) this.pinchCapped = true
       const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
       this.cam.set(p.wx - (mx - this.cam.w / 2) / z, p.wy - (my - this.cam.h / 2) / z, z)

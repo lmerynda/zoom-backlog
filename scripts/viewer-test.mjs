@@ -9323,6 +9323,39 @@ try {
       check(`R18 G1 ${size}: a sideways swipe from This week (30%, 60%, 90%, 15% slow and flicked, back from This month) rests on one whole column like a carousel, and a scroll down the column stays free`, !bad.length, bad.join(' | ') || seen.join(' | '))
       await p.context().close()
     }
+
+    /** Everything the notice says from now on, and where the view is. */
+    const listen18 = p => p.evaluate(() => { window.__said18 = []; const n = document.getElementById('notice'); n.hidden = true; if (window.__obs18) window.__obs18.disconnect(); window.__obs18 = new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said18.push(n.textContent) }); window.__obs18.observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+    const look18 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', z: +window.__zb.zoom().toFixed(3), said: (window.__said18 ?? []).join(' | '), shown: !document.getElementById('notice').hidden ? document.getElementById('notice').textContent : '' }))
+    /** Two fingers spread about (x, y) from `d0` to `d1` px apart each side, in 12 moves 16 ms apart; the most zoom seen while they moved. */
+    const pinch18 = async (p, x, y, d0, d1) => {
+      const cdp = await p.context().newCDPSession(p)
+      let T = Date.now() / 1000, most = 0
+      const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
+      await t('touchStart', d0)
+      for (let s = 1; s <= 12; s++) { T += 0.016; await t('touchMove', d0 + ((d1 - d0) * s) / 12); most = Math.max(most, await p.evaluate(() => window.__zb.zoom())) }
+      T += 0.05; await t('touchEnd'); await after18(p)
+      return most
+    }
+
+    // G2: a pinch holds and speaks as the wheel does. Spread on "Stop the white flash…" from This week (x2.3), it goes into
+    // the item and says nothing (390 and 320 said "Point at a card to go further in"); spread over Harbor's band at its
+    // landing, where there is nothing to go into, it holds at its zoom and says to point at a card (it zoomed in).
+    for (const size of ['p390', 'p320']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), out = {}
+      const r = (await rects18(p, ['i:dark-flash']))['i:dark-flash'], cx = b.x + r[0] + r[2] / 2, cy = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
+      await listen18(p); await pinch18(p, cx, cy, 30, 69)
+      out.into = await look18(p)
+      await shot18(p, `G2-${size}-into-dark-flash`)
+      await go18(p, '?in=p:harbor')
+      const band = await p.evaluate(() => window.__zb.bandRect('p:harbor')), z0 = await p.evaluate(() => window.__zb.zoom())
+      await listen18(p); const most = await pinch18(p, b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2, 30, 90)
+      out.band = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
+      await shot18(p, `G2-${size}-band-hold`)
+      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch out/.test(out.band.said)
+      check(`R18 G2 ${size}: a spread on "Stop the white flash…" from This week goes in and says nothing; a spread over Harbor's band holds at its zoom and says to point at a card`, ok, JSON.stringify(out))
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen GESTURE
 
