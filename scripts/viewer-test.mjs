@@ -7316,10 +7316,14 @@ try {
             else { await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx + dx, cy + dy, { steps: 5 }); await p.mouse.up() }
             await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(600); await rest15(p)
             const k15 = await cover15(p, touch)
-            if (k15 < least) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(await look15(p))}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
+            // A rest on a place's own landing (a phone's carousel page: the short Done column whole) covers what that landing
+            // covers loaded fresh, never less: the floor is the lower of the two.
+            const at = await look15(p)
+            const floor = k15 >= least ? least : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
+            if (k15 < floor) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(at)}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
           }
         }
-        check(`R15 C4 ${size}: every drag or fling rests with cards over ${least * 100}% of the stage or more`, !bad.length, bad.slice(0, 5).join(' | '))
+        check(`R15 C4 ${size}: every drag or fling rests with cards over ${least * 100}% of the stage or more, or as much as the landing it rests on`, !bad.length, bad.slice(0, 5).join(' | '))
         await p.context().close()
       }
     }
@@ -9431,6 +9435,8 @@ try {
         ['15% slow', 'h:harbor:week', -0.15, 0, 10, 30, 150, 'h:harbor:week'],
         ['15% flick', 'h:harbor:week', -0.15, 0, 4, 12, 0, two ? 'h:harbor:month' : 'h:harbor:week'],
         ['60% back', 'h:harbor:month', 0.6, 0, 20, 16, 120, two ? 'h:harbor:week' : 'h:harbor:month'],
+        // More down than across is a scroll, never a page turn (390 Later: 504 px up and 99 px left turned to Done).
+        ['scroll 27% across', 'h:harbor:week', -0.27, -0.5, 20, 16, 120, 'h:harbor:week'],
       ]
       for (const [what, from, sx, sy, steps, ms, hold, want] of cases) {
         await go18(p, `?in=${from}`)
@@ -9448,7 +9454,7 @@ try {
       await after18(p)
       const down = (await rects18(p, ['h:harbor:week']))['h:harbor:week']
       if (!whole(down) || down[1] > top0 - 80) bad.push(`scroll down: This week at ${JSON.stringify(down)} from top ${top0}`)
-      check(`R18 G1 ${size}: a sideways swipe from This week (30%, 60%, 90%, 15% slow and flicked, back from This month) rests on one whole column like a carousel, and a scroll down the column stays free`, !bad.length, bad.join(' | ') || seen.join(' | '))
+      check(`R18 G1 ${size}: a sideways swipe from This week (30%, 60%, 90%, 15% slow and flicked, back from This month) rests on one whole column like a carousel, a scroll 27% across turns no page, and a scroll down the column stays free`, !bad.length, bad.join(' | ') || seen.join(' | '))
       await p.context().close()
     }
 
