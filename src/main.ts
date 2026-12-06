@@ -1731,26 +1731,32 @@ class App implements Ctx {
     if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) {
       // A name is whole, but a rest that leaves the map mostly empty (a 13 px label in a corner over 80% blank at 1440;
       // over half the stage black on a phone) eases at the same zoom to bring cards in (logic.ts fillPan). On a desktop a
-      // card counts by its face, an open one by its band; on a phone an open card counts whole, a product not at all: what
-      // is empty there is the black between products. At the portfolio the products are the cards, counted whole (390: a
-      // drag rested 70% black, its cards counted as none).
-      const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
+      // card counts by its face, an open one by its band; on a phone an open card counts whole. A product counts not at
+      // all: what is empty there is its ground and the black between products (1920 program, z 29: a rest 70% black and
+      // 30% bare Atlas Data Pipeline ground counted as covered). At the portfolio the products are the cards, counted whole
+      // (390: a drag rested 70% black, its cards counted as none). The cards list holds the epics and items among them.
+      const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = [], cards: Rect[] = []
       for (let i = 1; i < t.nodes.length; i++) {
-        if (r.innerShown(t.parent[i]) < 0.5 || (phone && !portfolio && t.nodes[i].kind === 'product')) continue
+        if (r.innerShown(t.parent[i]) < 0.5 || (!portfolio && t.nodes[i].kind === 'product')) continue
         const [x, y, w, hh] = r.screenRect(i)
         if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
         // An open card on the stage whose band is not drawn (a phone's Done column cut above its band: one card over an
         // empty stage, counted as 90% covered) is ground: only the cards drawn in it count.
         const onStage = x < s.w && y < s.h && x + w > 0 && y + hh > 0
         if (phone && r.innerShown(i) >= 0.5 && onStage && !r.bandDrawn(i)) continue
-        faces.push(!phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh])
+        const face: Rect = !phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh]
+        faces.push(face)
+        if (!t.nodes[i].cell && t.nodes[i].kind !== 'product') cards.push(face)
       }
       const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
       const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
       // A phone wants half its map covered: the ease fires under 55%, a margin over half, and takes a pan that reaches it
       // where one does; a desktop under 30% (1440, a drag rested on the black between Harbor and its neighbour, under 15%
-      // of the stage covered; 1920's program 75% bare product ground).
-      const fill = fillPan(faces, area, phone ? 0.55 : 0.3, 12, span)
+      // of the stage covered; 1920's program 75% bare product ground), and first epics and items over 15% of it where
+      // a pan reaches them (200%: from an item a drag rested on an empty This month, its band alone over 30%), never
+      // trading them for bands (the 30% pan there took 28% of epics off the stage for This month's band).
+      const least = Math.min(0.15, coverShare(cards, span)), bands = phone ? null : fillPan(faces, area, 0.3, 12, span)
+      const fill = phone ? fillPan(faces, area, 0.55, 12, span) : fillPan(cards, area, 0.15, 12, span) ?? (bands && coverShare(cards, span, ...bands) >= least ? bands : null)
       if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
       return
     }

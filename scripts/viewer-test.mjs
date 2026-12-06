@@ -9416,6 +9416,38 @@ try {
       check('R18 G4 1440: a minimap drag from the queue into the black holds the view marker under the pointer (1:1) and lands on the same product, in 20 steps or in 3', runs.every(r => r.lag <= 3 && r.here && r.here === runs[0].here), JSON.stringify(runs))
       await p.context().close()
     }
+
+    // G5: a desktop drag rests on cards, not on bare ground. Fable's seeded drags (round eighteen g3: one seed run on
+    // through 1440, 1920 and 200%, each drag from where the last rested) left epics and items under 15% of the stage at
+    // 1920 from This week (8%, 7%, 0%) and the program's Q3 2027 at z 29 (0%: 70% black, 30% bare Atlas Data Pipeline
+    // ground), and at 200% from the queue (0%: an empty This month, its band alone). Each now rests with them over 15%.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const ids = []
+      for (const pr of await api('/api/products')) ids.push(...(await api(`/api/products/${pr.product.id}`)).items.map(i => `i:${i.id}`))
+      const low = []
+      // [size, link, how many of the seed's drags came before it]
+      for (const [size, q, before] of [['d1920', '?in=h:harbor:week', 112], ['d1920', '?in=h:atlas-payments:2027-Q3', 126], ['z200', '?in=i:sync-queue', 154]]) {
+        let seed = 23
+        const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+        for (let k = 0; k < before * 3; k++) rnd()
+        const p = await open18(size, q), b = await p.locator('#canvas').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2
+        for (let k = 0; k < 14; k++) {
+          const dx = Math.round((rnd() - 0.5) * b.width * 1.7), dy = Math.round((rnd() - 0.5) * b.height * 1.7), fast = rnd() < 0.4
+          await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx, cy + dy, { steps: fast ? 3 : 10 }); await p.mouse.up()
+          await after18(p)
+          const cover = await p.evaluate(ids => {
+            const c = document.querySelector('#canvas').getBoundingClientRect(), R = ids.map(id => window.__zb.cardRect(id)).filter(r => r && r[0] < c.width && r[1] < c.height && r[0] + r[2] > 0 && r[1] + r[3] > 0)
+            let hit = 0; for (let i = 0; i < 48; i++) for (let j = 0; j < 30; j++) { const x = ((i + 0.5) / 48) * c.width, y = ((j + 0.5) / 30) * c.height; if (R.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])) hit++ }
+            return hit / 1440
+          }, ids)
+          if (cover < 0.15) { low.push(`${size} ${q} drag ${k + 1} (${dx},${dy}${fast ? ' fast' : ''}): ${Math.round(cover * 100)}% in ${(await look18(p)).here || 'Portfolio'}`); await shot18(p, `G5-${size}-${q}-${k + 1}`) }
+        }
+        await p.context().close()
+      }
+      check('R18 G5: 42 seeded desktop drags (1920 This week, 1920 the program\'s Q3 2027, 200% the queue) each rest with epics and items over 15% of the stage', !low.length, low.join(' | '))
+    }
   }
   // ======== end Round eighteen GESTURE
 
