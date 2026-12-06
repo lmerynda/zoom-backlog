@@ -4331,11 +4331,12 @@ try {
       for (const t of v.words.filter(w => /^q\d+$/.test(w.role))) {
         const k = t.role.slice(1), cite = v.words.find(w => w.id === t.id && w.role === `qc${k}`), cue = v.words.find(w => w.id === t.id && w.role === `qr${k}`)
         if (!cite || !cue) { bad.push(`${t.id} quote ${k}: ${cite ? 'no "Read ›"' : 'no citation'}`); continue }
-        const last = cite.box[1] + cite.box[3] - cue.box[3]
-        if (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4)) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
+        // On its own row just under the citation (round seventeen F2: a citation too long to share its line with the cue).
+        const last = cite.box[1] + cite.box[3] - cue.box[3], row = Math.abs(cue.box[1] - (cite.box[1] + cite.box[3])) <= 2
+        if (!row && (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4))) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
       }
       const cut = v.words.filter(t => ['foot', 'hfoot', 'block'].includes(t.role) && t.text.includes('…')).map(one8)
-      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
+      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line or the row under it, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
       await shot8(p, `L9-${name}`)
       await p.context().close()
     }
@@ -8428,8 +8429,8 @@ try {
         return { out, n: window.__zbEdges().filter(e => e.drawn.length).length }
       })
       if (size === 'd1440') await shot16(p, 'F4-1440-epic')
-      // Dragged down at 1440, the run would meet the map buttons in that margin: it stays where it was, never moved under them.
-      // (At 1920 its line already ends at its chip above them.)
+      // Dragged down, the run would meet the map buttons in that margin: it stays where it was, never moved under them (at
+      // 1920 it ran on under them, round seventeen F3).
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
       await rest16(p)
@@ -8442,7 +8443,7 @@ try {
         }
         return out
       })
-      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it${size === 'd1440' ? ', nor moves under the map buttons once dragged' : ''}`, near.n >= 2 && near.out.length === 0 && (size !== 'd1440' || under.length === 0), JSON.stringify({ ...near, under }))
+      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it, nor runs under the map buttons once dragged`, near.n >= 2 && near.out.length === 0 && under.length === 0, JSON.stringify({ ...near, under }))
       await p.context().close()
     }
     {
@@ -8625,6 +8626,101 @@ try {
     }
   }
   // ======== end round sixteen notices
+
+  // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
+  // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open17 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(1200); await p.waitForFunction(() => window.__zb.settled()) }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17-${name}.png` })
+
+    // F1: a text its lines cannot hold ends "…" after a whole word: 320 item summary "after killing…", never "after killing
+    // th…"; only a single word wider than its line is cut inside it. Every word on the map is a word of the backlog.
+    const words17 = new Set()
+    for (const s of await api('/api/products')) for (const w of JSON.stringify(await api(`/api/products/${s.product.id}`)).split(/[^\p{L}\p{N}'’-]+/u)) if (w) words17.add(w)
+    {
+      const cuts = [], bad = []
+      for (const [size, q] of [['p320', '?in=i:sync-queue&at=i:sync-queue'], ['p390', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['z200', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3']]) {
+        const p = await open17(size, q)
+        const cut = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip').flatMap(t => t.text.split('\n').filter(l => l.endsWith('…') && /\s/.test(l.trim())).map(l => ({ id: t.id, role: t.role, line: l }))))
+        cuts.push(...cut.map(c => `${size} ${c.id} ${c.role}`))
+        bad.push(...cut.filter(c => !words17.has(c.line.slice(0, -1).trim().split(/\s+/).pop().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))).map(c => `${size} ${c.id} ${c.role} "${c.line}"`))
+        if (size === 'p320') await shot17(p, 'F1-320-item')
+        await p.context().close()
+      }
+      check('R17 F1 320 item, 390 week/Harbor/Atlas Payments, 200% week, 1440 Payments Q3: every text cut for its room ends "…" after a whole word (320 summary "after killing…")', cuts.includes('p320 i:sync-queue osummary') && bad.length === 0, `${cuts.length} cut; ${bad.slice(0, 4).join(' | ')}`)
+    }
+    // A 60-letter title in 390's This week: "Move Export and Share into…", never "Move Export and Shar…".
+    {
+      const post17 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r17-faces', reason: 'Round seventeen faces check', ops }) })
+      const was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title, long = 'Move Export and Share into the note menu for every note type'
+      await post17([{ op: 'item.update', id: 'export-menu', before: { title: was }, after: { title: long } }])
+      const p = await open17('p390', '?in=h:harbor:week')
+      const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
+      const last = t.split('\n').at(-1) ?? ''
+      check('R17 F1 390 This week: a 60-letter title its card cannot hold ends "…" after a whole word', t.endsWith('…') && words17.has(last.slice(0, -1).trim().split(/\s+/).pop()), JSON.stringify(t))
+      await shot17(p, 'F1-390-long-title')
+      await p.context().close()
+      await post17([{ op: 'item.update', id: 'export-menu', before: { title: long }, after: { title: was } }])
+    }
+
+    // F2: a quote card's citation keeps "· line N" with its source, and "Read ›" sits at the end of its line or on its own row
+    // under it: never "line 5" alone under "Planning call, 24 Nov" with the cue beside it (1440 item open face; 200%).
+    const cites17 = {}
+    for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+      const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
+      const r = await p.evaluate(() => {
+        const ws = window.__zbText().filter(t => t.alpha > 0.5 && /^q[cr]\d+$/.test(t.role))
+        return ws.filter(t => t.role.startsWith('qc')).map(c => {
+          const cue = ws.find(t => t.role === `qr${c.role.slice(2)}`), lines = c.text.split('\n'), lh = c.box[3] / lines.length
+          const alone = lines.some(l => /^lines? \d+( to \d+)?$/.test(l))
+          const placed = !!cue && (cue.box[1] >= c.box[1] + c.box[3] - 1 || (cue.box[1] >= c.box[1] + c.box[3] - lh - 1 && cue.box[0] >= c.box[0] + c.box[2] + 4))
+          return { cite: c.text.replace('\n', ' / '), alone, placed }
+        })
+      })
+      cites17[size] = r
+      if (size === 'd1440') await shot17(p, 'F2-1440-item')
+      await p.context().close()
+    }
+    check('R17 F2 queue item at 1440, 1920, 200%, 390, 320: each citation keeps "line N" with its source, its "Read ›" at its line\'s end or on its own row', Object.values(cites17).every(r => r.length >= 1 && r.every(c => !c.alone && c.placed)), JSON.stringify(cites17))
+
+    // F3: the Sync epic dragged down 340 px: the queue's link to This month stops 24 px or more short of + − Fit and its chip
+    // names it there (1920: it ran through "+1 link", behind the buttons and off the map; 1440: 3 px beside them to the foot).
+    for (const size of ['d1920', 'd1440']) {
+      const p = await open17(size, '?in=i:e-sync&at=i:e-sync')
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest17(p)
+      const r = await p.evaluate(() => {
+        const st = document.getElementById('stage'), s = st.getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect(), W = st.clientWidth, H = st.clientHeight
+        const [ox, oy, ow, oh] = [o.left - s.left - 24, o.top - s.top - 24, o.width + 48, o.height + 48], near = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) > ox && Math.min(x0, x1) < ox + ow && Math.max(y0, y1) > oy && Math.min(y0, y1) < oy + oh) near.push(`${e.s}>${e.t} ${[x0, y0, x1, y1].map(Math.round)}`)
+        }
+        const e = window.__zbEdges().find(x => x.s === 'i:sync-queue' && x.t === 'h:harbor:month'), part = e?.drawn.at(-1) ?? [], end = part.slice(-2)
+        const chip = window.__zbChips().find(c => c.src === 'i:sync-queue' && Math.hypot(c.exit[0] - end[0], c.exit[1] - end[1]) < 1)
+        const joined = !!chip && (chip.path ? Math.hypot(chip.path[0] - end[0], chip.path[1] - end[1]) < 1 : Math.hypot(Math.min(chip.x + chip.w, Math.max(chip.x, end[0])) - end[0], Math.min(chip.y + chip.h, Math.max(chip.y, end[1])) - end[1]) < 2)
+        return { near, end: end.map(Math.round), inside: end.length === 2 && end[0] > 2 && end[1] > 2 && end[0] < W - 2 && end[1] < H - 2, chip: chip && chip.text, joined }
+      })
+      check(`R17 F3 ${size} Sync epic dragged down: no link within 24 px of the map buttons; the queue's link ends inside the map at its chip`, r.near.length === 0 && r.inside && r.joined, JSON.stringify(r))
+      await shot17(p, `F3-${size}-dragged`)
+      await p.context().close()
+    }
+  }
+  // ======== end round seventeen faces
 
   // ======== Round seventeen wheel (council W1-W4): a zoom in resolves what it goes into once, before it moves, at every
   // size: a card inside the place, or nothing, where it holds at its zoom and says so. A notch never pages to a

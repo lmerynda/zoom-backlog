@@ -312,6 +312,36 @@ export function trimToChip(sp: number[], exitAtStart: boolean, box: [number, num
 }
 
 /**
+ * A link's part that leaves the map (`sp`, x, y pairs, from inside the map to its edge, or the other way when
+ * `exitAtStart`) cut where its last run, the one that leaves the map, comes within `gap` px of any of `rects` (what lies
+ * over the map: the map buttons, the minimap); the part unchanged where that run keeps clear, or where its inside end is
+ * already that near. Its new end is where the link leaves what is drawn, and its chip names it there: so no line runs on
+ * beside + − Fit, or under them, to the map's edge (1920 Sync epic dragged down 340 px; 1440: 3 px beside them).
+ */
+export function clearOfRects(sp: number[], exitAtStart: boolean, rects: [number, number, number, number][], gap: number): number[] {
+  const pts: [number, number][] = []
+  for (let k = 0; k + 1 < sp.length; k += 2) pts.push([sp[k], sp[k + 1]])
+  if (exitAtStart) pts.reverse()
+  const n = pts.length
+  if (n < 2 || !rects.length) return sp
+  const grown = rects.map(([x, y, w, h]): [number, number, number, number] => [x - gap, y - gap, w + 2 * gap, h + 2 * gap])
+  const inside = ([x, y]: [number, number]) => grown.some(([rx, ry, rw, rh]) => x > rx && x < rx + rw && y > ry && y < ry + rh)
+  const [ax, ay] = pts[n - 2], [bx, by] = pts[n - 1]
+  if (inside([ax, ay])) return sp
+  const len = Math.ceil(Math.hypot(bx - ax, by - ay))
+  for (let j = 1; j <= len; j++) {
+    const p: [number, number] = [ax + ((bx - ax) * j) / len, ay + ((by - ay) * j) / len]
+    if (!inside(p)) continue
+    // The last point outside, a px before the first inside.
+    const q: [number, number] = [ax + ((bx - ax) * (j - 1)) / len, ay + ((by - ay) * (j - 1)) / len]
+    const kept = [...pts.slice(0, n - 1), q]
+    if (exitAtStart) kept.reverse()
+    return kept.flat()
+  }
+  return sp
+}
+
+/**
  * Whether the parts on a W x H map of a link with both ends off it (`parts`, x, y pairs each) say nothing: shorter than
  * `least` px in all, or each running only along the map's edge, within `edge` px of it (a short stub at the left edge
  * above the minimap). Such a link names neither end and reads as a stray mark, so it is not drawn.
