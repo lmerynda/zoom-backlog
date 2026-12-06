@@ -511,9 +511,11 @@ export class Renderer {
       }
       // An epic in the place (a desktop column landing) whose items would be named under FOLD_PX stays folded with its
       // name, bar and count: never three 130 px items named at 12 px with 10 px feet inside a 520 px card (1440 Payments
-      // This week). Its own landing reads them. So does one in a column beside the place: no neighbour open where the place's is folded.
+      // This week). Its own landing reads them. So does one in a column beside the place: no neighbour open where the place's
+      // is folded; and one in a column of the product that is the place (1440 Ledgerly: "Send a / reminder / three days /
+      // after due" at 11 px, one word a line, beside 24 px names).
       const col = this.tree.parent[i], P = this.place
-      if (kind === 'epic' && P > 0 && (col === P || this.tree.parent[col] === this.tree.parent[P]) && !laned(this.tree, i) && this.kidNamePx(i) < FOLD_PX) v = 0
+      if (kind === 'epic' && P > 0 && (col === P || this.tree.parent[col] === this.tree.parent[P] || this.tree.parent[col] === P) && !laned(this.tree, i) && this.kidNamePx(i) < FOLD_PX) v = 0
     }
     // A card outside the place is never more open than the card of the place's line at its depth (the place, or the card
     // holding it): a neighbour is never open while the place is closed. Products the same size on screen open alike, as

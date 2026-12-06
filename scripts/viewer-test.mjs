@@ -9370,6 +9370,19 @@ try {
       check('R18 chips naming a 70-letter merge item at 1440, 390, 320 and 200%: every chip cut for its room ends "…" after a whole word', cuts.length >= 3 && bad.length === 0, `${cuts.length} cut: ${cuts.slice(0, 4).join(' | ')}; bad: ${bad.slice(0, 4).join(' | ')}`)
     }
 
+    // F4: 1440 Ledgerly's landing: the reminders epic, whose two items would be named at 11 px one word a line ("Send a /
+    // reminder / three days / after due") beside 24 px names, stays folded with its name at its siblings' size and its tally.
+    {
+      const p = await open18('d1440', '?in=p:ledgerly')
+      const r = await p.evaluate(() => {
+        const ws = window.__zbText().filter(t => t.alpha > 0.5)
+        const px = id => ws.find(t => t.id === id && t.role === 'title')?.px ?? 0
+        return { folded: window.__zbCards().some(c => c.id === 'i:e-remind'), epic: px('i:e-remind'), sibling: px('i:tax2'), small: ws.filter(t => /^(title|tsticky|foot|block)$/.test(t.role) && t.px < 12 && t.id.startsWith('i:')).map(t => `${t.id} ${t.role} ${t.px.toFixed(1)}`) }
+      })
+      check('R18 F4 1440 Ledgerly landing: the reminders epic is folded, named at its siblings\' size, and no card\'s words are under 12 px', r.folded && r.epic > 0 && Math.abs(r.epic - r.sibling) < 0.5 && r.small.length === 0, JSON.stringify(r))
+      await shot18(p, 'F4-1440-ledgerly')
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen FACES
 
