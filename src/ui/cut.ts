@@ -50,7 +50,9 @@ export type RenameCut = [old: string, now: string]
  * to "…at launch" though it fit). The old name keeps its first two words or more, and where the two share a long start it
  * keeps the words where it differs ('Keep the last … airplane-mode sessions'). Where the new name must be cut too, it says
  * its words from two before where it differs ('"Stop the white flash…" to "…at launch on older Android tablets"'), the
- * pair that says the most first; and only then cuts that cut what the new one says at its end.
+ * pair that says the most first; and only then cuts that cut what the new one says at its end. The old name is never whole
+ * beside a cut of the new one where it can be cut itself (200% said '"Stop the white flash of the dark theme at launch" to
+ * "…on Android"').
  */
 export function renameCuts(a: string, b: string): RenameCut[] {
   const A = wordsOf(a), B = wordsOf(b)
@@ -79,11 +81,12 @@ export function renameCuts(a: string, b: string): RenameCut[] {
   const out: RenameCut[] = [[a, b]]
   const both = (x: string, y: string) => { if (x !== y && !out.some(([p, q]) => p === x && q === y)) out.push([x, y]) }
   for (const x of [...olds.slice(1), ...lost]) both(x, b)
+  const cutOlds = olds.length > 1 || lost.length ? olds.slice(1) : olds
   // The new name's end, from where it differs, with each cut of the old name: the pair that says the most first, those
   // keeping the words where the old name differs before those that lose them (320 Undo lost "airplane-mode").
   const most = (xs: string[]) => xs.flatMap(x => tails.map(y => [x, y] as RenameCut)).sort((p, q) => len(q[0]) + len(q[1]) - len(p[0]) - len(p[1]) || len(q[1]) - len(p[1]))
-  for (const [x, y] of [...most(olds), ...most(lost)]) both(x, y)
-  for (const y of newPart) for (const x of [...olds, ...lost]) both(x, y)
+  for (const [x, y] of [...most(cutOlds), ...most(lost)]) both(x, y)
+  for (const y of newPart) for (const x of [...cutOlds, ...lost]) both(x, y)
   // A room too small for any of those: the old name's first word, cut inside if need be, and the new one's least cut.
   const least = newPart.at(-1) ?? tails.at(-1) ?? cutsOf(b).at(-1)!
   for (const x of cutsOf(a).filter(x => wordsOf(x).length < 2)) both(x, least)

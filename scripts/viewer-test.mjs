@@ -8899,6 +8899,19 @@ try {
       }
       check('R18 T2 390: a groomer\'s rename notice keeps the new name whole on three lines or fewer, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
     }
+    // T2: where the new name is cut too, the old one is cut first: 200% said 'Groomer renamed "Stop the white flash of the
+    // dark theme at launch" to "…on Android" in Harbor Notes'.
+    {
+      const out = []
+      for (const [size, q] of [['z200', '?in=p:ledgerly'], ['p320', '?in=p:ledgerly']]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, false, ANDROID18), n = await note18(p)
+        out.push({ size, q, ok: !!n && !n.clipped && n.names.length === 2 && (n.names[1].shown === ANDROID18 || n.names[0].shown !== DARK18), n })
+        await shot18(p, `T2-${size}-${q}-android-old-cut-first`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T2 200%, 320: a rename notice that cuts the new name has cut the old one first', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
     // T4: under 360 px the grip names the card on up to two lines, cut at a word only where two do not hold it: 320 read
     // "Persist the…" for "Persist the unsent edit queue to disk".
     {
