@@ -1312,6 +1312,36 @@ class App implements Ctx {
     return d > 0 && d <= App.EDGE_PX + 1 ? this.cam.toScreen(cx, cy) : [sx, sy]
   }
 
+  /**
+   * What a zoom in about screen point (sx, sy) may go into, resolved once before the view moves, the same at every size:
+   * the deepest card under the point when it is inside the place, or -1, where the zoom holds and says so: the place is
+   * an item (the last landing), or the point is on the place's own band, a gap between its cards, its margin, or outside
+   * it (1440 Harbor's landing: a notch on Trailhead's sliver at the stage's foot paged to Trailhead at z 3.94; 200%
+   * This week's landing: a notch mid-gap dove into "Sync you can trust"). At the portfolio every product is inside the
+   * place: the nearest is the target. On a desktop a gutter between a product's columns goes on to the nearest column, its
+   * zoom free (round seven K1); a map read by width steps landing to landing, and there a gutter is a gap that holds.
+   * On a desktop short of the place's landing (wheeled part way in) the place is not landed on yet: its own band and
+   * body go on in to it, as the card holding it would.
+   */
+  private zoomTarget(sx: number, sy: number): number {
+    const t = this.backlog.tree
+    let place = this.where().at(-1)!
+    while (!this.builds?.read && place > 0 && this.cam.z < this.landing(place, true).view[2] * 0.98) place = t.parent[place]
+    const [wx, wy] = this.cam.toWorld(sx, sy), cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => t.children[i] }
+    if (place === 0) { const p = ceilingCard(cards, wx, wy); return p > 0 ? p : -1 }
+    const on = ([x, y, w, hh]: Rect) => wx >= x && wy >= y && wx <= x + w && wy <= y + hh
+    let under = this.renderer.tallAt(sx, sy)
+    if (under <= 0) { under = 0; for (let next = 0; next >= 0; ) { under = next; next = t.children[under].find(c => on(this.rectOf(c))) ?? -1 } }
+    if (t.isAncestor(place, under)) return under
+    if (under !== place) return -1
+    // On an item, the last landing, a zoom goes on only to the ceiling that gives its open face room for its quotes.
+    if (!t.children[place].length) return this.cam.z < this.leafCeiling(place) * 0.999 ? place : -1
+    return !this.builds?.read && t.nodes[place].kind === 'product' && inGutter(cards, place, wx, wy) ? ceilingCard(cards, wx, wy) : -1
+  }
+
+  /** The card the zoom gesture under way may go into (zoomTarget), resolved where it began; -1 where it holds. */
+  private target = -1
+
   /** The zoom a zoom gesture (the wheel, a pinch, + and -) began at; null between gestures. */
   private zoomFrom: number | null = null
   /** The place a zoom gesture began in, root first, and the view it began at (a zoom in that would go back out holds there). */
@@ -1335,6 +1365,7 @@ class App implements Ctx {
     this.stepOnly = false
     this.holding = false
     this.pinching = false
+    this.pinchCapped = false
     if (this.cam.settled) this.keepFrame(this.zoomPlace.at(-1)!)
     this.quietCeiling()
   }
@@ -1388,6 +1419,8 @@ class App implements Ctx {
    * is that card's on the map nearest the map's centre, 8 px in, so a step never goes into a card beside it.
    */
   private keyZoom(f: number) {
+    // The last stop's notice goes at the next press, as at the next wheel turn: it outlived three - presses (1440).
+    this.quietCeiling()
     const place = this.where().at(-1)!, cx = this.cam.w / 2, cy = this.cam.h / 2
     const into = f > 1 ? this.entered(place) : -1, card = into > 0 ? into : place
     // On a desktop too a press is one landing, as Help says (it zoomed 1.5x and entered on the second press, painting
@@ -1456,27 +1489,30 @@ class App implements Ctx {
     clearTimeout(this.settleTimer)
     const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) this.settleTimer = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
     this.settleTimer = window.setTimeout(rest, 300)
-    // On a map read by width, a notch or + that would only hold where the view rests (restOnLanding, dry: no landing
-    // further in under the point) holds at once and says so, as on a desktop: it never zooms first and eases back
-    // (200%: the product's landing went 1.817 to 2.07 and back, the item's ceiling 11.5 to 12.9 and back). So does
-    // every notch after it in the same gesture.
-    if (f > 1 && kind !== 'free' && this.builds?.read && (fresh ? this.restOnLanding(sx, sy, this.cam.z, undefined, true) : this.holding)) {
+    // A zoom in with nothing to go into under the point (zoomTarget, resolved here once, before the view moves) holds at
+    // once and says so, at every size: it never zooms first, never pages to a neighbour at the same zoom. On a map read
+    // by width so does a notch or + that would only hold where the view rests (restOnLanding, dry: no landing further in
+    // under the point; 200%: the product's landing went 1.817 to 2.07 and back). So does every notch after it in the
+    // same gesture.
+    if (fresh) this.target = f > 1 ? this.zoomTarget(sx, sy) : -1
+    if (f > 1 && (fresh ? this.target < 0 || (kind !== 'free' && !!this.builds?.read && this.restOnLanding(sx, sy, this.cam.z, undefined, true)) : this.holding)) {
       if (fresh) {
-        const began = this.zoomPlace.at(-1)!
         this.holding = this.stepOnly = true
-        this.restedAt = [sx, sy]
-        this.ceilingHint(f, Infinity, { z: this.cam.z, card: began, band: began === 0 || this.backlog.tree.children[began].length > 0 }, 'Escape steps out')
+        if (this.builds?.read) this.restedAt = [sx, sy]
+        this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
       }
       return
     }
     // On a map read by width, a step that begins a gesture starts for its landing at once, never a drift and a pause
     // before it moves: + or - at the press; a wheel notch once no other has followed it within LONE_MS (a burst of
     // notches zooms notch by notch, and rests by where it ends). Past the last landing it stays, and says so.
+    // A step that lands back on the place the gesture began in held, and says so; one that went in says nothing (the
+    // place under the point moves with the zoom before the step: 200%, a notch on "Sync you can trust" entered it and
+    // said "Point at a card").
     const step1 = () => {
-      const was = this.where().at(-1)!
       if (!this.restOnLanding(sx, sy, this.zoomFrom, App.STEP_MS)) return false
       this.stepOnly = true
-      if (f > 1 && this.aim?.node === was) this.ceilingHint(f, Infinity, { ...ceiling, band: was > 0 && this.backlog.tree.children[was].length > 0 }, 'Escape steps out')
+      if (f > 1 && this.aim?.node === this.zoomPlace.at(-1)) this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
       return true
     }
     if (fresh && kind === 'key' && this.builds?.read && step1()) return
@@ -1687,7 +1723,7 @@ class App implements Ctx {
     if (inward && from != null && this.zoomView && back0) {
       const v = this.zoomView
       this.aimAt(began, () => v, ms)
-      this.ceilingHint(2, Infinity, { ...this.zoomCeiling(sx, sy), band: !(began > 0 && !t.children[began].length) }, this.pinching ? App.PINCH_OUT : 'Escape steps out')
+      this.ceilingHint(2, Infinity, { z: this.cam.z, card: began }, this.pinching ? App.PINCH_OUT : 'Escape steps out')
       this.restedAt = [sx, sy]
       return true
     }
@@ -1735,22 +1771,40 @@ class App implements Ctx {
     return [lx, Math.min(Math.max(keep, ly), Math.max(ly, most)), z]
   }
 
+  /** The pinch under way met its ceiling: once it rests, pinchRests says why, if it held. */
+  private pinchCapped = false
+
+  /**
+   * A pinch that met its ceiling has been let go: its notice says why it stopped only where the camera held, from where
+   * it rests: at an item, the last landing, "Nothing further"; back on the place it began in, "Point at a card". One
+   * that stepped on in says nothing (320, a 3.7x spread over Harbor's foot met the nearest item's ceiling, rested one
+   * landing in on This week and said "Nothing further in here").
+   */
+  private pinchRests() {
+    if (!this.pinchCapped) return
+    this.pinchCapped = false
+    const t = this.backlog.tree, place = this.where().at(-1)!
+    if ((place > 0 && !t.children[place].length) || place === this.zoomPlace.at(-1)) this.ceilingHint(2, Infinity, { z: this.cam.z, card: place }, App.PINCH_OUT)
+  }
+
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
   /**
-   * Zooming past the ceiling says once, and truly, why it stops, and how to step out: "Nothing further in here" only at an
-   * item's ceiling (the place the gesture began in is an item, or the zoom stopped on one under the pointer); anywhere
+   * Zooming past the ceiling says once, and truly, why it stops, and how to step out. The words come from the gesture's
+   * target (zoomTarget), the same test that decided whether it moves: "Nothing further in here" only at an item's
+   * ceiling (the place the gesture began in is an item, or the zoom went into one and stopped at its ceiling); anywhere
    * else (a band, a gap, the margin round a column or a product landed on) there are cards further in: "Point at a card
-   * to go further in" (1440, This week's margin said "Nothing further" beside its three cards).
+   * to go further in" (1440, This week's margin said "Nothing further" beside its three cards; 320, a pinch over Harbor's
+   * foot that rested on This week said "Nothing further" for the nearest item's ceiling).
    */
-  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number; band?: boolean }, out: string) {
+  private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number }, out: string) {
     if (f < 1) { this.stoppedAt = -1; return }
     if (f === 1 || wanted <= ceiling.z * 1.001) return
     if (this.stoppedAt === ceiling.card) return
     this.stoppedAt = ceiling.card
-    const t = this.backlog.tree, leaf = (i: number) => i > 0 && !t.children[i].length
-    const nothing = leaf(this.zoomPlace.at(-1)!) || (!ceiling.band && leaf(ceiling.card))
+    const t = this.backlog.tree, leaf = (i: number) => i > 0 && !t.children[i].length, aim = this.target
+    const nothing = leaf(this.zoomPlace.at(-1)!) || (aim > 0 && leaf(ceiling.card) && (ceiling.card === aim || t.isAncestor(aim, ceiling.card)))
     this.notice(`${nothing ? 'Nothing further in here' : 'Point at a card to go further in'}; ${out}.`)
   }
 
@@ -1804,6 +1858,7 @@ class App implements Ctx {
       this.zoomStarts()
       this.zoomSteps = null
       this.pinching = true
+      // Its notice comes from the wheel's target test, resolved once where the fingers began (zoomTarget).
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
@@ -1829,7 +1884,9 @@ class App implements Ctx {
       const f = pair(), d = f.d, mx = f.mx + p.ox, my = f.my + p.oy
       // A ceiling never pulls the zoom under where the pinch began: a spread holds or zooms in, only a pinch in zooms out.
       const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom(), p.z0) }
-      this.ceilingHint(want / this.cam.z, want, ceiling, App.PINCH_OUT)
+      // Met, the ceiling is said once the fingers lift, from where the pinch rests (pinchRests).
+      if (want < this.cam.z) this.stoppedAt = -1
+      if (want > ceiling.z * 1.001) this.pinchCapped = true
       const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
       this.cam.set(p.wx - (mx - this.cam.w / 2) / z, p.wy - (my - this.cam.h / 2) / z, z)
       this.renderer.anchor = [mx, my]
@@ -1861,7 +1918,7 @@ class App implements Ctx {
       pts.delete(e.pointerId)
       this.pointers = pts.size
       // The last finger off after a pinch: out past the portfolio's fit it eases back to its fit, at the ceiling onto its card.
-      if (!pts.size && pinched) this.settleZoom(...(this.renderer.anchor ?? [this.cam.w / 2, this.cam.h / 2]))
+      if (!pts.size && pinched) { this.settleZoom(...(this.renderer.anchor ?? [this.cam.w / 2, this.cam.h / 2])); this.pinchRests() }
       if (pinch) {
         if (pts.size >= 2) startPinch()
         else pinch = null
@@ -2099,6 +2156,7 @@ class App implements Ctx {
     const onControl = !!t && t !== this.canvas && !!t.closest('button, a[href], input, select, textarea, summary, [role="option"], [contenteditable], #reader')
     if (e.key === 'Escape') {
       if (document.querySelector('dialog[open]')) return
+      this.quietCeiling()
       if (this.search.isOpen) this.search.close()
       else if (!this.reader.hidden) this.closeReader()
       else if (typing) (t as HTMLElement).blur()
