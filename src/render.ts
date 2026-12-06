@@ -929,9 +929,11 @@ export class Renderer {
    * (findHere). Before, the depth kept was the deepest card the renderer itself had found on the landing's first frame:
    * at 320 Harbor's landing kept 4, and a flick named an item two levels under Harbor.
    */
-  setPlace(here: number[]) { this.here = here; this.panDepth = here.length; this.placeSet = true }
+  setPlace(here: number[], kept = false) { this.here = here; this.panDepth = here.length; this.placeSet = true; this.placeKept = kept }
   /** The page set the place for the coming frame (setPlace). */
   private placeSet = false
+  /** The place set is where a move came to rest (main.ts settle): drawn as it is, not found again from it. */
+  private placeKept = false
 
   /** How far the view is past card i's landing zoom (a ratio), set by the page on a desktop map only (logic.ts findPlace). */
   landed: ((i: number) => number) | null = null
@@ -945,6 +947,7 @@ export class Renderer {
   private findHere(): number[] {
     const W = this.cam.w, H = this.cam.h, t = this.tree, set = this.placeSet
     this.placeSet = false
+    if (set && this.placeKept) { this.hereZ = this.cam.z; return this.here }
     // After a drag a product or a column is named; an epic or an item only over half the stage (logic.ts pannedPlace),
     // unless it is the place already (1920, an item at its ceiling held a notch and the place went back up to its epic).
     const was = this.here

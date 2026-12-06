@@ -1603,13 +1603,13 @@ try {
       await p.context().close()
     }
 
-    // R14: a link with both a place and a selection fits the place and selects the card.
+    // R14: a link with both a place and a selection fits the place and selects the card (one inside the place: an `at` outside its `in` is not selected, round seventeen D1).
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:dark-flash' })
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:e-sync' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:dark-flash' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && await wholeInClear(p, 'h:harbor:week') && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.72, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:e-sync' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && await wholeInClear(p, 'h:harbor:week') && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.72, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
-      check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:dark-flash', q.toString())
+      check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:e-sync', q.toString())
       await SHOT(p, 'r14-link')
       await p.context().close()
     }
@@ -8388,10 +8388,12 @@ try {
 
     // F2: a band the map cuts, or a frame strip, taller than a landing's 48 px strip after a drag names itself in step with
     // it, up to its name's size and 22 px (1920 Done: a 398 px slab said "Done" at 13 px); a landing's strip stays at 13.
+    // Where the drag leaves the item under half the stage, the band's card is the place (round seventeen D2) and its band
+    // names it as the place's own title.
     for (const [size, q, id, dy] of [['d1920', '?in=i:it-paym-e0-0', 'd:atlas-payments', 350], ['d1440', '?in=i:sync-queue', 'i:e-sync', 300]]) {
       const p = await open16(size, q)
       const label = () => p.evaluate(i => {
-        const H = document.getElementById('stage').clientHeight, b = window.__zbBands().find(x => x.id === i), t = window.__zbText().find(x => x.id === i && ['hparent', 'hsticky'].includes(x.role) && x.alpha > 0.5)
+        const H = document.getElementById('stage').clientHeight, b = window.__zbBands().find(x => x.id === i), t = window.__zbText().find(x => x.id === i && ['hparent', 'hsticky', 'htitle'].includes(x.role) && x.alpha > 0.5)
         return { shown: b ? Math.round(Math.min(H, b.box[1] + b.box[3]) - Math.max(0, b.box[1])) : 0, px: t ? +t.px.toFixed(1) : 0 }
       }, id)
       const at = await label(), box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
@@ -8623,6 +8625,210 @@ try {
     }
   }
   // ======== end round sixteen notices
+
+  // ======== Round seventeen drag (council D1-D5): every move ends in one settle step. Wherever the view comes to rest, by
+  // whatever moved it (a drag, a flick, the minimap clicked or dragged, the wheel, a pinch, a key), the place is read off
+  // the stage, the crumb names it, the address carries it, and a selection outside it is let go.
+  {
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
+    const open17 = async (size, q = '') => {
+      const [viewport, opt] = V17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go17(p, q)
+      return p
+    }
+    const after17 = async p => { await p.waitForTimeout(300); await rest17(p); await p.waitForTimeout(700); await rest17(p) }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17D-${name.replace(/\W+/g, '-')}.png` })
+    /**
+     * Where the view rests, and what disagrees with it: the crumb names another card, the address another place or
+     * selection, the selection lies outside the place's column (or its product, where the place is no deeper), Details
+     * names another card. Empty `why` is the truth.
+     */
+    const truth17 = p => p.evaluate(() => {
+      const here = window.__zb.here(), place = here.at(-1) ?? '', sel = window.__zb.selected()
+      const crumb = [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node ?? '?'
+      const q = new URLSearchParams(location.search)
+      const chain = id => { const c = []; for (let k = id; k; k = window.__zbParent(k)) c.unshift(k); return c }
+      const pc = chain(place), scope = [...pc].reverse().find(k => k.startsWith('h:') || k.startsWith('d:')) ?? pc[0]
+      const title = id => window.__zb.children(window.__zbParent(id) ?? '').find(c => c.id === id)?.title
+      const why = []
+      if (crumb !== place) why.push(`crumb ${crumb}`)
+      if ((q.get('in') ?? null) !== (place && place !== sel ? place : null) || (q.get('at') ?? null) !== sel) why.push(`address ${decodeURIComponent(location.search)}`)
+      if (sel && place && !(chain(sel).includes(scope) || pc.includes(sel))) why.push(`selection ${sel} outside ${scope}`)
+      const shown = document.querySelector('#details .title')?.textContent ?? ''
+      if (place && shown !== title(sel ?? place)) why.push(`Details "${shown}"`)
+      return { place, sel, z: +window.__zb.zoom().toFixed(3), url: decodeURIComponent(location.search), why }
+    })
+    const cover17 = (p, id) => p.evaluate(id => {
+      const s = document.querySelector('#canvas').getBoundingClientRect(), H = Math.min(s.height, innerHeight - s.top), r = window.__zb.cardRect(id)
+      return r ? (Math.max(0, Math.min(s.width, r[0] + r[2]) - Math.max(0, r[0])) * Math.max(0, Math.min(H, r[1] + r[3]) - Math.max(0, r[1]))) / (s.width * H) : 0
+    }, id)
+    const touch17 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
+    }
+    /** A drag on the map by (dx, dy) from (x, y): the mouse on a desktop, a finger on a phone, `ms` from first move to last. */
+    const drag17 = async (p, size, x, y, dx, dy, steps = 12, ms = 240) => {
+      if (V17[size][1].touch) {
+        const t = await touch17(p)
+        await t('touchStart', [[x, y]]); for (let s = 1; s <= steps; s++) { await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]); await p.waitForTimeout(ms / steps) } await t('touchEnd', [])
+      } else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps }); await p.waitForTimeout(150); await p.mouse.up() }
+    }
+    /** Page point on the minimap of a card's centre, as the minimap draws the world. */
+    const mini17 = (p, id) => p.evaluate(id => {
+      const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
+      const toW = r => [v.x + (r[0] - s.width / 2) / v.z, v.y + (r[1] - s.height / 2) / v.z, r[2] / v.z, r[3] / v.z]
+      const w = toW(window.__zb.cardRect('')), k = Math.min((m.width - 12) / w[2], (m.height - 12) / w[3])
+      const ox = (m.width - w[2] * k) / 2, oy = (m.height - w[3] * k) / 2, c = toW(window.__zb.cardRect(id))
+      return [m.left + ox + (c[0] - w[0] + c[2] / 2) * k, m.top + oy + (c[1] - w[1] + c[3] / 2) * k]
+    }, id)
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // D1: the invariant over every kind of move at every size. Each move starts with "Stop the white flash" (This week)
+    // selected, so a move that leaves This week must let it go. (1440: from This week a drag to Later kept it selected,
+    // Rename edited it and the address carried both; a minimap drag left the address on the place it began.)
+    const SEL = 'in=h:harbor:week&at=i:dark-flash'
+    const moves17 = {
+      'map drag left': async (p, size, b) => { await go17(p, `?${SEL}`); await drag17(p, size, b.x + b.width * 0.75, b.y + b.height * 0.45, -b.width * 0.47, 0) },
+      'map drag up': async (p, size, b) => { await go17(p, `?${SEL}`); await drag17(p, size, b.x + b.width * 0.5, b.y + b.height * 0.85, 0, -b.height * 0.75, 12, 400) },
+      'map flick up and left': async (p, size, b) => { await go17(p, '?in=p:harbor&at=i:dark-flash'); await drag17(p, size, b.x + b.width * 0.8, b.y + b.height * 0.73, -b.width * 0.63, -b.height * 0.54, 12, 192) },
+      'wheel notch over This month': async (p, size, b) => {
+        await go17(p, '?in=p:harbor&at=i:dark-flash')
+        const r = await p.evaluate(() => window.__zb.cardRect(window.__zb.children('h:harbor:month')[0].id))
+        await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2); await p.mouse.wheel(0, -240)
+      },
+      'keys: arrow right, plus, minus': async p => { await go17(p, `?${SEL}`); await p.locator('#canvas').focus(); for (const k of ['ArrowRight', '+', '-', 'ArrowDown']) { await p.keyboard.press(k); await rest17(p) } },
+      'minimap click on Ledgerly': async p => { await go17(p, `?${SEL}`); await p.mouse.click(...(await mini17(p, 'h:ledgerly:month'))) },
+      'minimap drag to Trailhead': async p => { await go17(p, `?${SEL}`); const a = await mini17(p, 'h:harbor:week'), z = await mini17(p, 'p:trailhead'); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...z, { steps: 12 }); await p.mouse.up() },
+      'pinch out over This month': async (p, size, b) => {
+        await go17(p, '?in=p:harbor&at=i:dark-flash')
+        const r = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), x = b.x + r[0] + r[2] / 2, y = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
+        const t = await touch17(p)
+        await t('touchStart', [[x - 20, y], [x + 20, y]]); for (let s = 1; s <= 10; s++) { await t('touchMove', [[x - 20 - 6 * s, y], [x + 20 + 6 * s, y]]); await p.waitForTimeout(25) } await t('touchEnd', [])
+      },
+    }
+    const kinds17 = { d1440: ['map drag left', 'wheel notch over This month', 'keys: arrow right, plus, minus', 'minimap click on Ledgerly', 'minimap drag to Trailhead'], d1920: ['map drag left', 'wheel notch over This month', 'keys: arrow right, plus, minus', 'minimap click on Ledgerly', 'minimap drag to Trailhead'], z200: ['map drag left', 'wheel notch over This month', 'keys: arrow right, plus, minus'], p390: ['map drag left', 'map drag up', 'map flick up and left', 'pinch out over This month', 'keys: arrow right, plus, minus'], p320: ['map drag left', 'map drag up', 'map flick up and left', 'pinch out over This month', 'keys: arrow right, plus, minus'] }
+    for (const [size, list] of Object.entries(kinds17)) {
+      const p = await open17(size), b = await p.locator('#canvas').boundingBox(), bad = [], seen = []
+      for (const how of list) {
+        await moves17[how](p, size, b)
+        await after17(p)
+        const a = await truth17(p)
+        seen.push(`${how}: ${a.place}${a.sel ? ` +${a.sel}` : ''}`)
+        if (a.why.length) { bad.push(`${how}: ${a.place} ${a.url} (${a.why.join('; ')})`); await shot17(p, `D1-${size}-${how}`) }
+        // A fresh tab on the address opens the same place and selection.
+        const f = await open17(size, a.url.replace(/^\?/, '?')), b2 = await truth17(f)
+        if (b2.place !== a.place || b2.sel !== a.sel) bad.push(`${how}: reload ${b2.place} +${b2.sel} where it rested on ${a.place} +${a.sel}`)
+        await f.context().close()
+      }
+      check(`R17 D1 ${size}: after every kind of move (${list.join(', ')}) the place, the crumb, the address, Details and the selection agree, and a reload of the address opens the same`, !bad.length, bad.join(' | ') || seen.join(' | '))
+      await p.context().close()
+    }
+
+    // D1: a link whose `at` lies outside its `in` opens the place with nothing of the other selected (a fresh tab of
+    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes).
+    for (const size of ['d1440', 'p390']) {
+      const p = await open17(size, '?in=h:harbor:later&at=i:dark-flash'), a = await truth17(p)
+      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Later with nothing selected and says so in the address`, a.place === 'h:harbor:later' && a.sel === null && !a.why.length, JSON.stringify(a))
+      await p.context().close()
+    }
+
+    // D2: the place comes from where the view rests, never from the way it got there. 390 from Harbor's landing, the same
+    // flick up and left at three speeds rests with Harbor over 90% of the map: Harbor every time (a 16 ms-a-step flick
+    // named Portfolio). 1440/1920 from "Retire the old payout batches", a drag down 350 px leaves its face under half the
+    // stage: the place is no longer that item (37.8% of it shown and still named).
+    {
+      const out = []
+      for (const ms of [16, 30, 50]) {
+        const p = await open17('p390', '?in=p:harbor'), b = await p.locator('#canvas').boundingBox()
+        await drag17(p, 'p390', b.x + b.width * 0.8, b.y + b.height * 0.73, -b.width * 0.63, -b.height * 0.54, 12, ms * 12)
+        await after17(p)
+        out.push({ ms, ...(await truth17(p)), cover: +(await cover17(p, 'p:harbor')).toFixed(3) })
+        await p.context().close()
+      }
+      check('R17 D2 390: a flick up and left from Harbor, at 16, 30 and 50 ms a step, rests in Harbor Notes each time (Harbor over 90% of the map)', out.every(o => o.place === 'p:harbor' && o.cover > 0.9 && !o.why.length), JSON.stringify(out))
+      for (const size of ['d1440', 'd1920']) {
+        const p = await open17(size, '?in=i:it-paym-e0-0'), b = await p.locator('#canvas').boundingBox()
+        await drag17(p, size, b.x + b.width * 0.5, b.y + b.height * 0.4, 0, 350, 15)
+        await after17(p)
+        const a = await truth17(p), c = await cover17(p, a.place)
+        await shot17(p, `D2-${size}-done-drag`)
+        check(`R17 D2 ${size}: a drag that leaves "Retire the old payout batches" under half the stage names the column it rests in, not the item`, a.place !== 'i:it-paym-e0-0' && !a.why.length && (!a.place.startsWith('i:') || c >= 0.5), `${JSON.stringify(a)} cover ${c.toFixed(3)}`)
+        await p.context().close()
+      }
+    }
+
+    // D3: a drag names the column it shows whole. 1440 and 1920 from This week, a drag 400 px left (533 at 1920) leaves This
+    // month whole at the centre and Later cut at its foot: the place is This month (Later was named).
+    for (const [size, dx] of [['d1440', -400], ['d1920', -533]]) {
+      const p = await open17(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox()
+      await drag17(p, size, b.x + b.width * 0.6, b.y + b.height * 0.5, dx, 0)
+      await after17(p)
+      const a = await truth17(p)
+      const cols = await p.evaluate(() => ['h:harbor:month', 'h:harbor:later'].map(id => window.__zb.cardRect(id).map(Math.round)))
+      const H = b.height, whole = r => r[0] >= -1 && r[1] >= -1 && r[0] + r[2] <= b.width + 1 && r[1] + r[3] <= H + 1
+      await shot17(p, `D3-${size}`)
+      check(`R17 D3 ${size}: from This week a drag ${dx} px leaves This month whole and Later cut, and names This month`, whole(cols[0]) && !whole(cols[1]) && a.place === 'h:harbor:month' && !a.why.length, `${JSON.stringify(a)} month ${cols[0]} later ${cols[1]}`)
+      await p.context().close()
+    }
+
+    // D4: a minimap drag from deep inside (an item's zoom) let go more than a stage away lands as a click there does: the
+    // column or product under the release framed whole, cards over a third of the map, 24 px clear of Details, and Back
+    // returns to the item (1920 from the queue at z 64.9 to Ledgerly rested on 85% blank epic ground).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
+      const a0 = await mini17(p, 'i:sync-queue'), z0 = await mini17(p, 'p:ledgerly')
+      await p.mouse.move(...a0); await p.mouse.down(); await p.mouse.move(...z0, { steps: 14 }); await p.mouse.up()
+      await after17(p)
+      const a = await truth17(p)
+      const r = await p.evaluate(id => {
+        const c = document.querySelector('#canvas').getBoundingClientRect(), d = document.querySelector('#dock')?.getBoundingClientRect(), card = window.__zb.cardRect(id)
+        const boxes = window.__zbCards().map(k => k.box)
+        let hit = 0; const nx = 96, ny = 60
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = ((i + 0.5) * c.width) / nx, y = ((j + 0.5) * c.height) / ny; if (boxes.some(b => x >= b[0] && y >= b[1] && x <= b[0] + b[2] && y <= b[1] + b[3])) hit++ }
+        return { cover: hit / (nx * ny), right: card[0] + card[2] + c.left, dock: d && d.width ? d.left : Infinity, card: card.map(Math.round) }
+      }, a.place)
+      await shot17(p, `D4-${size}`)
+      await p.locator('#btn-back').click(); await after17(p)
+      const back = await truth17(p)
+      check(`R17 D4 ${size}: a minimap drag from the queue's zoom to Ledgerly lands framed on a Ledgerly column or product, cards over a third of the map, 24 px clear of Details, and Back returns to the queue`, /ledgerly/.test(a.place) && !a.why.length && a.z < 20 && r.cover >= 0.33 && r.right <= r.dock - 24 && back.place === 'i:sync-queue', `${JSON.stringify(a)} ${JSON.stringify(r)} back ${back.place}`)
+      await p.context().close()
+    }
+
+    // D5: a desktop drag comes to rest with cards over 30% of the stage where a pan at its zoom reaches that: the council's
+    // seeded drags (1440, from This week and from the Sync epic) rested with cards and bands over 21% to 25% of it; each
+    // rest now has 30% or more, the place, crumb and address agreeing.
+    {
+      const p = await open17('d1440'), b = await p.locator('#canvas').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2
+      let seed = 11
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const low = []
+      for (const q of ['?in=h:harbor:week', '?in=i:sync-queue', '?in=i:e-sync']) {
+        await go17(p, q)
+        for (let k = 0; k < 12; k++) {
+          const dx = Math.round((rnd() - 0.5) * b.width * 1.7), dy = Math.round((rnd() - 0.5) * b.height * 1.7)
+          await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx + dx, cy + dy, { steps: 5 }); await p.mouse.up()
+          await after17(p)
+          const c = await p.evaluate(() => {
+            const s = document.querySelector('#canvas').getBoundingClientRect(), R = [...window.__zbCards().map(k => k.box), ...window.__zbBands().map(k => k.box)]
+            let hit = 0; for (let i = 0; i < 48; i++) for (let j = 0; j < 30; j++) { const x = ((i + 0.5) / 48) * s.width, y = ((j + 0.5) / 30) * s.height; if (R.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])) hit++ }
+            return hit / 1440
+          })
+          const a = await truth17(p)
+          if (c < 0.3 || a.why.length) { low.push(`${q} ${dx},${dy}: ${Math.round(c * 100)}% in ${a.place || 'Portfolio'} ${a.why.join('; ')}`); await shot17(p, `D5-${q}-${k}`) }
+        }
+      }
+      check('R17 D5 1440: 36 seeded drags from This week, the queue and the Sync epic each rest with cards over 30% of the stage, the place, crumb and address agreeing', !low.length, low.join(' | '))
+      await p.context().close()
+    }
+  }
+  // ======== end Round seventeen drag
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
