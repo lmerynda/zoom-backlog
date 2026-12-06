@@ -106,6 +106,17 @@ describe('a rename\'s two names cut for their room', () => {
     expect(renameCuts(DARK, 'Stop the white flash at launch').map(said).slice(0, 3)).toEqual([
       `"${DARK}" to "Stop the white flash at launch"`, '"Stop the white flash of the dark…" to "Stop the white flash at launch"', '"Stop the white flash of the…" to "Stop the white flash at launch"'])
   })
+  // Round eighteen T2 (Fable 5): the old name is cut before the new one: 200% said '"Stop the white flash of the dark theme
+  // at launch" to "…on Android"', the old name whole and the new one down to the words it adds.
+  it('never says the old name whole beside a cut of the new one where the old one can be cut', () => {
+    for (const [a, b] of [...cases, [DARK, `${DARK} on Android`] as [string, string]]) {
+      const r = renameCuts(a, b), oldCuts = r.some(c => c[0] !== a && wordsOf(c[0]).length >= 2)
+      for (const c of r.filter(c => c[1] !== b)) expect(oldCuts && c[0] === a, `${said(c)}`).toBe(false)
+    }
+    const android = renameCuts(DARK, `${DARK} on Android`).map(said)
+    expect(android).toContain('"Stop the white flash of the dark…" to "…at launch on Android"')
+    expect(android).not.toContain(`"${DARK}" to "…on Android"`)
+  })
   it('survives names of one word, empty names and long names of one word', () => {
     expect(renameCuts('', 'Queue')[0]).toEqual(['', 'Queue'])
     expect(renameCuts('Export', 'Export')[0]).toEqual(['Export', 'Export'])

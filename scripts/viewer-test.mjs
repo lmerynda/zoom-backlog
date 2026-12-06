@@ -6833,7 +6833,7 @@ try {
     const noteFit13 = p => p.evaluate(() => {
       const n = document.getElementById('undo-note'), w = n.querySelector('.what'), names = [...w.querySelectorAll('.t')]
       const line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })
     for (const size of ['p320', 'p390', 'z200']) {
       const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
@@ -7778,7 +7778,7 @@ try {
       const said = []
       for (const step of ['did', 'Undo', 'Redo']) {
         if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest14(p) }
-        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
+        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
         if (step === 'Undo') await shot14(p, `N5-${size}-undone-rename`)
       }
       check(`R14 N5 ${size}: a rename's notice, undone and redone, never shows its two names the same`, said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.fits), said.map(s => s.text).join(' | '))
@@ -7960,7 +7960,7 @@ try {
     {
       const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
       const EXPORT = (await harbor15()).items.find(i => i.id === 'export-menu').title
-      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
+      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
       const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
       {
         const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
@@ -8505,7 +8505,7 @@ try {
     }
     const note16 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => {
       const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })).catch(() => null)
     /** Every name the notice shows is honest, the old name (its first) keeps the first two words of its whole name. */
     const named16 = n => !!n && n.fits && n.names.length > 0 && n.names.every(t => honest16(t.shown, t.full)) && n.names[0].shown.startsWith(words16(n.names[0].full).slice(0, 2).join(' '))
@@ -8678,7 +8678,7 @@ try {
 
     // N1: a groomer's rename at 320 (seen from Ledgerly, "in Harbor Notes" after it), 390 and 200% shows a form of its words
     // its box holds whole: never two of four lines ('Groomer renamed "S…" to "Stop the white flash of the dark'); three
-    // lines under 360 px, two above. N2: every one reads 'renamed "…" to "…"' (320 said '"Stop the…": + on older Android
+    // lines on a phone, two at 200% (round eighteen T2: 390 took two). N2: every one reads 'renamed "…" to "…"' (320 said '"Stop the…": + on older Android
     // tablets', 390 '"Stop the…": launch → start'), each name cut at whole words.
     {
       const out = []
@@ -8687,15 +8687,15 @@ try {
         const seq = await post17([upd17('dark-flash', { title: DARK17 }, { title: to })])
         await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
         const n = await note17(p)
-        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= (size === 'p320' ? 3 : 2) && sentence17.test(n.text) && n.names.length === 2 && n.names.every(t => honest17(t.shown, t.full)) && n.names[1].full === to, n })
+        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= (size.startsWith('p') ? 3 : 2) && sentence17.test(n.text) && n.names.length === 2 && n.names.every(t => honest17(t.shown, t.full)) && n.names[1].full === to, n })
         await shot17(p, `N1-${size}-${q}-${to === TABLETS17 ? 'tablets' : 'startup'}`)
         await undo17(seq); await p.context().close()
       }
-      check('R17 N1 320, 390, 200%: a groomer\'s rename notice is never clipped (three lines at 320, two above) and reads \'Groomer renamed "…" to "…"\', its names cut at whole words', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+      check('R17 N1 320, 390, 200%: a groomer\'s rename notice is never clipped (three lines on a phone, two at 200%) and reads \'Groomer renamed "…" to "…"\', its names cut at whole words', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
     }
-    // N2: on a desktop a rename the band between the minimap and the map buttons would cut takes up to nine tenths of the
-    // stage first (1440 said '"Stop the white flash of the dark…": + on older Android tablets' on a 1050 px stage): both
-    // names whole where they fit so, else the new one whole; inside the stage, clear of the minimap and the map buttons.
+    // N2: on a desktop a rename takes two lines between the minimap and the map buttons before a name is cut (round eighteen
+    // T1, T3; 1440 said '"Stop the white flash of the dark…": + on older Android tablets' on a 1050 px stage): both names
+    // whole where they fit so, else the new one whole; inside the stage, clear of the minimap and the map buttons.
     {
       const out = []
       // A groomer's rename seen from Ledgerly; your own rename (the log beside it, no groomer's notice) in Harbor.
@@ -8716,7 +8716,7 @@ try {
         await shot17(p, `N2-${size}-${q}-${to === TABLETS17 ? 'tablets' : 'startup'}`)
         await undo17(seq); await p.context().close()
       }
-      check('R17 N2 1440, 1920: a groomer\'s rename notice says \'renamed "…" to "…"\' with the new name whole (both names where nine tenths of the stage holds them), clear of the minimap and the map buttons', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+      check('R17 N2 1440, 1920: a groomer\'s rename notice says \'renamed "…" to "…"\' with the new name whole (both names where two lines hold them), clear of the minimap and the map buttons', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
     }
     // N2: the change log puts a rename's whole new name on a line of its own under '…: renamed to', the changed word marked
     // (1440 cut a 49-character name to '"…dark theme at launch → startup"' in a row it fitted).
@@ -8793,7 +8793,7 @@ try {
     // named by the whole name.
     {
       const out = []
-      for (const [size, q] of [['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
+      for (const [size, q] of [['p390', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
         const p = await open17(size, q)
         const g = await p.evaluate(() => {
           const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent
@@ -8809,6 +8809,132 @@ try {
     }
   }
   // ======== end round seventeen notices
+
+  // ======== Round eighteen notices (council T1-T4): a desktop notice says itself at the map's foot between the minimap and
+  // the map buttons on up to two lines, over no card's words (1440 rose over "1 quote" of "Move Export into the note menu")
+  // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage); a phone
+  // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free); under 360 px
+  // the grip names the card on two lines ("Persist the…").
+  {
+    const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open18 = async (size, q = '') => {
+      const [viewport, opt] = V18[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
+      return p
+    }
+    const shot18 = (p, name) => p.screenshot({ path: `${SHOTS}/R18N-${name.replace(/\W+/g, '-')}.png` })
+    const harbor18 = () => api('/api/products/harbor')
+    const post18 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r18-notices', reason: 'renamed', ops }) })).seq
+    const undo18 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const upd18 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const DARK18 = (await harbor18()).items.find(i => i.id === 'dark-flash').title
+    const START18 = DARK18.replace(/ launch$/u, ' start'), ANDROID18 = `${DARK18} on Android`
+    /** Renames dark-flash: your own rename from Details (the card selected), else a groomer's; returns the change's seq. */
+    const rename18 = async (p, own, to) => {
+      if (own) {
+        await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(to)
+        await p.keyboard.press('Enter'); await p.locator('#undo-note [data-act="undo-note"]').waitFor({ timeout: 5000 }).catch(() => {})
+        return (await harbor18()).changes.at(-1).seq
+      }
+      const seq = await post18([upd18('dark-flash', { title: DARK18 }, { title: to })])
+      await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
+      return seq
+    }
+    /** The notice as shown: its words and names, whether its box clips them, its lines, and the card words and chips under it. */
+    const note18 = p => p.evaluate(() => {
+      const n = document.getElementById('undo-note')
+      if (n.hidden) return null
+      const w = n.querySelector('.what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20
+      const s = document.getElementById('stage').getBoundingClientRect(), b = n.getBoundingClientRect()
+      const x0 = b.left - s.left, y0 = b.top - s.top, x1 = b.right - s.left, y1 = b.bottom - s.top
+      const hit = r => r[0] < x1 && r[0] + r[2] > x0 && r[1] < y1 && r[1] + r[3] > y0
+      // The place's own words: a neighbour's name peeking in at the map's foot (the next product) is not the place's.
+      const place = window.__zbPlace(), inPlace = id => { for (let i = id; i; i = window.__zbParent(i)) if (i === place) return true; return !place }
+      const under = window.__zbText().filter(t => t.alpha > 0.5 && hit(t.box) && inPlace(t.id)).map(t => `${t.role} "${t.text.slice(0, 30)}"@${Math.round(t.box[1])}`)
+      const chips = window.__zbChips().filter(c => hit([c.x, c.y, c.w, c.h])).map(c => c.text)
+      const clear = ['#minimap', '#zoomctl'].every(sel => { const o = document.querySelector(sel).getBoundingClientRect(); return !o.width || o.left >= b.right || o.right <= b.left || o.top >= b.bottom || o.bottom <= b.top })
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), clipped: w.scrollHeight > w.clientHeight + 1 || w.scrollWidth > w.clientWidth + 0.5, lines: Math.round(w.scrollHeight / line), box: [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)], under, chips, clear }
+    })
+
+    // T1: on a desktop, your own rename and a groomer's say themselves over no words of the place's cards and no chip, clear of the minimap
+    // and the map buttons, at This week's landing with its third card's "1 quote" at the map's foot (1440 covered it) and
+    // at Ledgerly's.
+    {
+      const out = []
+      for (const [size, q, own, to] of [['d1440', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18], ['d1440', '?in=p:ledgerly', false, START18], ['d1920', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1920', '?in=p:ledgerly', false, START18]]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, own, to), n = await note18(p)
+        out.push({ size, q, own, ok: !!n && !n.clipped && n.clear && n.lines <= 2 && !n.under.length && !n.chips.length, n })
+        await shot18(p, `T1-${size}-${q}-${own ? 'own' : 'groomer'}`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T1 1440, 1920: a rename notice, yours or the groomer\'s, sits over no words of the place\'s cards and no chip, clear of the minimap and the map buttons, on two lines or fewer', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.own, o.n])))
+    }
+    // T3: a desktop notice holds a rename's two names whole where two lines between the minimap and the map buttons hold
+    // them (1440 said '"Stop the white flash of the … launch" to "…at start"' on one line of a 1050 px stage).
+    {
+      const out = []
+      for (const [size, q, own, to] of [['d1440', '?in=p:ledgerly', false, START18], ['d1440', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18]]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, own, to), n = await note18(p)
+        out.push({ size, q, own, ok: !!n && !n.clipped && n.names.length === 2 && n.names[0].shown === DARK18 && n.names[1].shown === to, n })
+        await shot18(p, `T3-${size}-${q}-${own ? 'own' : 'groomer'}`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T3 1440: a rename notice says both names whole, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // T2: a phone's notice takes three lines before a name is cut, and cuts the old name before the new one: 390 said
+    // 'Groomer renamed "Stop the white flash of the … launch" to "…at start" in Harbor Notes' on two lines.
+    {
+      const out = []
+      for (const [size, q, to] of [['p390', '?in=p:ledgerly', START18], ['p390', '?in=h:harbor:week', START18], ['p390', '?in=p:ledgerly', ANDROID18]]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, false, to), n = await note18(p)
+        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= 3 && n.names.length === 2 && n.names[1].shown === to, n })
+        await shot18(p, `T2-${size}-${q}-${to === START18 ? 'start' : 'android'}`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T2 390: a groomer\'s rename notice keeps the new name whole on three lines or fewer, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // T2: where the new name is cut too, the old one is cut first: 200% said 'Groomer renamed "Stop the white flash of the
+    // dark theme at launch" to "…on Android" in Harbor Notes'.
+    {
+      const out = []
+      for (const [size, q] of [['z200', '?in=p:ledgerly'], ['p320', '?in=p:ledgerly']]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, false, ANDROID18), n = await note18(p)
+        out.push({ size, q, ok: !!n && !n.clipped && n.names.length === 2 && (n.names[1].shown === ANDROID18 || n.names[0].shown !== DARK18), n })
+        await shot18(p, `T2-${size}-${q}-android-old-cut-first`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T2 200%, 320: a rename notice that cuts the new name has cut the old one first', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // T4: under 360 px the grip names the card on up to two lines, cut at a word only where two do not hold it: 320 read
+    // "Persist the…" for "Persist the unsent edit queue to disk".
+    {
+      const out = []
+      for (const [size, q, least] of [['p320', '?in=i:sync-queue', 4], ['p320', '?at=i:dark-flash', 4], ['p320', '?in=i:sync-merge', 3]]) {
+        const p = await open18(size, q)
+        const g = await p.evaluate(() => {
+          const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent, grip = document.getElementById('sheet-grip').getBoundingClientRect(), r = b.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(b, '::before').lineHeight) || parseFloat(getComputedStyle(b).lineHeight) || 18
+          return { full: b.textContent, shown, fits: b.scrollWidth <= b.clientWidth + 0.5 && b.scrollHeight <= b.clientHeight + 0.5, lines: Math.round(r.height / line), inGrip: r.top >= grip.top - 0.5 && r.bottom <= grip.bottom + 0.5 }
+        })
+        const W = g.full.split(' '), said = g.shown.replace(/…$/u, '').split(' ')
+        const atWord = g.shown === g.full || (g.shown.endsWith('…') && W.slice(0, said.length).join(' ') === said.join(' '))
+        out.push({ size, q, ok: g.fits && g.inGrip && atWord && g.lines <= 2 && (g.shown === g.full || said.length >= least), g })
+        await shot18(p, `T4-${size}-${q}-grip`)
+        await p.context().close()
+      }
+      check('R18 T4 320: the grip names the card on two lines, whole or cut at a word after its first words ("Persist the unsent edit…", never "Persist the…")', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+  }
+  // ======== end Round eighteen notices
 
   // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
   // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
