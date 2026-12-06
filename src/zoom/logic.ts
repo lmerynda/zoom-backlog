@@ -592,6 +592,18 @@ export function clickedPlace(place: readonly number[], selected: readonly number
   return place.slice(0, k)
 }
 
+/**
+ * The place an arrow key leaves the view in, as chains root first: the place, while the card stepped to stays there
+ * (selectionStays); else the column holding that card (its product, or the deepest card holding both, where no column
+ * does), so the crumbs, the dimming and the address follow the selection into the next column (1440: arrows from This
+ * week into This month kept the crumbs on This week, dimmed the new card's column and wrote an `at` outside `in`).
+ */
+export function arrowedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): number[] {
+  if (selectionStays(place, selected, column)) return [...place]
+  const k = selected.slice(0, -1).findLastIndex(column)
+  return k >= 0 ? selected.slice(0, k + 1) : clickedPlace(place, selected, column)
+}
+
 /** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
 export interface PannedKinds { card?(i: number): boolean; column?(i: number): boolean }
 /** The least share of the stage an epic's or an item's face covers for a drag to name it the place. */

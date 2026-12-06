@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowedPlace, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -995,15 +995,19 @@ class App implements Ctx {
     // A card the step lands on in a column too closed to show it stands for its drawn holder.
     if (into < 0) while (next > 0 && !drawn(next)) next = tree.parent[next]
     if (next <= 0 || (into < 0 && next === from)) return
+    // The place follows the card into another column (logic.ts arrowedPlace), so the crumbs, the dimming and the address
+    // name where the selection is.
+    const dest = arrowedPlace(this.where(), this.chain(next), this.isColumn).at(-1)!
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
     // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
     // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
-    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
-    // otherwise pass the place to a card it crosses.
+    // zoom is kept, and so is the place (or the column the card is in): the flight there is aimed at it, as a flight bows
+    // out on its way and would otherwise pass the place to a card it crosses.
     const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
-    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
+    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(dest, () => v)
+    else if (dest !== place) this.holdPlace(dest)
   }
 
   /**

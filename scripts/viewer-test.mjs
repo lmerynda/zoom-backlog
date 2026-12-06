@@ -9379,6 +9379,50 @@ try {
       await p.context().close()
     }
 
+    // N3: an arrow into the next column kept the crumbs on This week, dimmed the new column and wrote an `at` outside `in`.
+    {
+      const p = await open18('d1440', '?in=h:harbor:week')
+      await p.locator('#canvas').focus()
+      const inMonth = () => p.evaluate(() => { for (let k = window.__zb.selected(); k; k = window.__zbParent(k)) if (k === 'h:harbor:month') return true; return false })
+      for (let k = 0; k < 6 && !(await inMonth()); k++) { await p.keyboard.press('ArrowRight'); await rest18(p) }
+      const a = await st18(p)
+      const look = await p.evaluate(sel => ({ crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, aside: window.__zbCards().find(c => c.id === sel)?.aside }), a.sel)
+      await shot18(p, 'N3-d1440-arrow-into-month')
+      const b = await reopen18('d1440', a)
+      check('R18 N3 d1440: arrows from This week into This month make This month the place: crumb, address and an undimmed card agree, and the address reopens the same', (await inMonth()) && a.place === 'h:harbor:month' && look.crumb === 'h:harbor:month' && !look.aside && a.url.includes('in=h:harbor:month') && b.place === a.place && b.sel === a.sel, `${JSON.stringify(a)} ${JSON.stringify(look)} reload ${JSON.stringify(b)}`)
+      await p.context().close()
+    }
+
+    // N2/N3 fuzz: after every seeded click or arrow, the address reopens the same place and selection.
+    {
+      let seed = 1802
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const bad = []
+      let n = 0
+      for (const [size, q, product] of [['d1440', '?in=h:harbor:week', 'p:harbor'], ['d1440', '?in=i:e-sync', 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'p:trailhead'], ['z200', '?in=i:e-sync', 'p:harbor'], ['z200', '?in=h:harbor:week', 'p:harbor']]) {
+        const p = await open18(size, q)
+        for (let m = 0; m < 8; m++) {
+          let how
+          if (rnd() < 0.5) {
+            // A card of this product whole on the map, clicked on its title line (a click outside the product names another product).
+            const cards = await p.evaluate(product => {
+              const c = document.querySelector('#canvas').getBoundingClientRect(), up = id => { for (let k = id; k; k = window.__zbParent(k)) if (k === product) return true; return false }
+              return window.__zbCards().filter(k => up(k.id) && k.box[2] > 24 && k.box[3] > 24 && k.box[0] > 0 && k.box[1] > 0 && k.box[0] + k.box[2] < c.width && k.box[1] + k.box[3] < c.height * 0.8).map(k => ({ id: k.id, box: k.box }))
+            }, product)
+            const k = cards[Math.floor(rnd() * cards.length)] ?? { id: 'none', box: [0, 0, 0, 0] }
+            const box = await p.locator('#canvas').boundingBox()
+            await p.mouse.click(box.x + k.box[0] + k.box[2] * 0.5, box.y + k.box[1] + Math.min(14, k.box[3] * 0.3)); how = `click ${k.id}`
+          } else { await p.locator('#canvas').focus(); const key = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'][Math.floor(rnd() * 4)]; await p.keyboard.press(key); how = key }
+          await rest18(p)
+          const a = await st18(p), b = await reopen18(size, a)
+          n++
+          if (b.place !== a.place || b.sel !== a.sel) { bad.push(`${size} ${q} ${how}: ${a.place} +${a.sel} ${a.url} reloads as ${b.place} +${b.sel}`); await shot18(p, `N2-fuzz-${size}-${n}`) }
+        }
+        await p.context().close()
+      }
+      check(`R18 N2/N3 fuzz d1440 and z200: after each of ${n} seeded clicks and arrows the address reopens the same place and selection`, !bad.length && n === 40, bad.join(' | ') || `${n} moves`)
+    }
+
     // N4: an empty link word is no word: ?in= and ?at= open the portfolio with no "not here any more" notice.
     for (const size of ['d1440', 'p390']) for (const q of ['?in=', '?at=', '?in=&at=']) {
       const p = await open18(size, q)

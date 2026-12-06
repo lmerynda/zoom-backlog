@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clickedPlace } from '../../src/zoom/logic.ts'
+import { arrowedPlace, clickedPlace } from '../../src/zoom/logic.ts'
 import { placeUrl, placeWords } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
@@ -27,6 +27,27 @@ describe('clickedPlace: a click leaves the view in a place its selection stays i
   })
   it('at the portfolio every selection stays', () => {
     expect(clickedPlace([0], chain(9), column)).toEqual([0])
+  })
+})
+
+describe('arrowedPlace: an arrow into another column takes the place with it', () => {
+  it('a card in the same column keeps the place, at any depth', () => {
+    expect(arrowedPlace(chain(2), chain(4), column)).toEqual(chain(2))
+    expect(arrowedPlace(chain(4), chain(5), column)).toEqual(chain(4))
+  })
+  it('a card in the next column makes that column the place', () => {
+    expect(arrowedPlace(chain(2), chain(6), column)).toEqual(chain(3))
+    expect(arrowedPlace(chain(4), chain(6), column)).toEqual(chain(3))
+    expect(arrowedPlace(chain(5), chain(9), column)).toEqual(chain(8))
+  })
+  it('a column stepped to is not its own place: the product holding both is', () => {
+    expect(arrowedPlace(chain(4), chain(3), column)).toEqual([0, 1])
+  })
+  it('a product stepped to from inside another: the portfolio', () => {
+    expect(arrowedPlace(chain(2), chain(7), column)).toEqual([0])
+  })
+  it('at a product every card in it stays', () => {
+    expect(arrowedPlace(chain(1), chain(6), column)).toEqual(chain(1))
   })
 })
 
