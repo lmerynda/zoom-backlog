@@ -9360,6 +9360,14 @@ try {
       check('R18 N1 fuzz d1440 and p390: after 4 seeded wheel, pinch and drag moves from each of 7 starts, Back never returns to a place it passed and is spent at the portfolio', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // N4: an empty link word is no word: ?in= and ?at= open the portfolio with no "not here any more" notice.
+    for (const size of ['d1440', 'p390']) for (const q of ['?in=', '?at=', '?in=&at=']) {
+      const p = await open18(size, q)
+      const said = await p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden ? '' : n.textContent })
+      const a = await st18(p)
+      check(`R18 N4 ${size}: ${q} opens the portfolio and says nothing about a missing card`, !/not here/.test(said) && a.place === '', `notice "${said}" ${JSON.stringify(a)}`)
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen NAV
 

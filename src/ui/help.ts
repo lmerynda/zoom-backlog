@@ -1,13 +1,15 @@
 // First visit and Help: a one-line welcome over the stage until the first scroll, click or key, remembered in
 // localStorage; the "?" button and the ? key open the Help dialog with the keys and the colour key (index.html).
 
+import { placeWords } from '../zoom/places.ts'
+
 const WELCOMED = 'zb.welcomed'
 
 const stored = (): string | null => { try { return localStorage.getItem(WELCOMED) } catch { return null } }
 
 const welcome = document.getElementById('welcome') as HTMLElement
-// A deep link (?at= or ?in=) opens on a place whose top band the line would cover: no welcome there.
-const deepLink = /[?&](at|in)=/.test(location.search)
+// A deep link (?at= or ?in= naming a card) opens on a place whose top band the line would cover: no welcome there.
+const link = placeWords(location.search), deepLink = !!(link.at || link.in)
 if (!stored() && !deepLink) {
   // On a touch screen the line speaks of fingers; the keys are no use there, the ? button still explains the colours.
   // A phone's top margin holds one short line (style.css).

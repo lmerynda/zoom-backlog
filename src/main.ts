@@ -9,7 +9,7 @@ import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfol
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
-import { Places } from './zoom/places.ts'
+import { Places, placeWords } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
@@ -1242,15 +1242,15 @@ class App implements Ctx {
    */
   private fromAddress() {
     this.renderer.anchor = null
-    const q = new URLSearchParams(location.search)
-    const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
-    const named = node('at'), inn = node('in')
+    const w = placeWords(location.search)
+    const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
+    const named = node(w.at), inn = node(w.in)
     // An `at` outside the place `in` names is not selected, as a move resting there would let it go (settle): such a link
     // was written while the address could carry both (?in=h:harbor:later&at=i:dark-flash).
     const at = inn > 0 && named > 0 && !selectionStays(this.chain(inn), this.chain(named), i => !!this.backlog.tree.nodes[i].cell) ? -1 : named
     const place = inn > 0 ? inn : at
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
-    if ((q.has('in') && inn <= 0) || (q.has('at') && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
+    if ((w.in && inn <= 0) || (w.at && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
     // The link's frame (linkFrame): a product or an epic it names is the place it lands on, the `at` card inside it
     // revealed by the least pan at the place's own zoom (an item a key selected far down Harbor: Harbor stays the place,
