@@ -295,6 +295,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .tabs button[aria-selected="true"] { background: var(--sel); color: var(--title); box-shadow: inset 0 -2px 0 var(--focus); }
 .grip { align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; background: none; border: 0; color: var(--title); text-align: left; flex: none; }
 .grip b { font-weight: 650; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a name too long for the grip is drawn cut at its words (src/ui/layout.ts fitGrip); the whole name still names it */
+.grip b[data-cut] { font-size: 0; }
+.grip b[data-cut]::before { content: attr(data-cut) / ""; font-size: 15px; }
 .grip i { margin-left: auto; flex: none; font-style: normal; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
 .grip i::before { content: '▴  Details'; }
 .grip[aria-expanded="true"] i::before { content: '▾  Map'; }
@@ -477,7 +480,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .results .r-where { grid-column: 2; text-align: left; overflow: visible; }
   .results .r-snip { grid-column: 2; padding-left: 0; white-space: normal; }
   .results .r-snip.in-quote { margin-left: 0; padding-left: 8px; }
-  #notice { bottom: 60px; }
+  /* the map's notices dock at its top under the crumbs, as the first-visit line does (src/ui/layout.ts place): over the
+     map's foot one covered a card's name (320) and a "waits on" chip (390) */
+  #stage > #notice { position: absolute; top: 0; left: 0; right: 0; bottom: auto; transform: none; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; background: var(--solid); backdrop-filter: none; font-size: 12px; line-height: 1.2; z-index: 5; }
 }
 /* Under 360 px the folded grip row is tighter, so "Portfolio · 15 products" reads whole beside Details and "Fit all" */
 @media (max-width: 359px) {
