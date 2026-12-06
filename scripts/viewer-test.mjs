@@ -1547,7 +1547,9 @@ try {
         check('R17 the zoom ceiling says once that there is nothing further, and how to step out', await p.locator('#notice').isVisible() && n === 'Nothing further in here; Escape steps out.', n)
         await p.evaluate(() => { document.getElementById('notice').hidden = true })
         for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
-        check('R17 the hint is said once per stop, not on every wheel turn', await p.locator('#notice').isHidden())
+        // (Round eighteen G3: while the wheel holds its notice stays, each turn that holds saying it again; it went after one.)
+        const again = await p.locator('#notice').innerText()
+        check('R17 + R18 G3 the hint stays while the wheel holds at the ceiling: more turns there show the one notice again', await p.locator('#notice').isVisible() && again === 'Nothing further in here; Escape steps out.', again)
         await SHOT(p, 'r17-ceiling-720')
       }
       await p.context().close()
