@@ -14,6 +14,20 @@ export function minimapPlace(tree: Pick<Tree, 'children' | 'nodes'>, rect: Array
   return tree.children[product].find(c => !!tree.nodes[c].cell && on(c)) ?? product
 }
 
+/**
+ * The place a drag on the minimap let go at world point (wx, wy) lands on, as a click there does: minimapPlace; over the
+ * black between products (or off the map), the place of the nearest product at its point nearest the release (1440,
+ * from the queue at z 46 a drag let go over the black rested on Ledgerly in 20 steps and on Harbor's Done in 3).
+ */
+export function minimapDrop(tree: Pick<Tree, 'children' | 'nodes'>, rect: ArrayLike<number>, wx: number, wy: number): number {
+  const at = minimapPlace(tree, rect, wx, wy)
+  if (at >= 0) return at
+  const near = (i: number): [number, number] => [Math.min(Math.max(wx, rect[i * 4]), rect[i * 4] + rect[i * 4 + 2]), Math.min(Math.max(wy, rect[i * 4 + 1]), rect[i * 4 + 1] + rect[i * 4 + 3])]
+  const gap = (i: number) => { const [x, y] = near(i); return Math.hypot(x - wx, y - wy) }
+  const p = tree.children[0].reduce((b, i) => (b < 0 || gap(i) < gap(b) ? i : b), -1)
+  return p < 0 ? -1 : minimapPlace(tree, rect, ...near(p))
+}
+
 /** A press that moves this far or less (CSS px) is a click, which names a place; further is a drag, which steers the view. */
 const CLICK_PX = 4
 

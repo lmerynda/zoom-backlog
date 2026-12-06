@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minimapPlace } from '../../src/zoom/minimap.ts'
+import { minimapDrop, minimapPlace } from '../../src/zoom/minimap.ts'
 import { Tree } from '../../src/zoom/tree.ts'
 
 // Two products side by side and one under the first (the sample's minimap): Harbor (1) with This week (2) and a band
@@ -34,4 +34,25 @@ describe('a click on the minimap names the place it is on', () => {
     expect(minimapPlace(tree, rect, 2400, 300)).toBe(-1)
   })
   it('on an edge, the card whose edge it is', () => expect(minimapPlace(tree, rect, 900, 500)).toBe(1))
+})
+
+describe('a drag on the minimap let go lands as a click there does (minimapDrop)', () => {
+  it('on a column or a product, what a click names', () => {
+    expect(minimapDrop(tree, rect, 200, 300)).toBe(2)
+    expect(minimapDrop(tree, rect, 1200, 300)).toBe(3)
+  })
+  it('over the black between products or off the map, the nearest product at its point nearest the release, never nothing', () => {
+    // Under Ledgerly's left part: Ledgerly 60 away beats Harbor's corner (162) and Trailhead's (155).
+    expect(minimapDrop(tree, rect, 1050, 560)).toBe(3)
+    // Between Harbor and Ledgerly: Harbor's edge 25 away beats Ledgerly's 75; off This week there, the product.
+    expect(minimapDrop(tree, rect, 925, 300)).toBe(1)
+    expect(minimapDrop(tree, rect, 1950, 300)).toBe(3)
+    expect(minimapDrop(tree, rect, 200, -80)).toBe(1)
+    // The empty lower right, nearest Trailhead's right edge.
+    expect(minimapDrop(tree, rect, 960, 900)).toBe(6)
+  })
+  it('names the column the product\'s nearest point is on', () => {
+    const r2 = [...rect]; r2[8] = 0
+    expect(minimapDrop(tree, r2, -30, 300)).toBe(2)
+  })
 })

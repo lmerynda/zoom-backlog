@@ -9380,6 +9380,42 @@ try {
       check(`R18 G3 ${size}: three notches held on This week's band each leave "Point at a card…" showing${size === 'd1440' ? '; a notch on the queue\'s band holds at its landing and says "Nothing further"' : ''}`, ok, `${seen.join(' / ')}${item ? ` item ${JSON.stringify(item)}` : ''}`)
       await p.context().close()
     }
+
+    // G4: a drag on the minimap moves the view 1:1 with the pointer and lands the same at any speed. 1440 from the queue
+    // (z 46), the same drag into the minimap's black in 20 steps and in 3: the view marker under the pointer while it is
+    // held (it lagged 67 px), and let go both land on the same product, as a click there does (Ledgerly in 20, Harbor's
+    // Done in 3).
+    {
+      const p = await open18('d1440', '?at=i:sync-queue'), runs = []
+      /** The minimap's page point for world point (wx, wy), and a black point on it 8 px or more from every product. */
+      const map18 = () => p.evaluate(() => {
+        const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
+        const toW = r => [v.x + (r[0] - s.width / 2) / v.z, v.y + (r[1] - s.height / 2) / v.z, r[2] / v.z, r[3] / v.z]
+        const w = toW(window.__zb.cardRect('')), k = Math.min((m.width - 12) / w[2], (m.height - 12) / w[3])
+        const ox = m.left + (m.width - w[2] * k) / 2, oy = m.top + (m.height - w[3] * k) / 2
+        const prods = window.__zb.children('').map(c => toW(window.__zb.cardRect(c.id)))
+        const marker = [ox + (v.x - w[0]) * k, oy + (v.y - w[1]) * k]
+        let black = null, far = 0
+        for (let i = 1; i < 40; i++) for (let j = 1; j < 30; j++) {
+          const px = m.left + (m.width * i) / 40, py = m.top + (m.height * j) / 30, wx = w[0] + (px - ox) / k, wy = w[1] + (py - oy) / k
+          const gap = Math.min(...prods.map(r => Math.hypot(Math.max(r[0] - wx, 0, wx - r[0] - r[2]), Math.max(r[1] - wy, 0, wy - r[1] - r[3])) * k))
+          const d = Math.hypot(px - marker[0], py - marker[1])
+          if (gap >= 8 && px > m.left + 4 && py > m.top + 4 && d > far) { far = d; black = [px, py] }
+        }
+        return { marker, black }
+      })
+      for (const steps of [20, 3]) {
+        await go18(p, '?at=i:sync-queue')
+        const { marker, black } = await map18()
+        await p.mouse.move(...marker); await p.mouse.down(); await p.mouse.move(...black, { steps }); await p.waitForTimeout(120)
+        const held = (await map18()).marker, lag = Math.round(Math.hypot(held[0] - black[0], held[1] - black[1]))
+        await p.mouse.up(); await after18(p)
+        runs.push({ steps, lag, ...(await look18(p)) })
+        await shot18(p, `G4-d1440-minimap-drag-${steps}`)
+      }
+      check('R18 G4 1440: a minimap drag from the queue into the black holds the view marker under the pointer (1:1) and lands on the same product, in 20 steps or in 3', runs.every(r => r.lag <= 3 && r.here && r.here === runs[0].here), JSON.stringify(runs))
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen GESTURE
 

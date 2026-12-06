@@ -7,8 +7,8 @@ import { COLORS, Renderer } from './render.ts'
 import { Camera, swipePage, type Page } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
-import { Minimap, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -439,8 +439,9 @@ class App implements Ctx {
     // A drag on the minimap steers the view at its zoom, as a drag on the map does: let go, it rests as a drag does
     // (landmark), a step Back returns to where it began, and a selection outside the place it rests in goes.
     this.minimap.onGrab = () => { this.cam.stop(); this.quietCeiling(); this.miniFrom = this.view() }
-    // Moved by panBy, as a drag on the map: past the map's cards it gives like a rubber band, and let go it eases back.
-    this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.cam.panBy((this.cam.x - x) * this.cam.z, (this.cam.y - y) * this.cam.z); this.dirty = true }
+    // The view's centre is the point under the pointer, 1:1, with no give past the map's cards and no glide once let go:
+    // the marker never lags the pointer (it lagged 67 px at an item's zoom), and where it is let go is where it lands.
+    this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.cam.set(x, y, this.cam.z); this.dirty = true }
     this.minimap.onDrop = () => this.miniDrop()
     if (first) {
       this.fitAll(true)
@@ -1679,6 +1680,12 @@ class App implements Ctx {
   private miniDrop() {
     const from = this.miniFrom!, c = this.cam, t = this.backlog.tree
     this.miniFrom = null
+    // Let go over the black between products it lands as a click on the nearest product there does (minimapDrop), the
+    // same at any speed (it rested by how far the rubber band had given: Ledgerly in 20 steps, Harbor's Done in 3).
+    if (minimapPlace(t, this.world.rect, c.x, c.y) < 0) {
+      const i = minimapDrop(t, this.world.rect, c.x, c.y), s = this.renderer.selected
+      if (i > 0) { this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from); return }
+    }
     const far = Math.abs(c.x - from.x) * c.z > c.w || Math.abs(c.y - from.y) * c.z > c.h
     const i = far ? minimapPlace(t, this.world.rect, c.x, c.y) : -1
     // The column the release is on, else the product's column nearest it: deeper than its landing is past a column's zoom.
