@@ -13,6 +13,12 @@ export function placeUrl(search: string, w: PlaceWords): string {
   return `?${q.toString().replace(/%2F/g, '/')}`
 }
 
+/** The place's words an address carries, as placeUrl writes them; a word with no value (`?in=`, `?at=`) is no word. */
+export function placeWords(search: string): PlaceWords {
+  const q = new URLSearchParams(search)
+  return { at: q.get('at') || null, in: q.get('in') || null }
+}
+
 /** A history entry: the view, its place in the visit (k) and the furthest place the visit reached (top), for Forward. */
 interface Entry extends View { k: number; top: number }
 

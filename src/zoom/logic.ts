@@ -579,6 +579,31 @@ export function selectionStays(place: readonly number[], selected: readonly numb
   return selected.includes(scope) || place.includes(selected.at(-1)!)
 }
 
+/**
+ * The place a click leaves the view in, as chains root first: the place, while the selection stays there
+ * (selectionStays); else the deepest card holding both, where it does, so the address the click writes is one a link
+ * reopens (1440: in This week a click on This month wrote ?in=h:harbor:week&at=h:harbor:month, which reloaded with
+ * nothing selected; now ?in=p:harbor&at=h:harbor:month).
+ */
+export function clickedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): number[] {
+  if (selectionStays(place, selected, column)) return [...place]
+  let k = 0
+  while (k < place.length && k < selected.length && place[k] === selected[k]) k++
+  return place.slice(0, k)
+}
+
+/**
+ * The place an arrow key leaves the view in, as chains root first: the place, while the card stepped to stays there
+ * (selectionStays); else the column holding that card (its product, or the deepest card holding both, where no column
+ * does), so the crumbs, the dimming and the address follow the selection into the next column (1440: arrows from This
+ * week into This month kept the crumbs on This week, dimmed the new card's column and wrote an `at` outside `in`).
+ */
+export function arrowedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): number[] {
+  if (selectionStays(place, selected, column)) return [...place]
+  const k = selected.slice(0, -1).findLastIndex(column)
+  return k >= 0 ? selected.slice(0, k + 1) : clickedPlace(place, selected, column)
+}
+
 /** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
 export interface PannedKinds { card?(i: number): boolean; column?(i: number): boolean }
 /** The least share of the stage an epic's or an item's face covers for a drag to name it the place. */
