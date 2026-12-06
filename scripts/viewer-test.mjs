@@ -9356,6 +9356,30 @@ try {
       check(`R18 G2 ${size}: a spread on "Stop the white flash…" from This week goes in and says nothing; a spread over Harbor's band holds at its zoom and says to point at a card`, ok, JSON.stringify(out))
       await p.context().close()
     }
+
+    // G3: while the wheel holds, its notice stays: three notches on This week's band, each let rest, each leave "Point at a
+    // card…" showing (1440 and 200%: the first said it, the second and third hid it). At an item's landing a notch on its
+    // band holds at its zoom and says "Nothing further" (1440: it zoomed 46 to 55 first).
+    for (const size of ['d1440', 'z200']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), seen = []
+      const band = await p.evaluate(() => window.__zb.bandRect('h:harbor:week'))
+      await p.mouse.move(b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2)
+      for (let k = 1; k <= 3; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(300); await rest18(p); seen.push((await look18(p)).shown.slice(0, 16) || '(none)') }
+      let item = null
+      if (size === 'd1440') {
+        await go18(p, '?in=i:sync-queue')
+        const ib = await p.evaluate(() => window.__zb.bandRect('i:sync-queue')), z0 = await p.evaluate(() => window.__zb.zoom())
+        await listen18(p); await p.mouse.move(b.x + ib[0] + ib[2] / 2, b.y + ib[1] + Math.min(14, ib[3] / 2))
+        await p.mouse.wheel(0, -240)
+        let most = z0
+        for (let i = 0; i < 10; i++) { most = Math.max(most, await p.evaluate(() => window.__zb.zoom())); await p.waitForTimeout(40) }
+        await p.waitForTimeout(300); await rest18(p)
+        item = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
+      }
+      const ok = seen.every(s => s.startsWith('Point at a card')) && (!item || (item.here === 'i:sync-queue' && item.most <= item.z0 * 1.001 && item.said.startsWith('Nothing further')))
+      check(`R18 G3 ${size}: three notches held on This week's band each leave "Point at a card…" showing${size === 'd1440' ? '; a notch on the queue\'s band holds at its landing and says "Nothing further"' : ''}`, ok, `${seen.join(' / ')}${item ? ` item ${JSON.stringify(item)}` : ''}`)
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen GESTURE
 

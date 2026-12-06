@@ -1341,8 +1341,9 @@ class App implements Ctx {
     if (under <= 0) { under = 0; for (let next = 0; next >= 0; ) { under = next; next = t.children[under].find(c => on(this.rectOf(c))) ?? -1 } }
     if (t.isAncestor(place, under)) return under
     if (under !== place) return -1
-    // On an item, the last landing, a zoom goes on only to the ceiling that gives its open face room for its quotes.
-    if (!t.children[place].length) return this.cam.z < this.leafCeiling(place) * 0.999 ? place : -1
+    // On an item, the last landing, a zoom goes on only short of that landing; landed on, it holds and says so, as + does
+    // (1440, a notch on the queue's band zoomed 46 to 55, reflowing its face, before "Nothing further").
+    if (!t.children[place].length) return this.cam.z < this.landing(place).view[2] * 0.99 ? place : -1
     return !this.builds?.read && t.nodes[place].kind === 'product' && inGutter(cards, place, wx, wy) ? ceilingCard(cards, wx, wy) : -1
   }
 
@@ -1507,8 +1508,11 @@ class App implements Ctx {
       if (fresh) {
         this.holding = this.stepOnly = true
         if (this.builds?.read) this.restedAt = [sx, sy]
-        this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
       }
+      // Every notch that holds says so again, so the notice stays while the wheel holds (1440, 200%: the first notch said
+      // "Point at a card…", the second and third hid it and said nothing).
+      this.stoppedAt = -1
+      this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
       return
     }
     // On a map read by width, a step that begins a gesture starts for its landing at once, never a drift and a pause
