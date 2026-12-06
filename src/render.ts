@@ -193,6 +193,8 @@ const DOCK_EDGE_TIGHT = 8
 const FRAME_CLEAR = 5
 /** How far, in CSS px, a desktop link's chip may dock from the card its line leaves, joined by a tick, before it goes to the map's edge. */
 const DESK_DOCK = 40
+/** How far, in CSS px, a narrow map's link chip may dock from its card where none is free within DOCK_GAP (dockChips). */
+const DOCK_FAR = 56
 /** How far, in CSS px, a wide map's link keeps a run along the map's side off it, where its gutter has room (offSides). */
 const LINE_SIDE = 24
 /**
@@ -2821,6 +2823,10 @@ export class Renderer {
     const sel = this.selected > 0 ? (drawn(this.selected) ? this.selected : this.rep(this.selected)) : -1
     if (!drawn(sel)) return []
     const [x, y, w, h] = this.screenRect(sel), out = by + (sel === this.selected ? 9 : 4)
+    // A frame's ring (an open card holding the place) is round its edge only: a chip may sit inside it among its cards, `by`
+    // px in from that edge (1440, the Sync epic selected behind its open item: every spot inside the epic was taken, and its
+    // links said "+1 link").
+    if (this.innerShown(sel) > 0.02 && this.frame(sel)) { const t = out + by; return [[x - out, y - out, w + 2 * out, t], [x - out, y + h - by, w + 2 * out, t], [x - out, y - out, t, h + 2 * out], [x + w - by, y - out, t, h + 2 * out]] }
     return [[x - out, y - out, w + 2 * out, h + 2 * out]]
   }
 
@@ -2850,12 +2856,16 @@ export class Renderer {
     const placed: [number, number, number, number][] = []
     const sizes = big > 12 ? [big, 12] : [12]
     const shapes: [number, number, number][] = [...sizes.map((sz): [number, number, number] => [360, 1, sz]), [150, 2, 12], [220, 1, 12], [150, 1, 12], [100, 1, 12]]
-    for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
+    // On a narrow map, where nothing within `gap` is free, a chip docks up to DOCK_FAR px off its card, in the gutter past the
+    // epic holding it and 5 px off that epic's border, before its card says "+1 link" (200% and 390, the queue selected in
+    // its epic: "+1 link" sat on its foot row; the 34 px gutter under the epic holds the chip only 2 px off the next card).
+    const gutter = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r)], 2), ...grow(this.frames, 2)]
+    for (const [reach, blocks] of stubs ? [[gap, fixed], [DOCK_FAR, gutter]] as const : [[gap, fixed]] as const) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
       for (;;) {
         const found = left.flatMap(([, c], j) => {
           const said = this.chipWords(c, Math.min((room * size) / 12, W - 2 * m), lines, size)
           if (!said) return []
-          const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...fixed, ...ringOff, ...grow(placed, CHIP_PAD)], edge, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], gap)
+          const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...blocks, ...ringOff, ...grow(placed, CHIP_PAD)], edge, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], reach)
           return spot ? [{ j, said, spot, d: Math.hypot(spot.tick[2] - c.from[0], spot.tick[3] - c.from[1]) }] : []
         })
         if (!found.length) break
@@ -2879,34 +2889,43 @@ export class Renderer {
     for (const group of byCard.values()) {
       const [far, c] = group[0]
       for (const [, o] of group) this.undrawn(o)
-      const s = 12, px = 6, py = 2, label = stubLabel(group.reduce((n, [, o]) => n + o.more + 1, 0))
-      const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
+      const s = 12, px = 6, py = 2, bh = s * 1.2 + 2 * py
       const [ax, ay, aw, ah] = this.screenRect(c.near)
       const x0 = Math.max(ax, m), y0 = Math.max(ay, m), x1 = Math.min(ax + aw, W - m), y1 = Math.min(ay + ah, H - m)
-      // 2 px off words: their boxes already hold a line's leading; 4 off a quote's border, as off a card's; off every open
-      // container's band and edge (390 Email templates: "+2 links" lay on This week's foot edge under the card).
-      const blocks = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
-      // On its foot's line, at its right (320 epic: beside "2 quotes"); else in a corner, its foot's first.
-      // In a corner it keeps off the card's rounded border: in from the side by 12 px, past the corner's curve (390 Ledgerly: "+2 links"
-      // lay on Email templates' corner).
-      // 4 px in from its border; first 8 from a ringed card's (the selection's, or the card holding it), off its bright stroke
-      // (200% Payments Q3: "+1 link" lay on the held epic's border in its dashed ring), and past an empty epic's inner line,
-      // 4 units in; where a small card has no such room, 4 (390 Sync epic: the queue selected said nothing of its link).
       const ringed = this.selected > 0 && (c.near === this.selected || c.near === this.rep(this.selected))
       const foot = this.footOf.get(c.near), { k } = this.cornerOf(c.near), inner = this.data[c.near].kind === 'epic' && !this.tree.children[c.near].length ? 4 * k + 4 : 0, r = 12
-      // On the foot's line it is lifted to keep `e` px off the border too, where the words above leave room (a foot spot at
-      // its line's middle met the ring's 8 px only by chance).
-      const spotsAt = (e: number): [number, number, number][] => [...(foot ? [[x1 - e - bw, Math.min(foot[1] + foot[3] / 2 - bh / 2, y1 - e - bh), e] as [number, number, number]] : []), [x1 - r - bw, y1 - e - bh, e], [x0 + r, y1 - e - bh, e], [x1 - r - bw, y0 + e, e]]
-      // Last, anywhere up its right side clear of its words, from its foot (320 item landing, the queue's face full of quotes
-      // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
-      const e0 = Math.max(4, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
-      for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
-      // Any card's foot spot tries the ring's 8 px first, so a stub does not hug its border where its line has room for that
-      // (390 Sync epic: "+1 link" 4 px from the queue's corner, 8 once the queue was selected).
-      const spots = [...(foot ? spotsAt(Math.max(RING_CLEAR, inner)).slice(0, 1) : []), ...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
-      const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
-      if (!at) continue
-      const [x, y] = at
+      // 2 px off words: their boxes already hold a line's leading; 4 off a quote's border, as off a card's; off every open
+      // container's band and edge (390 Email templates: "+2 links" lay on This week's foot edge under the card); and off its
+      // card's foot row, all its width (200% queue: "+1 link" sat on the row beside "2 quotes"), save as a last resort.
+      const row: [number, number, number, number][] = foot ? [[ax, foot[1] - 2, aw, foot[3] + 4]] : []
+      const clear = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
+      // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
+      // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
+      // (200% Payments Q3: the folded refunds epic's card has no other room, and a link the map does not show says nothing).
+      const lone = group.length === 1 && c.more === 0 ? chipLabel(c.prefix, c.title, 0, x1 - x0 - 2 * r - 2 * px, t => (this.width(t, false) * s) / FONT_PX) : null
+      const labels = [...(lone ? [lone] : []), stubLabel(group.reduce((n, [, o]) => n + o.more + 1, 0))]
+      const found = [false, ...(foot ? [true] : [])].flatMap(onRow => labels.map(label => [onRow, label] as const)).flatMap(([onRow, label]) => {
+        const blocks = onRow ? clear : [...clear, ...row]
+        const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px
+        // In a corner, its foot's first; it keeps off the card's rounded border: in from the side by 12 px, past the corner's
+        // curve (390 Ledgerly: "+2 links" lay on Email templates' corner).
+        // 4 px in from its border; first 8 from a ringed card's (the selection's, or the card holding it), off its bright stroke
+        // (200% Payments Q3: "+1 link" lay on the held epic's border in its dashed ring), and past an empty epic's inner line,
+        // 4 units in; where a small card has no such room, 4 (390 Sync epic: the queue selected said nothing of its link).
+        const spotsAt = (e: number): [number, number, number][] => [[x1 - r - bw, y1 - e - bh, e], [x0 + r, y1 - e - bh, e], [x1 - r - bw, y0 + e, e]]
+        // Last, anywhere up its right side clear of its words, from its foot (320 item landing, the queue's face full of quotes
+        // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
+        const e0 = Math.max(4, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
+        for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
+        // The ring's 8 px first, so a stub does not hug its border where its card has room for that (390 Sync epic: "+1 link"
+        // 4 px from the queue's corner, 8 once the queue was selected).
+        const onFoot = (e: number): [number, number, number] => [x1 - e - bw, Math.min(foot![1] + foot![3] / 2 - bh / 2, y1 - e - bh), e]
+        const spots = onRow ? [onFoot(Math.max(RING_CLEAR, inner)), onFoot(e0), onFoot(Math.max(4, inner))] : [...spotsAt(Math.max(RING_CLEAR, inner)), ...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
+        const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
+        return at ? [{ label, ink, bw, at }] : []
+      })[0]
+      if (!found) continue
+      const { label, ink, bw, at: [x, y] } = found
       this.stubs++
       placed.push([x, y, bw, bh])
       g.roundRect(x, y, bw, bh, bh / 2).fill({ color: COLORS.base, alpha: c.alpha }).stroke({ width: 1.5, color: c.color, alpha: c.alpha })
