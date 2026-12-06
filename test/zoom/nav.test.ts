@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { clickedPlace } from '../../src/zoom/logic.ts'
 import { placeUrl, placeWords } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
@@ -6,6 +7,28 @@ import { placeUrl, placeWords } from '../../src/zoom/places.ts'
 const parent = [-1, 0, 1, 1, 2, 4, 3, 0, 7, 8]
 const chain = (i: number) => { const c: number[] = []; for (let a = i; a >= 0; a = parent[a]) c.unshift(a); return c }
 const column = (i: number) => i === 2 || i === 3 || i === 8
+
+describe('clickedPlace: a click leaves the view in a place its selection stays in', () => {
+  it('a card inside the place keeps the place', () => {
+    expect(clickedPlace(chain(2), chain(5), column)).toEqual(chain(2))
+    expect(clickedPlace(chain(4), chain(5), column)).toEqual(chain(4))
+  })
+  it('a card holding the place keeps the place (This week clicked behind the open Sync epic)', () => {
+    expect(clickedPlace(chain(4), chain(2), column)).toEqual(chain(4))
+    expect(clickedPlace(chain(5), chain(4), column)).toEqual(chain(5))
+  })
+  it('a neighbour column moves the place to the product holding both (This month clicked in This week)', () => {
+    expect(clickedPlace(chain(2), chain(3), column)).toEqual([0, 1])
+    expect(clickedPlace(chain(5), chain(6), column)).toEqual([0, 1])
+  })
+  it('a card of another product moves the place to the portfolio', () => {
+    expect(clickedPlace(chain(2), chain(9), column)).toEqual([0])
+    expect(clickedPlace(chain(1), chain(7), column)).toEqual([0])
+  })
+  it('at the portfolio every selection stays', () => {
+    expect(clickedPlace([0], chain(9), column)).toEqual([0])
+  })
+})
 
 describe('placeWords: the address read back as the words placeUrl wrote', () => {
   it('an empty `in` or `at` is no word, not a card that is gone', () => {

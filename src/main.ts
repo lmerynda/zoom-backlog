@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -576,6 +576,33 @@ class App implements Ctx {
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
+  }
+
+  /**
+   * Selects a card where it is, the view not moved (a click or a tap): a card outside the place moves the place to the
+   * deepest card holding both (logic.ts clickedPlace), so the crumbs name a place the selection stays in and the address
+   * settle writes reopens the same (?in=p:harbor&at=h:harbor:month, never an `at` the link rule lets go).
+   */
+  private selectHere(nodeId: string | null) {
+    this.select(nodeId)
+    const s = this.renderer.selected, here = this.where()
+    if (s <= 0) return
+    const place = clickedPlace(here, this.chain(s), this.isColumn)
+    if (place.length !== here.length) this.holdPlace(place.at(-1)!)
+  }
+
+  /** A product's column (a horizon or Done), the scope a selection stays in (logic.ts selectionStays). */
+  private isColumn = (i: number) => !!this.backlog.tree.nodes[i].cell
+
+  /**
+   * Card i becomes the place where the view is, or is flying to, without moving it: the flight or the view at rest is
+   * kept and only the card it names changes.
+   */
+  private holdPlace(i: number) {
+    const a = this.aim, c = this.cam
+    if (a && (c.flying ? a.flight === c.flight : this.atAim())) this.aim = { ...a, node: i, address: false }
+    else { const v: [number, number, number] = [c.x, c.y, c.z]; this.aim = { node: i, view: () => v, flight: null, end: v, address: false } }
+    this.dirty = true
   }
 
   /**
@@ -1262,9 +1289,10 @@ class App implements Ctx {
     this.aim = { node: f.node, view: f.view, flight: null, end: view, address: true }
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
-    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
-    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, f.node)
-    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? f.node : -1
+    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync). An `at` holding the place `in` names stays
+    // selected, as a click on it there left it (200%: This week clicked behind the open Sync epic).
+    const t = this.backlog.tree, passed = (i: number) => i > 0 && t.isAncestor(i, f.node)
+    this.renderer.selected = at > 0 && (!passed(at) || (inn > 0 && t.isAncestor(at, inn))) ? at : passed(place) ? f.node : -1
   }
 
   /**
@@ -2089,7 +2117,7 @@ class App implements Ctx {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
-    this.select(i > 0 ? this.backlog.data[i].id : null)
+    this.selectHere(i > 0 ? this.backlog.data[i].id : null)
   }
 
   /**
@@ -2111,7 +2139,7 @@ class App implements Ctx {
       // (restOn), never selected as a 50 x 29 px box at the sheet's edge with the epic ringed (320, Q3 2027).
       const t = this.backlog.tree, src = t.byId.get(chip.src) ?? -1, holder = src > 0 ? t.parent[src] : -1
       if (holder > 0 && t.nodes[holder].kind === 'epic' && this.renderer.innerShown(holder) < 0.5) this.restOn(holder, src)
-      else this.select(chip.src)
+      else this.selectHere(chip.src)
     }
     if (!focusLink(this.details, chip.src, chip.id)) { this.select(chip.id, true); return }
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
@@ -2131,7 +2159,7 @@ class App implements Ctx {
    * (a phone's sheet opened on it) and focus on its first quote, the way on to the quotes the face had no room for.
    */
   private toQuotes(id: string) {
-    if (this.view().selected !== id) this.select(id)
+    if (this.view().selected !== id) this.selectHere(id)
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
     // After the tap's own mouse events, which would focus the map again.
     setTimeout(() => focusFirstQuote(this.details), 0)

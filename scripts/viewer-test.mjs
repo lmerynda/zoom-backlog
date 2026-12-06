@@ -9360,6 +9360,25 @@ try {
       check('R18 N1 fuzz d1440 and p390: after 4 seeded wheel, pinch and drag moves from each of 7 starts, Back never returns to a place it passed and is spent at the portfolio', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // N2: a click on a card outside the place wrote an address the app would not reopen (Fable t2: at This week, This month
+    // clicked: ?in=h:harbor:week&at=h:harbor:month, reloaded with nothing selected).
+    const reopen18 = async (size, a) => { const f = await open18(size, a.url); const b = await st18(f); await f.context().close(); return b }
+    const clickIn18 = async (p, id, fx, fy) => {
+      const r = await p.evaluate(id => window.__zb.cardRect(id), id), box = await p.locator('#canvas').boundingBox()
+      const x0 = Math.max(4, r[0]), x1 = Math.min(box.width - 4, r[0] + r[2]), y0 = Math.max(4, r[1]), y1 = Math.min(box.height - 4, r[1] + r[3])
+      await p.mouse.click(box.x + x0 + (x1 - x0) * fx, box.y + y0 + (y1 - y0) * fy); await rest18(p)
+    }
+    const crumb18 = p => p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node ?? '')
+    for (const [size, q, id, fx, fy, place] of [['d1440', '?in=h:harbor:week', 'h:harbor:month', 0.15, 0.08, 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'h:trailhead:later', 0.1, 0.1, 'p:trailhead'], ['z200', '?in=i:e-sync', 'h:harbor:week', 0.5, 0.02, 'i:e-sync'], ['d1440', '?in=i:sync-queue', 'i:e-sync', 0.02, 0.5, 'i:sync-queue']]) {
+      const p = await open18(size, q)
+      await clickIn18(p, id, fx, fy)
+      const a = await st18(p), crumb = await crumb18(p)
+      await shot18(p, `N2-${size}-${q}-${id}`)
+      const b = await reopen18(size, a)
+      check(`R18 N2 ${size}: at ${q} a click on ${id} selects it in ${place}, and its address reopens the same`, a.sel === id && a.place === place && crumb === place && b.place === a.place && b.sel === a.sel, `${JSON.stringify(a)} crumb ${crumb} reload ${JSON.stringify(b)}`)
+      await p.context().close()
+    }
+
     // N4: an empty link word is no word: ?in= and ?at= open the portfolio with no "not here any more" notice.
     for (const size of ['d1440', 'p390']) for (const q of ['?in=', '?at=', '?in=&at=']) {
       const p = await open18(size, q)
