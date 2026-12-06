@@ -4,8 +4,8 @@
 // for five seconds with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
 // Where the change log is out of sight (a phone, 200%) a groomer's change says itself there for six seconds: 'Groomer
 // moved "…" to This month, Show'. A notice says the change and its result whole: where its words do not fit (one line
-// on a desktop, two on a phone, three under 360 px) only the card's name is cut short, never where it went. It waits while the pointer or
-// the keyboard is on it, and a newer one replaces it.
+// on a desktop and at 200%, three on a phone) only the card's name is cut short, never where it went. It waits while the pointer
+// or the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
 import type { Change, Op, ProductState } from '../core/types.ts'
@@ -79,27 +79,21 @@ let shown: Words | null = null
 
 /**
  * Fits the shown notice's words to its room: the first of its ways to say them (noticeForms) that fits whole, never one
- * that its box clips (320 showed two of four lines of '"S…" to "Stop the white flash of the dark…'). A desktop says them
- * on one line, between the minimap and the map buttons, or, where that cuts a name the stage has room for, on one line
- * up to nine tenths of the stage's width, risen over the minimap (.wide; 1440 cut a rename the stage had room for);
- * a phone and 200% on as many lines as style.css gives `.what` (two; three under 360 px). Where no way fits, the last
- * is shown whole on more lines (.over), never clipped. Called as it shows, moves (into a phone's sheet and back) or the
+ * that its box clips (320 showed two of four lines of '"S…" to "Stop the white flash of the dark…'), on as many lines as
+ * style.css gives `.what`: two on a desktop, between the minimap and the map buttons at the map's foot (risen over the
+ * minimap on one line, 1440 covered a card's "1 quote"; on one line there it cut a rename's old name in a 1050 px stage),
+ * and at 200%; three on a phone (390 cut the new name to "…at start" with a line free). Where no way fits, the last is
+ * shown whole on more lines (.over), never clipped. Called as it shows, moves (into a phone's sheet and back) or the
  * window changes.
  */
 export function fitNote() {
   const el = note(), what = el.querySelector<HTMLElement>('.what')
   if (!what || !shown || el.hidden || !what.getClientRects().length) return
-  el.classList.remove('wide', 'over')
-  const css = getComputedStyle(what), wraps = css.whiteSpace !== 'nowrap'
-  const fits = () => (wraps ? what.scrollHeight <= what.clientHeight + 1 : what.scrollWidth <= what.clientWidth + 0.5)
-  if (!wraps) el.classList.add('wide')
+  el.classList.remove('over')
   const put = (form: Part[]) => what.replaceChildren(...form.map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t))))
   for (const form of noticeForms(shown)) {
     put(form)
-    if (!fits()) continue
-    // Said in the stage's width, it stays at the map's foot between the minimap and the buttons where it fits there.
-    if (!wraps) { el.classList.remove('wide'); if (!fits()) el.classList.add('wide') }
-    return
+    if (what.scrollHeight <= what.clientHeight + 1 && what.scrollWidth <= what.clientWidth + 0.5) return
   }
   el.classList.add('over')
 }
