@@ -458,6 +458,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* nothing of the map's own at its foot: the notice docks there, across the map */
   #undo-note { --l: 10px; --r: 10px; bottom: 8px; }
   #undo-note button { min-height: 44px; }
+  /* three lines before a name is cut (390 cut the new name to "…at start" with a line free; 320 cut "Stop the white
+     flash…" to "S…" on two) */
+  #undo-note .what { max-height: 60px; }
   /*
    * With the sheet open the map is a strip (320: 187 px) the notice would cover: it sits in the sheet under its tabs
    * (src/ui/layout.ts), opaque, so nothing of Details shows through it.
@@ -484,8 +487,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .grip i { padding: 4px 7px; }
   #dock > #zoomctl { margin-right: 8px; }
   #dock:not(.open) > #zoomctl button { padding: 0 10px; }
-  /* a notice takes three lines before a name is cut to a word (320 cut "Stop the white flash…" to "S…") */
-  #undo-note .what { max-height: 60px; }
 }
 /* A touch screen pinches: only Fit stays */
 @media (max-width: 699px) and (pointer: coarse) {

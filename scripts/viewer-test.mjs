@@ -8676,7 +8676,7 @@ try {
 
     // N1: a groomer's rename at 320 (seen from Ledgerly, "in Harbor Notes" after it), 390 and 200% shows a form of its words
     // its box holds whole: never two of four lines ('Groomer renamed "S…" to "Stop the white flash of the dark'); three
-    // lines under 360 px, two above. N2: every one reads 'renamed "…" to "…"' (320 said '"Stop the…": + on older Android
+    // lines on a phone, two at 200% (round eighteen T2: 390 took two). N2: every one reads 'renamed "…" to "…"' (320 said '"Stop the…": + on older Android
     // tablets', 390 '"Stop the…": launch → start'), each name cut at whole words.
     {
       const out = []
@@ -8685,11 +8685,11 @@ try {
         const seq = await post17([upd17('dark-flash', { title: DARK17 }, { title: to })])
         await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
         const n = await note17(p)
-        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= (size === 'p320' ? 3 : 2) && sentence17.test(n.text) && n.names.length === 2 && n.names.every(t => honest17(t.shown, t.full)) && n.names[1].full === to, n })
+        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= (size.startsWith('p') ? 3 : 2) && sentence17.test(n.text) && n.names.length === 2 && n.names.every(t => honest17(t.shown, t.full)) && n.names[1].full === to, n })
         await shot17(p, `N1-${size}-${q}-${to === TABLETS17 ? 'tablets' : 'startup'}`)
         await undo17(seq); await p.context().close()
       }
-      check('R17 N1 320, 390, 200%: a groomer\'s rename notice is never clipped (three lines at 320, two above) and reads \'Groomer renamed "…" to "…"\', its names cut at whole words', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+      check('R17 N1 320, 390, 200%: a groomer\'s rename notice is never clipped (three lines on a phone, two at 200%) and reads \'Groomer renamed "…" to "…"\', its names cut at whole words', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
     }
     // N2: on a desktop a rename takes two lines between the minimap and the map buttons before a name is cut (round eighteen
     // T1, T3; 1440 said '"Stop the white flash of the dark…": + on older Android tablets' on a 1050 px stage): both names
@@ -8810,7 +8810,8 @@ try {
 
   // ======== Round eighteen notices (council T1-T4): a desktop notice says itself at the map's foot between the minimap and
   // the map buttons on up to two lines, over no card's words (1440 rose over "1 quote" of "Move Export into the note menu")
-  // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage).
+  // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage); a phone
+  // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free).
   {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -8881,6 +8882,19 @@ try {
         await undo18(seq); await p.context().close()
       }
       check('R18 T3 1440: a rename notice says both names whole, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // T2: a phone's notice takes three lines before a name is cut, and cuts the old name before the new one: 390 said
+    // 'Groomer renamed "Stop the white flash of the … launch" to "…at start" in Harbor Notes' on two lines.
+    {
+      const out = []
+      for (const [size, q, to] of [['p390', '?in=p:ledgerly', START18], ['p390', '?in=h:harbor:week', START18], ['p390', '?in=p:ledgerly', ANDROID18]]) {
+        const p = await open18(size, q)
+        const seq = await rename18(p, false, to), n = await note18(p)
+        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= 3 && n.names.length === 2 && n.names[1].shown === to, n })
+        await shot18(p, `T2-${size}-${q}-${to === START18 ? 'start' : 'android'}`)
+        await undo18(seq); await p.context().close()
+      }
+      check('R18 T2 390: a groomer\'s rename notice keeps the new name whole on three lines or fewer, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
     }
   }
   // ======== end Round eighteen notices

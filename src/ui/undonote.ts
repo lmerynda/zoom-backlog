@@ -4,7 +4,7 @@
 // for five seconds with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
 // Where the change log is out of sight (a phone, 200%) a groomer's change says itself there for six seconds: 'Groomer
 // moved "…" to This month, Show'. A notice says the change and its result whole: where its words do not fit (one line
-// on a desktop, at 200% and on a phone, three under 360 px) only the card's name is cut short, never where it went. It waits while the pointer
+// on a desktop and at 200%, three on a phone) only the card's name is cut short, never where it went. It waits while the pointer
 // or the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
@@ -82,7 +82,7 @@ let shown: Words | null = null
  * that its box clips (320 showed two of four lines of '"S…" to "Stop the white flash of the dark…'), on as many lines as
  * style.css gives `.what`: two on a desktop, between the minimap and the map buttons at the map's foot (risen over the
  * minimap on one line, 1440 covered a card's "1 quote"; on one line there it cut a rename's old name in a 1050 px stage),
- * at 200% and on a phone; three under 360 px. Where no way fits, the last is
+ * and at 200%; three on a phone (390 cut the new name to "…at start" with a line free). Where no way fits, the last is
  * shown whole on more lines (.over), never clipped. Called as it shows, moves (into a phone's sheet and back) or the
  * window changes.
  */
