@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
+import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, wholeWords } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
@@ -143,6 +143,11 @@ const PEEK_ICON_PX = 12, PEEK_PAD = 8
  * the map is a blank box (200% This week: a 391 x 37 px card at the foot; 1440 Q3: 63 x 234 px of a quarter's band a side).
  */
 const NAMED_W = 40, NAMED_H = 22
+/**
+ * A pinned label its spot cannot hold whole says its first whole words and "…", at least this many letters of them
+ * (wholeWords): "Cap the / image cache / on older…" in 390's cut This month, where a card drew only its icon; "A…" says nothing.
+ */
+const LABEL_LEAST = 3
 /** An epic in the place whose items would be named under this many CSS px stays folded (open). */
 const FOLD_PX = 14
 /**
@@ -326,7 +331,7 @@ export class Renderer {
     // Read-only, for the browser test: a card's corner radius on screen (a link's tick meets it past its curve).
     Object.assign(window, { __zbCorner: (id: string) => { const i = this.tree.byId.get(id); return i == null ? null : this.cornerOf(i).r } })
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -2359,8 +2364,8 @@ export class Renderer {
    * words do not name it (its name past the map's edge, under the minimap or the map buttons, too long for the part that
    * shows) says its name in a `px` label (PARENT_PX) pinned in the part that shows: at its top, else its foot, in the
    * widest stretch of that row clear of what lies over the map (the minimap, the map buttons); on up to three lines whole,
-   * else on one ending in "…" that keeps eight letters at least: "Sea…" in a 47 px sliver says nothing, and such a card is a
-   * peek (holdsLabel). In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row holds
+   * else on as many as hold its first whole words and "…" (LABEL_LEAST letters at least): "Sea…" cuts a word and says
+   * nothing; a card where no word fits is a peek (holdsLabel), its icon alone. In a strip under two lines tall the label sits on its middle. `cut`: whether a name no row holds
    * whole may end in "…" (a closed face tries its own lines at its own size first).
    */
   private pinName(i: number, role: 'tsticky' | 'hsticky', r: [number, number, number, number], o: { alpha: number; dim?: boolean }, px = PARENT_PX, cut = true) {
@@ -2380,7 +2385,7 @@ export class Renderer {
 
   /**
    * Where card i's pinned label (pinName) can go in the part of `r` the map shows, best first: whole on up to three lines,
-   * then (`cut`) on one ending in "…" that keeps eight characters, each at the part's top or foot in a stretch of that row
+   * then (`cut`) on as many lines as its first whole words and "…" take, each at the part's top or foot in a stretch of that row
    * clear of what lies over the map. None: the card is a peek (holdsLabel).
    */
   private labelSpots(i: number, r: [number, number, number, number], px: number, cut: boolean, lead = 0): { a: number; top: number; room: number; lines: number; whole: boolean }[] {
@@ -2388,7 +2393,7 @@ export class Renderer {
     if (w < NAMED_W || h < NAMED_H) return out
     const line = px * 1.2, pad = Math.min(CUT_PAD_PX, (h - line) / 2), title = this.data[i].title
     for (const whole of cut ? [true, false] : [true]) {
-      const lines = whole ? Math.max(1, Math.min(3, Math.floor((h - 2 * pad) / line))) : 1, tall = lines * line
+      const lines = Math.max(1, Math.min(3, Math.floor((h - 2 * pad) / line))), tall = lines * line
       for (const top of [y + pad, y + h - pad - tall]) {
         // The row's stretches between what lies over it, widest first.
         let spans: [number, number][] = [[x + CUT_PAD_PX, x + w - CUT_PAD_PX]]
@@ -2398,9 +2403,11 @@ export class Renderer {
         }
         for (const [a, b] of spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))) {
           if (b - a - lead < NAMED_W - 2 * CUT_PAD_PX) break
-          const set = this.wrap(title, px, true, b - a - lead, lines)
-          if (whole ? set.some(l => l.endsWith('…')) : set[0].replace('…', '').trimEnd().length < 8) continue
-          out.push({ a, top, room: b - a, lines, whole })
+          // Cut, on the most lines that end on a whole word: "Five / new…" where a third line would read "currenci…".
+          const n = whole ? (this.wrap(title, px, true, b - a - lead, lines).some(l => l.endsWith('…')) ? 0 : lines)
+            : Array.from({ length: lines }, (_, k) => lines - k).find(n => wholeWords(title, this.wrap(title, px, true, b - a - lead, n), LABEL_LEAST)) ?? 0
+          if (!n) continue
+          out.push({ a, top, room: b - a, lines: n, whole })
         }
       }
     }

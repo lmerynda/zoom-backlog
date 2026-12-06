@@ -9252,6 +9252,60 @@ try {
   }
   // ======== end Round seventeen drag
 
+  // ======== Round eighteen FACES (council F1-F4): a cut card names itself in its first whole words before it is an icon
+  // alone; a link ends at a card that says its name, else at a chip naming it; one link's chip names its card, cut on a
+  // word, never on a card's foot row; an epic whose items would be named small stays folded at its product's landing.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open18 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes18[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(500); await p.waitForFunction(() => window.__zb.settled()) }
+    const shot18 = (p, name) => p.screenshot({ path: `${SHOTS}/R18-${name}.png` })
+    /** Each closed card the map's edge cuts: its part on the map, whether it is a peek, and the name it draws there. */
+    const cut18 = p => p.evaluate(() => {
+      const st = document.getElementById('stage'), W = st.clientWidth, H = st.clientHeight, said = window.__zbText().filter(t => t.alpha > 0.5 && /^(title|tsticky|otitle)$/.test(t.role))
+      return window.__zbCards().flatMap(c => {
+        const [x, y, w, h] = c.box, x0 = Math.max(0, x), y0 = Math.max(0, y), pw = Math.min(W, x + w) - x0, ph = Math.min(H, y + h) - y0
+        if (pw <= 0 || ph <= 0 || (pw >= w - 0.5 && ph >= h - 0.5)) return []
+        return [{ id: c.id, peek: c.peek, part: [Math.round(pw), Math.round(ph)], name: said.filter(t => t.id === c.id).map(t => t.text.replace(/\n/g, ' / ')).join(' | ') }]
+      })
+    })
+    const words18 = new Set()
+    for (const s of await api('/api/products')) for (const w of JSON.stringify(await api(`/api/products/${s.product.id}`)).split(/[^\p{L}\p{N}'’-]+/u)) if (w) words18.add(w)
+    const wordCut18 = line => !line.endsWith('…') || words18.has(line.slice(0, -1).trim().split(/\s+/).pop().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+
+    // F1: 390 and 320, This week swiped sideways 20-50% of the width: a cut card 64 px or more wide and 40 tall names itself
+    // there, its first whole words and "…" where it must ("Cap the / image / cache…"), never its icon alone (390 30%: "Cap the
+    // image cache on older tablets" in the cut This month drew only ◇).
+    {
+      const bad = [], named = []
+      for (const size of ['p390', 'p320']) for (const share of [0.2, 0.3, 0.4, 0.5]) {
+        const p = await open18(size, '?in=h:harbor:week'), W = sizes18[size][0].width
+        await p.evaluate(dx => window.__zbPan(dx), -W * share); await rest18(p)
+        for (const c of await cut18(p)) {
+          if (c.peek === 'icon' && c.part[0] >= 64 && c.part[1] >= 40) bad.push(`${size} ${share} ${c.id} icon alone in ${c.part}`)
+          for (const l of c.name.split(' / ')) if (!wordCut18(l)) bad.push(`${size} ${share} ${c.id} "${l}"`)
+          if (c.id === 'i:tablet-crash' && c.name) named.push(`${size} ${share} ${c.name}`)
+        }
+        if (size === 'p390' && share === 0.3) await shot18(p, 'F1-390-swiped-30')
+        await p.context().close()
+      }
+      check('R18 F1 390/320 This week panned 20-50%: no cut card 64 x 40 px or more on the map is its icon alone; each names itself in whole words ("Cap the / image / cache…")', bad.length === 0 && named.some(n => n.startsWith('p390 0.3 Cap the')), `${bad.slice(0, 4).join(' | ')} ; named ${named.slice(0, 3).join(' | ')}`)
+    }
+
+  }
+  // ======== end Round eighteen FACES
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
