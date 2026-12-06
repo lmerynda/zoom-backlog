@@ -498,3 +498,20 @@ jump into another product keeps the old product's card selected, and a click in 
 stage. Opus names one P1 shared with Astra: over the black margin at a landing the wheel says "Nothing further in
 here". The next build: every way of moving ends somewhere true, with something readable, a selection that belongs
 to the place, and a hint that tells the truth.
+
+## Status, round sixteen (after the build)
+Fixed in three streams and merged (full browser suite 1451 checks, 0 failures on the merged tree):
+- A minimap click or drag that lands in another product clears the old selection and sets Details, Changes and the
+  address from where it lands; a click on the minimap's black moves nothing; a minimap drag rests like a map drag,
+  and Back returns to where it began. A held wheel notch over a margin says "Point at a card to go further in"
+  without zooming first ("Nothing further in here" only at an item), and a notch in a card's padding goes into it.
+  A drag names a product or column, an epic or item only when it covers half the stage, never deeper than before;
+  a phone drag rests with cards over half the map, measured by the cards' exact area.
+- Rename notices and change-log rows cut on whole words, keep the new name whole when it fits and say 'renamed
+  to'; every route that focuses a Details row keeps the card's heading pinned whole; a phone crumb folds the parent
+  to "…" before cutting the place's name.
+- A cut card too narrow for a label shows its type icon or a faint tint, never an empty outline; a cut band's label
+  grows to its title size up to 22 px; only painted frames keep chips away; relation lines keep 24 px off overlays;
+  the phone first-visit line docks under the crumb.
+Not done: the pinch wording at an item's ceiling is fixed by construction but has no check that fails on the old
+build; the 390 portfolio rest after a drag sits against the right edge (whole, at its 52% maximum cover).
