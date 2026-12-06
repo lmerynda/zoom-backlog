@@ -22,7 +22,7 @@ export function honest(shown: string, full: string): boolean {
 const DARK = 'Stop the white flash of the dark theme at launch'
 const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions'
 const LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
-const said = (c: ReturnType<typeof renameCuts>[number]) => ('names' in c ? `"${c.names[0]}" to "${c.names[1]}"` : `"${c.head}": ${[c.from, c.to].join(' → ').trim()}`)
+const said = ([was, now]: ReturnType<typeof renameCuts>[number]) => `"${was}" to "${now}"`
 
 // Round sixteen N1 (Astra 4, Opus 5, Fable 2): notices cut names mid-word ("…at lau…") and hid single words behind "…"
 // ('"… dark theme … launch"' for "at").
@@ -63,51 +63,51 @@ describe('a rename\'s two names cut for their room', () => {
   it('says both whole first, then keeps the new name whole while the old one is cut, the old one keeping its first two words', () => {
     for (const [a, b] of cases) {
       const r = renameCuts(a, b)
-      expect(r[0]).toEqual({ names: [a, b] })
-      const firstCut = r.findIndex(c => !('names' in c) || c.names[1] !== b)
-      expect(r.slice(0, firstCut).every(c => 'names' in c && c.names[1] === b), a).toBe(true)
+      expect(r[0]).toEqual([a, b])
+      const firstCut = r.findIndex(c => c[1] !== b)
+      expect(r.slice(0, firstCut).every(c => c[1] === b), a).toBe(true)
       // Every way but the last-ditch ones (a lone word, cut inside where no room is left) keeps the old name's first two words.
       const two = wordsOf(a).slice(0, 2).join(' ')
-      const real = r.filter(c => ('names' in c ? wordsOf(c.names[0]).length >= 2 : true))
-      for (const c of real) expect(('names' in c ? c.names[0] : c.head).startsWith(two), said(c)).toBe(true)
+      for (const c of r.filter(c => wordsOf(c[0]).length >= 2)) expect(c[0].startsWith(two), said(c)).toBe(true)
     }
   })
-  it('cuts only at word boundaries, "…" for three words or more, and never shows the two names the same', () => {
+  it('cuts only at word boundaries, "…" for three words or more, never shows the two names the same nor a pair twice', () => {
     for (const [a, b] of cases) {
-      const r = renameCuts(a, b), real = r.filter(c => !('names' in c) || wordsOf(c.names[0]).length >= 2)
-      for (const c of real) {
-        if ('names' in c) {
-          expect(honest(c.names[0], a), `old ${said(c)}`).toBe(true)
-          expect(c.names[1] === b || honest(c.names[1], b), `new ${said(c)}`).toBe(true)
-          expect(c.names[0]).not.toBe(c.names[1])
-        }
+      const r = renameCuts(a, b)
+      for (const c of r.filter(c => wordsOf(c[0]).length >= 2)) {
+        expect(honest(c[0], a), `old ${said(c)}`).toBe(true)
+        expect(c[1] === b || honest(c[1], b), `new ${said(c)}`).toBe(true)
       }
+      for (const c of r) expect(c[0]).not.toBe(c[1])
+      expect(new Set(r.map(said)).size).toBe(r.length)
     }
   })
-  it('keeps the old name\'s head and the words where it differs ahead of cuts that lose them', () => {
-    const r = renameCuts(AIR, LOW).map(said)
-    const at = (s: string) => r.indexOf(s)
-    expect(at('"Keep the last … airplane-mode sessions" to "…low-battery sessions"')).toBeGreaterThan(0)
-    expect(at('"Keep the last…": airplane-mode → low-battery')).toBeGreaterThan(at('"Keep the … airplane-mode sessions" to "…low-battery sessions"'))
-    expect(at('"Keep the last confirmed…" to "…low-battery sessions"')).toBeGreaterThan(at('"Keep the…": airplane-mode → low-battery'))
+  // Round seventeen N2 (Opus 4, Fable 9, Astra 6): one wording everywhere, 'renamed "…" to "…"'; the shared words once and
+  // a diff ('"Stop the…": launch → start', '"…dark…": + on older Android tablets') read as a patch.
+  it('always says the two names, the new one cut from two words before where it differs before any cut at its end', () => {
+    for (const [a, b] of cases) for (const c of renameCuts(a, b)) expect(c).toHaveLength(2)
+    const added = renameCuts(DARK, `${DARK} on older Android tablets`).map(said)
+    expect(added).toContain('"Stop the white flash…" to "…at launch on older Android tablets"')
+    expect(added.indexOf('"Stop the white flash…" to "…at launch on older Android tablets"')).toBeLessThan(added.indexOf('"Stop the white flash…" to "…on older Android tablets"'))
+    expect(added.indexOf(`"Stop the…" to "${DARK} on older Android tablets"`)).toBeLessThan(added.indexOf('"Stop the white flash…" to "…at launch on older Android tablets"'))
+    expect(added.some(s => s.includes('"…on…"'))).toBe(false)
+    const start = renameCuts(DARK, 'Stop the white flash of the dark theme at start').map(said)
+    expect(start).toContain('"Stop the white flash…" to "…theme at start"')
+    // Fable 2 at 1440: the one word "at" is shown, never hidden behind "…".
+    expect(start).not.toContain('"Stop the white flash … dark theme … launch" to "…start"')
+    const r = renameCuts(AIR, LOW).map(said), at = (s: string) => r.indexOf(s)
+    expect(at('"Keep the last … airplane-mode sessions" to "…restarts in low-battery sessions"')).toBeGreaterThan(0)
+    expect(at('"Keep the last … airplane-mode sessions" to "…restarts in low-battery sessions"')).toBeLessThan(at('"Keep the…" to "…low-battery sessions"'))
     // Fable 2 at 390: the new name fits whole, so it is whole and the old one is cut ('"…" to "…at launch"' said no name).
     expect(renameCuts(DARK, 'Stop the white flash at launch').map(said).slice(0, 3)).toEqual([
       `"${DARK}" to "Stop the white flash at launch"`, '"Stop the white flash of the dark…" to "Stop the white flash at launch"', '"Stop the white flash of the…" to "Stop the white flash at launch"'])
-    // Words only added: the shared start once and "+" what was added, never a lone "…on…".
-    const added = renameCuts(DARK, `${DARK} on older Android tablets`).map(said)
-    expect(added).toContain('"Stop the white flash…": → on older Android tablets')
-    expect(added.indexOf('"Stop the white flash…": → on older Android tablets')).toBeLessThan(added.indexOf(`"${DARK}" to "…on older Android tablets…"`) >>> 0)
-    expect(added.some(s => s.includes('"…on…"'))).toBe(false)
-    // Fable 2 at 1440: the one word "at" is shown, never hidden behind "…".
-    expect(renameCuts(DARK, 'Stop the white flash of the dark theme at start').map(said)).not.toContain('"Stop the white flash … dark theme … launch" to "…start"')
   })
   it('survives names of one word, empty names and long names of one word', () => {
-    expect(renameCuts('', 'Queue')[0]).toEqual({ names: ['', 'Queue'] })
-    expect(renameCuts('Export', 'Export')[0]).toEqual({ names: ['Export', 'Export'] })
+    expect(renameCuts('', 'Queue')[0]).toEqual(['', 'Queue'])
+    expect(renameCuts('Export', 'Export')[0]).toEqual(['Export', 'Export'])
     const z = 'ż'.repeat(60), r = renameCuts(z, `${z} tail`)
-    expect(r[0]).toEqual({ names: [z, `${z} tail`] })
-    const last = r.at(-1)!
-    expect('names' in last && len(last.names[0])).toBeLessThanOrEqual(3)
-    for (const c of r) if ('names' in c) expect(c.names[0]).not.toBe(c.names[1])
+    expect(r[0]).toEqual([z, `${z} tail`])
+    expect(len(r.at(-1)![0])).toBeLessThanOrEqual(3)
+    for (const c of r) expect(c[0]).not.toBe(c[1])
   })
 })

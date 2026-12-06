@@ -4,7 +4,7 @@
 // for five seconds with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
 // Where the change log is out of sight (a phone, 200%) a groomer's change says itself there for six seconds: 'Groomer
 // moved "…" to This month, Show'. A notice says the change and its result whole: where its words do not fit (one line
-// on a desktop, two on a phone) only the card's name is cut short, never where it went. It waits while the pointer or
+// on a desktop, two on a phone, three under 360 px) only the card's name is cut short, never where it went. It waits while the pointer or
 // the keyboard is on it, and a newer one replaces it.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
@@ -71,34 +71,37 @@ export function noticeForms(w: Words): Part[][] {
   const title = w.title, next = w.next
   if (title == null) return [keep([w.lead, tail, after])]
   if (next == null) return cutsOf(title).map(t => keep([w.lead, ...quoted(t, title, !!w.lead), tail, after]))
-  return renameCuts(title, next).map(c => keep('names' in c
-    ? [w.lead, ...quoted(c.names[0], title, !!w.lead), tail, ...quoted(c.names[1], next, true), after]
-    : [w.lead, ...quoted(c.head, title, !!w.lead), ': ', ...changed(c.from, c.to, title, next), after]))
-}
-
-/** The words a rename changed: "airplane-mode → low-battery", "+ on older Android tablets", "− of the dark theme". */
-function changed(from: string, to: string, was: string, now: string): Part[] {
-  const a = { t: from, full: was }, b = { t: to, full: now }
-  return from && to ? [a, ' → ', b] : to ? ['+ ', b] : ['− ', a]
+  return renameCuts(title, next).map(([was, now]) => keep([w.lead, ...quoted(was, title, !!w.lead), tail, ...quoted(now, next, true), after]))
 }
 
 /** The words the notice shows: fitNote says them again in the room it has as it moves or the window changes. */
 let shown: Words | null = null
 
 /**
- * Fits the shown notice's words to its room, one line where they keep to one (a desktop), else two (a phone, 200%): the
- * first of its ways to say them (noticeForms) that fits, else the last. Called as it shows, moves (into a phone's sheet
- * and back) or the window changes.
+ * Fits the shown notice's words to its room: the first of its ways to say them (noticeForms) that fits whole, never one
+ * that its box clips (320 showed two of four lines of '"S…" to "Stop the white flash of the dark…'). A desktop says them
+ * on one line, between the minimap and the map buttons, or, where that cuts a name the stage has room for, on one line
+ * up to nine tenths of the stage's width, risen over the minimap (.wide; 1440 cut a rename the stage had room for);
+ * a phone and 200% on as many lines as style.css gives `.what` (two; three under 360 px). Where no way fits, the last
+ * is shown whole on more lines (.over), never clipped. Called as it shows, moves (into a phone's sheet and back) or the
+ * window changes.
  */
 export function fitNote() {
   const el = note(), what = el.querySelector<HTMLElement>('.what')
   if (!what || !shown || el.hidden || !what.getClientRects().length) return
-  const css = getComputedStyle(what), wraps = css.whiteSpace !== 'nowrap', line = parseFloat(css.lineHeight) || 20
-  const fits = () => (wraps ? what.scrollHeight <= line * 2 + 1 : what.scrollWidth <= what.clientWidth + 0.5)
+  el.classList.remove('wide', 'over')
+  const css = getComputedStyle(what), wraps = css.whiteSpace !== 'nowrap'
+  const fits = () => (wraps ? what.scrollHeight <= what.clientHeight + 1 : what.scrollWidth <= what.clientWidth + 0.5)
+  if (!wraps) el.classList.add('wide')
+  const put = (form: Part[]) => what.replaceChildren(...form.map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t))))
   for (const form of noticeForms(shown)) {
-    what.replaceChildren(...form.map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t))))
-    if (fits()) return
+    put(form)
+    if (!fits()) continue
+    // Said in the stage's width, it stays at the map's foot between the minimap and the buttons where it fits there.
+    if (!wraps) { el.classList.remove('wide'); if (!fits()) el.classList.add('wide') }
+    return
   }
+  el.classList.add('over')
 }
 
 /** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */

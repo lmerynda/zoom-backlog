@@ -51,16 +51,16 @@ describe('the Undo notice', () => {
     expect(noticeForms({ lead: 'Groomer changed 2 cards', title: null, tail: '', next: null, after: 'in Harbor Notes' }).map(text)).toEqual(['Groomer changed 2 cards in Harbor Notes'])
     expect(noticeForms({ lead: '', title: 'Żółć 🙂', tail: '', next: null, after: '' }).map(text)[0]).toBe('"Żółć 🙂"')
   })
-  it('says a rename\'s new name whole while a cut of the old one fits, then the shared start once and the change in words', () => {
+  // Round seventeen N2: every way reads 'renamed "…" to "…"', never a diff ('"Stop the…": launch → start').
+  it('says a rename\'s new name whole while a cut of the old one fits, then the new one from just before where it differs', () => {
     const f = noticeForms(noticeText({ did: 'Renamed', title: DARK, tail: 'to', next: 'Stop the white flash at launch', step: 'undone' }).words).map(text)
     expect(f.slice(0, 2)).toEqual([`Undone: renamed "${DARK}" to "Stop the white flash at launch"`, 'Undone: renamed "Stop the white flash of the dark…" to "Stop the white flash at launch"'])
     const g = noticeForms({ lead: 'Groomer renamed', title: DARK, tail: 'to', next: 'Stop the white flash of the dark theme at start', after: 'in Harbor Notes' }).map(text)
-    expect(g).toContain('Groomer renamed "Stop the white flash…": launch → start in Harbor Notes')
-    expect(g.every(s => s.startsWith('Groomer renamed "') && s.endsWith(' in Harbor Notes'))).toBe(true)
+    expect(g).toContain('Groomer renamed "Stop the white flash…" to "…theme at start" in Harbor Notes')
+    expect(g.every(s => /^Groomer renamed "[^"]+" to "[^"]+" in Harbor Notes$/u.test(s))).toBe(true)
     const add = noticeForms({ lead: 'Renamed', title: DARK, tail: 'to', next: `${DARK} on older Android tablets`, after: '' }).map(text)
-    expect(add).toContain('Renamed "Stop the white flash…": + on older Android tablets')
-    const cut = noticeForms({ lead: 'Renamed', title: DARK, tail: 'to', next: 'Stop the white flash at launch', after: '' }).map(text)
-    expect(cut).toContain('Renamed "Stop the white…": − of the dark theme')
+    expect(add).toContain('Renamed "Stop the white flash…" to "…at launch on older Android tablets"')
+    expect(add.every(s => /^Renamed "[^"]+" to "[^"]+"$/u.test(s))).toBe(true)
   })
 })
 

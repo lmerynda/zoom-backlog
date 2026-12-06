@@ -4,7 +4,7 @@ import { invert, undoRoot } from '../core/undo.ts'
 import { horizonNodeId, itemId, productNodeId } from '../model.ts'
 import { horizonName, isHorizon } from '../core/horizon.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
-import { cutWords, RUN } from './cut.ts'
+import { cutWords, len, RUN } from './cut.ts'
 
 // A name or value cut for the row at a word boundary (ui/cut.ts): "Stop the white flash of the dark th…" cut inside a word.
 const clip = (s: string, n = 60) => cutWords(s, n)
@@ -31,8 +31,20 @@ export type Seg = { k: 'same' | 'del' | 'ins' | 'to'; t: string }
 const tokens = (s: string) => s.match(/\s+|[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]+/gu) ?? []
 const isWord = (t: string) => /[\p{L}\p{N}]/u.test(t)
 
-/** One line of a change's diff: words, and the words a text edit removed or added. */
-export type Line = (string | Seg)[]
+/**
+ * A name said whole on a line of its own, its words as a text edit left them: the words it added marked ('Stop the white
+ * flash of the dark theme at [startup]').
+ */
+export type Whole = { whole: Seg[] }
+
+/** One line of a change's diff: words, the words a text edit removed or added, and a name said whole under them. */
+export type Line = (string | Seg | Whole)[]
+
+/** A rename's new name is said whole, on its own line, up to this many characters; a longer one shows the words it changed. */
+const WHOLE_NAME = 80
+
+/** A name as a text edit left it, whole: its kept and added words, the added ones marked. */
+export const wholeName = (before: string, after: string): Seg[] => wordDiff(before, after, Infinity).filter(s => s.k === 'same' || s.k === 'ins')
 
 /**
  * The words a text edit changed, with a few kept words either side for context: "Persist the unsent edit queue" to
@@ -118,9 +130,14 @@ export function describeOp(op: Op, st: ProductState): Line[] {
       const keys = Object.keys(op.after).filter(k => k !== 'rank' || Object.keys(op.after).length === 1)
       const before = op.before as Record<string, unknown>, after = op.after as Record<string, unknown>
       return keys.map(k => {
-        // A rename says so, by the name the card had, and quotes the words of its new name that changed (Opus 6: "…: title
-        // …theme at launch [on older Android tablets]" had no verb).
-        if (k === 'title' && typeof before.title === 'string' && typeof after.title === 'string') return [`${clip(before.title, 36)}: renamed to "`, ...wordDiff(before.title, after.title), '"']
+        // A rename says so, by the name the card had, and its new name whole on a line of its own, the words it changed
+        // marked (Opus 6: "…: title …theme at launch [on older Android tablets]" had no verb; round seventeen N2: 1440 cut
+        // a 49-character new name to '"…dark theme at launch → startup"' in a row it fitted); a name too long for that
+        // quotes the words that changed.
+        if (k === 'title' && typeof before.title === 'string' && typeof after.title === 'string') {
+          const head = `${clip(before.title, 36)}: renamed to `
+          return len(after.title) <= WHOLE_NAME ? [head, { whole: wholeName(before.title, after.title) }] : [`${head}"`, ...wordDiff(before.title, after.title), '"']
+        }
         return [`${clip(title(op.id), 36)}: ${k} `, ...pair(k, before[k], after[k])]
       })
     }
@@ -189,7 +206,10 @@ export function chainWords(root: Change, chain: Change[]): string {
 // Between a removal and its addition: an arrow with a narrow space either side that never breaks the line, so
 // "open → done" stays together; a screen reader hears "to" instead (style.css .diff .to::before).
 const to = () => h('span', { class: 'to' }, h('span', { 'aria-hidden': 'true' }, ' → '))
-const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : x.k === 'same' ? x.t : x.k === 'to' ? to() : h(x.k, null, x.t))))
+const seg = (x: Seg) => (x.k === 'same' ? x.t : x.k === 'to' ? to() : h(x.k, null, x.t))
+const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : 'whole' in x ? h('span', { class: 'whole' }, '"', ...x.whole.map(seg), '"') : seg(x))))
+/** A line as plain words: "→" between a removal and its addition, a whole name in its quotes. */
+const said = (l: Line) => l.map(x => (typeof x === 'string' ? x : 'whole' in x ? `"${x.whole.map(s => s.t).join('')}"` : x.k === 'to' ? ' → ' : x.t)).join('')
 
 /**
  * A change's headline: its reason, where that is a sentence; a reason of one word ("groomed", as a groom pass marks the
@@ -199,7 +219,7 @@ const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x
 export function headline(c: Change, st: ProductState): string {
   const reason = c.reason.trim()
   if (/\s/.test(reason) || !c.ops.length) return c.reason
-  const lines = c.ops.flatMap(op => describeOp(op, st)), first = lines[0].map(x => (typeof x === 'string' ? x : x.k === 'to' ? ' → ' : x.t)).join('')
+  const lines = c.ops.flatMap(op => describeOp(op, st)), first = said(lines[0])
   return `${c.actor === 'groomer' ? 'Groomer' : 'You'} ${first}${lines.length > 1 ? `, and ${lines.length - 1} more` : ''}`
 }
 
