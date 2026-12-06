@@ -79,9 +79,10 @@ export function renameCuts(a: string, b: string): RenameCut[] {
   const out: RenameCut[] = [[a, b]]
   const both = (x: string, y: string) => { if (x !== y && !out.some(([p, q]) => p === x && q === y)) out.push([x, y]) }
   for (const x of [...olds.slice(1), ...lost]) both(x, b)
-  // The new name's end, from where it differs, with each cut of the old name: the pair that says the most first.
-  const pairs = [...olds, ...lost].flatMap(x => tails.map(y => [x, y] as RenameCut))
-  for (const [x, y] of pairs.sort((p, q) => len(q[0]) + len(q[1]) - len(p[0]) - len(p[1]) || len(q[1]) - len(p[1]))) both(x, y)
+  // The new name's end, from where it differs, with each cut of the old name: the pair that says the most first, those
+  // keeping the words where the old name differs before those that lose them (320 Undo lost "airplane-mode").
+  const most = (xs: string[]) => xs.flatMap(x => tails.map(y => [x, y] as RenameCut)).sort((p, q) => len(q[0]) + len(q[1]) - len(p[0]) - len(p[1]) || len(q[1]) - len(p[1]))
+  for (const [x, y] of [...most(olds), ...most(lost)]) both(x, y)
   for (const y of newPart) for (const x of [...olds, ...lost]) both(x, y)
   // A room too small for any of those: the old name's first word, cut inside if need be, and the new one's least cut.
   const least = newPart.at(-1) ?? tails.at(-1) ?? cutsOf(b).at(-1)!

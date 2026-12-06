@@ -98,6 +98,10 @@ describe('a rename\'s two names cut for their room', () => {
     const r = renameCuts(AIR, LOW).map(said), at = (s: string) => r.indexOf(s)
     expect(at('"Keep the last … airplane-mode sessions" to "…restarts in low-battery sessions"')).toBeGreaterThan(0)
     expect(at('"Keep the last … airplane-mode sessions" to "…restarts in low-battery sessions"')).toBeLessThan(at('"Keep the…" to "…low-battery sessions"'))
+    // Every old name that keeps "airplane-mode" goes before any that loses it (320's Undo said '"Keep the last confirmed
+    // offline export…" to "…restarts in low-battery sessions"').
+    const keeps = r.filter(s => s.includes('airplane-mode') && s.includes('low-battery')), loses = r.filter(s => !s.includes('airplane-mode') && s.includes('low-battery'))
+    expect(Math.max(...keeps.map(at))).toBeLessThan(Math.min(...loses.filter(s => !s.includes(`"${LOW}"`)).map(at)))
     // Fable 2 at 390: the new name fits whole, so it is whole and the old one is cut ('"…" to "…at launch"' said no name).
     expect(renameCuts(DARK, 'Stop the white flash at launch').map(said).slice(0, 3)).toEqual([
       `"${DARK}" to "Stop the white flash at launch"`, '"Stop the white flash of the dark…" to "Stop the white flash at launch"', '"Stop the white flash of the…" to "Stop the white flash at launch"'])

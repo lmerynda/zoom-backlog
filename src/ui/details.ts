@@ -255,6 +255,18 @@ export function focusInPanel(el: HTMLElement | null | undefined, around?: Elemen
 let pinnedOn: string | null = null
 
 /**
+ * What may be left cut under the pinned heading when `row` is shown: Details' fields; but where rows come before `row`
+ * in its list, the parts of the field that holds it (its label, those rows) instead of the field as a whole. A second
+ * quote's field starts above the heading however it scrolls (320: the heading fell to one line, cut mid-word, the quote
+ * before it half under it); a field's first row keeps its label in sight (320: a lit "Blocks" row).
+ */
+function parts(root: Element, row: Element): Element[] {
+  if (!row.previousElementSibling) return [...root.children]
+  const inside = (r: Element): Element[] => [...r.children].flatMap(e => (e === row ? [] : e.contains(row) ? inside(e) : [e]))
+  return inside(root)
+}
+
+/**
  * Pins Details' heading at its panel's top and scrolls the panel (only the panel) so `row`, which holds `el`, is whole
  * under it: with its field's heading ("Blocks", "Where this comes from") 8 px under it where the row fits so, the row
  * itself in any case, clear of the fading foot and the viewport's foot. No field is left cut by the pinned heading's foot
@@ -262,15 +274,6 @@ let pinnedOn: string | null = null
  * whole, else it comes whole into sight where the row stays clear of the fade. A phone's heading takes two lines where
  * that leaves no field cut, else one (320: the lit "Blocks" row's field cut under a two-line heading).
  */
-/**
- * What may be left cut under the pinned heading when `row` is shown: Details' fields, and inside the field that holds the
- * row its own parts (its label, the rows before it), never the field as a whole. A second quote's field starts above the
- * heading however it scrolls (320: the heading fell to one line, cut mid-word, the quote before it half under it).
- */
-function parts(root: Element, row: Element): Element[] {
-  return [...root.children].flatMap(e => (e !== row && e.contains(row) ? parts(e, row) : e === row ? [] : [e]))
-}
-
 function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
   const scroller = root.closest<HTMLElement>('.panel')
   if (!scroller) return
