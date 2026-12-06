@@ -4,7 +4,7 @@ import { api, ApiError } from './api.ts'
 import { buildBacklog, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
-import { Camera } from './zoom/camera.ts'
+import { Camera, swipePage, type Page } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
@@ -1707,6 +1707,13 @@ class App implements Ctx {
    * zoom; the place then follows what it shows, as after any drag.
    */
   private landmark() {
+    // A phone's swipe rests as a carousel does: on one whole card at the zoom it began at (swipePage), never between two.
+    const page = this.swipeRest()
+    if (page) {
+      const c = this.cam
+      if (Math.hypot(page[0] - c.x, page[1] - c.y) * c.z >= 0.5 || Math.abs(Math.log(page[2] / c.z)) > 1e-6) this.flyToView(page, App.PAGE_MS)
+      return
+    }
     const r = this.renderer, t = this.backlog.tree, s = this.stage(), areas = s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]
     const whole = ([x, y, w, hh]: Rect) => areas.some(a => x >= a[0] - 0.5 && y >= a[1] - 0.5 && x + w <= a[0] + a[2] + 0.5 && y + hh <= a[1] + a[3] + 0.5)
     if (r.shownText().some(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && whole(l.box))) {
@@ -1752,6 +1759,49 @@ class App implements Ctx {
 
   /** The rest after this drag has been looked at once already (landmark): an ease that brought a name in is looked at once more, never again. */
   private landmarked = false
+
+  /** How long a swipe's ease onto its page takes, in ms; how far back its speed is read when the finger lifts. */
+  private static readonly PAGE_MS = 320
+  private static readonly SWIPE_WINDOW = 100
+
+  /** The drag a finger last let go on the map: the view's centre x where it began (world), and how fast it was let go across (screen px/ms). */
+  private swipe: { x: number; vx: number } | null = null
+
+  /**
+   * The pages a drag at the view's zoom can rest on, as a carousel's (a phone only): the deepest card of the place whose
+   * landing is this zoom and spans the clear width, and the cards beside it under the same card that land so too (390,
+   * This week and This month; 320, Harbor's four columns one under another). Empty elsewhere: on a desktop and at 200%
+   * a drag rests where it is let go.
+   */
+  private pages(): Page[] {
+    if (!this.builds?.read || !matchMedia(PHONE).matches) return []
+    const t = this.backlog.tree, z = this.cam.z, s = this.stage(), clearW = Math.max(...(s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]).map(a => a[2]))
+    const page = (i: number): Page | null => {
+      if (i <= 0 || t.nodes[i].kind === 'product') return null
+      const l = this.landing(i), [, y, w, hh] = this.rectOf(i)
+      return l.node === i && Math.abs(Math.log(l.view[2] / z)) < 0.02 && w * l.view[2] >= 0.8 * clearW ? { i, x: l.view[0], z: l.view[2], top: y, foot: y + hh } : null
+    }
+    for (const at of [...this.where()].reverse()) {
+      if (!page(at)) continue
+      return t.children[t.parent[at]].map(page).filter((p): p is Page => !!p)
+    }
+    return []
+  }
+
+  /**
+   * Where a drag let go on a phone rests (landmark), as a carousel: on the page swipePage picks, at its landing's zoom and
+   * x; down the page the view stays where the finger left it, within the page (keepSpot), so scrolling a column stays free.
+   * Null where no page is in reach.
+   */
+  private swipeRest(): [number, number, number] | null {
+    const sw = this.swipe
+    this.swipe = null
+    if (!sw) return null
+    const s = this.stage(), clearW = Math.max(...(s.clear.length ? s.clear : [[0, 0, s.w, s.h] as Rect]).map(a => a[2]))
+    const c = this.cam, p = swipePage(this.pages(), c.x, c.y, c.z, sw.x, sw.vx, clearW)
+    if (!p) return null
+    return this.keepSpot([p.x, this.landing(p.i).view[1], p.z], p.i, c.y, c.h / 2)
+  }
 
   /**
    * On a map that reads products by width, a zoom gesture at rest about screen point (sx, sy) eases to the nearest
@@ -1896,7 +1946,9 @@ class App implements Ctx {
     // Where the first finger came down: on the page, the last spot it moved to, and the world point under it, which a
     // tap selects even if the map moved under the finger meanwhile.
     let down: { x: number; y: number; t: number; px: number; py: number; wx: number; wy: number } | null = null
-    let vx = 0, vy = 0, lastMove = 0
+    let vx = 0, vy = 0, lastMove = 0, swipeFrom = 0
+    /** The finger's last spots across the page in a drag, with when (the events' time): a swipe's speed is read off its last SWIPE_WINDOW ms. */
+    let track: [number, number][] = []
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
       this.wheelAt = performance.now()
@@ -1952,6 +2004,9 @@ class App implements Ctx {
       const at = local(e), [wx, wy] = this.cam.toWorld(at.x, at.y)
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY, wx, wy }
       this.moved = 0; vx = vy = 0
+      swipeFrom = this.cam.x
+      track = [[e.timeStamp, e.clientX]]
+      this.swipe = null
     })
     /** Two fingers down, moved: the zoom follows their spread about their midpoint. */
     const pinchMove = (p: NonNullable<typeof pinch>) => {
@@ -1986,6 +2041,7 @@ class App implements Ctx {
       down.px = e.clientX; down.py = e.clientY
       if (this.moved > 4) { this.cam.panBy(dx, dy); this.renderer.anchor = null; canvas.style.cursor = 'grabbing'; this.dirty = true }
       const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp
+      track.push([e.timeStamp, e.clientX]); while (track.length > 2 && e.timeStamp - track[1][0] > App.SWIPE_WINDOW) track.shift()
       vx = 0.8 * vx + 0.2 * (dx / dt); vy = 0.8 * vy + 0.2 * (dy / dt)
     })
     const up = (e: PointerEvent) => {
@@ -2006,7 +2062,14 @@ class App implements Ctx {
         if (e.pointerType !== 'mouse' && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) { lastTap.t = -Infinity; this.dive(x, y) }
         else { this.clickAt(x, y); lastTap = { t: e.timeStamp, x, y } }
       } else {
-        if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
+        const fast = e.timeStamp - lastMove < 60, paged = this.pages().length > 0
+        // On a phone's pages a sideways swipe glides nowhere: its rest is the page it goes on to (swipeRest), eased from
+        // where it is let go. A scroll down the page glides on as it always has.
+        if (fast) this.cam.release(paged ? 0 : vx, paged && Math.abs(vx) >= Math.abs(vy) ? 0 : vy)
+        // How fast the finger crossed the page over its last SWIPE_WINDOW ms (none if it stood still that long before lifting).
+        const now = e.timeStamp, [t0, x0] = track[0], last = track.at(-1)!
+        const across = now - last[0] > App.SWIPE_WINDOW || now - t0 < 1 ? 0 : (e.clientX - x0) / (now - t0)
+        this.swipe = paged ? { x: swipeFrom, vx: across } : null
         this.panned = true
         this.landmarked = false
       }

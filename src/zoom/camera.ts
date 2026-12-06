@@ -342,6 +342,35 @@ interface Flight {
 /** A view as its centre x, y and its width, in world units. */
 type View = [number, number, number]
 
+/** A card a swipe on a phone can rest on, as a carousel's page: its card, its landing's centre x and zoom, and its world top and foot. */
+export interface Page { i: number; x: number; z: number; top: number; foot: number }
+
+/** A swipe past this share of the clear width, or let go faster than SWIPE_FAST px/ms across, goes on to the next page. */
+export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3
+
+/**
+ * The page a sideways swipe on a phone rests on, as a carousel does (390, a 30% swipe rested with This week cut 105 px
+ * off the left and This month cut on the right): of the pages in the row the view's centre is in (`x`, `y` world, zoom
+ * `z`), the nearest; past SWIPE_SHARE of the width `w` (screen px) from `fromX`, where the swipe began, or let go faster
+ * than SWIPE_FAST across (`vx`, screen px/ms, positive as the finger moved right), the next one that way from where the
+ * view is. A row with one page (320: the columns one under another) takes the view back to it. Null with no page in reach
+ * at this zoom.
+ */
+export function swipePage(pages: readonly Page[], x: number, y: number, z: number, fromX: number, vx: number, w: number): Page | null {
+  const near = pages.filter(p => Math.abs(Math.log(p.z / z)) < 0.02)
+  if (!near.length) return null
+  const off = (p: Page) => Math.max(0, p.top - y, y - p.foot)
+  const least = Math.min(...near.map(off)), row = near.filter(p => off(p) <= least + 1 / z).sort((a, b) => a.x - b.x)
+  const moved = (x - fromX) * z
+  const dir = Math.abs(vx) > SWIPE_FAST ? -Math.sign(vx) : Math.abs(moved) > SWIPE_SHARE * w ? Math.sign(moved) : 0
+  const eps = 1 / z, nearest = (to: number) => row.reduce((b, p) => (Math.abs(p.x - to) < Math.abs(b.x - to) ? p : b))
+  if (!dir) return nearest(x)
+  // On from the page it began on, and from wherever the view has got to past that (a swipe over a whole page and more).
+  const start = nearest(fromX).x
+  if (dir > 0) return row.find(p => p.x > start + eps && p.x >= x - eps) ?? row.at(-1)!
+  return [...row].reverse().find(p => p.x < start - eps && p.x <= x + eps) ?? row[0]
+}
+
 const RHO = 1.42
 /** The least of the map's cards a pan leaves on the stage on each axis: 120 px, or a quarter of the stage where that is more. */
 const KEEP_PX = 120, KEEP_SHARE = 0.25

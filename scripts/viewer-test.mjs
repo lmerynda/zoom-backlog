@@ -9252,6 +9252,80 @@ try {
   }
   // ======== end Round seventeen drag
 
+  // ======== Round eighteen GESTURE (council G1-G5): a phone swipe rests like a carousel on one whole column; a pinch
+  // holds and speaks as the wheel does; a held notice stays while the wheel holds; a minimap drag follows the pointer 1:1
+  // and lands the same at any speed; a desktop drag rests on cards, not on bare ground.
+  {
+    const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go18 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p) }
+    const open18 = async (size, q = '') => {
+      const [viewport, opt] = V18[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go18(p, q)
+      return p
+    }
+    const after18 = async p => { await p.waitForTimeout(300); await rest18(p); await p.waitForTimeout(700); await rest18(p) }
+    const shot18 = (p, name) => p.screenshot({ path: `${SHOTS}/R18G-${name.replace(/\W+/g, '-')}.png` })
+    /**
+     * Real touches through the browser (CDP), each stamped `ms` after the last, so a swipe's speed is the one asked for
+     * whatever the machine's pace: a finger from (x, y) by (dx, dy) in `steps` moves, held `hold` ms before it lifts.
+     */
+    const finger18 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return async (x, y, dx, dy, steps, ms, hold = 0) => {
+        let T = Date.now() / 1000
+        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) })
+        await t('touchStart', [[x, y]])
+        for (let s = 1; s <= steps; s++) { T += ms / 1000; await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]) }
+        T += hold / 1000; await t('touchEnd', [])
+      }
+    }
+    const rects18 = (p, ids) => p.evaluate(ids => Object.fromEntries(ids.map(id => [id, window.__zb.cardRect(id)?.map(Math.round)])), ids)
+
+    // G1: a sideways swipe on a phone rests on one whole column, as a carousel does (390: a 30% swipe from This week rested
+    // with This week cut 105 px off the left and This month cut on the right; 60% left both cut; 320: a 30% swipe rested
+    // the column at x -86, 40% of the map black, while 60% and 90% snapped back to x -4). Past a quarter of the width, or
+    // let go faster than 0.3 px/ms, it goes on to the next column; short of that it goes back; a scroll down stays free.
+    for (const size of ['p390', 'p320']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), W = b.width, bad = [], seen = []
+      const swipe = await finger18(p)
+      const whole = r => r && r[0] >= 0 && r[0] + r[2] <= W
+      // [what, from, finger dx as a share of the width, dy share, steps, ms a step, hold, column it must rest on whole]
+      const two = size === 'p390'
+      const cases = [
+        ['30% slow', 'h:harbor:week', -0.3, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['60% slow', 'h:harbor:week', -0.6, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['90% slow', 'h:harbor:week', -0.9, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['15% slow', 'h:harbor:week', -0.15, 0, 10, 30, 150, 'h:harbor:week'],
+        ['15% flick', 'h:harbor:week', -0.15, 0, 4, 12, 0, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['60% back', 'h:harbor:month', 0.6, 0, 20, 16, 120, two ? 'h:harbor:week' : 'h:harbor:month'],
+      ]
+      for (const [what, from, sx, sy, steps, ms, hold, want] of cases) {
+        await go18(p, `?in=${from}`)
+        await swipe(b.x + W * 0.5, b.y + b.height * 0.5, W * sx, b.height * sy, steps, ms, hold)
+        await after18(p)
+        const r = (await rects18(p, [want]))[want], place = (await p.evaluate(() => window.__zb.here().at(-1)))
+        seen.push(`${what}: ${place} ${JSON.stringify(r)}`)
+        if (!whole(r) || place !== want) { bad.push(`${what}: ${place} ${want} at ${JSON.stringify(r)}`); await shot18(p, `G1-${size}-${what}`) }
+      }
+      await shot18(p, `G1-${size}-last`)
+      // A scroll down the column stays where the finger leaves it (as far as the column goes), the column still whole across.
+      await go18(p, '?in=h:harbor:week')
+      const top0 = (await rects18(p, ['h:harbor:week']))['h:harbor:week'][1]
+      await swipe(b.x + W * 0.5, b.y + b.height * 0.7, -W * 0.04, -b.height * 0.3, 15, 20, 150)
+      await after18(p)
+      const down = (await rects18(p, ['h:harbor:week']))['h:harbor:week']
+      if (!whole(down) || down[1] > top0 - 80) bad.push(`scroll down: This week at ${JSON.stringify(down)} from top ${top0}`)
+      check(`R18 G1 ${size}: a sideways swipe from This week (30%, 60%, 90%, 15% slow and flicked, back from This month) rests on one whole column like a carousel, and a scroll down the column stays free`, !bad.length, bad.join(' | ') || seen.join(' | '))
+      await p.context().close()
+    }
+  }
+  // ======== end Round eighteen GESTURE
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
