@@ -235,23 +235,38 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
   return out
 }
 
-/** A chip's name is shortened to no fewer than this many characters: less says nothing ("Automate r…"). */
-export const CHIP_NAME_LEAST = 14
+/** A chip's name is shortened to no fewer than this many characters, in whole words: less says nothing ("Retry…"). */
+export const CHIP_NAME_LEAST = 10
 
 /**
  * A link chip's words in at most `room` px, as `measure` gives a text's width: its prefix ("blocks: "), the card's name
- * shortened with an ellipsis where it must be, and the count of further cards (" +2") always whole. Null where the name
- * would keep fewer than CHIP_NAME_LEAST characters (or a shorter name would be cut at all): such a chip says nothing.
+ * shortened to its first whole words and an ellipsis where it must be ("blocks: Merge edits…", never "Merge edits fr…"),
+ * and the count of further cards (" +2") always whole. Null where those words keep fewer than CHIP_NAME_LEAST characters:
+ * such a chip says nothing.
  */
 export function chipLabel(prefix: string, title: string, more: number, room: number, measure: (s: string) => number): string | null {
   const tail = more > 0 ? ` +${more}` : ''
   if (measure(`${prefix}${title}${tail}`) <= room) return `${prefix}${title}${tail}`
-  const chars = [...title]
-  for (let n = chars.length - 1; n >= CHIP_NAME_LEAST; n--) {
-    const cut = chars.slice(0, n).join('').trimEnd()
+  const words = title.trim().split(/\s+/)
+  for (let n = words.length - 1; n >= 1; n--) {
+    const cut = words.slice(0, n).join(' ').replace(/[\s,;:·–—-]+$/, '')
     if ([...cut].length >= CHIP_NAME_LEAST && measure(`${prefix}${cut}…${tail}`) <= room) return `${prefix}${cut}…${tail}`
   }
   return null
+}
+
+/**
+ * Whether `lines`, a wrap of `text` whose last line may end in "…", say only whole words of it from its start, at least
+ * `least` characters of them: "Cap the / image…" does, "Cap the im…" and "Sea…" do not. A line ending in a hyphen is a
+ * word broken after its hyphen, and joins the next with no space.
+ */
+export function wholeWords(text: string, lines: string[], least = 1): boolean {
+  if (!lines.length || lines.slice(0, -1).some(l => l.includes('…'))) return false
+  const said = lines.map(l => l.trim()).reduce((s, l) => (!s ? l : s.endsWith('-') ? s + l : `${s} ${l}`), '').replace(/…$/, '').trimEnd()
+  const full = text.trim().replace(/\s+/g, ' ')
+  if ([...said].length < least || !full.startsWith(said)) return false
+  const next = full.charAt(said.length)
+  return next === '' || next === ' ' || said.endsWith('-')
 }
 
 /** What a link's stub says where no chip can name its card: how many links leave there ("+1 link", "+2 links"). */

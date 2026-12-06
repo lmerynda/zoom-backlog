@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip, TICK_INSET } from '../../src/zoom/edges.ts'
+import { CHIP_NAME_LEAST, chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip, TICK_INSET, wholeWords } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -69,19 +69,43 @@ describe('chipLabel', () => {
     expect(measure(label)).toBeLessThanOrEqual(200)
   })
   // Round ten L1: a chip cut to its verb and a few letters ("Automate r…", "Retry sen…") says nothing: there is none.
-  it('names a lone card without a count, and gives no label rather than keep under 14 letters of the name', () => {
+  // Round eighteen FACES: a chip's name is cut after a whole word ("blocks: Merge edits…"), never inside one.
+  it('names a lone card without a count, and gives no label rather than keep under 10 letters of whole words', () => {
     expect(chipLabel('blocks: ', 'Retry', 0, 200, measure)).toBe('blocks: Retry')
     expect(chipLabel('blocks: ', 'Retry sends', 3, 0, measure)).toBeNull()
     expect(chipLabel('blocks: ', 'Retry sends', 0, 65, measure)).toBeNull()
-    // 14 letters and the ellipsis fit: 8 + 14 + 1 = 23 characters.
-    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 15 * 6, measure)).toBe('Automate refun…')
-    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 15 * 6 - 1, measure)).toBeNull()
-    expect(chipLabel('blocks: ', 'Retry sends with backoff', 0, 23 * 6, measure)).toBe('blocks: Retry sends wi…')
-    // A cut never ends on a space before its ellipsis, and a name of 14 letters or fewer is whole or not at all.
-    expect(chipLabel('', 'Retry sends with backoff', 0, 16 * 6, measure)).toBe('Retry sends wit…')
-    expect(chipLabel('', 'Retry sends with backoff', 0, 18 * 6, measure)).toBe('Retry sends with…')
+    // "Automate refunds…" is 17 characters; "Automate…" keeps under 10.
+    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 17 * 6, measure)).toBe('Automate refunds…')
+    expect(chipLabel('', 'Automate refunds for lost parcels', 0, 17 * 6 - 1, measure)).toBeNull()
+    expect(chipLabel('blocks: ', 'Retry sends with backoff', 0, 23 * 6, measure)).toBe('blocks: Retry sends…')
+    expect(chipLabel('', 'Retry sends with backoff', 0, 16 * 6, measure)).toBe('Retry sends…')
+    expect(chipLabel('', 'Retry sends with backoff', 0, 17 * 6, measure)).toBe('Retry sends with…')
     expect(chipLabel('', 'Fourteen chars', 0, 13 * 6, measure)).toBeNull()
     expect(chipLabel('', '', 0, 0, measure)).toBe('')
+  })
+  it('cuts on a word, never inside one, and drops a dash or comma left before the ellipsis', () => {
+    expect(chipLabel('blocks: ', 'Merge edits from two devices', 0, 21 * 6, measure)).toBe('blocks: Merge edits…')
+    expect(chipLabel('', 'Équipe à Zürich – synchroniser les données', 0, 18 * 6, measure)).toBe('Équipe à Zürich…')
+    expect(chipLabel('', 'Exports, imports and sharing', 0, 17 * 6, measure)).toBe('Exports, imports…')
+    expect(chipLabel('', 'Exports, imports and sharing', 0, 16 * 6, measure)).toBeNull()
+    // One word longer than the room: no label, never "Internationaliz…".
+    expect(chipLabel('', 'Internationalization pipeline', 0, 16 * 6, measure)).toBeNull()
+    const title = 'Cap the image cache on older tablets', said = []
+    for (let room = 60; room < 240; room += 6) said.push(chipLabel('waits on: ', title, 2, room, measure))
+    const cut = said.filter((l): l is string => l != null && l !== `waits on: ${title} +2`)
+    expect(cut.length).toBeGreaterThan(3)
+    for (const l of cut) expect(wholeWords(title, [l.slice('waits on: '.length, -' +2'.length)], CHIP_NAME_LEAST)).toBe(true)
+  })
+  it('wholeWords: whole words from the start, a hyphen break joining with no space', () => {
+    expect(wholeWords('Cap the image cache on older tablets', ['Cap the', 'image…'])).toBe(true)
+    expect(wholeWords('Cap the image cache on older tablets', ['Cap the im…'])).toBe(false)
+    expect(wholeWords('Search that finds things', ['Sea…'])).toBe(false)
+    expect(wholeWords('Search that finds things', ['Search that', 'finds things'])).toBe(true)
+    expect(wholeWords('Internationalization-and-localization pipeline', ['Internationalization-', 'and-…'])).toBe(true)
+    expect(wholeWords('Cap the image', ['Cap…', 'image'])).toBe(false)
+    expect(wholeWords('Café à Zürich', ['Café à…'], 3)).toBe(true)
+    expect(wholeWords('A ledger', ['A…'], 3)).toBe(false)
+    expect(wholeWords('', [])).toBe(false)
   })
   it('says how many links a stub stands for', () => {
     expect([1, 2, 12].map(stubLabel)).toEqual(['+1 link', '+2 links', '+12 links'])
