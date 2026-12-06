@@ -8,8 +8,8 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
-import { Places } from './zoom/places.ts'
+import { anchorOnMap, arrowedPlace, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { Places, placeWords } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
@@ -579,6 +579,33 @@ class App implements Ctx {
   }
 
   /**
+   * Selects a card where it is, the view not moved (a click or a tap): a card outside the place moves the place to the
+   * deepest card holding both (logic.ts clickedPlace), so the crumbs name a place the selection stays in and the address
+   * settle writes reopens the same (?in=p:harbor&at=h:harbor:month, never an `at` the link rule lets go).
+   */
+  private selectHere(nodeId: string | null) {
+    this.select(nodeId)
+    const s = this.renderer.selected, here = this.where()
+    if (s <= 0) return
+    const place = clickedPlace(here, this.chain(s), this.isColumn)
+    if (place.length !== here.length) this.holdPlace(place.at(-1)!)
+  }
+
+  /** A product's column (a horizon or Done), the scope a selection stays in (logic.ts selectionStays). */
+  private isColumn = (i: number) => !!this.backlog.tree.nodes[i].cell
+
+  /**
+   * Card i becomes the place where the view is, or is flying to, without moving it: the flight or the view at rest is
+   * kept and only the card it names changes.
+   */
+  private holdPlace(i: number) {
+    const a = this.aim, c = this.cam
+    if (a && (c.flying ? a.flight === c.flight : this.atAim())) this.aim = { ...a, node: i, address: false }
+    else { const v: [number, number, number] = [c.x, c.y, c.z]; this.aim = { node: i, view: () => v, flight: null, end: v, address: false } }
+    this.dirty = true
+  }
+
+  /**
    * Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the
    * page. With `sheet` false (a crumb) the map moves and nothing else: the phone's sheet stays folded or on its tab.
    */
@@ -968,15 +995,19 @@ class App implements Ctx {
     // A card the step lands on in a column too closed to show it stands for its drawn holder.
     if (into < 0) while (next > 0 && !drawn(next)) next = tree.parent[next]
     if (next <= 0 || (into < 0 && next === from)) return
+    // The place follows the card into another column (logic.ts arrowedPlace), so the crumbs, the dimming and the address
+    // name where the selection is.
+    const dest = arrowedPlace(this.where(), this.chain(next), this.isColumn).at(-1)!
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
     // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
     // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
-    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
-    // otherwise pass the place to a card it crosses.
+    // zoom is kept, and so is the place (or the column the card is in): the flight there is aimed at it, as a flight bows
+    // out on its way and would otherwise pass the place to a card it crosses.
     const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
-    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
+    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(dest, () => v)
+    else if (dest !== place) this.holdPlace(dest)
   }
 
   /**
@@ -1018,13 +1049,13 @@ class App implements Ctx {
     return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
-  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb). */
-  private home() {
+  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb); unrecorded for Back's own step up (goBack). */
+  private home(record = true) {
     this.upTo = 0
     const from = this.view()
     const [x, y, z] = this.fitAll(false)
     this.select(null)
-    this.places.record(from, { x, y, z, selected: null, here: null })
+    if (record) this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Card i's world rectangle. */
@@ -1242,15 +1273,15 @@ class App implements Ctx {
    */
   private fromAddress() {
     this.renderer.anchor = null
-    const q = new URLSearchParams(location.search)
-    const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
-    const named = node('at'), inn = node('in')
+    const w = placeWords(location.search)
+    const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
+    const named = node(w.at), inn = node(w.in)
     // An `at` outside the place `in` names is not selected, as a move resting there would let it go (settle): such a link
     // was written while the address could carry both (?in=h:harbor:later&at=i:dark-flash).
     const at = inn > 0 && named > 0 && !selectionStays(this.chain(inn), this.chain(named), i => !!this.backlog.tree.nodes[i].cell) ? -1 : named
     const place = inn > 0 ? inn : at
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
-    if ((q.has('in') && inn <= 0) || (q.has('at') && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
+    if ((w.in && inn <= 0) || (w.at && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
     // The link's frame (linkFrame): a product or an epic it names is the place it lands on, the `at` card inside it
     // revealed by the least pan at the place's own zoom (an item a key selected far down Harbor: Harbor stays the place,
@@ -1262,9 +1293,10 @@ class App implements Ctx {
     this.aim = { node: f.node, view: f.view, flight: null, end: view, address: true }
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
-    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync).
-    const passed = (i: number) => i > 0 && this.backlog.tree.isAncestor(i, f.node)
-    this.renderer.selected = at > 0 && !passed(at) ? at : passed(place) ? f.node : -1
+    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync). An `at` holding the place `in` names stays
+    // selected, as a click on it there left it (200%: This week clicked behind the open Sync epic).
+    const t = this.backlog.tree, passed = (i: number) => i > 0 && t.isAncestor(i, f.node)
+    this.renderer.selected = at > 0 && (!passed(at) || (inn > 0 && t.isAncestor(at, inn))) ? at : passed(place) ? f.node : -1
   }
 
   /**
@@ -2089,7 +2121,7 @@ class App implements Ctx {
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.renderer.pick(sx, sy)
-    this.select(i > 0 ? this.backlog.data[i].id : null)
+    this.selectHere(i > 0 ? this.backlog.data[i].id : null)
   }
 
   /**
@@ -2111,7 +2143,7 @@ class App implements Ctx {
       // (restOn), never selected as a 50 x 29 px box at the sheet's edge with the epic ringed (320, Q3 2027).
       const t = this.backlog.tree, src = t.byId.get(chip.src) ?? -1, holder = src > 0 ? t.parent[src] : -1
       if (holder > 0 && t.nodes[holder].kind === 'epic' && this.renderer.innerShown(holder) < 0.5) this.restOn(holder, src)
-      else this.select(chip.src)
+      else this.selectHere(chip.src)
     }
     if (!focusLink(this.details, chip.src, chip.id)) { this.select(chip.id, true); return }
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
@@ -2131,7 +2163,7 @@ class App implements Ctx {
    * (a phone's sheet opened on it) and focus on its first quote, the way on to the quotes the face had no room for.
    */
   private toQuotes(id: string) {
-    if (this.view().selected !== id) this.select(id)
+    if (this.view().selected !== id) this.selectHere(id)
     if (matchMedia(PHONE).matches || sheetState().tab === 'log') openSheet('details')
     // After the tap's own mouse events, which would focus the map again.
     setTimeout(() => focusFirstQuote(this.details), 0)
@@ -2139,12 +2171,19 @@ class App implements Ctx {
 
   private openSearch() { this.search.open() }
 
-  private goBack() { if (!this.places.back()) this.goUp() }
+  /**
+   * Back: one place back through the visit, else (the visit began here: a link, or wheel and drag travel that moved the
+   * first entry along) one level up. That step up becomes the current entry instead of adding one after it, so the next
+   * Back climbs on from it, never down again to where it began (wheel into Sync: Back flipped This week and Sync for
+   * ever); Back is spent at the portfolio.
+   */
+  private goBack() { if (!this.places.back()) this.goUp(false) }
 
   /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
   private upTo: number | null = null
 
-  private goUp() {
+  /** Up one level, as a step Back returns from; with `record` false (Back's own step up) the current entry is moved there instead. */
+  private goUp(record = true) {
     // Escape pressed again before the last step up has landed steps on from where that step is going, so
     // hammering it climbs a level per press instead of re-deciding from wherever the camera is mid-flight.
     const here = this.cam.flying && this.upTo != null ? this.chain(this.upTo) : this.where()
@@ -2153,9 +2192,9 @@ class App implements Ctx {
     // view of its own to show (a product too large to open whole lands on its first column), is stepped over.
     for (let k = here.length - 2; k > 0; k--) {
       const v = this.shows(here[k])
-      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), true); this.upTo = here[k]; return }
+      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), record); this.upTo = here[k]; return }
     }
-    this.home()
+    this.home(record)
   }
 
   /** Works out card i's view going up to it, for a flight there (aimAt); a stage that cannot show it whole any more lands as going in would. */
