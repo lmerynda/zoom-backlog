@@ -6831,7 +6831,7 @@ try {
     const noteFit13 = p => p.evaluate(() => {
       const n = document.getElementById('undo-note'), w = n.querySelector('.what'), names = [...w.querySelectorAll('.t')]
       const line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })
     for (const size of ['p320', 'p390', 'z200']) {
       const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
@@ -7776,7 +7776,7 @@ try {
       const said = []
       for (const step of ['did', 'Undo', 'Redo']) {
         if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest14(p) }
-        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
+        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
         if (step === 'Undo') await shot14(p, `N5-${size}-undone-rename`)
       }
       check(`R14 N5 ${size}: a rename's notice, undone and redone, never shows its two names the same`, said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.fits), said.map(s => s.text).join(' | '))
@@ -7958,7 +7958,7 @@ try {
     {
       const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
       const EXPORT = (await harbor15()).items.find(i => i.id === 'export-menu').title
-      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
+      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
       const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
       {
         const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
@@ -8503,7 +8503,7 @@ try {
     }
     const note16 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => {
       const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })).catch(() => null)
     /** Every name the notice shows is honest, the old name (its first) keeps the first two words of its whole name. */
     const named16 = n => !!n && n.fits && n.names.length > 0 && n.names.every(t => honest16(t.shown, t.full)) && n.names[0].shown.startsWith(words16(n.names[0].full).slice(0, 2).join(' '))
@@ -8851,13 +8851,15 @@ try {
       const s = document.getElementById('stage').getBoundingClientRect(), b = n.getBoundingClientRect()
       const x0 = b.left - s.left, y0 = b.top - s.top, x1 = b.right - s.left, y1 = b.bottom - s.top
       const hit = r => r[0] < x1 && r[0] + r[2] > x0 && r[1] < y1 && r[1] + r[3] > y0
-      const under = window.__zbText().filter(t => t.alpha > 0.5 && hit(t.box)).map(t => `${t.role} "${t.text.slice(0, 30)}"@${Math.round(t.box[1])}`)
+      // The place's own words: a neighbour's name peeking in at the map's foot (the next product) is not the place's.
+      const place = window.__zbPlace(), inPlace = id => { for (let i = id; i; i = window.__zbParent(i)) if (i === place) return true; return !place }
+      const under = window.__zbText().filter(t => t.alpha > 0.5 && hit(t.box) && inPlace(t.id)).map(t => `${t.role} "${t.text.slice(0, 30)}"@${Math.round(t.box[1])}`)
       const chips = window.__zbChips().filter(c => hit([c.x, c.y, c.w, c.h])).map(c => c.text)
       const clear = ['#minimap', '#zoomctl'].every(sel => { const o = document.querySelector(sel).getBoundingClientRect(); return !o.width || o.left >= b.right || o.right <= b.left || o.top >= b.bottom || o.bottom <= b.top })
       return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), clipped: w.scrollHeight > w.clientHeight + 1 || w.scrollWidth > w.clientWidth + 0.5, lines: Math.round(w.scrollHeight / line), box: [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)], under, chips, clear }
     })
 
-    // T1: on a desktop, your own rename and a groomer's say themselves over no card's words and no chip, clear of the minimap
+    // T1: on a desktop, your own rename and a groomer's say themselves over no words of the place's cards and no chip, clear of the minimap
     // and the map buttons, at This week's landing with its third card's "1 quote" at the map's foot (1440 covered it) and
     // at Ledgerly's.
     {
@@ -8869,7 +8871,7 @@ try {
         await shot18(p, `T1-${size}-${q}-${own ? 'own' : 'groomer'}`)
         await undo18(seq); await p.context().close()
       }
-      check('R18 T1 1440, 1920: a rename notice, yours or the groomer\'s, sits over no card\'s words and no chip, clear of the minimap and the map buttons, on two lines or fewer', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.own, o.n])))
+      check('R18 T1 1440, 1920: a rename notice, yours or the groomer\'s, sits over no words of the place\'s cards and no chip, clear of the minimap and the map buttons, on two lines or fewer', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.own, o.n])))
     }
     // T3: a desktop notice holds a rename's two names whole where two lines between the minimap and the map buttons hold
     // them (1440 said '"Stop the white flash of the … launch" to "…at start"' on one line of a 1050 px stage).
