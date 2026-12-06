@@ -255,6 +255,21 @@ export function focusInPanel(el: HTMLElement | null | undefined, around?: Elemen
 let pinnedOn: string | null = null
 
 /**
+ * What may be left cut under the pinned heading when `row` is shown, as rects: Details' fields, each whole; or, `fine`,
+ * the field that holds the row as its head (its label and the rows before the row, together) apart from the row, so a
+ * later row can stand under the heading with all before it out of sight (320: a second quote's heading fell to one line,
+ * cut mid-word, the quote before it half under it). The heading itself is never one.
+ */
+function parts(root: Element, row: Element, fine: boolean): DOMRect[] {
+  const prev = fine ? row.previousElementSibling : null
+  const field = prev ? [...root.children].find(e => e !== row && e.contains(row)) : undefined
+  return [...root.children].filter(e => !e.matches('h2.title')).map(e => {
+    const r = e.getBoundingClientRect()
+    return e === field && prev ? new DOMRect(r.left, r.top, r.width, prev.getBoundingClientRect().bottom - r.top) : r
+  })
+}
+
+/**
  * Pins Details' heading at its panel's top and scrolls the panel (only the panel) so `row`, which holds `el`, is whole
  * under it: with its field's heading ("Blocks", "Where this comes from") 8 px under it where the row fits so, the row
  * itself in any case, clear of the fading foot and the viewport's foot. No field is left cut by the pinned heading's foot
@@ -271,7 +286,7 @@ function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
   root.classList.toggle('pin-room', scroller.scrollHeight > scroller.clientHeight + 1 || root.classList.contains('pin-room'))
   const title = root.querySelector<HTMLElement>('h2.title'), at = scroller.scrollTop
   /** How far the panel scrolls, and whether that leaves no field cut under the heading. */
-  const plan = () => {
+  const plan = (fine = false) => {
     const b = scroller.getBoundingClientRect()
     const top = b.top + scroller.clientTop + (title?.offsetHeight ?? 0), foot = Math.min(innerHeight, b.bottom) - FADE_PX
     const r = row.getBoundingClientRect()
@@ -279,15 +294,26 @@ function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
     const most = scroller.scrollHeight - scroller.clientHeight
     const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
     let by = r.bottom > foot || head < top || r.top < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - foot))) : 0
-    const cut = [...root.children].filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
-    if (!cut) return { by, whole: true }
+    const cut = parts(root, row, fine).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
+    if (!cut) return { by, whole: true, short: 0 }
     const down = reach(cut.bottom - top), up = reach(cut.top - top)
-    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true }
-    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true }
-    return { by, whole: false }
+    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true, short: 0 }
+    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true, short: 0 }
+    // The panel's foot came first: the room it lacks to take what is cut out of sight above the row.
+    return { by, whole: false, short: r.top - (cut.bottom - top) >= top ? Math.ceil(at + cut.bottom - top - most) : 0 }
   }
+  root.style.removeProperty('--pin-more')
+  const two = () => !!title && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5 + 12
   let p = plan()
-  if (!p.whole && title && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5 + 12) { root.classList.add('pin-one'); p = plan() }
+  // One line where two leave a field cut (320: a lit "Blocks" row keeps its field's label in sight so).
+  if (!p.whole && two()) { root.classList.add('pin-one'); p = plan(); if (!p.whole) root.classList.remove('pin-one') }
+  // Else a later row stands under the heading with its field's head and the rows before it out of sight, the panel
+  // scrolling as far as that needs (200%: the second of two quotes); one line only where two cannot.
+  if (!p.whole) {
+    p = plan(true)
+    if (!p.whole && p.short > 0 && root.classList.contains('pin-room')) { root.style.setProperty('--pin-more', `${p.short}px`); p = plan(true) }
+    if (!p.whole && two()) { root.classList.add('pin-one'); p = plan(true) }
+  }
   scroller.scrollTop = at + p.by
 }
 
@@ -357,7 +383,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   const lit = !!litLink && litLink.cardId === d?.id
   // A live re-render keeps the heading pinned while Details shows the card whose row a route focused.
   root.classList.toggle('pin-title', !!d && pinnedOn === d.id)
-  if (!root.classList.contains('pin-title')) root.classList.remove('pin-room', 'pin-one')
+  if (!root.classList.contains('pin-title')) { root.classList.remove('pin-room', 'pin-one'); root.style.removeProperty('--pin-more') }
   if (lit) lightLink(root, litLink!.id)
 }
 

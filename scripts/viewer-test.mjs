@@ -6831,7 +6831,7 @@ try {
     const noteFit13 = p => p.evaluate(() => {
       const n = document.getElementById('undo-note'), w = n.querySelector('.what'), names = [...w.querySelectorAll('.t')]
       const line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })
     for (const size of ['p320', 'p390', 'z200']) {
       const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
@@ -7776,7 +7776,7 @@ try {
       const said = []
       for (const step of ['did', 'Undo', 'Redo']) {
         if (step !== 'did') { await p.locator('#undo-note button').click(); await p.waitForTimeout(400); await p.waitForFunction(w => document.querySelector('#undo-note .what')?.textContent.startsWith(w), step === 'Undo' ? 'Undone' : 'Redone'); await rest14(p) }
-        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
+        said.push(await p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } }))
         if (step === 'Undo') await shot14(p, `N5-${size}-undone-rename`)
       }
       check(`R14 N5 ${size}: a rename's notice, undone and redone, never shows its two names the same`, said.every(s => s.names.length === 2 && s.names[0] !== s.names[1] && s.fits), said.map(s => s.text).join(' | '))
@@ -7958,7 +7958,7 @@ try {
     {
       const AIR = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
       const EXPORT = (await harbor15()).items.find(i => i.id === 'export-menu').title
-      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
+      const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
       const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
       {
         const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
@@ -8501,7 +8501,7 @@ try {
     }
     const note16 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => {
       const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'
-      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= line * 2 + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 360 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })).catch(() => null)
     /** Every name the notice shows is honest, the old name (its first) keeps the first two words of its whole name. */
     const named16 = n => !!n && n.fits && n.names.length > 0 && n.names.every(t => honest16(t.shown, t.full)) && n.names[0].shown.startsWith(words16(n.names[0].full).slice(0, 2).join(' '))
@@ -8624,6 +8624,187 @@ try {
     }
   }
   // ======== end round sixteen notices
+
+  // ======== Round seventeen notices (council N1-N4): a notice never shows a form of its words that does not fit, a rename
+  // reads 'renamed "…" to "…"' everywhere, using the room the stage has; the second citation keeps the card's heading on two
+  // lines; a phone's map notices sit under the crumbs, off the map's cards, and the grip cuts a name at a word.
+  {
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open17 = async (size, q = '') => {
+      const [viewport, opt] = V17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p)
+      return p
+    }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17N-${name.replace(/\W+/g, '-')}.png` })
+    const harbor17 = () => api('/api/products/harbor')
+    const post17 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r17-notices', reason: 'renamed', ops }) })).seq
+    const undo17 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+    const upd17 = (id, before, after) => ({ op: 'item.update', id, before, after })
+    const DARK17 = (await harbor17()).items.find(i => i.id === 'dark-flash').title
+    const TABLETS17 = `${DARK17} on older Android tablets`, STARTUP17 = DARK17.replace(/ launch$/u, ' startup')
+    const words17 = s => s.trim().split(/\s+/u).filter(Boolean)
+    // A name as shown says its whole name honestly: whole words of it in order, each "…" for three of its words or more.
+    const honest17 = (shown, full) => {
+      if (shown === full) return true
+      const W = words17(full), frags = shown.split('…').map(words17)
+      let at = 0
+      for (let i = 0; i < frags.length; i++) {
+        const f = frags[i]
+        if (!f.length) { if (i === 0) at = -1; continue }
+        let j = -1
+        for (let s = Math.max(0, at); s + f.length <= W.length && j < 0; s++) if (f.every((w, k) => W[s + k] === w)) j = s
+        if (j < 0 || (i === 0 && j !== 0) || (at < 0 ? j < 3 : i > 0 && j - at < 3)) return false
+        at = j + f.length
+      }
+      return shown.endsWith('…') ? W.length - at >= 3 : at === W.length
+    }
+    /** The notice as shown: its words, its names, whether its box clips them, its lines, and where it sits on the stage. */
+    const note17 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => {
+      const n = document.getElementById('undo-note'), w = n.querySelector('.what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20
+      const s = document.getElementById('stage').getBoundingClientRect(), b = n.getBoundingClientRect()
+      const clear = ['#minimap', '#zoomctl'].every(sel => { const o = document.querySelector(sel).getBoundingClientRect(); return !o.width || o.left >= b.right || o.right <= b.left || o.top >= b.bottom || o.bottom <= b.top })
+      return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => ({ shown: t.textContent, full: t.dataset.full })), clipped: w.scrollHeight > w.clientHeight + 1 || w.scrollWidth > w.clientWidth + 0.5, lines: Math.round(w.scrollHeight / line), inStage: n.parentElement.id !== 'stage' || (b.left >= s.left - 0.5 && b.right <= s.right + 0.5 && b.bottom <= s.bottom + 0.5), wide: b.width / s.width, clear }
+    })).catch(() => null)
+    const sentence17 = /^Groomer renamed "[^"]+" to "[^"]+"( in Harbor Notes)?$/u
+
+    // N1: a groomer's rename at 320 (seen from Ledgerly, "in Harbor Notes" after it), 390 and 200% shows a form of its words
+    // its box holds whole: never two of four lines ('Groomer renamed "S…" to "Stop the white flash of the dark'); three
+    // lines under 360 px, two above. N2: every one reads 'renamed "…" to "…"' (320 said '"Stop the…": + on older Android
+    // tablets', 390 '"Stop the…": launch → start'), each name cut at whole words.
+    {
+      const out = []
+      for (const [size, q, to] of [['p320', '?in=p:ledgerly', TABLETS17], ['p320', '?in=p:ledgerly', STARTUP17], ['p320', '?in=h:harbor:week', TABLETS17], ['p390', '?in=p:ledgerly', TABLETS17], ['p390', '?in=h:harbor:week', STARTUP17], ['z200', '?in=p:ledgerly', TABLETS17]]) {
+        const p = await open17(size, q)
+        const seq = await post17([upd17('dark-flash', { title: DARK17 }, { title: to })])
+        await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
+        const n = await note17(p)
+        out.push({ size, q, ok: !!n && !n.clipped && n.lines <= (size === 'p320' ? 3 : 2) && sentence17.test(n.text) && n.names.length === 2 && n.names.every(t => honest17(t.shown, t.full)) && n.names[1].full === to, n })
+        await shot17(p, `N1-${size}-${q}-${to === TABLETS17 ? 'tablets' : 'startup'}`)
+        await undo17(seq); await p.context().close()
+      }
+      check('R17 N1 320, 390, 200%: a groomer\'s rename notice is never clipped (three lines at 320, two above) and reads \'Groomer renamed "…" to "…"\', its names cut at whole words', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // N2: on a desktop a rename the band between the minimap and the map buttons would cut takes up to nine tenths of the
+    // stage first (1440 said '"Stop the white flash of the dark…": + on older Android tablets' on a 1050 px stage): both
+    // names whole where they fit so, else the new one whole; inside the stage, clear of the minimap and the map buttons.
+    {
+      const out = []
+      // A groomer's rename seen from Ledgerly; your own rename (the log beside it, no groomer's notice) in Harbor.
+      for (const [size, q, to, whole] of [['d1440', '?in=h:harbor:week&at=i:dark-flash', STARTUP17, 2], ['d1440', '?in=p:ledgerly', TABLETS17, 1], ['d1920', '?in=p:ledgerly', TABLETS17, 2], ['d1920', '?in=h:harbor:week&at=i:dark-flash', TABLETS17, 2]]) {
+        const p = await open17(size, q), own = q.includes('&at=')
+        let seq
+        if (own) {
+          await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(to)
+          await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('#undo-note [data-act="undo-note"]'), null, { timeout: 5000 }).catch(() => {})
+          seq = (await harbor17()).changes.at(-1).seq
+        } else {
+          seq = await post17([upd17('dark-flash', { title: DARK17 }, { title: to })])
+          await p.locator('#undo-note [data-act="live-show"]').waitFor({ timeout: 5000 }).catch(() => {})
+        }
+        const n = await note17(p)
+        const ok = !!n && !n.clipped && (own ? /^Renamed "[^"]+" to "[^"]+"$/u : sentence17).test(n.text) && n.names.length === 2 && n.names[1].shown === to && (whole === 1 || n.names[0].shown === DARK17) && honest17(n.names[0].shown, DARK17) && n.inStage && n.clear && n.wide <= 0.9 + 0.005
+        out.push({ size, q, ok, n })
+        await shot17(p, `N2-${size}-${q}-${to === TABLETS17 ? 'tablets' : 'startup'}`)
+        await undo17(seq); await p.context().close()
+      }
+      check('R17 N2 1440, 1920: a groomer\'s rename notice says \'renamed "…" to "…"\' with the new name whole (both names where nine tenths of the stage holds them), clear of the minimap and the map buttons', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // N2: the change log puts a rename's whole new name on a line of its own under '…: renamed to', the changed word marked
+    // (1440 cut a 49-character name to '"…dark theme at launch → startup"' in a row it fitted).
+    {
+      const p = await open17('d1440', '?in=p:harbor')
+      const seq = await post17([upd17('dark-flash', { title: DARK17 }, { title: STARTUP17 })])
+      await p.locator(`#log li[data-seq="${seq}"]`).waitFor({ timeout: 5000 }).catch(() => {})
+      const r = await p.evaluate(s => {
+        const li = document.querySelector(`#log li[data-seq="${s}"] .diff li`), w = li?.querySelector('.whole')
+        if (!w) return { text: li?.textContent ?? null }
+        const lb = li.getBoundingClientRect(), wb = w.getBoundingClientRect(), line = parseFloat(getComputedStyle(w).lineHeight) || 16
+        return { text: li.textContent, whole: w.textContent, ins: [...w.querySelectorAll('ins')].map(e => e.textContent.trim()), own: wb.top >= lb.top + line * 0.8, lines: Math.round(wb.height / line) }
+      }, seq)
+      await shot17(p, 'N2-1440-log-rename-whole')
+      check('R17 N2 1440: a rename\'s log row says \'…: renamed to\' and the whole new name on a line of its own, the changed word marked', r.whole === `"${STARTUP17}"` && r.own && r.lines === 1 && r.ins.join() === 'startup' && /: renamed to "/u.test(r.text), JSON.stringify(r))
+      await undo17(seq); await p.context().close()
+    }
+
+    // N3: the second of a card's two quotes, found by search, sits under the card's heading on two lines, whole, the quote
+    // before it wholly out of sight above it (320: the heading fell to one line cut mid-word over half the first quote; 200%
+    // cut it to one line for both quotes).
+    {
+      const out = []
+      for (const size of ['p320', 'z200', 'p390']) for (const q of ['only in memory', 'before anything else touches sync']) {
+        const p = await open17(size, '')
+        if (size.startsWith('p')) await p.locator('#btn-search').tap(); else await p.keyboard.press('Control+k')
+        await p.locator('#search input').fill(q); await p.waitForTimeout(300)
+        if (size.startsWith('p')) await p.locator('[role=option]').first().tap(); else await p.keyboard.press('Enter')
+        await rest17(p)
+        const v = await p.evaluate(() => {
+          const title = document.querySelector('#details h2.title'), t = title.getBoundingClientRect(), a = document.activeElement, f = a.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(title).lineHeight), prev = a.closest('li')?.previousElementSibling?.getBoundingClientRect()
+          return { focus: a.className, lines: Math.round((title.clientHeight - parseFloat(getComputedStyle(title).paddingTop) - parseFloat(getComputedStyle(title).paddingBottom)) / line), clamped: title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1, title: Math.round(t.bottom), quote: Math.round(f.top), prev: prev ? [Math.round(prev.top), Math.round(prev.bottom)] : null }
+        })
+        out.push({ size, q, ok: v.focus.includes('quote') && v.lines === (size === 'p390' ? 1 : 2) && !v.clamped && v.quote >= v.title && (v.prev == null || v.prev[1] <= v.title + 0.5 || v.prev[0] >= v.title - 0.5), v })
+        if (q.startsWith('before')) await shot17(p, `N3-${size}-second-quote`)
+        await p.context().close()
+      }
+      check('R17 N3 320, 200%, 390: a quote search, first or second quote, keeps the card\'s heading whole (two lines at 320 and 200%, one at 390) over the quote, the quote before it wholly out of sight or wholly in it', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+
+    // N4: a phone's or 200%'s map notice (a pinch, + or a notch that holds, a link's card gone) sits at the map's top under the crumbs,
+    // over no card's name and no relation chip (320: a pinch's notice covered the third card's name at the map's foot;
+    // 390 a "waits on" chip).
+    {
+      const out = []
+      const pinch17 = async (p, from, to) => {
+        const cdp = await p.context().newCDPSession(p), s = await p.locator('#stage').boundingBox(), x = s.x + s.width / 2, y = s.y + s.height / 2
+        const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
+        await touch('touchStart', from)
+        for (let k = 1; k <= 30; k++) { await touch('touchMove', from + ((to - from) * k) / 30); await p.waitForTimeout(8) }
+        await touch('touchEnd', to); await p.waitForTimeout(300)
+      }
+      for (const [size, q, how] of [['p320', '?in=p:harbor', 'pinch'], ['p390', '?in=p:harbor', 'pinch'], ['p390', '?in=h:harbor:week', 'pinch'], ['p320', '?in=i:sync-queue', 'plus'], ['p390', '?in=i:sync-queue', 'plus'], ['p320', '?in=i:not-here', 'link'], ['z200', '?in=i:sync-queue', 'plus'], ['z200', '?in=h:harbor:week', 'gap'], ['z200', '?in=i:not-here', 'link']]) {
+        const p = await open17(size, q)
+        if (how === 'pinch') for (let k = 0; k < 3 && await p.locator('#notice').isHidden(); k++) { await pinch17(p, 30, 111); await rest17(p) }
+        if (how === 'plus') { await p.locator('#canvas').focus(); await p.keyboard.press('+'); await rest17(p) }
+        if (how === 'gap') { await p.mouse.move(147, 301); await p.mouse.wheel(0, -100); await rest17(p) }
+        const v = await p.evaluate(() => {
+          const n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect(), b = n.getBoundingClientRect(), crumbs = document.getElementById('crumbs').getBoundingClientRect()
+          const x0 = b.left - s.left, y0 = b.top - s.top, x1 = b.right - s.left, y1 = b.bottom - s.top
+          const hit = r => r[0] < x1 && r[0] + r[2] > x0 && r[1] < y1 && r[1] + r[3] > y0
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle') && hit(t.box)).map(t => t.text)
+          const chips = window.__zbChips().filter(c => hit([c.x, c.y, c.w, c.h])).map(c => `${c.text}@${Math.round(c.y)} under ${Math.round(y1)}`)
+          return { text: n.hidden ? null : n.textContent, top: Math.round(b.top - s.top), under: Math.round(b.top - crumbs.bottom), inside: b.left >= s.left - 0.5 && b.right <= s.right + 0.5, names, chips }
+        })
+        out.push({ size, q, how, ok: !!v.text && v.top === 0 && v.under >= 0 && v.inside && v.names.length === 0 && v.chips.length === 0, v })
+        await shot17(p, `N4-${size}-${q}-${how}`)
+        await p.context().close()
+      }
+      check('R17 N4 320, 390, 200%: a map notice (pinch, + at an item, a wheel notch on a gap, a gone link) sits at the map\'s top under the crumbs, off Details, over no card\'s name and no chip', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+    // N4: the grip cuts a name too long for it at a word ("Persist the unsent…", not "Persist the unse…"), and is still
+    // named by the whole name.
+    {
+      const out = []
+      for (const [size, q] of [['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
+        const p = await open17(size, q)
+        const g = await p.evaluate(() => {
+          const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent
+          return { full: b.textContent, shown, fits: b.scrollWidth <= b.clientWidth + 0.5 }
+        })
+        const W = g.full.split(' '), named = await p.getByRole('button', { name: new RegExp(`^${g.full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).and(p.locator('#sheet-grip')).count()
+        const atWord = g.shown === g.full || (g.shown.endsWith('…') && W.slice(0, g.shown.slice(0, -1).split(' ').length).join(' ') === g.shown.slice(0, -1))
+        out.push({ size, q, ok: g.fits && atWord && g.shown !== g.full && named === 1, g, named })
+        await shot17(p, `N4-${size}-${q}-grip`)
+        await p.context().close()
+      }
+      check('R17 N4 320, 390: the grip cuts a long name at a word ("Persist the…", never "Persist the unse…"), drawn whole in its room, and is named by the whole name', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+  }
+  // ======== end round seventeen notices
 
   // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
   // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.

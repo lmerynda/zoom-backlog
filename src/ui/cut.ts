@@ -38,26 +38,24 @@ export function cutsOf(name: string): string[] {
 }
 
 /**
- * How a rename's two names are said in less room: both names, each cut on its own ('"Keep the … airplane-mode sessions"
- * to "…low-battery sessions"'), or, where they share their first words, those words once and the words that changed
- * ('"Keep the last…": airplane-mode → low-battery'; `from` or `to` is '' where words were only added or only removed).
+ * A rename's two names as said in less room, the old one and the new one, each cut on its own: '"Keep the … airplane-mode
+ * sessions" to "…low-battery sessions"'. Always the two names: never the shared words once and the change as a diff
+ * ('"Stop the…": launch → start', '"…dark…": + on older Android tablets' read as a patch, not a sentence).
  */
-export type RenameCut = { names: [string, string] } | { head: string; from: string; to: string }
+export type RenameCut = [old: string, now: string]
 
 /**
  * A rename's ways to say its old name `a` and new name `b`, most said first. The new name whole goes before any cut of it,
  * the old name cut first: '"Stop the white flash of the dark…" to "Stop the white flash at launch"' (390 cut the new one
  * to "…at launch" though it fit). The old name keeps its first two words or more, and where the two share a long start it
  * keeps the words where it differs ('Keep the last … airplane-mode sessions'). Where the new name must be cut too, it says
- * its words from where it differs ('…low-battery sessions'); then the shared words once and the change as words; and
- * only then cuts that lose what the old name said or cut what the new one says.
+ * its words from two before where it differs ('"Stop the white flash…" to "…at launch on older Android tablets"'), the
+ * pair that says the most first; and only then cuts that cut what the new one says at its end.
  */
 export function renameCuts(a: string, b: string): RenameCut[] {
   const A = wordsOf(a), B = wordsOf(b)
   let P = 0
   while (P < A.length && P < B.length && A[P] === B[P]) P++
-  let S = 0
-  while (S < A.length - P && S < B.length - P && A[A.length - 1 - S] === B[B.length - 1 - S]) S++
   const join = (w: string[]) => w.join(' ')
   const byLength = (xs: string[]) => [...new Set(xs)].sort((x, y) => len(y) - len(x))
   // The old name: its head, "…" for RUN or more shared words, and the words where it differs, whole or cut at their end.
@@ -70,24 +68,24 @@ export function renameCuts(a: string, b: string): RenameCut[] {
   }
   for (let k = A.length - RUN; k >= 2; k--) (k > P ? partly : loses).push(`${join(A.slice(0, k))}…`)
   const olds = [a, ...byLength(keeps), ...byLength(partly)], lost = byLength(loses)
-  // The new name: from where it differs, after "…" for its shared start, whole or cut at its end; or its own head cut at
-  // its end (only one that reaches past the shared words tells it from the old name).
-  const newWhole = P >= RUN && P < B.length ? [`…${join(B.slice(P))}`] : [], news: string[] = []
-  if (newWhole.length) for (let q = B.length - RUN; q >= P + 2; q--) news.push(`…${join(B.slice(P, q))}…`)
+  // The new name: its end from two words before where it differs (one, none), after "…" for RUN or more words of its
+  // shared start; else its words from where it differs cut at their end, or its own head cut at its end (only one that
+  // reaches past the shared words tells it from the old name).
+  const tails: string[] = [], news: string[] = []
+  if (P < B.length) for (let k = Math.max(RUN, P - 2); k <= P; k++) tails.push(`…${join(B.slice(k))}`)
+  if (P >= RUN && P < B.length) for (let q = B.length - RUN; q >= P + 2; q--) news.push(`…${join(B.slice(P, q))}…`)
   for (let k = B.length - RUN; k >= 2; k--) if (k > P) news.push(`${join(B.slice(0, k))}…`)
   const newPart = byLength(news)
-  const out: RenameCut[] = [{ names: [a, b] }]
-  const both = (x: string, y: string) => { if (x !== y) out.push({ names: [x, y] }) }
+  const out: RenameCut[] = [[a, b]]
+  const both = (x: string, y: string) => { if (x !== y && !out.some(([p, q]) => p === x && q === y)) out.push([x, y]) }
   for (const x of [...olds.slice(1), ...lost]) both(x, b)
-  for (const y of newWhole) for (const x of olds) both(x, y)
-  // The shared start once, "…" for RUN or more words it stands for (the rest of that start and the shared end), and the
-  // words that changed whole: before any cut that loses what the old name said or cuts what the new one says.
-  const from = join(A.slice(P, A.length - S)), to = join(B.slice(P, B.length - S))
-  if (P >= 2 && (from || to)) for (let h = P; h >= 2; h--) if (P - h + S >= RUN || (h === P && S === 0)) out.push({ head: P - h + S >= RUN ? `${join(A.slice(0, h))}…` : join(A.slice(0, h)), from, to })
-  for (const y of newWhole) for (const x of lost) both(x, y)
+  // The new name's end, from where it differs, with each cut of the old name: the pair that says the most first, those
+  // keeping the words where the old name differs before those that lose them (320 Undo lost "airplane-mode").
+  const most = (xs: string[]) => xs.flatMap(x => tails.map(y => [x, y] as RenameCut)).sort((p, q) => len(q[0]) + len(q[1]) - len(p[0]) - len(p[1]) || len(q[1]) - len(p[1]))
+  for (const [x, y] of [...most(olds), ...most(lost)]) both(x, y)
   for (const y of newPart) for (const x of [...olds, ...lost]) both(x, y)
   // A room too small for any of those: the old name's first word, cut inside if need be, and the new one's least cut.
-  const least = newPart.at(-1) ?? newWhole.at(-1) ?? cutsOf(b).at(-1)!
+  const least = newPart.at(-1) ?? tails.at(-1) ?? cutsOf(b).at(-1)!
   for (const x of cutsOf(a).filter(x => wordsOf(x).length < 2)) both(x, least)
   both(cutsOf(a).at(-1)!, cutsOf(b).at(-1)!)
   return out

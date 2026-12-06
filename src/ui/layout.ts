@@ -2,6 +2,7 @@
 // the phone's bottom sheet with its grip, and the phone's More menu that holds Back, Forward, Add material and
 // New product. The buttons keep their ids and listeners; only their place in the page changes.
 
+import { cutsOf } from './cut.ts'
 import { fitNote } from './undonote.ts'
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement
@@ -69,11 +70,25 @@ const name = () => {
   const words = (input ? input.value : t?.textContent)?.trim() || 'Portfolio'
   // Only the portfolio's Inside list holds products.
   const n = details.querySelectorAll('.inside [data-node^="p:"]').length
-  gripName.textContent = n ? `Portfolio · ${n} ${n === 1 ? 'product' : 'products'}` : words
+  const said = n ? `Portfolio · ${n} ${n === 1 ? 'product' : 'products'}` : words
+  if (gripName.textContent !== said) gripName.textContent = said
   // And what it is and where ("Item, Later"), as the grip's description.
   $('grip-says').textContent = details.dataset.says ?? ''
+  fitGrip()
+}
+
+/**
+ * The grip's name where it is too long for its room, cut at its words (ui/cut.ts): "Persist the unsent…", never
+ * "Persist the unse…". The cut is only drawn (style.css `data-cut`); the grip is still named by the whole name.
+ */
+function fitGrip() {
+  delete gripName.dataset.cut
+  const over = () => gripName.scrollWidth > gripName.clientWidth + 0.5
+  if (!gripName.clientWidth || !over()) return
+  for (const cut of cutsOf(gripName.textContent ?? '').slice(1)) { gripName.dataset.cut = cut; if (!over()) return }
 }
 new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-says'] })
+new ResizeObserver(fitGrip).observe(grip)
 name()
 
 // A panel with more below its fold says so: style.css fades its foot while `more-below` is set.
@@ -109,7 +124,17 @@ document.addEventListener('pointerdown', e => {
 })
 
 const phone = matchMedia(PHONE)
+/** Narrow and short screens (phones, 200% zoom): style.css "Narrow and short screens". */
+const SHORT = matchMedia('(max-width: 699px), (max-height: 599px)')
+/**
+ * Places what moves with the layout. On a phone or at 200% the map's notices ("Nothing further in here…", a link's card
+ * gone) sit at the map's top under the crumbs (style.css), off the cards at its foot: at 320 one covered the third card's
+ * name, at 390 a "waits on" chip, at 200% a card's name and Details. Elsewhere they float over the page's foot.
+ */
 function place() {
+  const notice = $('notice')
+  if (SHORT.matches) $('welcome').after(notice)
+  else $('reader').after(notice)
   if (phone.matches) menu.append(...moved)
   else {
     const search = $('btn-search'), help = $('btn-help')
@@ -119,6 +144,7 @@ function place() {
   }
 }
 phone.addEventListener('change', () => { place(); placeNote() })
+SHORT.addEventListener('change', place)
 place()
 
 /**
