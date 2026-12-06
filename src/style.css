@@ -268,6 +268,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .results .dot.tone-product, .results .dot.tone-root { background: var(--product); }
 #notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--panel); color: var(--title); border: 1px solid var(--line); backdrop-filter: blur(10px); padding: 9px 16px; border-radius: 10px; z-index: 50; max-width: 90vw; }
 #notice[hidden] { display: none; }
+/* on a phone or at 200% the map's notices dock at its top under the crumbs, as a phone's first-visit line does
+   (src/ui/layout.ts place): over the map's foot one covered a card's name (320), a "waits on" chip (390), and at 200% a
+   card's name and Details */
+#stage > #notice { position: absolute; top: 0; left: 0; right: 0; bottom: auto; transform: none; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; background: var(--solid); backdrop-filter: none; font-size: 12px; line-height: 1.2; z-index: 5; }
 /*
  * After Drop or Mark done: 'Dropped "…" · Undo' over the map's foot, between the minimap and the map buttons, never
  * over them or the dock. It floats (.float): landings and fits leave it out.
@@ -480,9 +484,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .results .r-where { grid-column: 2; text-align: left; overflow: visible; }
   .results .r-snip { grid-column: 2; padding-left: 0; white-space: normal; }
   .results .r-snip.in-quote { margin-left: 0; padding-left: 8px; }
-  /* the map's notices dock at its top under the crumbs, as the first-visit line does (src/ui/layout.ts place): over the
-     map's foot one covered a card's name (320) and a "waits on" chip (390) */
-  #stage > #notice { position: absolute; top: 0; left: 0; right: 0; bottom: auto; transform: none; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; background: var(--solid); backdrop-filter: none; font-size: 12px; line-height: 1.2; z-index: 5; }
 }
 /* Under 360 px the folded grip row is tighter, so "Portfolio · 15 products" reads whole beside Details and "Fit all" */
 @media (max-width: 359px) {

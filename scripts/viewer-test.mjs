@@ -8753,7 +8753,7 @@ try {
       check('R17 N3 320, 200%, 390: a quote search, first or second quote, keeps the card\'s heading whole (two lines at 320 and 200%, one at 390) over the quote, the quote before it wholly out of sight or wholly in it', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
 
-    // N4: a phone's map notice (a pinch or + past the ceiling, a link's card gone) sits at the map's top under the crumbs,
+    // N4: a phone's or 200%'s map notice (a pinch, + or a notch that holds, a link's card gone) sits at the map's top under the crumbs,
     // over no card's name and no relation chip (320: a pinch's notice covered the third card's name at the map's foot;
     // 390 a "waits on" chip).
     {
@@ -8765,23 +8765,24 @@ try {
         for (let k = 1; k <= 30; k++) { await touch('touchMove', from + ((to - from) * k) / 30); await p.waitForTimeout(8) }
         await touch('touchEnd', to); await p.waitForTimeout(300)
       }
-      for (const [size, q, how] of [['p320', '?in=p:harbor', 'pinch'], ['p390', '?in=p:harbor', 'pinch'], ['p390', '?in=h:harbor:week', 'pinch'], ['p320', '?in=i:sync-queue', 'plus'], ['p390', '?in=i:sync-queue', 'plus'], ['p320', '?in=i:not-here', 'link']]) {
+      for (const [size, q, how] of [['p320', '?in=p:harbor', 'pinch'], ['p390', '?in=p:harbor', 'pinch'], ['p390', '?in=h:harbor:week', 'pinch'], ['p320', '?in=i:sync-queue', 'plus'], ['p390', '?in=i:sync-queue', 'plus'], ['p320', '?in=i:not-here', 'link'], ['z200', '?in=i:sync-queue', 'plus'], ['z200', '?in=h:harbor:week', 'gap'], ['z200', '?in=i:not-here', 'link']]) {
         const p = await open17(size, q)
         if (how === 'pinch') for (let k = 0; k < 3 && await p.locator('#notice').isHidden(); k++) { await pinch17(p, 30, 111); await rest17(p) }
         if (how === 'plus') { await p.locator('#canvas').focus(); await p.keyboard.press('+'); await rest17(p) }
+        if (how === 'gap') { await p.mouse.move(147, 301); await p.mouse.wheel(0, -100); await rest17(p) }
         const v = await p.evaluate(() => {
           const n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect(), b = n.getBoundingClientRect(), crumbs = document.getElementById('crumbs').getBoundingClientRect()
           const x0 = b.left - s.left, y0 = b.top - s.top, x1 = b.right - s.left, y1 = b.bottom - s.top
           const hit = r => r[0] < x1 && r[0] + r[2] > x0 && r[1] < y1 && r[1] + r[3] > y0
           const names = window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle') && hit(t.box)).map(t => t.text)
           const chips = window.__zbChips().filter(c => hit([c.x, c.y, c.w, c.h])).map(c => `${c.text}@${Math.round(c.y)} under ${Math.round(y1)}`)
-          return { text: n.hidden ? null : n.textContent, top: Math.round(b.top - s.top), under: Math.round(b.top - crumbs.bottom), names, chips }
+          return { text: n.hidden ? null : n.textContent, top: Math.round(b.top - s.top), under: Math.round(b.top - crumbs.bottom), inside: b.left >= s.left - 0.5 && b.right <= s.right + 0.5, names, chips }
         })
-        out.push({ size, q, how, ok: !!v.text && v.top === 0 && v.under >= 0 && v.names.length === 0 && v.chips.length === 0, v })
+        out.push({ size, q, how, ok: !!v.text && v.top === 0 && v.under >= 0 && v.inside && v.names.length === 0 && v.chips.length === 0, v })
         await shot17(p, `N4-${size}-${q}-${how}`)
         await p.context().close()
       }
-      check('R17 N4 320, 390: a phone\'s map notice (pinch, + at an item, a gone link) sits at the map\'s top under the crumbs, over no card\'s name and no chip', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+      check('R17 N4 320, 390, 200%: a map notice (pinch, + at an item, a wheel notch on a gap, a gone link) sits at the map\'s top under the crumbs, off Details, over no card\'s name and no chip', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
     // N4: the grip cuts a name too long for it at a word ("Persist the unsent…", not "Persist the unse…"), and is still
     // named by the whole name.

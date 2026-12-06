@@ -124,14 +124,16 @@ document.addEventListener('pointerdown', e => {
 })
 
 const phone = matchMedia(PHONE)
+/** Narrow and short screens (phones, 200% zoom): style.css "Narrow and short screens". */
+const SHORT = matchMedia('(max-width: 699px), (max-height: 599px)')
 /**
- * Places what moves with the layout. On a phone the map's notices ("Nothing further in here…", a link's card gone) sit
- * at the map's top under the crumbs (style.css), off the cards at its foot: at 320 one covered the third card's name, at
- * 390 a "waits on" chip. Elsewhere they float over the page's foot.
+ * Places what moves with the layout. On a phone or at 200% the map's notices ("Nothing further in here…", a link's card
+ * gone) sit at the map's top under the crumbs (style.css), off the cards at its foot: at 320 one covered the third card's
+ * name, at 390 a "waits on" chip, at 200% a card's name and Details. Elsewhere they float over the page's foot.
  */
 function place() {
   const notice = $('notice')
-  if (phone.matches) $('welcome').after(notice)
+  if (SHORT.matches) $('welcome').after(notice)
   else $('reader').after(notice)
   if (phone.matches) menu.append(...moved)
   else {
@@ -142,6 +144,7 @@ function place() {
   }
 }
 phone.addEventListener('change', () => { place(); placeNote() })
+SHORT.addEventListener('change', place)
 place()
 
 /**
