@@ -393,17 +393,31 @@ export function landmarkPan(spots: readonly Rect[], areas: readonly Rect[], m = 
   return best
 }
 
-/** The share of area `a` that `boxes` cover, sampled on a 24 x 15 grid. */
+/**
+ * The share of area `a` that `boxes`, moved by (dx, dy), cover: the area of their union clipped to it, exactly. (A 24 x
+ * 15 sample read a 390 phone's three products, one cut 43 px at the top, as 52% where they showed 47%.)
+ */
 export function coverShare(boxes: readonly Rect[], [ax, ay, aw, ah]: Rect, dx = 0, dy = 0): number {
   if (aw <= 0 || ah <= 0) return 0
-  let hit = 0
-  for (let i = 0; i < 24; i++) {
-    for (let j = 0; j < 15; j++) {
-      const x = ax + ((i + 0.5) * aw) / 24 - dx, y = ay + ((j + 0.5) * ah) / 15 - dy
-      if (boxes.some(([bx, by, bw, bh]) => x >= bx && y >= by && x <= bx + bw && y <= by + bh)) hit++
-    }
+  const clipped: [number, number, number, number][] = []
+  for (const [bx, by, bw, bh] of boxes) {
+    const x0 = Math.max(ax, bx + dx), y0 = Math.max(ay, by + dy), x1 = Math.min(ax + aw, bx + dx + bw), y1 = Math.min(ay + ah, by + dy + bh)
+    if (x1 > x0 && y1 > y0) clipped.push([x0, y0, x1, y1])
   }
-  return hit / 360
+  // Slabs between every box's left and right edge; in each, the length of the union of the boxes' spans down.
+  const xs = [...new Set(clipped.flatMap(c => [c[0], c[2]]))].sort((a, b) => a - b)
+  let covered = 0
+  for (let s = 0; s + 1 < xs.length; s++) {
+    const spans = clipped.filter(c => c[0] <= xs[s] && c[2] >= xs[s + 1]).map(c => [c[1], c[3]]).sort((a, b) => a[0] - b[0])
+    let len = 0, top = -Infinity
+    for (const [y0, y1] of spans) {
+      if (y1 <= top) continue
+      len += y1 - Math.max(y0, top)
+      top = y1
+    }
+    covered += len * (xs[s + 1] - xs[s])
+  }
+  return covered / (aw * ah)
 }
 
 /**
@@ -411,18 +425,25 @@ export function coverShare(boxes: readonly Rect[], [ax, ay, aw, ah]: Rect, dx = 
  * `least` of it), the pan (screen px, to add to every position) that brings a face whole into it `m` px in (revealPan) and
  * so covers the most of it, a pan as long as the area's diagonal costing a tenth of the area; null where none covers a
  * twentieth more than now (1440 Q3 2027 dragged off left 75% of the stage blank under one row of cut cards; a 390 fling,
- * 55% of the stage black, its cards hard against one edge).
+ * 55% of the stage black, its cards hard against one edge). The share is measured over `over` (by default the area): the
+ * whole map the clear areas span, so a strip of cards over the minimap's corner is no fill (1440, a minimap drag into the
+ * program's empty corner rested with 14% of the stage covered, 16% of the band above the minimap).
  */
-export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 12): [number, number] | null {
-  const now = coverShare(faces, area)
+export function fillPan(faces: readonly Rect[], area: Rect, least: number, m = 12, over: Rect = area): [number, number] | null {
+  const now = coverShare(faces, over)
   if (now >= least) return null
   const diag = Math.hypot(area[2], area[3])
+  // Each face brought whole into the area, and steps of a quarter and a half of the area each way: the cards beside a
+  // face too wide to bring whole (a neighbouring product's band and the columns under it) come in by part.
+  const pans: [number, number][] = faces.map(f => revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m))
+  for (const i of [-0.5, -0.25, 0, 0.25, 0.5]) for (const j of [-0.5, -0.25, 0, 0.25, 0.5]) pans.push([i * area[2], j * area[3]])
+  // A pan that brings the cover to `least` beats every one that does not, however near (390: the nearest gain rested
+  // Harbor's Later at 55% by this sample and 49% of the stage); among the same kind the cover wins, less a little for the way.
   let best: { pan: [number, number]; k: number; score: number } | null = null
-  for (const f of faces) {
-    const pan = revealPan([f[0], f[1], Math.min(f[2], area[2] - 2 * m), Math.min(f[3], area[3] - 2 * m)], area, m)
+  for (const pan of pans) {
     const d = Math.hypot(...pan)
     if (d < 1) continue
-    const k = coverShare(faces, area, pan[0], pan[1]), score = k - (0.1 * d) / diag
+    const k = coverShare(faces, over, pan[0], pan[1]), score = (k >= least ? 1 : 0) + k - (0.1 * d) / diag
     if (!best || score > best.score) best = { pan, k, score }
   }
   return best && best.k >= now + 0.05 ? best.pan : null
@@ -510,24 +531,41 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
  * stage, else the card inside it that holds the stage's centre and covers `least`, else the largest of those covering
  * `share`, and so on no deeper than `depth`
  * cards. So a long drag from Harbor's Later that leaves Ledgerly over 41% of a 390 phone's map, and no other product on
- * it, names Ledgerly, not "Portfolio · 3 products".
+ * it, names Ledgerly, not "Portfolio · 3 products". A drag names a product or a column; an epic or an item (`kinds.card`)
+ * only where its face covers CARD_NAMED of the stage (320: a flick off Harbor named "Stop the white flash…" with three
+ * equal week cards on the map); and no deeper than `depth`, except one column further where it fills COLUMN_FILLS.
  */
-export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, share = 0.25, least = 0.15): number[] {
-  const out = [...from]
+export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, kinds: PannedKinds = {}, share = 0.25, least = 0.15): number[] {
   const cover = (c: number) => {
     const [x, y, w, h] = map.rect(c)
     return (Math.max(0, Math.min(x + w, W) - Math.max(x, 0)) * Math.max(0, Math.min(y + h, H) - Math.max(y, 0))) / (W * H)
   }
   const mid = (c: number) => { const [x, y, w, h] = map.rect(c); return W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h }
+  const named = (c: number) => !kinds.card?.(c) || cover(c) >= CARD_NAMED
+  // The cards that still hold the view are kept only while an epic or an item among them shows its face over half the stage.
+  const out = [...from]
+  while (out.length > 1 && !named(out.at(-1)!)) out.pop()
   while (out.length < depth) {
-    const kids = map.children(out.at(-1)!).map(c => ({ c, k: cover(c) }))
+    const kids = map.children(out.at(-1)!).filter(named).map(c => ({ c, k: cover(c) }))
     const big = kids.filter(k => k.k >= share)
     const next = big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
     if (next == null) break
     out.push(next)
   }
+  // One level further only for a column that fills the stage (1440, Trailhead named while only its This week showed).
+  if (out.length >= depth) {
+    const col = map.children(out.at(-1)!).find(c => !!kinds.column?.(c) && cover(c) > COLUMN_FILLS)
+    if (col != null) out.push(col)
+  }
   return out
 }
+
+/** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
+export interface PannedKinds { card?(i: number): boolean; column?(i: number): boolean }
+/** The least share of the stage an epic's or an item's face covers for a drag to name it the place. */
+export const CARD_NAMED = 0.5
+/** The share of the stage over which a column is named the place after a drag, one level under the place before it. */
+export const COLUMN_FILLS = 0.8
 
 /**
  * The map stage as a landing sees it: its size in CSS px and the parts of it nothing floats over (the minimap, the

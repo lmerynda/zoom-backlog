@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, findPlace, pannedPlace, type Rect } from './zoom/logic.ts'
+import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
@@ -281,6 +281,9 @@ export class Renderer {
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
   private bands: { i: number; r: [number, number, number, number] }[] = []
+
+  /** Whether open card i's header band was drawn on the last frame: an open card whose band is not drawn reads as ground. */
+  bandDrawn(i: number): boolean { return this.bands.some(b => b.i === i) }
   /** This frame's drawn words (every card's name, counts, goals, quotes), in screen coordinates: a chip never sits on them. */
   private words: [number, number, number, number][] = []
   /** This frame's foot line per card ("2 quotes", "0 of 3 done"), in screen coordinates: a "+1 link" stub sits on it, at its right. */
@@ -918,8 +921,17 @@ export class Renderer {
    */
   hereZ = NaN
 
-  /** The deepest the place has been since the zoom last changed (findHere). */
+  /** The deepest the place has been since the zoom last changed or the page last set it (findHere, setPlace). */
   private panDepth = 0
+
+  /**
+   * The page sets the place (a go-to flying or resting where it landed): a drag from here goes no deeper than it
+   * (findHere). Before, the depth kept was the deepest card the renderer itself had found on the landing's first frame:
+   * at 320 Harbor's landing kept 4, and a flick named an item two levels under Harbor.
+   */
+  setPlace(here: number[]) { this.here = here; this.panDepth = here.length; this.placeSet = true }
+  /** The page set the place for the coming frame (setPlace). */
+  private placeSet = false
 
   /** How far the view is past card i's landing zoom (a ratio), set by the page on a desktop map only (logic.ts findPlace). */
   landed: ((i: number) => number) | null = null
@@ -931,7 +943,12 @@ export class Renderer {
    * makes its neighbour the place).
    */
   private findHere(): number[] {
-    const W = this.cam.w, H = this.cam.h
+    const W = this.cam.w, H = this.cam.h, t = this.tree, set = this.placeSet
+    this.placeSet = false
+    // After a drag a product or a column is named; an epic or an item only over half the stage (logic.ts pannedPlace),
+    // unless it is the place already (1920, an item at its ceiling held a notch and the place went back up to its epic).
+    const was = this.here
+    const kinds: PannedKinds = { card: i => !t.nodes[i].cell && t.nodes[i].kind !== 'product' && !was.includes(i), column: this.landed ? i => !!t.nodes[i].cell : undefined }
     const pan = Math.abs(Math.log(this.cam.z / this.hereZ)) < 1e-6
     // How deep the place was before the view was moved at this zoom: a drag that took it to the portfolio may go back in so far.
     this.panDepth = pan ? Math.max(this.panDepth, this.here.length) : 0
@@ -951,15 +968,21 @@ export class Renderer {
       const rival = this.tree.children[held.at(-2)!].filter(c => c !== me).reduce((b, c) => (b < 0 || seen(c) > seen(b) ? c : b), -1)
       if (rival > 0 && (seen(rival) > seen(me) + 0.05 || (seen(rival) >= seen(me) - 0.05 && kids(rival) > kids(me) + 0.05))) {
         const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i] }
-        return pannedPlace(map, W, H, [...held.slice(0, -1), rival], Math.max(this.panDepth, held.length))
+        return pannedPlace(map, W, H, [...held.slice(0, -1), rival], Math.max(this.panDepth, held.length), kinds)
       }
     }
-    if (pan && held === this.here && held.length > 1) return held
+    // A place kept by a drag where one of its columns now fills the stage (1440 Trailhead with only This week showing) is
+    // that column (logic.ts COLUMN_FILLS); never on the frame the page set the place, and only on a desktop map: a map read
+    // by width keeps a product's landing the place under a drag down its columns (320, Harbor; round nine K1).
+    if (pan && held === this.here && held.length > 1) {
+      const col = set || !this.landed ? -1 : this.tree.children[held.at(-1)!].find(c => !!this.tree.nodes[c].cell && seen(c) > COLUMN_FILLS) ?? -1
+      return col > 0 ? [...held, col] : held
+    }
     const clearW = Math.max(...clearAreas(W, H, this.avoid).map(a => a[2]))
     const map = { rect: (i: number) => this.screenRect(i) as Rect, children: (i: number) => this.tree.children[i], landed: this.landed ?? undefined }
     const found = findPlace(map, W, H, this.anchor ?? [W / 2, H / 2], clearW, held)
     // The place a drag left falls to a card still holding the view, then goes on into the one card the picture shows (logic.ts pannedPlace).
-    if (pan) return pannedPlace(map, W, H, found.slice(0, this.panDepth), this.panDepth)
+    if (pan) return pannedPlace(map, W, H, found.slice(0, this.panDepth), this.panDepth, kinds)
     this.hereZ = this.cam.z
     return found
   }

@@ -7,7 +7,7 @@ import { COLORS, Renderer } from './render.ts'
 import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
-import { Minimap } from './zoom/minimap.ts'
+import { Minimap, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
@@ -203,7 +203,7 @@ class App implements Ctx {
         this.cam.bounds = b
         this.cam.clear = this.stage().clear.reduce<Rect | null>((a, r) => (!a || r[2] * r[3] > a[2] * a[3] ? r : a), null)
       }
-      this.cam.held = this.pointers > 0
+      this.cam.held = this.pointers > 0 || !!this.miniFrom
       const moving = this.cam.step(now, dt)
       // A view put somewhere at once (reduced motion's jump, a link, a refit) is drawn on this frame, with its place,
       // Details, crumbs and address, whichever path put it there: never one landing behind till the pointer moves.
@@ -218,7 +218,7 @@ class App implements Ctx {
         if (this.cam.flying) this.renderer.anchor = null
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
         // card held from before it (a column that spans a phone's width, held after its product's crumb was tapped).
-        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.here = this.where()
+        if (this.aim && (this.cam.flying || this.atAim())) this.renderer.setPlace(this.where())
         // Resting where it landed, the go-to's place is the place a drag from here keeps (render.ts findHere).
         if (this.aim && this.atAim()) this.renderer.hereZ = this.cam.z
         this.dirty = this.renderer.draw(now)
@@ -228,6 +228,8 @@ class App implements Ctx {
       } else if (!this.placed) this.afterDraw()
       // A drag or a fling come to rest and drawn so: it shows a name (landmark).
       if (this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { this.panned = false; this.landmark() }
+      // That rest come to rest (landmark may ease on): the selection belongs where the view is (ownSelection).
+      else if (this.ownAfter && !this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { const k = this.ownAfter; this.ownAfter = null; this.ownSelection(k) }
       // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
       this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
@@ -430,8 +432,13 @@ class App implements Ctx {
     this.pendingFlash = []
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
-    this.minimap.onPick = (x, y) => this.cam.flyTo(x - this.cam.w / this.cam.z / 4, y - this.cam.h / this.cam.z / 4, this.cam.w / this.cam.z / 2, this.cam.h / this.cam.z / 2, performance.now(), 1, 250)
-    this.minimap.onDrag = (x, y) => this.cam.set(x, y, this.cam.z)
+    this.minimap.onPick = (x, y) => this.miniPick(x, y)
+    // A drag on the minimap steers the view at its zoom, as a drag on the map does: let go, it rests as a drag does
+    // (landmark), a step Back returns to where it began, and a selection outside the place it rests in goes.
+    this.minimap.onGrab = () => { this.cam.stop(); this.quietCeiling(); this.miniFrom = this.view() }
+    // Moved by panBy, as a drag on the map: past the map's cards it gives like a rubber band, and let go it eases back.
+    this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.ownAfter = null; this.cam.panBy((this.cam.x - x) * this.cam.z, (this.cam.y - y) * this.cam.z); this.dirty = true }
+    this.minimap.onDrop = () => { this.panned = true; this.landmarked = false; this.ownAfter = 'place'; if (this.miniFrom) this.places.record(this.miniFrom); this.miniFrom = null }
     if (first) {
       this.fitAll(true)
       this.fromAddress()
@@ -1177,6 +1184,7 @@ class App implements Ctx {
     this.ensureFor(i)
     this.renderer.anchor = null
     this.panned = false
+    this.ownAfter = null
     const end = this.flyToView(view(), ms)
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     this.dirty = true
@@ -1273,13 +1281,35 @@ class App implements Ctx {
     // Payments, five notches under its short quarter columns went from z 3.94 to 13.07 on nothing). A gutter between a
     // product's columns still dives on to the nearest column (round seven K1, logic.ts inGutter); a map read by width rests
     // on its landings (restOnLanding).
-    const [x, y, w, hh] = this.rectOf(card), holder = t.parent[card]
-    const gutter = () => t.nodes[holder].kind === 'product' && inGutter({ rect: i => this.rectOf(i), children: i => t.children[i] }, holder, wx, wy)
-    if (!this.builds?.read && tall <= 0 && holder > 0 && !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh) && !gutter()) {
+    // Off every product (the black round a product landed on, a column's margin past the product's edge), the nearest
+    // product is the card: it stops at its landing, never at an item's ceiling for its width (1440 Harbor's landing went
+    // 3.94 to 4.16 on a notch over the margin above its band, saying "Nothing further in here").
+    const [x, y, w, hh] = this.rectOf(card), off = !(wx >= x && wy >= y && wx <= x + w && wy <= y + hh)
+    const holder = off && t.parent[card] === 0 && t.children[card].length ? card : t.parent[card]
+    const gutter = () => holder !== card && t.nodes[holder].kind === 'product' && inGutter({ rect: i => this.rectOf(i), children: i => t.children[i] }, holder, wx, wy)
+    if (!this.builds?.read && tall <= 0 && holder > 0 && off && !gutter()) {
       const l = this.landing(holder, true)
       if (l.node === holder) return { z: l.view[2], card: holder, band: true }
     }
     return { z: this.leafCeiling(card), card }
+  }
+
+  /** How near a card's edge (screen px) a wheel turned beside it, inside the card holding it, counts as on the card. */
+  private static readonly EDGE_PX = 6
+
+  /**
+   * The point a wheel zooms about: (sx, sy), or where it is in a card's padding, EDGE_PX or less outside a card inside
+   * the card holding the point (its ring, the room between it and its column's edge), the nearest point 1 px inside that
+   * card, so the wheel takes it as the card (1440, This week's landing held silently 1 px off "Sync you can trust").
+   */
+  private ontoCard(sx: number, sy: number): [number, number] {
+    const t = this.backlog.tree, [wx, wy] = this.cam.toWorld(sx, sy)
+    const card = ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, wx, wy)
+    if (card <= 0 || t.parent[card] <= 0) return [sx, sy]
+    const [x, y, w, hh] = this.rectOf(card), z = this.cam.z
+    const cx = Math.min(Math.max(wx, x + 1 / z), x + w - 1 / z), cy = Math.min(Math.max(wy, y + 1 / z), y + hh - 1 / z)
+    const d = Math.hypot(cx - wx, cy - wy) * z
+    return d > 0 && d <= App.EDGE_PX + 1 ? this.cam.toScreen(cx, cy) : [sx, sy]
   }
 
   /** The zoom a zoom gesture (the wheel, a pinch, + and -) began at; null between gestures. */
@@ -1303,6 +1333,8 @@ class App implements Ctx {
     this.zoomPlace = this.where()
     this.zoomSteps = 0
     this.stepOnly = false
+    this.holding = false
+    this.pinching = false
     if (this.cam.settled) this.keepFrame(this.zoomPlace.at(-1)!)
     this.quietCeiling()
   }
@@ -1404,6 +1436,11 @@ class App implements Ctx {
   private static readonly STEP_MS = 300
   /** The gesture so far is the one step already under way (zoomBy): its rest is that step's landing. */
   private stepOnly = false
+  /** On a map read by width, the gesture's first step in held where the view rests (zoomBy): the rest of it holds too. */
+  private holding = false
+  /** The zoom gesture is a pinch: the ceiling's notice says how a finger steps out, not Escape. */
+  private pinching = false
+  private static readonly PINCH_OUT = 'pinch out or tap Fit to step out'
 
   /** Zooms by `f` about a screen point; `kind` says what did it: a key press, a wheel notch, or a continuous gesture. */
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2, kind: 'key' | 'notch' | 'free' = 'key') {
@@ -1419,6 +1456,19 @@ class App implements Ctx {
     clearTimeout(this.settleTimer)
     const rest = () => { if (this.pointers > 0) return; if (this.gesturing()) this.settleTimer = window.setTimeout(rest, 120); else this.settleZoom(sx, sy) }
     this.settleTimer = window.setTimeout(rest, 300)
+    // On a map read by width, a notch or + that would only hold where the view rests (restOnLanding, dry: no landing
+    // further in under the point) holds at once and says so, as on a desktop: it never zooms first and eases back
+    // (200%: the product's landing went 1.817 to 2.07 and back, the item's ceiling 11.5 to 12.9 and back). So does
+    // every notch after it in the same gesture.
+    if (f > 1 && kind !== 'free' && this.builds?.read && (fresh ? this.restOnLanding(sx, sy, this.cam.z, undefined, true) : this.holding)) {
+      if (fresh) {
+        const began = this.zoomPlace.at(-1)!
+        this.holding = this.stepOnly = true
+        this.restedAt = [sx, sy]
+        this.ceilingHint(f, Infinity, { z: this.cam.z, card: began, band: began === 0 || this.backlog.tree.children[began].length > 0 }, 'Escape steps out')
+      }
+      return
+    }
     // On a map read by width, a step that begins a gesture starts for its landing at once, never a drift and a pause
     // before it moves: + or - at the press; a wheel notch once no other has followed it within LONE_MS (a burst of
     // notches zooms notch by notch, and rests by where it ends). Past the last landing it stays, and says so.
@@ -1488,8 +1538,14 @@ class App implements Ctx {
     // as over a gap inside a column at its landing; the ceiling's notice says to point at a card (it flew out to the
     // ancestor's landing: 1440 This week 6.49 to Harbor 3.94, the queue 46.26 to its epic 19.76).
     if (c.band && from != null && z >= from * 0.999 && z > c.z * 1.02) return
-    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card the place.
-    if (c.band && z >= c.z * 0.98) { this.flyToPlace(c.card, () => this.landing(c.card, true).view, false); return }
+    // Stopped over a band or a gap at the landing of the card holding it: the view eases to that landing's frame, the card
+    // the place; held still on that landing already, it is not fitted again (1440, Harbor's landing 3.938 to 3.937 over
+    // the margin above its band).
+    if (c.band && z >= c.z * 0.98) {
+      if (from != null && Math.abs(z / from - 1) < 1e-3 && this.where().at(-1) === c.card) return
+      this.flyToPlace(c.card, () => this.landing(c.card, true).view, false)
+      return
+    }
     // A zoom in held still at its ceiling moves nothing: it never pans onto a card holding the place (1440, at the dark
     // flash's landing a second notch over the Sync epic's pinned label panned onto the epic, the place going up to it).
     if (from != null && this.wheelBy > 1 && Math.abs(z / from - 1) < 1e-3) return
@@ -1502,6 +1558,40 @@ class App implements Ctx {
 
   /** A drag or a fling was let go and the view has not come to rest since: at rest it shows a name (landmark). */
   private panned = false
+
+  /** The view before a drag on the minimap began: a step Back returns there. */
+  private miniFrom: View | null = null
+
+  /**
+   * After a drag comes to rest, what the selection must be inside to stay (ownSelection): the place (a drag on the
+   * minimap, a jump to wherever it is let go) or the place's product (a drag on the map); null when nothing waits.
+   */
+  private ownAfter: 'place' | 'product' | null = null
+
+  /**
+   * A drag at rest: a selection outside where it rests goes, so Details, Changes, Rename and the address are about what
+   * the map shows (1440: from Harbor's queue the minimap dragged to Ledgerly, Changes said Harbor Notes and Rename
+   * edited the queue). `within` 'place': it stays only inside the place; 'product': inside the place's product.
+   */
+  private ownSelection(within: 'place' | 'product') {
+    const s = this.renderer.selected, here = this.where(), place = here.at(-1)!, t = this.backlog.tree
+    if (s <= 0 || place === 0) return
+    if (within === 'place' ? s === place || t.isAncestor(place, s) : this.chain(s)[1] === here[1]) return
+    this.renderer.selected = -1
+    this.dirty = true
+    this.refreshPanels()
+  }
+
+  /**
+   * A click on the minimap goes to the place it is on (minimapPlace: a column, else a product) as its link frames it,
+   * as a step Back returns from: a selection inside it stays, any other goes. A click on the black between products
+   * names nothing and does nothing.
+   */
+  private miniPick(wx: number, wy: number) {
+    const t = this.backlog.tree, i = minimapPlace(t, this.world.rect, wx, wy), s = this.renderer.selected
+    if (i <= 0) return
+    this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1)
+  }
 
   /**
    * A drag or a fling at rest: where no card's or band's name is whole in the clear map (a drag let go over a gap inside a
@@ -1516,15 +1606,24 @@ class App implements Ctx {
       // A name is whole, but a rest that leaves the map mostly empty (a 13 px label in a corner over 80% blank at 1440;
       // over half the stage black on a phone) eases at the same zoom to bring cards in (logic.ts fillPan). On a desktop a
       // card counts by its face, an open one by its band; on a phone an open card counts whole, a product not at all: what
-      // is empty there is the black between products.
-      const phone = matchMedia(PHONE).matches, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
+      // is empty there is the black between products. At the portfolio the products are the cards, counted whole (390: a
+      // drag rested 70% black, its cards counted as none).
+      const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = []
       for (let i = 1; i < t.nodes.length; i++) {
-        if (r.innerShown(t.parent[i]) < 0.5 || (phone && t.nodes[i].kind === 'product')) continue
+        if (r.innerShown(t.parent[i]) < 0.5 || (phone && !portfolio && t.nodes[i].kind === 'product')) continue
         const [x, y, w, hh] = r.screenRect(i)
         if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
+        // An open card on the stage whose band is not drawn (a phone's Done column cut above its band: one card over an
+        // empty stage, counted as 90% covered) is ground: only the cards drawn in it count.
+        const onStage = x < s.w && y < s.h && x + w > 0 && y + hh > 0
+        if (phone && r.innerShown(i) >= 0.5 && onStage && !r.bandDrawn(i)) continue
         faces.push(!phone && r.innerShown(i) >= 0.5 ? [x, y, w, hh * headerShare(t, i)] : [x, y, w, hh])
       }
-      const fill = fillPan(faces, area, phone ? 0.5 : 0.15)
+      const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
+      const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
+      // A phone wants half its map covered: the ease fires under 55%, a margin over half, and takes a pan that reaches it
+      // where one does.
+      const fill = fillPan(faces, area, phone ? 0.55 : 0.15, 12, span)
       if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
       return
     }
@@ -1535,8 +1634,16 @@ class App implements Ctx {
       if (w >= 60) spots.push([x, y, w, Math.min(hh, Math.max(140, 0.3 * tall))])
     }
     const pan = landmarkPan(spots, areas)
-    if (pan && Math.hypot(...pan) >= 1) this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
+    if (pan && Math.hypot(...pan) >= 1) {
+      this.flyToView([this.cam.x - pan[0] / this.cam.z, this.cam.y - pan[1] / this.cam.z, this.cam.z])
+      // Once that ease rests, the rest is looked at once more, a name now whole: the map may still be mostly empty (390,
+      // Harbor's Done cut above its card's name: the ease brought "Ship the Tuesday release" in over a 73% empty stage).
+      if (!this.landmarked) { this.landmarked = true; this.panned = true }
+    }
   }
+
+  /** The rest after this drag has been looked at once already (landmark): an ease that brought a name in is looked at once more, never again. */
+  private landmarked = false
 
   /**
    * On a map that reads products by width, a zoom gesture at rest about screen point (sx, sy) eases to the nearest
@@ -1546,14 +1653,16 @@ class App implements Ctx {
    * in view), except that from the portfolio a product lands top first. Stepping back out to a landing the gesture began
    * inside returns to the frame the view left it at (leftView). On past an item's landing it eases back to it: its frame
    * is the last landing (the ceiling's notice says so). False with no product on the map. `ms`: the flight's length.
+   * With `dry`, nothing moves: whether a step in from here holds (the landing it would rest on is the one the view rests
+   * on, or one it would go back out to), so a notch that holds never zooms first (200%: 1.817 to 2.07 and back).
    */
-  private restOnLanding(sx: number, sy: number, from: number | null, ms?: number): boolean {
+  private restOnLanding(sx: number, sy: number, from: number | null, ms?: number, dry = false): boolean {
     const builds = this.builds!, read = builds.read!, t = this.backlog.tree, stage = this.stage(), steps = this.zoomSteps ?? 0
     const [ax, ay] = this.cam.toWorld(sx, sy)
     const tall = this.renderer.tallAt(sx, sy)
     const line = this.chain(tall > 0 ? tall : ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
     const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
-    if (P <= 0) { if (this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
+    if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
     const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
     // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
@@ -1562,7 +1671,9 @@ class App implements Ctx {
     if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: pw * l.view[2] }) }
     // The landing the gesture began on: the deepest of these holding the place it began in (a sibling item under the
     // fingers, beside the epic landed on, counts from their column).
-    const start = rungs.reduce((b, r, k) => (r.node === 0 || this.zoomPlace.includes(r.node) ? k : b), 0)
+    // A step in counts from the deepest landing the view is already as deep as, so it goes in under the pointer, never to
+    // a neighbour's landing at the same zoom (200%: at This week's landing a notch over This month went to This month).
+    const start = rungs.reduce((b, r, k) => (r.node === 0 || this.zoomPlace.includes(r.node) || (steps > 0 && from != null && r.w <= pw * from * 1.001) ? k : b), 0)
     const to = restRung(start, now, rungs, steps)
     if (!to) return false
     // A zoom in never goes back out: a landing it would rest on that is shallower than where it began, or a card holding
@@ -1571,11 +1682,12 @@ class App implements Ctx {
     // the white flash…", then "Move Export…" at the same zoom). The view holds where the gesture began, and says so.
     const began = this.zoomPlace.at(-1)!, inward = steps > 0 || (steps === 0 && from != null && this.cam.z > from * 1.001)
     const still = !!this.restedAt && Math.hypot(sx - this.restedAt[0], sy - this.restedAt[1]) < 4
-    const back0 = to.node !== began && (to.node === 0 || t.isAncestor(to.node, began) || (from != null && to.w < pw * from * 0.999) || (began > 0 && !t.children[began].length && still))
+    const back0 = to.node !== began && (to.node === 0 || t.isAncestor(to.node, began) || (from != null && to.w < pw * from * (steps > 0 ? 1.001 : 0.999)) || (began > 0 && !t.children[began].length && still))
+    if (dry) return inward && from != null && (back0 || (to.node === began && this.atAim()))
     if (inward && from != null && this.zoomView && back0) {
       const v = this.zoomView
       this.aimAt(began, () => v, ms)
-      this.ceilingHint(2, Infinity, { ...this.zoomCeiling(sx, sy), band: !(began > 0 && !t.children[began].length) }, 'Escape steps out')
+      this.ceilingHint(2, Infinity, { ...this.zoomCeiling(sx, sy), band: !(began > 0 && !t.children[began].length) }, this.pinching ? App.PINCH_OUT : 'Escape steps out')
       this.restedAt = [sx, sy]
       return true
     }
@@ -1626,22 +1738,29 @@ class App implements Ctx {
   /** The card the zoom last stopped at its ceiling on, so the hint is said once per stop; -1 once the zoom backs off. */
   private stoppedAt = -1
 
-  /** Zooming past the ceiling says once that there is nothing further (or, stopped at a card holding cards, how to go on), and how to step out. */
+  /**
+   * Zooming past the ceiling says once, and truly, why it stops, and how to step out: "Nothing further in here" only at an
+   * item's ceiling (the place the gesture began in is an item, or the zoom stopped on one under the pointer); anywhere
+   * else (a band, a gap, the margin round a column or a product landed on) there are cards further in: "Point at a card
+   * to go further in" (1440, This week's margin said "Nothing further" beside its three cards).
+   */
   private ceilingHint(f: number, wanted: number, ceiling: { z: number; card: number; band?: boolean }, out: string) {
     if (f < 1) { this.stoppedAt = -1; return }
     if (f === 1 || wanted <= ceiling.z * 1.001) return
     if (this.stoppedAt === ceiling.card) return
     this.stoppedAt = ceiling.card
-    this.notice(`${ceiling.band ? 'Point at a card to go further in' : 'Nothing further in here'}; ${out}.`)
+    const t = this.backlog.tree, leaf = (i: number) => i > 0 && !t.children[i].length
+    const nothing = leaf(this.zoomPlace.at(-1)!) || (!ceiling.band && leaf(ceiling.card))
+    this.notice(`${nothing ? 'Nothing further in here' : 'Point at a card to go further in'}; ${out}.`)
   }
 
   /** Fingers or mouse buttons down on the map, and when the wheel last turned (performance.now()). */
   private pointers = 0
   private wheelAt = -Infinity
 
-  /** A gesture is under way: a finger or the mouse is down on the map, or a wheel is turning or still easing in. */
+  /** A gesture is under way: a finger or the mouse is down on the map or dragging the minimap, or a wheel is turning or still easing in. */
   private gesturing(): boolean {
-    return this.pointers > 0 || this.cam.zooming || performance.now() - this.wheelAt < 250
+    return this.pointers > 0 || !!this.miniFrom || this.cam.zooming || performance.now() - this.wheelAt < 250
   }
 
   /** The zoom at which the whole portfolio fills the view: zooming out stops at 0.6 of it. */
@@ -1658,7 +1777,7 @@ class App implements Ctx {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
       const r = canvas.getBoundingClientRect()
       // One notch zooms the same step at every page zoom and screen (logic.ts wheelFactor).
-      const sx = e.clientX - r.left, sy = e.clientY - r.top
+      const [sx, sy] = this.ontoCard(e.clientX - r.left, e.clientY - r.top)
       this.zoomBy(wheelFactor(dy, e.ctrlKey), sx, sy, e.ctrlKey || Math.abs(dy) < 33 ? 'free' : 'notch')
     }, { passive: false })
     // Every finger or pointer on the map. One drags (a tap selects, two quick taps dive); two pinch, zooming
@@ -1684,6 +1803,7 @@ class App implements Ctx {
       const [wx, wy] = this.cam.toWorld(ax, ay)
       this.zoomStarts()
       this.zoomSteps = null
+      this.pinching = true
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
@@ -1694,6 +1814,7 @@ class App implements Ctx {
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
       this.quietCeiling()
+      this.ownAfter = null
       pts.set(e.pointerId, local(e))
       this.pointers = pts.size
       if (pts.size === 2) { startPinch(); return }
@@ -1708,7 +1829,7 @@ class App implements Ctx {
       const f = pair(), d = f.d, mx = f.mx + p.ox, my = f.my + p.oy
       // A ceiling never pulls the zoom under where the pinch began: a spread holds or zooms in, only a pinch in zooms out.
       const want = p.z0 * (d / p.d0), c = this.zoomCeiling(mx, my), ceiling = { ...c, z: Math.max(c.z, this.floorZoom(), p.z0) }
-      this.ceilingHint(want / this.cam.z, want, ceiling, 'pinch out or tap Fit to step out')
+      this.ceilingHint(want / this.cam.z, want, ceiling, App.PINCH_OUT)
       const z = Math.min(Math.max(want, this.floorZoom() * 0.6), ceiling.z)
       this.cam.set(p.wx - (mx - this.cam.w / 2) / z, p.wy - (my - this.cam.h / 2) / z, z)
       this.renderer.anchor = [mx, my]
@@ -1756,6 +1877,7 @@ class App implements Ctx {
       } else {
         if (e.timeStamp - lastMove < 60) this.cam.release(vx, vy)
         this.panned = true
+        this.landmarked = false
       }
       down = null
       canvas.style.cursor = 'grab'

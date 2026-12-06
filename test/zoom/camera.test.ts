@@ -18,6 +18,19 @@ describe('a flight says where it lands', () => {
     expect(c.flying).toBe(false)
     expect(c.destination).toBeNull()
   })
+  it('pans straight at the same zoom, never bowing out on the way, within two views; further it bows', () => {
+    const near = cam(700), at = (c: Camera, s: number) => { c.set(0, 0, 1); return c.flyTo(-500 + s, -250, 1000, 500, 0, 1) }
+    at(near, 900)
+    let least = Infinity
+    for (let t = 0; t <= 1000; t += 16) { near.step(t, 16); least = Math.min(least, near.z) }
+    expect(least).toBeCloseTo(1, 9)
+    expect(near.x).toBeCloseTo(900)
+    const far = cam(700)
+    at(far, 5000)
+    least = Infinity
+    for (let t = 0; t <= 1000; t += 16) { far.step(t, 16); least = Math.min(least, far.z) }
+    expect(least).toBeLessThan(0.9)
+  })
   it('lands on the spot it is at for a zero-length flight', () => {
     const c = cam(700)
     const [x, y, z] = c.flyTo(-500, -250, 1000, 500, 0, 1)
