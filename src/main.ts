@@ -1330,8 +1330,11 @@ class App implements Ctx {
    * zoom free (round seven K1); a map read by width steps landing to landing, and there a gutter is a gap that holds.
    * On a desktop short of the place's landing (wheeled part way in) the place is not landed on yet: its own band and
    * body go on in to it, as the card holding it would.
+   * A pinch (`pinch`) goes on in an item up to its open ceiling (leafCeiling), as a pinch on its grip did, and from a
+   * gutter to the nearest column on a map read by width too: two fingers straddle the gutter between the columns they
+   * aim at (390 Payments by width: a spread mid-way between This week and This month held).
    */
-  private zoomTarget(sx: number, sy: number): number {
+  private zoomTarget(sx: number, sy: number, pinch = false): number {
     const t = this.backlog.tree
     let place = this.where().at(-1)!
     while (!this.builds?.read && place > 0 && this.cam.z < this.landing(place, true).view[2] * 0.98) place = t.parent[place]
@@ -1344,8 +1347,8 @@ class App implements Ctx {
     if (under !== place) return -1
     // On an item, the last landing, a zoom goes on only short of that landing; landed on, it holds and says so, as + does
     // (1440, a notch on the queue's band zoomed 46 to 55, reflowing its face, before "Nothing further").
-    if (!t.children[place].length) return this.cam.z < this.landing(place).view[2] * 0.99 ? place : -1
-    return !this.builds?.read && t.nodes[place].kind === 'product' && inGutter(cards, place, wx, wy) ? ceilingCard(cards, wx, wy) : -1
+    if (!t.children[place].length) return this.cam.z < (pinch ? this.leafCeiling(place) * 0.999 : this.landing(place).view[2] * 0.99) ? place : -1
+    return (pinch || !this.builds?.read) && t.nodes[place].kind === 'product' && inGutter(cards, place, wx, wy) ? ceilingCard(cards, wx, wy) : -1
   }
 
   /** The card the zoom gesture under way may go into (zoomTarget), resolved where it began; -1 where it holds. */
@@ -2002,7 +2005,7 @@ class App implements Ctx {
       this.pinching = true
       // What it may go into, and its notice, come from the wheel's target test, resolved once where the fingers began
       // (zoomTarget): a spread over a band, a gap or a neighbour's sliver holds, as a notch there does.
-      this.target = this.zoomTarget(ax, ay)
+      this.target = this.zoomTarget(ax, ay, true)
       pinch = { d0: d, z0: this.cam.z, wx, wy, ox: ax - mx, oy: ay - my }
       pinched = true
       down = null
