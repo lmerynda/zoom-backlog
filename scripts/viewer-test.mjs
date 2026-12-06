@@ -9308,9 +9308,9 @@ try {
       check('R18 F1 390/320 This week panned 20-50%: no cut card 64 x 40 px or more on the map is its icon alone; each names itself in whole words ("Cap the / image / cache…")', bad.length === 0 && named.some(n => n.startsWith('p390 0.3 Cap the')), `${bad.slice(0, 4).join(' | ')} ; named ${named.slice(0, 3).join(' | ')}`)
     }
 
-    // F2: 1440 Payments Q3 with the refunds epic selected: its amber link to Five new currencies ends at that card where the
-    // card says its name (65 px of it: "Five / new…"), and where 40 px of it is too little for a word, the line stops at its
-    // edge and a chip names where it goes (it ended on a sliver showing only an icon).
+    // F2: 1440 Payments Q3 with the refunds epic selected: its amber link to Five new currencies ends at that card. Where the
+    // sliver is too narrow for eight letters of whole words (65 px: "Five / new…" is seven; 40 px: none), the card says no
+    // name, so the line stops at its edge and a chip names where it goes (it ended on a sliver showing only an icon).
     {
       const r = {}
       for (const dx of [0, 25]) {
@@ -9326,7 +9326,7 @@ try {
         if (dx === 25) await shot18(p, 'F2-1440-q3-sliver')
         await p.context().close()
       }
-      check('R18 F2 1440 Payments Q3: the epic\'s link ends on Five new currencies where its name is drawn ("Five / new…"); on a 40 px sliver with none, a chip names where it goes', r[0].on && !!r[0].name && !r[25].name && /^blocks: /.test(r[25].chip ?? ''), JSON.stringify(r))
+      check('R18 F2 1440 Payments Q3: the epic\'s link ends on Five new currencies at 65 px and 40 px of it; where the card draws no name, a chip names where it goes', [0, 25].every(d => r[d].on && (!!r[d].name || /^blocks: \S+ \S+/.test(r[d].chip ?? ''))) && !r[25].name, JSON.stringify(r))
     }
 
     // F3: one link behind a chip names its card, cut on a word ("blocks: Merge edits…"), and no chip lies on a card's foot

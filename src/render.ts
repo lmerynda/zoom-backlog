@@ -145,9 +145,9 @@ const PEEK_ICON_PX = 12, PEEK_PAD = 8
 const NAMED_W = 40, NAMED_H = 22
 /**
  * A pinned label its spot cannot hold whole says its first whole words and "…", at least this many letters of them
- * (wholeWords): "Cap the / image cache / on older…" in 390's cut This month, where a card drew only its icon; "A…" says nothing.
+ * (wholeWords): "Cap the / image cache / on older…" in 390's cut This month, where a card drew only its icon; "This…" or "Old…" says nothing (round thirteen: eight letters at least).
  */
-const LABEL_LEAST = 3
+const LABEL_LEAST = 8
 /** An epic in the place whose items would be named under this many CSS px stays folded (open). */
 const FOLD_PX = 14
 /**
