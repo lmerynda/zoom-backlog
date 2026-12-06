@@ -1498,10 +1498,13 @@ export class Renderer {
     const n = d.quotes.length
     const cols = two && n > 1 && wrap >= 2 * 210 + gap ? 2 : 1, qw = (wrap - (cols - 1) * gap) / cols
     const qtext = d.quotes.map(q => `“${q.evidence.quote}”`)
-    // Each citation keeps room for "Read ›" at the end of its line: one too long for both takes a second line, so the cue
-    // is on every quote card (a phone's quote cards dropped it where the citation filled the line).
-    const citeRoom = qw - 24 - (this.width(READ_CUE, false) * CS) / FONT_PX - 8
-    const cites = d.quotes.map(q => this.wrap(citeText(q), CS, true, citeRoom, 2).length)
+    // Each citation keeps room for "Read ›" at the end of its line, so the cue is on every quote card (a phone's quote cards
+    // dropped it where the citation filled the line). One too long for both keeps its line whole across the card and "Read ›"
+    // takes its own row under it: never "line 5" alone under "Planning call, 24 Nov" with the cue beside it (1440 item).
+    // `cites` counts each card's rows for both; `citeRoom` is each citation's room.
+    const cueRoom = qw - 24 - (this.width(READ_CUE, false) * CS) / FONT_PX - 8
+    const citeRoom = d.quotes.map(q => ((this.width(citeText(q), true) * CS) / FONT_PX <= cueRoom ? cueRoom : qw - 24))
+    const cites = d.quotes.map((q, k) => this.wrap(citeText(q), CS, true, citeRoom[k], 2).length + (citeRoom[k] === cueRoom ? 0 : 1))
     const qh = qtext.map((t, k) => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + cites[k] * CS * 1.2 + 10)
     const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
     const legible = CS * kk >= META_PX
@@ -1726,9 +1729,9 @@ export class Renderer {
           g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 3 : 1.5, color: COLORS.quote, alpha: o.alpha })
           g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
           this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
-          this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - cites[k] * CS * 1.2, wrap: citeRoom, maxLines: 2, size: CS, color: metaColor(COLORS.quote), bold: true })
-          // A quiet cue that the card opens its source, at the end of the citation's last line (facePlan keeps it room): a touch
-          // screen has no hover.
+          this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - cites[k] * CS * 1.2, wrap: citeRoom[k], maxLines: 2, size: CS, color: metaColor(COLORS.quote), bold: true })
+          // A quiet cue that the card opens its source, at the end of the citation's last line (facePlan keeps it room) or on
+          // its own row under it: a touch screen has no hover.
           this.text(i, `qr${k}`, READ_CUE, { ...b, lx: lx + qw - 10, ly: y + rh - 10 - CS * 1.2, wrap: qw, size: CS, color: metaColor(COLORS.quote), right: true })
           if (o.alpha > 0.3 && d.productId) this.quoteCards.push({ x: sx, y: sy, w: sw, h: sh, node: i, productId: d.productId, evidence: q.evidence })
           shown++

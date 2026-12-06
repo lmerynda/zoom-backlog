@@ -4331,11 +4331,12 @@ try {
       for (const t of v.words.filter(w => /^q\d+$/.test(w.role))) {
         const k = t.role.slice(1), cite = v.words.find(w => w.id === t.id && w.role === `qc${k}`), cue = v.words.find(w => w.id === t.id && w.role === `qr${k}`)
         if (!cite || !cue) { bad.push(`${t.id} quote ${k}: ${cite ? 'no "Read ›"' : 'no citation'}`); continue }
-        const last = cite.box[1] + cite.box[3] - cue.box[3]
-        if (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4)) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
+        // On its own row just under the citation (round seventeen F2: a citation too long to share its line with the cue).
+        const last = cite.box[1] + cite.box[3] - cue.box[3], row = Math.abs(cue.box[1] - (cite.box[1] + cite.box[3])) <= 2
+        if (!row && (Math.abs(cue.box[1] - last) > 2 || (!cite.text.includes('\n') && cue.box[0] < cite.box[0] + cite.box[2] + 4))) bad.push(`${t.id} quote ${k}: cue at ${cue.box.map(Math.round)} beside citation ${cite.box.map(Math.round)}`)
       }
       const cut = v.words.filter(t => ['foot', 'hfoot', 'block'].includes(t.role) && t.text.includes('…')).map(one8)
-      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
+      check(`R8 L9 ${name}: every quote card says "Read ›" on its citation's last line or the row under it, and no foot is cut short`, v.words.some(w => /^q\d+$/.test(w.role)) && bad.length === 0 && cut.length === 0, `${bad.slice(0, 3).join(' | ')}; ${cut.slice(0, 3).join(' | ')}`)
       await shot8(p, `L9-${name}`)
       await p.context().close()
     }
@@ -8672,6 +8673,26 @@ try {
       await p.context().close()
       await post17([{ op: 'item.update', id: 'export-menu', before: { title: long }, after: { title: was } }])
     }
+
+    // F2: a quote card's citation keeps "· line N" with its source, and "Read ›" sits at the end of its line or on its own row
+    // under it: never "line 5" alone under "Planning call, 24 Nov" with the cue beside it (1440 item open face; 200%).
+    const cites17 = {}
+    for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
+      const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
+      const r = await p.evaluate(() => {
+        const ws = window.__zbText().filter(t => t.alpha > 0.5 && /^q[cr]\d+$/.test(t.role))
+        return ws.filter(t => t.role.startsWith('qc')).map(c => {
+          const cue = ws.find(t => t.role === `qr${c.role.slice(2)}`), lines = c.text.split('\n'), lh = c.box[3] / lines.length
+          const alone = lines.some(l => /^lines? \d+( to \d+)?$/.test(l))
+          const placed = !!cue && (cue.box[1] >= c.box[1] + c.box[3] - 1 || (cue.box[1] >= c.box[1] + c.box[3] - lh - 1 && cue.box[0] >= c.box[0] + c.box[2] + 4))
+          return { cite: c.text.replace('\n', ' / '), alone, placed }
+        })
+      })
+      cites17[size] = r
+      if (size === 'd1440') await shot17(p, 'F2-1440-item')
+      await p.context().close()
+    }
+    check('R17 F2 queue item at 1440, 1920, 200%, 390, 320: each citation keeps "line N" with its source, its "Read ›" at its line\'s end or on its own row', Object.values(cites17).every(r => r.length >= 1 && r.every(c => !c.alone && c.placed)), JSON.stringify(cites17))
   }
   // ======== end round seventeen faces
 
