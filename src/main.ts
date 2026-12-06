@@ -8,7 +8,7 @@ import { Camera } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowTarget, inGutter, landmarkPan, coverPan, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -221,16 +221,19 @@ class App implements Ctx {
         if (this.aim && (this.cam.flying || this.atAim())) this.renderer.setPlace(this.where())
         // Resting where it landed, the go-to's place is the place a drag from here keeps (render.ts findHere).
         if (this.aim && this.atAim()) this.renderer.hereZ = this.cam.z
+        // Resting where a move came to rest, the place settle read off the stage is the place drawn, kept as it is.
+        else if (this.atRest()) { this.renderer.setPlace(this.where(), true); this.renderer.hereZ = this.cam.z }
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
         this.afterDraw()
       } else if (!this.placed) this.afterDraw()
-      // A drag or a fling come to rest and drawn so: it shows a name (landmark).
-      if (this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { this.panned = false; this.landmark() }
-      // That rest come to rest (landmark may ease on): the selection belongs where the view is (ownSelection).
-      else if (this.ownAfter && !this.panned && this.cam.settled && !moving && !this.dirty && !this.gesturing()) { const k = this.ownAfter; this.ownAfter = null; this.ownSelection(k) }
-      // The address and history follow the view once it comes to rest, even on a frame with nothing to draw.
+      // Every move ends here once nothing moves it, whatever moved it: a drag or a fling come to rest and drawn so first
+      // shows a name (landmark, which may ease on); then the place, the selection and the address are settled from where
+      // the view rests (settle).
+      const still = this.cam.settled && !this.cam.flying && !moving && !this.gesturing() && this.zoomFrom == null
+      if (this.panned && still && !this.dirty) { this.panned = false; this.landmark() }
+      else if (still && !this.panned) this.settle()
       this.placed = this.cam.settled && !moving
       requestAnimationFrame(frame)
     }
@@ -437,8 +440,8 @@ class App implements Ctx {
     // (landmark), a step Back returns to where it began, and a selection outside the place it rests in goes.
     this.minimap.onGrab = () => { this.cam.stop(); this.quietCeiling(); this.miniFrom = this.view() }
     // Moved by panBy, as a drag on the map: past the map's cards it gives like a rubber band, and let go it eases back.
-    this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.ownAfter = null; this.cam.panBy((this.cam.x - x) * this.cam.z, (this.cam.y - y) * this.cam.z); this.dirty = true }
-    this.minimap.onDrop = () => { this.panned = true; this.landmarked = false; this.ownAfter = 'place'; if (this.miniFrom) this.places.record(this.miniFrom); this.miniFrom = null }
+    this.minimap.onDrag = (x, y) => { this.renderer.anchor = null; this.aim = null; this.cam.panBy((this.cam.x - x) * this.cam.z, (this.cam.y - y) * this.cam.z); this.dirty = true }
+    this.minimap.onDrop = () => this.miniDrop()
     if (first) {
       this.fitAll(true)
       this.fromAddress()
@@ -731,8 +734,8 @@ class App implements Ctx {
   }
 
   /** The view goes to place `place` (0 the portfolio) framed as its link frames it, card `at` selected (-1 none), as a step Back returns from. */
-  private restOn(place: number, at: number) {
-    const from = this.view(), t = this.backlog.tree
+  private restOn(place: number, at: number, from = this.view()) {
+    const t = this.backlog.tree
     // The card selected is drawn where the view rests, its name on the map: a card inside an epic, folded at its column's
     // landing, rests on the epic's landing (Show on the queue framed This week: none of its words drawn, the ring on
     // "Sync you can trust").
@@ -931,7 +934,7 @@ class App implements Ctx {
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }
-    if (this.cam.settled) { this.places.update(this.view()); this.refreshBar() }
+    if (this.cam.settled) this.refreshBar()
   }
 
   /** The map's name and live line: the place it is in and the selected card, in words. */
@@ -1184,7 +1187,6 @@ class App implements Ctx {
     this.ensureFor(i)
     this.renderer.anchor = null
     this.panned = false
-    this.ownAfter = null
     const end = this.flyToView(view(), ms)
     this.aim = { node: i, view, flight: this.cam.flight, end, address: false }
     this.dirty = true
@@ -1220,7 +1222,8 @@ class App implements Ctx {
     // stays put instead of following the cards the flight passes, which could resize the stage on every frame.
     const a = this.aim
     if (a && this.cam.flying && a.flight === this.cam.flight) return this.chain(a.node)
-    return this.atAim() ? this.chain(a!.node) : this.renderer.here
+    if (this.atAim()) return this.chain(a!.node)
+    return this.atRest() ? this.chain(this.rest!.node) : this.renderer.here
   }
 
   private goView(v: View) {
@@ -1241,9 +1244,13 @@ class App implements Ctx {
     this.renderer.anchor = null
     const q = new URLSearchParams(location.search)
     const node = (k: string) => { const i = this.backlog.tree.byId.get(q.get(k) ?? ''); return i != null && i > 0 ? i : -1 }
-    const at = node('at'), inn = node('in'), place = inn > 0 ? inn : at
+    const named = node('at'), inn = node('in')
+    // An `at` outside the place `in` names is not selected, as a move resting there would let it go (settle): such a link
+    // was written while the address could carry both (?in=h:harbor:later&at=i:dark-flash).
+    const at = inn > 0 && named > 0 && !selectionStays(this.chain(inn), this.chain(named), i => !!this.backlog.tree.nodes[i].cell) ? -1 : named
+    const place = inn > 0 ? inn : at
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
-    if ((q.has('in') && inn <= 0) || (q.has('at') && at <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
+    if ((q.has('in') && inn <= 0) || (q.has('at') && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
     if (place <= 0) return
     // The link's frame (linkFrame): a product or an epic it names is the place it lands on, the `at` card inside it
     // revealed by the least pan at the place's own zoom (an item a key selected far down Harbor: Harbor stays the place,
@@ -1598,24 +1605,88 @@ class App implements Ctx {
   /** The view before a drag on the minimap began: a step Back returns there. */
   private miniFrom: View | null = null
 
-  /**
-   * After a drag comes to rest, what the selection must be inside to stay (ownSelection): the place (a drag on the
-   * minimap, a jump to wherever it is let go) or the place's product (a drag on the map); null when nothing waits.
-   */
-  private ownAfter: 'place' | 'product' | null = null
+  /** Where the view last settled (settle): a rest at another spot is a move to settle. */
+  private settledAt: [number, number, number] | null = null
+  /** The view's words the address was last written with (settle). */
+  private addressed = ''
+  /** The deepest place a rest has had since the zoom last changed: a move at the same zoom names none deeper (pannedPlace). */
+  private restDepth = 1
+  /** The place a move at the same zoom rests in, read off the stage (settle), and the view it rests at. */
+  private rest: { node: number; end: [number, number, number] } | null = null
+
+  /** Whether the view is where the last move at the same zoom came to rest, nothing having moved it since. */
+  private atRest(): boolean {
+    const r = this.rest
+    return !!r && !this.cam.flying && Math.abs(Math.log(this.cam.z / r.end[2])) < 1e-6 && Math.hypot(this.cam.x - r.end[0], this.cam.y - r.end[1]) * this.cam.z < 0.5
+  }
 
   /**
-   * A drag at rest: a selection outside where it rests goes, so Details, Changes, Rename and the address are about what
-   * the map shows (1440: from Harbor's queue the minimap dragged to Ledgerly, Changes said Harbor Notes and Rename
-   * edited the queue). `within` 'place': it stays only inside the place; 'product': inside the place's product.
+   * The one step every move ends in, once nothing moves the view (a drag, a fling and the ease after them, the minimap
+   * dragged or clicked, the wheel, a pinch, a key, a go-to): from where the view rests, the place; a selection outside it
+   * goes (logic.ts selectionStays); then the address and the history entry are written from the same view. A move at the
+   * same zoom names the place from the stage alone (pannedPlace from the portfolio), never from the way the view got there
+   * (390: a 16 ms flick and a 50 ms one to the same spot, Harbor over 94% of the map, named Portfolio and Harbor Notes;
+   * 1440: from This week a drag to Later kept the week's card selected, Rename edited it and the address carried both; a
+   * minimap drag left the address on the place it began). A go-to's own place stands where it landed: it chose it, and
+   * the selection with it. Runs on every still frame; does nothing where nothing changed.
    */
-  private ownSelection(within: 'place' | 'product') {
-    const s = this.renderer.selected, here = this.where(), place = here.at(-1)!, t = this.backlog.tree
-    if (s <= 0 || place === 0) return
-    if (within === 'place' ? s === place || t.isAncestor(place, s) : this.chain(s)[1] === here[1]) return
-    this.renderer.selected = -1
-    this.dirty = true
-    this.refreshPanels()
+  /** Whether the view's last move has been settled (settle) and no zoom gesture or drag waits to come to rest. */
+  settledNow(): boolean {
+    const c = this.cam, s = this.settledAt
+    return this.zoomFrom == null && !this.panned && !!s && s[0] === c.x && s[1] === c.y && s[2] === c.z && this.addressed === JSON.stringify(this.view())
+  }
+
+  private settle() {
+    const c = this.cam, was = this.settledAt, aimed = this.atAim()
+    if (!was || was[0] !== c.x || was[1] !== c.y || was[2] !== c.z) {
+      const pan = !!was && Math.abs(Math.log(c.z / was[2])) < 1e-6
+      if (!pan) this.restDepth = this.where().length
+      if (pan && !aimed) {
+        const t = this.backlog.tree, r = this.renderer
+        const map = { rect: (i: number) => r.screenRect(i) as Rect, children: (i: number) => t.children[i] }
+        const kinds = { card: (i: number) => !t.nodes[i].cell && t.nodes[i].kind !== 'product', column: r.landed ? (i: number) => !!t.nodes[i].cell : undefined }
+        const here = pannedPlace(map, c.w, c.h, [0], this.restDepth, kinds)
+        this.rest = { node: here.at(-1)!, end: [c.x, c.y, c.z] }
+        this.restDepth = Math.max(this.restDepth, here.length)
+        this.dirty = true
+      }
+      const s = this.renderer.selected
+      if (!aimed && s > 0 && !selectionStays(this.where(), this.chain(s), i => !!this.backlog.tree.nodes[i].cell)) {
+        this.renderer.selected = -1
+        this.dirty = true
+        this.refreshPanels()
+      }
+      this.settledAt = [c.x, c.y, c.z]
+    }
+    const v = this.view(), key = JSON.stringify(v)
+    if (key === this.addressed) return
+    this.addressed = key
+    this.places.update(v)
+    this.refreshBar()
+  }
+
+  /**
+   * A drag on the minimap let go. Far from where it began (more than a stage away) and deeper than a column's landing,
+   * where the view is a speck on the minimap, it lands as a click there does (miniPick: the column or the product it is
+   * on, framed as its link frames it), never on a slab of blank epic ground (1920, from the queue at z 64.9 to Ledgerly:
+   * 85% of the stage blank). Else it rests as a drag on the map does. Either way a step Back returns to where it began.
+   */
+  private miniDrop() {
+    const from = this.miniFrom!, c = this.cam, t = this.backlog.tree
+    this.miniFrom = null
+    const far = Math.abs(c.x - from.x) * c.z > c.w || Math.abs(c.y - from.y) * c.z > c.h
+    const i = far ? minimapPlace(t, this.world.rect, c.x, c.y) : -1
+    // The column the release is on, else the product's column nearest it: deeper than its landing is past a column's zoom.
+    const gap = (k: number) => { const [x, y, w, hh] = this.rectOf(k); return Math.hypot(Math.max(x - c.x, 0, c.x - x - w), Math.max(y - c.y, 0, c.y - y - hh)) }
+    const col = i > 0 && t.nodes[i].cell ? i : i > 0 ? t.children[i].filter(k => !!t.nodes[k].cell).reduce((b, k) => (b < 0 || gap(k) < gap(b) ? k : b), -1) : -1
+    if (i > 0 && col > 0 && c.z > this.landing(col, true).view[2] * 1.05) {
+      const s = this.renderer.selected
+      this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from)
+      return
+    }
+    this.panned = true
+    this.landmarked = false
+    this.places.record(from)
   }
 
   /**
@@ -1658,8 +1729,9 @@ class App implements Ctx {
       const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
       const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
       // A phone wants half its map covered: the ease fires under 55%, a margin over half, and takes a pan that reaches it
-      // where one does.
-      const fill = fillPan(faces, area, phone ? 0.55 : 0.15, 12, span)
+      // where one does; a desktop under 30% (1440, a drag rested on the black between Harbor and its neighbour, under 15%
+      // of the stage covered; 1920's program 75% bare product ground).
+      const fill = fillPan(faces, area, phone ? 0.55 : 0.3, 12, span)
       if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
       return
     }
@@ -1869,7 +1941,9 @@ class App implements Ctx {
       canvas.setPointerCapture(e.pointerId)
       this.cam.stop()
       this.quietCeiling()
-      this.ownAfter = null
+      // A press ends a zoom gesture still waiting to rest (its wait gives up while a finger is down): the move it starts
+      // comes to rest on its own (settle), never held waiting for that zoom.
+      if (!pts.size && this.zoomFrom != null) { clearTimeout(this.settleTimer); this.zoomFrom = null }
       pts.set(e.pointerId, local(e))
       this.pointers = pts.size
       if (pts.size === 2) { startPinch(); return }
@@ -2191,7 +2265,7 @@ Object.assign(window, {
   __zb: {
     here: () => app.where().map(i => app.renderer.data[i].id),
     selected: () => (app.renderer.selected > 0 ? app.renderer.data[app.renderer.selected].id : null),
-    settled: () => app.cam.settled && !app.cam.flying,
+    settled: () => app.cam.settled && !app.cam.flying && app.settledNow(),
     flying: () => app.cam.flying,
     ready: () => !!app.world && app.backlog.products.length > 0,
     cardRect: (id: string) => { const i = app.renderer.tree.byId.get(id); return i == null ? null : app.renderer.screenRect(i) },

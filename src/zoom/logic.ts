@@ -534,6 +534,9 @@ export function findPlace(map: PlaceMap, W: number, H: number, anchor: [number, 
  * it, names Ledgerly, not "Portfolio · 3 products". A drag names a product or a column; an epic or an item (`kinds.card`)
  * only where its face covers CARD_NAMED of the stage (320: a flick off Harbor named "Stop the white flash…" with three
  * equal week cards on the map); and no deeper than `depth`, except one column further where it fills COLUMN_FILLS.
+ * Among a product's columns (`kinds.column`), one shown whole beats one cut: the whole one nearest the stage's centre
+ * that covers `least` (1440, from This week dragged 400 px left: This month whole at the centre, Later cut at its foot
+ * and named). From `[0]` this is the place a rest is in, read off the stage alone (main.ts settle).
  */
 export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly number[], depth: number, kinds: PannedKinds = {}, share = 0.25, least = 0.15): number[] {
   const cover = (c: number) => {
@@ -542,13 +545,16 @@ export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly 
   }
   const mid = (c: number) => { const [x, y, w, h] = map.rect(c); return W / 2 >= x && H / 2 >= y && W / 2 <= x + w && H / 2 <= y + h }
   const named = (c: number) => !kinds.card?.(c) || cover(c) >= CARD_NAMED
+  const fits = (c: number) => { const [x, y, w, h] = map.rect(c); return x >= -1 && y >= -1 && x + w <= W + 1 && y + h <= H + 1 }
+  const off = (c: number) => { const [x, y, w, h] = map.rect(c); return Math.hypot(x + w / 2 - W / 2, y + h / 2 - H / 2) }
   // The cards that still hold the view are kept only while an epic or an item among them shows its face over half the stage.
   const out = [...from]
   while (out.length > 1 && !named(out.at(-1)!)) out.pop()
   while (out.length < depth) {
     const kids = map.children(out.at(-1)!).filter(named).map(c => ({ c, k: cover(c) }))
+    const whole = kids.filter(k => !!kinds.column?.(k.c) && k.k >= least && fits(k.c)).sort((a, b) => off(a.c) - off(b.c))
     const big = kids.filter(k => k.k >= share)
-    const next = big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
+    const next = whole.length ? whole[0].c : big.length === 1 ? big[0].c : kids.find(k => k.k >= least && mid(k.c))?.c ?? big.sort((a, b) => b.k - a.k)[0]?.c
     if (next == null) break
     out.push(next)
   }
@@ -558,6 +564,19 @@ export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly 
     if (col != null) out.push(col)
   }
   return out
+}
+
+/**
+ * Whether a selection stays where a move came to rest (main.ts settle) or a link opens (fromAddress), as chains root
+ * first: the place's column holds it (the place's own column when the place is in one), else the place's product, or the
+ * selection is a card holding the place. At the portfolio any selection stays. So a card selected in This week and dragged
+ * off to Later goes (1440: Rename edited the week's item while the crumb said Later), and an item zoomed out from to its
+ * column stays.
+ */
+export function selectionStays(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): boolean {
+  if (place.length <= 1) return true
+  const scope = [...place].reverse().find(column) ?? place[1]
+  return selected.includes(scope) || place.includes(selected.at(-1)!)
 }
 
 /** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
