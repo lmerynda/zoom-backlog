@@ -515,3 +515,12 @@ Fixed in three streams and merged (full browser suite 1451 checks, 0 failures on
   the phone first-visit line docks under the crumb.
 Not done: the pinch wording at an item's ceiling is fixed by construction but has no check that fails on the old
 build; the 390 portfolio rest after a drag sits against the right edge (whole, at its 52% maximum cover).
+
+# Round seventeen, 2026-12-05
+
+## Scores
+Opus 9.1, Fable 8.9, Neon 9.8, Astra 8.8. The round-sixteen minimap click, margin wheel, cut-card and pinned-heading
+fixes hold. Fable and Astra drop under 9 for the same kind of defect: after a move the place, selection, address and
+hint disagree (a stage drag keeps a card selected outside the place, a minimap drag leaves the address behind, a
+notch at a product landing pages sideways, the 200% wheel dives from a gap). Opus names a clipped 320 rename notice.
+The next build: every move ends in one settle step that sets place, selection, address and notice together.
