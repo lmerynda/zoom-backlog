@@ -71,9 +71,6 @@ main { flex: 1; display: flex; min-height: 0; }
 :root[data-zoom="bar"] #zoomctl button { width: auto; height: auto; min-width: 34px; padding: 5px 11px; background: rgba(148, 163, 184, 0.08); border-radius: 8px; backdrop-filter: none; white-space: nowrap; }
 :root[data-zoom="bar"] #zoomctl button:hover { background: rgba(148, 163, 184, 0.16); }
 :root[data-zoom="bar"] #undo-note { --r: 12px; }
-/* At 200% too the notice takes two lines, as on a phone, before a name is cut (it kept 17 characters of one); its "·"
-   goes as on a phone, where it stood alone after the second line ("…to / This month · Show") */
-:root[data-zoom="bar"] #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
 #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #empty h2 { color: var(--title); margin: 0; }
 #empty[hidden] { display: none; }
@@ -278,14 +275,13 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
  */
 #undo-note { position: absolute; --l: 224px; --r: 62px; bottom: 12px; left: var(--l); right: var(--r); margin: 0 auto; width: fit-content; max-width: calc(100% - var(--l) - var(--r)); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; background: var(--panel); color: var(--title); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 #undo-note[hidden] { display: none; }
-#undo-note .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* two lines before a name is cut (src/ui/undonote.ts fitNote), at the map's foot: risen over the minimap on one line it
+   covered a card's "1 quote" (1440), and on one line there it cut a rename's old name in a 1050 px stage */
+#undo-note .what { min-width: 0; overflow: hidden; line-height: 20px; max-height: 40px; }
 #undo-note button { flex: none; min-height: 32px; padding: 0 14px; background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 7px; font-weight: 700; }
 #undo-note button:hover { background: #fff; }
-/* a sentence the band between the minimap and the map buttons would cut, though the stage has room for it: one line up
-   to nine tenths of the stage wide, risen over the minimap (src/ui/undonote.ts fitNote) */
-#undo-note.wide { --l: 5%; --r: 5%; bottom: 144px; }
 /* no way of saying it fits its lines: all of it on more lines, never clipped */
-:root #undo-note.over .what { white-space: normal; max-height: none; }
+#undo-note.over .what { max-height: none; }
 
 /* the dock's tabs, the phone's sheet grip and More menu: only on narrow or short screens (src/ui/layout.ts) */
 .grip, .tabs, .more { display: none; }
@@ -462,9 +458,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* nothing of the map's own at its foot: the notice docks there, across the map */
   #undo-note { --l: 10px; --r: 10px; bottom: 8px; }
   #undo-note button { min-height: 44px; }
-  /* its words cut short, a "·" alone before the button read as a stray mark: the button alone parts them */
-  /* two lines, so where the card went reads whole: only its name is cut (src/ui/undonote.ts fitNote) */
-  #undo-note .what { white-space: normal; line-height: 20px; max-height: 40px; }
   /*
    * With the sheet open the map is a strip (320: 187 px) the notice would cover: it sits in the sheet under its tabs
    * (src/ui/layout.ts), opaque, so nothing of Details shows through it.
