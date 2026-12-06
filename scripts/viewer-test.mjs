@@ -7474,7 +7474,7 @@ try {
     const ticks14 = docked14.filter(g => g.tick.span >= 40), perched14 = ticks14.filter(g => g.tick.in < 6 - 0.5)
     check(`R14 L2 ${ticks14.length} ticks on a flat edge 40 px or longer: each 6 px or more past the corner's curve`, ticks14.length >= 10 && perched14.length === 0, perched14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.tick.in} px in`).join(' | '))
     const stubs14 = all14.filter(g => g.stubIn), low14 = stubs14.filter(g => g.stubIn.inset < g.stubIn.most - 0.5)
-    check(`R14 L2 ${stubs14.length} stubs in a selected card: each off its ring by 8 px, or as far as the card's words above it allow (390 Sync epic: a three-line name leaves 4 px)`, stubs14.length >= 3 && low14.length === 0, low14.map(g => `${g.at} "${g.text}" ${g.stubIn.inset} of ${g.stubIn.most} px`).join(' | '))
+    check(`R14 L2 ${stubs14.length} stubs in a selected card: each off its ring by 8 px, or as far as the card's words above it allow (390 Sync epic: a three-line name leaves 4 px; since round eighteen F3 a one-link card docks a named chip outside where it can)`, stubs14.length >= 1 && low14.length === 0, low14.map(g => `${g.at} "${g.text}" ${g.stubIn.inset} of ${g.stubIn.most} px`).join(' | '))
 
     // L3: a lit relation is one sentence, its subject the size and colour of the far card's name's line, run on with no
     // blank band; every other relation reads the same way without the box; one row is lit at a time; no field is cut
@@ -7496,7 +7496,9 @@ try {
         bare: rows.filter(li => li !== lit && !li.querySelector('.says')).map(li => li.innerText.trim()), boxed: rows.filter(li => li !== lit && getComputedStyle(li).boxShadow !== 'none').length, cut,
       }
     })
-    for (const [size, q, src, sentence] of [['390', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['320', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['200%', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow']]) {
+    // (390 and 200% Sync epic with the queue selected: since round eighteen F3 the queue's one link is a named chip docked
+    // in the gutter, which goes to Merge edits like any chip; R18 F3 covers it. 320 keeps the stub.)
+    for (const [size, q, src, sentence] of [['320', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['390', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow']]) {
       const p = await open14(size, q)
       const s = await p.evaluate(src => window.__zbChips().find(c => c.stub && c.src === src) ?? null, src)
       if (s) await tap14(p, s)
@@ -8120,16 +8122,18 @@ try {
     }
 
     // F3: a "+1 link" stub on its card's foot line keeps 8 px off the card's border wherever that line has room, selected or
-    // not (390 Sync epic: 4 px from the queue's corner until the queue was selected, then 8).
+    // not (390 Sync epic: 4 px from the queue's corner until the queue was selected, then 8). Since round eighteen F3 the
+    // queue's one link docks as a named chip in the gutter outside the card when there is room; that is off its border too.
     for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-queue']) {
       const p = await open15('p390', q)
       const r = await p.evaluate(() => {
-        const label = window.__zbText().find(t => t.role === 'chip' && /^\+\d+ links?$/.test(t.text)), chip = window.__zbChips().find(c => c.stub)
-        return { label: label?.box, near: chip?.near, card: chip && window.__zb.cardRect(chip.near) }
+        const chip = window.__zbChips().find(c => c.near === 'i:sync-queue'), label = chip && window.__zbText().find(t => t.role === 'chip' && t.text === chip.text)
+        return { label: label?.box, near: chip?.near, stub: chip?.stub, pill: chip && [chip.x, chip.y, chip.w, chip.h], card: chip && window.__zb.cardRect(chip.near) }
       })
-      // The pill runs 6 px past its label's ink on the right and 2 below it.
+      // A stub's pill runs 6 px past its label's ink on the right and 2 below it; a docked chip lies wholly outside the card.
       const right = r.card && r.label ? r.card[0] + r.card[2] - (r.label[0] + r.label[2] + 6) : -1, below = r.card && r.label ? r.card[1] + r.card[3] - (r.label[1] + r.label[3] + 2) : -1
-      check(`R15 F3 390 ${q}: the queue's "+1 link" stub keeps 8 px off its card's border, right and below`, r.near === 'i:sync-queue' && right >= 7.5 && below >= 7.5, `${r.near}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
+      const outside = !!r.pill && !!r.card && (r.pill[0] >= r.card[0] + r.card[2] || r.pill[0] + r.pill[2] <= r.card[0] || r.pill[1] >= r.card[1] + r.card[3] || r.pill[1] + r.pill[3] <= r.card[1])
+      check(`R15 F3 390 ${q}: the queue's link keeps 8 px off its card's border, right and below, as a stub, or docks outside the card`, r.near === 'i:sync-queue' && (r.stub ? right >= 7.5 && below >= 7.5 : outside), `${r.near} ${r.stub ? 'stub' : 'docked'}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
       if (q === '?in=i:e-sync') await shot15(p, 'F3-390-sync')
       await p.context().close()
     }
