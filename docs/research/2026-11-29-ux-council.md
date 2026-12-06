@@ -541,3 +541,15 @@ the final tree with all four):
   24 px short of the map buttons and ends at a named chip.
 Not done: link chip labels still cut inside words; an arrow key that moves the selection into another column still
 aims at the old column; two suite checks flake under load (R7 K7, R16 back to portrait), on the old build too.
+
+# Round eighteen, 2026-12-06
+
+## Scores
+Opus 9.2, Fable 8.9, Neon 9.7; Astra not run (its usage limit). Every round-seventeen finding holds, including 280
+fuzzed mixed moves where place and address agree. Fable stays under 9 for one P1: after wheel, drag, pinch or a deep
+link, Back flips between two places forever (the step up made by Back records a visit). Opus names two phone P1s: a
+sideways swipe rests between columns, and a cut card can show its icon with no name. Smaller: a click outside the
+place writes an address the app will not reopen; a pinch into an item says "Point at a card"; deep drags can rest
+on bare ground; minimap drags depend on speed.
+The next build: history and the address describe where the user has been and is (Back walks up, every written
+address reopens the same), the phone swipes like a carousel, and no cut card or relation line is left unnamed.
