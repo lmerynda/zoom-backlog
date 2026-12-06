@@ -1,6 +1,6 @@
 // A link's chip at the map's edge keeps out from under the map buttons, the minimap, open item faces and other chips.
 import { describe, expect, it } from 'vitest'
-import { chipLabel, chipSpot, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip, TICK_INSET } from '../../src/zoom/edges.ts'
+import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, leaderPath, pathCrosses, stubLabel, trimToChip, TICK_INSET } from '../../src/zoom/edges.ts'
 
 type R = [number, number, number, number]
 const overlaps = (x: number, y: number, w: number, h: number, [rx, ry, rw, rh]: R) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h
@@ -254,5 +254,38 @@ describe('dockSpot lines a chip up with its card (round fourteen L2)', () => {
     const slim: R = [100, 300, 48, 100]
     const s = dockSpot(slim, [100, 300], 40, 22, 600, 600, [grown(slim, 4)], 12, [22, 0], DOCK_GAP)!
     expect(s.tick[0]).toBe(122)
+  })
+})
+
+describe('clearOfRects', () => {
+  // 1920 Sync epic dragged down 340 px: the queue's link leaves the map down its right gutter past + − Fit.
+  const fit: R = [1480, 906, 38, 110]
+  const path = [443, 666, 443, 629, 1401, 629, 1401, 770, 1506, 770, 1506, 1027]
+  it('stops the run that leaves the map 24 px short of what lies over it', () => {
+    const cut = clearOfRects(path, false, [fit], 24)
+    expect(cut.slice(0, -2)).toEqual(path.slice(0, -2))
+    expect(cut.at(-2)).toBe(1506)
+    expect(906 - 24 - cut.at(-1)!).toBeGreaterThanOrEqual(0)
+    expect(906 - 24 - cut.at(-1)!).toBeLessThanOrEqual(1)
+  })
+  it('cuts a link that enters the map at its start the same way, keeping its inside end', () => {
+    const rev: number[] = []
+    for (let k = path.length - 2; k >= 0; k -= 2) rev.push(path[k], path[k + 1])
+    const cut = clearOfRects(rev, true, [fit], 24)
+    expect(cut.slice(2)).toEqual(rev.slice(2))
+    expect(cut[0]).toBe(1506)
+    expect(cut[1]).toBeGreaterThanOrEqual(881)
+    expect(cut[1]).toBeLessThanOrEqual(882)
+  })
+  it('leaves a run that keeps clear, a part with no rects, and one whose inside end is already that near', () => {
+    expect(clearOfRects(path, false, [[0, 900, 200, 180]], 24)).toBe(path)
+    expect(clearOfRects(path, false, [], 24)).toBe(path)
+    expect(clearOfRects([1506, 890, 1506, 1027], false, [fit], 24)).toEqual([1506, 890, 1506, 1027])
+    expect(clearOfRects([1506, 1027], false, [fit], 24)).toEqual([1506, 1027])
+  })
+  it('with no gap stops just outside the rect itself', () => {
+    const cut = clearOfRects([1499, 0, 1499, 1027], false, [fit], 0)
+    expect(cut[3]).toBeLessThanOrEqual(906)
+    expect(cut[3]).toBeGreaterThanOrEqual(905)
   })
 })

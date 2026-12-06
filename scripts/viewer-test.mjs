@@ -8427,8 +8427,8 @@ try {
         return { out, n: window.__zbEdges().filter(e => e.drawn.length).length }
       })
       if (size === 'd1440') await shot16(p, 'F4-1440-epic')
-      // Dragged down at 1440, the run would meet the map buttons in that margin: it stays where it was, never moved under them.
-      // (At 1920 its line already ends at its chip above them.)
+      // Dragged down, the run would meet the map buttons in that margin: it stays where it was, never moved under them (at
+      // 1920 it ran on under them, round seventeen F3).
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
       await rest16(p)
@@ -8441,7 +8441,7 @@ try {
         }
         return out
       })
-      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it${size === 'd1440' ? ', nor moves under the map buttons once dragged' : ''}`, near.n >= 2 && near.out.length === 0 && (size !== 'd1440' || under.length === 0), JSON.stringify({ ...near, under }))
+      check(`R16 F4 ${size} Sync epic landing: no link runs along the map's side within 24 px of it, nor runs under the map buttons once dragged`, near.n >= 2 && near.out.length === 0 && under.length === 0, JSON.stringify({ ...near, under }))
       await p.context().close()
     }
     {
@@ -8693,6 +8693,30 @@ try {
       await p.context().close()
     }
     check('R17 F2 queue item at 1440, 1920, 200%, 390, 320: each citation keeps "line N" with its source, its "Read ›" at its line\'s end or on its own row', Object.values(cites17).every(r => r.length >= 1 && r.every(c => !c.alone && c.placed)), JSON.stringify(cites17))
+
+    // F3: the Sync epic dragged down 340 px: the queue's link to This month stops 24 px or more short of + − Fit and its chip
+    // names it there (1920: it ran through "+1 link", behind the buttons and off the map; 1440: 3 px beside them to the foot).
+    for (const size of ['d1920', 'd1440']) {
+      const p = await open17(size, '?in=i:e-sync&at=i:e-sync')
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest17(p)
+      const r = await p.evaluate(() => {
+        const st = document.getElementById('stage'), s = st.getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect(), W = st.clientWidth, H = st.clientHeight
+        const [ox, oy, ow, oh] = [o.left - s.left - 24, o.top - s.top - 24, o.width + 48, o.height + 48], near = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) > ox && Math.min(x0, x1) < ox + ow && Math.max(y0, y1) > oy && Math.min(y0, y1) < oy + oh) near.push(`${e.s}>${e.t} ${[x0, y0, x1, y1].map(Math.round)}`)
+        }
+        const e = window.__zbEdges().find(x => x.s === 'i:sync-queue' && x.t === 'h:harbor:month'), part = e?.drawn.at(-1) ?? [], end = part.slice(-2)
+        const chip = window.__zbChips().find(c => c.src === 'i:sync-queue' && Math.hypot(c.exit[0] - end[0], c.exit[1] - end[1]) < 1)
+        const joined = !!chip && (chip.path ? Math.hypot(chip.path[0] - end[0], chip.path[1] - end[1]) < 1 : Math.hypot(Math.min(chip.x + chip.w, Math.max(chip.x, end[0])) - end[0], Math.min(chip.y + chip.h, Math.max(chip.y, end[1])) - end[1]) < 2)
+        return { near, end: end.map(Math.round), inside: end.length === 2 && end[0] > 2 && end[1] > 2 && end[0] < W - 2 && end[1] < H - 2, chip: chip && chip.text, joined }
+      })
+      check(`R17 F3 ${size} Sync epic dragged down: no link within 24 px of the map buttons; the queue's link ends inside the map at its chip`, r.near.length === 0 && r.inside && r.joined, JSON.stringify(r))
+      await shot17(p, `F3-${size}-dragged`)
+      await p.context().close()
+    }
   }
   // ======== end round seventeen faces
 
