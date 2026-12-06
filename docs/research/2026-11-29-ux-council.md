@@ -524,3 +524,20 @@ fixes hold. Fable and Astra drop under 9 for the same kind of defect: after a mo
 hint disagree (a stage drag keeps a card selected outside the place, a minimap drag leaves the address behind, a
 notch at a product landing pages sideways, the 200% wheel dives from a gap). Opus names a clipped 320 rename notice.
 The next build: every move ends in one settle step that sets place, selection, address and notice together.
+
+## Status, round seventeen (after the build)
+Fixed in four streams and merged (each stream's full browser suite passed on its merged tree; the last, DRAG, on
+the final tree with all four):
+- Every move (map drag, flick, minimap click and drag, wheel, pinch, keys) ends in one settle step: the place is
+  read off the stage where the view rests, a selection outside it is dropped, and the address is written from the
+  same view. A link's `at` outside its `in` is ignored. A fast flick names what it shows; a whole column beats a cut
+  one; a deep minimap drag lands as a click; desktop drags rest with cards over 30% of the stage.
+- A wheel notch or pinch decides what it goes into once, before it moves, at every size: it never pages sideways,
+  gaps and bands at 200% hold, the notice comes from the same decision, and keys and Escape clear it.
+- A rename always reads `renamed "…" to "…"`, never clipped (three lines at 320); the log puts the whole new name
+  on its own line; a searched second quote sits under a two-line heading; phone and 200% map notices sit in a line
+  under the crumbs; the grip cuts on a word.
+- Text cut for room ends on a whole word; a citation keeps "· line N" with its source; a link leaving the map stops
+  24 px short of the map buttons and ends at a named chip.
+Not done: link chip labels still cut inside words; an arrow key that moves the selection into another column still
+aims at the old column; two suite checks flake under load (R7 K7, R16 back to portrait), on the old build too.
