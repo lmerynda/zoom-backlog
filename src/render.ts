@@ -1055,7 +1055,10 @@ export class Renderer {
     for (let k = 0; k < lines.length - 1; k++) lines[k] = lines[k].replace(/ ·$/, '')
     const out = lines
     if (over && out.length) {
+      // The "…" takes whole words off the line's end ("after killing…", never "after killing th…"); only a line that is one
+      // word too wide for it is cut inside that word.
       let last = out[out.length - 1]
+      while (/\s/.test(last) && this.width(`${last}…`, bold) > limit) last = last.replace(/\s+\S+$/, '').replace(/ ·$/, '')
       while (last.length > 1 && this.width(`${last}…`, bold) > limit) last = last.slice(0, -1).trimEnd()
       out[out.length - 1] = `${last}…`
     }

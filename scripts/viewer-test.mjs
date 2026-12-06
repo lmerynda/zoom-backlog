@@ -8624,6 +8624,57 @@ try {
   }
   // ======== end round sixteen notices
 
+  // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
+  // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open17 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(1200); await p.waitForFunction(() => window.__zb.settled()) }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17-${name}.png` })
+
+    // F1: a text its lines cannot hold ends "…" after a whole word: 320 item summary "after killing…", never "after killing
+    // th…"; only a single word wider than its line is cut inside it. Every word on the map is a word of the backlog.
+    const words17 = new Set()
+    for (const s of await api('/api/products')) for (const w of JSON.stringify(await api(`/api/products/${s.product.id}`)).split(/[^\p{L}\p{N}'’-]+/u)) if (w) words17.add(w)
+    {
+      const cuts = [], bad = []
+      for (const [size, q] of [['p320', '?in=i:sync-queue&at=i:sync-queue'], ['p390', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['z200', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3']]) {
+        const p = await open17(size, q)
+        const cut = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip').flatMap(t => t.text.split('\n').filter(l => l.endsWith('…') && /\s/.test(l.trim())).map(l => ({ id: t.id, role: t.role, line: l }))))
+        cuts.push(...cut.map(c => `${size} ${c.id} ${c.role}`))
+        bad.push(...cut.filter(c => !words17.has(c.line.slice(0, -1).trim().split(/\s+/).pop().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))).map(c => `${size} ${c.id} ${c.role} "${c.line}"`))
+        if (size === 'p320') await shot17(p, 'F1-320-item')
+        await p.context().close()
+      }
+      check('R17 F1 320 item, 390 week/Harbor/Atlas Payments, 200% week, 1440 Payments Q3: every text cut for its room ends "…" after a whole word (320 summary "after killing…")', cuts.includes('p320 i:sync-queue osummary') && bad.length === 0, `${cuts.length} cut; ${bad.slice(0, 4).join(' | ')}`)
+    }
+    // A 60-letter title in 390's This week: "Move Export and Share into…", never "Move Export and Shar…".
+    {
+      const post17 = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r17-faces', reason: 'Round seventeen faces check', ops }) })
+      const was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title, long = 'Move Export and Share into the note menu for every note type'
+      await post17([{ op: 'item.update', id: 'export-menu', before: { title: was }, after: { title: long } }])
+      const p = await open17('p390', '?in=h:harbor:week')
+      const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
+      const last = t.split('\n').at(-1) ?? ''
+      check('R17 F1 390 This week: a 60-letter title its card cannot hold ends "…" after a whole word', t.endsWith('…') && words17.has(last.slice(0, -1).trim().split(/\s+/).pop()), JSON.stringify(t))
+      await shot17(p, 'F1-390-long-title')
+      await p.context().close()
+      await post17([{ op: 'item.update', id: 'export-menu', before: { title: long }, after: { title: was } }])
+    }
+  }
+  // ======== end round seventeen faces
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
