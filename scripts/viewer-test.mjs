@@ -8791,7 +8791,7 @@ try {
     // named by the whole name.
     {
       const out = []
-      for (const [size, q] of [['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
+      for (const [size, q] of [['p390', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
         const p = await open17(size, q)
         const g = await p.evaluate(() => {
           const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent
@@ -8811,7 +8811,8 @@ try {
   // ======== Round eighteen notices (council T1-T4): a desktop notice says itself at the map's foot between the minimap and
   // the map buttons on up to two lines, over no card's words (1440 rose over "1 quote" of "Move Export into the note menu")
   // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage); a phone
-  // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free).
+  // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free); under 360 px
+  // the grip names the card on two lines ("Persist the…").
   {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -8895,6 +8896,25 @@ try {
         await undo18(seq); await p.context().close()
       }
       check('R18 T2 390: a groomer\'s rename notice keeps the new name whole on three lines or fewer, never clipped', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok).map(o => [o.size, o.q, o.n])))
+    }
+    // T4: under 360 px the grip names the card on up to two lines, cut at a word only where two do not hold it: 320 read
+    // "Persist the…" for "Persist the unsent edit queue to disk".
+    {
+      const out = []
+      for (const [size, q, least] of [['p320', '?in=i:sync-queue', 4], ['p320', '?at=i:dark-flash', 4], ['p320', '?in=i:sync-merge', 3]]) {
+        const p = await open18(size, q)
+        const g = await p.evaluate(() => {
+          const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent, grip = document.getElementById('sheet-grip').getBoundingClientRect(), r = b.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(b, '::before').lineHeight) || parseFloat(getComputedStyle(b).lineHeight) || 18
+          return { full: b.textContent, shown, fits: b.scrollWidth <= b.clientWidth + 0.5 && b.scrollHeight <= b.clientHeight + 0.5, lines: Math.round(r.height / line), inGrip: r.top >= grip.top - 0.5 && r.bottom <= grip.bottom + 0.5 }
+        })
+        const W = g.full.split(' '), said = g.shown.replace(/…$/u, '').split(' ')
+        const atWord = g.shown === g.full || (g.shown.endsWith('…') && W.slice(0, said.length).join(' ') === said.join(' '))
+        out.push({ size, q, ok: g.fits && g.inGrip && atWord && g.lines <= 2 && (g.shown === g.full || said.length >= least), g })
+        await shot18(p, `T4-${size}-${q}-grip`)
+        await p.context().close()
+      }
+      check('R18 T4 320: the grip names the card on two lines, whole or cut at a word after its first words ("Persist the unsent edit…", never "Persist the…")', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
   }
   // ======== end Round eighteen notices

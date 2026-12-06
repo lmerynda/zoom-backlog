@@ -485,6 +485,11 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 @media (max-width: 359px) {
   .grip { gap: 8px; padding: 0 8px 0 12px; }
   .grip i { padding: 4px 7px; }
+  /* the grip names the card on two lines before its name is cut (320 read "Persist the…") */
+  .grip b { white-space: normal; line-height: 18px; max-height: 36px; }
+  /* cut, its lines are the drawn cut's alone: the hidden whole name's empty line would add its own height to each */
+  .grip b[data-cut] { line-height: 0; }
+  .grip b[data-cut]::before { line-height: 18px; }
   #dock > #zoomctl { margin-right: 8px; }
   #dock:not(.open) > #zoomctl button { padding: 0 10px; }
 }

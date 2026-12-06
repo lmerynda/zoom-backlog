@@ -78,12 +78,13 @@ const name = () => {
 }
 
 /**
- * The grip's name where it is too long for its room, cut at its words (ui/cut.ts): "Persist the unsent…", never
- * "Persist the unse…". The cut is only drawn (style.css `data-cut`); the grip is still named by the whole name.
+ * The grip's name where it is too long for its lines (one; two under 360 px, style.css), cut at its words (ui/cut.ts):
+ * "Persist the unsent…", never "Persist the unse…". The cut is only drawn (style.css `data-cut`); the grip is still named
+ * by the whole name.
  */
 function fitGrip() {
   delete gripName.dataset.cut
-  const over = () => gripName.scrollWidth > gripName.clientWidth + 0.5
+  const over = () => gripName.scrollWidth > gripName.clientWidth + 0.5 || gripName.scrollHeight > gripName.clientHeight + 0.5
   if (!gripName.clientWidth || !over()) return
   for (const cut of cutsOf(gripName.textContent ?? '').slice(1)) { gripName.dataset.cut = cut; if (!over()) return }
 }
