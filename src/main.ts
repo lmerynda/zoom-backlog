@@ -2094,7 +2094,10 @@ class App implements Ctx {
         // How fast the finger crossed the page over its last SWIPE_WINDOW ms (none if it stood still that long before lifting).
         const now = e.timeStamp, [t0, x0] = track[0], last = track.at(-1)!
         const across = now - last[0] > App.SWIPE_WINDOW || now - t0 < 1 ? 0 : (e.clientX - x0) / (now - t0)
-        this.swipe = paged ? { x: swipeFrom, vx: across } : null
+        // A drag more down than across is a scroll: it turns no page, it rests on the page nearest where it is (390 Later,
+        // a scroll 504 px up and 99 px left turned to the short Done column, the stage 45% covered).
+        const sideways = !!down && Math.abs(e.clientX - down.x) > Math.abs(e.clientY - down.y)
+        this.swipe = !paged ? null : sideways ? { x: swipeFrom, vx: across } : { x: this.cam.x, vx: 0 }
         this.panned = true
         this.landmarked = false
       }
