@@ -8626,6 +8626,151 @@ try {
   }
   // ======== end round sixteen notices
 
+  // ======== Round seventeen wheel (council W1-W4): a zoom in resolves what it goes into once, before it moves, at every
+  // size: a card inside the place, or nothing, where it holds at its zoom and says so. A notch never pages to a
+  // neighbour at the same zoom, a gap or band at 200% holds as at 1440, a pinch says only what is true where it rests,
+  // and the ceiling's notice goes at the next key.
+  {
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
+    const open17 = async (size, q = '') => {
+      const [viewport, opt] = V17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go17(p, q)
+      return p
+    }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17W-${name.replace(/\W+/g, '-')}.png` })
+    /** Everything the notice said from now on (it may come and go between reads). */
+    const listen17 = p => p.evaluate(() => { window.__said17 = []; const n = document.getElementById('notice'); n.hidden = true; if (window.__obs17) window.__obs17.disconnect(); window.__obs17 = new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said17.push(n.textContent) }); window.__obs17.observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+    const look17 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', z: window.__zb.zoom(), said: (window.__said17 ?? []).join(' | '), shown: !document.getElementById('notice').hidden ? document.getElementById('notice').textContent : '' }))
+    /** Whether card `a` is card `b` or inside it ('' the portfolio holds every card). */
+    const within17 = (p, a, b) => p.evaluate(([a, b]) => { for (let k = a; k != null; k = window.__zbParent(k)) if (k === b) return true; return b === '' }, [a, b])
+    /** One notch in at page point (x, y), the most zoom seen while it moved, and where it rests. */
+    const notch17 = async (p, x, y) => {
+      await listen17(p)
+      await p.mouse.move(x, y)
+      const a = await look17(p)
+      await p.mouse.wheel(0, -240)
+      let most = a.z
+      for (let i = 0; i < 10; i++) { most = Math.max(most, await p.evaluate(() => window.__zb.zoom())); await p.waitForTimeout(40) }
+      await p.waitForTimeout(300); await rest17(p)
+      return { a, b: await look17(p), most }
+    }
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+
+    // W1: a notch in at a product's landing with the pointer on the next product's sliver, at the stage's foot, holds at
+    // its zoom in the product with "Point at a card…", notch after notch (1440 Harbor paged to Trailhead at z 3.94; the
+    // program's Payments paged through three products in three notches, 1920 too). Shares of the map, as Fable measured.
+    for (const [size, q, fx, fy] of [['d1440', '?in=p:harbor', 0.5, 0.99], ['d1440', '?in=p:atlas-payments', 0.5, 0.985], ['d1920', '?in=p:atlas-payments', 0.24, 0.94]]) {
+      const p = await open17(size, q), box = await p.locator('#canvas').boundingBox(), bad = []
+      for (let k = 1; k <= 3; k++) {
+        const n = await notch17(p, box.x + box.width * fx, box.y + box.height * fy)
+        if (n.b.here !== q.slice(4) || Math.abs(n.b.z / n.a.z - 1) > 1e-3 || n.most > n.a.z * 1.001 || (k === 1 && !n.b.said.startsWith('Point at a card'))) bad.push(`notch ${k}: ${JSON.stringify(n)}`)
+      }
+      await shot17(p, `W1-${size}-${q}`)
+      check(`R17 W1 ${size} ${q}: notches in on the next product's sliver at (${fx}, ${fy}) hold in the product at its zoom and say "Point at a card…"`, !bad.length, bad.join(' | '))
+      await p.context().close()
+    }
+
+    // W1 + W2 fuzz: seeded lone notches in from every kind of landing, at the stage's edges and anywhere on it. A notch in
+    // never zooms out, never leaves for a card outside the place (at equal zoom: a sideways page, 5 of 1296 notches),
+    // and never says "Point at a card" or "Nothing further" where it moved; at 200% one that moves goes into the card
+    // under the pointer (6 px or less off it) inside the place, as at 1440 (a notch mid-gap or on a band dove into
+    // "Sync you can trust").
+    {
+      let seed = 177
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      for (const size of ['d1440', 'd1920', 'z200']) {
+        const p = await open17(size), bad = []
+        let n = 0
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:e-sync', '?in=p:atlas-payments', '?in=h:atlas-payments:month']) {
+          for (const at of [[0.5, 0.99], [0.24, 0.94], [0.99, 0.5], null, null]) {
+            await go17(p, q)
+            const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V17[size][0].height - box.y)
+            const [fx, fy] = at ?? [rnd(), rnd()], x = box.x + box.width * fx, y = box.y + seen * fy
+            for (let k = 1; k <= 2; k++) {
+              const under = await p.evaluate(([x, y]) => { const out = [], walk = id => { for (const c of window.__zb.children(id)) { const r = window.__zb.cardRect(c.id); if (r && x >= r[0] - 6 && y >= r[1] - 6 && x <= r[0] + r[2] + 6 && y <= r[1] + r[3] + 6) { out.push(c.id); walk(c.id) } } }; walk(window.__zb.here().at(-1) ?? ''); return out }, [x - box.x, y - box.y])
+              const s = await notch17(p, x, y), why = []
+              n++
+              const same = Math.abs(s.b.z / s.a.z - 1) < 1e-3
+              if (s.b.z < s.a.z * 0.999) why.push('zoomed out')
+              if (s.b.here !== s.a.here && !(await within17(p, s.b.here, s.a.here))) why.push(same ? 'place changed at equal zoom' : 'left the place')
+              if (/^(Point at a card|Nothing further)/.test(s.b.said) && (!same || s.b.here !== s.a.here || s.most > s.a.z * 1.001)) why.push('a hold notice where it moved')
+              if (size === 'z200' && s.b.here !== s.a.here && !under.includes(s.b.here)) why.push(`went into ${s.b.here}, off the cards under the pointer (${under.join(',')})`)
+              if (why.length) { bad.push(`${q} (${fx.toFixed(2)},${fy.toFixed(2)}) notch ${k}: ${s.a.here} z${s.a.z.toFixed(2)} -> ${s.b.here} z${s.b.z.toFixed(2)} "${s.b.said}" (${why.join(', ')})`); if (bad.length <= 2) await shot17(p, `fuzz-${size}-${bad.length}`) }
+            }
+          }
+        }
+        check(`R17 W1 fuzz ${size}: ${n} notches in never zoom out, never change the place at equal zoom or leave it, say a hold only where they hold${size === 'z200' ? ', and go only into a card under the pointer' : ''}`, !bad.length, `${bad.length} bad: ${bad.slice(0, 4).join(' | ')}`)
+        await p.context().close()
+      }
+    }
+
+    // W2: at 200% (720x450 DPR 2) the target is resolved before the zoom, as at 1440: a notch mid-gap between This
+    // week's cards, on its band, or in the gutter between Harbor's columns holds at the very zoom and says "Point at a
+    // card…" (2.40 went to 4.56 on "Sync you can trust"; 1.82 to This month, then an item). Page points as measured.
+    for (const [q, x, y] of [['?in=h:harbor:week', 147, 301], ['?in=h:harbor:week', 116, 102], ['?in=p:harbor', 232, 393]]) {
+      const p = await open17('z200', q), n = await notch17(p, x, y)
+      check(`R17 W2 200% ${q}: a notch at (${x}, ${y}) holds at its zoom, never zooming first, and says "Point at a card…"`, n.b.here === n.a.here && Math.abs(n.b.z / n.a.z - 1) < 1e-3 && n.most <= n.a.z * 1.001 && n.b.said.startsWith('Point at a card'), JSON.stringify(n))
+      await p.context().close()
+    }
+    // A notch on the epic's centre, its border or its padding goes in, and says nothing: the hint shows only where the
+    // camera holds (it entered and said "Point at a card…").
+    {
+      const p = await open17('z200', '?in=h:harbor:week'), bad = []
+      for (const [name, fx, fy, dx] of [['centre', 0.5, 0.5, 0], ['border', 0, 0.5, 1], ['padding', 0, 0.8, 6]]) {
+        await go17(p, '?in=h:harbor:week')
+        const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
+        const n = await notch17(p, box.x + r[0] + r[2] * fx + dx, box.y + r[1] + r[3] * fy)
+        if (n.b.here !== 'i:e-sync' || n.b.said) bad.push(`${name}: ${JSON.stringify(n)}`)
+      }
+      check('R17 W2 200%: a notch on "Sync you can trust" (centre, border, padding) goes into it and says nothing', !bad.length, bad.join(' | '))
+      await p.context().close()
+    }
+
+    // W3: a pinch says only what is true where it rests (320 Harbor, a 3.7x spread over its foot met the nearest item's
+    // ceiling, rested one landing in on This week and said "Nothing further in here"). At an item it still says so.
+    {
+      const p = await open17('p320', '?in=p:harbor'), cdp = await p.context().newCDPSession(p)
+      const pinch17 = async (x, y, d0, d1) => {
+        const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
+        await t('touchStart', d0); for (let i = 1; i <= 14; i++) { await t('touchMove', d0 + ((d1 - d0) * i) / 14); await p.waitForTimeout(16) } await t('touchEnd')
+        await p.waitForTimeout(300); await rest17(p); await p.waitForTimeout(600); await rest17(p)
+      }
+      const box = await p.locator('#canvas').boundingBox()
+      await listen17(p); await pinch17(box.x + box.width / 2, box.y + box.height * 0.97, 30, 110)
+      const a = await look17(p), leaf = !(await p.evaluate(h => window.__zb.children(h).length, a.here))
+      await shot17(p, 'W3-p320-foot')
+      await go17(p, '?in=i:sync-queue'); await listen17(p); await pinch17(box.x + box.width / 2, box.y + box.height / 2, 30, 110)
+      const b = await look17(p)
+      check('R17 W3 320: a pinch over Harbor\'s foot that rests on a column says nothing about "Nothing further"; one at an item\'s ceiling says it', a.here !== 'p:harbor' && !leaf && !/Nothing further/.test(a.said) && b.here === 'i:sync-queue' && b.said.startsWith('Nothing further in here'), `${JSON.stringify(a)} item ${JSON.stringify(b)}`)
+      await p.context().close()
+    }
+
+    // W4: the ceiling's notice goes at the next key: after + at an item says "Nothing further in here", the first -
+    // hides it, as does Escape (1440: it stayed through three - presses to the portfolio).
+    {
+      const p = await open17('d1440', '?in=i:sync-queue')
+      await p.locator('#canvas').focus()
+      const steps = []
+      for (const keys of [['+', '-'], ['+', 'Escape']]) {
+        await go17(p, '?in=i:sync-queue'); await p.locator('#canvas').focus()
+        await p.keyboard.press(keys[0]); await p.waitForTimeout(300); await rest17(p)
+        const said = (await look17(p)).shown
+        await p.keyboard.press(keys[1]); await p.waitForTimeout(300); await rest17(p)
+        steps.push({ keys: keys.join(' '), said, after: (await look17(p)).shown })
+      }
+      check('R17 W4 1440: the "Nothing further" notice + says at an item goes at the next - or Escape', steps.every(s => s.said.startsWith('Nothing further') && !s.after), JSON.stringify(steps))
+      await p.context().close()
+    }
+  }
+  // ======== end round seventeen wheel
+
   // ======== Round seventeen drag (council D1-D5): every move ends in one settle step. Wherever the view comes to rest, by
   // whatever moved it (a drag, a flick, the minimap clicked or dragged, the wheel, a pinch, a key), the place is read off
   // the stage, the crumb names it, the address carries it, and a selection outside it is let go.
