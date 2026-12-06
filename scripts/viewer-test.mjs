@@ -8624,6 +8624,48 @@ try {
   }
   // ======== end round sixteen notices
 
+  // ======== Round seventeen notices (council N1-N4): a notice never shows a form of its words that does not fit, a rename
+  // reads 'renamed "…" to "…"' everywhere, using the room the stage has; the second citation keeps the card's heading on two
+  // lines; a phone's map notices sit under the crumbs, off the map's cards, and the grip cuts a name at a word.
+  {
+    const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
+    const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open17 = async (size, q = '') => {
+      const [viewport, opt] = V17[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p)
+      return p
+    }
+    const shot17 = (p, name) => p.screenshot({ path: `${SHOTS}/R17N-${name.replace(/\W+/g, '-')}.png` })
+
+    // N3: the second of a card's two quotes, found by search, sits under the card's heading on two lines, whole, the quote
+    // before it wholly out of sight above it (320: the heading fell to one line cut mid-word over half the first quote; 200%
+    // cut it to one line for both quotes).
+    {
+      const out = []
+      for (const size of ['p320', 'z200', 'p390']) for (const q of ['only in memory', 'before anything else touches sync']) {
+        const p = await open17(size, '')
+        if (size.startsWith('p')) await p.locator('#btn-search').tap(); else await p.keyboard.press('Control+k')
+        await p.locator('#search input').fill(q); await p.waitForTimeout(300)
+        if (size.startsWith('p')) await p.locator('[role=option]').first().tap(); else await p.keyboard.press('Enter')
+        await rest17(p)
+        const v = await p.evaluate(() => {
+          const title = document.querySelector('#details h2.title'), t = title.getBoundingClientRect(), a = document.activeElement, f = a.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(title).lineHeight), prev = a.closest('li')?.previousElementSibling?.getBoundingClientRect()
+          return { focus: a.className, lines: Math.round((title.clientHeight - parseFloat(getComputedStyle(title).paddingTop) - parseFloat(getComputedStyle(title).paddingBottom)) / line), clamped: title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1, title: Math.round(t.bottom), quote: Math.round(f.top), prev: prev ? [Math.round(prev.top), Math.round(prev.bottom)] : null }
+        })
+        out.push({ size, q, ok: v.focus.includes('quote') && v.lines === (size === 'p390' ? 1 : 2) && !v.clamped && v.quote >= v.title && (v.prev == null || v.prev[1] <= v.title + 0.5 || v.prev[0] >= v.title - 0.5), v })
+        if (q.startsWith('before')) await shot17(p, `N3-${size}-second-quote`)
+        await p.context().close()
+      }
+      check('R17 N3 320, 200%, 390: a quote search, first or second quote, keeps the card\'s heading whole (two lines at 320 and 200%, one at 390) over the quote, the quote before it wholly out of sight or wholly in it',out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
+    }
+  }
+  // ======== end round seventeen notices
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

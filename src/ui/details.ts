@@ -262,6 +262,15 @@ let pinnedOn: string | null = null
  * whole, else it comes whole into sight where the row stays clear of the fade. A phone's heading takes two lines where
  * that leaves no field cut, else one (320: the lit "Blocks" row's field cut under a two-line heading).
  */
+/**
+ * What may be left cut under the pinned heading when `row` is shown: Details' fields, and inside the field that holds the
+ * row its own parts (its label, the rows before it), never the field as a whole. A second quote's field starts above the
+ * heading however it scrolls (320: the heading fell to one line, cut mid-word, the quote before it half under it).
+ */
+function parts(root: Element, row: Element): Element[] {
+  return [...root.children].flatMap(e => (e !== row && e.contains(row) ? parts(e, row) : e === row ? [] : [e]))
+}
+
 function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
   const scroller = root.closest<HTMLElement>('.panel')
   if (!scroller) return
@@ -279,14 +288,18 @@ function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
     const most = scroller.scrollHeight - scroller.clientHeight
     const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
     let by = r.bottom > foot || head < top || r.top < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - foot))) : 0
-    const cut = [...root.children].filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
-    if (!cut) return { by, whole: true }
+    const cut = parts(root, row).filter(e => e !== title).map(e => e.getBoundingClientRect()).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
+    if (!cut) return { by, whole: true, short: 0 }
     const down = reach(cut.bottom - top), up = reach(cut.top - top)
-    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true }
-    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true }
-    return { by, whole: false }
+    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true, short: 0 }
+    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true, short: 0 }
+    // The panel's foot came first: the room it lacks to take what is cut out of sight above the row.
+    return { by, whole: false, short: r.top - (cut.bottom - top) >= top ? Math.ceil(at + cut.bottom - top - most) : 0 }
   }
+  root.style.removeProperty('--pin-more')
   let p = plan()
+  // The last row of a long field (200%: the second of two quotes) scrolls as far as it needs for the one before it to go.
+  if (!p.whole && p.short > 0 && root.classList.contains('pin-room')) { root.style.setProperty('--pin-more', `${p.short}px`); p = plan() }
   if (!p.whole && title && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5 + 12) { root.classList.add('pin-one'); p = plan() }
   scroller.scrollTop = at + p.by
 }
@@ -357,7 +370,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   const lit = !!litLink && litLink.cardId === d?.id
   // A live re-render keeps the heading pinned while Details shows the card whose row a route focused.
   root.classList.toggle('pin-title', !!d && pinnedOn === d.id)
-  if (!root.classList.contains('pin-title')) root.classList.remove('pin-room', 'pin-one')
+  if (!root.classList.contains('pin-title')) { root.classList.remove('pin-room', 'pin-one'); root.style.removeProperty('--pin-more') }
   if (lit) lightLink(root, litLink!.id)
 }
 
