@@ -9303,6 +9303,27 @@ try {
       check('R18 F1 390/320 This week panned 20-50%: no cut card 64 x 40 px or more on the map is its icon alone; each names itself in whole words ("Cap the / image / cache…")', bad.length === 0 && named.some(n => n.startsWith('p390 0.3 Cap the')), `${bad.slice(0, 4).join(' | ')} ; named ${named.slice(0, 3).join(' | ')}`)
     }
 
+    // F2: 1440 Payments Q3 with the refunds epic selected: its amber link to Five new currencies ends at that card where the
+    // card says its name (65 px of it: "Five / new…"), and where 40 px of it is too little for a word, the line stops at its
+    // edge and a chip names where it goes (it ended on a sliver showing only an icon).
+    {
+      const r = {}
+      for (const dx of [0, 25]) {
+        const p = await open18('d1440', '?in=h:atlas-payments:2027-Q3&at=i:it-paym-e3')
+        await p.evaluate(d => window.__zbPan(d), dx); await rest18(p)
+        r[dx] = await p.evaluate(() => {
+          const e = window.__zbEdges().find(x => x.s === 'i:it-paym-e3' && x.t === 'i:it-paym-e4'), end = e?.drawn.at(-1)?.slice(-2) ?? []
+          const box = window.__zb.cardRect('i:it-paym-e4'), on = end.length === 2 && end[0] >= box[0] - 2 && end[0] <= box[0] + box[2] + 2 && end[1] >= box[1] - 2 && end[1] <= box[1] + box[3] + 2
+          const name = window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:it-paym-e4' && /^(title|tsticky)$/.test(t.role)).map(t => t.text.replace(/\n/g, ' / ')).join('')
+          const chip = window.__zbChips().find(c => c.src === 'i:it-paym-e3' || c.near === 'i:it-paym-e3')
+          return { end: end.map(Math.round), on, name, chip: chip?.text ?? null }
+        })
+        if (dx === 25) await shot18(p, 'F2-1440-q3-sliver')
+        await p.context().close()
+      }
+      check('R18 F2 1440 Payments Q3: the epic\'s link ends on Five new currencies where its name is drawn ("Five / new…"); on a 40 px sliver with none, a chip names where it goes', r[0].on && !!r[0].name && !r[25].name && /^blocks: /.test(r[25].chip ?? ''), JSON.stringify(r))
+    }
+
   }
   // ======== end Round eighteen FACES
 

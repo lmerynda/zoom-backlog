@@ -235,6 +235,24 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
   return out
 }
 
+/**
+ * A screen polyline up to where it first meets the rectangle `r` (x, y, w, h): the line stopped at a card's edge. Empty
+ * where it starts inside; the whole line where it never meets it.
+ */
+export function untilRect(sp: number[], [x, y, w, h]: [number, number, number, number]): number[] {
+  const first = clipPolyline(sp, x, y, x + w, y + h)[0]
+  if (!first) return sp
+  const [ex, ey] = first
+  for (let k = 0; k + 3 < sp.length; k += 2) {
+    const ax = sp[k], ay = sp[k + 1], bx = sp[k + 2], by = sp[k + 3]
+    // The segment the entry point lies on (within a rounding's distance of it, between its ends).
+    const cross = (ex - ax) * (by - ay) - (ey - ay) * (bx - ax), len = Math.hypot(bx - ax, by - ay) || 1
+    const along = ((ex - ax) * (bx - ax) + (ey - ay) * (by - ay)) / (len * len)
+    if (Math.abs(cross) / len < 1e-6 + 1e-9 * len && along >= -1e-9 && along <= 1 + 1e-9) return k === 0 && along <= 1e-9 ? [] : [...sp.slice(0, k + 2), ex, ey]
+  }
+  return sp
+}
+
 /** A chip's name is shortened to no fewer than this many characters, in whole words: less says nothing ("Retry…"). */
 export const CHIP_NAME_LEAST = 10
 

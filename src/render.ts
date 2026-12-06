@@ -8,7 +8,7 @@
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
-import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, wholeWords } from './zoom/edges.ts'
+import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
@@ -2422,6 +2422,14 @@ export class Renderer {
     return null
   }
 
+  /** Whether closed card n was drawn this frame cut by the map's edge with no name of it drawn: a link does not end there. */
+  private nameless(n: number): boolean {
+    if (n <= 0 || this.drawnStamp[n] !== this.frameNo || this.innerShown(n) > 0.02) return false
+    if (['title', 'tsticky', 'otitle'].some(r => this.shows(n, r))) return false
+    const r = this.screenRect(n), [, , sw, sh] = mapPart(r, this.cam.w, this.cam.h)
+    return sw < r[2] - 0.5 || sh < r[3] - 0.5
+  }
+
   /** Whether card i, `r` on screen, has a spot for its pinned label (labelSpots): one with none is a peek, not a blank box. */
   private holdsLabel(i: number, r: [number, number, number, number]): boolean {
     return this.labelSpots(i, r, PARENT_PX, true).length > 0
@@ -2474,8 +2482,15 @@ export class Renderer {
       const cut = edgeIn(this.cam.w).line, inner = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
       const parts = inner.length ? inner : clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
       if (!parts.length) continue
-      const startIn = parts[0][0] === full[0] && parts[0][1] === full[1]
-      const endIn = parts[parts.length - 1].at(-2) === full[full.length - 2] && parts[parts.length - 1].at(-1) === full[full.length - 1]
+      let startIn = parts[0][0] === full[0] && parts[0][1] === full[1]
+      let endIn = parts[parts.length - 1].at(-2) === full[full.length - 2] && parts[parts.length - 1].at(-1) === full[full.length - 1]
+      // A link ends only at a card that says its name: one whose card the map's edge cuts to a part with no name drawn (its
+      // icon alone, or a faded peek) stops at that card's edge, and a chip names the card there, as for a card off the map
+      // (1440 Q3: the epic's amber arrow ended on Q4's 65 px sliver showing only an icon).
+      const rev = (sp: number[]) => sp.flatMap((_, k) => (k % 2 ? [] : [sp[sp.length - 2 - k], sp[sp.length - 1 - k]]))
+      if (endIn && this.nameless(e.t)) { parts[parts.length - 1] = untilRect(parts[parts.length - 1], this.screenRect(e.t)); endIn = false }
+      if (startIn && this.nameless(e.s)) { parts[0] = rev(untilRect(rev(parts[0]), this.screenRect(e.s))); startIn = false }
+      if (parts.some(sp => sp.length < 4)) continue
       // On a wide map the run that leaves it keeps LINE_SIDE px off the map buttons and the minimap: it stops there, and its
       // chip names it there.
       if (!narrow && startIn !== endIn) { const j = endIn ? 0 : parts.length - 1; parts[j] = clearOfRects(parts[j], endIn, this.avoid.filter(r => overlap(r, [0, 0, this.cam.w, this.cam.h])), LINE_SIDE) }
