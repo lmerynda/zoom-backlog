@@ -1882,9 +1882,13 @@ class App implements Ctx {
     return null
   }
 
-  /** Page p's landing view, moved up or down so world height `wy` stays at mid-map where p is taller than the map (keepSpot). */
+  /**
+   * Page p's landing view, moved up or down so world height `wy` stays at mid-map where p is taller than the map (keepSpot).
+   * The portfolio's height is the pan's own, as its bounds keep it (390: a 250 px drag up moved its products 250 px).
+   */
   private pageView(p: Page, wy: number): [number, number, number] {
-    return this.keepSpot([p.x, p.i === 0 ? this.portfolioView()[1] : this.landing(p.i).view[1], p.z], p.i, wy, this.cam.h / 2)
+    if (p.i === 0) return [p.x, wy, p.z]
+    return this.keepSpot([p.x, this.landing(p.i).view[1], p.z], p.i, wy, this.cam.h / 2)
   }
 
   /**

@@ -347,9 +347,10 @@ export interface Page { i: number; x: number; z: number; top: number; foot: numb
 
 /**
  * A swipe past this share of the clear width, or let go faster than SWIPE_FAST px/ms across, goes on to the next page; a
- * scroll past this share of the clear height beyond where its page rests goes on to the next row.
+ * scroll past SCROLL_SHARE of the clear height beyond where its page rests (a page taller than the map: its foot past
+ * mid-map) goes on to the next row.
  */
-export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3
+export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3, SCROLL_SHARE = 0.5
 
 /**
  * A drag a finger made over a phone's pages: the page it began on (`from`) and the view's centre x then (`fromX`,
@@ -366,7 +367,7 @@ export interface Swipe { from: Page; fromX: number; restY: number; vx: number; s
  * 308 px tall, rested on Q3 2028 under it; 59 of 150 small drags from a column's landing changed the column).
  * Sideways, past SWIPE_SHARE of the clear width `w` (screen px) from where it began, or let go faster than SWIPE_FAST
  * across, it goes to the next page that way in that page's row; short of that, or with none that way, back to it.
- * Down or up, it stays on its page until scrolled past where that page rests by SWIPE_SHARE of the clear height `h`;
+ * Down or up, it stays on its page until scrolled past where that page rests by SCROLL_SHARE of the clear height `h`;
  * then it goes to the row that way nearest the view's centre (x, y world, zoom z), on the page in it nearest the one it
  * left. A map one page wide (320: the columns one under another; a phone's portfolio) springs back across.
  */
@@ -389,7 +390,7 @@ export function swipePage(pages: readonly Page[], s: Swipe, x: number, y: number
     return [...row].reverse().find(p => p.x < from.x - eps && p.x <= x + eps) ?? row[0]
   }
   const over = (y - s.restY) * z
-  const ahead = k < 0 || Math.abs(over) <= SWIPE_SHARE * h ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
+  const ahead = k < 0 || Math.abs(over) <= SCROLL_SHARE * h ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
   if (!ahead.length) return from
   const off = (r: Page[]) => Math.max(0, r[0].top - y, y - Math.max(...r.map(p => p.foot)))
   const to = ahead.reduce((b, r) => (off(r) < off(b) - eps ? r : b))

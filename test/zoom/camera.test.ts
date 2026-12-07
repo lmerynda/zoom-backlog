@@ -194,18 +194,18 @@ describe('a phone swipe rests on one page, as a carousel does (swipePage)', () =
     expect([nudge(-40), nudge(40), nudge(-40, 4), nudge(40, 4), nudge(0.3 * W)]).toEqual([1, 1, 4, 4, 2])
     expect(at(0.6 * W, 0, 1200)).toBe(2)
   })
-  it('a scroll stays on its page till a quarter of the map past where that page rests, then goes to the row that way, the page under the one it left', () => {
-    expect(down(400 + 0.25 * H, 400)).toBe(1)
-    expect(down(400 - 0.25 * H, 400)).toBe(1)
-    expect(down(400 + 0.26 * H, 400)).toBe(3)
-    expect(down(400 + 0.26 * H, 400, 2)).toBe(4)
-    expect(down(1100 - 0.3 * H, 1100, 3)).toBe(1)
+  it('a scroll stays on its page till half the map past where that page rests, then goes to the row that way, the page under the one it left', () => {
+    expect(down(400 + 0.5 * H, 400)).toBe(1)
+    expect(down(400 - 0.5 * H, 400)).toBe(1)
+    expect(down(400 + 0.51 * H, 400)).toBe(3)
+    expect(down(400 + 0.51 * H, 400, 2)).toBe(4)
+    expect(down(1100 - 0.55 * H, 1100, 3)).toBe(1)
     // The first row up from the first row is none: it stays.
     expect(down(400 - 0.6 * H, 400)).toBe(1)
     // Past a whole row to the row the view's centre is nearest (320, four short columns one under another).
     const stacked = [0, 1, 2, 3].map(k => ({ i: k + 1, x: 0, z: 1, top: k * 330, foot: k * 330 + 300 }))
     const scroll = (y: number) => swipePage(stacked, { from: stacked[0], fromX: 0, restY: 284, vx: 0, sideways: false }, 0, y, 1, 320, 568).i
-    expect([scroll(284 + 100), scroll(284 + 30), scroll(284 + 150), scroll(820), scroll(1150)]).toEqual([1, 1, 2, 3, 4])
+    expect([scroll(284 + 100), scroll(284 + 30), scroll(284 + 300), scroll(820), scroll(1150)]).toEqual([1, 1, 2, 3, 4])
   })
   it('a map one page wide springs back across, however far or fast (320; a phone\'s portfolio)', () => {
     const one = [{ i: 0, x: 0, z: 0.64, top: 0, foot: 2000 }]
