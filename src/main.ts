@@ -106,7 +106,10 @@ class App implements Ctx {
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
-    this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w)
+    this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w, here => {
+      const i = here ? this.backlog.tree.byId.get(here) : 0
+      return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
+    })
     this.places.onGo = v => this.goView(v)
     this.search = new SearchBox(() => this.backlog, id => this.fly(id))
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
@@ -581,30 +584,41 @@ class App implements Ctx {
   }
 
   /**
-   * Selects a card where it is, the view not moved (a click or a tap): a card outside the place moves the place to the
-   * deepest card holding both (logic.ts clickedPlace), so the crumbs name a place the selection stays in and the address
-   * settle writes reopens the same (?in=p:harbor&at=h:harbor:month, never an `at` the link rule lets go).
+   * Selects a card where it is (a click or a tap): a card inside the place leaves the view where it is; one outside it
+   * moves the place (logic.ts clickedPlace) to the deepest card holding both, or from an open item to the item clicked,
+   * and the view settles there (settlePlace), so the crumbs name a place the selection stays in and the address settle
+   * writes reopens the same picture (?in=p:harbor&at=h:harbor:month, never an `at` the link rule lets go).
    */
   private selectHere(nodeId: string | null) {
+    const here = this.where()
     this.select(nodeId)
-    const s = this.renderer.selected, here = this.where()
+    const s = this.renderer.selected
     if (s <= 0) return
-    const place = clickedPlace(here, this.chain(s), this.isColumn)
-    if (place.length !== here.length) this.holdPlace(place.at(-1)!)
+    const place = clickedPlace(here, this.chain(s), this.isLeaf).at(-1)!
+    if (place !== here.at(-1)) this.settlePlace(place, s)
   }
 
-  /** A product's column (a horizon or Done), the scope a selection stays in (logic.ts selectionStays). */
+  /** A product's column (a horizon or Done). */
   private isColumn = (i: number) => !!this.backlog.tree.nodes[i].cell
+  /** An item: a card holding no cards. */
+  private isLeaf = (i: number) => i > 0 && !this.backlog.tree.children[i].length
 
   /**
-   * Card i becomes the place where the view is, or is flying to, without moving it: the flight or the view at rest is
-   * kept and only the card it names changes.
+   * A click or an arrow moved the place to card `place` (0 the portfolio), card `at` selected: the view flies to the
+   * frame the address it writes opens (linkFrame), so the picture live is the picture reopened (1440: a click on This
+   * month from This week's landing left Harbor the place at z 6.49, whose address reopened at 3.94). Unrecorded, as the
+   * place it leaves holds or sits beside it: Back climbs on from here.
    */
-  private holdPlace(i: number) {
-    const a = this.aim, c = this.cam
-    if (a && (c.flying ? a.flight === c.flight : this.atAim())) this.aim = { ...a, node: i, address: false }
-    else { const v: [number, number, number] = [c.x, c.y, c.z]; this.aim = { node: i, view: () => v, flight: null, end: v, address: false } }
-    this.dirty = true
+  private settlePlace(place: number, at: number) {
+    this.upTo = null
+    // An item inside an epic rests on the epic's landing, where it is drawn as itself, as restOn does (1440: from
+    // Payments' Q3 a click on "Pilot currency conversion" in Q2 flew to Payments, the item folded away in its epic).
+    const t = this.backlog.tree, holder = at > 0 ? t.parent[at] : -1
+    if (holder > 0 && holder !== place && t.nodes[holder].kind === 'epic' && t.isAncestor(place, holder)) place = holder
+    this.ensureFor(place)
+    const f = this.linkFrame(place, at)
+    this.aimAt(f.node, f.view)
+    this.refreshPanels()
   }
 
   /**
@@ -931,9 +945,9 @@ class App implements Ctx {
   private refreshBar() {
     const pid = this.contextProduct()
     $<HTMLButtonElement>('btn-material').disabled = !pid && this.model.products.length !== 1
-    // Back steps back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
+    // Back climbs back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
     if (this.places) {
-      $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack && this.where().length <= 1
+      $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack(this.view().here ?? null) && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
     }
     // Fit says what it will show: the product the view is in, or everything. Off the map (a phone's grip row, the
@@ -979,19 +993,21 @@ class App implements Ctx {
 
   /**
    * An arrow key on the map: with a card selected, its sibling that way; with nothing selected, or the
-   * selected card being the place the view is in, the first card inside it. The view follows a card that is off screen.
+   * selected card being the place the view is in, the first card inside it; on an open item with nothing selected, the
+   * item's sibling that way, as from the item selected. The view follows a card that is off screen.
    */
   private arrow(dir: Dir) {
     const r = this.renderer, tree = this.backlog.tree, rect = this.world.rect
     const place = this.where().at(-1)!
-    const into = r.selected <= 0 ? place : r.selected === place && tree.children[place].length ? place : -1
+    const start = r.selected > 0 ? r.selected : this.isLeaf(place) ? place : -1
+    const into = start <= 0 ? place : start === place && tree.children[place].length ? place : -1
     const slots = (ids: number[]): Slot[] => ids.map(i => ({ i, x: rect[i * 4], y: rect[i * 4 + 1], w: rect[i * 4 + 2], h: rect[i * 4 + 3] }))
     // Only cards that are drawn can be selected: a card inside one too closed to show it stands for its drawn holder.
     const drawn = (i: number) => r.inner(tree.parent[i]) > 0.5
-    let from = r.selected
+    let from = start
     if (into < 0) while (from > 0 && !drawn(from)) from = tree.parent[from]
     // A selection out of sight: the first arrow selects the drawn card holding it, so the ring is seen before moving on.
-    if (into < 0 && from !== r.selected) { if (from > 0) this.select(this.backlog.data[from].id); return }
+    if (into < 0 && from !== start) { if (from > 0) this.select(this.backlog.data[from].id); return }
     const cards = { rect: (i: number) => this.rectOf(i), children: (i: number) => tree.children[i], parent: (i: number) => tree.parent[i], column: (i: number) => !!tree.nodes[i].cell, product: (i: number) => tree.nodes[i].kind === 'product' }
     let next = into >= 0 ? readingOrder(slots(tree.children[into]))[0]?.i ?? -1 : from > 0 ? arrowTarget(cards, from, dir) : -1
     // A card the step lands on in a column too closed to show it stands for its drawn holder.
@@ -999,17 +1015,19 @@ class App implements Ctx {
     if (next <= 0 || (into < 0 && next === from)) return
     // The place follows the card into another column (logic.ts arrowedPlace), so the crumbs, the dimming and the address
     // name where the selection is.
-    const dest = arrowedPlace(this.where(), this.chain(next), this.isColumn).at(-1)!
+    const dest = arrowedPlace(this.where(), this.chain(next), this.isColumn, this.isLeaf).at(-1)!
     this.select(this.backlog.data[next].id)
     // Arrowing into a place too closed to show its cards goes in, where they can be read.
     if (into > 0 && !drawn(next)) { this.flyToNode(into, true); return }
+    // A card in another place (the next column, the next open item) takes the view to that place's frame, as its
+    // address opens it (settlePlace).
+    if (dest !== place) { this.settlePlace(dest, next); return }
     // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
     // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
-    // zoom is kept, and so is the place (or the column the card is in): the flight there is aimed at it, as a flight bows
-    // out on its way and would otherwise pass the place to a card it crosses.
+    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
+    // otherwise pass the place to a card it crosses.
     const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
-    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(dest, () => v)
-    else if (dest !== place) this.holdPlace(dest)
+    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
   }
 
   /**
@@ -1051,13 +1069,16 @@ class App implements Ctx {
     return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
-  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb); unrecorded for Back's own step up (goBack). */
-  private home(record = true) {
+  /**
+   * Home: the whole portfolio, nothing selected (Fit, Up from a product, the Portfolio crumb). A step up like any other:
+   * the current entry moves up with it, Back is spent there and Forward comes down again (Places.climbed); `climb` false
+   * where the caller has said so already (goUp).
+   */
+  private home(climb = true) {
+    if (climb && this.where().length > 1) this.places.climbed(this.view())
     this.upTo = 0
-    const from = this.view()
-    const [x, y, z] = this.fitAll(false)
+    this.fitAll(false)
     this.select(null)
-    if (record) this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Card i's world rectangle. */
@@ -1195,13 +1216,17 @@ class App implements Ctx {
     return node
   }
 
-  /** Flies to the view of card i that `view` works out, recording it as a step Back can return from. */
+  /**
+   * Flies to the view of card i that `view` works out, recording it as a step Back can return from; where card i is the
+   * place already (a double-click on the band of the epic you are in) nothing is recorded, so Back never returns to
+   * where it is (1440 ?in=i:e-sync: the first Back only selected the epic, the second did nothing).
+   */
   private flyToPlace(i: number, view: () => [number, number, number], record: boolean) {
     this.upTo = null
-    const from = this.view()
+    const from = this.view(), here = this.where().at(-1) === i
     // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
     const [x, y, z] = this.aimAt(i, view)
-    if (record) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
+    if (record && !here) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
     this.dirty = true
   }
 
@@ -1278,20 +1303,32 @@ class App implements Ctx {
     const w = placeWords(location.search)
     const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
     const named = node(w.at)
-    // The portfolio named as the place: the view stays fitted to everything, with the `at` card selected there.
+    // The portfolio as the place: fitted to everything, the product holding the `at` card selected (the portfolio draws
+    // products, never a card inside one: ?in=all&at=i:sync-queue selects Harbor) and brought into the clear map by the
+    // least pan where the portfolio is read by panning down (320, 200%, a dozen products on a phone: Trailhead was below).
+    const portfolio = (at: number) => {
+      const p = at > 0 ? this.chain(at)[1] : -1
+      this.renderer.selected = p
+      if (p <= 0) return
+      const f = this.linkFrame(0, p), view = f.view()
+      this.cam.set(...view)
+      this.aim = { node: 0, view: f.view, flight: null, end: view, address: true }
+    }
     if (w.in === PORTFOLIO) {
       if (w.at && named <= 0) this.notice('That link names a card that is not here any more: showing everything.')
-      this.renderer.selected = named
+      portfolio(named)
       return
     }
     const inn = node(w.in)
-    // An `at` outside the place `in` names is not selected, as a move resting there would let it go (settle): such a link
-    // was written while the address could carry both (?in=h:harbor:later&at=i:dark-flash).
-    const at = inn > 0 && named > 0 && !selectionStays(this.chain(inn), this.chain(named), i => !!this.backlog.tree.nodes[i].cell) ? -1 : named
-    const place = inn > 0 ? inn : at
+    // An `at` outside the place `in` names moves the place where a click on it there would (logic.ts clickedPlace): to
+    // the card holding both, or from an open item to the item named. So a link opens as the app writes it
+    // (?in=h:harbor:week&at=h:harbor:month opens Harbor with This month selected; ?in=i:e-sync&at=i:dark-flash, This week).
+    const place = inn > 0 && named > 0 ? clickedPlace(this.chain(inn), this.chain(named), this.isLeaf).at(-1)! : inn > 0 ? inn : named
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
     if ((w.in && inn <= 0) || (w.at && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
-    if (place <= 0) return
+    if (place === 0) { portfolio(named); return }
+    if (place < 0) return
+    const at = named
     // The link's frame (linkFrame): a product or an epic it names is the place it lands on, the `at` card inside it
     // revealed by the least pan at the place's own zoom (an item a key selected far down Harbor: Harbor stays the place,
     // the item in view), never a landing on the selection instead.
@@ -1305,7 +1342,7 @@ class App implements Ctx {
     // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync). An `at` holding the place `in` names stays
     // selected, as a click on it there left it (200%: This week clicked behind the open Sync epic).
     const t = this.backlog.tree, passed = (i: number) => i > 0 && t.isAncestor(i, f.node)
-    this.renderer.selected = at > 0 && (!passed(at) || (inn > 0 && t.isAncestor(at, inn))) ? at : passed(place) ? f.node : -1
+    this.renderer.selected = at > 0 && (!passed(at) || t.isAncestor(at, place)) ? at : passed(place) ? f.node : -1
   }
 
   /**
@@ -1700,7 +1737,8 @@ class App implements Ctx {
         this.dirty = true
       }
       const s = this.renderer.selected
-      if (!aimed && s > 0 && !selectionStays(this.where(), this.chain(s), i => !!this.backlog.tree.nodes[i].cell)) {
+      // A go-to's landing too (390: a pinch out rested on the portfolio's landing with Checkout's This week selected).
+      if (s > 0 && !selectionStays(this.where(), this.chain(s))) {
         this.renderer.selected = -1
         this.dirty = true
         this.refreshPanels()
@@ -1708,7 +1746,8 @@ class App implements Ctx {
       this.settledAt = [c.x, c.y, c.z]
     }
     const v = this.view(), key = JSON.stringify(v)
-    if (key === this.addressed) return
+    // A step recorded with words the view no longer has (a card gone into, then let go as the place) is written again.
+    if (key === this.addressed && this.places.says(v)) return
     this.addressed = key
     this.places.update(v)
     this.refreshBar()
@@ -2200,7 +2239,7 @@ class App implements Ctx {
     if (chip) { this.toChip(chip); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
-    const i = this.renderer.pick(sx, sy)
+    const i = this.pickAt(sx, sy)
     if (i <= 0) return
     this.select(this.backlog.data[i].id, true)
     // Gone into, a card holding cards is the place with nothing inside it selected, as its link opens it: no ring round
@@ -2219,8 +2258,23 @@ class App implements Ctx {
     if (more) { this.toQuotes(more); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
-    const i = this.renderer.pick(sx, sy)
+    const i = this.pickAt(sx, sy)
+    this.lastPick = { x: sx, y: sy, t: performance.now(), i }
     this.selectHere(i > 0 ? this.backlog.data[i].id : null)
+  }
+
+  /** The last click's card and where and when it was picked (clickAt). */
+  private lastPick: { x: number; y: number; t: number; i: number } | null = null
+
+  /**
+   * The card at a screen point; the second click and the double-click on the spot of a click just made mean that click's
+   * card, as the view may be settling into its place under them (settlePlace): a double-click on "Stop the white flash…"
+   * at the Sync epic goes into it, never into whatever the flight has brought under the pointer.
+   */
+  private pickAt(sx: number, sy: number): number {
+    const l = this.lastPick
+    if (l && performance.now() - l.t < 600 && Math.hypot(sx - l.x, sy - l.y) < 8) return l.i
+    return this.renderer.pick(sx, sy)
   }
 
   /**
@@ -2271,29 +2325,34 @@ class App implements Ctx {
   private openSearch() { this.search.open() }
 
   /**
-   * Back: one place back through the visit, else (the visit began here: a link, or wheel and drag travel that moved the
-   * first entry along) one level up. That step up becomes the current entry instead of adding one after it, so the next
-   * Back climbs on from it, never down again to where it began (wheel into Sync: Back flipped This week and Sync for
-   * ever); Back is spent at the portfolio.
+   * Back climbs: to the last place of the visit in another place no deeper than this one (places.ts backTarget), else
+   * (the visit began here: a link, or wheel and drag travel that moved the first entry along) one level up. That step up
+   * becomes the current entry instead of adding one after it, so the next Back climbs on from it, never down again to
+   * where it began (wheel into Sync: Back flipped This week and Sync for ever); Back is spent at the portfolio.
    */
-  private goBack() { if (!this.places.back()) this.goUp(false) }
+  private goBack() { if (!this.places.back(this.view().here ?? null)) this.goUp() }
 
   /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
   private upTo: number | null = null
 
-  /** Up one level, as a step Back returns from; with `record` false (Back's own step up) the current entry is moved there instead. */
-  private goUp(record = true) {
+  /**
+   * Up one level (Escape, -, Back with nowhere to go back to): the current entry moves up with the view instead of a
+   * new one being added, so Back never goes down again into the place stepped out of (Escape from Search's epic to This
+   * month, then Backspace: back into the epic); Forward comes down to it again (Places.climbed).
+   */
+  private goUp() {
     // Escape pressed again before the last step up has landed steps on from where that step is going, so
     // hammering it climbs a level per press instead of re-deciding from wherever the camera is mid-flight.
     const here = this.cam.flying && this.upTo != null ? this.chain(this.upTo) : this.where()
     if (here.length <= 1) return
+    if (!(this.cam.flying && this.upTo != null)) this.places.climbed(this.view())
     // A level whose view is the one already shown (a product's full-height column passes for "here"), or that has no
     // view of its own to show (a product too large to open whole lands on its first column), is stepped over.
     for (let k = here.length - 2; k > 0; k--) {
       const v = this.shows(here[k])
-      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), record); this.upTo = here[k]; return }
+      if (v) { this.flyToPlace(here[k], this.upAim(here[k]), false); this.upTo = here[k]; return }
     }
-    this.home(record)
+    this.home(false)
   }
 
   /** Works out card i's view going up to it, for a flight there (aimAt); a stage that cannot show it whole any more lands as going in would. */
@@ -2316,11 +2375,12 @@ class App implements Ctx {
     return v ? { node: here[1], view: v } : null
   }
 
-  /** Fit: the whole product the view is in, then the whole portfolio. */
+  /** Fit: the whole product the view is in, then the whole portfolio; a step up, as Escape's (Places.climbed). */
   private fit() {
     const p = this.fitTarget()
     if (!p) { this.home(); return }
-    this.flyToPlace(p.node, this.upAim(p.node), true)
+    if (this.where().at(-1) !== p.node) this.places.climbed(this.view())
+    this.flyToPlace(p.node, this.upAim(p.node), false)
     this.select(this.backlog.data[p.node].id)
   }
 

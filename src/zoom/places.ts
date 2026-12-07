@@ -25,8 +25,43 @@ export function placeWords(search: string): PlaceWords {
   return { at: q.get('at') || null, in: q.get('in') || null }
 }
 
-/** A history entry: the view, its place in the visit (k) and the furthest place the visit reached (top), for Forward. */
-interface Entry extends View { k: number; top: number }
+
+/**
+ * A place as the cards holding it when the view was there, the product first, joined by "/": "" the portfolio,
+ * "p:harbor/h:harbor:week/i:dark-flash". A card moved to another column is in another place.
+ */
+export type PlacePath = string
+
+/** How deep a place is: 1 the portfolio, 2 a product, one more for each card further in. */
+export const pathDepth = (p: PlacePath) => (p ? p.split('/').length + 1 : 1)
+
+/**
+ * A history entry: the view, its place in the visit (k), the furthest place the visit reached (top), for Forward; for
+ * Back the places of the visit's entries up to this one (`trail`), how deep each climbed above where it was arrived at
+ * (`floors`: Escape, a wheel or pinch out, a step up; none where it never did) and how deep this one was arrived at
+ * (`arrive`); and the views a step up left while this entry was current (`downs`, the last on top), for Forward.
+ */
+interface Entry extends View { k: number; top: number; trail?: (PlacePath | undefined)[]; floors?: (number | undefined)[]; arrive?: number; downs?: View[] }
+
+/**
+ * The entry Back goes to from entry k, in place `here`, of a visit whose places are `trail` and whose entries climbed to
+ * `floors`: the latest one before k in another place, and no deeper than any entry after it climbed to. So Back only
+ * climbs: never to the place it is in (a dead press), never down again into a place stepped out of (Escape from
+ * Search's epic to This month, then Backspace: back into the epic), never below where travel climbed to since (after
+ * wheel travel out to the portfolio Back left it again for Payments Q3 2027); and it is spent at the portfolio. A jump
+ * across (the minimap from the queue to Ledgerly) climbed nothing: Back returns from it. -1 where none is: Back then
+ * steps up a level.
+ */
+export function backTarget(trail: readonly (PlacePath | undefined)[], floors: readonly (number | undefined)[], k: number, here: PlacePath): number {
+  if (here === '') return -1
+  let bound = Infinity
+  for (let j = Math.min(k, trail.length) - 1; j >= 0; j--) {
+    bound = Math.min(bound, floors[j + 1] ?? Infinity)
+    const p = trail[j]
+    if (p !== undefined && p !== here && pathDepth(p) <= bound) return j
+  }
+  return -1
+}
 
 /**
  * Places are the browser's history: every place you leave is an entry, so the browser's Back and
@@ -35,31 +70,64 @@ interface Entry extends View { k: number; top: number }
  * live in the entry's state; the address holds only words (a card's id, a file, a line, a lens).
  */
 export class Places {
-  /** Called when the browser moves to another entry: fly there. */
+  /** Called when the browser moves to another entry, or Forward returns from a step up: fly there. */
   onGo: (v: View) => void = () => {}
 
   private words: (v: View) => PlaceWords
   private viewportW: () => number
+  private path: (here: string | null) => PlacePath
 
-  constructor(words: (v: View) => PlaceWords, viewportW: () => number) {
-    this.words = words; this.viewportW = viewportW
-    this.top = Math.max(this.k, (history.state as Entry | null)?.top ?? 0)
+  /** `path`: the place a card id (null the portfolio) names, as the cards holding it now (PlacePath). */
+  constructor(words: (v: View) => PlaceWords, viewportW: () => number, path: (here: string | null) => PlacePath) {
+    this.words = words; this.viewportW = viewportW; this.path = path
+    const s = history.state as Entry | null
+    this.top = Math.max(this.k, s?.top ?? 0)
+    this.trail = [...(s?.trail ?? [])]
+    this.floors = [...(s?.floors ?? [])]
+    this.arrive = s?.arrive
+    this.downs = [...(s?.downs ?? [])]
     addEventListener('popstate', e => {
       const s = e.state as Entry | null
       if (!s || typeof s.z !== 'number') return
       this.top = Math.max(this.top, s.top ?? s.k)
+      // This session's trail is the newer; an entry from before a reload fills what it has not seen.
+      ;(s.trail ?? []).forEach((h, j) => { if (this.trail[j] === undefined) this.trail[j] = h })
+      ;(s.floors ?? []).forEach((f, j) => { if (this.floors[j] === undefined) this.floors[j] = f })
+      if (s.trail?.[s.k] !== undefined) this.trail[s.k] = s.trail[s.k]
+      this.arrive = s.arrive
+      this.downs = [...(s.downs ?? [])]
+      this.fresh = null
       this.onGo(s)
     })
   }
 
   private get k() { return (history.state as Entry | null)?.k ?? 0 }
 
-  /** The current entry becomes this view, without adding one. */
+  /** Each entry's place, for Back (backTarget). */
+  private trail: (PlacePath | undefined)[]
+  /** How deep each entry climbed above where it was arrived at, for Back (backTarget). */
+  private floors: (number | undefined)[]
+  /** How deep the current entry was arrived at: written by its first rest where a record did not say. */
+  private arrive: number | undefined
+  /** The views a step up left in the current entry, the last on top: Forward goes down again to them. */
+  private downs: View[]
+
+  private entry(v: View, k: number, downs: View[], arrive: number | undefined): Entry {
+    return { ...v, k, top: this.top, trail: this.trail.slice(0, k + 1), floors: this.floors.slice(0, k + 1), arrive, downs }
+  }
+
+  /** The current entry becomes this view, without adding one; a place above where the entry was arrived at is a climb. */
   update(v: View) {
     this.moved(v)
-    const url = placeUrl(location.search, this.words(v))
-    history.replaceState({ ...v, k: this.k, top: this.top } satisfies Entry, '', url)
+    const k = this.k, p = this.path(v.here ?? null), d = pathDepth(p)
+    this.trail[k] = p
+    if (this.arrive === undefined) this.arrive = d
+    else if (d < this.arrive) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d)
+    history.replaceState(this.entry(v, k, this.downs, this.arrive), '', placeUrl(location.search, this.words(v)))
   }
+
+  /** Whether the address says view v's words, as update writes them. */
+  says(v: View): boolean { return placeUrl(location.search, this.words(v)) === location.search }
 
   /** Where the current entry started, while nothing has moved since: leaving it again adds nothing. */
   private fresh: View | null = null
@@ -72,25 +140,49 @@ export class Places {
     if (this.fresh && same(this.fresh, from, this.viewportW())) return
     const k = this.k
     this.top = k + 1
-    history.replaceState({ ...from, k, top: this.top } satisfies Entry, '', placeUrl(location.search, this.words(from)))
-    history.pushState({ ...to, k: k + 1, top: this.top } satisfies Entry, '', placeUrl(location.search, this.words(to)))
+    // The place `from` was last written at keeps its path: a card moved since (Mark done, a move to This month) was there.
+    const was = this.trail[k], id = from.here ?? null
+    if (was === undefined || !(id == null ? was === '' : was === id || was.endsWith(`/${id}`))) this.trail[k] = this.path(id)
+    this.trail[k + 1] = this.path(to.here ?? null)
+    this.trail.length = k + 2
+    this.floors[k + 1] = undefined
+    this.floors.length = k + 2
+    const left = this.arrive
+    // Where the view goes next (a drag let go), the first rest says how deep it arrived.
+    this.arrive = to === from ? undefined : pathDepth(this.trail[k + 1]!)
+    // Gone on from here, the steps up taken in this entry are behind: Forward from it goes to the new place.
+    this.downs = []
+    history.replaceState(this.entry(from, k, [], left), '', placeUrl(location.search, this.words(from)))
+    history.pushState(this.entry(to, k + 1, [], this.arrive), '', placeUrl(location.search, this.words(to)))
     this.fresh = to === from ? from : null
   }
 
   /** The view moved on from where its entry started. */
   moved(v: View) { if (this.fresh && !same(this.fresh, v, this.viewportW())) this.fresh = null }
 
-  /** Back one place; false when this is the first place of the visit. */
-  back(): boolean {
-    if (this.k <= 0) return false
-    history.back()
+  /**
+   * Back from view `here`'s place to the entry backTarget picks; false where there is none, and the caller steps up a
+   * level (climbed).
+   */
+  back(here: string | null): boolean {
+    const j = backTarget(this.trail, this.floors, this.k, this.path(here))
+    if (j < 0) return false
+    history.go(j - this.k)
     return true
   }
 
-  forward() { if (this.canForward) history.forward() }
+  /** A step up a level from view `from` (Back with nowhere to go back to, Escape, -, Fit): the current entry moves up with it, and Forward comes down to `from` again. */
+  climbed(from: View) { this.downs.push(from) }
+
+  /** Forward: down again to the place the last step up left, else the entry Back left ahead. */
+  forward() {
+    const v = this.downs.pop()
+    if (v) { this.onGo(v); return }
+    if (this.k < this.top) history.forward()
+  }
 
   /** The furthest entry of this visit: going Back leaves it ahead, a new place cuts it to the new one. */
   private top = 0
-  get canBack() { return this.k > 0 }
-  get canForward() { return this.k < this.top }
+  canBack(here: string | null) { return backTarget(this.trail, this.floors, this.k, this.path(here)) >= 0 }
+  get canForward() { return this.downs.length > 0 || this.k < this.top }
 }
