@@ -108,7 +108,7 @@ class App implements Ctx {
     // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
     this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w, here => {
       const i = here ? this.backlog.tree.byId.get(here) : 0
-      return i == null ? Infinity : this.chain(i).length
+      return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
     this.places.onGo = v => this.goView(v)
     this.search = new SearchBox(() => this.backlog, id => this.fly(id))
@@ -1069,13 +1069,16 @@ class App implements Ctx {
     return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
   }
 
-  /** Home: the whole portfolio, nothing selected, as a step Back can return from (Fit, Up from a product, the Portfolio crumb); unrecorded for a step up (goUp). */
-  private home(record = true) {
+  /**
+   * Home: the whole portfolio, nothing selected (Fit, Up from a product, the Portfolio crumb). A step up like any other:
+   * the current entry moves up with it, Back is spent there and Forward comes down again (Places.climbed); `climb` false
+   * where the caller has said so already (goUp).
+   */
+  private home(climb = true) {
+    if (climb && this.where().length > 1) this.places.climbed(this.view())
     this.upTo = 0
-    const from = this.view()
-    const [x, y, z] = this.fitAll(false)
+    this.fitAll(false)
     this.select(null)
-    if (record) this.places.record(from, { x, y, z, selected: null, here: null })
   }
 
   /** Card i's world rectangle. */
@@ -2372,11 +2375,12 @@ class App implements Ctx {
     return v ? { node: here[1], view: v } : null
   }
 
-  /** Fit: the whole product the view is in, then the whole portfolio. */
+  /** Fit: the whole product the view is in, then the whole portfolio; a step up, as Escape's (Places.climbed). */
   private fit() {
     const p = this.fitTarget()
     if (!p) { this.home(); return }
-    this.flyToPlace(p.node, this.upAim(p.node), true)
+    if (this.where().at(-1) !== p.node) this.places.climbed(this.view())
+    this.flyToPlace(p.node, this.upAim(p.node), false)
     this.select(this.backlog.data[p.node].id)
   }
 

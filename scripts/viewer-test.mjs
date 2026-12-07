@@ -643,16 +643,17 @@ try {
     check('E21 Back after a search returns to the prior view and selection', sameView(await v(), atHarbor), JSON.stringify([await v(), atHarbor]))
     await rm.locator('#zoom-fit').click()
     await step()
-    await rm.locator('#btn-back').click()
+    // (Round nineteen N3: Back only climbs, so from the portfolio Fit showed it is spent; Forward comes down after a step up.)
+    check('E21 Fit from Harbor shows the portfolio, where Back is spent', (await rm.evaluate(() => window.__zb.here())).length === 1 && (await rm.locator('#btn-back').isDisabled()), JSON.stringify(await v()))
+    await rm.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
     await step()
-    check('E21 Back after Fit returns', sameView(await v(), atHarbor), JSON.stringify(await v()))
     await rm.locator('#canvas').focus()
     await rm.keyboard.press('Escape'); await step()
     await rm.keyboard.press('Escape'); await step()
     check('E21 setup: Up from the product goes home', (await rm.evaluate(() => window.__zb.here())).length === 1)
-    await rm.keyboard.press('Backspace'); await step()
+    await rm.keyboard.press('Alt+ArrowRight'); await step()
     const back = await v()
-    check('E21 Back after Up returns to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
+    check('E21 Forward after Up comes down to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
     await rm.context().close()
   }
 
@@ -805,15 +806,16 @@ try {
     await dp.context().close()
   }
 
-  // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
+  // ---- E22: the Portfolio crumb flies home like Fit, a step up: Back is spent there and Forward comes down again
+  // (round nineteen N3: Back only climbs).
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())
   await page.locator('#crumbs .crumb').first().click()
   await settle()
-  check('E22 the Portfolio crumb shows everything with nothing selected', (await here()).length === 1 && (await sel()) === null, (await here()).join())
-  await page.locator('#btn-back').click()
+  check('E22 the Portfolio crumb shows everything with nothing selected, Back spent', (await here()).length === 1 && (await sel()) === null && (await page.locator('#btn-back').isDisabled()), (await here()).join())
+  await page.locator('#btn-forward').click()
   await settle()
-  check('E22 Back returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
+  check('E22 Forward returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
 
   // ==== canvas: horizons per item, product columns, the item's open face (council C10-D18) ====
   {
@@ -6800,7 +6802,8 @@ try {
       if (chip) await p.touchscreen.tap(box.x + chip.box[0] + chip.box[2] / 2, box.y + chip.box[1] + chip.box[3] / 2)
       await p.waitForTimeout(600); await rest13(p)
       const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
-      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
+      // (Round nineteen N1: the card selected lies outside the Search epic, in Sync's part in This month, which is then the place.)
+      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-sync@month', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
       await shot13(p, 'P2-390-stub-sheet')
       await p.context().close()
     }
@@ -9294,11 +9297,12 @@ try {
       await p.context().close()
     }
 
-    // D1: a link whose `at` lies outside its `in` opens the place with nothing of the other selected (a fresh tab of
-    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes).
+    // D1: a link whose `at` lies outside its `in` opens one place and selection the address then says (a fresh tab of
+    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes). Round nineteen N1/N5: it opens as
+    // the app writes that selection, in the card holding both, Harbor.
     for (const size of ['d1440', 'p390']) {
       const p = await open17(size, '?in=h:harbor:later&at=i:dark-flash'), a = await truth17(p)
-      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Later with nothing selected and says so in the address`, a.place === 'h:harbor:later' && a.sel === null && !a.why.length, JSON.stringify(a))
+      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Harbor with "Stop the white flash…" selected and says so in the address`, a.place === 'p:harbor' && a.sel === 'i:dark-flash' && a.url === '?in=p:harbor&at=i:dark-flash' && !a.why.length, JSON.stringify(a))
       await p.context().close()
     }
 

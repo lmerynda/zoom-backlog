@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrowedPlace, clickedPlace } from '../../src/zoom/logic.ts'
-import { backTarget, placeUrl, placeWords, PORTFOLIO } from '../../src/zoom/places.ts'
+import { backTarget, pathDepth, placeUrl, placeWords, PORTFOLIO } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
 // the Sync epic (4) with its queue item (5) and its retry item (10), and an item of its own, the dark flash (11); This
@@ -74,35 +74,47 @@ describe('arrowedPlace: an arrow out of the place takes the place with it', () =
 })
 
 describe('backTarget: Back climbs, never down into a place stepped out of nor to the place it is in', () => {
-  // Places by id, as the history's entries name them; null is the portfolio.
-  const ids: Record<string, number> = { harbor: 1, week: 2, month: 3, sync: 4, queue: 5, trail: 7, tweek: 8 }
-  const depth = (h: string | null) => (h == null ? 1 : h in ids ? chain(ids[h]).length : Infinity)
-  it('goes to the place before, as far back as it climbs', () => {
-    expect(backTarget([null, 'harbor', 'week', 'sync'], 3, 'sync', depth)).toBe(2)
-    expect(backTarget([null, 'harbor', 'week'], 2, 'week', depth)).toBe(1)
-    expect(backTarget([null, 'harbor'], 1, 'harbor', depth)).toBe(0)
+  // Places as the cards holding them, product first; '' is the portfolio. `none`: no entry climbed.
+  const P = '', harbor = 'p:h', week = 'p:h/w', month = 'p:h/m', sync = 'p:h/w/s', queue = 'p:h/w/s/q', tweek = 'p:t/w', none: number[] = []
+  it('goes to the place before', () => {
+    expect(backTarget([P, harbor, week, sync], none, 3, sync)).toBe(2)
+    expect(backTarget([P, harbor, week], none, 2, week)).toBe(1)
+    expect(backTarget([P, harbor], none, 1, harbor)).toBe(0)
   })
-  it('goes sideways to a place as deep (Trailhead\'s This week, then Harbor\'s)', () => {
-    expect(backTarget([null, 'week', 'tweek'], 2, 'tweek', depth)).toBe(1)
+  it('goes back from a jump across to where it jumped from, deeper or not (the minimap from the queue to Ledgerly)', () => {
+    expect(backTarget([P, queue, tweek], none, 2, tweek)).toBe(1)
+    expect(backTarget([P, week, tweek], none, 2, tweek)).toBe(1)
   })
-  it('passes over a place deeper than this one: wheeled out to the portfolio, never back into Q3', () => {
-    expect(backTarget(['week', null], 1, null, depth)).toBe(-1)
-    expect(backTarget(['sync', 'harbor', 'week'], 2, 'harbor', depth)).toBe(-1)
-    expect(backTarget([null, 'sync', 'harbor'], 2, 'harbor', depth)).toBe(0)
+  it('goes to a card where it was before it moved: the same card in another column is another place', () => {
+    expect(backTarget([P, 'p:h/w/f', 'p:h/m/f'], none, 2, 'p:h/m/f')).toBe(1)
+  })
+  it('never below where an entry after it climbed to: wheeled out to the portfolio, never back into Q3', () => {
+    // Q3 (3), then into its epic and wheeled out to Harbor (2), then into Search's month (3): Back reaches Harbor's entry,
+    // then passes over Q3.
+    expect(backTarget(['p:a/q3', harbor, month], [undefined, 2], 2, month)).toBe(1)
+    expect(backTarget(['p:a/q3', harbor, month], [undefined, 2], 1, harbor)).toBe(-1)
+    expect(backTarget([P, 'p:a/q3', harbor], [undefined, undefined, 2], 2, harbor)).toBe(0)
+    expect(backTarget([sync, week, month], [undefined, 3], 2, month)).toBe(1)
+    expect(backTarget([sync, week, month], [undefined, 3], 1, week)).toBe(-1)
+  })
+  it('is spent at the portfolio, whatever came before', () => {
+    expect(backTarget([week, P], none, 1, P)).toBe(-1)
+    expect(backTarget([harbor, sync, P], none, 2, P)).toBe(-1)
   })
   it('passes over the place it is in (stepped out of the epic to This month: the month entry before it)', () => {
-    expect(backTarget([null, 'harbor', 'month', 'month'], 3, 'month', depth)).toBe(1)
-    expect(backTarget([null, 'harbor', 'harbor'], 2, 'harbor', depth)).toBe(0)
+    expect(backTarget([P, harbor, month, month], [undefined, undefined, undefined, 3], 3, month)).toBe(1)
+    expect(backTarget([P, harbor, harbor], none, 2, harbor)).toBe(0)
   })
-  it('none at the start of a visit, nor past a card that is gone or an entry never seen', () => {
-    expect(backTarget([], 0, 'sync', depth)).toBe(-1)
-    expect(backTarget(['sync'], 0, 'sync', depth)).toBe(-1)
-    expect(backTarget(['gone', 'week'], 1, 'week', depth)).toBe(-1)
-    // eslint-disable-next-line no-sparse-arrays
-    expect(backTarget([, 'week'] as (string | null)[], 1, 'week', depth)).toBe(-1)
+  it('none at the start of a visit, nor past an entry never seen', () => {
+    expect(backTarget([], none, 0, sync)).toBe(-1)
+    expect(backTarget([sync], none, 0, sync)).toBe(-1)
+    expect(backTarget([undefined, week], none, 1, week)).toBe(-1)
   })
   it('counts the entries a visit has, not more: k past the trail reads only what it holds', () => {
-    expect(backTarget(['harbor'], 5, 'week', depth)).toBe(0)
+    expect(backTarget([harbor], none, 5, week)).toBe(0)
+  })
+  it('depth: the portfolio 1, a product 2, one more a card', () => {
+    expect([P, harbor, week, sync].map(pathDepth)).toEqual([1, 2, 3, 4])
   })
 })
 
