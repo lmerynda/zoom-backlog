@@ -553,3 +553,20 @@ place writes an address the app will not reopen; a pinch into an item says "Poin
 on bare ground; minimap drags depend on speed.
 The next build: history and the address describe where the user has been and is (Back walks up, every written
 address reopens the same), the phone swipes like a carousel, and no cut card or relation line is left unnamed.
+
+## Status, round eighteen (after the build)
+Fixed in four streams and one follow-up, merged (each stream's full browser suite passed on its merged tree; the
+final tree passed every check):
+- Back steps up without recording a visit, so it never flips between two places. A click or arrow into another
+  column or product names the place it lands in, and every written address reopens the same view; a selection on
+  the portfolio is written `?in=all&at=…`, so it reopens the portfolio with that card selected.
+- A phone swipe rests like a carousel on one whole column. A pinch decides its target as the wheel does and says
+  the same thing; a held notch repeats its notice. A minimap drag follows the pointer one to one at any speed;
+  desktop drags rest on cards, not bare ground.
+- A cut card names itself in whole words before it falls back to an icon; a relation line ends only at a card that
+  shows its name; a single link's chip names its card, cut on a whole word; an epic whose items would be drawn too
+  small stays folded.
+- The desktop notice sits at the map's foot on two lines, a phone's on three; a rename cuts the old name first; the
+  grip uses two lines under 360 px.
+Not done: the foot notice can cover a peeking neighbour's name at 1440 product landings; a second, sharper
+bitmap font was tried and reverted; R7 K7 and R16 back to portrait still flake under load.
