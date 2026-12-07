@@ -267,8 +267,10 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #notice[hidden] { display: none; }
 /* on a phone or at 200% the map's notices dock at its top under the crumbs, as a phone's first-visit line does
    (src/ui/layout.ts place): over the map's foot one covered a card's name (320), a "waits on" chip (390), and at 200% a
-   card's name and Details */
-#stage > #notice { position: absolute; top: 0; left: 0; right: 0; bottom: auto; transform: none; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; background: var(--solid); backdrop-filter: none; font-size: 12px; line-height: 1.2; z-index: 5; }
+   card's name and Details. Its ground is a hair short of opaque (--solid at 98%): Chromium's software compositor
+   (SwiftShader, a machine without a usable GPU) culls the map canvas under a fully opaque layer on its top edge and
+   leaves the map's foot unpainted by the notice's height (200%: 19 px, 390: 34 px); with a GPU it never did. */
+#stage > #notice { position: absolute; top: 0; left: 0; right: 0; bottom: auto; transform: none; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; background: rgba(11, 18, 32, 0.98); backdrop-filter: none; font-size: 12px; line-height: 1.2; z-index: 5; }
 /*
  * After Drop or Mark done: 'Dropped "…" · Undo' over the map's foot, between the minimap and the map buttons, never
  * over them or the dock. It floats (.float): landings and fits leave it out.
