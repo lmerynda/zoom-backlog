@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrowedPlace, clickedPlace } from '../../src/zoom/logic.ts'
-import { placeUrl, placeWords } from '../../src/zoom/places.ts'
+import { placeUrl, placeWords, PORTFOLIO } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
 // the Sync epic (4) with its queue item (5); This month holds an item (6). Trailhead's This week (8) holds an item (9).
@@ -72,6 +72,12 @@ describe('placeWords: the address read back as the words placeUrl wrote', () => 
       expect(placeWords(url)).toEqual(w)
       expect(new URLSearchParams(url).get('lens')).toBe('risk')
     }
+  })
+  it('a selection on the portfolio names the portfolio, unlike a selection that is the place', () => {
+    const url = placeUrl('', { in: PORTFOLIO, at: 'p:harbor' })
+    expect(url).toBe('?in=all&at=p%3Aharbor')
+    expect(placeWords(url)).toEqual({ in: PORTFOLIO, at: 'p:harbor' })
+    expect(url).not.toBe(placeUrl('', { in: 'p:harbor', at: 'p:harbor' }))
   })
   it('a selection that is the place is written once and read as the selection', () => {
     expect(placeUrl('', { in: 'i:e-sync', at: 'i:e-sync' })).toBe('?at=i%3Ae-sync')

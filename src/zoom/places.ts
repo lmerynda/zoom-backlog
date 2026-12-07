@@ -1,6 +1,12 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
 
+/**
+ * The portfolio's word for `in`: the place when a card is selected on the portfolio itself (?in=all&at=p:harbor). A card's
+ * id always has a kind prefix (p:, h:, i:), so the word names no card.
+ */
+export const PORTFOLIO = 'all'
+
 /** What a place is in words, for its address: the card you are in (`in`) and the selected card (`at`). */
 export interface PlaceWords { at: string | null; in?: string | null }
 

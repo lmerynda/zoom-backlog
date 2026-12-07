@@ -9,7 +9,7 @@ import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfol
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowedPlace, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
-import { Places, placeWords } from './zoom/places.ts'
+import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
@@ -105,7 +105,8 @@ class App implements Ctx {
     this.renderer.placeOf = () => this.where().at(-1)!
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
-    this.places = new Places(v => ({ at: v.selected, in: v.here }), () => this.cam.w)
+    // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
+    this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w)
     this.places.onGo = v => this.goView(v)
     this.search = new SearchBox(() => this.backlog, id => this.fly(id))
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
@@ -1276,7 +1277,14 @@ class App implements Ctx {
     this.renderer.anchor = null
     const w = placeWords(location.search)
     const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
-    const named = node(w.at), inn = node(w.in)
+    const named = node(w.at)
+    // The portfolio named as the place: the view stays fitted to everything, with the `at` card selected there.
+    if (w.in === PORTFOLIO) {
+      if (w.at && named <= 0) this.notice('That link names a card that is not here any more: showing everything.')
+      this.renderer.selected = named
+      return
+    }
+    const inn = node(w.in)
     // An `at` outside the place `in` names is not selected, as a move resting there would let it go (settle): such a link
     // was written while the address could carry both (?in=h:harbor:later&at=i:dark-flash).
     const at = inn > 0 && named > 0 && !selectionStays(this.chain(inn), this.chain(named), i => !!this.backlog.tree.nodes[i].cell) ? -1 : named

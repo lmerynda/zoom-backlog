@@ -9902,6 +9902,18 @@ try {
       check(`R18 N4 ${size}: ${q} opens the portfolio and says nothing about a missing card`, !/not here/.test(said) && a.place === '', `notice "${said}" ${JSON.stringify(a)}`)
       await p.context().close()
     }
+
+    // N5: a card selected on the portfolio itself has an address of its own. It wrote ?at=p:harbor, which reopened Harbor
+    // as the place; so too a click from inside Harbor on another product, which makes the portfolio the place (N2).
+    // Harbor's short Done column lands with Ledgerly and Trailhead whole beside it at 1440.
+    for (const [size, q, id] of [['d1440', '', 'p:harbor'], ['d1440', '?in=h:harbor:done', 'p:ledgerly'], ['p390', '', 'p:harbor']]) {
+      const p = await open18(size, q)
+      await clickIn18(p, id, 0.5, 0.06)
+      const a = await st18(p)
+      const b = await reopen18(size, a)
+      check(`R18 N5 ${size}: at ${q || 'the portfolio'} a click on ${id} selects it on the portfolio, and its address reopens the same`, a.sel === id && a.place === '' && b.place === '' && b.sel === id, `${JSON.stringify(a)} reload ${JSON.stringify(b)}`)
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen NAV
 
