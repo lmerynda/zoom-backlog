@@ -611,6 +611,10 @@ class App implements Ctx {
    */
   private settlePlace(place: number, at: number) {
     this.upTo = null
+    // An item inside an epic rests on the epic's landing, where it is drawn as itself, as restOn does (1440: from
+    // Payments' Q3 a click on "Pilot currency conversion" in Q2 flew to Payments, the item folded away in its epic).
+    const t = this.backlog.tree, holder = at > 0 ? t.parent[at] : -1
+    if (holder > 0 && holder !== place && t.nodes[holder].kind === 'epic' && t.isAncestor(place, holder)) place = holder
     this.ensureFor(place)
     const f = this.linkFrame(place, at)
     this.aimAt(f.node, f.view)

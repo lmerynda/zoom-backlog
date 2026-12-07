@@ -10062,6 +10062,18 @@ try {
       await p.context().close()
     }
 
+    // N4: an item clicked inside an epic beside the place rests on the epic's landing, drawn as itself: from Payments' Q3
+    // a click on "Pilot currency conversion" in Q2's epic flew to Payments, the item folded out of sight in its epic.
+    {
+      const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
+      await click19(p, false, ...(await pointIn19(p, 'i:it-paym-2-4', 0.5, 0.2)))
+      const a = await st19(p), drawn = await p.evaluate(() => window.__zbCards().some(c => c.id === 'i:it-paym-2-4' && c.box[2] > 120))
+      await shot19(p, 'N4-d1440-payments-q2-item')
+      const b = await reopen19('d1440', a.url)
+      check('R19 N4 d1440: from Payments\' Q3 a click on "Pilot currency conversion" in Q2\'s epic rests on the epic\'s landing with the item drawn and selected, as its address reopens', a.place === 'i:it-paym-e2' && a.sel === 'i:it-paym-2-4' && drawn && same19(a, b), `live ${say19(a)} drawn ${drawn}; reopened ${say19(b)}`)
+      await p.context().close()
+    }
+
     // N5: a portfolio address reveals its product where the portfolio is read by panning (Neon 2); one naming a card the
     // portfolio does not draw selects its product (Fable 8).
     for (const size of ['p320', 'z200', 'p390']) {
