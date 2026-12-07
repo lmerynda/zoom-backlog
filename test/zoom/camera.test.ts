@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Camera, swipePage } from '../../src/zoom/camera.ts'
+import { Camera, swipePage, wholeCardPan } from '../../src/zoom/camera.ts'
 
 const cam = (maxFlightMs: number) => { const c = new Camera(); c.resize(1000, 500); c.maxFlightMs = maxFlightMs; return c }
 
@@ -163,8 +163,11 @@ describe('a phone swipe rests on one page, as a carousel does (swipePage)', () =
   // 390: This week and This month side by side at z 1 (each 367 wide, landings 400 apart), Later and Done under them.
   const row1 = [{ i: 1, x: 0, z: 1, top: 0, foot: 800 }, { i: 2, x: 400, z: 1, top: 0, foot: 740 }]
   const row2 = [{ i: 3, x: 0, z: 1, top: 840, foot: 1760 }, { i: 4, x: 400, z: 1, top: 840, foot: 1500 }]
-  const pages = [...row1, ...row2], W = 390
-  const at = (x: number, vx = 0, y = 400, from = 0) => swipePage(pages, x, y, 1, from, vx, W)?.i
+  const pages = [...row1, ...row2], W = 390, H = 800
+  /** A sideways swipe from page `from` (its landing x), the view now at x (and y), let go at vx. */
+  const at = (x: number, vx = 0, y = 400, from = 1) => { const f = pages.find(p => p.i === from)!; return swipePage(pages, { from: f, fromX: f.x, restY: y, vx, sideways: true }, x, y, 1, W, H).i }
+  /** A scroll from page `from`, the view's centre now at y, where `from` would rest at restY. */
+  const down = (y: number, restY: number, from = 1, x = pages.find(p => p.i === from)!.x) => swipePage(pages, { from: pages.find(p => p.i === from)!, fromX: x, restY, vx: 0, sideways: false }, x, y, 1, W, H).i
   it('a slow swipe short of a quarter of the width goes back to the page it began on, either way', () => {
     expect(at(0.24 * W)).toBe(1)
     expect(at(-0.24 * W)).toBe(1)
@@ -172,28 +175,58 @@ describe('a phone swipe rests on one page, as a carousel does (swipePage)', () =
   })
   it('past a quarter of the width it goes on to the next page that way, never resting between (30%, 60%, 90%)', () => {
     for (const k of [0.26, 0.3, 0.6, 0.9]) expect(at(k * W)).toBe(2)
-    expect(at(400 - 0.3 * W, 0, 400, 400)).toBe(1)
+    expect(at(400 - 0.3 * W, 0, 400, 2)).toBe(1)
   })
   it('a flick faster than 0.3 px/ms goes on however short; its way is the finger\'s, not the distance\'s', () => {
     expect(at(30, -0.31)).toBe(2)
     expect(at(30, -0.29)).toBe(1)
-    expect(at(370, 0.5, 400, 400)).toBe(1)
+    expect(at(370, 0.5, 400, 2)).toBe(1)
     expect(at(-10, -0.8)).toBe(2)
   })
   it('the last page of a row holds: a swipe on past it comes back to it', () => {
-    expect(at(400 + 0.6 * W, 0, 400, 400)).toBe(2)
+    expect(at(400 + 0.6 * W, 0, 400, 2)).toBe(2)
     expect(at(-0.6 * W)).toBe(1)
   })
-  it('the row is the one the view\'s centre is in, or the nearest; a column alone in its row takes the view back to it (320)', () => {
-    expect(at(0.6 * W, 0, 1200)).toBe(4)
-    expect(at(0.1 * W, 0, 820)).toBe(1)
-    const stacked = [{ i: 1, x: 0, z: 1, top: 0, foot: 500 }, { i: 2, x: 0, z: 1, top: 530, foot: 1030 }]
-    expect(swipePage(stacked, 0.9 * 320, 600, 1, 0, -1, 320)?.i).toBe(2)
-    expect(swipePage(stacked, -0.3 * 320, 100, 1, 0, 0, 320)?.i).toBe(1)
+  it('the row is the page it began on\'s, wherever the view\'s centre is: a short page with the next row under the centre keeps it', () => {
+    // 390 Q3 2027, 308 px tall: its landing has the view's centre in Q3 2028 under it (a 40 px nudge rested there).
+    const q = [{ i: 1, x: 0, z: 1, top: 0, foot: 308 }, { i: 2, x: 400, z: 1, top: 0, foot: 308 }, { i: 3, x: 0, z: 1, top: 340, foot: 648 }, { i: 4, x: 400, z: 1, top: 340, foot: 648 }]
+    const nudge = (dx: number, from = 1) => { const f = q.find(p => p.i === from)!; return swipePage(q, { from: f, fromX: f.x, restY: 380, vx: 0, sideways: true }, f.x + dx, 380, 1, W, H).i }
+    expect([nudge(-40), nudge(40), nudge(-40, 4), nudge(40, 4), nudge(0.3 * W)]).toEqual([1, 1, 4, 4, 2])
+    expect(at(0.6 * W, 0, 1200)).toBe(2)
   })
-  it('names no page at another zoom, or with none', () => {
-    expect(swipePage(pages, 0, 400, 1.5, 0, 0, W)).toBeNull()
-    expect(swipePage([], 0, 400, 1, 0, 0, W)).toBeNull()
-    expect(swipePage(pages, 0, 400, 1.019, 0, 0, W)?.i).toBe(1)
+  it('a scroll stays on its page till a quarter of the map past where that page rests, then goes to the row that way, the page under the one it left', () => {
+    expect(down(400 + 0.25 * H, 400)).toBe(1)
+    expect(down(400 - 0.25 * H, 400)).toBe(1)
+    expect(down(400 + 0.26 * H, 400)).toBe(3)
+    expect(down(400 + 0.26 * H, 400, 2)).toBe(4)
+    expect(down(1100 - 0.3 * H, 1100, 3)).toBe(1)
+    // The first row up from the first row is none: it stays.
+    expect(down(400 - 0.6 * H, 400)).toBe(1)
+    // Past a whole row to the row the view's centre is nearest (320, four short columns one under another).
+    const stacked = [0, 1, 2, 3].map(k => ({ i: k + 1, x: 0, z: 1, top: k * 330, foot: k * 330 + 300 }))
+    const scroll = (y: number) => swipePage(stacked, { from: stacked[0], fromX: 0, restY: 284, vx: 0, sideways: false }, 0, y, 1, 320, 568).i
+    expect([scroll(284 + 100), scroll(284 + 30), scroll(284 + 150), scroll(820), scroll(1150)]).toEqual([1, 1, 2, 3, 4])
+  })
+  it('a map one page wide springs back across, however far or fast (320; a phone\'s portfolio)', () => {
+    const one = [{ i: 0, x: 0, z: 0.64, top: 0, foot: 2000 }]
+    for (const [dx, vx] of [[-40, 0], [40, 0], [0.4 * 390, 0], [-0.4 * 390, 0], [-30, -1.2]]) expect(swipePage(one, { from: one[0], fromX: 0, restY: 600, vx, sideways: true }, dx / 0.64, 600, 0.64, W, H).i).toBe(0)
+    expect(swipePage(one, { from: one[0], fromX: 0, restY: 600, vx: 0, sideways: false }, 0, 600 + 900 / 0.64, 0.64, W, H).i).toBe(0)
+  })
+})
+
+describe('a desktop rest over a bare map shows one card whole (wholeCardPan)', () => {
+  // 1440's clear map at Q3 2027, z 20: the stage 1050 x 848, less the minimap's corner (12..212 x 768..888).
+  const areas = [[0, 0, 1050, 716], [224, 0, 826, 848]] as const
+  it('two folded epics cut off the left edge: the least pan that brings one whole', () => {
+    expect(wholeCardPan([[-80, 0, 340, 230], [-80, 280, 340, 350]], areas)).toEqual([80, 0])
+  })
+  it('none when a card is whole already, or one larger than the map covers it', () => {
+    expect(wholeCardPan([[-80, 0, 340, 230], [400, 300, 300, 200]], areas)).toBeNull()
+    expect(wholeCardPan([[-20, -30, 1200, 1000]], areas)).toBeNull()
+    expect(wholeCardPan([], areas)).toBeNull()
+  })
+  it('a card larger than the map that leaves a strip bare is brought to cover it; a card under the minimap is brought clear of it', () => {
+    expect(wholeCardPan([[300, -30, 1200, 1000]], areas)).toEqual([-76, 0])
+    expect(wholeCardPan([[20, 600, 150, 200]], areas)).toEqual([0, -84])
   })
 })

@@ -9917,6 +9917,160 @@ try {
   }
   // ======== end Round eighteen NAV
 
+  // ======== Round nineteen MOVE (council M1-M5): a small touch on a phone keeps you where you are. Every small drag from
+  // every column, item and portfolio landing at 390 and 320 keeps the place and rests at the landing's x; a swipe that
+  // rests on one item makes it the place; a desktop drag rests with a card whole in the clear map; a second pinch over the
+  // same band says its notice again.
+  {
+    const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V19 = { d1440: [{ width: 1440, height: 900 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go19 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest19(p) }
+    const open19 = async size => {
+      const [viewport, opt] = V19[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      return p
+    }
+    const after19 = async p => { await p.waitForTimeout(300); await rest19(p); await p.waitForTimeout(700); await rest19(p) }
+    const shot19 = (p, name) => p.screenshot({ path: `${SHOTS}/R19M-${name.replace(/\W+/g, '-')}.png` })
+    /** Real touches (CDP), each stamped `ms` after the last: a finger from (x, y) by (dx, dy) in `steps` moves, held `hold` ms before it lifts. */
+    const finger19 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return async (x, y, dx, dy, steps, ms, hold = 0) => {
+        let T = Date.now() / 1000
+        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) })
+        await t('touchStart', [[x, y]])
+        for (let s = 1; s <= steps; s++) { T += ms / 1000; await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]) }
+        T += hold / 1000; await t('touchEnd', [])
+      }
+    }
+    const look19 = p => p.evaluate(() => ({ ...window.__zb.view(), place: window.__zb.here().at(-1) ?? '' }))
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    /** Every column of the products and every epic and item in them, as their ids. */
+    const landings19 = async products => {
+      const p = await open19('d1440'), out = []
+      await go19(p, '')
+      const walk = async id => { out.push(id); for (const c of await p.evaluate(i => window.__zb.children(i), id)) if (!c.id.startsWith('q:')) await walk(c.id) }
+      for (const pr of products) for (const c of await p.evaluate(i => window.__zb.children(i), `p:${pr}`)) await walk(c.id)
+      await p.context().close()
+      return out
+    }
+    /**
+     * Each drag on each landing (a link ?in=<id>, the portfolio as "all"), on `n` pages at once: what changed the place,
+     * the zoom, or the view's x from the landing's.
+     */
+    const fuzz19 = async (size, landings, drags, n = 6) => {
+      const queue = landings.flatMap(id => drags.map(d => [id, ...d])), bad = []
+      let done = 0
+      await Promise.all(Array.from({ length: n }, async () => {
+        const p = await open19(size), swipe = await finger19(p)
+        for (let job = queue.shift(); job; job = queue.shift()) {
+          const [id, what, fx, fy, steps, ms, hold] = job
+          await go19(p, `?in=${id}`)
+          const b = await p.locator('#canvas').boundingBox(), v0 = await look19(p), fdx = Math.abs(fx) < 1 ? fx * b.width : fx
+          await swipe(b.x + b.width / 2, b.y + b.height * 0.55, fdx, fy, steps, ms, hold)
+          await after19(p)
+          const v1 = await look19(p), dx = Math.round((v1.x - v0.x) * v0.z), dy = Math.round((v1.y - v0.y) * v0.z)
+          done++
+          const across = Math.abs(fdx) > Math.abs(fy)
+          if (v1.place !== v0.place || Math.abs(dx) > 1 || Math.abs(v1.z / v0.z - 1) > 0.002 || (across && Math.abs(dy) > 1)) {
+            bad.push(`${id} ${what}: ${v0.place || 'Portfolio'} to ${v1.place || 'Portfolio'}, x ${dx} px${across ? `, y ${dy} px` : ''}`)
+            if (bad.length <= 3) await shot19(p, `fuzz-${size}-${id}-${what}`)
+          }
+        }
+        await p.context().close()
+      }))
+      return { done, bad }
+    }
+    // [what, dx (px, or a share of the width under 1), dy px, steps, ms a step, hold before the lift]
+    const small19 = [['left 40', -40, 0, 12, 25, 100], ['right 40', 40, 0, 12, 25, 100], ['up 30', 0, -30, 12, 25, 100], ['up 100', 0, -100, 12, 25, 100]]
+
+    // M1, M3: small drags from every landing keep the place and the landing's x (390: 59 of 150 small drags from a column's
+    // landing changed the column, a 40 px nudge on the program's Q3 2027 resting on Q3 2028 under it; 320: a nudge on an
+    // item framed in its column made the column the place, 100 px up on the queue made its epic the place).
+    const sets19 = [['the samples', await landings19(['harbor', 'trailhead', 'ledgerly'])], ['the 12-team program (Atlas Payments)', await landings19(['atlas-payments'])]]
+    for (const size of ['p390', 'p320']) {
+      for (const [name, landings] of sets19) {
+        const { done, bad } = await fuzz19(size, landings, small19)
+        check(`R19 M1 ${size} ${name}: small drags (40 px left and right, 30 and 100 px up) from every column, epic and item landing (${done}) keep the place and rest at the landing x`, done === landings.length * small19.length && !bad.length, `${bad.length} moved: ${bad.slice(0, 8).join(' | ')}`)
+      }
+    }
+
+    // M2: the phone's portfolio, one column wide, springs back to its landing x, and a sideways swipe leaves its height
+    // (390: a 40% swipe left rested the products at x -1, right at 103, a flick at 12, the landing 58; 320: a sideways
+    // swipe moved the portfolio up 106 px).
+    for (const size of ['p390', 'p320']) {
+      const wide = [['left 40%', -0.4, 0, 20, 16, 120], ['right 40%', 0.4, 0, 20, 16, 120], ['flick left 15%', -0.15, 0, 4, 12, 0], ['left 40% with 25 px up', -0.4, -25, 20, 16, 120]]
+      const { done, bad } = await fuzz19(size, ['all'], [...small19, ...wide], 4)
+      check(`R19 M2 ${size}: on the portfolio small drags, 40% swipes either way and a flick rest at its landing x, a sideways one at its height, the portfolio still the place`, done === 8 && !bad.length, `${bad.length} moved: ${bad.join(' | ')}`)
+    }
+
+    // M3: a swipe that rests on one whole item makes it the place (390, from the queue a 50% swipe showed only "Retry
+    // sends with backoff" while the crumb and the address said "Sync you can trust").
+    {
+      const p = await open19('p390'), swipe = await finger19(p)
+      await go19(p, '?in=i:sync-queue')
+      const b = await p.locator('#canvas').boundingBox()
+      await swipe(b.x + b.width / 2, b.y + b.height * 0.55, -0.5 * b.width, 0, 20, 16, 120)
+      await after19(p)
+      const v = await look19(p), r = (await p.evaluate(() => window.__zb.cardRect('i:sync-retry'))).map(Math.round)
+      const crumb = (await p.locator('#crumbs .crumb').allInnerTexts()).at(-1) ?? '', address = await p.evaluate(() => decodeURIComponent(location.search))
+      await shot19(p, 'M3-p390-queue-to-retry')
+      check('R19 M3 p390: a 50% swipe from the queue rests on "Retry sends with backoff" whole, and it is the place: crumb, address', v.place === 'i:sync-retry' && r[0] >= 0 && r[0] + r[2] <= b.width && crumb.startsWith('Retry') && address.includes('in=i:sync-retry'), `${v.place} ${JSON.stringify(r)} crumb "${crumb}" ${address}`)
+      await p.context().close()
+    }
+
+    // M4: a desktop drag rests with one card whole in the clear map, clear of the minimap, or a map mostly covered (1440
+    // from the program's quarters at z 20: two folded epics cut off the left edge over a bare gutter and a quarter's header
+    // under the minimap; one epic cut by the dock beside 40% black outside Atlas Payments).
+    {
+      const p = await open19('d1440'), low = []
+      for (const [q, fx, fy] of [['2027-Q3', -0.8, 0.3], ['2027-Q3', 0.2, 0.3], ['2028-Q2', 0.2, 0.1], ['2028-Q2', 0.35, 0.1], ['2028-Q2', 0.2, 0.3], ['2028-Q2', -0.2, 0.5], ['2028-Q2', -0.2, 0.7], ['2028-Q2', 0.35, -0.1]]) {
+        await go19(p, `?in=h:atlas-payments:${q}`)
+        const b = await p.locator('#canvas').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2
+        await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + fx * b.width, cy + fy * b.height, { steps: 10 }); await p.mouse.up()
+        await after19(p)
+        const m = await p.evaluate(() => {
+          const c = document.querySelector('#canvas').getBoundingClientRect(), W = c.width, H = c.height
+          const over = ['#minimap', '#zoomctl'].map(s => document.querySelector(s).getBoundingClientRect()).filter(o => o.width && o.height).map(o => [o.left - c.left, o.top - c.top, o.width, o.height])
+          const R = [...window.__zbCards(), ...window.__zbBands()].filter(k => k.id.startsWith('i:')).map(k => k.box).filter(r => r[0] < W && r[1] < H && r[0] + r[2] > 0 && r[1] + r[3] > 0)
+          const seen = (a, s, span) => (s >= span ? a <= 0.5 && a + s >= span - 0.5 : a >= -0.5 && a + s <= span + 0.5)
+          const hits = (r, o) => r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3]
+          let hit = 0
+          for (let i = 0; i < 48; i++) for (let j = 0; j < 30; j++) { const x = ((i + 0.5) / 48) * W, y = ((j + 0.5) / 30) * H; if (R.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])) hit++ }
+          return { whole: R.some(r => seen(r[0], r[2], W) && seen(r[1], r[3], H) && over.every(o => !hits(r, o))), cover: Math.round((hit / 1440) * 100) }
+        })
+        if (!m.whole && m.cover < 30) { low.push(`${q} drag (${fx}, ${fy}): ${m.cover}% covered, no card whole`); await shot19(p, `M4-${q}-${fx}-${fy}`) }
+      }
+      check('R19 M4 1440: eight drags from the program\'s Q3 2027 and Q2 2028 at z 20 each rest with a card whole in the clear map, clear of the minimap, or the map 30% covered', !low.length, low.join(' | '))
+      await p.context().close()
+    }
+
+    // M5: a second spread over the same band says its notice again (390: spread over Harbor's band at its landing, the
+    // first said "Point at a card…", the second, over the same band, said nothing).
+    {
+      const p = await open19('p390'), said = []
+      await go19(p, '?in=p:harbor')
+      const cdp = await p.context().newCDPSession(p), b = await p.locator('#canvas').boundingBox()
+      const band = await p.evaluate(() => window.__zb.bandRect('p:harbor')), x = b.x + band[0] + band[2] / 2, y = b.y + band[1] + band[3] / 2
+      for (let k = 0; k < 2; k++) {
+        await p.evaluate(() => { const n = document.getElementById('notice'); n.hidden = true; window.__said19 = []; window.__obs19?.disconnect(); window.__obs19 = new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said19.push(n.textContent) }); window.__obs19.observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+        let T = Date.now() / 1000
+        const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
+        await t('touchStart', 30)
+        for (let s = 1; s <= 12; s++) { T += 0.016; await t('touchMove', 30 + (60 * s) / 12) }
+        T += 0.05; await t('touchEnd'); await after19(p)
+        said.push(await p.evaluate(() => (window.__said19 ?? []).at(-1) ?? ''))
+      }
+      check('R19 M5 p390: two spreads over Harbor\'s band each say "Point at a card…" when the fingers lift', said.every(s => s.startsWith('Point at a card')), said.map(s => s || '(nothing)').join(' / '))
+      await p.context().close()
+    }
+  }
+  // ======== end Round nineteen MOVE
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
