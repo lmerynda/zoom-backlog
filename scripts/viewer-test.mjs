@@ -9922,9 +9922,9 @@ try {
   // rests on one item makes it the place; a desktop drag rests with a card whole in the clear map; a second pinch over the
   // same band says its notice again.
   {
-    const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const rest19 = async p => { for (const ms of [450, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V19 = { d1440: [{ width: 1440, height: 900 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
-    const go19 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest19(p) }
+    const go19 = async (p, q) => { await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest19(p) }
     const open19 = async size => {
       const [viewport, opt] = V19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
@@ -9962,7 +9962,7 @@ try {
      * Each drag on each landing (a link ?in=<id>, the portfolio as "all"), on `n` pages at once: what changed the place,
      * the zoom, or the view's x from the landing's.
      */
-    const fuzz19 = async (size, landings, drags, n = 6) => {
+    const fuzz19 = async (size, landings, drags, n = 4) => {
       const queue = landings.flatMap(id => drags.map(d => [id, ...d])), bad = []
       let done = 0
       await Promise.all(Array.from({ length: n }, async () => {

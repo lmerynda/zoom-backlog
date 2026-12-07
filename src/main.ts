@@ -1768,7 +1768,13 @@ class App implements Ctx {
   private landmark() {
     // A phone's swipe rests as a carousel does: on one whole card at the zoom it began at (swipePage), never between two.
     const page = this.swipeRest()
-    if (page) {
+    // The portfolio is one page wide: back across to its fit, then looked at once more as any drag's rest is, so a drag
+    // down that left it half bare still brings products in (390: 64% covered to 40%).
+    if (page && page.place === 0) {
+      const c = this.cam, v = page.view
+      if (Math.hypot(v[0] - c.x, v[1] - c.y) * c.z >= 0.5) { this.flyToView(v, App.PAGE_MS); this.panned = true; return }
+    }
+    else if (page) {
       const c = this.cam, v = page.view, t = this.backlog.tree
       const end = Math.hypot(v[0] - c.x, v[1] - c.y) * c.z >= 0.5 || Math.abs(Math.log(v[2] / c.z)) > 1e-6 ? this.flyToView(v, App.PAGE_MS) : [c.x, c.y, c.z] as [number, number, number]
       // The page it rests on is the place there (settle keeps it); a selection outside that place and the cards holding it goes.
