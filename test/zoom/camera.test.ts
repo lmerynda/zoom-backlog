@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Camera } from '../../src/zoom/camera.ts'
+import { Camera, swipePage } from '../../src/zoom/camera.ts'
 
 const cam = (maxFlightMs: number) => { const c = new Camera(); c.resize(1000, 500); c.maxFlightMs = maxFlightMs; return c }
 
@@ -156,5 +156,44 @@ describe('a pan past the map\'s cards', () => {
     expect(c.past()).toEqual([0, 0])
     c.panBy(-500, 0)
     expect(c.x).toBe(1e6 + 500)
+  })
+})
+
+describe('a phone swipe rests on one page, as a carousel does (swipePage)', () => {
+  // 390: This week and This month side by side at z 1 (each 367 wide, landings 400 apart), Later and Done under them.
+  const row1 = [{ i: 1, x: 0, z: 1, top: 0, foot: 800 }, { i: 2, x: 400, z: 1, top: 0, foot: 740 }]
+  const row2 = [{ i: 3, x: 0, z: 1, top: 840, foot: 1760 }, { i: 4, x: 400, z: 1, top: 840, foot: 1500 }]
+  const pages = [...row1, ...row2], W = 390
+  const at = (x: number, vx = 0, y = 400, from = 0) => swipePage(pages, x, y, 1, from, vx, W)?.i
+  it('a slow swipe short of a quarter of the width goes back to the page it began on, either way', () => {
+    expect(at(0.24 * W)).toBe(1)
+    expect(at(-0.24 * W)).toBe(1)
+    expect(at(0)).toBe(1)
+  })
+  it('past a quarter of the width it goes on to the next page that way, never resting between (30%, 60%, 90%)', () => {
+    for (const k of [0.26, 0.3, 0.6, 0.9]) expect(at(k * W)).toBe(2)
+    expect(at(400 - 0.3 * W, 0, 400, 400)).toBe(1)
+  })
+  it('a flick faster than 0.3 px/ms goes on however short; its way is the finger\'s, not the distance\'s', () => {
+    expect(at(30, -0.31)).toBe(2)
+    expect(at(30, -0.29)).toBe(1)
+    expect(at(370, 0.5, 400, 400)).toBe(1)
+    expect(at(-10, -0.8)).toBe(2)
+  })
+  it('the last page of a row holds: a swipe on past it comes back to it', () => {
+    expect(at(400 + 0.6 * W, 0, 400, 400)).toBe(2)
+    expect(at(-0.6 * W)).toBe(1)
+  })
+  it('the row is the one the view\'s centre is in, or the nearest; a column alone in its row takes the view back to it (320)', () => {
+    expect(at(0.6 * W, 0, 1200)).toBe(4)
+    expect(at(0.1 * W, 0, 820)).toBe(1)
+    const stacked = [{ i: 1, x: 0, z: 1, top: 0, foot: 500 }, { i: 2, x: 0, z: 1, top: 530, foot: 1030 }]
+    expect(swipePage(stacked, 0.9 * 320, 600, 1, 0, -1, 320)?.i).toBe(2)
+    expect(swipePage(stacked, -0.3 * 320, 100, 1, 0, 0, 320)?.i).toBe(1)
+  })
+  it('names no page at another zoom, or with none', () => {
+    expect(swipePage(pages, 0, 400, 1.5, 0, 0, W)).toBeNull()
+    expect(swipePage([], 0, 400, 1, 0, 0, W)).toBeNull()
+    expect(swipePage(pages, 0, 400, 1.019, 0, 0, W)?.i).toBe(1)
   })
 })
