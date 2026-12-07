@@ -9917,6 +9917,67 @@ try {
   }
   // ======== end Round eighteen NAV
 
+  // ======== Round nineteen PAINT (council P1-P6): a notice never leaves the map's foot unpainted; chips keep 6 px off every
+  // card's edge; a lone folded epic names its items; a narrow map's peeking neighbour band is a tint, not a slab; an empty
+  // column says "Nothing here yet"; an epic selected round the whole map is ringed where it shows.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes19 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const open19 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes19[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    /** Pixels of a whole-page capture at CSS points (x, y): [r, g, b, a] each. */
+    const pixels19 = async (p, pts) => {
+      const png = (await p.screenshot()).toString('base64')
+      return p.evaluate(async ([src, pts]) => {
+        const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+        const k = img.width / innerWidth
+        return pts.map(([px, py]) => [...x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data])
+      }, [png, pts])
+    }
+    /** How many CSS px rows at the stage's foot are not the map's paint (see-through or white) across most of its width. */
+    const bareFoot19 = async p => {
+      const s = await p.locator('#stage').boundingBox(), rows = 60, cols = 24
+      const pts = []
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pts.push([s.x + 4 + ((s.width - 8) * c) / (cols - 1), s.y + s.height - 0.5 - r])
+      const px = await pixels19(p, pts)
+      let n = 0
+      for (let r = 0; r < rows; r++) {
+        const bare = px.slice(r * cols, (r + 1) * cols).filter(([R, G, B, A]) => A < 250 || (R > 225 && G > 225 && B > 225)).length
+        if (bare < 0.8 * cols) break
+        n++
+      }
+      return n
+    }
+    const said19 = p => p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden || !n.getClientRects().length ? '' : n.textContent })
+
+    // P1: a notice docked at the map's top left the map's foot unpainted by its height under Chromium's software
+    // compositor: 200% a held wheel's notice 19 px, 390 the two-line link notice 34 px.
+    for (const [size, q, wheel] of [['z200', '?in=i:sync-queue', true], ['p390', '?in=nope', false], ['p320', '?in=nope', false]]) {
+      const p = await open19(size, q)
+      if (wheel) {
+        const s = await p.locator('#stage').boundingBox()
+        await p.mouse.move(s.x + s.width / 2, s.y + s.height / 2)
+        for (let k = 0; k < 2; k++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(300) }
+      }
+      const note = await said19(p), bare = await bareFoot19(p)
+      check(`R19 P1 ${size} ${q}: with a notice showing the map is painted to its foot`, note !== '' && bare === 0, `notice "${note}", ${bare} px unpainted at the foot`)
+      await p.context().close()
+    }
+
+  }
+  // ======== end Round nineteen PAINT
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
