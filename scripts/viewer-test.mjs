@@ -643,16 +643,17 @@ try {
     check('E21 Back after a search returns to the prior view and selection', sameView(await v(), atHarbor), JSON.stringify([await v(), atHarbor]))
     await rm.locator('#zoom-fit').click()
     await step()
-    await rm.locator('#btn-back').click()
+    // (Round nineteen N3: Back only climbs, so from the portfolio Fit showed it is spent; Forward comes down after a step up.)
+    check('E21 Fit from Harbor shows the portfolio, where Back is spent', (await rm.evaluate(() => window.__zb.here())).length === 1 && (await rm.locator('#btn-back').isDisabled()), JSON.stringify(await v()))
+    await rm.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
     await step()
-    check('E21 Back after Fit returns', sameView(await v(), atHarbor), JSON.stringify(await v()))
     await rm.locator('#canvas').focus()
     await rm.keyboard.press('Escape'); await step()
     await rm.keyboard.press('Escape'); await step()
     check('E21 setup: Up from the product goes home', (await rm.evaluate(() => window.__zb.here())).length === 1)
-    await rm.keyboard.press('Backspace'); await step()
+    await rm.keyboard.press('Alt+ArrowRight'); await step()
     const back = await v()
-    check('E21 Back after Up returns to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
+    check('E21 Forward after Up comes down to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
     await rm.context().close()
   }
 
@@ -805,15 +806,16 @@ try {
     await dp.context().close()
   }
 
-  // ---- E22: the Portfolio crumb flies home like Fit, as a step Back returns from
+  // ---- E22: the Portfolio crumb flies home like Fit, a step up: Back is spent there and Forward comes down again
+  // (round nineteen N3: Back only climbs).
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())
   await page.locator('#crumbs .crumb').first().click()
   await settle()
-  check('E22 the Portfolio crumb shows everything with nothing selected', (await here()).length === 1 && (await sel()) === null, (await here()).join())
-  await page.locator('#btn-back').click()
+  check('E22 the Portfolio crumb shows everything with nothing selected, Back spent', (await here()).length === 1 && (await sel()) === null && (await page.locator('#btn-back').isDisabled()), (await here()).join())
+  await page.locator('#btn-forward').click()
   await settle()
-  check('E22 Back returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
+  check('E22 Forward returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
 
   // ==== canvas: horizons per item, product columns, the item's open face (council C10-D18) ====
   {
@@ -6800,7 +6802,8 @@ try {
       if (chip) await p.touchscreen.tap(box.x + chip.box[0] + chip.box[2] / 2, box.y + chip.box[1] + chip.box[3] / 2)
       await p.waitForTimeout(600); await rest13(p)
       const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
-      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-search', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
+      // (Round nineteen N1: the card selected lies outside the Search epic, in Sync's part in This month, which is then the place.)
+      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', !!chip && !!r && v.sel !== 'i:e-search' && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-sync@month', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
       await shot13(p, 'P2-390-stub-sheet')
       await p.context().close()
     }
@@ -9294,11 +9297,12 @@ try {
       await p.context().close()
     }
 
-    // D1: a link whose `at` lies outside its `in` opens the place with nothing of the other selected (a fresh tab of
-    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes).
+    // D1: a link whose `at` lies outside its `in` opens one place and selection the address then says (a fresh tab of
+    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes). Round nineteen N1/N5: it opens as
+    // the app writes that selection, in the card holding both, Harbor.
     for (const size of ['d1440', 'p390']) {
       const p = await open17(size, '?in=h:harbor:later&at=i:dark-flash'), a = await truth17(p)
-      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Later with nothing selected and says so in the address`, a.place === 'h:harbor:later' && a.sel === null && !a.why.length, JSON.stringify(a))
+      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Harbor with "Stop the white flash…" selected and says so in the address`, a.place === 'p:harbor' && a.sel === 'i:dark-flash' && a.url === '?in=p:harbor&at=i:dark-flash' && !a.why.length, JSON.stringify(a))
       await p.context().close()
     }
 
@@ -10045,6 +10049,237 @@ try {
     }
   }
   // ======== end Round nineteen PAINT
+
+  // ======== Round nineteen NAV (council N1-N5): every place the user can reach has one place, one picture and one
+  // address. The place holds its selection at every depth; a double-click on the place you are in records nothing; Back
+  // only climbs and is spent at the portfolio, Forward comes down again; the view a click or an arrow leaves is the view
+  // its address reopens; a portfolio address reveals its product.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V19 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const open19 = async (size, q = '', reducedMotion = 'no-preference') => {
+      const [viewport, opt] = V19[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, reducedMotion })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest19(p)
+      return p
+    }
+    const shot19 = (p, name) => p.screenshot({ path: `${SHOTS}/R19N-${name.replace(/\W+/g, '-')}.png` })
+    const st19 = p => p.evaluate(() => ({ place: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), url: decodeURIComponent(location.search), z: +window.__zb.zoom().toFixed(3), off: document.getElementById('btn-back').disabled, fwd: !document.getElementById('btn-forward').disabled }))
+    const crumb19 = p => p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node ?? '')
+    const reopen19 = async (size, url) => { const f = await open19(size, url); const b = await st19(f); await f.context().close(); return b }
+    /** Whether a reopened address shows what the live view showed: the same place, selection and zoom (within 1%). */
+    const same19 = (a, b) => a.place === b.place && a.sel === b.sel && Math.abs(Math.log(a.z / b.z)) < 0.01
+    const say19 = s => `${s.place || 'Portfolio'}${s.sel ? ` +${s.sel}` : ''} z ${s.z} ${s.url}`
+    const box19 = (p, id) => p.evaluate(id => window.__zb.cardRect(id), id)
+    const pointIn19 = async (p, id, fx, fy) => {
+      const r = await box19(p, id), box = await p.locator('#canvas').boundingBox()
+      const x0 = Math.max(4, r[0]), x1 = Math.min(box.width - 4, r[0] + r[2]), y0 = Math.max(4, r[1]), y1 = Math.min(box.height - 4, r[1] + r[3])
+      return [box.x + x0 + (x1 - x0) * fx, box.y + y0 + (y1 - y0) * fy]
+    }
+    const touch19 = async p => { const cdp = await p.context().newCDPSession(p); return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }) }
+    const tap19 = async (p, x, y, twice = false) => { const t = await touch19(p); for (let k = 0; k < (twice ? 2 : 1); k++) { await t('touchStart', [[x, y]]); await t('touchEnd', []); if (twice && !k) await p.waitForTimeout(90) } }
+    const click19 = async (p, touch, x, y) => { if (touch) await tap19(p, x, y); else await p.mouse.click(x, y); await rest19(p) }
+    const dbl19 = async (p, touch, x, y) => { if (touch) await tap19(p, x, y, true); else await p.mouse.dblclick(x, y); await rest19(p) }
+    const pinch19 = async (p, x, y, d0, d1) => { const t = await touch19(p); await t('touchStart', [[x - d0, y], [x + d0, y]]); for (let s = 1; s <= 14; s++) { const d = d0 + ((d1 - d0) * s) / 14; await t('touchMove', [[x - d, y], [x + d, y]]); await p.waitForTimeout(16) } await t('touchEnd', []); await rest19(p) }
+    const drag19 = async (p, touch, x, y, dx, dy) => {
+      if (touch) { const t = await touch19(p); await t('touchStart', [[x, y]]); for (let s = 1; s <= 12; s++) { await t('touchMove', [[x + (dx * s) / 12, y + (dy * s) / 12]]); await p.waitForTimeout(20) } await t('touchEnd', []) }
+      else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 12 }); await p.mouse.up() }
+      await rest19(p)
+    }
+    const key19 = async (p, key) => { await p.locator('#canvas').focus(); await p.keyboard.press(key); await rest19(p) }
+    const back19 = async p => { if (!(await p.locator('#btn-back').isVisible())) await p.locator('#btn-more').click(); await p.locator('#btn-back').click(); await rest19(p) }
+    const forward19 = async p => { if (!(await p.locator('#btn-forward').isVisible())) await p.locator('#btn-more').click(); if (await p.locator('#btn-forward').isEnabled()) await p.locator('#btn-forward').click(); else await p.keyboard.press('Escape'); await rest19(p) }
+    /** Back pressed until it is spent: every press changes the place, and it is spent at the portfolio. */
+    const backAll19 = async p => {
+      const seen = [(await st19(p)).place]
+      let stuck = 0
+      for (let k = 0; k < 14 && !(await st19(p)).off; k++) { await back19(p); const s = (await st19(p)).place; if (s === seen.at(-1)) stuck++; seen.push(s) }
+      const end = await st19(p)
+      return { seen, end, ok: !stuck && end.off && end.place === '' }
+    }
+    const trail19 = r => `${r.seen.map(s => s || 'Portfolio').join(' > ')}; Back ${r.end.off ? 'off' : 'on'}`
+
+    // N1: the place holds the selection at every depth. At the Sync epic's landing a click or an arrow onto "Stop the white
+    // flash…" (beside the epic in This week) kept the epic the place and wrote ?in=i:e-sync&at=i:dark-flash (Neon 1, Opus 3).
+    for (const [size, how] of [['d1440', 'click'], ['z200', 'click'], ['p390', 'tap'], ['d1440', 'ArrowDown'], ['p390', 'ArrowDown']]) {
+      const p = await open19(size, how === 'ArrowDown' ? '?in=i:e-sync&at=i:sync-queue' : '?in=i:e-sync')
+      if (how === 'ArrowDown') await key19(p, 'ArrowDown')
+      else await click19(p, how === 'tap', ...(await pointIn19(p, 'i:dark-flash', 0.5, 0.2)))
+      const a = await st19(p), crumb = await crumb19(p)
+      await shot19(p, `N1-${size}-${how}-dark-flash`)
+      const b = await reopen19(size, a.url)
+      check(`R19 N1 ${size}: at the Sync epic a ${how} onto "Stop the white flash…" makes This week the place, writes ?in=h:harbor:week&at=i:dark-flash, and reopens the same`, a.url === '?in=h:harbor:week&at=i:dark-flash' && a.place === 'h:harbor:week' && crumb === 'h:harbor:week' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'p390']) {
+      const p = await open19(size, '?in=i:sync-queue')
+      await key19(p, 'ArrowRight')
+      const a = await st19(p), crumb = await crumb19(p)
+      await shot19(p, `N1-${size}-queue-arrow-right`)
+      const b = await reopen19(size, a.url)
+      check(`R19 N1 ${size}: on the queue's open face ArrowRight makes "Retry sends with backoff" the place: crumb, address and reopened view agree`, a.place === 'i:sync-retry' && a.sel === 'i:sync-retry' && crumb === 'i:sync-retry' && a.url === '?at=i:sync-retry' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
+      await p.context().close()
+    }
+    for (const [size, q, url, place, sel] of [['d1440', '?in=i:e-sync&at=i:dark-flash', '?in=h:harbor:week&at=i:dark-flash', 'h:harbor:week', 'i:dark-flash'], ['p390', '?in=i:e-sync&at=i:dark-flash', '?in=h:harbor:week&at=i:dark-flash', 'h:harbor:week', 'i:dark-flash'], ['d1440', '?in=h:harbor:week&at=h:harbor:month', '?in=p:harbor&at=h:harbor:month', 'p:harbor', 'h:harbor:month'], ['d1440', '?in=p:harbor&at=p:ledgerly', '?in=all&at=p:ledgerly', '', 'p:ledgerly']]) {
+      const p = await open19(size, q), a = await st19(p)
+      check(`R19 N1/N5 ${size}: the hand-made ${q} opens as the app writes it, ${url}`, a.url === url && a.place === place && a.sel === sel, say19(a))
+      await p.context().close()
+    }
+
+    // N2: a double-click on the place you are in wrote ?at=<place> with nothing selected and left dead Back presses (Fable 2).
+    for (const [size, q, id, fy, up] of [['d1440', '?in=i:e-sync', 'i:e-sync', 0.03, 'h:harbor:week'], ['d1440', '?in=p:harbor', 'p:harbor', 0.03, ''], ['d1920', '?in=p:atlas-payments', 'p:atlas-payments', 0.02, '']]) {
+      const p = await open19(size, q)
+      await dbl19(p, false, ...(await pointIn19(p, id, 0.5, fy)))
+      const a = await st19(p)
+      await back19(p)
+      const b = await st19(p)
+      check(`R19 N2 ${size}: a double-click on ${id}, the place, keeps ${q} with nothing selected, and the next Back climbs out of it`, a.url === q && a.place === id && a.sel === null && b.place === up, `${say19(a)}; after Back ${say19(b)}`)
+      await p.context().close()
+    }
+
+    // N3: Back only climbs. Escape's step out of Search's epic, then Backspace, went back down into the epic (Opus 7); after
+    // double-click and wheel travel out to the portfolio Back left the portfolio again (Fable 4).
+    {
+      const p = await open19('d1440', '?in=h:harbor:month')
+      await dbl19(p, false, ...(await pointIn19(p, 'i:e-search', 0.5, 0.1)))
+      const dived = await st19(p)
+      await key19(p, 'Escape')
+      const out = await st19(p)
+      await key19(p, 'Backspace')
+      const r = await backAll19(p)
+      check('R19 N3 d1440: into Search\'s epic, Escape steps out to This month, and Backspace climbs to Harbor, never back into the epic, then to the portfolio', dived.place === 'i:e-search' && out.place === 'h:harbor:month' && r.seen[0] === 'p:harbor' && !r.seen.includes('i:e-search') && r.ok, `${say19(dived)} > Esc ${say19(out)} > ${trail19(r)}`)
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'z200']) {
+      const p = await open19(size, '?in=h:harbor:week')
+      await dbl19(p, false, ...(await pointIn19(p, 'i:e-sync', 0.5, 0.1)))
+      for (let k = 0; k < 16 && (await st19(p)).place !== ''; k++) { const b = await p.locator('#canvas').boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.wheel(0, 240); await rest19(p) }
+      const out = await st19(p)
+      await dbl19(p, false, ...(await pointIn19(p, 'p:ledgerly', 0.5, 0.1)))
+      const r = await backAll19(p)
+      check(`R19 N3 ${size}: into Sync from This week, wheeled out to the portfolio, into Ledgerly: Back climbs to the portfolio and is spent there, never below it`, out.place === '' && r.ok && r.seen.indexOf('') === r.seen.length - 1, `wheeled to ${say19(out)}; ${trail19(r)}`)
+      await p.context().close()
+    }
+    for (const size of ['d1440', 'p390']) {
+      const p = await open19(size, '?in=i:e-sync')
+      await back19(p)
+      const up = await st19(p)
+      await forward19(p)
+      const down = await st19(p)
+      check(`R19 N3 ${size}: Back from a fresh ?in=i:e-sync steps up to This week, and Forward comes down again to the epic`, up.place === 'h:harbor:week' && up.fwd && down.place === 'i:e-sync', `${say19(up)} > Forward ${say19(down)}`)
+      await p.context().close()
+    }
+    {
+      const p = await open19('d1440')
+      await p.locator('#canvas').focus(); await p.keyboard.press('?')
+      const line = await p.evaluate(() => [...document.querySelectorAll('dialog[open] dd')].map(d => d.textContent).find(t => /^Back/.test(t)) ?? '')
+      check('R19 N3 d1440: Help says what Back does: it climbs, never into a place stepped out of, to the portfolio', /never into a place you stepped out of/.test(line) && /portfolio/.test(line), line)
+      await p.context().close()
+    }
+
+    // N4: the view a click or an arrow leaves is the view its address reopens. A click on This month at This week's
+    // landing left Harbor the place at z 6.49, reopened at 3.94; an arrow into This month z 6.49, reopened 7.94 (Opus 5).
+    for (const [size, how, motion] of [['d1440', 'click', 'no-preference'], ['d1440', 'arrow', 'no-preference'], ['z200', 'click', 'no-preference'], ['d1440', 'click', 'reduce']]) {
+      const p = await open19(size, '?in=h:harbor:week', motion)
+      if (how === 'click') await click19(p, false, ...(await pointIn19(p, 'h:harbor:month', 0.15, 0.04)))
+      else { await p.locator('#canvas').focus(); for (let k = 0; k < 6 && (await st19(p)).place !== 'h:harbor:month'; k++) await key19(p, 'ArrowRight') }
+      const a = await st19(p)
+      await shot19(p, `N4-${size}-${how}-${motion}`)
+      const b = await reopen19(size, a.url)
+      check(`R19 N4 ${size}${motion === 'reduce' ? ' reduced motion' : ''}: a ${how} from This week into This month rests where its address reopens: the same place, selection and zoom`, a.place !== 'h:harbor:week' && same19(a, b), `live ${say19(a)}; reopened ${say19(b)}`)
+      await p.context().close()
+    }
+
+    // N4: an item clicked inside an epic beside the place rests on the epic's landing, drawn as itself: from Payments' Q3
+    // a click on "Pilot currency conversion" in Q2's epic flew to Payments, the item folded out of sight in its epic.
+    {
+      const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
+      await click19(p, false, ...(await pointIn19(p, 'i:it-paym-2-4', 0.5, 0.2)))
+      const a = await st19(p), drawn = await p.evaluate(() => window.__zbCards().some(c => c.id === 'i:it-paym-2-4' && c.box[2] > 120))
+      await shot19(p, 'N4-d1440-payments-q2-item')
+      const b = await reopen19('d1440', a.url)
+      check('R19 N4 d1440: from Payments\' Q3 a click on "Pilot currency conversion" in Q2\'s epic rests on the epic\'s landing with the item drawn and selected, as its address reopens', a.place === 'i:it-paym-e2' && a.sel === 'i:it-paym-2-4' && drawn && same19(a, b), `live ${say19(a)} drawn ${drawn}; reopened ${say19(b)}`)
+      await p.context().close()
+    }
+
+    // N5: a portfolio address reveals its product where the portfolio is read by panning (Neon 2); one naming a card the
+    // portfolio does not draw selects its product (Fable 8).
+    for (const size of ['p320', 'z200', 'p390']) {
+      const p = await open19(size, '?in=all&at=p:atlas-design-system')
+      const a = await st19(p)
+      const whole = await p.evaluate(() => { const r = window.__zb.cardRect('p:atlas-design-system'), s = document.getElementById('stage'); return !!r && r[1] >= -0.5 && r[1] + r[3] <= s.clientHeight + 0.5 && r[0] >= -0.5 && r[0] + r[2] <= s.clientWidth + 0.5 })
+      await shot19(p, `N5-${size}-design-system`)
+      check(`R19 N5 ${size}: ?in=all&at=p:atlas-design-system opens the portfolio with Design System selected and whole on the map`, a.place === '' && a.sel === 'p:atlas-design-system' && whole, `${say19(a)} rect ${JSON.stringify(await box19(p, 'p:atlas-design-system'))}`)
+      await p.context().close()
+    }
+    {
+      const p = await open19('d1440', '?in=all&at=i:sync-queue'), a = await st19(p)
+      check('R19 N5 d1440: ?in=all&at=i:sync-queue, an item the portfolio does not draw, selects Harbor there', a.place === '' && a.sel === 'p:harbor' && a.url === '?in=all&at=p:harbor', say19(a))
+      await p.context().close()
+    }
+
+    // Fuzz: seeded clicks, double-clicks, keys, wheel or pinch, drags and minimap clicks from five starts at 1440, 390 and
+    // 200%. After every move the address reopens the same place, selection and zoom; then Back, pressed until it is spent,
+    // changes the place every press and is spent at the portfolio.
+    {
+      let seed = 1901
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const badBack = [], badReload = [], runs = []
+      let n = 0, navs = 0
+      for (const size of ['d1440', 'p390', 'z200']) {
+        const touch = size === 'p390'
+        for (const q of ['', '?in=h:harbor:week', '?in=i:e-sync&at=i:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
+          const p = await open19(size, q), moves = []
+          let pictured = true
+          for (let m = 0; m < 6; m++) {
+            const b = await p.locator('#canvas').boundingBox(), r = rnd()
+            const cards = await p.evaluate(() => { const s = document.getElementById('stage'); return window.__zbCards().filter(c => c.box[2] > 30 && c.box[3] > 24 && c.box[0] > 0 && c.box[1] > 0 && c.box[0] + c.box[2] < s.clientWidth && c.box[1] + 20 < s.clientHeight * 0.8).map(c => c.id) })
+            const id = cards[Math.floor(rnd() * cards.length)] ?? null, pt = id ? await pointIn19(p, id, 0.5, 0.15) : [b.x + b.width / 2, b.y + b.height / 2]
+            let how
+            if (r < 0.25) { await click19(p, touch, ...pt); how = `click ${id}` }
+            else if (r < 0.4) { await dbl19(p, touch, ...pt); how = `double ${id}` }
+            else if (r < 0.65) { const key = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Enter', 'Escape'][Math.floor(rnd() * 6)]; await key19(p, key); how = key }
+            else if (r < 0.8) {
+              const inward = rnd() < 0.6
+              if (touch) await pinch19(p, pt[0], pt[1], inward ? 30 : 60, inward ? 60 : 30)
+              else { await p.mouse.move(...pt); await p.mouse.wheel(0, inward ? -240 : 240); await rest19(p) }
+              how = `${touch ? 'pinch' : 'wheel'} ${inward ? 'in' : 'out'} at ${id}`
+            } else if (r < 0.9 || touch) {
+              const dx = Math.round((rnd() - 0.5) * b.width), dy = Math.round((rnd() - 0.5) * b.height)
+              await drag19(p, touch, b.x + b.width / 2, b.y + b.height / 2, dx, dy); how = `drag ${dx},${dy}`
+            } else {
+              const mm = await p.locator('#minimap').boundingBox()
+              await p.mouse.click(mm.x + 12 + rnd() * (mm.width - 24), mm.y + 10 + rnd() * (mm.height - 20)); await rest19(p); how = 'minimap'
+            }
+            // A quote clicked or entered opens the reader over the map: Escape closes it, the map as it was.
+            if (await p.evaluate(() => !document.getElementById('reader').hidden)) { await p.keyboard.press('Escape'); await rest19(p); how += ', reader closed' }
+            const a = await st19(p), back = await reopen19(size, a.url)
+            n++
+            moves.push(`${how} > ${a.place || 'Portfolio'}${a.sel ? ` +${a.sel}` : ''}`)
+            // The zoom is the address's own after a click, a key or a minimap click from a view that reopened the same; a
+            // wheel or pinch turn or a drag rests at the zoom it is let go at, which an address cannot say: there, and after
+            // one, the place and the selection.
+            const nav = !/^(wheel|pinch|drag)/.test(how) && pictured
+            if (nav ? !same19(a, back) : a.place !== back.place || a.sel !== back.sel) { badReload.push(`${size} ${q || '/'} ${how}${nav ? '' : ' (place, selection)'}: ${say19(a)} reopens ${say19(back)}`); await shot19(p, `fuzz-reload-${size}-${n}`) }
+            if (nav) navs++
+            pictured = same19(a, back)
+          }
+          const res = await backAll19(p)
+          runs.push(`${size} ${q || '/'}: ${trail19(res)}`)
+          if (!res.ok) { badBack.push(`${size} ${q || '/'} [${moves.join('; ')}]: ${trail19(res)}`); await shot19(p, `fuzz-back-${size}-${q}`) }
+          await p.context().close()
+        }
+      }
+      check(`R19 fuzz d1440, p390 and z200: after each of ${n} seeded clicks, double-clicks, keys, wheel or pinch turns, drags and minimap clicks, reload restores the same place and selection, and the same zoom after each of ${navs} clicks and keys from a view that reopened the same`, !badReload.length && n === 90 && navs >= 30, badReload.join(' | ') || `${n} moves, ${navs} with the zoom`)
+      check('R19 fuzz d1440, p390 and z200: after those moves from each of 5 starts, every Back press changes the place and Back ends disabled at the portfolio', !badBack.length && runs.length === 15, badBack.join(' | ') || runs.join(' | '))
+    }
+  }
+  // ======== end Round nineteen NAV
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

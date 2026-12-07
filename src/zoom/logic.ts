@@ -567,41 +567,49 @@ export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly 
 }
 
 /**
- * Whether a selection stays where a move came to rest (main.ts settle) or a link opens (fromAddress), as chains root
- * first: the place's column holds it (the place's own column when the place is in one), else the place's product, or the
- * selection is a card holding the place. At the portfolio any selection stays. So a card selected in This week and dragged
- * off to Later goes (1440: Rename edited the week's item while the crumb said Later), and an item zoomed out from to its
- * column stays.
+ * Whether a selection stays where a move came to rest (main.ts settle), a click or an arrow leaves the view, or a link
+ * opens (fromAddress), as chains root first: the place holds it, or it is the place or a card holding the place. At the
+ * portfolio any selection stays. So every address names a selection the place shows: a card selected in This week and
+ * dragged off to Later goes (1440: Rename edited the week's item while the crumb said Later), an item zoomed out from to
+ * its column stays, and a card beside the place in its column is outside it (1440: at the Sync epic's landing a click
+ * on "Stop the white flash…" wrote ?in=i:e-sync&at=i:dark-flash, which reopened with the card off the frame).
  */
-export function selectionStays(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): boolean {
-  if (place.length <= 1) return true
-  const scope = [...place].reverse().find(column) ?? place[1]
-  return selected.includes(scope) || place.includes(selected.at(-1)!)
+export function selectionStays(place: readonly number[], selected: readonly number[]): boolean {
+  // The portfolio draws its products closed: a card inside one is no selection there (390: a pinch out to the portfolio
+  // kept Payments' This week selected, which ?in=all&at=… reopens as Payments).
+  if (place.length <= 1) return selected.length <= 2
+  return selected.includes(place.at(-1)!) || place.includes(selected.at(-1)!)
 }
 
 /**
  * The place a click leaves the view in, as chains root first: the place, while the selection stays there
- * (selectionStays); else the deepest card holding both, where it does, so the address the click writes is one a link
- * reopens (1440: in This week a click on This month wrote ?in=h:harbor:week&at=h:harbor:month, which reloaded with
- * nothing selected; now ?in=p:harbor&at=h:harbor:month).
+ * (selectionStays); from an open item, another item, which is then the place, as an arrow onto it makes it; else the
+ * deepest card holding both, so the address the click writes is one a link reopens (1440: in This week a click on This
+ * month wrote ?in=h:harbor:week&at=h:harbor:month, which reloaded with nothing selected; now
+ * ?in=p:harbor&at=h:harbor:month; at the Sync epic a click on "Stop the white flash…": ?in=h:harbor:week&at=i:dark-flash).
  */
-export function clickedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): number[] {
-  if (selectionStays(place, selected, column)) return [...place]
+export function clickedPlace(place: readonly number[], selected: readonly number[], leaf: (i: number) => boolean): number[] {
+  if (selectionStays(place, selected)) return [...place]
+  if (leaf(place.at(-1)!) && leaf(selected.at(-1)!)) return [...selected]
   let k = 0
   while (k < place.length && k < selected.length && place[k] === selected[k]) k++
-  return place.slice(0, k)
+  // Never the portfolio for a card inside a product: the product holding it, where the card is drawn.
+  return k <= 1 && selected.length > 2 ? selected.slice(0, 2) : place.slice(0, k)
 }
 
 /**
  * The place an arrow key leaves the view in, as chains root first: the place, while the card stepped to stays there
- * (selectionStays); else the column holding that card (its product, or the deepest card holding both, where no column
- * does), so the crumbs, the dimming and the address follow the selection into the next column (1440: arrows from This
- * week into This month kept the crumbs on This week, dimmed the new card's column and wrote an `at` outside `in`).
+ * (selectionStays); from an open item, the item stepped to (390: from the queue's open face a step to "Retry sends with
+ * backoff" kept the crumbs, the grip and the address on the queue); else the column holding that card (its product, or
+ * the deepest card holding both, where no column does), so the crumbs, the dimming and the address follow the selection
+ * (1440: arrows from This week into This month kept the crumbs on This week; from the Sync epic down onto "Stop the white
+ * flash…" kept them on the epic, its card off the frame).
  */
-export function arrowedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean): number[] {
-  if (selectionStays(place, selected, column)) return [...place]
+export function arrowedPlace(place: readonly number[], selected: readonly number[], column: (i: number) => boolean, leaf: (i: number) => boolean): number[] {
+  if (selectionStays(place, selected)) return [...place]
+  if (leaf(place.at(-1)!) && leaf(selected.at(-1)!)) return [...selected]
   const k = selected.slice(0, -1).findLastIndex(column)
-  return k >= 0 ? selected.slice(0, k + 1) : clickedPlace(place, selected, column)
+  return k >= 0 ? selected.slice(0, k + 1) : clickedPlace(place, selected, leaf)
 }
 
 /** What pannedPlace needs to know of a card's kind: an epic or an item (`card`), a product's column (`column`). */
