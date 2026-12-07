@@ -185,6 +185,11 @@ const CHIP_CLEAR = 12
  */
 const RING_CLEAR = 8, CHIP_PAD = 4
 /**
+ * A chip, docked or a "+1 link" stub, keeps this many CSS px off every card's edge, its own card's too (200%: "blocks:
+ * Merge edits…" sat 4 px under Persist's foot on the epic, and an item face's top chip 4 px over its border).
+ */
+const CARD_CLEAR = 6
+/**
  * How far inside a narrow map's edge a docked chip may go where 12 px leaves it no room: 8 (200%'s item landing leaves 49 px
  * over the card and 50 under it, 2 short of a 22 px chip 12 px in and 8 off the ring).
  */
@@ -2652,7 +2657,7 @@ export class Renderer {
     // The cards a chip keeps off: every drawn card, except that on a narrow map a chip may sit on the card its line leaves,
     // clear of its words, docked to its edge 12 px in (a 320 item fills the map: its chip went to a stub over its border).
     const narrow = W < 600
-    const cardsFor = (c: Chip): [number, number, number, number][] => this.cards.filter(b => !(narrow && b.i === c.near)).map(b => b.r)
+    const cardsFor = (c: Chip, pad: number): [number, number, number, number][] => this.cards.filter(b => !(narrow && b.i === c.near)).map(({ r: [x, y, w, h] }): [number, number, number, number] => [x - (CARD_CLEAR - pad), y - (CARD_CLEAR - pad), w + 2 * (CARD_CLEAR - pad), h + 2 * (CARD_CLEAR - pad)])
     // What floats over the map (Fit, the minimap; not a panel beside it), grown so a chip with `pad` keeps CHIP_CLEAR px
     // from it.
     const floats = (pad: number) => [...this.avoid, ...this.over].filter(r => overlap(r, [0, 0, W, H])).map(([x, y, w, h]): [number, number, number, number] => [x - (CHIP_CLEAR - pad), y - (CHIP_CLEAR - pad), w + 2 * (CHIP_CLEAR - pad), h + 2 * (CHIP_CLEAR - pad)])
@@ -2685,7 +2690,7 @@ export class Renderer {
       // shortest is placed first (a line that passes right by a spot takes it before another's slides there), then again.
       const find = (c: Chip) => {
         // Off the selected card's ring by 8 px too ("blocks: Retry…" sat on Persist's outer glow at 1920).
-        const taken = [...floating, ...this.words, ...quotes, ...placed, ...cardsFor(c), ...this.frames, ...ringOff]
+        const taken = [...floating, ...this.words, ...quotes, ...placed, ...cardsFor(c, pad), ...this.frames, ...ringOff]
         const said = this.chipWords(c, room, lines, size)
         if (!said) return null
         const { text, full, ink, bw, bh } = said
@@ -2711,7 +2716,7 @@ export class Renderer {
         const found = left.flatMap(([, c], j) => { const f = find(c); return f ? [{ j, f }] : [] })
         if (!found.length) break
         const { j, f } = found.reduce((b, o) => (o.f.run < b.f.run ? o : b))
-        const [far, c] = left[j], a = this.settle(c.alpha), { text, full, bw, bh, turn, ink } = f, [x, y] = f.at, padX = Math.round(size * 0.58), padY = Math.round(size / 3)
+        const [far, c] = left[j], a = this.settle(c.alpha), { text, full, bw, bh, turn, ink } = f, [x, y] = f.at, padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
         placed.push([x, y, bw, bh])
         left.splice(j, 1)
         // The line ends at the chip where it passes near it, joined to it; else it runs to the edge and a leader along
@@ -2799,7 +2804,7 @@ export class Renderer {
    * of further cards ("+1") is kept whole, only the name is shortened, and two lines only where both are whole.
    */
   private chipWords(c: Chip, room: number, lines: number, size: number): { text: string[]; full: string; ink: [number, number] | null; bw: number; bh: number } | null {
-    const padX = Math.round(size * 0.58), padY = Math.round(size / 3)
+    const padX = Math.round(size * 0.58), padY = size * 0.29
     const full = `${c.prefix}${c.title}${c.more > 0 ? ` +${c.more}` : ''}`
     const one = lines === 1 ? chipLabel(c.prefix, c.title, c.more, room, s => (this.width(s, false) * size) / FONT_PX) : null
     if (lines === 1 && one == null) return null
@@ -2808,7 +2813,9 @@ export class Renderer {
     // One line is measured by its ink (inkOf): the pill's insets are even on both sides of the drawn letters.
     const ink = text.length === 1 ? this.inkOf(text[0], size) : null
     const tw = ink ? ink[1] - ink[0] : Math.max(...text.map(l => (this.width(l, false) * size) / FONT_PX))
-    return { text, full, ink, bw: tw + 2 * padX, bh: text.length * size * 1.2 + 2 * padY }
+    // Whole pixels tall, its words centred: a 12 px chip is 21 px, which 390's 33.6 px gutter under the sync epic holds 6 px
+    // off the epic's border and the card under it (22.4 px did not: it said "+1 link").
+    return { text, full, ink, bw: tw + 2 * padX, bh: Math.floor(text.length * size * 1.2 + 2 * padY) }
   }
 
   /** Chip c's link is not drawn on this narrow map: its chip, its stub or Details names it (for tests, __zbEdges' drawn). */
@@ -2854,14 +2861,15 @@ export class Renderer {
     const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
     // An open container's edge strips run 3 px either side of its border: 5 px off them is 8 off the border (1440 Sync epic:
     // a chip 6 px from the epic's border and 4 under its band read as sitting on them).
-    const fixed = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r)], CHIP_PAD), ...grow(this.frames, FRAME_CLEAR)]
+    const fixed = [...floating, ...grow([...this.words, ...quotes], CHIP_PAD), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...grow(this.frames, FRAME_CLEAR)]
     const placed: [number, number, number, number][] = []
     const sizes = big > 12 ? [big, 12] : [12]
     const shapes: [number, number, number][] = [...sizes.map((sz): [number, number, number] => [360, 1, sz]), [150, 2, 12], [220, 1, 12], [150, 1, 12], [100, 1, 12]]
     // On a narrow map, where nothing within `gap` is free, a chip docks up to DOCK_FAR px off its card, in the gutter past the
     // epic holding it and 5 px off that epic's border, before its card says "+1 link" (200% and 390, the queue selected in
     // its epic: "+1 link" sat on its foot row; the 34 px gutter under the epic holds the chip only 2 px off the next card).
-    const gutter = [...floating, ...grow([...this.words, ...quotes, ...this.cards.map(b => b.r)], 2), ...grow(this.frames, 2)]
+    // Still CARD_CLEAR off every card there, and as far off a border (its strips run 3 px either side of it).
+    const gutter = [...floating, ...grow([...this.words, ...quotes], 2), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...grow(this.frames, CARD_CLEAR - 3)]
     for (const [reach, blocks] of stubs ? [[gap, fixed], [DOCK_FAR, gutter]] as const : [[gap, fixed]] as const) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
       for (;;) {
         const found = left.flatMap(([, c], j) => {
@@ -2872,7 +2880,7 @@ export class Renderer {
         })
         if (!found.length) break
         const { j, said: { text, full, ink, bw, bh }, spot: { at: [x, y], tick } } = found.reduce((b, o) => (o.d < b.d ? o : b))
-        const [far, c] = left[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = Math.round(size / 3)
+        const [far, c] = left[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
         left.splice(j, 1)
         placed.push([x, y, bw, bh])
         this.undrawn(c)
@@ -2891,7 +2899,9 @@ export class Renderer {
     for (const group of byCard.values()) {
       const [far, c] = group[0]
       for (const [, o] of group) this.undrawn(o)
-      const s = 12, px = 6, py = 2, bh = s * 1.2 + 2 * py
+      // Whole pixels tall, its words centred: 17 px fits 6 px off a card and its epic's border in a 29.9 px row (390 reminders
+      // epic: 18.4 px left its link unnamed).
+      const s = 12, px = 6, bh = Math.floor(s * 1.2 + 3), py = (bh - s * 1.2) / 2
       const [ax, ay, aw, ah] = this.screenRect(c.near)
       const x0 = Math.max(ax, m), y0 = Math.max(ay, m), x1 = Math.min(ax + aw, W - m), y1 = Math.min(ay + ah, H - m)
       const ringed = this.selected > 0 && (c.near === this.selected || c.near === this.rep(this.selected))
@@ -2900,7 +2910,8 @@ export class Renderer {
       // container's band and edge (390 Email templates: "+2 links" lay on This week's foot edge under the card); and off its
       // card's foot row, all its width (200% queue: "+1 link" sat on the row beside "2 quotes"), save as a last resort.
       const row: [number, number, number, number][] = foot ? [[ax, foot[1] - 2, aw, foot[3] + 4]] : []
-      const clear = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.cards.filter(b => b.i !== c.near).map(b => b.r)], 4)]
+      // Off every progress bar too (200% Payments Q3: "blocks: Automate refund flow" lay across the epic's bar).
+      const clear = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.bars.map(b => b.box)], 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
       // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
       // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
       // (200% Payments Q3: the folded refunds epic's card has no other room, and a link the map does not show says nothing).
@@ -2911,18 +2922,18 @@ export class Renderer {
         const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px
         // In a corner, its foot's first; it keeps off the card's rounded border: in from the side by 12 px, past the corner's
         // curve (390 Ledgerly: "+2 links" lay on Email templates' corner).
-        // 4 px in from its border; first 8 from a ringed card's (the selection's, or the card holding it), off its bright stroke
-        // (200% Payments Q3: "+1 link" lay on the held epic's border in its dashed ring), and past an empty epic's inner line,
-        // 4 units in; where a small card has no such room, 4 (390 Sync epic: the queue selected said nothing of its link).
+        // CARD_CLEAR px in from its border; first 8 from a ringed card's (the selection's, or the card holding it), off its
+        // bright stroke (200% Payments Q3: "+1 link" lay on the held epic's border in its dashed ring), and past an empty
+        // epic's inner line, 4 units in.
         const spotsAt = (e: number): [number, number, number][] => [[x1 - r - bw, y1 - e - bh, e], [x0 + r, y1 - e - bh, e], [x1 - r - bw, y0 + e, e]]
         // Last, anywhere up its right side clear of its words, from its foot (320 item landing, the queue's face full of quotes
         // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
-        const e0 = Math.max(4, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
+        const e0 = Math.max(CARD_CLEAR, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
         for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
         // The ring's 8 px first, so a stub does not hug its border where its card has room for that (390 Sync epic: "+1 link"
         // 4 px from the queue's corner, 8 once the queue was selected).
         const onFoot = (e: number): [number, number, number] => [x1 - e - bw, Math.min(foot![1] + foot![3] / 2 - bh / 2, y1 - e - bh), e]
-        const spots = onRow ? [onFoot(Math.max(RING_CLEAR, inner)), onFoot(e0), onFoot(Math.max(4, inner))] : [...spotsAt(Math.max(RING_CLEAR, inner)), ...spotsAt(e0), ...spotsAt(Math.max(4, inner)), ...side]
+        const spots = onRow ? [onFoot(Math.max(RING_CLEAR, inner)), onFoot(e0)] : [...spotsAt(Math.max(RING_CLEAR, inner)), ...spotsAt(e0), ...side]
         const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
         return at ? [{ label, ink, bw, at }] : []
       })[0]

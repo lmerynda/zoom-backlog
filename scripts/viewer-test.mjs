@@ -9984,6 +9984,26 @@ try {
       await p.context().close()
     }
 
+    // P2: every named chip keeps 6 px off every card's edge, inside or out, and off every open card's border (200%: "blocks:
+    // Merge edits…" 4 px under Persist's foot; an item face's top chip 4 px over its border).
+    for (const [size, q] of [['z200', '?in=i:e-sync'], ['z200', '?in=i:sync-queue'], ['d1440', '?in=i:sync-queue'], ['d1440', '?in=i:e-sync'], ['p390', '?in=i:sync-queue'], ['p320', '?in=i:sync-queue']]) {
+      const p = await open19(size, q)
+      const near = await p.evaluate(() => {
+        const edges = window.__zbCards().map(c => c.box)
+        // An open card's border runs down the middle of its 6 px edge strips.
+        const lines = window.__zbFrames().filter(([, , w, h]) => Math.min(w, h) <= 6.5).map(([x, y, w, h]) => (w <= 6.5 ? [x + w / 2, y, 0, h] : [x, y + h / 2, w, 0]))
+        const gap = (c, [x, y, w, h]) => {
+          if (c.x >= x && c.y >= y && c.x + c.w <= x + w && c.y + c.h <= y + h && w > 0 && h > 0) return Math.min(c.x - x, c.y - y, x + w - c.x - c.w, y + h - c.y - c.h)
+          const dx = Math.max(x - c.x - c.w, c.x - x - w, 0), dy = Math.max(y - c.y - c.h, c.y - y - h, 0)
+          return dx > 0 || dy > 0 ? Math.hypot(dx, dy) : -1
+        }
+        return window.__zbChips().filter(c => !c.stub).map(c => ({ text: c.text, gap: Math.min(...[...edges, ...lines].map(r => gap(c, r))) }))
+      })
+      const close = near.filter(c => c.gap < 5.99)
+      check(`R19 P2 ${size} ${q}: every link chip keeps 6 px off every card's edge`, near.length > 0 && close.length === 0, JSON.stringify(near.map(c => `${c.text.slice(0, 24)} ${c.gap.toFixed(1)}`)))
+      await p.context().close()
+    }
+
   }
   // ======== end Round nineteen PAINT
 
