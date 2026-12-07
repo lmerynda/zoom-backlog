@@ -9960,7 +9960,7 @@ try {
     }
     const key19 = async (p, key) => { await p.locator('#canvas').focus(); await p.keyboard.press(key); await rest19(p) }
     const back19 = async p => { if (!(await p.locator('#btn-back').isVisible())) await p.locator('#btn-more').click(); await p.locator('#btn-back').click(); await rest19(p) }
-    const forward19 = async p => { if (!(await p.locator('#btn-forward').isVisible())) await p.locator('#btn-more').click(); await p.locator('#btn-forward').click(); await rest19(p) }
+    const forward19 = async p => { if (!(await p.locator('#btn-forward').isVisible())) await p.locator('#btn-more').click(); if (await p.locator('#btn-forward').isEnabled()) await p.locator('#btn-forward').click(); else await p.keyboard.press('Escape'); await rest19(p) }
     /** Back pressed until it is spent: every press changes the place, and it is spent at the portfolio. */
     const backAll19 = async p => {
       const seen = [(await st19(p)).place]
