@@ -247,7 +247,7 @@ export class Renderer {
   /** The card each label belongs to, for tests. */
   private labelNode = new Map<BitmapText, number>()
   /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
-  private ring: { id: string; dashed: boolean; under: boolean } | null = null
+  private ring: { id: string; dashed: boolean; under: boolean; box: [number, number, number, number] } | null = null
   /** How many links leaving the map this frame found no room for a chip and drew a stub, for tests. */
   private stubs = 0
   /** This frame's stubs' painted pills, 5 px round, in screen coordinates: a tap there is the stub's even over words (pickChip). */
@@ -3028,9 +3028,29 @@ export class Renderer {
     const sel = this.selected > 0 ? (drawn(this.selected) ? this.selected : this.rep(this.selected)) : -1
     // An open card's ring was drawn under its children (drawCard); a closed card's goes over everything.
     const under = (i: number) => this.innerShown(i) > 0.02
-    this.ring = drawn(sel) ? { id: this.data[sel].id, dashed: sel !== this.selected, under: under(sel) } : null
     if (drawn(this.hover) && this.hover !== sel && !under(this.hover)) this.ringMark(g, this.hover, 'hover')
     if (drawn(sel) && !under(sel)) this.ringMark(g, sel, sel === this.selected ? 'sel' : 'held')
+    // A selected card round the whole map (an epic selected behind its open item) has its ring off the map: it is ringed
+    // round the strip of its band that names it on the map, over that strip; with no such strip, not at all.
+    let box: [number, number, number, number] | null = null
+    if (drawn(sel) && this.aroundMap(sel)) {
+      const [x, y, w, h] = this.screenRect(sel), [bx, by, bw, bh] = mapPart([x, y, w, headerShare(this.tree, sel) * h], this.cam.w, this.cam.h)
+      if (bw > 0 && bh >= PARENT_PX * 1.2 + 6 && (this.shows(sel, 'hparent') || this.shows(sel, 'htitle') || this.shows(sel, 'hsticky'))) {
+        box = [bx + 3, by + 3, bw - 6, bh - 6]
+        if (sel === this.selected) g.roundRect(...box, 6).stroke({ width: 2.5, color: COLORS.focus, alpha: 1 })
+        else { dashes(g, roundRectPath(...box, 6), 7, 5); g.stroke({ width: 1.5, color: COLORS.focus, alpha: 0.9, cap: 'round' }) }
+      }
+    } else if (drawn(sel)) {
+      const [x, y, w, h] = this.screenRect(sel)
+      box = [x - 3, y - 3, w + 6, h + 6]
+    }
+    this.ring = box ? { id: this.data[sel].id, dashed: sel !== this.selected, under: under(sel), box } : null
+  }
+
+  /** Whether card i's ring, 9 px past it, lies wholly off the map: the card is round all of it. */
+  private aroundMap(i: number): boolean {
+    const [x, y, w, h] = this.screenRect(i)
+    return x - 9 < 0 && y - 9 < 0 && x + w + 9 > this.cam.w && y + h + 9 > this.cam.h
   }
 
   /**
@@ -3038,6 +3058,8 @@ export class Renderer {
    * drawn nowhere at this zoom ("in here"), or the hover's thin one.
    */
   private ringMark(g: Graphics, i: number, kind: 'sel' | 'held' | 'hover') {
+    // Round the whole map, none of it would show (drawMarks rings its band's strip instead).
+    if (this.aroundMap(i)) return
     const [x, y, w, h] = this.screenRect(i)
     const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
     if (kind === 'held') {

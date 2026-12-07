@@ -9975,15 +9975,6 @@ try {
       await p.context().close()
     }
 
-    // P5: an empty column said "0 epics and items" (Ledgerly's Later at 1440).
-    {
-      const p = await open19('d1440', '?in=p:ledgerly')
-      const words = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ id: t.id, text: t.text })))
-      const later = words.filter(t => t.id === 'h:ledgerly:later').map(t => t.text)
-      check('R19 P5 1440 Ledgerly: the empty Later column says "Nothing here yet", never "0 epics and items"', later.includes('Nothing here yet') && !words.some(t => /\b0 epics and items\b/.test(t.text)), JSON.stringify(later))
-      await p.context().close()
-    }
-
     // P2: every named chip keeps 6 px off every card's edge, inside or out, and off every open card's border (200%: "blocks:
     // Merge edits…" 4 px under Persist's foot; an item face's top chip 4 px over its border).
     for (const [size, q] of [['z200', '?in=i:e-sync'], ['z200', '?in=i:sync-queue'], ['d1440', '?in=i:sync-queue'], ['d1440', '?in=i:e-sync'], ['p390', '?in=i:sync-queue'], ['p320', '?in=i:sync-queue']]) {
@@ -10032,6 +10023,26 @@ try {
       await p.context().close()
     }
 
+    // P5: an empty column said "0 epics and items" (Ledgerly's Later at 1440).
+    {
+      const p = await open19('d1440', '?in=p:ledgerly')
+      const words = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ id: t.id, text: t.text })))
+      const later = words.filter(t => t.id === 'h:ledgerly:later').map(t => t.text)
+      check('R19 P5 1440 Ledgerly: the empty Later column says "Nothing here yet", never "0 epics and items"', later.includes('Nothing here yet') && !words.some(t => /\b0 epics and items\b/.test(t.text)), JSON.stringify(later))
+      await p.context().close()
+    }
+
+    // P6: the epic selected behind its open item was ringed round its own edge, all of it off the map: it is ringed where it
+    // shows (its band's strip at 1440), or not at all.
+    for (const size of ['d1440', 'z200', 'p390']) {
+      const p = await open19(size, '?in=i:sync-queue&at=i:e-sync')
+      const r = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected(), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight }))
+      const box = r.ring?.box
+      const seen = !!box && box[0] < r.W && box[1] < r.H && box[0] + box[2] > 0 && box[1] + box[3] > 0 && (box[0] >= 0 || box[1] >= 0 || box[0] + box[2] <= r.W || box[1] + box[3] <= r.H)
+      check(`R19 P6 ${size}: the epic selected behind its open item is ringed where the ring shows, or not at all`, r.sel === 'i:e-sync' && (r.ring === null || seen), JSON.stringify(r))
+      if (size === 'd1440') check('R19 P6 1440: there its ring runs round the strip that names it', seen && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
+      await p.context().close()
+    }
   }
   // ======== end Round nineteen PAINT
 
