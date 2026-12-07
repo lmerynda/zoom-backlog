@@ -81,24 +81,28 @@ describe('pannedPlace: after a drag, the place is the one card the picture shows
 
 describe('selectionStays: a selection outside where a move rests goes', () => {
   // 0 portfolio; 1 Harbor with This week (3: items 5, 6) and Later (4: item 7); 2 Ledgerly with This month (8).
-  const column = (i: number) => i === 3 || i === 4 || i === 8
-  it('stays inside the place\'s column, or the place itself', () => {
-    expect(selectionStays([0, 1, 3], [0, 1, 3, 5], column)).toBe(true)
-    expect(selectionStays([0, 1, 3, 5], [0, 1, 3, 6], column)).toBe(true)
-    expect(selectionStays([0, 1, 3], [0, 1, 3], column)).toBe(true)
+  it('stays inside the place, or on the place itself', () => {
+    expect(selectionStays([0, 1, 3], [0, 1, 3, 5])).toBe(true)
+    expect(selectionStays([0, 1, 3], [0, 1, 3])).toBe(true)
+    expect(selectionStays([0, 1], [0, 1, 4, 7])).toBe(true)
+  })
+  it('goes from beside the place in its own column (an item beside the open item, a card beside the epic)', () => {
+    expect(selectionStays([0, 1, 3, 5], [0, 1, 3, 6])).toBe(false)
+    expect(selectionStays([0, 1, 3, 6], [0, 1, 3, 5])).toBe(false)
   })
   it('goes from another column of the same product, and from another product', () => {
-    expect(selectionStays([0, 1, 4], [0, 1, 3, 5], column)).toBe(false)
-    expect(selectionStays([0, 1, 4, 7], [0, 1, 3, 5], column)).toBe(false)
-    expect(selectionStays([0, 2, 8], [0, 1, 3, 5], column)).toBe(false)
-    expect(selectionStays([0, 2], [0, 1], column)).toBe(false)
+    expect(selectionStays([0, 1, 4], [0, 1, 3, 5])).toBe(false)
+    expect(selectionStays([0, 1, 4, 7], [0, 1, 3, 5])).toBe(false)
+    expect(selectionStays([0, 2, 8], [0, 1, 3, 5])).toBe(false)
+    expect(selectionStays([0, 2], [0, 1])).toBe(false)
   })
-  it('stays inside the place\'s product where the place is a product, and when it holds the place', () => {
-    expect(selectionStays([0, 1], [0, 1, 4, 7], column)).toBe(true)
-    expect(selectionStays([0, 1, 3, 5], [0, 1], column)).toBe(true)
-    expect(selectionStays([0, 1, 3, 5], [0, 1, 3], column)).toBe(true)
+  it('stays when it holds the place', () => {
+    expect(selectionStays([0, 1, 3, 5], [0, 1])).toBe(true)
+    expect(selectionStays([0, 1, 3, 5], [0, 1, 3])).toBe(true)
   })
-  it('anything stays at the portfolio', () => {
-    expect(selectionStays([0], [0, 2, 8], column)).toBe(true)
+  it('a product stays at the portfolio, a card inside one goes (the portfolio draws its products closed)', () => {
+    expect(selectionStays([0], [0, 2])).toBe(true)
+    expect(selectionStays([0], [0, 2, 8])).toBe(false)
+    expect(selectionStays([0], [0, 1, 3, 5])).toBe(false)
   })
 })
