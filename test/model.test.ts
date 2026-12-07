@@ -102,6 +102,13 @@ describe('an item keeps its own horizon', () => {
     expect(node('h:p:week').d.foot).toBe('1 epic or item')
   })
 
+  it('says an empty column holds nothing yet, never "0 epics and items" (round nineteen P5)', () => {
+    const { node } = build([item('w'), item('w2', { horizon: 'week', rank: 2 })])
+    expect(node('h:p:later').d.foot).toBe('Nothing here yet')
+    expect(node('h:p:month').d.foot).toBe('Nothing here yet')
+    expect(node('h:p:week').d.foot).toBe('2 epics and items')
+  })
+
   it('connects blocker links to the cards of the items themselves, wherever they sit', () => {
     const { bl, node } = build(sync)
     const pairs: string[] = []

@@ -9975,6 +9975,15 @@ try {
       await p.context().close()
     }
 
+    // P5: an empty column said "0 epics and items" (Ledgerly's Later at 1440).
+    {
+      const p = await open19('d1440', '?in=p:ledgerly')
+      const words = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ id: t.id, text: t.text })))
+      const later = words.filter(t => t.id === 'h:ledgerly:later').map(t => t.text)
+      check('R19 P5 1440 Ledgerly: the empty Later column says "Nothing here yet", never "0 epics and items"', later.includes('Nothing here yet') && !words.some(t => /\b0 epics and items\b/.test(t.text)), JSON.stringify(later))
+      await p.context().close()
+    }
+
   }
   // ======== end Round nineteen PAINT
 

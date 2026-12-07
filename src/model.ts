@@ -278,7 +278,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         goal: plan?.goal ?? (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
           : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : 'Not planned yet.') : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
-        foot: plural(own.length + visiting.length, 'epic or item', 'epics and items'),
+        // An empty column says so in words (Ledgerly's Later read "0 epics and items").
+        foot: counts[col] ? plural(counts[col], 'epic or item', 'epics and items') : 'Nothing here yet',
       })
       for (const it of own) {
         addItem(it, itemId(it.id), horizonNodeId(pid, h), (it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col])) ?? row(counts[col]))
