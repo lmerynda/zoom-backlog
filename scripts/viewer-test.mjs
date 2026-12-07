@@ -9921,6 +9921,135 @@ try {
   }
   // ======== end Round eighteen NAV
 
+  // ======== Round nineteen PAINT (council P1-P6): a notice never leaves the map's foot unpainted; chips keep 6 px off every
+  // card's edge; a lone folded epic names its items; a narrow map's peeking neighbour band is a tint, not a slab; an empty
+  // column says "Nothing here yet"; an epic selected round the whole map is ringed where it shows.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes19 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const open19 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes19[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled())
+      return p
+    }
+    /** Pixels of a whole-page capture at CSS points (x, y): [r, g, b, a] each. */
+    const pixels19 = async (p, pts) => {
+      const png = (await p.screenshot()).toString('base64')
+      return p.evaluate(async ([src, pts]) => {
+        const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+        const k = img.width / innerWidth
+        return pts.map(([px, py]) => [...x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data])
+      }, [png, pts])
+    }
+    /** How many CSS px rows at the stage's foot are not the map's paint (see-through or white) across most of its width. */
+    const bareFoot19 = async p => {
+      const s = await p.locator('#stage').boundingBox(), rows = 60, cols = 24
+      const pts = []
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pts.push([s.x + 4 + ((s.width - 8) * c) / (cols - 1), s.y + s.height - 0.5 - r])
+      const px = await pixels19(p, pts)
+      let n = 0
+      for (let r = 0; r < rows; r++) {
+        const bare = px.slice(r * cols, (r + 1) * cols).filter(([R, G, B, A]) => A < 250 || (R > 225 && G > 225 && B > 225)).length
+        if (bare < 0.8 * cols) break
+        n++
+      }
+      return n
+    }
+    const said19 = p => p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden || !n.getClientRects().length ? '' : n.textContent })
+
+    // P1: a notice docked at the map's top left the map's foot unpainted by its height under Chromium's software
+    // compositor: 200% a held wheel's notice 19 px, 390 the two-line link notice 34 px.
+    for (const [size, q, wheel] of [['z200', '?in=i:sync-queue', true], ['p390', '?in=nope', false], ['p320', '?in=nope', false]]) {
+      const p = await open19(size, q)
+      if (wheel) {
+        const s = await p.locator('#stage').boundingBox()
+        await p.mouse.move(s.x + s.width / 2, s.y + s.height / 2)
+        for (let k = 0; k < 2; k++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(300) }
+      }
+      const note = await said19(p), bare = await bareFoot19(p)
+      check(`R19 P1 ${size} ${q}: with a notice showing the map is painted to its foot`, note !== '' && bare === 0, `notice "${note}", ${bare} px unpainted at the foot`)
+      await p.context().close()
+    }
+
+    // P2: every named chip keeps 6 px off every card's edge, inside or out, and off every open card's border (200%: "blocks:
+    // Merge edits…" 4 px under Persist's foot; an item face's top chip 4 px over its border).
+    for (const [size, q] of [['z200', '?in=i:e-sync'], ['z200', '?in=i:sync-queue'], ['d1440', '?in=i:sync-queue'], ['d1440', '?in=i:e-sync'], ['p390', '?in=i:sync-queue'], ['p320', '?in=i:sync-queue']]) {
+      const p = await open19(size, q)
+      const near = await p.evaluate(() => {
+        const edges = window.__zbCards().map(c => c.box)
+        // An open card's border runs down the middle of its 6 px edge strips.
+        const lines = window.__zbFrames().filter(([, , w, h]) => Math.min(w, h) <= 6.5).map(([x, y, w, h]) => (w <= 6.5 ? [x + w / 2, y, 0, h] : [x, y + h / 2, w, 0]))
+        const gap = (c, [x, y, w, h]) => {
+          if (c.x >= x && c.y >= y && c.x + c.w <= x + w && c.y + c.h <= y + h && w > 0 && h > 0) return Math.min(c.x - x, c.y - y, x + w - c.x - c.w, y + h - c.y - c.h)
+          const dx = Math.max(x - c.x - c.w, c.x - x - w, 0), dy = Math.max(y - c.y - c.h, c.y - y - h, 0)
+          return dx > 0 || dy > 0 ? Math.hypot(dx, dy) : -1
+        }
+        return window.__zbChips().filter(c => !c.stub).map(c => ({ text: c.text, gap: Math.min(...[...edges, ...lines].map(r => gap(c, r))) }))
+      })
+      const close = near.filter(c => c.gap < 5.99)
+      check(`R19 P2 ${size} ${q}: every link chip keeps 6 px off every card's edge`, near.length > 0 && close.length === 0, JSON.stringify(near.map(c => `${c.text.slice(0, 24)} ${c.gap.toFixed(1)}`)))
+      await p.context().close()
+    }
+
+    // P3: 1440 Payments Q3's landing showed one folded epic with ~80 px blank between its goal and its bar: a lone folded
+    // epic names its items there, 12 px or more.
+    {
+      const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
+      const kids = (await api('/api/products/atlas-payments')).items.filter(i => i.parentId === 'it-paym-e3' && i.status === 'open' && i.horizon === '2027-Q3').map(i => i.title)
+      const list = await p.evaluate(() => window.__zbText().filter(t => t.id === 'i:it-paym-e3' && t.role === 'list' && t.alpha > 0.5).map(t => ({ text: t.text, px: t.px })))
+      const named = kids.filter(k => list.some(l => l.text.split('\n').some(line => line === `· ${k}`)))
+      check('R19 P3 1440 Payments Q3: the lone folded epic names each of its items at 12 px or more', kids.length >= 3 && named.length === kids.length && list.every(l => l.px >= 11.99), `${named.length}/${kids.length} named; ${JSON.stringify(list.map(l => l.px.toFixed(1)))}`)
+      await p.context().close()
+    }
+
+    // P4: 390 Refunds' landing: the next column peeked as a 122 px band round 12 px words, a slab of its own colour; it is a
+    // faint tint over the column's body (band and body luminance 26.5 apart before).
+    {
+      const p = await open19('p390', '?in=i:it-paym-e3')
+      const band = await p.evaluate(() => window.__zbBands().find(b => b.id === 'h:atlas-payments:2028-Q1')?.box ?? null)
+      const s = await p.locator('#stage').boundingBox()
+      let dl = Infinity
+      if (band) {
+        const [x, y, w, h] = band, cx = s.x + x + w / 2
+        const [a, c] = await pixels19(p, [[cx, s.y + y + h - 10], [cx, s.y + y + h + 10]])
+        const L = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+        dl = Math.abs(L(a) - L(c))
+      }
+      check('R19 P4 390 Refunds without tickets: the peeking Q1 2028 band is a tint over its column, not a slab', band != null && band[3] > 80 && dl < 12, `band ${JSON.stringify(band?.map(Math.round))}, luminance apart ${dl.toFixed(1)}`)
+      await p.context().close()
+    }
+
+    // P5: an empty column said "0 epics and items" (Ledgerly's Later at 1440).
+    {
+      const p = await open19('d1440', '?in=p:ledgerly')
+      const words = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5).map(t => ({ id: t.id, text: t.text })))
+      const later = words.filter(t => t.id === 'h:ledgerly:later').map(t => t.text)
+      check('R19 P5 1440 Ledgerly: the empty Later column says "Nothing here yet", never "0 epics and items"', later.includes('Nothing here yet') && !words.some(t => /\b0 epics and items\b/.test(t.text)), JSON.stringify(later))
+      await p.context().close()
+    }
+
+    // P6: the epic selected behind its open item was ringed round its own edge, all of it off the map: it is ringed where it
+    // shows (its band's strip at 1440), or not at all.
+    for (const size of ['d1440', 'z200', 'p390']) {
+      const p = await open19(size, '?in=i:sync-queue&at=i:e-sync')
+      const r = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected(), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight }))
+      const box = r.ring?.box
+      const seen = !!box && box[0] < r.W && box[1] < r.H && box[0] + box[2] > 0 && box[1] + box[3] > 0 && (box[0] >= 0 || box[1] >= 0 || box[0] + box[2] <= r.W || box[1] + box[3] <= r.H)
+      check(`R19 P6 ${size}: the epic selected behind its open item is ringed where the ring shows, or not at all`, r.sel === 'i:e-sync' && (r.ring === null || seen), JSON.stringify(r))
+      if (size === 'd1440') check('R19 P6 1440: there its ring runs round the strip that names it', seen && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
+      await p.context().close()
+    }
+  }
+  // ======== end Round nineteen PAINT
+
   // ======== Round nineteen NAV (council N1-N5): every place the user can reach has one place, one picture and one
   // address. The place holds its selection at every depth; a double-click on the place you are in records nothing; Back
   // only climbs and is spent at the portfolio, Forward comes down again; the view a click or an arrow leaves is the view
