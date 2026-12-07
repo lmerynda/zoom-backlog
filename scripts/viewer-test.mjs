@@ -10004,6 +10004,17 @@ try {
       await p.context().close()
     }
 
+    // P3: 1440 Payments Q3's landing showed one folded epic with ~80 px blank between its goal and its bar: a lone folded
+    // epic names its items there, 12 px or more.
+    {
+      const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
+      const kids = (await api('/api/products/atlas-payments')).items.filter(i => i.parentId === 'it-paym-e3' && i.status === 'open' && i.horizon === '2027-Q3').map(i => i.title)
+      const list = await p.evaluate(() => window.__zbText().filter(t => t.id === 'i:it-paym-e3' && t.role === 'list' && t.alpha > 0.5).map(t => ({ text: t.text, px: t.px })))
+      const named = kids.filter(k => list.some(l => l.text.split('\n').some(line => line === `· ${k}`)))
+      check('R19 P3 1440 Payments Q3: the lone folded epic names each of its items at 12 px or more', kids.length >= 3 && named.length === kids.length && list.every(l => l.px >= 11.99), `${named.length}/${kids.length} named; ${JSON.stringify(list.map(l => l.px.toFixed(1)))}`)
+      await p.context().close()
+    }
+
   }
   // ======== end Round nineteen PAINT
 

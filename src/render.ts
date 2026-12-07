@@ -2029,6 +2029,23 @@ export class Renderer {
           while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
           if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
         }
+        // A lone folded epic, its column's only card, names its items in the room left over its bar, one a line at 12 px or
+        // more, the last saying how many more where they do not all fit (1440 Payments Q3: "Refunds without tickets" left
+        // 80 px blank between its goal and its bar under a 135 px band that said "1 epic, 5 items").
+        const kids = this.tree.children[i]
+        if (d.kind === 'epic' && kids.length && !cut && this.shows(i, 'title') && this.tree.children[this.tree.parent[i]].length === 1) {
+          const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
+          // At its foot's size, stepping down toward 12 px until every name has its line.
+          const n = kids.length, top = low + 8, fits = (s: number) => Math.floor((by - 8 - top) / (s * 1.2)), least = READ_FLOOR_PX / o.k
+          let ls = Math.max(fs, least)
+          while (fits(ls) < n && ls - 0.5 >= least) ls -= 0.5
+          const rows = fits(ls), shown = rows >= n ? n : rows >= 3 ? rows - 1 : 0
+          if (shown > 0) {
+            const lines = kids.slice(0, shown).map(k => `· ${this.data[k].title}`)
+            if (shown < n) lines.push(`and ${n - shown} more`)
+            below('list', top, ls, this.text(i, 'list', lines.map(l => this.wrap(l, ls, false, W, 1)[0]).join('\n'), { ...base, size: ls, color: COLORS.body, ly: top, maxLines: lines.length, breaks: true }))
+          }
+        }
         tail(size, true)
         break
       }
