@@ -132,6 +132,8 @@ const ROW_NAME_PX = 13
 const LANED_FOOT = 1.5, LANED_SLACK = 6
 /** The strength of a card the map's edge leaves less of than NAMED_W x NAMED_H px: a hint of more beyond. */
 const PEEK = 0.4
+/** How strongly a narrow map's neighbour band whose words the place caps small is filled (render.ts header). */
+const PEEK_BAND = 0.35
 /**
  * A peek's mark: its type's icon at this many CSS px, PEEK_PAD px inside the part of it that shows and clear of what floats
  * over the map. A peek with no room for it is only a faint tint of its body, with no edge or shadow: an empty outline reads
@@ -2246,12 +2248,16 @@ export class Renderer {
       if (this.shows(i, 'hparent')) fill()
       return
     }
-    fill()
     // Band words stop growing at BAND_TITLE_PX for the name (the rest in step): a band is a heading, not a poster.
     const title = d.kind === 'product' ? 0 : d.kind === 'horizon' || d.kind === 'done' ? COLUMN_TITLE : this.epicName(i, o.k)
     // A neighbour's band is capped by the place (placeCap) as its cards are: it never outshines the place.
     const capPx = Math.min(BAND_TITLE_PX, this.neighbourCap(i))
     const f = title ? Math.min(1, capPx / (title * o.k)) : 1, z = (v: number) => v * f
+    // On a narrow map a neighbour peeking past the place whose capped words fill under a third of its band is a faint
+    // tint under them, not a slab: 390 Refunds' landing showed the next column as a 140 px band round 11 px words.
+    const quiet = this.cam.w < NARROW_W && f < 1 && this.outside(i) && title * f * o.k * 1.2 * 3 < bh
+    if (quiet) band *= PEEK_BAND
+    fill()
     const base = { ...o, wrap: LW - 16, lx: 9 }
     // A name that does not fit its line shrinks (to four fifths, not under the band's floor), then takes a second line
     // where the band has room, before it is cut short. Its size and lines are the whole band's (`full` units, the band

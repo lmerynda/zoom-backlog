@@ -10015,6 +10015,23 @@ try {
       await p.context().close()
     }
 
+    // P4: 390 Refunds' landing: the next column peeked as a 122 px band round 12 px words, a slab of its own colour; it is a
+    // faint tint over the column's body (band and body luminance 26.5 apart before).
+    {
+      const p = await open19('p390', '?in=i:it-paym-e3')
+      const band = await p.evaluate(() => window.__zbBands().find(b => b.id === 'h:atlas-payments:2028-Q1')?.box ?? null)
+      const s = await p.locator('#stage').boundingBox()
+      let dl = Infinity
+      if (band) {
+        const [x, y, w, h] = band, cx = s.x + x + w / 2
+        const [a, c] = await pixels19(p, [[cx, s.y + y + h - 10], [cx, s.y + y + h + 10]])
+        const L = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+        dl = Math.abs(L(a) - L(c))
+      }
+      check('R19 P4 390 Refunds without tickets: the peeking Q1 2028 band is a tint over its column, not a slab', band != null && band[3] > 80 && dl < 12, `band ${JSON.stringify(band?.map(Math.round))}, luminance apart ${dl.toFixed(1)}`)
+      await p.context().close()
+    }
+
   }
   // ======== end Round nineteen PAINT
 
