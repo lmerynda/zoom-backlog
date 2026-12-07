@@ -235,23 +235,56 @@ export function clipPolyline(sp: number[], x0: number, y0: number, x1: number, y
   return out
 }
 
-/** A chip's name is shortened to no fewer than this many characters: less says nothing ("Automate r…"). */
-export const CHIP_NAME_LEAST = 14
+/**
+ * A screen polyline up to where it first meets the rectangle `r` (x, y, w, h): the line stopped at a card's edge. Empty
+ * where it starts inside; the whole line where it never meets it.
+ */
+export function untilRect(sp: number[], [x, y, w, h]: [number, number, number, number]): number[] {
+  const first = clipPolyline(sp, x, y, x + w, y + h)[0]
+  if (!first) return sp
+  const [ex, ey] = first
+  for (let k = 0; k + 3 < sp.length; k += 2) {
+    const ax = sp[k], ay = sp[k + 1], bx = sp[k + 2], by = sp[k + 3]
+    // The segment the entry point lies on (within a rounding's distance of it, between its ends).
+    const cross = (ex - ax) * (by - ay) - (ey - ay) * (bx - ax), len = Math.hypot(bx - ax, by - ay) || 1
+    const along = ((ex - ax) * (bx - ax) + (ey - ay) * (by - ay)) / (len * len)
+    if (Math.abs(cross) / len < 1e-6 + 1e-9 * len && along >= -1e-9 && along <= 1 + 1e-9) return k === 0 && along <= 1e-9 ? [] : [...sp.slice(0, k + 2), ex, ey]
+  }
+  return sp
+}
+
+/** A chip's name is shortened to no fewer than this many characters, in whole words: less says nothing ("Retry…"). */
+export const CHIP_NAME_LEAST = 10
 
 /**
  * A link chip's words in at most `room` px, as `measure` gives a text's width: its prefix ("blocks: "), the card's name
- * shortened with an ellipsis where it must be, and the count of further cards (" +2") always whole. Null where the name
- * would keep fewer than CHIP_NAME_LEAST characters (or a shorter name would be cut at all): such a chip says nothing.
+ * shortened to its first whole words and an ellipsis where it must be ("blocks: Merge edits…", never "Merge edits fr…"),
+ * and the count of further cards (" +2") always whole. Null where those words keep fewer than CHIP_NAME_LEAST characters:
+ * such a chip says nothing.
  */
 export function chipLabel(prefix: string, title: string, more: number, room: number, measure: (s: string) => number): string | null {
   const tail = more > 0 ? ` +${more}` : ''
   if (measure(`${prefix}${title}${tail}`) <= room) return `${prefix}${title}${tail}`
-  const chars = [...title]
-  for (let n = chars.length - 1; n >= CHIP_NAME_LEAST; n--) {
-    const cut = chars.slice(0, n).join('').trimEnd()
+  const words = title.trim().split(/\s+/)
+  for (let n = words.length - 1; n >= 1; n--) {
+    const cut = words.slice(0, n).join(' ').replace(/[\s,;:·–—-]+$/, '')
     if ([...cut].length >= CHIP_NAME_LEAST && measure(`${prefix}${cut}…${tail}`) <= room) return `${prefix}${cut}…${tail}`
   }
   return null
+}
+
+/**
+ * Whether `lines`, a wrap of `text` whose last line may end in "…", say only whole words of it from its start, at least
+ * `least` characters of them: "Cap the / image…" does, "Cap the im…" and "Sea…" do not. A line ending in a hyphen is a
+ * word broken after its hyphen, and joins the next with no space.
+ */
+export function wholeWords(text: string, lines: string[], least = 1): boolean {
+  if (!lines.length || lines.slice(0, -1).some(l => l.includes('…'))) return false
+  const said = lines.map(l => l.trim()).reduce((s, l) => (!s ? l : s.endsWith('-') ? s + l : `${s} ${l}`), '').replace(/…$/, '').trimEnd()
+  const full = text.trim().replace(/\s+/g, ' ')
+  if ([...said].length < least || !full.startsWith(said)) return false
+  const next = full.charAt(said.length)
+  return next === '' || next === ' ' || said.endsWith('-')
 }
 
 /** What a link's stub says where no chip can name its card: how many links leave there ("+1 link", "+2 links"). */

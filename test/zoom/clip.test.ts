@@ -1,6 +1,26 @@
 // Arrows at depth end at the map's edge: the parts of a screen polyline inside the map.
 import { describe, expect, it } from 'vitest'
-import { clipPolyline, strayLink } from '../../src/zoom/edges.ts'
+import { clipPolyline, strayLink, untilRect } from '../../src/zoom/edges.ts'
+
+// Round eighteen FACES F2: a link whose far card is a sliver with no name stops at that card's edge, and its chip names it.
+describe('untilRect', () => {
+  it('stops an elbowed line where it first meets the card', () => {
+    // 1440 Q3: the epic's arrow runs right, up, right and down into Q4's sliver at x 985.
+    expect(untilRect([848, 548, 876, 548, 876, 441, 956, 441, 956, 548, 985, 548], [985, 322, 65, 348])).toEqual([848, 548, 876, 548, 876, 441, 956, 441, 956, 548, 985, 548])
+    expect(untilRect([848, 548, 876, 548, 876, 441, 956, 441, 956, 548, 1000, 548], [985, 322, 65, 348])).toEqual([848, 548, 876, 548, 876, 441, 956, 441, 956, 548, 985, 548])
+  })
+  it('stops on the first meeting when the line passes the card twice', () => {
+    expect(untilRect([0, 50, 100, 50, 100, 0, 30, 0], [20, -10, 20, 80])).toEqual([0, 50, 20, 50])
+  })
+  it('keeps a line that never meets the card, and gives nothing for one that starts in it', () => {
+    expect(untilRect([0, 0, 10, 0], [50, 50, 10, 10])).toEqual([0, 0, 10, 0])
+    expect(untilRect([55, 55, 100, 55], [50, 50, 10, 10])).toEqual([])
+    expect(untilRect([], [50, 50, 10, 10])).toEqual([])
+  })
+  it('meets a card on a diagonal and at negative coordinates', () => {
+    expect(untilRect([-100, -100, 100, 100], [-10, -10, 20, 20])).toEqual([-100, -100, -10, -10])
+  })
+})
 
 describe('clipPolyline', () => {
   it('keeps a line wholly inside as one part', () => {
