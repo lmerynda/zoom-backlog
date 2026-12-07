@@ -1547,7 +1547,9 @@ try {
         check('R17 the zoom ceiling says once that there is nothing further, and how to step out', await p.locator('#notice').isVisible() && n === 'Nothing further in here; Escape steps out.', n)
         await p.evaluate(() => { document.getElementById('notice').hidden = true })
         for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
-        check('R17 the hint is said once per stop, not on every wheel turn', await p.locator('#notice').isHidden())
+        // (Round eighteen G3: while the wheel holds its notice stays, each turn that holds saying it again; it went after one.)
+        const again = await p.locator('#notice').innerText()
+        check('R17 + R18 G3 the hint stays while the wheel holds at the ceiling: more turns there show the one notice again', await p.locator('#notice').isVisible() && again === 'Nothing further in here; Escape steps out.', again)
         await SHOT(p, 'r17-ceiling-720')
       }
       await p.context().close()
@@ -7319,10 +7321,14 @@ try {
             else { await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx + dx, cy + dy, { steps: 5 }); await p.mouse.up() }
             await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(600); await rest15(p)
             const k15 = await cover15(p, touch)
-            if (k15 < least) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(await look15(p))}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
+            // A rest on a place's own landing (a phone's carousel page: the short Done column whole) covers what that landing
+            // covers loaded fresh, never less: the floor is the lower of the two.
+            const at = await look15(p)
+            const floor = k15 >= least ? least : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
+            if (k15 < floor) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(at)}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
           }
         }
-        check(`R15 C4 ${size}: every drag or fling rests with cards over ${least * 100}% of the stage or more`, !bad.length, bad.slice(0, 5).join(' | '))
+        check(`R15 C4 ${size}: every drag or fling rests with cards over ${least * 100}% of the stage or more, or as much as the landing it rests on`, !bad.length, bad.slice(0, 5).join(' | '))
         await p.context().close()
       }
     }
@@ -9515,6 +9521,207 @@ try {
     }
   }
   // ======== end Round eighteen FACES
+
+  // ======== Round eighteen GESTURE (council G1-G5): a phone swipe rests like a carousel on one whole column; a pinch
+  // holds and speaks as the wheel does; a held notice stays while the wheel holds; a minimap drag follows the pointer 1:1
+  // and lands the same at any speed; a desktop drag rests on cards, not on bare ground.
+  {
+    const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const go18 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p) }
+    const open18 = async (size, q = '') => {
+      const [viewport, opt] = V18[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await go18(p, q)
+      return p
+    }
+    const after18 = async p => { await p.waitForTimeout(300); await rest18(p); await p.waitForTimeout(700); await rest18(p) }
+    const shot18 = (p, name) => p.screenshot({ path: `${SHOTS}/R18G-${name.replace(/\W+/g, '-')}.png` })
+    /**
+     * Real touches through the browser (CDP), each stamped `ms` after the last, so a swipe's speed is the one asked for
+     * whatever the machine's pace: a finger from (x, y) by (dx, dy) in `steps` moves, held `hold` ms before it lifts.
+     */
+    const finger18 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return async (x, y, dx, dy, steps, ms, hold = 0) => {
+        let T = Date.now() / 1000
+        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) })
+        await t('touchStart', [[x, y]])
+        for (let s = 1; s <= steps; s++) { T += ms / 1000; await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]) }
+        T += hold / 1000; await t('touchEnd', [])
+      }
+    }
+    const rects18 = (p, ids) => p.evaluate(ids => Object.fromEntries(ids.map(id => [id, window.__zb.cardRect(id)?.map(Math.round)])), ids)
+
+    // G1: a sideways swipe on a phone rests on one whole column, as a carousel does (390: a 30% swipe from This week rested
+    // with This week cut 105 px off the left and This month cut on the right; 60% left both cut; 320: a 30% swipe rested
+    // the column at x -86, 40% of the map black, while 60% and 90% snapped back to x -4). Past a quarter of the width, or
+    // let go faster than 0.3 px/ms, it goes on to the next column; short of that it goes back; a scroll down stays free.
+    for (const size of ['p390', 'p320']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), W = b.width, bad = [], seen = []
+      const swipe = await finger18(p)
+      const whole = r => r && r[0] >= 0 && r[0] + r[2] <= W
+      // [what, from, finger dx as a share of the width, dy share, steps, ms a step, hold, column it must rest on whole]
+      const two = size === 'p390'
+      const cases = [
+        ['30% slow', 'h:harbor:week', -0.3, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['60% slow', 'h:harbor:week', -0.6, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['90% slow', 'h:harbor:week', -0.9, 0, 20, 16, 120, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['15% slow', 'h:harbor:week', -0.15, 0, 10, 30, 150, 'h:harbor:week'],
+        ['15% flick', 'h:harbor:week', -0.15, 0, 4, 12, 0, two ? 'h:harbor:month' : 'h:harbor:week'],
+        ['60% back', 'h:harbor:month', 0.6, 0, 20, 16, 120, two ? 'h:harbor:week' : 'h:harbor:month'],
+        // More down than across is a scroll, never a page turn (390 Later: 504 px up and 99 px left turned to Done).
+        ['scroll 27% across', 'h:harbor:week', -0.27, -0.5, 20, 16, 120, 'h:harbor:week'],
+      ]
+      for (const [what, from, sx, sy, steps, ms, hold, want] of cases) {
+        await go18(p, `?in=${from}`)
+        await swipe(b.x + W * 0.5, b.y + b.height * 0.5, W * sx, b.height * sy, steps, ms, hold)
+        await after18(p)
+        const r = (await rects18(p, [want]))[want], place = (await p.evaluate(() => window.__zb.here().at(-1)))
+        seen.push(`${what}: ${place} ${JSON.stringify(r)}`)
+        if (!whole(r) || place !== want) { bad.push(`${what}: ${place} ${want} at ${JSON.stringify(r)}`); await shot18(p, `G1-${size}-${what}`) }
+      }
+      await shot18(p, `G1-${size}-last`)
+      // A scroll down the column stays where the finger leaves it (as far as the column goes), the column still whole across.
+      await go18(p, '?in=h:harbor:week')
+      const top0 = (await rects18(p, ['h:harbor:week']))['h:harbor:week'][1]
+      await swipe(b.x + W * 0.5, b.y + b.height * 0.7, -W * 0.04, -b.height * 0.3, 15, 20, 150)
+      await after18(p)
+      const down = (await rects18(p, ['h:harbor:week']))['h:harbor:week']
+      if (!whole(down) || down[1] > top0 - 80) bad.push(`scroll down: This week at ${JSON.stringify(down)} from top ${top0}`)
+      check(`R18 G1 ${size}: a sideways swipe from This week (30%, 60%, 90%, 15% slow and flicked, back from This month) rests on one whole column like a carousel, a scroll 27% across turns no page, and a scroll down the column stays free`, !bad.length, bad.join(' | ') || seen.join(' | '))
+      await p.context().close()
+    }
+
+    /** Everything the notice says from now on, and where the view is. */
+    const listen18 = p => p.evaluate(() => { window.__said18 = []; const n = document.getElementById('notice'); n.hidden = true; if (window.__obs18) window.__obs18.disconnect(); window.__obs18 = new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said18.push(n.textContent) }); window.__obs18.observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+    const look18 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', z: +window.__zb.zoom().toFixed(3), said: (window.__said18 ?? []).join(' | '), shown: !document.getElementById('notice').hidden ? document.getElementById('notice').textContent : '' }))
+    /** Two fingers spread about (x, y) from `d0` to `d1` px apart each side, in 12 moves 16 ms apart; the most zoom seen while they moved. */
+    const pinch18 = async (p, x, y, d0, d1) => {
+      const cdp = await p.context().newCDPSession(p)
+      let T = Date.now() / 1000, most = 0
+      const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
+      await t('touchStart', d0)
+      for (let s = 1; s <= 12; s++) { T += 0.016; await t('touchMove', d0 + ((d1 - d0) * s) / 12); most = Math.max(most, await p.evaluate(() => window.__zb.zoom())) }
+      T += 0.05; await t('touchEnd'); await after18(p)
+      return most
+    }
+
+    // G2: a pinch holds and speaks as the wheel does. Spread on "Stop the white flash…" from This week (x2.3), it goes into
+    // the item and says nothing (390 and 320 said "Point at a card to go further in"); spread over Harbor's band at its
+    // landing, where there is nothing to go into, it holds at its zoom and says to point at a card (it zoomed in).
+    for (const size of ['p390', 'p320']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), out = {}
+      const r = (await rects18(p, ['i:dark-flash']))['i:dark-flash'], cx = b.x + r[0] + r[2] / 2, cy = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
+      await listen18(p); await pinch18(p, cx, cy, 30, 69)
+      out.into = await look18(p)
+      await shot18(p, `G2-${size}-into-dark-flash`)
+      await go18(p, '?in=p:harbor')
+      const band = await p.evaluate(() => window.__zb.bandRect('p:harbor')), z0 = await p.evaluate(() => window.__zb.zoom())
+      await listen18(p); const most = await pinch18(p, b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2, 30, 90)
+      out.band = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
+      await shot18(p, `G2-${size}-band-hold`)
+      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch out/.test(out.band.said)
+      check(`R18 G2 ${size}: a spread on "Stop the white flash…" from This week goes in and says nothing; a spread over Harbor's band holds at its zoom and says to point at a card`, ok, JSON.stringify(out))
+      await p.context().close()
+    }
+
+    // G3: while the wheel holds, its notice stays: three notches on This week's band, each let rest, each leave "Point at a
+    // card…" showing (1440 and 200%: the first said it, the second and third hid it). At an item's landing a notch on its
+    // band holds at its zoom and says "Nothing further" (1440: it zoomed 46 to 55 first).
+    for (const size of ['d1440', 'z200']) {
+      const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), seen = []
+      const band = await p.evaluate(() => window.__zb.bandRect('h:harbor:week'))
+      await p.mouse.move(b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2)
+      for (let k = 1; k <= 3; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(300); await rest18(p); seen.push((await look18(p)).shown.slice(0, 16) || '(none)') }
+      let item = null
+      if (size === 'd1440') {
+        await go18(p, '?in=i:sync-queue')
+        const ib = await p.evaluate(() => window.__zb.bandRect('i:sync-queue')), z0 = await p.evaluate(() => window.__zb.zoom())
+        await listen18(p); await p.mouse.move(b.x + ib[0] + ib[2] / 2, b.y + ib[1] + Math.min(14, ib[3] / 2))
+        await p.mouse.wheel(0, -240)
+        let most = z0
+        for (let i = 0; i < 10; i++) { most = Math.max(most, await p.evaluate(() => window.__zb.zoom())); await p.waitForTimeout(40) }
+        await p.waitForTimeout(300); await rest18(p)
+        item = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
+      }
+      const ok = seen.every(s => s.startsWith('Point at a card')) && (!item || (item.here === 'i:sync-queue' && item.most <= item.z0 * 1.001 && item.said.startsWith('Nothing further')))
+      check(`R18 G3 ${size}: three notches held on This week's band each leave "Point at a card…" showing${size === 'd1440' ? '; a notch on the queue\'s band holds at its landing and says "Nothing further"' : ''}`, ok, `${seen.join(' / ')}${item ? ` item ${JSON.stringify(item)}` : ''}`)
+      await p.context().close()
+    }
+
+    // G4: a drag on the minimap moves the view 1:1 with the pointer and lands the same at any speed. 1440 from the queue
+    // (z 46), the same drag into the minimap's black in 20 steps and in 3: the view marker under the pointer while it is
+    // held (it lagged 67 px), and let go both land on the same product, as a click there does (Ledgerly in 20, Harbor's
+    // Done in 3).
+    {
+      const p = await open18('d1440', '?at=i:sync-queue'), runs = []
+      /** The minimap's page point for world point (wx, wy), and a black point on it 8 px or more from every product. */
+      const map18 = () => p.evaluate(() => {
+        const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
+        const toW = r => [v.x + (r[0] - s.width / 2) / v.z, v.y + (r[1] - s.height / 2) / v.z, r[2] / v.z, r[3] / v.z]
+        const w = toW(window.__zb.cardRect('')), k = Math.min((m.width - 12) / w[2], (m.height - 12) / w[3])
+        const ox = m.left + (m.width - w[2] * k) / 2, oy = m.top + (m.height - w[3] * k) / 2
+        const prods = window.__zb.children('').map(c => toW(window.__zb.cardRect(c.id)))
+        const marker = [ox + (v.x - w[0]) * k, oy + (v.y - w[1]) * k]
+        let black = null, far = 0
+        for (let i = 1; i < 40; i++) for (let j = 1; j < 30; j++) {
+          const px = m.left + (m.width * i) / 40, py = m.top + (m.height * j) / 30, wx = w[0] + (px - ox) / k, wy = w[1] + (py - oy) / k
+          const gap = Math.min(...prods.map(r => Math.hypot(Math.max(r[0] - wx, 0, wx - r[0] - r[2]), Math.max(r[1] - wy, 0, wy - r[1] - r[3])) * k))
+          const d = Math.hypot(px - marker[0], py - marker[1])
+          if (gap >= 8 && px > m.left + 4 && py > m.top + 4 && d > far) { far = d; black = [px, py] }
+        }
+        return { marker, black }
+      })
+      for (const steps of [20, 3]) {
+        await go18(p, '?at=i:sync-queue')
+        const { marker, black } = await map18()
+        await p.mouse.move(...marker); await p.mouse.down(); await p.mouse.move(...black, { steps }); await p.waitForTimeout(120)
+        const held = (await map18()).marker, lag = Math.round(Math.hypot(held[0] - black[0], held[1] - black[1]))
+        await p.mouse.up(); await after18(p)
+        runs.push({ steps, lag, ...(await look18(p)) })
+        await shot18(p, `G4-d1440-minimap-drag-${steps}`)
+      }
+      check('R18 G4 1440: a minimap drag from the queue into the black holds the view marker under the pointer (1:1) and lands on the same product, in 20 steps or in 3', runs.every(r => r.lag <= 3 && r.here && r.here === runs[0].here), JSON.stringify(runs))
+      await p.context().close()
+    }
+
+    // G5: a desktop drag rests on cards, not on bare ground. Fable's seeded drags (round eighteen g3: one seed run on
+    // through 1440, 1920 and 200%, each drag from where the last rested) left epics and items under 15% of the stage at
+    // 1920 from This week (8%, 7%, 0%) and the program's Q3 2027 at z 29 (0%: 70% black, 30% bare Atlas Data Pipeline
+    // ground), and at 200% from the queue (0%: an empty This month, its band alone). Each now rests with them over 15%.
+    {
+      const { execFileSync } = await import('node:child_process')
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      const ids = []
+      for (const pr of await api('/api/products')) ids.push(...(await api(`/api/products/${pr.product.id}`)).items.map(i => `i:${i.id}`))
+      const low = []
+      // [size, link, how many of the seed's drags came before it]
+      for (const [size, q, before] of [['d1920', '?in=h:harbor:week', 112], ['d1920', '?in=h:atlas-payments:2027-Q3', 126], ['z200', '?in=i:sync-queue', 154]]) {
+        let seed = 23
+        const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+        for (let k = 0; k < before * 3; k++) rnd()
+        const p = await open18(size, q), b = await p.locator('#canvas').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2
+        for (let k = 0; k < 14; k++) {
+          const dx = Math.round((rnd() - 0.5) * b.width * 1.7), dy = Math.round((rnd() - 0.5) * b.height * 1.7), fast = rnd() < 0.4
+          await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx, cy + dy, { steps: fast ? 3 : 10 }); await p.mouse.up()
+          await after18(p)
+          const cover = await p.evaluate(ids => {
+            const c = document.querySelector('#canvas').getBoundingClientRect(), R = ids.map(id => window.__zb.cardRect(id)).filter(r => r && r[0] < c.width && r[1] < c.height && r[0] + r[2] > 0 && r[1] + r[3] > 0)
+            let hit = 0; for (let i = 0; i < 48; i++) for (let j = 0; j < 30; j++) { const x = ((i + 0.5) / 48) * c.width, y = ((j + 0.5) / 30) * c.height; if (R.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])) hit++ }
+            return hit / 1440
+          }, ids)
+          if (cover < 0.15) { low.push(`${size} ${q} drag ${k + 1} (${dx},${dy}${fast ? ' fast' : ''}): ${Math.round(cover * 100)}% in ${(await look18(p)).here || 'Portfolio'}`); await shot18(p, `G5-${size}-${q}-${k + 1}`) }
+        }
+        await p.context().close()
+      }
+      check('R18 G5: 42 seeded desktop drags (1920 This week, 1920 the program\'s Q3 2027, 200% the queue) each rest with epics and items over 15% of the stage', !low.length, low.join(' | '))
+    }
+  }
+  // ======== end Round eighteen GESTURE
 
   // ======== Round eighteen NAV (council N1-N4): Back climbs and is spent at the portfolio, whatever moved the view; every
   // address the app writes after a click or an arrow reopens the same place and selection; an empty link word is no word.
