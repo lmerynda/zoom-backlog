@@ -570,3 +570,16 @@ final tree passed every check):
   grip uses two lines under 360 px.
 Not done: the foot notice can cover a peeking neighbour's name at 1440 product landings; a second, sharper
 bitmap font was tried and reverted; R7 K7 and R16 back to portrait still flake under load.
+
+# Round nineteen, 2026-12-07
+
+## Scores
+Opus 9.0, Fable 8.8, Neon 9.7; Astra not run (its usage limit). Every round-eighteen finding holds and every seat
+calls the desktop a 9; small screens pull two seats down. Fable's P1: on a 390 phone any column shorter than the
+screen loses its place on a 30-40 px touch (59 of 150 small drags change the column). Opus's P1s: a notice paints a
+white band at the map's foot at 200% and 390, and the phone portfolio drifts sideways and never returns. Neon and
+Opus both find a click or arrow from inside an epic or item to a card outside it keeps the old place. Smaller:
+double-clicking the current place records a dead visit; Back still mixes walking up with history; a reopened
+address shows a different zoom than the live view; chips touch card borders at 200%.
+The next build: a small touch on a phone keeps you where you are, the notice never moves the map, and every place
+has one place, one picture and one address.
