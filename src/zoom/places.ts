@@ -35,30 +35,34 @@ export type PlacePath = string
 /** How deep a place is: 1 the portfolio, 2 a product, one more for each card further in. */
 export const pathDepth = (p: PlacePath) => (p ? p.split('/').length + 1 : 1)
 
+/** A view a step up left, for Forward to come down to, and how deep its entry had climbed before that step (its floor). */
+interface Down { view: View; floor: number | undefined }
+
 /**
  * A history entry: the view, its place in the visit (k), the furthest place the visit reached (top), for Forward; for
  * Back the places of the visit's entries up to this one (`trail`), how deep each climbed above where it was arrived at
- * (`floors`: Escape, a wheel or pinch out, a step up; none where it never did) and how deep this one was arrived at
- * (`arrive`); and the views a step up left while this entry was current (`downs`, the last on top), for Forward.
+ * (`floors`: Escape, a wheel or pinch out, a step up, a crumb; one above where a minimap move landed; none where it never
+ * did) and how deep this one was arrived at (`arrive`); and the views a step up left while this entry was current
+ * (`downs`, the last on top), for Forward.
  */
-interface Entry extends View { k: number; top: number; trail?: (PlacePath | undefined)[]; floors?: (number | undefined)[]; arrive?: number; downs?: View[] }
+interface Entry extends View { k: number; top: number; trail?: (PlacePath | undefined)[]; floors?: (number | undefined)[]; arrive?: number; downs?: Down[] }
 
 /**
  * The entry Back goes to from entry k, in place `here`, of a visit whose places are `trail` and whose entries climbed to
- * `floors`: the latest one before k in another place, and no deeper than any entry after it climbed to. So Back only
- * climbs: never to the place it is in (a dead press), never down again into a place stepped out of (Escape from
- * Search's epic to This month, then Backspace: back into the epic), never below where travel climbed to since (after
- * wheel travel out to the portfolio Back left it again for Payments Q3 2027); and it is spent at the portfolio. A jump
- * across (the minimap from the queue to Ledgerly) climbed nothing: Back returns from it. -1 where none is: Back then
- * steps up a level.
+ * `floors`: the latest one before k in a place shallower than `here`, and no deeper than any entry after it climbed to.
+ * So every press climbs: never to a place as deep (a dead press, or sideways back across a jump: a double-click from This
+ * week into This month, a link's chip into another product), never down again into a place stepped out of (from Persist
+ * the Harbor Notes crumb, then Back: back into Persist), never below where travel climbed to since (after wheel travel
+ * out to the portfolio Back left it again for Payments Q3 2027); and it is spent at the portfolio. -1 where none is: Back
+ * then steps up a level.
  */
 export function backTarget(trail: readonly (PlacePath | undefined)[], floors: readonly (number | undefined)[], k: number, here: PlacePath): number {
   if (here === '') return -1
-  let bound = Infinity
+  let bound = pathDepth(here) - 1
   for (let j = Math.min(k, trail.length) - 1; j >= 0; j--) {
     bound = Math.min(bound, floors[j + 1] ?? Infinity)
     const p = trail[j]
-    if (p !== undefined && p !== here && pathDepth(p) <= bound) return j
+    if (p !== undefined && pathDepth(p) <= bound) return j
   }
   return -1
 }
@@ -110,9 +114,11 @@ export class Places {
   /** How deep the current entry was arrived at: written by its first rest where a record did not say. */
   private arrive: number | undefined
   /** The views a step up left in the current entry, the last on top: Forward goes down again to them. */
-  private downs: View[]
+  private downs: Down[]
+  /** A minimap drag let go, its place named by its first rest: that rest drops the visits at or below it (record). */
+  private dropAtRest = false
 
-  private entry(v: View, k: number, downs: View[], arrive: number | undefined): Entry {
+  private entry(v: View, k: number, downs: Down[], arrive: number | undefined): Entry {
     return { ...v, k, top: this.top, trail: this.trail.slice(0, k + 1), floors: this.floors.slice(0, k + 1), arrive, downs }
   }
 
@@ -121,8 +127,11 @@ export class Places {
     this.moved(v)
     const k = this.k, p = this.path(v.here ?? null), d = pathDepth(p)
     this.trail[k] = p
-    if (this.arrive === undefined) this.arrive = d
-    else if (d < this.arrive) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d)
+    if (this.arrive === undefined) {
+      this.arrive = d
+      if (this.dropAtRest) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d - 1)
+      this.dropAtRest = false
+    } else if (d < this.arrive) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d)
     history.replaceState(this.entry(v, k, this.downs, this.arrive), '', placeUrl(location.search, this.words(v)))
   }
 
@@ -134,10 +143,15 @@ export class Places {
 
   /**
    * Leaving `from` for `to` (by default, for wherever the view goes next): `from` keeps its entry
-   * and `to` gets a new one. Leaving a place just arrived at, before it moved, adds nothing.
+   * and `to` gets a new one. Leaving a place just arrived at, before it moved, adds nothing. With `drop` (a minimap move)
+   * the visits at or below the level it lands on are behind it: Back from there climbs above that level (backTarget).
    */
-  record(from: View, to: View = from) {
-    if (this.fresh && same(this.fresh, from, this.viewportW())) return
+  record(from: View, to: View = from, drop = false) {
+    if (this.fresh && same(this.fresh, from, this.viewportW())) {
+      if (drop && to !== from) this.floors[this.k] = Math.min(this.floors[this.k] ?? Infinity, pathDepth(this.path(to.here ?? null)) - 1)
+      else if (drop) { this.arrive = undefined; this.dropAtRest = true }
+      return
+    }
     const k = this.k
     this.top = k + 1
     // The place `from` was last written at keeps its path: a card moved since (Mark done, a move to This month) was there.
@@ -145,8 +159,9 @@ export class Places {
     if (was === undefined || !(id == null ? was === '' : was === id || was.endsWith(`/${id}`))) this.trail[k] = this.path(id)
     this.trail[k + 1] = this.path(to.here ?? null)
     this.trail.length = k + 2
-    this.floors[k + 1] = undefined
+    this.floors[k + 1] = drop && to !== from ? pathDepth(this.trail[k + 1]!) - 1 : undefined
     this.floors.length = k + 2
+    this.dropAtRest = drop && to === from
     const left = this.arrive
     // Where the view goes next (a drag let go), the first rest says how deep it arrived.
     this.arrive = to === from ? undefined : pathDepth(this.trail[k + 1]!)
@@ -171,13 +186,19 @@ export class Places {
     return true
   }
 
-  /** A step up a level from view `from` (Back with nowhere to go back to, Escape, -, Fit): the current entry moves up with it, and Forward comes down to `from` again. */
-  climbed(from: View) { this.downs.push(from) }
+  /**
+   * A step up a level from view `from` (Back with nowhere to go back to, Escape, -, Fit, an ancestor's crumb): the current
+   * entry moves up with it, and Forward comes down to `from` again.
+   */
+  climbed(from: View) { this.downs.push({ view: from, floor: this.floors[this.k] }) }
 
-  /** Forward: down again to the place the last step up left, else the entry Back left ahead. */
+  /**
+   * Forward: down again to the place the last step up left, the entry's floor as it was there (after Fit and Forward, Back
+   * skipped This week), else the entry Back left ahead.
+   */
   forward() {
-    const v = this.downs.pop()
-    if (v) { this.onGo(v); return }
+    const d = this.downs.pop()
+    if (d) { this.floors[this.k] = d.floor; this.onGo(d.view); return }
     if (this.k < this.top) history.forward()
   }
 
