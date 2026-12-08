@@ -10435,6 +10435,35 @@ try {
   }
   // ======== end Round nineteen NAV
 
+  // ======== Round twenty PAINT (council P1-P6): a notice never covers the place's name; a desktop "+1 link" keeps 6 px off
+  // every card; a folded epic's link chip is off its foot row; a phone names the epic selected behind its open item under
+  // the crumbs, or draws nothing; an empty Later says so once; a column keeps one text size from rest to rest.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const rest20 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open20 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes20[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest20(p)
+      return p
+    }
+
+    // P5: an empty Later read "Not planned yet." over "Nothing here yet" (1440 Ledgerly): one line says it.
+    for (const size of ['d1440', 'p390']) {
+      const p = await open20(size, '?in=p:ledgerly')
+      const later = await p.evaluate(() => window.__zbText().filter(t => t.id === 'h:ledgerly:later' && t.alpha > 0.5 && t.role !== 'title' && t.role !== 'htitle').map(t => t.text))
+      check(`R20 P5 ${size} Ledgerly: the empty Later column says "Nothing here yet" and nothing else under its name`, later.length === 1 && later[0] === 'Nothing here yet', JSON.stringify(later))
+      await p.context().close()
+    }
+  }
+  // ======== end Round twenty PAINT
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

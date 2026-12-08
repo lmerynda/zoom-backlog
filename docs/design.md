@@ -109,7 +109,7 @@ standing automation and waits for the user's go.
    about 14 px, instead of a wide grid in a strip of its screen.
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
    each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
-   scheduled", and "Not planned yet." only while empty), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
+   scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
    51 items done": it counts items, not epics) (council
    round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
    whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
