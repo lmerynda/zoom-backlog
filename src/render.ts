@@ -1681,12 +1681,6 @@ export class Renderer {
     return smooth(oa, ob, this.screenRect(i)[2]) >= 0.5 && !!this.faceRoom(i)
   }
 
-  /** The items beside item i (its parent's) that draw an open face this frame, i among them. */
-  private openSiblings(i: number): number[] {
-    const tall = this.tall ? this.screenRect(this.tall.node) : null
-    return this.tree.children[this.tree.parent[i]].filter(c => this.onScreen(c, 4) && !(tall && c !== this.tall!.node && overlap(this.screenRect(c), tall)) && this.faceOpen(c))
-  }
-
 
   /**
    * Item i's own open face plan: the scale that fits the most of it (faceScale). Any face but the place's is drawn no
@@ -1956,8 +1950,11 @@ export class Renderer {
    * takes its own size where the shared one does not fit it.
    */
   private columnName(i: number): number {
-    const p = this.tree.parent[i]
-    return Math.min(this.closedShare(p), ...this.openSiblings(i).map(c => { const plan = this.openPlan(c); return plan ? 24 * plan.kk : Infinity }))
+    const p = this.tree.parent[i], tall = this.tall ? this.screenRect(this.tall.node) : null
+    // Every sibling that opens by its size, on the map or not, at its whole card's scale (wholeScale): where the map's edge
+    // is never changes it.
+    const open = this.tree.children[p].filter(c => this.opensBySize(c) && !(tall && c !== this.tall!.node && overlap(this.screenRect(c), tall)))
+    return Math.min(this.closedShare(p), ...open.map(c => { const s = this.wholeScale(c); return s ? 24 * s.kk : Infinity }))
   }
 
   /**
@@ -1990,7 +1987,9 @@ export class Renderer {
       if (tall && c !== this.tall!.node && overlap(this.screenRect(c), tall)) continue
       const kids = this.tree.children[c].length > 0
       if (kids && this.innerShown(c) > 0.02) continue
-      if (this.faceOpen(c)) continue
+      // An item that opens by its size is an open face here wherever the map's edge puts it: one scrolled half off the top
+      // and drawn closed for a moment never joins the closed names' share (a column's sizes would change mid-scroll).
+      if (this.opensBySize(c)) continue
       const part = this.facePart(c, true)
       if (!part) continue
       const fit = this.nameFit(c, part.k, [part.lw, part.lh], part.p)
