@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Camera, swipePage, wholeCardPan } from '../../src/zoom/camera.ts'
+import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from '../../src/zoom/camera.ts'
 
 const cam = (maxFlightMs: number) => { const c = new Camera(); c.resize(1000, 500); c.maxFlightMs = maxFlightMs; return c }
 
@@ -159,58 +159,145 @@ describe('a pan past the map\'s cards', () => {
   })
 })
 
-describe('a phone swipe rests on one page, as a carousel does (swipePage)', () => {
-  // 390: This week and This month side by side at z 1 (each 367 wide, landings 400 apart), Later and Done under them.
-  const row1 = [{ i: 1, x: 0, z: 1, top: 0, foot: 800 }, { i: 2, x: 400, z: 1, top: 0, foot: 740 }]
-  const row2 = [{ i: 3, x: 0, z: 1, top: 840, foot: 1760 }, { i: 4, x: 400, z: 1, top: 840, foot: 1500 }]
-  const pages = [...row1, ...row2], W = 390, H = 800
-  /** A sideways swipe from page `from` (its landing x), the view now at x (and y), let go at vx. */
-  const at = (x: number, vx = 0, y = 400, from = 1) => { const f = pages.find(p => p.i === from)!; return swipePage(pages, { from: f, fromX: f.x, restY: y, vx, sideways: true }, x, y, 1, W, H).i }
-  /** A scroll from page `from`, the view's centre now at y, where `from` would rest at restY. */
-  const down = (y: number, restY: number, from = 1, x = pages.find(p => p.i === from)!.x) => swipePage(pages, { from: pages.find(p => p.i === from)!, fromX: x, restY, vx: 0, sideways: false }, x, y, 1, W, H).i
-  it('a slow swipe short of a quarter of the width goes back to the page it began on, either way', () => {
-    expect(at(0.24 * W)).toBe(1)
-    expect(at(-0.24 * W)).toBe(1)
-    expect(at(0)).toBe(1)
+describe('one touch model on a phone, a row per kind of place (touchRest, TOUCH)', () => {
+  // A clear map 390 x 700 at z 1; a landing puts a page's top 16 px under the map's top; a page taller than the map scrolls
+  // down to its foot at the map's foot.
+  const W = 390, H = 700, M = 16
+  const page = (i: number, kind: PageKind, x: number, top: number, foot: number): Page => {
+    const lo = top - M + H / 2
+    return { i, kind, x, z: 1, top, foot, lo, hi: foot - top + M > H ? Math.max(lo, foot - H / 2) : lo }
+  }
+  /** A drag from page `from` at (fx, fy), the finger moving the view by (dx, dy) world, let go at vx, gliding on `glide` more. */
+  const drag = (pages: Page[], from: Page, fx: number, fy: number, dx: number, dy: number, vx = 0, glide = 0) =>
+    touchRest(pages, { from, fromX: fx, fromY: fy, liftY: fy + dy, vx, sideways: Math.abs(dx) > Math.abs(dy) }, fx + dx, fy + dy + glide, 1, W, H)
+  const small = [[0, 5], [0, -5], [0, 23], [0, -23], [0, 40], [0, -40], [5, 0], [-23, 0], [40, 0], [-40, 0], [30, 0], [-30, 0]]
+
+  it('the table: every kind but the portfolio goes on to its neighbours; only the portfolio and a product spring back across', () => {
+    expect(Object.entries(TOUCH).map(([k, r]) => `${k} ${r.pages} ${r.across} ${r.onward}`)).toEqual([
+      'portfolio itself spring false', 'product siblings spring true', 'column siblings carousel true', 'epic siblings carousel true', 'item siblings carousel true',
+    ])
   })
-  it('past a quarter of the width it goes on to the next page that way, never resting between (30%, 60%, 90%)', () => {
-    for (const k of [0.26, 0.3, 0.6, 0.9]) expect(at(k * W)).toBe(2)
-    expect(at(400 - 0.3 * W, 0, 400, 2)).toBe(1)
+
+  describe('portfolio: one page, scrolled down its height, never left', () => {
+    const port = page(0, 'portfolio', 58, 0, 1600), pages = [port]
+    it('small drags and 40% swipes either way rest at its landing x, a sideways one at the height it began at', () => {
+      for (const [dx, dy] of [...small, [0.4 * W, 0], [-0.4 * W, -25]]) expect(drag(pages, port, port.x, port.lo, dx, dy)).toMatchObject({ page: port, x: 58, y: Math.abs(dx) > Math.abs(dy) ? port.lo : Math.max(port.lo, port.lo + dy) })
+    })
+    it('a scroll rests where let go between its top and foot; far past its foot it holds at its foot, still the portfolio', () => {
+      expect(drag(pages, port, 58, port.lo, 0, 250).y).toBe(port.lo + 250)
+      expect(drag(pages, port, 58, port.lo, 0, 5000)).toMatchObject({ page: port, y: port.hi })
+      expect(drag(pages, port, 58, port.hi, 0, -5000)).toMatchObject({ page: port, y: port.lo })
+    })
   })
-  it('a flick faster than 0.3 px/ms goes on however short; its way is the finger\'s, not the distance\'s', () => {
-    expect(at(30, -0.31)).toBe(2)
-    expect(at(30, -0.29)).toBe(1)
-    expect(at(370, 0.5, 400, 2)).toBe(1)
-    expect(at(-10, -0.8)).toBe(2)
+
+  describe('product: one page wide, the products one under another (390 samples and the 12-team program)', () => {
+    // Harbor 853 tall, Trailhead 363, Ledgerly 448, Atlas Payments 1522 (390 at z 1.527, in screen px).
+    const harbor = page(1, 'product', 148, 0, 853), trailhead = page(2, 'product', 148, 900, 1263), ledgerly = page(3, 'product', 148, 1310, 1758), payments = page(4, 'product', 148, 1800, 3322)
+    const pages = [harbor, trailhead, ledgerly, payments]
+    it('a 5, 23 or 40 px touch any way keeps a short product at its landing (Trailhead slid 230 px; Ledgerly went to Harbor)', () => {
+      for (const p of [trailhead, ledgerly]) for (const [dx, dy] of small) expect(drag(pages, p, p.x, p.lo, dx, dy)).toEqual({ page: p, x: 148, y: p.lo })
+    })
+    it('a 30 px sideways nudge springs back to the landing x, however fast (Harbor rested at x 128 or 168, the landing 148)', () => {
+      for (const [dx, vx] of [[30, 0], [-30, 0], [0.4 * W, 0], [-60, 1.2]]) expect(drag(pages, harbor, 148, harbor.lo, dx, 0, vx)).toEqual({ page: harbor, x: 148, y: harbor.lo })
+    })
+    it('260 px upward swipes from Atlas Payments\' landing go down it and rest at its foot, never back up (16, -244, -504, -371, -631, -371…)', () => {
+      let y = payments.lo
+      const rests = []
+      for (let k = 0; k < 6; k++) { const r = drag(pages, payments, 148, y, 0, 260); expect(r.page).toBe(payments); expect(r.y).toBeGreaterThanOrEqual(y); y = r.y; rests.push(y - payments.lo) }
+      expect(rests).toEqual([260, 520, 780, 838, 838, 838])
+      expect(payments.hi - payments.lo).toBe(838)
+    })
+    it('170 px swipes go one way only (Harbor alternated -42 and -212)', () => {
+      const a = drag(pages, harbor, 148, harbor.lo, 0, 170), b = drag(pages, harbor, 148, a.y, 0, 170)
+      expect([a.y - harbor.lo, b.y - harbor.lo]).toEqual([169, 169])
+    })
+    it('it goes on to the product below only once its foot is past mid-map, resting at that one\'s top; up, to the one above at its foot', () => {
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 0.5 * H).page).toBe(harbor)
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 0.5 * H + 2)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
+      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, -0.5 * H - 2)).toEqual({ page: trailhead, x: 148, y: trailhead.hi })
+      expect(drag(pages, trailhead, 148, trailhead.lo, 0, -0.5 * H - 2)).toEqual({ page: harbor, x: 148, y: harbor.hi })
+      // The first product holds going up; the last going down.
+      expect(drag(pages, harbor, 148, harbor.lo, 0, -2000).page).toBe(harbor)
+      expect(drag(pages, payments, 148, payments.hi, 0, 2000).page).toBe(payments)
+    })
+    it('a glide on from where the finger lifted stays on the page: only the finger takes it on', () => {
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 200, 0, 600)).toEqual({ page: harbor, x: 148, y: harbor.hi })
+      expect(drag(pages, payments, 148, payments.lo, 0, 300, 0, 400).y).toBe(payments.lo + 700)
+    })
+    it('a drag from a view off its page\'s heights never throws it back past where it began', () => {
+      expect(drag(pages, harbor, 148, harbor.hi + 40, 0, 20).y).toBe(harbor.hi + 40)
+      expect(drag(pages, harbor, 148, harbor.lo - 40, 0, -20).y).toBe(harbor.lo - 40)
+      expect(drag(pages, harbor, 148, harbor.lo - 40, 0, 60).y).toBe(harbor.lo + 20)
+    })
   })
-  it('the last page of a row holds: a swipe on past it comes back to it', () => {
-    expect(at(400 + 0.6 * W, 0, 400, 2)).toBe(2)
-    expect(at(-0.6 * W)).toBe(1)
+
+  describe('column: a carousel across, scrolled down, the next row past mid-map (390 Harbor: This week, This month; Later, Done)', () => {
+    const week = page(1, 'column', 0, 0, 811), month = page(2, 'column', 400, 0, 747), later = page(3, 'column', 0, 790, 1712), done = page(4, 'column', 400, 790, 1124)
+    const pages = [week, month, later, done]
+    it('a slow swipe short of a quarter of the width springs back; past it goes on that way, never resting between', () => {
+      expect(drag(pages, week, 0, week.lo, 0.24 * W, 0).page).toBe(week)
+      for (const k of [0.26, 0.6, 0.9]) expect(drag(pages, week, 0, week.lo, k * W, 0)).toEqual({ page: month, x: 400, y: month.lo })
+      expect(drag(pages, month, 400, month.lo, -0.3 * W, 0).page).toBe(week)
+      expect(drag(pages, month, 400, month.lo, 0.6 * W, 0).page).toBe(month)
+    })
+    it('a flick needs 48 px across and a fast finger: one 25 px move counts as none (Later went to Done), 60 px at 1 px/ms goes on', () => {
+      expect(drag(pages, later, 0, later.lo, 25, -19, -5).page).toBe(later)
+      expect(drag(pages, later, 0, later.lo, 47, 0, -1).page).toBe(later)
+      expect(drag(pages, later, 0, later.lo, 48, 0, -1).page).toBe(done)
+      expect(drag(pages, later, 0, later.lo, 95, 0, -0.29).page).toBe(later)
+      // Its way is the finger's: a finger moving right that moved the view right is no flick.
+      expect(drag(pages, later, 0, later.lo, 60, 0, 1).page).toBe(later)
+    })
+    it('a short column\'s small drags keep it, its next row under the map\'s centre', () => {
+      for (const [dx, dy] of small) expect(drag(pages, done, 400, done.lo, dx, dy)).toEqual({ page: done, x: 400, y: done.lo })
+    })
+    it('a scroll stays till its foot is past mid-map, then goes to the row that way, on the page under the one it left', () => {
+      expect(drag(pages, week, 0, week.lo, 0, 300).y).toBe(week.hi)
+      expect(drag(pages, week, 0, week.hi, 0, 0.5 * H + 1)).toEqual({ page: later, x: 0, y: later.lo })
+      expect(drag(pages, month, 400, month.hi, 0, 0.5 * H + 1).page).toBe(done)
+      expect(drag(pages, later, 0, later.lo, 0, -0.5 * H - 1)).toEqual({ page: week, x: 0, y: week.hi })
+    })
   })
-  it('the row is the page it began on\'s, wherever the view\'s centre is: a short page with the next row under the centre keeps it', () => {
-    // 390 Q3 2027, 308 px tall: its landing has the view's centre in Q3 2028 under it (a 40 px nudge rested there).
-    const q = [{ i: 1, x: 0, z: 1, top: 0, foot: 308 }, { i: 2, x: 400, z: 1, top: 0, foot: 308 }, { i: 3, x: 0, z: 1, top: 340, foot: 648 }, { i: 4, x: 400, z: 1, top: 340, foot: 648 }]
-    const nudge = (dx: number, from = 1) => { const f = q.find(p => p.i === from)!; return swipePage(q, { from: f, fromX: f.x, restY: 380, vx: 0, sideways: true }, f.x + dx, 380, 1, W, H).i }
-    expect([nudge(-40), nudge(40), nudge(-40, 4), nudge(40, 4), nudge(0.3 * W)]).toEqual([1, 1, 4, 4, 2])
-    expect(at(0.6 * W, 0, 1200)).toBe(2)
+
+  describe('epic and item: the same carousel over the cards beside them', () => {
+    it('an epic one page wide springs back across and scrolls its column\'s epics one under another', () => {
+      const a = page(1, 'epic', 0, 0, 500), b = page(2, 'epic', 0, 540, 1400), pages = [a, b]
+      for (const [dx, dy] of small) expect(drag(pages, a, 0, a.lo, dx, dy)).toEqual({ page: a, x: 0, y: a.lo })
+      expect(drag(pages, a, 0, a.lo, 0.4 * W, 0).page).toBe(a)
+      expect(drag(pages, a, 0, a.lo, 0, 0.5 * H + 1)).toEqual({ page: b, x: 0, y: b.lo })
+    })
+    it('an open item goes on to the item beside it past a quarter of the width, and holds on a small drag', () => {
+      const a = page(1, 'item', 0, 0, 600), b = page(2, 'item', 400, 0, 600), pages = [a, b]
+      for (const [dx, dy] of small) expect(drag(pages, a, 0, a.lo, dx, dy).page).toBe(a)
+      expect(drag(pages, a, 0, a.lo, 0.5 * W, 0)).toEqual({ page: b, x: 400, y: b.lo })
+    })
   })
-  it('a scroll stays on its page till half the map past where that page rests, then goes to the row that way, the page under the one it left', () => {
-    expect(down(400 + 0.5 * H, 400)).toBe(1)
-    expect(down(400 - 0.5 * H, 400)).toBe(1)
-    expect(down(400 + 0.51 * H, 400)).toBe(3)
-    expect(down(400 + 0.51 * H, 400, 2)).toBe(4)
-    expect(down(1100 - 0.55 * H, 1100, 3)).toBe(1)
-    // The first row up from the first row is none: it stays.
-    expect(down(400 - 0.6 * H, 400)).toBe(1)
-    // Past a whole row to the row the view's centre is nearest (320, four short columns one under another).
-    const stacked = [0, 1, 2, 3].map(k => ({ i: k + 1, x: 0, z: 1, top: k * 330, foot: k * 330 + 300 }))
-    const scroll = (y: number) => swipePage(stacked, { from: stacked[0], fromX: 0, restY: 284, vx: 0, sideways: false }, 0, y, 1, 320, 568).i
-    expect([scroll(284 + 100), scroll(284 + 30), scroll(284 + 300), scroll(820), scroll(1150)]).toEqual([1, 1, 2, 3, 4])
-  })
-  it('a map one page wide springs back across, however far or fast (320; a phone\'s portfolio)', () => {
-    const one = [{ i: 0, x: 0, z: 0.64, top: 0, foot: 2000 }]
-    for (const [dx, vx] of [[-40, 0], [40, 0], [0.4 * 390, 0], [-0.4 * 390, 0], [-30, -1.2]]) expect(swipePage(one, { from: one[0], fromX: 0, restY: 600, vx, sideways: true }, dx / 0.64, 600, 0.64, W, H).i).toBe(0)
-    expect(swipePage(one, { from: one[0], fromX: 0, restY: 600, vx: 0, sideways: false }, 0, 600 + 900 / 0.64, 0.64, W, H).i).toBe(0)
+
+  it('fuzz: 12-drag sequences from wherever each rested, at every kind, never rest further back than where the drag began, never past a page\'s top or foot, always at its landing x', () => {
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const sets: Page[][] = [
+      [page(0, 'portfolio', 58, 0, 1600)],
+      [page(1, 'product', 148, 0, 853), page(2, 'product', 148, 900, 1263), page(3, 'product', 148, 1310, 1758), page(4, 'product', 148, 1800, 3322)],
+      [page(1, 'column', 0, 0, 811), page(2, 'column', 400, 0, 747), page(3, 'column', 0, 790, 1712), page(4, 'column', 400, 790, 1124)],
+      [page(1, 'column', 0, 0, 300), page(2, 'column', 0, 330, 630), page(3, 'column', 0, 660, 1500), page(4, 'column', 0, 1530, 1800)],
+      [page(1, 'epic', 0, 0, 500), page(2, 'epic', 0, 540, 1400)],
+      [page(1, 'item', 0, 0, 600), page(2, 'item', 400, 0, 600), page(3, 'item', 0, 640, 1240)],
+    ]
+    let n = 0
+    for (const pages of sets) for (let run = 0; run < 40; run++) {
+      let from = pages[Math.floor(rnd() * pages.length)], y = from.lo
+      for (let k = 0; k < 12; k++) {
+        const big = rnd() < 0.5, d = (big ? 60 + rnd() * 390 : 5 + rnd() * 35) * (rnd() < 0.5 ? -1 : 1), across = rnd() < 0.35
+        const r = drag(pages, from, from.x, y, across ? d : 0, across ? 0 : d, across && rnd() < 0.3 ? -Math.sign(d) * (0.2 + rnd()) : 0, across ? 0 : rnd() * d)
+        if (!across) expect((r.y - y) * Math.sign(d)).toBeGreaterThanOrEqual(-1e-9)
+        expect(r.x).toBe(r.page.x)
+        expect(r.y).toBeGreaterThanOrEqual(r.page.lo - 1e-9)
+        expect(r.y).toBeLessThanOrEqual(r.page.hi + 1e-9)
+        from = r.page; y = r.y; n++
+      }
+    }
+    expect(n).toBe(6 * 40 * 12)
   })
 })
 
