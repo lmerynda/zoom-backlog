@@ -2279,7 +2279,9 @@ export class Renderer {
     // muted, so no landing opens under a wordless band. A strip too thin for its name is not drawn at all: its edge
     // would be a rule across the view (a phone's item landing) saying nothing.
     if (this.frame(i)) {
-      const top = Math.max(fy, 0), bottom = Math.min(fy + bh, this.cam.h), left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12
+      const left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12, bottom = Math.min(fy + bh, this.cam.h)
+      // Its name sits below a notice docked across the map's top over the strip (200%: it cut "This week" in half).
+      const top = Math.max(fy, 0, ...this.avoid.filter(a => a[1] <= Math.max(fy, 0) && a[1] + a[3] > Math.max(fy, 0) && a[0] <= left && a[0] + a[2] >= right).map(a => a[1] + a[3] + 4))
       if (bottom - top < PARENT_PX * 1.2 + 6) return
       for (const px of new Set([this.stripPx(i, bottom - top), PARENT_PX])) {
         this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - px * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: px, color: meta, wrap: right - left, whole: true })

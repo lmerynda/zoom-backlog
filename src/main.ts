@@ -18,7 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
-import { liveNotice, liveWords, noteUndid, say } from './ui/undonote.ts'
+import { liveNotice, liveUndone, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -189,7 +189,10 @@ class App implements Ctx {
     // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over).
     new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     // The map's notice showing, changing or going: a landing it is docked over makes room for it (noticeRoom).
-    new MutationObserver(() => this.noticeRoom()).observe($('notice'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+    // Words it lies over are drawn below it or not at all (renderer.avoid), so it is drawn again.
+    new MutationObserver(() => { this.dirty = true; this.noticeRoom() }).observe($('notice'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+    // The ceiling's notice goes at the next touch or click anywhere, as at the next gesture (quietCeiling).
+    document.addEventListener('pointerdown', () => this.quietCeiling(), true)
     await this.loadAll(true)
     this.live()
     let last = performance.now(), drawn = ''
@@ -220,7 +223,7 @@ class App implements Ctx {
       // A fading glow draws on its own pace (render.ts glowDue); asked on every frame, so it knows what the last one took.
       const glow = this.renderer.glowDue(now)
       if (moving || this.dirty || glow || !this.cam.settled) {
-        this.renderer.avoid = this.overlays()
+        this.renderer.avoid = this.noticeDocked() ? this.overlays([$('minimap'), $('zoomctl'), this.dock, $('notice')]) : this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
@@ -279,6 +282,8 @@ class App implements Ctx {
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
+    // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
+    liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
     const others = fresh.filter(c => c.actor === 'groomer' || (!this.own.has(`${id}/${c.seq}`) && !this.sending))
     const t = this.backlog.tree, s = t.byId.get(was.selected ?? '') ?? -1, place = t.byId.get(was.here ?? '') ?? -1
@@ -294,7 +299,7 @@ class App implements Ctx {
       if (!this.gesturing()) { const f = this.linkFrame(place, -1); this.aimAt(f.node, f.view) }
       this.dirty = true
       this.refreshPanels()
-      liveNotice({ what: say(words), words }, () => this.showCard(d.id))
+      liveNotice({ what: say(words), words }, () => this.showCard(d.id), { product: id, change: c.seq })
       return
     }
     // A change made elsewhere took the selected card off the map (dropped): the view eases to the place's rest frame, as
@@ -307,7 +312,7 @@ class App implements Ctx {
     // notice names that product, and Show goes there first.
     const unseen = !this.log.getClientRects().length || (from != null && from !== id)
     const said = unseen ? others.map(c => ({ c, w: liveWords(c, st, { product: from, selected: was.selected }) })).filter(x => !!x.w).at(-1) : null
-    if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq))
+    if (said) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq), { product: id, change: said.c.seq })
   }
 
   /** This tab's own changes ("product/seq"), and how many it is sending: a live change not among them was made elsewhere. */
@@ -794,7 +799,7 @@ class App implements Ctx {
     this.ensureFor(place)
     const f = this.linkFrame(place, at)
     this.renderer.selected = at
-    const [x, y, z] = this.aimAt(f.node, f.view)
+    const [x, y, z] = this.aimAt(f.node, at > 0 ? () => this.overNote(at, f.view()) : f.view)
     this.places.record(from, { x, y, z, selected: at > 0 ? this.backlog.data[at].id : null, here: f.node > 0 ? this.backlog.data[f.node].id : null }, drop)
     this.refreshPanels()
   }
@@ -856,32 +861,63 @@ class App implements Ctx {
     if (p) addMaterialDialog(p, () => void this.refreshProduct(productId), t => this.notice(t))
   }
 
-  notice(text: string) {
+  /** Says `text` in the map's notice for `ms` (the ceiling's says why a zoom stopped for less: CEILING_MS). */
+  notice(text: string, ms = 7000) {
     const el = $('notice')
     el.textContent = text
     el.hidden = false
     clearTimeout(this.noticeTimer)
-    this.noticeTimer = window.setTimeout(() => { el.hidden = true }, 7000)
+    this.noticeTimer = window.setTimeout(() => { el.hidden = true }, ms)
   }
+  /** How long the ceiling's notice shows, in ms: it read as sticky after one mis-pinch at 8 s (390, round twenty-one). */
+  private static readonly CEILING_MS = 4000
 
   /**
    * On a phone or at 200% the map's notice docks over the map's top (style.css): where the view rests on a landing whose
    * place's top it would cover, the landing moves down under it while it shows, and back as it goes (320 ?in=i:e-sync with
    * a link's card gone: the two-line notice lay over "Sync you can trust" for seven seconds). A view moved since its
-   * landing is left where it is. A link's place, opened at once, makes its room at once; any other eases there.
+   * landing is left where it is. A link's place, opened at once, makes its room at once; a flight on its way to a landing
+   * (a zoom held back to where it began) is aimed again at the room; any other eases there. A wheel held at the ceiling
+   * moves nothing, so it makes room at once (200%: the notice cut "This week" in half while the wheel had turned in the
+   * last 250 ms). With a finger or the mouse down, the minimap dragged or a zoom easing in, what is under them stays: the
+   * room is made, or given back, once the view rests (settle; a tap that dismissed the notice left the view 25 px down).
    */
   private noticeRoom() {
     const a = this.aim
-    if (!a || !this.world || this.gesturing() || !this.atAim()) return
+    if (!a || !this.world) return
+    if (this.pointers > 0 || this.miniFrom || this.cam.zooming) { this.noticeDue = true; return }
+    const flying = this.cam.flying && a.flight === this.cam.flight
+    if (!flying && !this.atAim()) return
     const base = this.noticeBase?.aim === a ? this.noticeBase.view : a.view
     this.noticeBase = { aim: a, view: base }
     a.view = () => this.underNotice(a.node, base())
     const v = a.view()
     if (Math.abs(v[1] - a.end[1]) * v[2] < 0.5) return
-    if (a.address) { this.cam.set(...v); a.end = v } else { a.end = this.flyToView(v, App.PAGE_MS); a.flight = this.cam.flight }
+    if (a.address && !flying) { this.cam.set(...v); a.end = v } else { a.end = this.flyToView(v, App.PAGE_MS); a.flight = this.cam.flight }
     this.dirty = true
   }
   private noticeBase: { aim: object; view: () => [number, number, number] } | null = null
+  /** The notice showed or went while the view could not move: noticeRoom runs once the view rests (settle). */
+  private noticeDue = false
+  /** The notice shows docked over the map's top (a phone, 200%), where a landing makes room for it. */
+  private noticeDocked(): boolean {
+    const el = $('notice')
+    return !el.hidden && el.parentElement === this.stageEl
+  }
+
+  /**
+   * View v moved up so card i ends 6 px above the Undo notice floating over the map's foot, where the notice lies over
+   * it and the card stays whole on the map (200%: an undo's notice covered the foot of the card it restored).
+   */
+  private overNote(i: number, v: [number, number, number]): [number, number, number] {
+    const el = $('undo-note')
+    if (el.hidden || el.parentElement !== this.stageEl) return v
+    const s = this.stageEl.getBoundingClientRect(), n = el.getBoundingClientRect(), [x, y, w, hh] = this.rectOf(i), [cx, cy, z] = v
+    const left = (x - cx) * z + this.cam.w / 2, top = (y - cy) * z + this.cam.h / 2, foot = top + hh * z
+    if (left > n.right - s.left || left + w * z < n.left - s.left || foot < n.top - s.top - 6) return v
+    const need = Math.min(foot - (n.top - s.top - 6), top - 6)
+    return need > 0 ? [cx, cy + need / z, z] : v
+  }
 
   /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top. */
   private underNotice(i: number, v: [number, number, number]): [number, number, number] {
@@ -1612,7 +1648,7 @@ class App implements Ctx {
   private holding = false
   /** The zoom gesture is a pinch: the ceiling's notice says how a finger steps out, not Escape. */
   private pinching = false
-  private static readonly PINCH_OUT = 'pinch out or tap Fit to step out'
+  private static readonly PINCH_OUT = 'pinch in or tap Fit to step out'
 
   /** Zooms by `f` about a screen point; `kind` says what did it: a key press, a wheel notch, or a continuous gesture. */
   private zoomBy(f: number, sx = this.cam.w / 2, sy = this.cam.h / 2, kind: 'key' | 'notch' | 'free' = 'key') {
@@ -1783,6 +1819,8 @@ class App implements Ctx {
   }
 
   private settle() {
+    // The notice's room, owed since a gesture, or for a landing reached while the notice shows, is made where the view rests.
+    if (this.noticeDue || (this.noticeDocked() && this.noticeBase?.aim !== this.aim && this.atAim())) { this.noticeDue = false; this.noticeRoom() }
     const c = this.cam, was = this.settledAt, aimed = this.atAim()
     if (!was || was[0] !== c.x || was[1] !== c.y || was[2] !== c.z) {
       const pan = !!was && Math.abs(Math.log(c.z / was[2])) < 1e-6
@@ -2161,7 +2199,7 @@ class App implements Ctx {
     this.stoppedAt = ceiling.card
     const t = this.backlog.tree, leaf = (i: number) => i > 0 && !t.children[i].length, aim = this.target
     const nothing = leaf(this.zoomPlace.at(-1)!) || (aim > 0 && leaf(ceiling.card) && (ceiling.card === aim || t.isAncestor(aim, ceiling.card)))
-    this.notice(`${nothing ? 'Nothing further in here' : 'Point at a card to go further in'}; ${out}.`)
+    this.notice(`${nothing ? 'Nothing further in here' : 'Point at a card to go further in'}; ${out}.`, App.CEILING_MS)
   }
 
   /** Fingers or mouse buttons down on the map, and when the wheel last turned (performance.now()). */
