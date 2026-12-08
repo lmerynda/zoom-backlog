@@ -612,3 +612,19 @@ still lets Back go down again.
 Third round running that a phone fix at one level exposed the same defect one level up. The next build replaces the
 level-by-level patches with one phone touch model for every kind of place (no rest behind where the drag began,
 free clamped scrolling in a tall place, a carousel only for columns), fuzzed as a whole and in drag sequences.
+
+## Status, round twenty (after the build)
+Fixed in three streams and merged; the full browser suite on the merged tree passed in one run, 1612 checks:
+- One phone touch model: a table per place kind (portfolio, product, column, epic, item) drives every phone drag.
+  No rest is further back than where the drag began; a one-page place springs back sideways; a tall place scrolls
+  clamped to its top and foot and gives way only once its foot is past mid-map; columns, epics and items keep the
+  carousel, and a flick needs 48 px. Small drags of 5, 23 and 40 px from all 145 program landings and every sample
+  landing, at 390 and 320: none moved. Desktop item drags rest on a landing with a card whole.
+- Every Back press is a step up: an ancestor crumb steps up in place, a minimap move drops the visits at or below
+  it, a jump across is never undone sideways, and Forward keeps the floor (18 fuzz runs, every Back strictly
+  shallower). At a place's own zoom an arrow rests where its address reopens.
+- On a phone or at 200% a notice moves the view down rather than cover the place's name; stubs keep 6 px off cards
+  at every desktop size; a folded epic's lone link sits beside its name; an empty Later says one line; a phone
+  column keeps one text size from rest to rest.
+Changed rules: the map's Back no longer returns sideways after a chip link or a double-click across (the browser's
+Back still does). Not done: nothing tried on a real phone; under heavy machine load Chromium pages crash mid-suite.
