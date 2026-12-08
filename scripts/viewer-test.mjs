@@ -10492,6 +10492,23 @@ try {
       check('R20 P2 1000 x 640: every wide map "+N link" stub keeps 6 px off every card its line does not leave', stubs.length >= 1 && !close.length, close.join(' | ') || `${stubs.length} stubs`)
     }
 
+    // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row beside "0 of 5
+    // done" (390 and 320 too, there as the chip or "+1 link"): it is named off the card, over it, as at 1440.
+    for (const size of ['z200', 'p390', 'p320', 'd1440']) {
+      const p = await open20(size, '?in=h:atlas-payments:2027-Q3')
+      const r = await p.evaluate(() => {
+        const card = window.__zb.cardRect('i:it-paym-e3'), foot = window.__zbText().find(t => t.id === 'i:it-paym-e3' && t.role === 'foot' && t.alpha > 0.5)?.box
+        return { card, foot, chips: window.__zbChips().filter(c => c.near === 'i:it-paym-e3').map(c => ({ text: c.text, stub: c.stub, pill: c.pill })) }
+      })
+      const [x, y, w, h] = r.card, ok = r.chips.length === 1 && r.chips.every(c => {
+        const [px, py, pw, ph] = c.pill
+        const onRow = !!r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph
+        return /Automate refund flow/.test(c.text) && !onRow && (py + ph <= y - 5.99 || py >= y + h + 5.99)
+      })
+      check(`R20 P3 ${size} Payments Q3: the folded epic's link is named off its card and its foot row, 6 px clear of it`, ok, JSON.stringify({ card: r.card.map(Math.round), foot: r.foot?.map(Math.round), chips: r.chips.map(c => ({ ...c, pill: c.pill.map(Math.round) })) }))
+      await p.context().close()
+    }
+
     // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two
     // 10 px line ends at the map's edges, mid-map, and nothing named the epic. A ring is drawn where more than its foot shows
     // (round the strip that names it at 1440), else not at all.

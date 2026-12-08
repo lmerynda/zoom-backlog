@@ -2904,9 +2904,12 @@ export class Renderer {
     // its epic: "+1 link" sat on its foot row; the 34 px gutter under the epic holds the chip only 2 px off the next card).
     // Still CARD_CLEAR off every card there, and as far off a border (its strips run 3 px either side of it).
     const gutter = [...floating, ...grow([...this.words, ...quotes], 2), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...grow(this.frames, CARD_CLEAR - 3)]
-    for (const [reach, blocks] of stubs ? [[gap, fixed], [DOCK_FAR, gutter]] as const : [[gap, fixed]] as const) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
+    // Docks each chip of `pool` it can, nearest first, off `blocks` within `reach` px of its card (dockSpot), taking it out of
+    // the pool.
+    const dock = (pool: [number, Chip][], passes: (readonly [number, [number, number, number, number][]])[]) => {
+    for (const [reach, blocks] of passes) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
       for (;;) {
-        const found = left.flatMap(([, c], j) => {
+        const found = pool.flatMap(([, c], j) => {
           const said = this.chipWords(c, Math.min((room * size) / 12, W - 2 * m), lines, size)
           if (!said) return []
           const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...blocks, ...ringOff, ...grow(placed, CHIP_PAD)], edge, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], reach)
@@ -2914,8 +2917,8 @@ export class Renderer {
         })
         if (!found.length) break
         const { j, said: { text, full, ink, bw, bh }, spot: { at: [x, y], tick } } = found.reduce((b, o) => (o.d < b.d ? o : b))
-        const [far, c] = left[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
-        left.splice(j, 1)
+        const [far, c] = pool[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
+        pool.splice(j, 1)
         placed.push([x, y, bw, bh])
         this.undrawn(c)
         g.moveTo(tick[0], tick[1]).lineTo(tick[2], tick[3]).stroke({ width: 1.5, color: c.color, alpha: a, cap: 'round' })
@@ -2924,8 +2927,15 @@ export class Renderer {
         this.chips.push({ x, y, w: bw, h: bh, id: c.id, src: c.src, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: false, path: null, tick, pill: [x, y, bw, bh] })
       }
     }
+    }
+    dock(left, stubs ? [[gap, fixed], [DOCK_FAR, gutter]] : [[gap, fixed]])
     // On a desktop the rest go to the map's edge (drawChips).
     if (!stubs) return placed
+    // A lone link whose card has no corner off its foot row for it (200% Payments Q3: the folded refunds epic fills its
+    // column but 14 px over it and 10 under, and "blocks: Automate refund flow" sat on its foot row beside "0 of 5 done")
+    // docks over the painted band above its card, as a desktop's sits over its card (1440): off that band's words, 5 px
+    // off its foot, and CARD_CLEAR off every card and border.
+    const banded = [...floating, ...grow([...this.words, ...quotes], 2), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...this.frames.flatMap(f => (Math.min(f[2], f[3]) <= 6.5 ? grow([f], CARD_CLEAR - 3) : grow([[f[0], f[1] + f[3] - 1, f[2], 2]], FRAME_CLEAR)))]
     // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
     // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
     const byCard = new Map<number, [number, Chip][]>()
@@ -2969,8 +2979,13 @@ export class Renderer {
         const onFoot = (e: number): [number, number, number] => [x1 - e - bw, Math.min(foot![1] + foot![3] / 2 - bh / 2, y1 - e - bh), e]
         const spots = onRow ? [onFoot(Math.max(RING_CLEAR, inner)), onFoot(e0)] : [...spotsAt(Math.max(RING_CLEAR, inner)), ...spotsAt(e0), ...side]
         const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
-        return at ? [{ label, ink, bw, at }] : []
+        return at ? [{ label, ink, bw, at, onRow }] : []
       })[0]
+      if ((!found || found.onRow) && group.length === 1) {
+        const pool = [...group]
+        dock(pool, [[DOCK_FAR, banded]])
+        if (!pool.length) continue
+      }
       if (!found) continue
       const { label, ink, bw, at: [x, y] } = found
       this.stubs++
