@@ -10455,235 +10455,6 @@ try {
   }
   // ======== end Round nineteen NAV
 
-  // ======== Round twenty MOVE (council M1-M4): one phone touch model (camera.ts TOUCH), a row per kind of place. From every
-  // landing of every kind, on the samples and on every product of the 12-team program, at 390 and 320: small drags keep the
-  // place and its landing x, upward swipes go down a product to its foot and never throw it back up, and random drags from
-  // wherever the last one rested never rest further back than where they began nor past their page's top or foot. A flick
-  // needs 48 px; a desktop drag from an open item rests on an item's face or the epic's landing; a spread over a band holds.
-  {
-    const rest20 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
-    const V20 = { d1440: [{ width: 1440, height: 900 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 1, true], p320: [{ width: 320, height: 568 }, 1, true] }
-    const open20 = async size => {
-      const [viewport, deviceScaleFactor, touch] = V20[size]
-      const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
-      const p = await ctx.newPage()
-      p.on('pageerror', e => errors.push(e.message))
-      return p
-    }
-    const go20 = async (p, q) => { await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest20(p) }
-    const shot20 = (p, name) => p.screenshot({ path: `${SHOTS}/R20M-${name.replace(/\W+/g, '-')}.png` })
-    /** Real touches (CDP) stamped `ms` apart: a finger from (x, y) by (dx, dy) in `steps` moves, held `hold` ms before it lifts. */
-    const finger20 = async p => {
-      const cdp = await p.context().newCDPSession(p)
-      return async (x, y, dx, dy, steps, ms, hold = 0) => {
-        let T = Date.now() / 1000
-        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) })
-        await t('touchStart', [[x, y]])
-        for (let s = 1; s <= steps; s++) { T += ms / 1000; await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]) }
-        T += hold / 1000; await t('touchEnd', [])
-      }
-    }
-    /** The view, the place, the page a drag begins on from here (null off a phone's pages) and the place's card on screen. */
-    const look20 = p => p.evaluate(() => {
-      const v = window.__zb.view(), place = window.__zb.here().at(-1) ?? ''
-      return { x: v.x, y: v.y, z: v.z, place, page: window.__zb.page?.() ?? null, rect: place ? window.__zb.cardRect(place) : null }
-    })
-    /**
-     * What is wrong with a rest `b` after a drag by (dx, dy) screen px from `a`: it lies further back than where the drag
-     * began on the drag's axis (the view moves against the finger), it is not on a page at its landing x, or it is past the
-     * page's top or foot.
-     */
-    const wrong20 = (a, b, dx, dy) => {
-      const out = [], z = a.z, across = Math.abs(dx) > Math.abs(dy), d = across ? (b.x - a.x) * z * -Math.sign(dx) : (b.y - a.y) * z * -Math.sign(dy)
-      if (d < -1) out.push(`thrown back ${Math.round(-d)} px`)
-      const pg = b.page
-      if (!pg) out.push('rests off any page')
-      else {
-        if (Math.abs(b.x - pg.x) * b.z > 1) out.push(`x ${Math.round((b.x - pg.x) * b.z)} px off ${pg.id || 'Portfolio'}'s landing`)
-        if (b.y < pg.lo - 1 / b.z || b.y > pg.hi + 1 / b.z) out.push(`y ${Math.round((b.y < pg.lo ? b.y - pg.lo : b.y - pg.hi) * b.z)} px past ${pg.id || 'Portfolio'}'s ${b.y < pg.lo ? 'top' : 'foot'}`)
-      }
-      return out
-    }
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
-    const program20 = (await api('/api/products')).map(p => p.product.id).filter(id => id.startsWith('atlas-'))
-    /** Each product's landing, and its columns', epics' and items' (`deep`), as ids. */
-    const landings20 = async (products, deep) => {
-      const p = await open20('d1440'), out = []
-      await go20(p, '')
-      const kids = async id => (await p.evaluate(i => window.__zb.children(i), id)).map(c => c.id).filter(id => !id.startsWith('q:'))
-      const walk = async id => { out.push(id); for (const c of await kids(id)) await walk(c) }
-      for (const pr of products) { out.push(`p:${pr}`); for (const c of await kids(`p:${pr}`)) { if (deep) await walk(c); else out.push(c) } }
-      await p.context().close()
-      return out
-    }
-    const sets20 = [['the samples', ['harbor', 'trailhead', 'ledgerly'], await landings20(['harbor', 'trailhead', 'ledgerly'], true)], ['the 12-team program', program20, await landings20(program20, false)]]
-    /** Runs `job(page, finger, item)` for every item on `n` pages at once. */
-    const pool20 = async (size, items, job, n = 6) => {
-      const queue = [...items]
-      await Promise.all(Array.from({ length: n }, async () => {
-        // A fresh page for each item: one page loading two dozen landings in a row crashed its renderer late in the run.
-        for (let it = queue.shift(); it; it = queue.shift()) {
-          const p = await open20(size), swipe = await finger20(p)
-          await job(p, swipe, it)
-          await p.context().close()
-        }
-      }))
-    }
-    // [dx, dy] screen px: 5, 23 and 40 px each way.
-    const small20 = [[0, -5], [0, 5], [-5, 0], [5, 0], [0, -23], [0, 23], [-23, 0], [23, 0], [0, -40], [0, 40], [-40, 0], [40, 0]]
-
-    for (const size of ['p390', 'p320']) {
-      for (const [name, products, landings] of sets20) {
-        // M1: small drags from every landing of every kind, one after another from wherever the last rested, keep the place and
-        // the landing x and rest on their page (390: a 5 px touch on Trailhead slid the view 230 px; 23 px on Ledgerly went to
-        // Harbor; 30 px across Harbor rested at x 128 or 168, the landing 148; the program's products drifted 16-35 world).
-        {
-          const bad = []
-          let done = 0
-          await pool20(size, ['all', ...landings], async (p, swipe, id) => {
-            await go20(p, `?in=${id}`)
-            const b = await p.locator('#canvas').boundingBox(), start = await look20(p)
-            for (const [dx, dy] of small20) {
-              const a = await look20(p)
-              await swipe(b.x + b.width / 2, b.y + b.height * 0.55, dx, dy, 6, 16, 60)
-              await rest20(p)
-              const r = await look20(p), w = wrong20(a, r, dx, dy)
-              if (r.place !== start.place) w.push(`place ${start.place || 'Portfolio'} to ${r.place || 'Portfolio'}`)
-              if (Math.abs(r.x - start.x) * start.z > 1) w.push(`x ${Math.round((r.x - start.x) * start.z)} px off the landing`)
-              done++
-              if (w.length) { bad.push(`${id} ${dx},${dy}: ${w.join(', ')}`); if (bad.length <= 3) await shot20(p, `small-${size}-${id}-${dx}-${dy}`); break }
-            }
-          })
-          check(`R20 M1 ${size} ${name}: 5, 23 and 40 px drags each way from every landing of every kind (${landings.length + 1}), each from where the last rested, keep the place, its landing x and its page`, !bad.length && done === (landings.length + 1) * small20.length, `${bad.length} moved, ${done} drags: ${bad.slice(0, 6).join(' | ')}`)
-        }
-        // M1: upward swipes of 60-450 px from every product's landing go down it to its foot and never move its card down
-        // (390 Atlas Payments: 260 px swipes looped 16, -244, -504, -371, -631, -371 and never reached Done's foot; Harbor's
-        // 170 px swipes alternated -42 and -212); once past its foot the next product is the place, at its top.
-        {
-          const bad = []
-          await pool20(size, products, async (p, swipe, pr) => {
-            await go20(p, `?in=p:${pr}`)
-            const b = await p.locator('#canvas').boundingBox(), id = `p:${pr}`, trail = []
-            let a = await look20(p), foot = false
-            // A swipe as long as the map allows (320's map is 423 px tall), from near its foot.
-            for (const [k, d] of [60, 170, 260, 450, 120, 300, 60, 260, 170, 450, 260, 450].map((d, k) => [k, Math.min(d, 0.85 * b.height)])) {
-              await swipe(b.x + b.width / 2, b.y + b.height * 0.92, 0, -d, 20, 16, 0)
-              await rest20(p)
-              const r = await look20(p), w = wrong20(a, r, 0, -d)
-              if (r.place === id && r.rect && a.rect && r.rect[1] > a.rect[1] + 1) w.push(`its card moved ${Math.round(r.rect[1] - a.rect[1])} px down`)
-              if (r.place === id && r.page && Math.abs(r.y - r.page.hi) * r.z <= 1) foot = true
-              trail.push(r.place === id ? Math.round(r.rect?.[1] ?? NaN) : `to ${r.place}`)
-              if (w.length) { bad.push(`${pr} swipe ${k + 1} (${d} px): ${w.join(', ')}`); await shot20(p, `up-${size}-${pr}-${k}`); return }
-              if (r.place !== id) {
-                // It may go on only once the finger has taken its foot past mid-map: a swipe longer than the way left to its
-                // foot and half the map.
-                const top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = !!a.page && d > (a.page.hi - a.y) * a.z + 0.5 * a.page.h - 2
-                if (!(foot || past) || !top) bad.push(`${pr}: swipe ${k + 1} (${Math.round(d)} px) went to ${r.place} ${foot || past ? '' : 'before its foot passed mid-map '}${top ? '' : 'not at its top'}(${trail.join(' ')})`)
-                return
-              }
-              a = r
-            }
-            if (!foot) bad.push(`${pr}: foot never reached (${trail.join(' ')})`)
-          })
-          check(`R20 M1 ${size} ${name}: upward swipes of 60-450 px from every product's landing (${products.length}) reach its foot, never move its card down, and go on only once a swipe takes its foot past mid-map, to the next product's top`, !bad.length, bad.slice(0, 6).join(' | '))
-        }
-        // M1: 12 random drags (5-450 px, slow or fast, any way) from wherever each rested, from a landing of every kind, never
-        // rest further back than where they began, always on a page at its landing x, never past its top or foot.
-        {
-          let seed = size === 'p390' ? 11 : 23
-          const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-          const pick = kind => landings.filter(id => kind(id))
-          const kinds = [['all'], pick(id => id.startsWith('p:')), pick(id => /^[hd]:/.test(id)), pick(id => id.startsWith('i:e-')), pick(id => id.startsWith('i:') && !id.startsWith('i:e-'))].filter(k => k.length)
-          const starts = kinds.flatMap(k => [k[Math.floor(rnd() * k.length)], k[Math.floor(rnd() * k.length)]])
-          const runs = starts.map(id => ({ id, drags: Array.from({ length: 12 }, () => { const m = rnd() < 0.4 ? 5 + rnd() * 40 : 60 + rnd() * 390, s = rnd() < 0.5 ? -1 : 1, across = rnd() < 0.35; return [across ? s * m : 0, across ? 0 : s * m, rnd() < 0.5 ? 16 : 6] }) }))
-          const bad = []
-          let done = 0
-          await pool20(size, runs, async (p, swipe, run) => {
-            await go20(p, `?in=${run.id}`)
-            const b = await p.locator('#canvas').boundingBox()
-            for (const [k, [fx, fy, ms]] of run.drags.entries()) {
-              const dx = Math.sign(fx) * Math.min(Math.abs(fx), 0.85 * b.width), dy = Math.sign(fy) * Math.min(Math.abs(fy), 0.85 * b.height), a = await look20(p)
-              await swipe(b.x + b.width / 2 - dx / 2, b.y + b.height * 0.5 - dy / 2, dx, dy, 12, ms, 0)
-              await rest20(p)
-              const r = await look20(p), w = wrong20(a, r, dx, dy)
-              done++
-              if (w.length) { bad.push(`${run.id} drag ${k + 1} (${Math.round(dx)}, ${Math.round(dy)}) from ${a.place || 'Portfolio'}: ${w.join(', ')}`); if (bad.length <= 3) await shot20(p, `seq-${size}-${run.id}-${k}`); return }
-            }
-          })
-          check(`R20 M1 ${size} ${name}: 12-drag random sequences from a landing of every kind (${runs.length}), each from where the last rested, never throw back, stay on a page at its landing x within its top and foot`, !bad.length && done === runs.length * 12, `${done} drags: ${bad.slice(0, 6).join(' | ')}`)
-        }
-      }
-    }
-
-    // M2: a flick needs 48 px across and a fast finger (390 Later: one 25 px move counted as a flick and went to Done;
-    // 47-95 px flicks never went on), its speed read from the last two distinct moments.
-    {
-      const p = await open20('p390'), swipe = await finger20(p), got = []
-      for (const [what, dx, dy, steps, ms, hold, want] of [['one 25 px move', -25, 19, 1, 0, 0, 'h:harbor:later'], ['47 px fast', -47, 0, 4, 12, 0, 'h:harbor:later'], ['60 px at 1 px/ms', -60, 0, 4, 15, 0, 'd:harbor'], ['95 px at 0.24 px/ms', -95, 0, 20, 20, 0, 'h:harbor:later'], ['80 px fast, held 150 ms', -80, 0, 4, 10, 150, 'h:harbor:later']]) {
-        await go20(p, '?in=h:harbor:later')
-        const b = await p.locator('#canvas').boundingBox()
-        await swipe(b.x + b.width * 0.7, b.y + b.height * 0.5, dx, dy, steps, ms, hold)
-        await rest20(p)
-        const r = await look20(p)
-        got.push(`${what}: ${r.place}${r.place === want ? '' : ` (want ${want})`}`)
-      }
-      check('R20 M2 p390 Later: one 25 px move, 47 px fast, 95 px slow and a held 80 px stay on Later; a 60 px flick at 1 px/ms goes on to Done', got.every(g => !g.includes('want')), got.join(' | '))
-      await p.context().close()
-    }
-
-    // M3: a desktop drag from an open item rests on an item's open face or on the landing of the epic or column it rests in, a card whole in the map
-    // (1440 and 200%: 8 of 8 random drags from the queue rested with no card whole, 200% on Sync's empty band).
-    for (const size of ['d1440', 'z200']) {
-      const p = await open20(size), bad = []
-      let seed = 3
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-      for (let k = 0; k < 8; k++) {
-        await go20(p, '?in=i:sync-queue')
-        const { width: W, height: H } = V20[size][0], dx = (rnd() - 0.5) * W * 1.6, dy = (rnd() - 0.5) * H * 1.6
-        await p.mouse.move(W * 0.35, H * 0.5); await p.mouse.down()
-        for (let i = 1; i <= 15; i++) { await p.mouse.move(W * 0.35 + (dx * i) / 15, H * 0.5 + (dy * i) / 15); await p.waitForTimeout(16) }
-        await p.mouse.up()
-        await p.waitForTimeout(300); await rest20(p); await p.waitForTimeout(500); await rest20(p)
-        const r = await p.evaluate(() => {
-          const c = document.getElementById('canvas').getBoundingClientRect(), place = window.__zb.here().at(-1)
-          const whole = r => !!r && r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= c.width + 0.5 && r[1] + r[3] <= c.height + 0.5
-          const ids = [], walk = id => { ids.push(id); for (const k of window.__zb.children(id)) walk(k.id) }
-          walk('p:harbor')
-          const cards = ids.filter(id => (id.startsWith('i:') || id.startsWith('d:')) && window.__zb.drawn(id) && whole(window.__zb.cardRect(id)))
-          return { place, cards: cards.length, own: whole(window.__zb.cardRect(place)) }
-        })
-        // The place is an item (then whole itself), or the epic or column the drag rested in, with an item or epic whole on the map.
-        const ok = r.place.startsWith('i:') ? r.own : (r.place.startsWith('d:') || r.place.startsWith('h:')) && r.cards > 0
-        if (!ok) { bad.push(`drag (${Math.round(dx)}, ${Math.round(dy)}): ${r.place} ${r.own ? 'whole' : 'cut'}, ${r.cards} cards whole`); if (bad.length <= 2) await shot20(p, `M3-${size}-${k}`) }
-      }
-      check(`R20 M3 ${size}: 8 random drags from the queue's open face each rest on an item's open face, or on the landing of the epic or column it rests in, with a card whole on the map`, !bad.length, bad.join(' | '))
-      await p.context().close()
-    }
-
-    // M4: a spread over the place's band holds there and says so, at 390 as at 320 (390 ?in=i:e-sync: a spread on Sync's
-    // band opened "Stop the white flash…").
-    const said20 = []
-    for (const size of ['p390', 'p320']) {
-      const p = await open20(size)
-      await go20(p, '?in=i:e-sync')
-      const cdp = await p.context().newCDPSession(p), b = await p.locator('#canvas').boundingBox()
-      const band = await p.evaluate(() => window.__zb.bandRect('i:e-sync')), x = b.x + band[0] + band[2] / 2, y = b.y + band[1] + band[3] / 2, v0 = await look20(p)
-      await p.evaluate(() => { const n = document.getElementById('notice'); window.__said20 = []; new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said20.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
-      let T = Date.now() / 1000
-      const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
-      await t('touchStart', 30)
-      for (let s = 1; s <= 12; s++) { T += 0.016; await t('touchMove', 30 + (60 * s) / 12) }
-      T += 0.05; await t('touchEnd'); await p.waitForTimeout(300); await rest20(p)
-      const v1 = await look20(p), note = await p.evaluate(() => (window.__said20 ?? []).at(-1) ?? '')
-      said20.push({ ok: v1.place === 'i:e-sync' && Math.hypot(v1.x - v0.x, v1.y - v0.y) * v0.z < 1 && Math.abs(v1.z / v0.z - 1) < 1e-3 && note.startsWith('Point at a card'), text: `${size}: ${v1.place}, moved ${Math.round(Math.hypot(v1.x - v0.x, v1.y - v0.y) * v0.z)} px, "${note.slice(0, 40)}"` })
-      await p.context().close()
-    }
-    check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place where it was and says "Point at a card…", the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
-  }
-  // ======== end Round twenty MOVE
-
   // ======== Round twenty PAINT (council P1-P6): a notice never covers the place's name; a desktop "+1 link" keeps 6 px off
   // every card; a folded epic's link chip is off its foot row; a phone names the epic selected behind its open item under
   // the crumbs, or draws nothing; an empty Later says so once; a column keeps one text size from rest to rest.
@@ -11050,6 +10821,242 @@ try {
     }
   }
   // ======== end Round twenty NAV
+
+  // ======== Round twenty MOVE (council M1-M4): one phone touch model (camera.ts TOUCH), a row per kind of place. From every
+  // landing of every kind, on the samples and on every product of the 12-team program, at 390 and 320: small drags keep the
+  // place and its landing x, upward swipes go down a product to its foot and never throw it back up, and random drags from
+  // wherever the last one rested never rest further back than where they began nor past their page's top or foot. A flick
+  // needs 48 px; a desktop drag from an open item rests on an item's face or the epic's landing; a spread over a band holds.
+  {
+    const rest20 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const V20 = { d1440: [{ width: 1440, height: 900 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 1, true], p320: [{ width: 320, height: 568 }, 1, true] }
+    const open20 = async size => {
+      const [viewport, deviceScaleFactor, touch] = V20[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      return p
+    }
+    const go20 = async (p, q) => { await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest20(p) }
+    const shot20 = (p, name) => p.screenshot({ path: `${SHOTS}/R20M-${name.replace(/\W+/g, '-')}.png` })
+    /** Real touches (CDP) stamped `ms` apart: a finger from (x, y) by (dx, dy) in `steps` moves, held `hold` ms before it lifts. */
+    const finger20 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return async (x, y, dx, dy, steps, ms, hold = 0) => {
+        let T = Date.now() / 1000
+        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) })
+        await t('touchStart', [[x, y]])
+        for (let s = 1; s <= steps; s++) { T += ms / 1000; await t('touchMove', [[x + (dx * s) / steps, y + (dy * s) / steps]]) }
+        T += hold / 1000; await t('touchEnd', [])
+      }
+    }
+    /** The view, the place, the page a drag begins on from here (null off a phone's pages) and the place's card on screen. */
+    const look20 = p => p.evaluate(() => {
+      const v = window.__zb.view(), place = window.__zb.here().at(-1) ?? ''
+      return { x: v.x, y: v.y, z: v.z, place, page: window.__zb.page?.() ?? null, rect: place ? window.__zb.cardRect(place) : null }
+    })
+    /**
+     * What is wrong with a rest `b` after a drag by (dx, dy) screen px from `a`: it lies further back than where the drag
+     * began on the drag's axis (the view moves against the finger), it is not on a page at its landing x, or it is past the
+     * page's top or foot.
+     */
+    const wrong20 = (a, b, dx, dy) => {
+      const out = [], z = a.z, across = Math.abs(dx) > Math.abs(dy), d = across ? (b.x - a.x) * z * -Math.sign(dx) : (b.y - a.y) * z * -Math.sign(dy)
+      if (d < -1) out.push(`thrown back ${Math.round(-d)} px`)
+      const pg = b.page
+      if (!pg) out.push('rests off any page')
+      else {
+        if (Math.abs(b.x - pg.x) * b.z > 1) out.push(`x ${Math.round((b.x - pg.x) * b.z)} px off ${pg.id || 'Portfolio'}'s landing`)
+        if (b.y < pg.lo - 1 / b.z || b.y > pg.hi + 1 / b.z) out.push(`y ${Math.round((b.y < pg.lo ? b.y - pg.lo : b.y - pg.hi) * b.z)} px past ${pg.id || 'Portfolio'}'s ${b.y < pg.lo ? 'top' : 'foot'}`)
+      }
+      return out
+    }
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const program20 = (await api('/api/products')).map(p => p.product.id).filter(id => id.startsWith('atlas-'))
+    /** Each product's landing, and its columns', epics' and items' (`deep`), as ids. */
+    const landings20 = async (products, deep) => {
+      const p = await open20('d1440'), out = []
+      await go20(p, '')
+      const kids = async id => (await p.evaluate(i => window.__zb.children(i), id)).map(c => c.id).filter(id => !id.startsWith('q:'))
+      const walk = async id => { out.push(id); for (const c of await kids(id)) await walk(c) }
+      for (const pr of products) { out.push(`p:${pr}`); for (const c of await kids(`p:${pr}`)) { if (deep) await walk(c); else out.push(c) } }
+      await p.context().close()
+      return out
+    }
+    const sets20 = [['the samples', ['harbor', 'trailhead', 'ledgerly'], await landings20(['harbor', 'trailhead', 'ledgerly'], true)], ['the 12-team program', program20, await landings20(program20, false)]]
+    /** Runs `job(page, finger, item)` for every item on `n` pages at once. */
+    const pool20 = async (size, items, job, n = 6) => {
+      const queue = [...items]
+      await Promise.all(Array.from({ length: n }, async () => {
+        // A fresh page for each item: one page loading two dozen landings in a row crashed its renderer late in the run.
+        for (let it = queue.shift(); it; it = queue.shift()) {
+          const p = await open20(size), swipe = await finger20(p)
+          await job(p, swipe, it)
+          await p.context().close()
+        }
+      }))
+    }
+    // [dx, dy] screen px: 5, 23 and 40 px each way.
+    const small20 = [[0, -5], [0, 5], [-5, 0], [5, 0], [0, -23], [0, 23], [-23, 0], [23, 0], [0, -40], [0, 40], [-40, 0], [40, 0]]
+
+    for (const size of ['p390', 'p320']) {
+      for (const [name, products, landings] of sets20) {
+        // M1: small drags from every landing of every kind, one after another from wherever the last rested, keep the place and
+        // the landing x and rest on their page (390: a 5 px touch on Trailhead slid the view 230 px; 23 px on Ledgerly went to
+        // Harbor; 30 px across Harbor rested at x 128 or 168, the landing 148; the program's products drifted 16-35 world).
+        {
+          const bad = []
+          let done = 0
+          await pool20(size, ['all', ...landings], async (p, swipe, id) => {
+            await go20(p, `?in=${id}`)
+            const b = await p.locator('#canvas').boundingBox(), start = await look20(p)
+            for (const [dx, dy] of small20) {
+              const a = await look20(p)
+              await swipe(b.x + b.width / 2, b.y + b.height * 0.55, dx, dy, 6, 16, 60)
+              await rest20(p)
+              const r = await look20(p), w = wrong20(a, r, dx, dy)
+              if (r.place !== start.place) w.push(`place ${start.place || 'Portfolio'} to ${r.place || 'Portfolio'}`)
+              if (Math.abs(r.x - start.x) * start.z > 1) w.push(`x ${Math.round((r.x - start.x) * start.z)} px off the landing`)
+              done++
+              if (w.length) { bad.push(`${id} ${dx},${dy}: ${w.join(', ')}`); if (bad.length <= 3) await shot20(p, `small-${size}-${id}-${dx}-${dy}`); break }
+            }
+          })
+          check(`R20 M1 ${size} ${name}: 5, 23 and 40 px drags each way from every landing of every kind (${landings.length + 1}), each from where the last rested, keep the place, its landing x and its page`, !bad.length && done === (landings.length + 1) * small20.length, `${bad.length} moved, ${done} drags: ${bad.slice(0, 6).join(' | ')}`)
+        }
+        // M1: upward swipes of 60-450 px from every product's landing go down it to its foot and never move its card down
+        // (390 Atlas Payments: 260 px swipes looped 16, -244, -504, -371, -631, -371 and never reached Done's foot; Harbor's
+        // 170 px swipes alternated -42 and -212); once past its foot the next product is the place, at its top.
+        {
+          const bad = []
+          await pool20(size, products, async (p, swipe, pr) => {
+            await go20(p, `?in=p:${pr}`)
+            const b = await p.locator('#canvas').boundingBox(), id = `p:${pr}`, trail = []
+            let a = await look20(p), foot = false
+            // A swipe as long as the map allows (320's map is 423 px tall), from near its foot.
+            for (const [k, d] of [60, 170, 260, 450, 120, 300, 60, 260, 170, 450, 260, 450].map((d, k) => [k, Math.min(d, 0.85 * b.height)])) {
+              await swipe(b.x + b.width / 2, b.y + b.height * 0.92, 0, -d, 20, 16, 0)
+              await rest20(p)
+              const r = await look20(p), w = wrong20(a, r, 0, -d)
+              if (r.place === id && r.rect && a.rect && r.rect[1] > a.rect[1] + 1) w.push(`its card moved ${Math.round(r.rect[1] - a.rect[1])} px down`)
+              if (r.place === id && r.page && Math.abs(r.y - r.page.hi) * r.z <= 1) foot = true
+              trail.push(r.place === id ? Math.round(r.rect?.[1] ?? NaN) : `to ${r.place}`)
+              if (w.length) { bad.push(`${pr} swipe ${k + 1} (${d} px): ${w.join(', ')}`); await shot20(p, `up-${size}-${pr}-${k}`); return }
+              if (r.place !== id) {
+                // It may go on only once the finger has taken its foot past mid-map: a swipe longer than the way left to its
+                // foot and half the map.
+                const top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = !!a.page && d > (a.page.hi - a.y) * a.z + 0.5 * a.page.h - 2
+                if (!(foot || past) || !top) bad.push(`${pr}: swipe ${k + 1} (${Math.round(d)} px) went to ${r.place} ${foot || past ? '' : 'before its foot passed mid-map '}${top ? '' : 'not at its top'}(${trail.join(' ')})`)
+                return
+              }
+              a = r
+            }
+            if (!foot) bad.push(`${pr}: foot never reached (${trail.join(' ')})`)
+          })
+          check(`R20 M1 ${size} ${name}: upward swipes of 60-450 px from every product's landing (${products.length}) reach its foot, never move its card down, and go on only once a swipe takes its foot past mid-map, to the next product's top`, !bad.length, bad.slice(0, 6).join(' | '))
+        }
+        // M1: 12 random drags (5-450 px, slow or fast, any way) from wherever each rested, from a landing of every kind, never
+        // rest further back than where they began, always on a page at its landing x, never past its top or foot.
+        {
+          let seed = size === 'p390' ? 11 : 23
+          const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+          const pick = kind => landings.filter(id => kind(id))
+          const kinds = [['all'], pick(id => id.startsWith('p:')), pick(id => /^[hd]:/.test(id)), pick(id => id.startsWith('i:e-')), pick(id => id.startsWith('i:') && !id.startsWith('i:e-'))].filter(k => k.length)
+          const starts = kinds.flatMap(k => [k[Math.floor(rnd() * k.length)], k[Math.floor(rnd() * k.length)]])
+          const runs = starts.map(id => ({ id, drags: Array.from({ length: 12 }, () => { const m = rnd() < 0.4 ? 5 + rnd() * 40 : 60 + rnd() * 390, s = rnd() < 0.5 ? -1 : 1, across = rnd() < 0.35; return [across ? s * m : 0, across ? 0 : s * m, rnd() < 0.5 ? 16 : 6] }) }))
+          const bad = []
+          let done = 0
+          await pool20(size, runs, async (p, swipe, run) => {
+            await go20(p, `?in=${run.id}`)
+            const b = await p.locator('#canvas').boundingBox()
+            for (const [k, [fx, fy, ms]] of run.drags.entries()) {
+              const dx = Math.sign(fx) * Math.min(Math.abs(fx), 0.85 * b.width), dy = Math.sign(fy) * Math.min(Math.abs(fy), 0.85 * b.height), a = await look20(p)
+              await swipe(b.x + b.width / 2 - dx / 2, b.y + b.height * 0.5 - dy / 2, dx, dy, 12, ms, 0)
+              await rest20(p)
+              const r = await look20(p), w = wrong20(a, r, dx, dy)
+              done++
+              if (w.length) { bad.push(`${run.id} drag ${k + 1} (${Math.round(dx)}, ${Math.round(dy)}) from ${a.place || 'Portfolio'}: ${w.join(', ')}`); if (bad.length <= 3) await shot20(p, `seq-${size}-${run.id}-${k}`); return }
+            }
+          })
+          check(`R20 M1 ${size} ${name}: 12-drag random sequences from a landing of every kind (${runs.length}), each from where the last rested, never throw back, stay on a page at its landing x within its top and foot`, !bad.length && done === runs.length * 12, `${done} drags: ${bad.slice(0, 6).join(' | ')}`)
+        }
+      }
+    }
+
+    // M2: a flick needs 48 px across and a fast finger (390 Later: one 25 px move counted as a flick and went to Done;
+    // 47-95 px flicks never went on), its speed read from the last two distinct moments.
+    {
+      const p = await open20('p390'), swipe = await finger20(p), got = []
+      for (const [what, dx, dy, steps, ms, hold, want] of [['one 25 px move', -25, 19, 1, 0, 0, 'h:harbor:later'], ['47 px fast', -47, 0, 4, 12, 0, 'h:harbor:later'], ['60 px at 1 px/ms', -60, 0, 4, 15, 0, 'd:harbor'], ['95 px at 0.24 px/ms', -95, 0, 20, 20, 0, 'h:harbor:later'], ['80 px fast, held 150 ms', -80, 0, 4, 10, 150, 'h:harbor:later']]) {
+        await go20(p, '?in=h:harbor:later')
+        const b = await p.locator('#canvas').boundingBox()
+        await swipe(b.x + b.width * 0.7, b.y + b.height * 0.5, dx, dy, steps, ms, hold)
+        await rest20(p)
+        const r = await look20(p)
+        got.push(`${what}: ${r.place}${r.place === want ? '' : ` (want ${want})`}`)
+      }
+      check('R20 M2 p390 Later: one 25 px move, 47 px fast, 95 px slow and a held 80 px stay on Later; a 60 px flick at 1 px/ms goes on to Done', got.every(g => !g.includes('want')), got.join(' | '))
+      await p.context().close()
+    }
+
+    // M3: a desktop drag from an open item rests on an item's open face or on the landing of the epic or column it rests in, a card whole in the map
+    // (1440 and 200%: 8 of 8 random drags from the queue rested with no card whole, 200% on Sync's empty band).
+    for (const size of ['d1440', 'z200']) {
+      const p = await open20(size), bad = []
+      let seed = 3
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      for (let k = 0; k < 8; k++) {
+        await go20(p, '?in=i:sync-queue')
+        const { width: W, height: H } = V20[size][0], dx = (rnd() - 0.5) * W * 1.6, dy = (rnd() - 0.5) * H * 1.6
+        await p.mouse.move(W * 0.35, H * 0.5); await p.mouse.down()
+        for (let i = 1; i <= 15; i++) { await p.mouse.move(W * 0.35 + (dx * i) / 15, H * 0.5 + (dy * i) / 15); await p.waitForTimeout(16) }
+        await p.mouse.up()
+        await p.waitForTimeout(300); await rest20(p); await p.waitForTimeout(500); await rest20(p)
+        const r = await p.evaluate(() => {
+          const c = document.getElementById('canvas').getBoundingClientRect(), place = window.__zb.here().at(-1)
+          const whole = r => !!r && r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= c.width + 0.5 && r[1] + r[3] <= c.height + 0.5
+          const ids = [], walk = id => { ids.push(id); for (const k of window.__zb.children(id)) walk(k.id) }
+          walk('p:harbor')
+          const cards = ids.filter(id => (id.startsWith('i:') || id.startsWith('d:')) && window.__zb.drawn(id) && whole(window.__zb.cardRect(id)))
+          return { place, cards: cards.length, own: whole(window.__zb.cardRect(place)) }
+        })
+        // The place is an item (then whole itself), or the epic or column the drag rested in, with an item or epic whole on the map.
+        const ok = r.place.startsWith('i:') ? r.own : (r.place.startsWith('d:') || r.place.startsWith('h:')) && r.cards > 0
+        if (!ok) { bad.push(`drag (${Math.round(dx)}, ${Math.round(dy)}): ${r.place} ${r.own ? 'whole' : 'cut'}, ${r.cards} cards whole`); if (bad.length <= 2) await shot20(p, `M3-${size}-${k}`) }
+      }
+      check(`R20 M3 ${size}: 8 random drags from the queue's open face each rest on an item's open face, or on the landing of the epic or column it rests in, with a card whole on the map`, !bad.length, bad.join(' | '))
+      await p.context().close()
+    }
+
+    // M4: a spread over the place's band holds there and says so, at 390 as at 320 (390 ?in=i:e-sync: a spread on Sync's
+    // band opened "Stop the white flash…").
+    const said20 = []
+    for (const size of ['p390', 'p320']) {
+      const p = await open20(size)
+      await go20(p, '?in=i:e-sync')
+      const cdp = await p.context().newCDPSession(p), b = await p.locator('#canvas').boundingBox()
+      const band = await p.evaluate(() => window.__zb.bandRect('i:e-sync')), x = b.x + band[0] + band[2] / 2, y = b.y + band[1] + band[3] / 2, v0 = await look20(p)
+      await p.evaluate(() => { const n = document.getElementById('notice'); window.__said20 = []; new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said20.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
+      let T = Date.now() / 1000
+      const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
+      await t('touchStart', 30)
+      for (let s = 1; s <= 12; s++) { T += 0.016; await t('touchMove', 30 + (60 * s) / 12) }
+      T += 0.05; await t('touchEnd'); await p.waitForTimeout(300); await rest20(p)
+      const v1 = await look20(p), note = await p.evaluate(() => (window.__said20 ?? []).at(-1) ?? '')
+      // Where the notice still shows over the map's top, the landing makes room under it (R20 P1): the epic's top 6 px below it.
+      const room = await p.evaluate(() => {
+        const n = document.getElementById('notice'), c = document.getElementById('canvas').getBoundingClientRect(), r = window.__zb.cardRect('i:e-sync')
+        return { shows: !n.hidden && n.getBoundingClientRect().height > 0, gap: r[1] - (n.getBoundingClientRect().bottom - c.top) }
+      })
+      const down = (v0.y - v1.y) * v0.z, across = Math.abs(v1.x - v0.x) * v0.z
+      const held = across < 1 && (Math.abs(down) < 1 || (room.shows && down > 0 && Math.abs(room.gap - 6) <= 1))
+      said20.push({ ok: v1.place === 'i:e-sync' && held && Math.abs(v1.z / v0.z - 1) < 1e-3 && note.startsWith('Point at a card'), text: `${size}: ${v1.place}, moved ${Math.round(across)} px across and ${Math.round(down)} px down, ${room.shows ? `its top ${Math.round(room.gap)} px under the notice` : 'no notice'}, "${note.slice(0, 40)}"` })
+      await p.context().close()
+    }
+    check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place at its zoom and says "Point at a card…", the view moved only to make the notice's room, the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
+  }
+  // ======== end Round twenty MOVE
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
