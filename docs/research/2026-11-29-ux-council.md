@@ -599,3 +599,16 @@ Fixed in three streams and merged (the last, MOVE, ran the full browser suite on
   items; an empty column says "Nothing here yet".
 Not done: the phone fuzz covers one of the program's twelve products; nothing was tried on a real phone; R7 K7
 still flakes under load.
+
+# Round twenty, 2026-12-07
+
+## Scores
+Opus 8.8, Fable 8.7, Neon 9.7; Astra not run (its usage limit). Every round-nineteen finding holds (0 of 150 short
+column drags change the column, 216 of 216 fuzzed moves reopen the same, no white strip) and every seat calls the
+desktop a 9. Both Opus and Fable fall back on the phone one level up: with a product or the portfolio as the place, a
+5 px touch slides the view, a 23 px touch changes the product, a sideways nudge leaves it off-centre, and upward
+swipes throw the view back up so a long product's foot is out of reach. Neon and Fable: a breadcrumb or minimap move
+still lets Back go down again.
+Third round running that a phone fix at one level exposed the same defect one level up. The next build replaces the
+level-by-level patches with one phone touch model for every kind of place (no rest behind where the drag began,
+free clamped scrolling in a tall place, a carousel only for columns), fuzzed as a whole and in drag sequences.
