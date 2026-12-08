@@ -7582,7 +7582,9 @@ try {
           const p = await open14(size, q), r = await p.evaluate(read), b = base[`${size} ${v}`], at = `${size} ${v}`
           const least = xs => Math.min(...xs.filter(x => x != null))
           const was = least(b.others.map(c => c.name)), now = least(r.others.map(c => c.name)), feet = least(r.others.map(c => c.foot))
-          if (Math.abs(was - now) > 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
+          // Never down. A column's open faces share the scale of every card that opens there (round twenty P6), so a card
+          // its longer name makes taller can lift the share its shorter card held down (390 column: 22.1 → 23.5).
+          if (now < was - 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
           // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
           if (r.e && r.e.px < now - 0.05) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
           if (r.e?.whole) {
