@@ -395,11 +395,12 @@ describe('roadmap quarters', () => {
     expect(wrapColumns([], aspect).cells).toEqual([])
   })
 
-  it('say how much Later holds, and "Not planned yet." only while it is empty', () => {
+  it('say how much Later holds; empty, only its foot says so, once (round twenty P5)', () => {
     const many = Array.from({ length: 4 }, (_, k) => item(`l${k}`, { horizon: 'later', rank: k }))
     expect(build(many).node('h:p:later').d.goal).toBe('4 wanted, not scheduled')
     expect(build([item('l', { horizon: 'later' })]).node('h:p:later').d.goal).toBe('1 wanted, not scheduled')
-    expect(build([item('w')]).node('h:p:later').d.goal).toBe('Not planned yet.')
+    const empty = build([item('w')]).node('h:p:later').d
+    expect([empty.goal, empty.foot].filter(Boolean)).toEqual(['Nothing here yet'])
   })
 
   it('leave a product with no quarters as week, month, Later', () => {
