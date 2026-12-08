@@ -583,3 +583,19 @@ double-clicking the current place records a dead visit; Back still mixes walking
 address shows a different zoom than the live view; chips touch card borders at 200%.
 The next build: a small touch on a phone keeps you where you are, the notice never moves the map, and every place
 has one place, one picture and one address.
+
+## Status, round nineteen (after the build)
+Fixed in three streams and merged (the last, MOVE, ran the full browser suite on the final tree with all three:
+1582 checks, all passed):
+- A small touch on a phone keeps you where you are: a swipe starts from the page the finger came down on, moves
+  sideways past 25% or a flick, and leaves a column vertically only once its foot is past mid-map (small drags from
+  every landing that changed the column: 59 of 150 before, 0 now). The phone portfolio springs back to its landing;
+  a swipe that rests on one item names it. A desktop drag that rests on bare ground eases until a card is whole.
+- A click or arrow out of the place moves the place to the card holding the selection, and the view settles on
+  that place's frame, so live and reopened views match. Back only climbs; Escape's step out and Fit no longer leave
+  a way back down except Forward; a double-click on the place records nothing; `?in=all&at=` reveals its product.
+- The white strip under a notice was Chromium's software compositor dropping the map under a fully opaque layer;
+  the notice is now 98% opaque and the strip is gone. Chips keep 6 px off card edges; a lone folded epic lists its
+  items; an empty column says "Nothing here yet".
+Not done: the phone fuzz covers one of the program's twelve products; nothing was tried on a real phone; R7 K7
+still flakes under load.
