@@ -1965,7 +1965,8 @@ class App implements Ctx {
   /**
    * Where a desktop drag that began on an open item rests (landmark): an item's open face, as at item depth every rest is
    * one (1440 and 200%, 8 of 8 drags from the queue rested with no card whole, 200% on Sync's empty band over half the
-   * map): the epic's landing where the epic is the place it now rests in, else the landing of the item drawn nearest the
+   * map): the landing of the epic or the column that is the place it now rests in (1440, a 350 px drag off "Retire the old payout
+   * batches" rested in Done), else the landing of the item drawn nearest the
    * map's centre. Null for any other drag.
    */
   private itemRest(): { view: [number, number, number]; place: number } | null {
@@ -1973,7 +1974,7 @@ class App implements Ctx {
     this.dragItem = -1
     if (began <= 0) return null
     const t = this.backlog.tree, r = this.renderer, c = this.cam, here = this.pannedHere().at(-1)!
-    if (t.nodes[here]?.kind === 'epic') return { view: this.landing(here, true).view, place: here }
+    if (here > 0 && (t.nodes[here].kind === 'epic' || t.nodes[here].cell)) return { view: this.landing(here, true).view, place: here }
     let best = began, gap = Infinity
     for (let i = 1; i < t.nodes.length; i++) {
       if (t.children[i].length || t.nodes[i].cell || t.nodes[i].kind === 'product' || r.innerShown(t.parent[i]) < 0.5) continue

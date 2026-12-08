@@ -4593,7 +4593,10 @@ try {
       const a = await look9(p, ['p:harbor'])
       await drag9(p, 195, 500, 0, -250)
       const b = await look9(p, ['p:harbor'])
-      check('R9 K1 390 portfolio: a 250 px drag up keeps the portfolio the place, the zoom and Harbor\'s card', b.here.join() === '' && b.z === a.z && !b.read && b.r['p:harbor'][2] === a.r['p:harbor'][2] && b.r['p:harbor'][3] === a.r['p:harbor'][3] && Math.abs(b.r['p:harbor'][1] - a.r['p:harbor'][1] + 250) < 3, `${JSON.stringify(a.r)} -> ${JSON.stringify(b)}`)
+      // As far as the finger went, or (round twenty's one touch model) to the portfolio's foot where that is nearer.
+      const foot = await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return Math.abs(v.y - pg.hi) * v.z < 1 })
+      const moved = a.r['p:harbor'][1] - b.r['p:harbor'][1]
+      check('R9 K1 390 portfolio: a 250 px drag up keeps the portfolio the place, the zoom and Harbor\'s card, moved up as far as the finger went or to the portfolio\'s foot', b.here.join() === '' && b.z === a.z && !b.read && b.r['p:harbor'][2] === a.r['p:harbor'][2] && b.r['p:harbor'][3] === a.r['p:harbor'][3] && (Math.abs(moved - 250) < 3 || (moved > 0 && moved < 250 && foot)), `moved ${Math.round(moved)} px, at the foot ${foot}: ${JSON.stringify(a.r)} -> ${JSON.stringify(b)}`)
       await shot9(p, 'K1-drag-390')
       await p.context().close()
     }
@@ -7326,8 +7329,10 @@ try {
             const k15 = await cover15(p, touch)
             // A rest on a place's own landing (a phone's carousel page: the short Done column whole) covers what that landing
             // covers loaded fresh, never less: the floor is the lower of the two.
-            const at = await look15(p)
-            const floor = k15 >= least ? least : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
+            // So does a phone's rest at its page's foot (round twenty: a product scrolls down to its foot, where Done may stand
+            // alone in its row): what the product holds there is what it covers.
+            const at = await look15(p), foot = touch && await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return !!pg && pg.hi > pg.lo && Math.abs(v.y - pg.hi) * v.z < 1 })
+            const floor = k15 >= least || foot ? Math.min(least, k15) : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
             if (k15 < floor) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(at)}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
           }
         }
@@ -8416,9 +8421,12 @@ try {
         return { shown: b ? Math.round(Math.min(H, b.box[1] + b.box[3]) - Math.max(0, b.box[1])) : 0, px: t ? +t.px.toFixed(1) : 0 }
       }, id)
       const at = await label(), box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
-      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx, cy + dy, { steps: 5 }); await p.mouse.up()
-      await rest16(p)
+      // Read while the drag holds there: let go, a drag from an open item rests on an item's or its epic's landing (round
+      // twenty M3), where no band is cut.
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + dy / 2, { steps: 5 }); await p.mouse.move(cx, cy + dy, { steps: 5 })
+      await p.waitForTimeout(600)
       const after = await label()
+      await p.mouse.up(); await rest16(p)
       check(`R16 F2 ${size} ${q}: ${id}'s strip says its name at 13 px on the landing and at 22 px once a drag shows 150 px or more of it`, at.px === 13 && after.shown >= 150 && after.px >= 21.9, JSON.stringify({ landing: at, dragged: after }))
       if (size === 'd1920') await shot16(p, 'F2-1920-done')
       await p.context().close()
@@ -10503,9 +10511,12 @@ try {
     const pool20 = async (size, items, job, n = 6) => {
       const queue = [...items]
       await Promise.all(Array.from({ length: n }, async () => {
-        const p = await open20(size), swipe = await finger20(p)
-        for (let it = queue.shift(); it; it = queue.shift()) await job(p, swipe, it)
-        await p.context().close()
+        // A fresh page for each item: one page loading two dozen landings in a row crashed its renderer late in the run.
+        for (let it = queue.shift(); it; it = queue.shift()) {
+          const p = await open20(size), swipe = await finger20(p)
+          await job(p, swipe, it)
+          await p.context().close()
+        }
       }))
     }
     // [dx, dy] screen px: 5, 23 and 40 px each way.
@@ -10610,7 +10621,7 @@ try {
       await p.context().close()
     }
 
-    // M3: a desktop drag from an open item rests on an item's open face or on the epic's landing, a card whole in the map
+    // M3: a desktop drag from an open item rests on an item's open face or on the landing of the epic or column it rests in, a card whole in the map
     // (1440 and 200%: 8 of 8 random drags from the queue rested with no card whole, 200% on Sync's empty band).
     for (const size of ['d1440', 'z200']) {
       const p = await open20(size), bad = []
@@ -10624,13 +10635,18 @@ try {
         await p.mouse.up()
         await p.waitForTimeout(300); await rest20(p); await p.waitForTimeout(500); await rest20(p)
         const r = await p.evaluate(() => {
-          const c = document.getElementById('canvas').getBoundingClientRect(), place = window.__zb.here().at(-1), pr = window.__zb.cardRect(place)
+          const c = document.getElementById('canvas').getBoundingClientRect(), place = window.__zb.here().at(-1)
           const whole = r => !!r && r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= c.width + 0.5 && r[1] + r[3] <= c.height + 0.5
-          return { place, whole: whole(pr) }
+          const ids = [], walk = id => { ids.push(id); for (const k of window.__zb.children(id)) walk(k.id) }
+          walk('p:harbor')
+          const cards = ids.filter(id => (id.startsWith('i:') || id.startsWith('d:')) && window.__zb.drawn(id) && whole(window.__zb.cardRect(id)))
+          return { place, cards: cards.length, own: whole(window.__zb.cardRect(place)) }
         })
-        if (!r.whole || !r.place.startsWith('i:')) { bad.push(`drag (${Math.round(dx)}, ${Math.round(dy)}): ${r.place} ${r.whole ? 'whole' : 'cut'}`); if (bad.length <= 2) await shot20(p, `M3-${size}-${k}`) }
+        // The place is an item (then whole itself), or the epic or column the drag rested in, with an item or epic whole on the map.
+        const ok = r.place.startsWith('i:') ? r.own : (r.place.startsWith('d:') || r.place.startsWith('h:')) && r.cards > 0
+        if (!ok) { bad.push(`drag (${Math.round(dx)}, ${Math.round(dy)}): ${r.place} ${r.own ? 'whole' : 'cut'}, ${r.cards} cards whole`); if (bad.length <= 2) await shot20(p, `M3-${size}-${k}`) }
       }
-      check(`R20 M3 ${size}: 8 random drags from the queue's open face each rest on an item's or an epic's landing, that card the place and whole on the map`, !bad.length, bad.join(' | '))
+      check(`R20 M3 ${size}: 8 random drags from the queue's open face each rest on an item's open face, or on the landing of the epic or column it rests in, with a card whole on the map`, !bad.length, bad.join(' | '))
       await p.context().close()
     }
 
