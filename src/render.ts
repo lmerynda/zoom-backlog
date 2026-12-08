@@ -727,7 +727,7 @@ export class Renderer {
       const child = kind === 'horizon' || kind === 'done' ? (this.innerShown(first) > 0.02 ? this.bandRow(first) : Math.min(COLUMN_TITLE * this.unitScale(first), BAND_TITLE_PX)) : this.columnName(first)
       // Its own name holds its peers only where its band's name is on the map; else the names inside it do.
       const [, py] = this.screenRect(P)
-      this.placeOwn = py >= -2 ? this.bandTitlePx(P) : Math.min(this.bandTitlePx(P), child)
+      this.placeOwn = py >= -2 || this.stuckBand(P, this.bandTitlePx(P)) ? this.bandTitlePx(P) : Math.min(this.bandTitlePx(P), child)
       return Math.min(this.placeOwn, child)
     }
     const plan = !kids.length ? this.openPlan(P) : null
@@ -1460,8 +1460,13 @@ export class Renderer {
     if (faceA > 0.01) {
       // A card the map's edge cuts lays its face out in its clear part: its name wraps to what shows of it
       // rather than leave a large blank box; only a part too small for the name whole stays bare.
-      const part = this.facePart(i)
-      if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
+      // An item or epic the map's foot alone cuts keeps its whole card's face (its name's size, icon and lines where they
+      // are), the map's foot hiding the rest: 320 Harbor's "Move Export into the note menu" was a 13 px label, 390's
+      // "Keyboard shortcuts in the desktop build" lost its icon and moved left.
+      const [mx, my, mw, mh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
+      const foot = (d.kind === 'item' || d.kind === 'epic') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
+      const part = this.facePart(i, foot)
+      if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: foot ? [mx, my, mw, mh] : [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed })
     }
     // At the strength the card would have unfaded: a faint icon would settle to nothing at rest.
@@ -1681,6 +1686,7 @@ export class Renderer {
     const tall = this.tall ? this.screenRect(this.tall.node) : null
     return this.tree.children[this.tree.parent[i]].filter(c => this.onScreen(c, 4) && !(tall && c !== this.tall!.node && overlap(this.screenRect(c), tall)) && this.faceOpen(c))
   }
+
 
   /**
    * Item i's own open face plan: the scale that fits the most of it (faceScale). Any face but the place's is drawn no
@@ -1911,7 +1917,13 @@ export class Renderer {
     // A long name (nameFit `long`) takes the shared size too, cut in its lines there with "…".
     const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
     // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
-    const size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared
+    let size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared
+    // A long name its room over its foot would cut with "…" steps down to four fifths (as a band's name does, not under its
+    // floor) where that names it whole over its foot: 390 Sync's "Persist the / unsent edit…" left a line blank above "2 quotes".
+    if (own.long(size)) {
+      const floor = (this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : SHRUNK_TITLE_PX) / all.k
+      for (let s = size * 0.96; s >= Math.max(size * 0.8, floor) - 1e-9; s -= size * 0.04) if (own.overFoot(s)) { size = s; break }
+    }
     return { own, size, fit: p.cut ? this.nameFit(i, k, [lw, lh], p) : own }
   }
 
@@ -2006,9 +2018,20 @@ export class Renderer {
     let low = 0
     const below = (role: string, ly: number, size: number, lines: number) => { if (this.shows(i, role)) low = Math.max(low, ly + lines * size * 1.2) }
     // Title with its icon beside the first line.
+    // A whole card's face the map's foot cuts (drawCard): its name keeps the lines its whole card gives it, those the map shows.
+    const edge = !cut && !!o.clip && o.clip[1] + o.clip[3] < o.y + lh * o.k - 0.5
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      const lines = this.text(i, 'title', d.title, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut })
+      let str = d.title, breaks = false
+      if (edge) {
+        // Every line wholly on the map. A sliver that holds its first line only higher up holds it at the foot of the part
+        // that shows (320 Harbor's "Move Export into" at its siblings' 19 px, not a 13 px label).
+        const room = (o.clip![1] + o.clip![3] - o.y) / o.k, all = this.wrap(d.title, size, true, W - lead, maxLines)
+        let shown = Math.floor((room - ly) / (size * 1.2) + 1e-6)
+        if (shown < 1 && room >= size * 1.2) { shown = 1; ly = Math.min(ly, room - size * 1.2) }
+        if (shown < all.length) { str = all.slice(0, Math.max(0, shown)).join('\n'); breaks = true; maxLines = Math.max(1, shown) }
+      }
+      const lines = this.text(i, 'title', str, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut, breaks })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
       if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
       below('title', ly, size, lines)
@@ -2298,6 +2321,25 @@ export class Renderer {
     // tint under them, not a slab: 390 Refunds' landing showed the next column as a 140 px band round 11 px words.
     const quiet = this.cam.w < NARROW_W && f < 1 && this.outside(i) && title * f * o.k * 1.2 * 3 < bh
     if (quiet) band *= PEEK_BAND
+    // A column scrolled so its name passes under the map's top keeps its icon and name at its band size on one line at the
+    // map's top, and its band shrinks to that line: 390 This month after a short drag was a 95 px empty band round a 22 px
+    // name with no icon. Where the band's part on the map is shorter than that line, the strip's label (pinName) names it.
+    if ((d.kind === 'horizon' || d.kind === 'done') && fy + 4 * o.k < -1) {
+      const row = this.bandRow(i), room = (LW - 18) * o.k
+      // Shrunk to fit its line as a band's name is, to four fifths at least (titled).
+      let px = row
+      while (px > row * 0.8 && (this.width(d.title, true) * px) / FONT_PX > room - px * (ICON + ICON_GAP)) px = Math.max(row * 0.8, px - row * 0.04)
+      const pad = Math.max(4, px * 0.25), strip = bandLine(px), lead = px * (ICON + ICON_GAP)
+      if (this.stuckBand(i, px)) {
+        this.text(i, 'htitle', d.title, { ...o, k: 1, x: o.x + 9 * o.k, y: pad, lx: lead, ly: 0, size: px, wrap: (LW - 18) * o.k - lead, maxLines: 1, color: this.titleColor(o), bold: true, lead, whole: true })
+        if (this.shows(i, 'htitle')) {
+          this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, k: 1, x: o.x + 9 * o.k, y: pad, lx: 0, ly: (px * 1.2 - px * ICON) / 2, size: px * ICON })
+          this.frames.push([fx, 0, w, strip])
+          g.rect(fx, 0, w, strip).fill({ color: bandFill(tone), alpha: band })
+          return
+        }
+      }
+    }
     fill()
     const base = { ...o, wrap: LW - 16, lx: 9 }
     // A name that does not fit its line shrinks (to four fifths, not under the band's floor), then takes a second line
@@ -2421,6 +2463,14 @@ export class Renderer {
       const shown = Math.min(fy + bh, this.cam.h) - Math.max(fy, 0), cutY = fy < -0.5 || fy + bh > this.cam.h + 0.5
       for (const px of new Set([cutY ? this.stripPx(i, shown) : PARENT_PX, PARENT_PX])) this.pinName(i, 'hsticky', [fx, fy, w, bh], frame, px)
     }
+  }
+
+  /** Whether column i's band, its top past the map's top, still has the line on the map its name keeps at `px` there (header). */
+  private stuckBand(i: number, px: number): boolean {
+    const kind = this.data[i].kind
+    if (kind !== 'horizon' && kind !== 'done') return false
+    const [, y, , h] = this.screenRect(i)
+    return y < -0.5 && y + headerShare(this.tree, i) * h >= bandLine(px)
   }
 
   /**
@@ -3111,6 +3161,11 @@ const overlap = (a: [number, number, number, number], b: [number, number, number
 function mapPart(r: [number, number, number, number], w: number, h: number): [number, number, number, number] {
   const x0 = Math.max(0, r[0]), y0 = Math.max(0, r[1])
   return [x0, y0, Math.max(0, Math.min(w, r[0] + r[2]) - x0), Math.max(0, Math.min(h, r[1] + r[3]) - y0)]
+}
+
+/** The height in CSS px of the line a column band scrolled past the map's top shrinks to round its `px` name (header). */
+function bandLine(px: number): number {
+  return px * 1.2 + 2 * Math.max(4, px * 0.25)
 }
 
 /** A closed face's insets in its card's units, whether the map's edge cuts it, whether only its foot is cut (`below`), and whether a side is (`side`). */
