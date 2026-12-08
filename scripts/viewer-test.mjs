@@ -11165,6 +11165,41 @@ try {
   }
   // ======== end Round twenty-one PAINT
 
+  // ======== Round twenty-one PAINT P4 guard (passes on the round-twenty tree too: the seeded columns never showed the change):
+  // a phone column scrolled by a finger 20 px at a time keeps every name of its cards, open faces and closed, at one size at
+  // every rest (render.ts closedNames and columnName read items that open by size as open wherever the map's edge is).
+  {
+    const sizesP4 = { p390: { width: 390, height: 844 }, p320: { width: 320, height: 568 } }
+    const restP4 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const runs = []
+    for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:month']]) {
+      const ctx = await browser.newContext({ viewport: sizesP4[size], deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await restP4(p)
+      const cdp = await ctx.newCDPSession(p), { width: W, height: H } = sizesP4[size]
+      const sizes = new Map(), places = new Set(), ys = new Set()
+      for (let k = 0; k <= 8; k++) {
+        if (k) {
+          let T = Date.now() / 1000
+          const t = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: y == null ? [] : [{ x: W / 2, y, id: 1 }] })
+          await t('touchStart', H * 0.6)
+          for (let s = 1; s <= 10; s++) { T += 0.016; await t('touchMove', H * 0.6 - 2 * s) }
+          T += 0.016; await t('touchEnd'); await p.waitForTimeout(300); await restP4(p)
+        }
+        const r = await p.evaluate(() => ({ place: window.__zb.here().at(-1), y: Math.round(window.__zb.view().y * window.__zb.view().z), t: window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle')).map(t => [t.id, +t.px.toFixed(2)]) }))
+        places.add(r.place); ys.add(r.y)
+        for (const [id, px] of r.t) sizes.set(id, (sizes.get(id) ?? new Set()).add(px))
+      }
+      await ctx.close()
+      const varying = [...sizes].filter(([, s]) => s.size > 1).map(([id, s]) => `${id} ${[...s]}`)
+      runs.push({ size, q, ok: places.size === 1 && ys.size >= 2 && sizes.size >= 2 && !varying.length, rests: ys.size, names: sizes.size, varying })
+    }
+    check('R21 P4 390 and 320: a column scrolled by a finger 20 px at a time keeps each card\'s name at one size at every rest', runs.every(r => r.ok), JSON.stringify(runs))
+  }
+  // ======== end Round twenty-one PAINT P4 guard
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
