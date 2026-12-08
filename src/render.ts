@@ -1562,10 +1562,13 @@ export class Renderer {
       const own = this.ownPlan(i)
       if (!own || this.isPlace(i)) return own && { ...own, shared: false }
       // Open faces side by side (an epic's items at 1920) share one text scale, the smallest of theirs, and one top inset:
-      // the place keeps its own, as the others are capped by it.
-      const sibs = this.openSiblings(i).filter(c => c !== i && !this.isPlace(c)).map(c => this.ownPlan(c)).filter(p => !!p)
+      // the place keeps its own, as the others are capped by it. Every sibling that opens at this zoom counts, on the map or
+      // not, each at its whole card's scale: a column moved under a finger keeps one text size from rest to rest (390
+      // Later: names at 21, then 18, then 23.5 px as the cards at its ends came and went).
+      const tall = this.tall ? this.screenRect(this.tall.node) : null
+      const sibs = this.tree.children[this.tree.parent[i]].filter(c => c !== i && !this.isPlace(c) && this.opensBySize(c) && !(tall && c !== this.tall!.node && overlap(this.screenRect(c), tall))).map(c => this.wholeScale(c)).filter(s => !!s)
       if (!sibs.length) return { ...own, shared: false }
-      const kk = Math.min(own.kk, ...sibs.map(p => p.kk))
+      const kk = Math.min(own.kk, ...sibs.map(s => s.kk))
       if (kk >= own.kk - 1e-9) return { ...own, shared: true }
       const d = this.data[i], [a, b] = [false, true].map(two => ({ two, level: this.facePlan(d, own.w, own.h, kk, two).level }))
       return { ...own, kk, ...(b.level > a.level ? b : a), shared: true }
@@ -1679,18 +1682,46 @@ export class Renderer {
     if (hit && hit.frame === this.frameNo) return hit.plan
     const room = this.faceRoom(i)
     let plan: ReturnType<Renderer['ownPlan']> = null
-    if (room) {
-      const top = this.isPlace(i) ? Infinity : Math.min(this.nameCap(i), this.closedShare(this.tree.parent[i])) / 24
-      const f = this.faceScale(this.data[i], room.w, room.h, room.k, top)
-      // A neighbour cut by the view's edge, whose name would be too small to read, keeps its closed face; so does one its
-      // cap draws so small that its summary would not be read: a large card with only a small name says less than its
-      // closed face with its foot.
-      plan = 24 * f.kk < TITLE_PX || (top < Infinity && 16 * f.kk < META_PX) ? null : { x0: room.x0, y0: room.y0, w: room.w, h: room.h, ...f }
+    const whole = room && this.wholeScale(i)
+    if (room && whole) {
+      // A card the map's edge cuts shows less of its face at its whole card's scale (wholeScale), never smaller words.
+      const d = this.data[i], cut = room.w < whole.w - 0.5 || room.h < whole.h - 0.5
+      const f = cut ? { kk: whole.kk, ...[true, false].map(two => ({ two, level: this.facePlan(d, room.w, room.h, whole.kk, two).level })).reduce((a, b) => (b.level >= a.level ? b : a)) } : whole
+      plan = { x0: room.x0, y0: room.y0, w: room.w, h: room.h, kk: f.kk, level: f.level, two: f.two }
     }
     this.ownMemo.set(i, { frame: this.frameNo, plan })
     return plan
   }
   private ownMemo = new Map<number, { frame: number; plan: ReturnType<Renderer['ownPlan']> }>()
+
+  /** Whether item i opens its face at this zoom by its size alone, wherever it sits (faceOpen asks the map's room too). */
+  private opensBySize(i: number): boolean {
+    if (this.tree.children[i].length) return false
+    const [oa, ob] = itemOpenAt(this.cam.w)
+    return smooth(oa, ob, this.screenRect(i)[2]) >= 0.5
+  }
+
+  /**
+   * Item i's open face scale (faceScale) on its whole card as far as the map holds it, w x h px, wherever the card sits: so
+   * a pan never resizes its words (390 Later: names at 21, then 18, then 23.5 px as it was scrolled). Null where its name
+   * would be too small to read there, or where its cap draws it so small that its summary would not be read: a large card
+   * with only a small name says less than its closed face with its foot. Kept while its size, its cap and its words are.
+   */
+  private wholeScale(i: number): { kk: number; level: number; two: boolean; w: number; h: number } | null {
+    const d = this.data[i], [, , cw, ch] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), m = 8
+    const w = Math.min(cw, this.cam.w - 2 * m), h = Math.min(ch, this.cam.h - 2 * m), k = Math.min(cw / lw, ch / lh)
+    const top = this.isPlace(i) ? Infinity : Math.min(this.nameCap(i), this.closedShare(this.tree.parent[i])) / 24
+    const key = `${w.toFixed(2)}|${h.toFixed(2)}|${k.toFixed(5)}|${top}|${this.cam.w < NARROW_W}`
+    let byKey = this.wholeMemo.get(d)
+    if (!byKey) this.wholeMemo.set(d, (byKey = new Map()))
+    if (!byKey.has(key)) {
+      if (byKey.size > 64) byKey.clear()
+      const f = this.faceScale(d, w, h, k, top)
+      byKey.set(key, 24 * f.kk < TITLE_PX || (top < Infinity && 16 * f.kk < META_PX) ? null : { ...f, w, h })
+    }
+    return byKey.get(key)!
+  }
+  private wholeMemo = new WeakMap<NodeData, Map<string, { kk: number; level: number; two: boolean; w: number; h: number } | null>>()
 
   private openFace(i: number, d: NodeData, tone: number, card: Box): boolean {
     const plan = this.openPlan(i)

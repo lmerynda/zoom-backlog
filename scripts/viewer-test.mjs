@@ -10461,6 +10461,28 @@ try {
       check(`R20 P5 ${size} Ledgerly: the empty Later column says "Nothing here yet" and nothing else under its name`, later.length === 1 && later[0] === 'Nothing here yet', JSON.stringify(later))
       await p.context().close()
     }
+
+    // P6: 390 Harbor's Later scrolled by a finger drew its open faces' names at 21.1, then 18.2, then 23.5 px at its rests (the
+    // faces side by side shared the smallest scale of those on the map, each fitted to the part the map's edge left): one
+    // size at every rest while Later is the place. Real touches, a fifth of the map up each (170 px at 390, as Fable's).
+    for (const size of ['p390', 'p320']) {
+      const p = await open20(size, '?in=h:harbor:later'), cdp = await p.context().newCDPSession(p)
+      const { width: W, height: H } = p.viewportSize()
+      const names = () => p.evaluate(() => ({ place: window.__zb.here().at(-1), px: window.__zbText().filter(t => t.role === 'otitle' && t.alpha > 0.5).map(t => +t.px.toFixed(1)) }))
+      const seen = [await names()]
+      for (let k = 0; k < 4; k++) {
+        let T = Date.now() / 1000
+        const t = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: y == null ? [] : [{ x: W / 2, y, id: 1 }] })
+        await t('touchStart', H * 0.7)
+        for (let s = 1; s <= 22; s++) { T += 0.016; await t('touchMove', H * 0.7 - (H * 0.2 * s) / 22) }
+        T += 0.016; await t('touchEnd')
+        await p.waitForTimeout(300); await rest20(p)
+        seen.push(await names())
+      }
+      const later = seen.filter(s => s.place === 'h:harbor:later'), all = new Set(later.flatMap(s => s.px))
+      check(`R20 P6 ${size} Harbor Later: at its landing and each rest of four finger scrolls in it the open faces' names are one size`, later.length >= 3 && later.every(s => s.px.length > 0) && all.size === 1, JSON.stringify(seen))
+      await p.context().close()
+    }
   }
   // ======== end Round twenty PAINT
 
