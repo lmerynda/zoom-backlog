@@ -274,9 +274,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         ...blank, title: horizonName(h), productId: pid, tone: horizonTone(h), horizon: h,
         // A quarter has no plan of its own: its epics say what it is for. One epic's name is already on its card under the
         // band: the band says what the quarter holds instead ("1 epic, 4 items"), never the name twice.
-        // Later is wanted work with no date: it says how much, and "Not planned yet." only while it is empty.
+        // Later is wanted work with no date: it says how much; empty, its foot alone says so ("Not planned yet." over "Nothing
+        // here yet" said it twice).
         goal: plan?.goal ?? (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
-          : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : 'Not planned yet.') : 'No goal set yet.'),
+          : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : '') : 'No goal set yet.'),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         // An empty column says so in words (Ledgerly's Later read "0 epics and items").
         foot: counts[col] ? plural(counts[col], 'epic or item', 'epics and items') : 'Nothing here yet',
