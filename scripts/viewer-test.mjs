@@ -11111,8 +11111,77 @@ try {
     }
     const payEpic21 = await (async () => { const p = await open21('d1440', '?in=h:atlas-payments:2027-Q3'); const id = await p.evaluate(() => window.__zb.children('h:atlas-payments:2027-Q3').map(c => c.id).find(id => window.__zb.children(id).length)); await p.context().close(); return id })()
 
+    {
+      // M1/M2 fuzz: random 2-4 drag sequences from the queue, an epic, a column, a product and the program's Payments epic and
+      // Q3 column, each from where the last rested, at 1440, 1920 and 200% (12 of 72 rested with no card whole on the base,
+      // all after a drag left the view at item zoom; This week at z 19.76 reopened at 6.49).
+      let seed = 21
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const starts = ['i:sync-queue', 'i:e-sync', 'h:harbor:week', 'p:harbor', payEpic21, 'h:atlas-payments:2027-Q3']
+      const runs = Object.keys(V21).filter(s => !V21[s][2]).flatMap(size => starts.map(id => ({ size, id, drags: Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => [Math.round((rnd() - 0.5) * V21[size][0].width * 1.1), Math.round((rnd() - 0.5) * V21[size][0].height * 1.1)]) })))
+      const bad = []
+      let n = 0, scrolls = 0
+      const queue = [...runs]
+      await Promise.all(Array.from({ length: 3 }, async () => {
+        for (let run = queue.shift(); run; run = queue.shift()) {
+          const p = await open21(run.size, `?in=${run.id}`)
+          for (const [k, [dx, dy]] of run.drags.entries()) {
+            const a = await look21(p)
+            await mouse21(p, run.size, dx, dy)
+            const r = await look21(p), o = await reopen21(run.size, r), w = wrong21(a, r, o)
+            n++
+            if (r.place === a.place && Math.abs(Math.log(o.z / r.z)) < 0.005 && o.off > 1.5) scrolls++
+            if (w.length) { bad.push(`${run.size} ${run.id} drag ${k + 1} (${dx}, ${dy}) from ${a.place} z ${a.z.toFixed(2)}: ${r.place} ${w.join(', ')}`); if (bad.length <= 3) await shot21(p, `fuzz-${run.size}-${run.id}-${k}`) }
+          }
+          await p.context().close()
+        }
+      }))
+      check(`R21 M1/M2 d1440, d1920 and z200: ${n} rests of random 2-4 drag sequences from the queue, an epic, a column, a product and the program's Payments epic and Q3 column each have a card whole in the clear map, and a rest that left its place or its zoom is the frame its address reopens within 1.5 px (${scrolls} scrolls within the place at its zoom rest where let go)`, !bad.length && n === runs.reduce((s, r) => s + r.drags.length, 0), `${bad.length} bad: ${bad.slice(0, 5).join(' | ')}`)
 
+      // M1, Opus's repros: 1440 from the queue (-400,0) then (-325,-491); 1920 (-400,0) then (870,-20).
+      for (const [size, drags] of [['d1440', [[-400, 0], [-325, -491], [30, -35]]], ['d1920', [[-400, 0], [870, -20]]]]) {
+        const p = await open21(size, '?in=i:sync-queue'), got = []
+        let ok = true
+        for (const [dx, dy] of drags) {
+          const a = await look21(p)
+          await mouse21(p, size, dx, dy)
+          const r = await look21(p), o = await reopen21(size, r), w = wrong21(a, r, o)
+          got.push(`(${dx},${dy}) ${r.place} z ${r.z.toFixed(2)} ${r.whole} whole, reopened z ${o.z.toFixed(2)} ${o.off.toFixed(1)} px off`)
+          if (w.length) { ok = false; await shot21(p, `repro-${size}-${dx}-${dy}`) }
+        }
+        check(`R21 M1 ${size}: from the queue, drags ${drags.map(d => `(${d})`).join(' then ')} each rest with a card whole and reopen as seen`, ok, got.join(' | '))
+        await p.context().close()
+      }
+    }
 
+    {
+      // M2: at 200% a column-depth drag rested between This week and This month at z 2.4, cards cut on both sides.
+      const p = await open21('z200', '?in=h:harbor:week'), a = await look21(p)
+      await mouse21(p, 'z200', -128, 202)
+      const r = await look21(p), o = await reopen21('z200', r)
+      check('R21 M2 z200: at This week a (-128,202) drag rests on a landing with a card whole, as its address reopens', !wrong21(a, r, o).length && r.place !== '', `${r.place} z ${r.z.toFixed(2)} ${r.whole} whole; reopened ${o.place} z ${o.z.toFixed(2)} ${o.off.toFixed(1)} px off`)
+      if (wrong21(a, r, o).length) await shot21(p, 'M2-z200')
+      await p.context().close()
+    }
+
+    {
+      // M3: at 200% a drag off an open item that rests in its column lands in the column's own layout, its epics folded as
+      // ?in=h:harbor:week draws them (the epic was left open, tall, at coordinates the address never opens).
+      const bad = []
+      for (const [dx, dy] of [[300, -200], [350, -100], [400, 0]]) {
+        const p = await open21('z200', '?in=i:sync-queue')
+        await mouse21(p, 'z200', dx, dy)
+        const r = await look21(p)
+        if (r.place === 'h:harbor:week') {
+          const q = await open21('z200', r.url), cut = await Promise.all([p, q].map(x => x.evaluate(() => ({ open: window.__zb.open('i:e-sync'), rect: window.__zb.cardRect('i:e-sync') }))))
+          await q.context().close()
+          const off = Math.max(...cut[0].rect.map((v, j) => Math.abs(v - cut[1].rect[j])))
+          if (!(off <= 1.5) || Math.abs(cut[0].open - cut[1].open) > 0.01) bad.push(`(${dx},${dy}) Sync ${cut[0].rect.map(Math.round)} open ${cut[0].open.toFixed(2)}, reopened ${cut[1].rect.map(Math.round)} open ${cut[1].open.toFixed(2)}`)
+        } else bad.push(`(${dx},${dy}) rested in ${r.place}, not This week`)
+        await p.context().close()
+      }
+      check('R21 M3 z200: drags off the queue that rest in This week draw Sync as ?in=h:harbor:week does, folded and in the same spot within 1.5 px', !bad.length, bad.join(' | '))
+    }
 
     /** Real touches (CDP) stamped `ms` apart through `pts` [dx, dy] offsets from (x, y), held `hold` ms before lifting. */
     const touch21 = async p => {
@@ -11195,6 +11264,7 @@ try {
     }
   }
   // ======== end Round twenty-one MOVE
+
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

@@ -1847,6 +1847,7 @@ class App implements Ctx {
       return
     }
     this.panned = true
+    this.dragFrom = from.here ? t.byId.get(from.here) ?? 0 : 0
     this.landmarked = false; this.carded = false
     this.places.record(from, from, true)
   }
@@ -1869,9 +1870,17 @@ class App implements Ctx {
    * zoom; the place then follows what it shows, as after any drag.
    */
   private landmark() {
+    this.lookAtRest()
+    // The place the drag began in is asked about until its rest is final: an ease below (a card brought whole) can take the
+    // view into another place, which then rests on its landing (1920: a drag from This week eased a card in and rested in
+    // This month, 74 px off its frame).
+    if (!this.panned) this.dragFrom = -1
+  }
+
+  private lookAtRest() {
     // A phone's drag rests as its one touch model says (camera.ts TOUCH): on a page, never between two, never past its foot.
-    // A desktop drag from an open item rests on an item's open face, or on the epic's landing where it is the place now.
-    const page = this.swipeRest() ?? this.itemRest()
+    // A desktop or 200% drag that leaves the place it began in, or its zoom, rests on a landing (deskRest).
+    const page = this.swipeRest() ?? this.deskRest()
     if (page) {
       const c = this.cam, v = page.view, t = this.backlog.tree
       const end = Math.hypot(v[0] - c.x, v[1] - c.y) * c.z >= 0.5 || Math.abs(Math.log(v[2] / c.z)) > 1e-6 ? this.flyToView(v, App.PAGE_MS) : [c.x, c.y, c.z] as [number, number, number]
@@ -1906,10 +1915,11 @@ class App implements Ctx {
       }
       const x0 = Math.min(...areas.map(a => a[0])), y0 = Math.min(...areas.map(a => a[1]))
       const span: Rect = [x0, y0, Math.max(...areas.map(a => a[0] + a[2])) - x0, Math.max(...areas.map(a => a[1] + a[3])) - y0]
-      // A desktop rest over a mostly bare map shows one card whole, clear of the minimap, else eases the least way to one
-      // (1440 Q3 2027 at z 20: two folded epics cut off the left edge and a quarter's header under the minimap, 6% of the
-      // stage), then is looked at once more.
-      const seen = !phone && !portfolio && !this.carded && coverShare(cards, span) < 0.3 ? wholeCardPan(cards, areas) : null
+      // A desktop rest shows one card whole, clear of the minimap, else eases the least way to one (1440 Q3 2027 at z 20: two
+      // folded epics cut off the left edge and a quarter's header under the minimap, 6% of the stage; a scroll down Atlas
+      // Payments' Q3 left its one epic under the minimap and off the left edge over a well-covered map), then is looked at
+      // once more.
+      const seen = !phone && !portfolio && !this.carded ? wholeCardPan(cards, areas) : null
       if (seen) {
         this.flyToView([this.cam.x - seen[0] / this.cam.z, this.cam.y - seen[1] / this.cam.z, this.cam.z])
         this.carded = true
@@ -1923,7 +1933,10 @@ class App implements Ctx {
       // trading them for bands (the 30% pan there took 28% of epics off the stage for This month's band).
       const least = Math.min(0.15, coverShare(cards, span)), bands = phone ? null : fillPan(faces, area, 0.3, 12, span)
       const fill = phone ? fillPan(faces, area, 0.55, 12, span) : fillPan(cards, area, 0.15, 12, span) ?? (bands && coverShare(cards, span, ...bands) >= least ? bands : null)
-      if (fill) this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
+      if (fill) {
+        this.flyToView([this.cam.x - fill[0] / this.cam.z, this.cam.y - fill[1] / this.cam.z, this.cam.z])
+        if (!this.landmarked) { this.landmarked = true; this.panned = true }
+      }
       return
     }
     const tall = Math.max(...areas.map(a => a[3])), spots: Rect[] = []
@@ -2033,35 +2046,45 @@ class App implements Ctx {
     return { view, place: shown >= 0.5 * Math.min(hh * view[2], tall) - 0.5 ? sw.place : r.page.i }
   }
 
-  /** The open item a desktop drag began on, at its landing's zoom (a phone's drags rest by its pages); -1 for any other drag. */
-  private dragItem = -1
-  private itemStart(): number {
-    const t = this.backlog.tree, place = this.where().at(-1)!
-    if (matchMedia(PHONE).matches || place <= 0 || t.children[place].length) return -1
-    return Math.abs(Math.log(this.landing(place).view[2] / this.cam.z)) < 0.02 ? place : -1
-  }
+  /** The place a desktop or 200% drag began in (a phone's drags rest by its pages); -1 for none. Read once, where it rests (deskRest). */
+  private dragFrom = -1
 
   /**
-   * Where a desktop drag that began on an open item rests (landmark): an item's open face, as at item depth every rest is
-   * one (1440 and 200%, 8 of 8 drags from the queue rested with no card whole, 200% on Sync's empty band over half the
-   * map): the landing of the epic or the column that is the place it now rests in (1440, a 350 px drag off "Retire the old payout
-   * batches" rested in Done), else the landing of the item drawn nearest the
-   * map's centre. Null for any other drag.
+   * Where a desktop or 200% drag rests (landmark) that left the place it began in, or whose zoom is not the landing zoom of
+   * the place it rests in: on a landing, framed as that place's address reopens it (linkFrame), so a card is whole and the
+   * address reopens what is seen. A column or an epic is its own landing; a product the view is deeper than (bare ground
+   * between its columns at an item's zoom) gives way to the card drawn nearest the map's centre whose landing is nearest
+   * this zoom: an item's open face at item depth. A drag within the place it began in, at that place's zoom, is a scroll and
+   * rests where let go. (1440: from the queue, (-400,0) then (-325,-491) rested in This week at z 19.76, every card cut,
+   * which reopened at 6.49; 200%: from This week a (-128,202) drag rested between This week and This month at z 2.4,
+   * cards cut on both sides.) Null for a drag it does not take.
    */
-  private itemRest(): { view: [number, number, number]; place: number } | null {
-    const began = this.dragItem
-    this.dragItem = -1
-    if (began <= 0) return null
+  private deskRest(): { view: [number, number, number]; place: number } | null {
+    const began = this.dragFrom
+    if (began < 0 || matchMedia(PHONE).matches) return null
     const t = this.backlog.tree, r = this.renderer, c = this.cam, here = this.pannedHere().at(-1)!
-    if (here > 0 && (t.nodes[here].kind === 'epic' || t.nodes[here].cell)) return { view: this.landing(here, true).view, place: here }
-    let best = began, gap = Infinity
-    for (let i = 1; i < t.nodes.length; i++) {
-      if (t.children[i].length || t.nodes[i].cell || t.nodes[i].kind === 'product' || r.innerShown(t.parent[i]) < 0.5) continue
-      const [x, y, w, hh] = r.screenRect(i), d = Math.hypot(Math.max(x - c.w / 2, 0, c.w / 2 - x - w), Math.max(y - c.h / 2, 0, c.h / 2 - y - hh))
-      if (d < gap) { gap = d; best = i }
+    if (here <= 0) return null
+    const depth = (i: number) => Math.abs(Math.log(this.linkFrame(i, -1).view()[2] / c.z))
+    const off = depth(here)
+    if (here === began && off < 0.02) return null
+    let place = here
+    if (t.nodes[here].kind === 'product' && this.linkFrame(here, -1).view()[2] < c.z / 1.02) {
+      let best = -1, score = [Infinity, Infinity]
+      for (let i = 1; i < t.nodes.length; i++) {
+        if (t.nodes[i].kind === 'product' || r.innerShown(t.parent[i]) < 0.5 || !t.isAncestor(here, i)) continue
+        const [x, y, w, hh] = r.screenRect(i)
+        if (x > c.w || y > c.h || x + w < 0 || y + hh < 0) continue
+        const d = depth(i), gap = Math.hypot(Math.max(x - c.w / 2, 0, c.w / 2 - x - w), Math.max(y - c.h / 2, 0, c.h / 2 - y - hh))
+        // Depths within a fifth of each other count alike: the nearest of those to the centre.
+        const sc = [Math.round(d / 0.2), gap]
+        if (sc[0] < score[0] || (sc[0] === score[0] && sc[1] < score[1])) { score = sc; best = i }
+      }
+      if (best > 0) place = best
     }
-    const l = this.landing(best)
-    return { view: l.view, place: l.node }
+    // The place's own layout (a column at 200% draws its epics folded, as ?in=<column> does; an epic open), then its frame.
+    this.ensureFor(place)
+    const s = r.selected, f = this.linkFrame(place, s > 0 && t.isAncestor(place, s) ? s : -1)
+    return { view: f.view(), place: f.node }
   }
 
   /**
@@ -2211,7 +2234,7 @@ class App implements Ctx {
     // Where the first finger came down: on the page, the last spot it moved to, and the world point under it, which a
     // tap selects even if the map moved under the finger meanwhile.
     let down: { x: number; y: number; t: number; px: number; py: number; wx: number; wy: number } | null = null
-    let vx = 0, vy = 0, lastMove = 0, paging: PageStart | null = null, itemDown = -1
+    let vx = 0, vy = 0, lastMove = 0, paging: PageStart | null = null, placeDown = -1
     /** The finger's last spots across the page in a drag, with when (the events' time): a swipe's speed is read off its last SWIPE_WINDOW ms. */
     let track: [number, number, number][] = []
     canvas.addEventListener('wheel', e => {
@@ -2231,15 +2254,15 @@ class App implements Ctx {
     let pinched = false
     let lastTap = { t: -Infinity, x: 0, y: 0 }
     let lastType = 'mouse'
-    // A live change laid out while a finger is down (swap): the world points held, the pages and the open item a drag began
+    // A live change laid out while a finger is down (swap): the world points held, the pages and the place a drag began
     // on are carried over to the new layout, so it rests as it would have with no change.
     this.relaid = (map, k, old) => {
       const id = (i: number) => (i > 0 ? this.backlog.tree.byId.get(old.nodes[i].id) ?? -1 : i)
-      if (!map) { paging = null; itemDown = -1; return }
+      if (!map) { paging = null; placeDown = -1; return }
       if (down) [down.wx, down.wy] = map(down.wx, down.wy)
       if (pinch) { [pinch.wx, pinch.wy] = map(pinch.wx, pinch.wy); pinch.z0 /= k }
       if (paging) paging = this.rebasePages(paging, map, k, old)
-      itemDown = id(itemDown)
+      placeDown = id(placeDown)
     }
     const local = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
     const pair = () => { const [a, b] = [...pts.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) } }
@@ -2281,7 +2304,7 @@ class App implements Ctx {
       const at = local(e), [wx, wy] = this.cam.toWorld(at.x, at.y)
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, px: e.clientX, py: e.clientY, wx, wy }
       this.moved = 0; vx = vy = 0
-      paging = this.pageStart(); itemDown = paging ? -1 : this.itemStart()
+      paging = this.pageStart(); placeDown = paging ? -1 : this.where().at(-1)!
       track = [[e.timeStamp, e.clientX, e.clientY]]
       this.swipe = null
     })
@@ -2355,7 +2378,7 @@ class App implements Ctx {
         // before lifting): read over the whole touch, a single 25 px move stamped a moment after the press counted as a flick.
         const speed = (k: 1 | 2) => { const [a, c = track[0]] = track; return e.timeStamp - c[0] > App.SWIPE_WINDOW || c[0] - a[0] <= 0 ? 0 : (c[k] - a[k]) / (c[0] - a[0]) }
         this.swipe = paging && { ...paging, liftY: this.cam.y, vx: sideways ? speed(1) : 0, vy: sideways ? 0 : speed(2), sideways }
-        this.dragItem = itemDown
+        this.dragFrom = placeDown
         this.panned = true
         this.landmarked = false; this.carded = false
       }
