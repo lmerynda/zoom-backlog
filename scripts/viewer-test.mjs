@@ -10441,7 +10441,7 @@ try {
   {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
-    const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], w1000: [{ width: 1000, height: 640 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const rest20 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open20 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes20[size]
@@ -10460,6 +10460,36 @@ try {
       const later = await p.evaluate(() => window.__zbText().filter(t => t.id === 'h:ledgerly:later' && t.alpha > 0.5 && t.role !== 'title' && t.role !== 'htitle').map(t => t.text))
       check(`R20 P5 ${size} Ledgerly: the empty Later column says "Nothing here yet" and nothing else under its name`, later.length === 1 && later[0] === 'Nothing here yet', JSON.stringify(later))
       await p.context().close()
+    }
+
+    // P2: a wide map's "+1 link" stub kept only chipSpot's 1 px off a card its line does not leave (1000 x 640 Harbor's This
+    // week panned: 1.1 px over Move Export's top, 3.4 px beside Share a note): 6 px, as every chip keeps. Two such views,
+    // then seeded pans from twelve landings.
+    {
+      const gaps = p => p.evaluate(() => {
+        const cards = window.__zbCards()
+        const gap = (a, c) => { const dx = Math.max(c[0] - a[0] - a[2], a[0] - c[0] - c[2], 0), dy = Math.max(c[1] - a[1] - a[3], a[1] - c[1] - c[3], 0); return dx > 0 || dy > 0 ? Math.hypot(dx, dy) : -1 }
+        return window.__zbChips().filter(c => c.stub).map(c => ({ text: c.text, near: c.near, gap: Math.min(...cards.filter(k => k.id !== c.near).map(k => gap(c.pill, k.box))) }))
+      })
+      const panTo = async (p, x, y) => { const v = await p.evaluate(() => window.__zb.view()); await p.evaluate(([dx, dy]) => window.__zbPan(dx, dy), [(v.x - x) * v.z, (v.y - y) * v.z]); await p.waitForTimeout(150) }
+      const stubs = [], close = []
+      for (const [x, y] of [[121.486, 202.145], [192.214, 292.747]]) {
+        const p = await open20('w1000', '?in=h:harbor:week')
+        await panTo(p, x, y)
+        for (const s of await gaps(p)) { stubs.push(s); if (s.gap < 5.99) close.push(`(${x}, ${y}) ${s.text} near ${s.near} ${s.gap.toFixed(1)} px`) }
+        await p.context().close()
+      }
+      let seed = 7
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+      for (const q of ['?in=i:sync-queue', '?in=i:e-sync', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:dark-flash', '?in=i:e-share', '?in=p:harbor', '?in=i:sync-merge', '?in=h:atlas-payments:2027-Q3', '?in=i:it-paym-e3', '?in=p:atlas-payments', '?in=h:harbor:later']) {
+        const p = await open20('w1000', q)
+        for (let k = 0; k < 12; k++) {
+          if (k) { await p.evaluate(([dx, dy]) => window.__zbPan(dx, dy), [(rnd() - 0.5) * 900, (rnd() - 0.5) * 700]); await p.waitForTimeout(120) }
+          for (const s of await gaps(p)) { stubs.push(s); if (s.gap < 5.99) close.push(`${q} pan ${k}: ${s.text} near ${s.near} ${s.gap.toFixed(1)} px`) }
+        }
+        await p.context().close()
+      }
+      check('R20 P2 1000 x 640: every wide map "+N link" stub keeps 6 px off every card its line does not leave', stubs.length >= 1 && !close.length, close.join(' | ') || `${stubs.length} stubs`)
     }
 
     // P6: 390 Harbor's Later scrolled by a finger drew its open faces' names at 21.1, then 18.2, then 23.5 px at its rests (the
