@@ -342,37 +342,66 @@ interface Flight {
 /** A view as its centre x, y and its width, in world units. */
 type View = [number, number, number]
 
-/** A card a swipe on a phone can rest on, as a carousel's page: its card, its landing's centre x and zoom, and its world top and foot. */
-export interface Page { i: number; x: number; z: number; top: number; foot: number }
+/** The kinds of place a finger's drag on a phone can begin at, each a page of TOUCH's. */
+export type PageKind = 'portfolio' | 'product' | 'column' | 'epic' | 'item'
 
 /**
- * A swipe past this share of the clear width, or let go faster than SWIPE_FAST px/ms across, goes on to the next page; a
- * scroll past SCROLL_SHARE of the clear height beyond where its page rests (a page taller than the map: its foot past
- * mid-map) goes on to the next row.
+ * The phone's one touch model, a row per kind of place (docs/design.md, "Touch on a phone"). A drag on a phone rests on a
+ * page: the place it began at, or one of the pages beside it (`pages`: itself alone, or the cards under the same card that
+ * land at its zoom across the map). Across (`across`), a carousel goes on to the next page in its row past SWIPE_SHARE of
+ * the width or on a real flick, else springs back; a place one page wide springs back to its landing x. Down and up every
+ * page scrolls freely between its top and its foot and rests where let go; it goes on (`onward`) to the row that way only
+ * once dragged SCROLL_SHARE of the map past where it rests (a page taller than the map: its foot, or top, past mid-map).
+ * Patched kind by kind, each fix moved the defect one level up (round eighteen columns rested between pages, nineteen
+ * short columns changed place, twenty a product threw the view back up and a 23 px touch changed product).
  */
-export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3, SCROLL_SHARE = 0.5
+export const TOUCH: Readonly<Record<PageKind, { pages: 'itself' | 'siblings'; across: 'carousel' | 'spring'; onward: boolean }>> = {
+  /** The whole portfolio, its products two across (a phone's fit): one page, scrolled down its height. */
+  portfolio: { pages: 'itself', across: 'spring', onward: false },
+  /** A product read by width: the products one under another, each one page wide. */
+  product: { pages: 'siblings', across: 'spring', onward: true },
+  /** A column across the map: 390 This week and This month side by side, Later and Done under them; 320 one under another. */
+  column: { pages: 'siblings', across: 'carousel', onward: true },
+  /** An epic across the map, its column's epics under it. */
+  epic: { pages: 'siblings', across: 'carousel', onward: true },
+  /** An open item: the items of its epic or column, in rows across the map. */
+  item: { pages: 'siblings', across: 'carousel', onward: true },
+}
 
 /**
- * A drag a finger made over a phone's pages: the page it began on (`from`) and the view's centre x then (`fromX`,
- * world); the view's centre y at which `from` rests from where the view is now (`restY`, world: its landing's, or where
- * a page taller than the map was scrolled to); how fast it was let go across (`vx`, screen px/ms, positive as the finger
- * moved right); and whether it went more across than down (`sideways`).
+ * A card a drag on a phone can rest on, a carousel's page: its card and kind, its landing's centre x and zoom, its world top
+ * and foot, and the centre heights it rests between (world): `lo` its landing's (top first), `hi` where its foot meets the
+ * clear map's foot (`lo` where it is no taller than the map).
  */
-export interface Swipe { from: Page; fromX: number; restY: number; vx: number; sideways: boolean }
+export interface Page { i: number; kind: PageKind; x: number; z: number; top: number; foot: number; lo: number; hi: number }
 
 /**
- * The page a drag on a phone rests on, as a carousel does (390, a 30% swipe rested with This week cut 105 px off the
- * left and This month cut on the right). Every choice starts from the page the drag began on, never from where the
- * view's centre is: a page shorter than half the map has the next row under the centre (390, a 40 px nudge on Q3 2027,
- * 308 px tall, rested on Q3 2028 under it; 59 of 150 small drags from a column's landing changed the column).
- * Sideways, past SWIPE_SHARE of the clear width `w` (screen px) from where it began, or let go faster than SWIPE_FAST
- * across, it goes to the next page that way in that page's row; short of that, or with none that way, back to it.
- * Down or up, it stays on its page until scrolled past where that page rests by SCROLL_SHARE of the clear height `h`;
- * then it goes to the row that way nearest the view's centre (x, y world, zoom z), on the page in it nearest the one it
- * left. A map one page wide (320: the columns one under another; a phone's portfolio) springs back across.
+ * A swipe past this share of the clear width, or a flick (FLICK_PX or more across, let go faster than SWIPE_FAST px/ms),
+ * goes on to the next page; a scroll past SCROLL_SHARE of the clear height beyond where its page rests goes on to the next row.
  */
-export function swipePage(pages: readonly Page[], s: Swipe, x: number, y: number, z: number, w: number, h: number): Page {
-  const eps = 1 / z, from = s.from
+export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3, SCROLL_SHARE = 0.5, FLICK_PX = 48
+
+/**
+ * A drag a finger made over a phone's pages: the page it began on (`from`) and the view's centre then (`fromX`, `fromY`,
+ * world); the view's centre height where the finger lifted (`liftY`, world: a scroll glides on from there); how fast it was
+ * let go across (`vx`, screen px/ms, positive as the finger moved right); and whether it went more across than down
+ * (`sideways`).
+ */
+export interface Swipe { from: Page; fromX: number; fromY: number; liftY: number; vx: number; sideways: boolean }
+
+/** Where a drag on a phone rests: the page, and the view's centre there (world; at the page's zoom). */
+export interface TouchRest { page: Page; x: number; y: number }
+
+/**
+ * Where a drag on a phone rests (TOUCH), the view's centre now (after any glide) at (x, y) world, zoom z, the clear map `w` x `h` screen px.
+ * Every choice starts from the page the drag began on, never from where the view's centre is (a page shorter than half the
+ * map has the next row under its centre). Across, its height is the one it began at; it rests at its page's landing x.
+ * Down or up, it rests where let go within its page's heights, so never further back than where the drag began, and never
+ * past the page's top or foot; on to the next row, on the page in it nearest the one it left, at its top going down and its
+ * foot going up.
+ */
+export function touchRest(pages: readonly Page[], s: Swipe, x: number, y: number, z: number, w: number, h: number): TouchRest {
+  const eps = 1 / z, from = s.from, rule = TOUCH[from.kind]
   const rows: Page[][] = []
   for (const p of [...pages].sort((a, b) => a.top - b.top)) {
     const r = rows.find(r => Math.abs(r[0].top - p.top) <= eps)
@@ -381,20 +410,27 @@ export function swipePage(pages: readonly Page[], s: Swipe, x: number, y: number
   }
   for (const r of rows) r.sort((a, b) => a.x - b.x)
   const k = rows.findIndex(r => r.some(p => p.i === from.i)), row = k < 0 ? [from] : rows[k]
+  const clamp = (v: number, p: Page) => Math.min(Math.max(v, p.lo), p.hi)
+  // On its own page the heights it rests between take in where it began: a drag never throws the view back past that.
+  const own = (v: number): TouchRest => ({ page: from, x: from.x, y: Math.min(Math.max(v, Math.min(from.lo, s.fromY)), Math.max(from.hi, s.fromY)) })
+  const on = (p: Page, v: number): TouchRest => (p.i === from.i ? own(v) : { page: p, x: p.x, y: clamp(v, p) })
   if (s.sideways) {
-    const moved = (x - s.fromX) * z
-    const dir = Math.abs(s.vx) > SWIPE_FAST ? -Math.sign(s.vx) : Math.abs(moved) > SWIPE_SHARE * w ? Math.sign(moved) : 0
-    if (!dir) return from
+    const moved = (x - s.fromX) * z, flick = Math.abs(s.vx) > SWIPE_FAST && Math.abs(moved) >= FLICK_PX && Math.sign(moved) === -Math.sign(s.vx)
+    const dir = rule.across === 'spring' ? 0 : flick ? -Math.sign(s.vx) : Math.abs(moved) > SWIPE_SHARE * w ? Math.sign(moved) : 0
+    if (!dir) return own(s.fromY)
     // On from the page it began on, and from wherever the view has got to past that (a swipe over a whole page and more).
-    if (dir > 0) return row.find(p => p.x > from.x + eps && p.x >= x - eps) ?? row.at(-1)!
-    return [...row].reverse().find(p => p.x < from.x - eps && p.x <= x + eps) ?? row[0]
+    const to = dir > 0 ? row.find(p => p.x > from.x + eps && p.x >= x - eps) ?? row.at(-1)! : [...row].reverse().find(p => p.x < from.x - eps && p.x <= x + eps) ?? row[0]
+    return on(to, s.fromY)
   }
-  const over = (y - s.restY) * z
-  const ahead = k < 0 || Math.abs(over) <= SCROLL_SHARE * h ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
-  if (!ahead.length) return from
-  const off = (r: Page[]) => Math.max(0, r[0].top - y, y - Math.max(...r.map(p => p.foot)))
+  // On to the next row only as far as the finger took it: a glide after it runs on within the page it rests on.
+  const over = (s.liftY - clamp(s.liftY, from)) * z
+  const ahead = !rule.onward || k < 0 || Math.abs(over) <= SCROLL_SHARE * h ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
+  if (!ahead.length) return own(y)
+  const off = (r: Page[]) => Math.max(0, r[0].top - s.liftY, s.liftY - Math.max(...r.map(p => p.foot)))
   const to = ahead.reduce((b, r) => (off(r) < off(b) - eps ? r : b))
-  return to.reduce((b, p) => (Math.abs(p.x - from.x) < Math.abs(b.x - from.x) ? p : b))
+  // It comes in at the edge it was reached by: going down at its top, up at its foot.
+  const p = to.reduce((b, p) => (Math.abs(p.x - from.x) < Math.abs(b.x - from.x) ? p : b))
+  return { page: p, x: p.x, y: over > 0 ? p.lo : p.hi }
 }
 
 type Box = readonly [number, number, number, number]

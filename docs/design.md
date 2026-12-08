@@ -196,6 +196,15 @@ crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed 
 During a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing is refitted: the world stays pinned
 to the page, so a tap selects the card that was under the finger at touch-down and a notch zooms by its usual step.
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
+Touch on a phone is one model, a row per kind of place (`TOUCH` and `touchRest` in `src/zoom/camera.ts`, council round
+twenty): a drag rests on a page, the place it began at or a card beside it that lands at its zoom across the map (the
+portfolio alone; the products one under another; a product's columns; a column's epics; an epic's items). Across, a
+carousel goes on to the next page past a quarter of the width or on a flick (48 px or more, let go faster than 0.3 px/ms
+between the finger's last two moments), else springs back; the portfolio and a product, one page wide, always spring
+back to their landing x. Down and up every page scrolls freely between its top and its foot and rests where let go, never
+further back than where the drag began; it goes on to the row that way only once the finger has taken it half the map
+past where it rests (a page taller than the map: its foot, or top, past mid-map), resting at that page's top (or foot).
+A desktop drag from an open item rests on an item's open face, or on the epic's landing where the epic is then the place.
 Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
 whole product the view is in (its label says "Fit: the whole product in view"), then the whole portfolio ("Fit: everything in view").
 The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at
