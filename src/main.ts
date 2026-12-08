@@ -1024,11 +1024,14 @@ class App implements Ctx {
     // A card in another place (the next column, the next open item) takes the view to that place's frame, as its
     // address opens it (settlePlace).
     if (dest !== place) { this.settlePlace(dest, next); return }
-    // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
-    // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
-    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
-    // otherwise pass the place to a card it crosses.
-    const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+    // At the place's own zoom the view rests on the frame its address opens (linkFrame), so the picture live is the one
+    // reopened (200%: up This month's tall column the view stayed 142 px below where ?in=h:harbor:month&at=i:tablet-crash
+    // opens). At any other zoom a card out of the clear map is brought into it by the least pan, each axis on its own
+    // (logic.ts revealView): a column taller than the map read from its top, and an axis it already lies inside never
+    // moved. The zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and
+    // would otherwise pass the place to a card it crosses.
+    const f = this.linkFrame(place, next), framed = f.node === place ? f.view() : null
+    const v = framed && Math.abs(Math.log(framed[2] / this.cam.z)) < 1e-3 ? framed : revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
     if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
   }
 
