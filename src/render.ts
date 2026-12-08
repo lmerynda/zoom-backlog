@@ -3058,10 +3058,14 @@ export class Renderer {
     this.ring = box ? { id: this.data[sel].id, dashed: sel !== this.selected, under: under(sel), box } : null
   }
 
-  /** Whether card i's ring, 9 px past it, lies wholly off the map: the card is round all of it. */
+  /**
+   * Whether card i's ring, 9 px past it, lies off the map but for its foot: the card is round the map's width from above its
+   * top. Its foot alone is no ring, only a line across the map (390, the queue's landing with its epic selected: two 10 px
+   * ends beside the open item, mid-map).
+   */
   private aroundMap(i: number): boolean {
-    const [x, y, w, h] = this.screenRect(i)
-    return x - 9 < 0 && y - 9 < 0 && x + w + 9 > this.cam.w && y + h + 9 > this.cam.h
+    const [x, y, w] = this.screenRect(i)
+    return x - 9 < 0 && y - 9 < 0 && x + w + 9 > this.cam.w
   }
 
   /**

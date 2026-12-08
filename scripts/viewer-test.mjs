@@ -10492,6 +10492,18 @@ try {
       check('R20 P2 1000 x 640: every wide map "+N link" stub keeps 6 px off every card its line does not leave', stubs.length >= 1 && !close.length, close.join(' | ') || `${stubs.length} stubs`)
     }
 
+    // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two
+    // 10 px line ends at the map's edges, mid-map, and nothing named the epic. A ring is drawn where more than its foot shows
+    // (round the strip that names it at 1440), else not at all.
+    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+      const p = await open20(size, '?in=i:sync-queue&at=i:e-sync')
+      const r = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected() }))
+      const box = r.ring?.box
+      check(`R20 P4 ${size}: the epic selected behind its open item is ringed with its top on the map, or not at all`, r.sel === 'i:e-sync' && (r.ring === null || box[1] >= 0), JSON.stringify(r))
+      if (size === 'd1440') check('R20 P4 1440: there it is still ringed round the strip that names it', !!box && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
+      await p.context().close()
+    }
+
     // P6: 390 Harbor's Later scrolled by a finger drew its open faces' names at 21.1, then 18.2, then 23.5 px at its rests (the
     // faces side by side shared the smallest scale of those on the map, each fitted to the part the map's edge left): one
     // size at every rest while Later is the place. Real touches, a fifth of the map up each (170 px at 390, as Fable's).
