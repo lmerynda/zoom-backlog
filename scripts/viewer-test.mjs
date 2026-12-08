@@ -302,14 +302,17 @@ try {
 
   // ---- back
   const sel = () => page.evaluate(() => window.__zb.selected())
-  // The move flew to the card in its new place (a step of its own), so Back goes to it as it was first, then to before the search.
+  // The move flew to the card in its new place (a step of its own); Back climbs from there, never sideways to where it was
+  // before the move (round twenty N1: every Back press is a step up).
   await page.locator('#canvas').focus()
+  const moved = await here()
   await page.keyboard.press('Backspace')
   await settle()
-  check('Back returns to the moved card as it was before the move', (await sel()) === 'i:dark-flash', String(await sel()))
+  const climbed = await here()
+  check('Back from the moved card climbs a level or more, never sideways to where it was before the move', climbed.length < moved.length, `${moved.join('/')} > ${climbed.join('/')}`)
   await page.keyboard.press('Backspace')
   await settle()
-  check('Back leaves the searched card', (await sel()) !== 'i:dark-flash', String(await sel()))
+  check('Back leaves the searched card', (await sel()) !== 'i:dark-flash' && (await here()).length < climbed.length, `${String(await sel())} ${(await here()).join('/')}`)
 
   // ---- conflict: a stale edit is refused and shown as a notice
   await page.keyboard.press('/')
@@ -8165,7 +8168,7 @@ try {
       return p
     }
     const shot16 = (p, name) => p.screenshot({ path: `${SHOTS}/R16C-${name.replace(/\W+/g, '-')}.png` })
-    const look16 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search), log: document.getElementById('log-title').textContent, title: document.querySelector('#details .title')?.textContent ?? '', back: !document.getElementById('btn-back').disabled }))
+    const look16 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', depth: window.__zb.here().length, sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search), log: document.getElementById('log-title').textContent, title: document.querySelector('#details .title')?.textContent ?? '', back: !document.getElementById('btn-back').disabled }))
     /**
      * Page point on the minimap of a card's centre (an id), of a share of the minimap ([fx, fy]), or ('black') of the
      * black between products nearest its lower right corner, 6 px or more from every product, as the minimap draws the world.
@@ -8200,7 +8203,8 @@ try {
 
     // C1: with Harbor's queue selected, a click on Ledgerly's This month in the minimap, or a drag of the view there let
     // go, lands in Ledgerly with nothing of Harbor's selected: Details, Changes and the address are Ledgerly's, a reload
-    // of the address opens the same, and Back returns to the queue (1440 and 1920: Changes said Harbor Notes and Rename
+    // of the address opens the same, and Back climbs out of Ledgerly, never back down into the queue (round twenty N1: a
+    // minimap move drops the visits at or below where it lands) (1440 and 1920: Changes said Harbor Notes and Rename
     // edited the queue while the map showed Ledgerly).
     for (const size of ['d1440', 'd1920']) {
       for (const how of ['click', 'drag']) {
@@ -8217,7 +8221,7 @@ try {
         await fresh.context().close()
         await p.locator('#btn-back').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); await rest16(p)
         const back = await look16(p)
-        check(`R16 C1 ${size}: a minimap ${how} from Harbor's queue to Ledgerly's This month leaves nothing of Harbor's selected; Details, Changes, the address and a reload are Ledgerly's, and Back returns to the queue`, inLedgerly && owns && a.sel !== 'i:sync-queue' && a.log === 'Changes in Ledgerly' && !a.url.includes('sync-queue') && b.here === a.here && b.sel === a.sel && back.sel === 'i:sync-queue', `${JSON.stringify(a)} reload ${JSON.stringify(b)} back ${JSON.stringify(back)}`)
+        check(`R16 C1 ${size}: a minimap ${how} from Harbor's queue to Ledgerly's This month leaves nothing of Harbor's selected; Details, Changes, the address and a reload are Ledgerly's, and Back climbs within Ledgerly, never back to the queue`, inLedgerly && owns && a.sel !== 'i:sync-queue' && a.log === 'Changes in Ledgerly' && !a.url.includes('sync-queue') && b.here === a.here && b.sel === a.sel && back.depth < a.depth && /ledgerly/.test(back.here) && back.sel !== 'i:sync-queue', `${JSON.stringify(a)} reload ${JSON.stringify(b)} back ${JSON.stringify(back)}`)
         await p.context().close()
       }
     }
@@ -8240,7 +8244,7 @@ try {
         await shot16(p, `C2-${size}-drag-${name}`)
         await p.locator('#btn-back').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); await rest16(p)
         const back = await look16(p)
-        check(`R16 C2 ${size}: a minimap drag ${name} let go rests on cards (15% of the stage or more), a whole name and a place in a product; Back returns to This week`, r.cover >= 0.15 && r.names > 0 && v.here !== '' && v.back && back.here === 'h:harbor:week', `${JSON.stringify(v)} ${JSON.stringify(r)} back ${JSON.stringify(back)}`)
+        check(`R16 C2 ${size}: a minimap drag ${name} let go rests on cards (15% of the stage or more), a whole name and a place in a product; Back climbs from there, never back to This week`, r.cover >= 0.15 && r.names > 0 && v.here !== '' && v.back && back.depth < v.depth && back.here !== 'h:harbor:week', `${JSON.stringify(v)} ${JSON.stringify(r)} back ${JSON.stringify(back)}`)
       }
       await p.context().close()
     }
@@ -9228,7 +9232,7 @@ try {
       if (sel && place && !(chain(sel).includes(scope) || pc.includes(sel))) why.push(`selection ${sel} outside ${scope}`)
       const shown = document.querySelector('#details .title')?.textContent ?? ''
       if (place && shown !== title(sel ?? place)) why.push(`Details "${shown}"`)
-      return { place, sel, z: +window.__zb.zoom().toFixed(3), url: decodeURIComponent(location.search), why }
+      return { place, depth: here.length, sel, z: +window.__zb.zoom().toFixed(3), url: decodeURIComponent(location.search), why }
     })
     const cover17 = (p, id) => p.evaluate(id => {
       const s = document.querySelector('#canvas').getBoundingClientRect(), H = Math.min(s.height, innerHeight - s.top), r = window.__zb.cardRect(id)
@@ -9347,7 +9351,7 @@ try {
 
     // D4: a minimap drag from deep inside (an item's zoom) let go more than a stage away lands as a click there does: the
     // column or product under the release framed whole, cards over a third of the map, 24 px clear of Details, and Back
-    // returns to the item (1920 from the queue at z 64.9 to Ledgerly rested on 85% blank epic ground).
+    // climbs from there, never down to the item (round twenty N1) (1920 from the queue at z 64.9 to Ledgerly rested on 85% blank epic ground).
     for (const size of ['d1440', 'd1920']) {
       const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
       const a0 = await mini17(p, 'i:sync-queue'), z0 = await mini17(p, 'p:ledgerly')
@@ -9364,7 +9368,7 @@ try {
       await shot17(p, `D4-${size}`)
       await p.locator('#btn-back').click(); await after17(p)
       const back = await truth17(p)
-      check(`R17 D4 ${size}: a minimap drag from the queue's zoom to Ledgerly lands framed on a Ledgerly column or product, cards over a third of the map, 24 px clear of Details, and Back returns to the queue`, /ledgerly/.test(a.place) && !a.why.length && a.z < 20 && r.cover >= 0.33 && r.right <= r.dock - 24 && back.place === 'i:sync-queue', `${JSON.stringify(a)} ${JSON.stringify(r)} back ${back.place}`)
+      check(`R17 D4 ${size}: a minimap drag from the queue's zoom to Ledgerly lands framed on a Ledgerly column or product, cards over a third of the map, 24 px clear of Details, and Back climbs from there, never back down to the queue`, /ledgerly/.test(a.place) && !a.why.length && a.z < 20 && r.cover >= 0.33 && r.right <= r.dock - 24 && back.depth < a.depth && back.place !== 'i:sync-queue', `${JSON.stringify(a)} ${JSON.stringify(r)} back ${back.place}`)
       await p.context().close()
     }
 
@@ -10580,6 +10584,210 @@ try {
     }
   }
   // ======== end Round twenty PAINT
+
+  // ======== Round twenty NAV (council N1-N3): every Back press is a step up. An ancestor's crumb steps up in place as
+  // Escape and Fit do, so Back never dives back into the place left and Forward comes down to it; a minimap move drops
+  // the visits at or below where it lands; a jump across (a double-click into the next column, a chip) is never undone
+  // sideways; Forward after a step up restores how far the entry had climbed; an arrow at a place's own zoom rests where
+  // its address reopens.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const rest20 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
+    const V20 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }] }
+    const open20 = async (size, q = '') => {
+      const [viewport, opt] = V20[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest20(p)
+      return p
+    }
+    const shot20 = (p, name) => p.screenshot({ path: `${SHOTS}/R20N-${name.replace(/\W+/g, '-')}.png` })
+    // The place's depth: 1 the portfolio, 2 a product, one more for each card further in.
+    const st20 = p => p.evaluate(() => ({ place: window.__zb.here().at(-1) ?? '', depth: window.__zb.here().length, sel: window.__zb.selected(), url: decodeURIComponent(location.search), off: document.getElementById('btn-back').disabled, fwd: !document.getElementById('btn-forward').disabled }))
+    const box20 = (p, id) => p.evaluate(id => window.__zb.cardRect(id), id)
+    const pointIn20 = async (p, id, fx, fy) => {
+      const r = await box20(p, id), box = await p.locator('#canvas').boundingBox()
+      const x0 = Math.max(4, r[0]), x1 = Math.min(box.width - 4, r[0] + r[2]), y0 = Math.max(4, r[1]), y1 = Math.min(box.height - 4, r[1] + r[3])
+      return [box.x + x0 + (x1 - x0) * fx, box.y + y0 + (y1 - y0) * fy]
+    }
+    const touch20 = async p => { const cdp = await p.context().newCDPSession(p); return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }) }
+    const tap20 = async (p, x, y, twice = false) => { const t = await touch20(p); for (let k = 0; k < (twice ? 2 : 1); k++) { await t('touchStart', [[x, y]]); await t('touchEnd', []); if (twice && !k) await p.waitForTimeout(90) } }
+    const key20 = async (p, key) => { await p.locator('#canvas').focus(); await p.keyboard.press(key); await rest20(p) }
+    // The crumbs shown: a phone or 200% shows the place's and its parent's.
+    const crumbs20 = p => p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(c => c.getBoundingClientRect().width > 0).map(c => c.dataset.node))
+    const crumb20 = async (p, id) => { await p.locator(`#crumbs .crumb[data-node="${id}"]`).click(); await rest20(p) }
+    const back20 = async p => { if (!(await p.locator('#btn-back').isVisible())) await p.locator('#btn-more').click(); await p.locator('#btn-back').click(); await rest20(p) }
+    const forward20 = async p => { if (!(await p.locator('#btn-forward').isVisible())) await p.locator('#btn-more').click(); if (await p.locator('#btn-forward').isEnabled()) await p.locator('#btn-forward').click(); await rest20(p) }
+    /** Back pressed until it is spent: whether every press went strictly shallower and it is spent at the portfolio. */
+    const backAll20 = async p => {
+      const seen = [await st20(p)]
+      let deeper = 0
+      for (let k = 0; k < 14 && !(await st20(p)).off; k++) { await back20(p); const s = await st20(p); if (s.depth >= seen.at(-1).depth) deeper++; seen.push(s) }
+      const end = seen.at(-1)
+      return { seen: seen.map(s => s.place), ok: !deeper && end.off && end.place === '' }
+    }
+    const trail20 = r => `${r.seen.map(s => s || 'Portfolio').join(' > ')}${r.ok ? '' : ' (not each a step up to the portfolio)'}`
+    const mini20 = (p, id, fy = 0.5) => p.evaluate(([id, fy]) => {
+      const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
+      const toW = r => [v.x + (r[0] - s.width / 2) / v.z, v.y + (r[1] - s.height / 2) / v.z, r[2] / v.z, r[3] / v.z]
+      const w = toW(window.__zb.cardRect('')), k = Math.min((m.width - 12) / w[2], (m.height - 12) / w[3])
+      const ox = (m.width - w[2] * k) / 2, oy = (m.height - w[3] * k) / 2, c = toW(window.__zb.cardRect(id))
+      return [m.left + ox + (c[0] - w[0] + c[2] / 2) * k, m.top + oy + (c[1] - w[1] + c[3] * fy) * k]
+    }, [id, fy])
+
+    // N1: every ancestor crumb shown steps up in place: Back climbs a level a press to the portfolio, never back into the
+    // place left, and Forward right after the crumb comes down to it again (Neon 1: from Persist the Harbor Notes crumb
+    // recorded a step, so Back dived back into Persist and Forward stayed off). A desktop shows every ancestor's crumb; a
+    // phone and 200% show the parent's, so there each level is left in turn.
+    for (const size of ['d1440', 'p390', 'z200']) {
+      const bad = [], seen = []
+      const cases = size === 'd1440' ? [['i:sync-queue', 'p:harbor'], ['i:sync-queue', 'h:harbor:week'], ['i:sync-queue', 'i:e-sync']] : [['i:sync-queue', 'i:e-sync'], ['i:e-sync', 'h:harbor:week'], ['h:harbor:week', 'p:harbor']]
+      for (const [from, id] of cases) {
+        const p = await open20(size, `?in=${from}`)
+        const shown = (await crumbs20(p)).includes(id)
+        await crumb20(p, id)
+        const a = await st20(p)
+        await shot20(p, `N1-${size}-crumb-${id}`)
+        const r = await backAll20(p)
+        await p.goto(`${BASE}/?in=${from}`); await p.waitForFunction(() => window.__zb?.ready()); await rest20(p)
+        await crumb20(p, id); await forward20(p)
+        const down = await st20(p)
+        const line = `from ${from} the ${id} crumb${shown ? '' : ' (not shown)'}: ${trail20(r)}; Forward ${down.place}`
+        seen.push(line)
+        if (!shown || a.place !== id || !r.ok || r.seen.includes(from) || down.place !== from) bad.push(line)
+        await p.context().close()
+      }
+      check(`R20 N1 ${size}: each ancestor crumb shown (Harbor Notes, This week, Sync) steps up in place: Back climbs a level a press to the portfolio, never into the place left, and Forward comes down to it`, !bad.length, bad.join(' | ') || seen.join(' | '))
+    }
+
+    // N1: Fable's sequences from ?in=h:harbor:week: the Harbor Notes crumb, or minimap clicks on This month and Harbor,
+    // then ArrowLeft, Enter, ArrowRight. Back gave Harbor, This week, Harbor, portfolio (crumb) and Harbor, This month, This
+    // week, Harbor, portfolio (minimap).
+    {
+      const bad = [], seen = []
+      for (const how of ['crumb', 'minimap']) {
+        const p = await open20('d1440', '?in=h:harbor:week')
+        if (how === 'crumb') await crumb20(p, 'p:harbor')
+        else {
+          // This month's column on the minimap, then Harbor's top edge (a click there may land on the column under it).
+          await p.mouse.click(...(await mini20(p, 'h:harbor:month'))); await rest20(p)
+          await p.mouse.click(...(await mini20(p, 'p:harbor', 0.01))); await rest20(p)
+        }
+        const at = await st20(p)
+        for (const k of ['ArrowLeft', 'Enter', 'ArrowRight']) await key20(p, k)
+        const r = await backAll20(p)
+        seen.push(`${how}: at ${at.place}, then ${trail20(r)}`)
+        if ((how === 'crumb' ? at.place !== 'p:harbor' : !/harbor/.test(at.place)) || !r.ok) bad.push(`${how}: at ${at.place}, then ${trail20(r)}`)
+        await p.context().close()
+      }
+      check('R20 N1 d1440: from This week the Harbor Notes crumb, or minimap clicks into Harbor, then ArrowLeft, Enter, ArrowRight: Back climbs a level a press to the portfolio', !bad.length, bad.join(' | ') || seen.join(' | '))
+    }
+
+    // N1: a minimap click from the queue to Ledgerly's This month drops the visits at or below it: Back climbs out of
+    // Ledgerly, never sideways or down into Harbor's This week or the queue (it returned to the queue).
+    {
+      const p = await open20('d1440', '?in=h:harbor:week')
+      await p.mouse.dblclick(...(await pointIn20(p, 'i:e-sync', 0.5, 0.05))); await rest20(p)
+      await p.mouse.dblclick(...(await pointIn20(p, 'i:sync-queue', 0.5, 0.2))); await rest20(p)
+      const deep = await st20(p)
+      await p.mouse.click(...(await mini20(p, 'h:ledgerly:month'))); await rest20(p)
+      const a = await st20(p)
+      await shot20(p, 'N1-d1440-minimap-ledgerly')
+      const r = await backAll20(p)
+      check('R20 N1 d1440: from the queue a minimap click into Ledgerly\'s This month, then Back climbs a level a press to the portfolio, never to This week or the queue', deep.place === 'i:sync-queue' && /ledgerly/.test(a.place) && r.ok && !r.seen.some(s => /harbor:week|sync-queue/.test(s)), `${deep.place} > minimap ${a.place} > ${trail20(r)}`)
+      await p.context().close()
+    }
+
+    // N2: Forward after a step up restores how far the entry had climbed. Into This week and Sync from Harbor, then Fit (or
+    // the Portfolio crumb) and Forward: Back skipped This week (Fit) or Harbor (the crumb).
+    {
+      const bad = [], seen = []
+      for (const how of ['Fit', 'Portfolio crumb']) {
+        const p = await open20('d1440', '?in=p:harbor')
+        await p.mouse.dblclick(...(await pointIn20(p, 'h:harbor:week', 0.5, 0.02))); await rest20(p)
+        await p.mouse.dblclick(...(await pointIn20(p, 'i:e-sync', 0.5, 0.05))); await rest20(p)
+        const deep = await st20(p)
+        if (how === 'Fit') { await p.locator('#zoom-fit').click(); await rest20(p) } else await crumb20(p, (await crumbs20(p))[0])
+        const up = await st20(p)
+        await forward20(p)
+        const down = await st20(p)
+        const r = await backAll20(p)
+        const line = `${deep.place} > ${how} ${up.place || 'Portfolio'} > Forward ${down.place} > ${trail20(r)}`
+        seen.push(line)
+        if (deep.place !== 'i:e-sync' || down.place !== 'i:e-sync' || r.seen.join() !== 'i:e-sync,h:harbor:week,p:harbor,' || !r.ok) bad.push(line)
+        await p.context().close()
+      }
+      check('R20 N2 d1440: into This week and Sync, then Fit or the Portfolio crumb, then Forward: Back climbs Sync > This week > Harbor > Portfolio, skipping no level', !bad.length, bad.join(' | ') || seen.join(' | '))
+    }
+
+    // N3: at 200% an arrow up a tall column rested 142 px below where its address reopens (Fable 6: from the queue
+    // ArrowDown twice, ArrowRight into This month, ArrowUp). After every arrow at the place's own zoom the picture is the
+    // reopened one, within 1.5 px; the same up and down Payments' Q3 2027.
+    {
+      const bad = [], seen = []
+      for (const [q, keys, ids] of [['?in=i:sync-queue', ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'], ['p:harbor', 'h:harbor:month']], ['?in=h:atlas-payments:2027-Q3', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'], ['p:atlas-payments', 'h:atlas-payments:2027-Q3']]]) {
+        const p = await open20('z200', q)
+        for (const k of keys) {
+          await key20(p, k)
+          const a = await st20(p), live = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), ids)
+          const f = await open20('z200', a.url), again = await f.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), ids)
+          await f.context().close()
+          const off = Math.max(...live.flatMap((r, i) => r.map((v, j) => Math.abs(v - again[i][j]))))
+          seen.push(`${k} ${a.url} ${off.toFixed(1)}`)
+          if (off > 1.5) { bad.push(`${q} ${k} ${a.url}: ${off.toFixed(0)} px off the reopened picture`); await shot20(p, `N3-z200-${a.url}`) }
+        }
+        await p.context().close()
+      }
+      check('R20 N3 z200: after each arrow in a column taller than the map (This month, Payments Q3 2027) the view is the one its address reopens, within 1.5 px', !bad.length, bad.join(' | ') || seen.join(' | '))
+    }
+
+    // Fuzz: seeded clicks, double-clicks, keys, ancestor crumbs, minimap clicks, wheel or pinch turns and drags from six
+    // starts at 1440, 390 and 200%; then Back, pressed until spent, goes strictly shallower every press and ends disabled
+    // at the portfolio.
+    {
+      let seed = 2003
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const bad = [], runs = []
+      let crumbsClicked = 0, minis = 0
+      for (const size of ['d1440', 'p390', 'z200']) {
+        const touch = size === 'p390'
+        for (const q of ['', '?in=h:harbor:week', '?in=i:e-sync&at=i:sync-queue', '?in=i:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
+          const p = await open20(size, q), moves = []
+          for (let m = 0; m < 7; m++) {
+            const b = await p.locator('#canvas').boundingBox(), r = rnd()
+            const cards = await p.evaluate(() => { const s = document.getElementById('stage'); return window.__zbCards().filter(c => c.box[2] > 30 && c.box[3] > 24 && c.box[0] > 0 && c.box[1] > 0 && c.box[0] + c.box[2] < s.clientWidth && c.box[1] + 20 < s.clientHeight * 0.8).map(c => c.id) })
+            const id = cards[Math.floor(rnd() * cards.length)] ?? null, pt = id ? await pointIn20(p, id, 0.5, 0.15) : [b.x + b.width / 2, b.y + b.height / 2]
+            const ups = (await crumbs20(p)).slice(0, -1)
+            let how
+            if (r < 0.28 && ups.length) { const c = ups[Math.floor(rnd() * ups.length)]; await crumb20(p, c); how = `crumb ${c || 'Portfolio'}`; crumbsClicked++ }
+            else if (r < 0.4 && size === 'd1440') { const mm = await p.locator('#minimap').boundingBox(); await p.mouse.click(mm.x + 12 + rnd() * (mm.width - 24), mm.y + 10 + rnd() * (mm.height - 20)); await rest20(p); how = 'minimap'; minis++ }
+            else if (r < 0.55) { if (touch) await tap20(p, ...pt); else await p.mouse.click(...pt); await rest20(p); how = `click ${id}` }
+            else if (r < 0.72) { if (touch) await tap20(p, ...pt, true); else await p.mouse.dblclick(...pt); await rest20(p); how = `double ${id}` }
+            else if (r < 0.88) { const key = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Enter', 'Escape'][Math.floor(rnd() * 6)]; await key20(p, key); how = key }
+            else if (r < 0.95 && !touch) { const inward = rnd() < 0.6; await p.mouse.move(...pt); await p.mouse.wheel(0, inward ? -240 : 240); await rest20(p); how = `wheel ${inward ? 'in' : 'out'} at ${id}` }
+            else {
+              const dx = Math.round((rnd() - 0.5) * b.width), dy = Math.round((rnd() - 0.5) * b.height), x = b.x + b.width / 2, y = b.y + b.height / 2
+              if (touch) { const t = await touch20(p); await t('touchStart', [[x, y]]); for (let s = 1; s <= 12; s++) { await t('touchMove', [[x + (dx * s) / 12, y + (dy * s) / 12]]); await p.waitForTimeout(20) } await t('touchEnd', []) }
+              else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 12 }); await p.mouse.up() }
+              await rest20(p); how = `drag ${dx},${dy}`
+            }
+            if (await p.evaluate(() => !document.getElementById('reader').hidden)) { await p.keyboard.press('Escape'); await rest20(p); how += ', reader closed' }
+            const a = await st20(p)
+            moves.push(`${how} > ${a.place || 'Portfolio'}`)
+          }
+          const res = await backAll20(p)
+          runs.push(`${size} ${q || '/'}: ${trail20(res)}`)
+          if (!res.ok) { bad.push(`${size} ${q || '/'} [${moves.join('; ')}]: ${trail20(res)}`); await shot20(p, `fuzz-back-${size}-${q}`) }
+          await p.context().close()
+        }
+      }
+      check(`R20 fuzz d1440, p390 and z200: after 7 seeded clicks, double-clicks, keys, ancestor crumbs (${crumbsClicked}), minimap clicks (${minis}), wheel turns and drags from each of 6 starts, each Back press is strictly shallower and Back ends disabled at the portfolio`, !bad.length && runs.length === 18 && crumbsClicked >= 18 && minis >= 6, bad.join(' | ') || runs.join(' | '))
+    }
+  }
+  // ======== end Round twenty NAV
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
