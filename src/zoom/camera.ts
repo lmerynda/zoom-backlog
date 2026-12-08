@@ -345,30 +345,79 @@ type View = [number, number, number]
 /** A card a swipe on a phone can rest on, as a carousel's page: its card, its landing's centre x and zoom, and its world top and foot. */
 export interface Page { i: number; x: number; z: number; top: number; foot: number }
 
-/** A swipe past this share of the clear width, or let go faster than SWIPE_FAST px/ms across, goes on to the next page. */
-export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3
+/**
+ * A swipe past this share of the clear width, or let go faster than SWIPE_FAST px/ms across, goes on to the next page; a
+ * scroll past SCROLL_SHARE of the clear height beyond where its page rests (a page taller than the map: its foot past
+ * mid-map) goes on to the next row.
+ */
+export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3, SCROLL_SHARE = 0.5
 
 /**
- * The page a sideways swipe on a phone rests on, as a carousel does (390, a 30% swipe rested with This week cut 105 px
- * off the left and This month cut on the right): of the pages in the row the view's centre is in (`x`, `y` world, zoom
- * `z`), the nearest; past SWIPE_SHARE of the width `w` (screen px) from `fromX`, where the swipe began, or let go faster
- * than SWIPE_FAST across (`vx`, screen px/ms, positive as the finger moved right), the next one that way from where the
- * view is. A row with one page (320: the columns one under another) takes the view back to it. Null with no page in reach
- * at this zoom.
+ * A drag a finger made over a phone's pages: the page it began on (`from`) and the view's centre x then (`fromX`,
+ * world); the view's centre y at which `from` rests from where the view is now (`restY`, world: its landing's, or where
+ * a page taller than the map was scrolled to); how fast it was let go across (`vx`, screen px/ms, positive as the finger
+ * moved right); and whether it went more across than down (`sideways`).
  */
-export function swipePage(pages: readonly Page[], x: number, y: number, z: number, fromX: number, vx: number, w: number): Page | null {
-  const near = pages.filter(p => Math.abs(Math.log(p.z / z)) < 0.02)
-  if (!near.length) return null
-  const off = (p: Page) => Math.max(0, p.top - y, y - p.foot)
-  const least = Math.min(...near.map(off)), row = near.filter(p => off(p) <= least + 1 / z).sort((a, b) => a.x - b.x)
-  const moved = (x - fromX) * z
-  const dir = Math.abs(vx) > SWIPE_FAST ? -Math.sign(vx) : Math.abs(moved) > SWIPE_SHARE * w ? Math.sign(moved) : 0
-  const eps = 1 / z, nearest = (to: number) => row.reduce((b, p) => (Math.abs(p.x - to) < Math.abs(b.x - to) ? p : b))
-  if (!dir) return nearest(x)
-  // On from the page it began on, and from wherever the view has got to past that (a swipe over a whole page and more).
-  const start = nearest(fromX).x
-  if (dir > 0) return row.find(p => p.x > start + eps && p.x >= x - eps) ?? row.at(-1)!
-  return [...row].reverse().find(p => p.x < start - eps && p.x <= x + eps) ?? row[0]
+export interface Swipe { from: Page; fromX: number; restY: number; vx: number; sideways: boolean }
+
+/**
+ * The page a drag on a phone rests on, as a carousel does (390, a 30% swipe rested with This week cut 105 px off the
+ * left and This month cut on the right). Every choice starts from the page the drag began on, never from where the
+ * view's centre is: a page shorter than half the map has the next row under the centre (390, a 40 px nudge on Q3 2027,
+ * 308 px tall, rested on Q3 2028 under it; 59 of 150 small drags from a column's landing changed the column).
+ * Sideways, past SWIPE_SHARE of the clear width `w` (screen px) from where it began, or let go faster than SWIPE_FAST
+ * across, it goes to the next page that way in that page's row; short of that, or with none that way, back to it.
+ * Down or up, it stays on its page until scrolled past where that page rests by SCROLL_SHARE of the clear height `h`;
+ * then it goes to the row that way nearest the view's centre (x, y world, zoom z), on the page in it nearest the one it
+ * left. A map one page wide (320: the columns one under another; a phone's portfolio) springs back across.
+ */
+export function swipePage(pages: readonly Page[], s: Swipe, x: number, y: number, z: number, w: number, h: number): Page {
+  const eps = 1 / z, from = s.from
+  const rows: Page[][] = []
+  for (const p of [...pages].sort((a, b) => a.top - b.top)) {
+    const r = rows.find(r => Math.abs(r[0].top - p.top) <= eps)
+    if (r) r.push(p)
+    else rows.push([p])
+  }
+  for (const r of rows) r.sort((a, b) => a.x - b.x)
+  const k = rows.findIndex(r => r.some(p => p.i === from.i)), row = k < 0 ? [from] : rows[k]
+  if (s.sideways) {
+    const moved = (x - s.fromX) * z
+    const dir = Math.abs(s.vx) > SWIPE_FAST ? -Math.sign(s.vx) : Math.abs(moved) > SWIPE_SHARE * w ? Math.sign(moved) : 0
+    if (!dir) return from
+    // On from the page it began on, and from wherever the view has got to past that (a swipe over a whole page and more).
+    if (dir > 0) return row.find(p => p.x > from.x + eps && p.x >= x - eps) ?? row.at(-1)!
+    return [...row].reverse().find(p => p.x < from.x - eps && p.x <= x + eps) ?? row[0]
+  }
+  const over = (y - s.restY) * z
+  const ahead = k < 0 || Math.abs(over) <= SCROLL_SHARE * h ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
+  if (!ahead.length) return from
+  const off = (r: Page[]) => Math.max(0, r[0].top - y, y - Math.max(...r.map(p => p.foot)))
+  const to = ahead.reduce((b, r) => (off(r) < off(b) - eps ? r : b))
+  return to.reduce((b, p) => (Math.abs(p.x - from.x) < Math.abs(b.x - from.x) ? p : b))
+}
+
+type Box = readonly [number, number, number, number]
+
+/**
+ * Where a desktop drag rests with no card seen whole, the least pan (screen px, to add to every position) that brings one
+ * so; null where one already is, or with none. A card (`cards`: closed epics and items, an open one by its band, x y w h
+ * on screen) is seen whole in a clear area (`areas`, clear of the minimap and the map buttons) where it lies inside it,
+ * or covers it on each axis it is larger than it. So a rest never names nothing but cut cards and a header under the
+ * minimap (1440 Q3 2027 at z 20: two folded epics cut off the left edge over a bare gutter, 6% of the stage).
+ */
+export function wholeCardPan(cards: readonly Box[], areas: readonly Box[]): [number, number] | null {
+  const axis = (a: number, size: number, from: number, span: number) =>
+    size >= span ? (a > from ? from - a : a + size < from + span ? from + span - a - size : 0) : a < from ? from - a : a + size > from + span ? from + span - a - size : 0
+  let best: [number, number] | null = null
+  for (const [x, y, w, h] of cards) {
+    for (const [ax, ay, aw, ah] of areas) {
+      const pan: [number, number] = [axis(x, w, ax, aw), axis(y, h, ay, ah)]
+      if (Math.hypot(...pan) < 0.5) return null
+      if (!best || Math.hypot(...pan) < Math.hypot(...best)) best = pan
+    }
+  }
+  return best
 }
 
 const RHO = 1.42
