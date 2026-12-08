@@ -575,11 +575,11 @@ class App implements Ctx {
 
   // ----- Ctx -----
 
-  /** Selects a card, and with `fly` goes into it; `named` when it was named outright (see landing). */
-  select(nodeId: string | null, fly = false, named = false) {
+  /** Selects a card, and with `fly` goes into it, as a step Back returns from unless `record` is false; `named` when it was named outright (see landing). */
+  select(nodeId: string | null, fly = false, named = false, record = true) {
     let i = nodeId ? this.backlog.tree.byId.get(nodeId) ?? -1 : -1
     // A flight may land on a card inside this one (a product too large to read whole lands on its first column): that card is selected.
-    if (fly && i > 0) i = this.flyToNode(i, true, named)
+    if (fly && i > 0) i = this.flyToNode(i, record, named)
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
@@ -627,8 +627,8 @@ class App implements Ctx {
    * Selects a card from a panel, a search or a crumb and flies to it; focus goes to its heading in Details, not to the
    * page. With `sheet` false (a crumb) the map moves and nothing else: the phone's sheet stays folded or on its tab.
    */
-  fly(nodeId: string, sheet = true) {
-    this.select(nodeId, true, true)
+  fly(nodeId: string, sheet = true, record = true) {
+    this.select(nodeId, true, true, record)
     // A product too large to read on a phone lands whole as the place: the sheet opens on its Details, whose Inside
     // list names its horizons to go on to.
     const i = this.renderer.selected
@@ -778,8 +778,11 @@ class App implements Ctx {
     return i
   }
 
-  /** The view goes to place `place` (0 the portfolio) framed as its link frames it, card `at` selected (-1 none), as a step Back returns from. */
-  private restOn(place: number, at: number, from = this.view()) {
+  /**
+   * The view goes to place `place` (0 the portfolio) framed as its link frames it, card `at` selected (-1 none), as a step
+   * Back returns from; with `drop` (a minimap move) the visits at or below the place it lands on are behind it.
+   */
+  private restOn(place: number, at: number, from = this.view(), drop = false) {
     const t = this.backlog.tree
     // The card selected is drawn where the view rests, its name on the map: a card inside an epic, folded at its column's
     // landing, rests on the epic's landing (Show on the queue framed This week: none of its words drawn, the ring on
@@ -790,7 +793,7 @@ class App implements Ctx {
     const f = this.linkFrame(place, at)
     this.renderer.selected = at
     const [x, y, z] = this.aimAt(f.node, f.view)
-    this.places.record(from, { x, y, z, selected: at > 0 ? this.backlog.data[at].id : null, here: f.node > 0 ? this.backlog.data[f.node].id : null })
+    this.places.record(from, { x, y, z, selected: at > 0 ? this.backlog.data[at].id : null, here: f.node > 0 ? this.backlog.data[f.node].id : null }, drop)
     this.refreshPanels()
   }
 
@@ -973,13 +976,25 @@ class App implements Ctx {
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...this.where().flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
-        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => (i === 0 ? this.home() : this.fly(r.data[i].id, false)) }, i === 0 ? 'Portfolio' : r.data[i].title),
+        h('button', { class: 'crumb', type: 'button', 'data-node': r.data[i].id, onclick: () => this.crumb(i) }, i === 0 ? 'Portfolio' : r.data[i].title),
       ]).filter((x): x is HTMLElement => !!x))
       fitCrumbs()
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }
     if (this.cam.settled) this.refreshBar()
+  }
+
+  /**
+   * A crumb clicked: the Portfolio's goes home; an ancestor's steps up to it in place, as Escape and Fit do (Places.climbed),
+   * so Back climbs on above it, never down again into the place left (from Persist, the Harbor Notes crumb, then Back:
+   * Persist), and Forward comes down to it again; the place's own frames it again.
+   */
+  private crumb(i: number) {
+    if (i === 0) { this.home(); return }
+    const here = this.where(), k = here.indexOf(i), up = k >= 0 && k < here.length - 1
+    if (up) this.places.climbed(this.view())
+    this.fly(this.backlog.data[i].id, false, !up)
   }
 
   /** The map's name and live line: the place it is in and the selected card, in words. */
@@ -1024,11 +1039,14 @@ class App implements Ctx {
     // A card in another place (the next column, the next open item) takes the view to that place's frame, as its
     // address opens it (settlePlace).
     if (dest !== place) { this.settlePlace(dest, next); return }
-    // A card out of the clear map is brought into it at this zoom by the least pan, each axis on its own (logic.ts
-    // revealView): a column taller than the map read from its top, and an axis it already lies inside never moved. The
-    // zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and would
-    // otherwise pass the place to a card it crosses.
-    const v = revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+    // At the place's own zoom the view rests on the frame its address opens (linkFrame), so the picture live is the one
+    // reopened (200%: up This month's tall column the view stayed 142 px below where ?in=h:harbor:month&at=i:tablet-crash
+    // opens). At any other zoom a card out of the clear map is brought into it by the least pan, each axis on its own
+    // (logic.ts revealView): a column taller than the map read from its top, and an axis it already lies inside never
+    // moved. The zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and
+    // would otherwise pass the place to a card it crosses.
+    const f = this.linkFrame(place, next), framed = f.node === place ? f.view() : null
+    const v = framed && Math.abs(Math.log(framed[2] / this.cam.z)) < 1e-3 ? framed : revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
     if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
   }
 
@@ -1690,7 +1708,7 @@ class App implements Ctx {
   /** A drag or a fling was let go and the view has not come to rest since: at rest it shows a name (landmark). */
   private panned = false
 
-  /** The view before a drag on the minimap began: a step Back returns there. */
+  /** The view before a drag on the minimap began: the step it records leaves from there. */
   private miniFrom: View | null = null
 
   /** Where the view last settled (settle): a rest at another spot is a move to settle. */
@@ -1761,7 +1779,8 @@ class App implements Ctx {
    * A drag on the minimap let go. Far from where it began (more than a stage away) and deeper than a column's landing,
    * where the view is a speck on the minimap, it lands as a click there does (miniPick: the column or the product it is
    * on, framed as its link frames it), never on a slab of blank epic ground (1920, from the queue at z 64.9 to Ledgerly:
-   * 85% of the stage blank). Else it rests as a drag on the map does. Either way a step Back returns to where it began.
+   * 85% of the stage blank). Else it rests as a drag on the map does. Either way it is a step from where it began that
+   * drops the visits at or below where it lands: Back from there climbs.
    */
   private miniDrop() {
     const from = this.miniFrom!, c = this.cam, t = this.backlog.tree
@@ -1770,7 +1789,7 @@ class App implements Ctx {
     // same at any speed (it rested by how far the rubber band had given: Ledgerly in 20 steps, Harbor's Done in 3).
     if (minimapPlace(t, this.world.rect, c.x, c.y) < 0) {
       const i = minimapDrop(t, this.world.rect, c.x, c.y), s = this.renderer.selected
-      if (i > 0) { this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from); return }
+      if (i > 0) { this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from, true); return }
     }
     const far = Math.abs(c.x - from.x) * c.z > c.w || Math.abs(c.y - from.y) * c.z > c.h
     const i = far ? minimapPlace(t, this.world.rect, c.x, c.y) : -1
@@ -1779,23 +1798,23 @@ class App implements Ctx {
     const col = i > 0 && t.nodes[i].cell ? i : i > 0 ? t.children[i].filter(k => !!t.nodes[k].cell).reduce((b, k) => (b < 0 || gap(k) < gap(b) ? k : b), -1) : -1
     if (i > 0 && col > 0 && c.z > this.landing(col, true).view[2] * 1.05) {
       const s = this.renderer.selected
-      this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from)
+      this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, from, true)
       return
     }
     this.panned = true
     this.landmarked = false; this.carded = false
-    this.places.record(from)
+    this.places.record(from, from, true)
   }
 
   /**
    * A click on the minimap goes to the place it is on (minimapPlace: a column, else a product) as its link frames it,
-   * as a step Back returns from: a selection inside it stays, any other goes. A click on the black between products
-   * names nothing and does nothing.
+   * a step that drops the visits at or below it, so Back from there climbs: a selection inside it stays, any other goes.
+   * A click on the black between products names nothing and does nothing.
    */
   private miniPick(wx: number, wy: number) {
     const t = this.backlog.tree, i = minimapPlace(t, this.world.rect, wx, wy), s = this.renderer.selected
     if (i <= 0) return
-    this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1)
+    this.restOn(i, s > 0 && t.isAncestor(i, s) ? s : -1, this.view(), true)
   }
 
   /**

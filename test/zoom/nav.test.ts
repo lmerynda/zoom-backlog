@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { arrowedPlace, clickedPlace } from '../../src/zoom/logic.ts'
-import { backTarget, pathDepth, placeUrl, placeWords, PORTFOLIO } from '../../src/zoom/places.ts'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { arrowedPlace, clickedPlace, type View } from '../../src/zoom/logic.ts'
+import { backTarget, pathDepth, placeUrl, placeWords, Places, PORTFOLIO } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
 // the Sync epic (4) with its queue item (5) and its retry item (10), and an item of its own, the dark flash (11); This
@@ -81,12 +81,18 @@ describe('backTarget: Back climbs, never down into a place stepped out of nor to
     expect(backTarget([P, harbor, week], none, 2, week)).toBe(1)
     expect(backTarget([P, harbor], none, 1, harbor)).toBe(0)
   })
-  it('goes back from a jump across to where it jumped from, deeper or not (the minimap from the queue to Ledgerly)', () => {
-    expect(backTarget([P, queue, tweek], none, 2, tweek)).toBe(1)
-    expect(backTarget([P, week, tweek], none, 2, tweek)).toBe(1)
+  it('every press is strictly shallower: never sideways or down again across a jump (a double-click from This week into This month, a chip into Trailhead)', () => {
+    expect(backTarget([P, queue, tweek], none, 2, tweek)).toBe(0)
+    expect(backTarget([P, week, tweek], none, 2, tweek)).toBe(0)
+    expect(backTarget([P, harbor, week, month], none, 3, month)).toBe(1)
+    expect(backTarget([week, month], none, 1, month)).toBe(-1)
+    expect(backTarget([P, 'p:h/w/f', 'p:h/m/f'], none, 2, 'p:h/m/f')).toBe(0)
   })
-  it('goes to a card where it was before it moved: the same card in another column is another place', () => {
-    expect(backTarget([P, 'p:h/w/f', 'p:h/m/f'], none, 2, 'p:h/m/f')).toBe(1)
+  it('a minimap move drops the visits at or below where it landed (floor one above it): from Ledgerly\'s This week, Harbor\'s week and queue are behind', () => {
+    // Harbor (2), its week (3), the queue (5), then the minimap to Trailhead's week (3, floor 2), then wheeled into an epic there.
+    expect(backTarget([P, harbor, week, queue, tweek], [undefined, undefined, undefined, undefined, 2], 4, tweek)).toBe(1)
+    expect(backTarget([P, harbor, week, queue, 'p:t/w/e'], [undefined, undefined, undefined, undefined, 2], 4, 'p:t/w/e')).toBe(1)
+    expect(backTarget([P, week, queue, tweek], [undefined, undefined, undefined, 2], 3, tweek)).toBe(0)
   })
   it('never below where an entry after it climbed to: wheeled out to the portfolio, never back into Q3', () => {
     // Q3 (3), then into its epic and wheeled out to Harbor (2), then into Search's month (3): Back reaches Harbor's entry,
@@ -94,7 +100,8 @@ describe('backTarget: Back climbs, never down into a place stepped out of nor to
     expect(backTarget(['p:a/q3', harbor, month], [undefined, 2], 2, month)).toBe(1)
     expect(backTarget(['p:a/q3', harbor, month], [undefined, 2], 1, harbor)).toBe(-1)
     expect(backTarget([P, 'p:a/q3', harbor], [undefined, undefined, 2], 2, harbor)).toBe(0)
-    expect(backTarget([sync, week, month], [undefined, 3], 2, month)).toBe(1)
+    expect(backTarget([sync, week, month], [undefined, 3], 2, month)).toBe(-1)
+    expect(backTarget([sync, harbor, month], [undefined, 3], 2, month)).toBe(1)
     expect(backTarget([sync, week, month], [undefined, 3], 1, week)).toBe(-1)
   })
   it('is spent at the portfolio, whatever came before', () => {
@@ -149,5 +156,101 @@ describe('placeWords: the address read back as the words placeUrl wrote', () => 
   it('a selection that is the place is written once and read as the selection', () => {
     expect(placeUrl('', { in: 'i:e-sync', at: 'i:e-sync' })).toBe('?at=i%3Ae-sync')
     expect(placeWords('?at=i:e-sync')).toEqual({ in: null, at: 'i:e-sync' })
+  })
+})
+
+/**
+ * The browser's history for Places, in memory: entries, the current one, and popstate fired as a step lands (the real one
+ * fires a moment later, which changes nothing Places does).
+ */
+function fakeHistory() {
+  const entries: { state: unknown; url: string }[] = [{ state: null, url: '' }]
+  let at = 0
+  const listeners: ((e: { state: unknown }) => void)[] = []
+  const g = globalThis as Record<string, unknown>
+  g.location = { get search() { return entries[at].url } }
+  g.addEventListener = (type: string, f: (e: { state: unknown }) => void) => { if (type === 'popstate') listeners.push(f) }
+  const go = (n: number) => { const to = Math.max(0, Math.min(entries.length - 1, at + n)); if (to === at) return; at = to; for (const f of listeners) f({ state: entries[at].state }) }
+  g.history = {
+    get state() { return entries[at].state },
+    replaceState(state: unknown, _t: string, url: string) { entries[at] = { state: structuredClone(state), url } },
+    pushState(state: unknown, _t: string, url: string) { entries.length = at + 1; entries.push({ state: structuredClone(state), url }); at++ },
+    go, back: () => go(-1), forward: () => go(1),
+  }
+}
+
+describe('Places: Back climbs a level or more on every press, Forward comes down again', () => {
+  // A card id's place, as the cards holding it (main.ts placePath).
+  const paths: Record<string, string> = { 'p:h': 'p:h', 'h:w': 'p:h/h:w', 'i:s': 'p:h/h:w/i:s', 'i:q': 'p:h/h:w/i:s/i:q', 'h:lw': 'p:l/h:lw', 'p:l': 'p:l' }
+  const view = (here: string | null, x = 0): View => ({ x, y: 0, z: 1, selected: null, here })
+  let went: View[] = []
+  let places: Places
+  /** Where the view is now and what Back does there: a step back along the history, else a step up (main.ts goUp). */
+  const backFrom = (here: string | null) => { if (!places.back(here)) return 'up'; const v = history.state as View; places.update(view(v.here ?? null, v.x)); return v.here ?? null }
+  beforeEach(() => {
+    fakeHistory()
+    went = []
+    places = new Places(v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
+    places.onGo = v => { went.push(v) }
+    places.update(view(null))
+  })
+  /** A dive (a double-click, Enter, a search pick): a step Back returns from. */
+  const dive = (from: string | null, to: string, x: number) => { places.record(view(from, x - 1), view(to, x)); places.update(view(to, x)) }
+
+  it('an ancestor crumb steps up in place: from Persist the Harbor crumb, Back climbs to the portfolio and Forward comes down to Persist', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3); dive('i:s', 'i:q', 4)
+    places.climbed(view('i:q', 4)); places.update(view('p:h', 5))
+    expect(places.canForward).toBe(true)
+    places.forward(); places.update(went.at(-1)!)
+    expect(went.at(-1)?.here).toBe('i:q')
+    places.climbed(view('i:q', 4)); places.update(view('p:h', 5))
+    expect(backFrom('p:h')).toBe(null)
+    expect(backFrom(null)).toBe('up')
+  })
+  it('a step recorded to a shallower place (a link, a search pick) never sends Back down again into the place it left', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3); dive('i:s', 'i:q', 4)
+    dive('i:q', 'p:h', 5)
+    expect(backFrom('p:h')).toBe(null)
+  })
+  it('Forward after Fit restores the floor: the next Back steps up one level to This week, never skipping it', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    places.climbed(view('i:s', 3)); places.update(view('p:h', 6))
+    places.forward(); places.update(went.at(-1)!)
+    expect(backFrom('i:s')).toBe('h:w')
+    expect(backFrom('h:w')).toBe('p:h')
+    expect(backFrom('p:h')).toBe(null)
+  })
+  it('Forward after the Portfolio crumb restores the floor too: Back climbs This week, Harbor, the portfolio', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    places.climbed(view('i:s', 3)); places.update(view(null, 7))
+    places.forward(); places.update(went.at(-1)!)
+    expect(backFrom('i:s')).toBe('h:w')
+    expect(backFrom('h:w')).toBe('p:h')
+  })
+  it('Forward down two steps up restores each floor in turn', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    places.climbed(view('i:s', 3)); places.update(view('h:w', 8))
+    places.climbed(view('h:w', 8)); places.update(view(null, 9))
+    places.forward(); places.update(went.at(-1)!)
+    expect(went.at(-1)?.here).toBe('h:w')
+    places.forward(); places.update(went.at(-1)!)
+    expect(went.at(-1)?.here).toBe('i:s')
+    expect(backFrom('i:s')).toBe('h:w')
+  })
+  it('a minimap click drops the visits at or below where it lands: from Ledgerly\'s week Back climbs over Harbor\'s week and queue', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3); dive('i:s', 'i:q', 4)
+    places.record(view('i:q', 4), view('h:lw', 5), true); places.update(view('h:lw', 5))
+    expect(backFrom('h:lw')).toBe('p:h')
+  })
+  it('a minimap drag let go drops them at its first rest', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    const left = view('i:s', 3); places.record(left, left, true); places.update(view('h:lw', 6))
+    expect(backFrom('h:lw')).toBe('p:h')
+  })
+  it('a minimap move from a place just arrived at, which adds no entry, drops them all the same', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2)
+    places.record(view('h:w', 2))
+    places.record(view('h:w', 2), view('h:lw', 7), true); places.update(view('h:lw', 7))
+    expect(backFrom('h:lw')).toBe('p:h')
   })
 })
