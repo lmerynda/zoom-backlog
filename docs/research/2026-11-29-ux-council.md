@@ -628,3 +628,15 @@ Fixed in three streams and merged; the full browser suite on the merged tree pas
   column keeps one text size from rest to rest.
 Changed rules: the map's Back no longer returns sideways after a chip link or a double-click across (the browser's
 Back still does). Not done: nothing tried on a real phone; under heavy machine load Chromium pages crash mid-suite.
+
+# Round twenty-one, 2026-12-08
+
+## Scores
+Opus 8.9, Fable 9.0, Neon 9.7; Astra not run (its usage limit). The phone holds for the first time in three rounds:
+Opus's 588 small drags from every sample landing and Fable's 437 upward swipes and 130 random swipes moved nothing
+the wrong way; Back only climbs under every route both tried. Opus stays under 9 on one desktop route: a drag from an
+epic resting at item zoom lands in the column without changing zoom, every card cut, and the address reopens
+differently (12 of 72 random desktop drags rested with no whole card, all after an earlier drag left the view at item
+zoom). Fable and Neon: the notice's room is not made at 200% after a wheel, during a flying hold-back, or after a
+tap dismisses it. Neon: a 200% drag off an open item lands on its column in the wrong build. Smaller: a scrolled
+phone column's empty band, cut cards drawn smaller, a groomer notice outliving its undo, "pinch out" copy.
