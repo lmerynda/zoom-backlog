@@ -5748,7 +5748,13 @@ try {
       })
       await shot12(p, `L3-${name}-first-tap`)
       check(`R12 L3 ${name} ${q}: the stub's first tap selects ${src} and lights and focuses its link to ${far}, the heading "${st.head}" in view above it`, st.sel === src && st.lit === far && st.focus === far && st.headTop >= 0 && st.rowBottom >= 0, JSON.stringify(st))
-      if (await p.evaluate(() => document.getElementById('dock').classList.contains('open'))) { await p.locator('#details ul.links button.found').click(); await rest12(p) } else await tap()
+      // The second tap is on the link where it is now drawn: the first's dive into the folded epic draws it as a chip off
+      // the selected card, no longer where the stub sat (round twenty P3 moved that stub off the epic's foot row).
+      if (await p.evaluate(() => document.getElementById('dock').classList.contains('open'))) { await p.locator('#details ul.links button.found').click(); await rest12(p) } else {
+        const now = await p.evaluate(src => window.__zbChips().find(c => c.near === src)?.pill ?? null, src)
+        if (now) { at[0] = box.x + now[0] + now[2] / 2; at[1] = box.y + now[1] + now[3] / 2 }
+        await tap()
+      }
       const next = await p.evaluate(() => window.__zb.selected())
       await shot12(p, `L3-${name}-second-tap`)
       check(`R12 L3 ${name} ${q}: the first tap stays on the link, the second goes on to ${far}`, st.sel === src && next === far, `${st.sel} then ${next}`)
@@ -10522,25 +10528,42 @@ try {
     }
 
     // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row beside "0 of 5
-    // done" (390 and 320 too, there as the chip or "+1 link"): it is named off the card, over it, as at 1440.
+    // done" (390 and 320 too, there as "+1 link"): off that row, a tappable stub in its own card beside its name's last line
+    // (the room it has), 2 px off every word and 4 off its bar; at 1440 a chip off the card.
     {
     const bad = [], seen = []
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
       const p = await open20(size, '?in=h:atlas-payments:2027-Q3')
       const r = await p.evaluate(() => {
-        const card = window.__zb.cardRect('i:it-paym-e3'), foot = window.__zbText().find(t => t.id === 'i:it-paym-e3' && t.role === 'foot' && t.alpha > 0.5)?.box
-        return { card, foot, chips: window.__zbChips().filter(c => c.near === 'i:it-paym-e3').map(c => ({ text: c.text, stub: c.stub, pill: c.pill })) }
+        const id = 'i:it-paym-e3', words = window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip')
+        const card = window.__zb.cardRect(id), foot = words.find(t => t.id === id && t.role === 'foot')?.box, title = words.find(t => t.id === id && t.role === 'title')
+        // The name's last line's own box: its share of the block's width as the widest line's (one font, any size).
+        const g = document.createElement('canvas').getContext('2d'); g.font = 'bold 40px sans-serif'
+        const lines = title ? title.text.split('\n') : [], wide = Math.max(...lines.map(s => g.measureText(s).width)), lh = title ? title.box[3] / lines.length : 0
+        const last = title && [title.box[0] + (title.box[2] * g.measureText(lines.at(-1)).width) / wide, title.box[1] + lh * (lines.length - 1), 0, lh]
+        const others = words.filter(t => t !== title).map(t => t.box), bars = window.__zbBars().map(b => b.box).filter(Boolean)
+        return { card, foot, title: title?.box, last, others, bars, chips: window.__zbChips().filter(c => c.near === id).map(c => ({ text: c.text, stub: c.stub, pill: c.pill })) }
       })
-      const [x, y, w, h] = r.card, ok = r.chips.length === 1 && r.chips.every(c => {
+      const ov = (a, b, e) => a[0] < b[0] + b[2] + e && b[0] < a[0] + a[2] + e && a[1] < b[1] + b[3] + e && b[1] < a[1] + a[3] + e
+      const [x, y, w, h] = r.card, why = []
+      if (r.chips.length !== 1) why.push(`${r.chips.length} chips`)
+      for (const c of r.chips) {
         const [px, py, pw, ph] = c.pill
-        const onRow = !!r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph
-        return /Automate refund flow/.test(c.text) && !onRow && (py + ph <= y - 5.99 || py >= y + h + 5.99)
-      })
-      const say = `${size} ${JSON.stringify({ card: r.card.map(Math.round), foot: r.foot?.map(Math.round), chips: r.chips.map(c => ({ ...c, pill: c.pill.map(Math.round) })) })}`
-      seen.push(say); if (!ok) bad.push(say)
+        if (r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph) why.push('on its foot row')
+        if (c.stub) {
+          if (px < x || py < y || px + pw > x + w || py + ph > y + h) why.push('a stub outside its card')
+          if (r.others.some(b => ov(c.pill, b, 1.99))) why.push('on a word')
+          if (r.bars.some(b => ov(c.pill, b, 3.99))) why.push('on its bar')
+          // Beside its name's last line, never over the lines above it.
+          if (r.title && ov(c.pill, r.title, 1.99) && (py < r.last[1] - 0.5 || px < r.last[0] + 1.99)) why.push('on its name')
+        } else if (!(py + ph <= y - 5.99 || py >= y + h + 5.99)) why.push('a chip on its card')
+        if (!/Automate refund flow|\+1 link/.test(c.text)) why.push(`says "${c.text}"`)
+      }
+      const say = `${size} ${why.join(',') || 'ok'} ${JSON.stringify({ card: r.card.map(Math.round), foot: r.foot?.map(Math.round), last: r.last?.map(Math.round), chips: r.chips.map(c => ({ ...c, pill: c.pill.map(Math.round) })) })}`
+      seen.push(say); if (why.length) bad.push(say)
       await p.context().close()
     }
-    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is named off its card and its foot row, 6 px clear of it", !bad.length, bad.join(' | ') || seen.join(' | '))
+    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is off its foot row: a stub in its card beside its name's last line, off its words and bar, or at 1440 a chip off the card", !bad.length, bad.join(' | ') || seen.join(' | '))
     }
 
     // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two

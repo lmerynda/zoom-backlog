@@ -302,6 +302,8 @@ export class Renderer {
   private words: [number, number, number, number][] = []
   /** This frame's foot line per card ("2 quotes", "0 of 3 done"), in screen coordinates: a "+1 link" stub sits on it, at its right. */
   private footOf = new Map<number, [number, number, number, number]>()
+  /** This frame's closed name per card: its box in `words`, and each of its lines' own box (a "+1 link" may sit beside its last). */
+  private nameOf = new Map<number, { box: [number, number, number, number]; lines: [number, number, number, number][] }>()
   /**
    * This frame's link chips in screen coordinates, each with the id of the card it names (the card at the link's far
    * end, not the card that end is drawn at): a click on a chip goes to that card (pickChip).
@@ -1174,6 +1176,13 @@ export class Renderer {
     }
     if (role !== 'chip') this.words.push(box)
     if (role === 'foot') this.footOf.set(i, box)
+    if (role === 'title') {
+      const lines = l.t.text.split('\n').map((s, j): [number, number, number, number] => {
+        const lw = (this.width(s, bold) * px) / FONT_PX, at = o.right ? x - lw : x
+        return j ? [at, y + j * px * 1.2, lw, px * 1.2] : [at - lead, y, lw + lead, px * 1.2]
+      })
+      this.nameOf.set(i, { box, lines })
+    }
     const t = l.t
     t.tint = o.color
     t.alpha = a
@@ -1245,6 +1254,7 @@ export class Renderer {
     this.moreLines = []
     this.words = []
     this.footOf.clear()
+    this.nameOf.clear()
     this.bars = []
     this.halos = []
     this.bodies.clear()
@@ -2904,12 +2914,9 @@ export class Renderer {
     // its epic: "+1 link" sat on its foot row; the 34 px gutter under the epic holds the chip only 2 px off the next card).
     // Still CARD_CLEAR off every card there, and as far off a border (its strips run 3 px either side of it).
     const gutter = [...floating, ...grow([...this.words, ...quotes], 2), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...grow(this.frames, CARD_CLEAR - 3)]
-    // Docks each chip of `pool` it can, nearest first, off `blocks` within `reach` px of its card (dockSpot), taking it out of
-    // the pool.
-    const dock = (pool: [number, Chip][], passes: (readonly [number, [number, number, number, number][]])[]) => {
-    for (const [reach, blocks] of passes) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
+    for (const [reach, blocks] of stubs ? [[gap, fixed], [DOCK_FAR, gutter]] as const : [[gap, fixed]] as const) for (const [room, lines, size] of shapes) for (const edge of stubs ? [m, DOCK_EDGE_TIGHT] : [m]) {
       for (;;) {
-        const found = pool.flatMap(([, c], j) => {
+        const found = left.flatMap(([, c], j) => {
           const said = this.chipWords(c, Math.min((room * size) / 12, W - 2 * m), lines, size)
           if (!said) return []
           const spot = dockSpot(this.screenRect(c.near), c.from, said.bw, said.bh, W, H, [...blocks, ...ringOff, ...grow(placed, CHIP_PAD)], edge, [this.cornerOf(c.near).r, Math.min(said.bh / 2, size * 0.92)], reach)
@@ -2917,8 +2924,8 @@ export class Renderer {
         })
         if (!found.length) break
         const { j, said: { text, full, ink, bw, bh }, spot: { at: [x, y], tick } } = found.reduce((b, o) => (o.d < b.d ? o : b))
-        const [far, c] = pool[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
-        pool.splice(j, 1)
+        const [far, c] = left[j], a = this.settle(c.alpha), padX = Math.round(size * 0.58), padY = (bh - text.length * size * 1.2) / 2
+        left.splice(j, 1)
         placed.push([x, y, bw, bh])
         this.undrawn(c)
         g.moveTo(tick[0], tick[1]).lineTo(tick[2], tick[3]).stroke({ width: 1.5, color: c.color, alpha: a, cap: 'round' })
@@ -2927,15 +2934,8 @@ export class Renderer {
         this.chips.push({ x, y, w: bw, h: bh, id: c.id, src: c.src, text: text.join('\n'), near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: false, path: null, tick, pill: [x, y, bw, bh] })
       }
     }
-    }
-    dock(left, stubs ? [[gap, fixed], [DOCK_FAR, gutter]] : [[gap, fixed]])
     // On a desktop the rest go to the map's edge (drawChips).
     if (!stubs) return placed
-    // A lone link whose card has no corner off its foot row for it (200% Payments Q3: the folded refunds epic fills its
-    // column but 14 px over it and 10 under, and "blocks: Automate refund flow" sat on its foot row beside "0 of 5 done")
-    // docks over the painted band above its card, as a desktop's sits over its card (1440): off that band's words, 5 px
-    // off its foot, and CARD_CLEAR off every card and border.
-    const banded = [...floating, ...grow([...this.words, ...quotes], 2), ...grow(this.cards.map(b => b.r), CARD_CLEAR), ...this.frames.flatMap(f => (Math.min(f[2], f[3]) <= 6.5 ? grow([f], CARD_CLEAR - 3) : grow([[f[0], f[1] + f[3] - 1, f[2], 2]], FRAME_CLEAR)))]
     // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
     // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
     const byCard = new Map<number, [number, Chip][]>()
@@ -2955,10 +2955,13 @@ export class Renderer {
       // card's foot row, all its width (200% queue: "+1 link" sat on the row beside "2 quotes"), save as a last resort.
       const row: [number, number, number, number][] = foot ? [[ax, foot[1] - 2, aw, foot[3] + 4]] : []
       // Off every progress bar too (200% Payments Q3: "blocks: Automate refund flow" lay across the epic's bar).
-      const clear = [...floating, ...this.frames, ...grow(this.words, 2), ...grow([...quotes, ...placed, ...this.bars.map(b => b.box)], 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
+      // Its own card's name by its lines: beside a short last line is room (200% Payments Q3: the folded refunds epic has
+      // none else off its foot row, and "blocks: Automate refund flow" sat on that row beside "0 of 5 done").
+      const name = this.nameOf.get(c.near), words = name ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
+      const clear = [...floating, ...this.frames, ...grow(words, 2), ...grow([...quotes, ...placed, ...this.bars.map(b => b.box)], 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
       // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
       // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
-      // (200% Payments Q3: the folded refunds epic's card has no other room, and a link the map does not show says nothing).
+      // (a card with no other room, as a link the map does not show says nothing).
       const lone = group.length === 1 && c.more === 0 ? chipLabel(c.prefix, c.title, 0, x1 - x0 - 2 * r - 2 * px, t => (this.width(t, false) * s) / FONT_PX) : null
       const labels = [...(lone ? [lone] : []), stubLabel(group.reduce((n, [, o]) => n + o.more + 1, 0))]
       const found = [false, ...(foot ? [true] : [])].flatMap(onRow => labels.map(label => [onRow, label] as const)).flatMap(([onRow, label]) => {
@@ -2979,13 +2982,8 @@ export class Renderer {
         const onFoot = (e: number): [number, number, number] => [x1 - e - bw, Math.min(foot![1] + foot![3] / 2 - bh / 2, y1 - e - bh), e]
         const spots = onRow ? [onFoot(Math.max(RING_CLEAR, inner)), onFoot(e0)] : [...spotsAt(Math.max(RING_CLEAR, inner)), ...spotsAt(e0), ...side]
         const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
-        return at ? [{ label, ink, bw, at, onRow }] : []
+        return at ? [{ label, ink, bw, at }] : []
       })[0]
-      if ((!found || found.onRow) && group.length === 1) {
-        const pool = [...group]
-        dock(pool, [[DOCK_FAR, banded]])
-        if (!pool.length) continue
-      }
       if (!found) continue
       const { label, ink, bw, at: [x, y] } = found
       this.stubs++
