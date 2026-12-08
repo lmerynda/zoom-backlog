@@ -188,6 +188,8 @@ class App implements Ctx {
     for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
     // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over).
     new MutationObserver(() => { this.dirty = true }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+    // The map's notice showing, changing or going: a landing it is docked over makes room for it (noticeRoom).
+    new MutationObserver(() => this.noticeRoom()).observe($('notice'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     await this.loadAll(true)
     this.live()
     let last = performance.now(), drawn = ''
@@ -857,6 +859,33 @@ class App implements Ctx {
     el.hidden = false
     clearTimeout(this.noticeTimer)
     this.noticeTimer = window.setTimeout(() => { el.hidden = true }, 7000)
+  }
+
+  /**
+   * On a phone or at 200% the map's notice docks over the map's top (style.css): where the view rests on a landing whose
+   * place's top it would cover, the landing moves down under it while it shows, and back as it goes (320 ?in=i:e-sync with
+   * a link's card gone: the two-line notice lay over "Sync you can trust" for seven seconds). A view moved since its
+   * landing is left where it is. A link's place, opened at once, makes its room at once; any other eases there.
+   */
+  private noticeRoom() {
+    const a = this.aim
+    if (!a || !this.world || this.gesturing() || !this.atAim()) return
+    const base = this.noticeBase?.aim === a ? this.noticeBase.view : a.view
+    this.noticeBase = { aim: a, view: base }
+    a.view = () => this.underNotice(a.node, base())
+    const v = a.view()
+    if (Math.abs(v[1] - a.end[1]) * v[2] < 0.5) return
+    if (a.address) { this.cam.set(...v); a.end = v } else { a.end = this.flyToView(v, App.PAGE_MS); a.flight = this.cam.flight }
+    this.dirty = true
+  }
+  private noticeBase: { aim: object; view: () => [number, number, number] } | null = null
+
+  /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top. */
+  private underNotice(i: number, v: [number, number, number]): [number, number, number] {
+    const el = $('notice')
+    if (el.hidden || el.parentElement !== this.stageEl) return v
+    const [, y, z] = v, top = (this.rectOf(i)[1] - y) * z + this.cam.h / 2, need = el.offsetHeight + 6 - top
+    return top < -1 || need <= 0 ? v : [v[0], y - need / z, z]
   }
 
   // ----- panels -----

@@ -10454,12 +10454,37 @@ try {
       return p
     }
 
+    // P1: 320 ?in=i:e-sync&at=i:nope: the two-line notice "Part of that link names a card…" (34 px, docked over the map's top)
+    // covered "Sync you can trust" for seven seconds. While it shows the place's name is wholly under it; once it goes the
+    // view is the place's own landing again, as its address opens it.
+    {
+      const runs = []
+      for (const [size, q] of [['p320', '?in=i:e-sync'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:e-sync']]) {
+        const look = p => p.evaluate(() => {
+          const n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect(), place = window.__zb.here().at(-1)
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && t.id === place && /^(title|htitle|hsticky)$/.test(t.role)).map(t => t.box[1])
+          return { place, notice: n.hidden || !n.getClientRects().length ? 0 : n.getBoundingClientRect().bottom - s.top, name: names.length ? Math.min(...names) : null, view: window.__zb.view() }
+        })
+        const own = await open20(size, q), landing = await look(own)
+        await own.context().close()
+        const p = await open20(size, `${q}&at=i:nope`), on = await look(p)
+        await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 15000 }); await rest20(p)
+        const off = await look(p)
+        await p.context().close()
+        runs.push({ size, q, ok: on.notice > 0 && on.name != null && on.name >= on.notice && Math.abs(off.view.y - landing.view.y) * landing.view.z < 1 && Math.abs(off.view.z / landing.view.z - 1) < 0.001, on: [Math.round(on.notice), on.name && Math.round(on.name)], off: Math.round((off.view.y - landing.view.y) * landing.view.z) })
+      }
+      check("R20 P1 320 and 390: a link's notice docked over the map's top never covers the place's name, and once it goes the view is the place's landing", runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
     // P5: an empty Later read "Not planned yet." over "Nothing here yet" (1440 Ledgerly): one line says it.
-    for (const size of ['d1440', 'p390']) {
-      const p = await open20(size, '?in=p:ledgerly')
-      const later = await p.evaluate(() => window.__zbText().filter(t => t.id === 'h:ledgerly:later' && t.alpha > 0.5 && t.role !== 'title' && t.role !== 'htitle').map(t => t.text))
-      check(`R20 P5 ${size} Ledgerly: the empty Later column says "Nothing here yet" and nothing else under its name`, later.length === 1 && later[0] === 'Nothing here yet', JSON.stringify(later))
-      await p.context().close()
+    {
+      const said = {}
+      for (const size of ['d1440', 'p390']) {
+        const p = await open20(size, '?in=p:ledgerly')
+        said[size] = await p.evaluate(() => window.__zbText().filter(t => t.id === 'h:ledgerly:later' && t.alpha > 0.5 && t.role !== 'title' && t.role !== 'htitle').map(t => t.text))
+        await p.context().close()
+      }
+      check('R20 P5 1440 and 390 Ledgerly: the empty Later column says "Nothing here yet" and nothing else under its name', Object.values(said).every(l => l.length === 1 && l[0] === 'Nothing here yet'), JSON.stringify(said))
     }
 
     // P2: a wide map's "+1 link" stub kept only chipSpot's 1 px off a card its line does not leave (1000 x 640 Harbor's This
@@ -10494,6 +10519,8 @@ try {
 
     // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row beside "0 of 5
     // done" (390 and 320 too, there as the chip or "+1 link"): it is named off the card, over it, as at 1440.
+    {
+    const bad = [], seen = []
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
       const p = await open20(size, '?in=h:atlas-payments:2027-Q3')
       const r = await p.evaluate(() => {
@@ -10505,25 +10532,32 @@ try {
         const onRow = !!r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph
         return /Automate refund flow/.test(c.text) && !onRow && (py + ph <= y - 5.99 || py >= y + h + 5.99)
       })
-      check(`R20 P3 ${size} Payments Q3: the folded epic's link is named off its card and its foot row, 6 px clear of it`, ok, JSON.stringify({ card: r.card.map(Math.round), foot: r.foot?.map(Math.round), chips: r.chips.map(c => ({ ...c, pill: c.pill.map(Math.round) })) }))
+      const say = `${size} ${JSON.stringify({ card: r.card.map(Math.round), foot: r.foot?.map(Math.round), chips: r.chips.map(c => ({ ...c, pill: c.pill.map(Math.round) })) })}`
+      seen.push(say); if (!ok) bad.push(say)
       await p.context().close()
+    }
+    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is named off its card and its foot row, 6 px clear of it", !bad.length, bad.join(' | ') || seen.join(' | '))
     }
 
     // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two
     // 10 px line ends at the map's edges, mid-map, and nothing named the epic. A ring is drawn where more than its foot shows
     // (round the strip that names it at 1440), else not at all.
-    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
-      const p = await open20(size, '?in=i:sync-queue&at=i:e-sync')
-      const r = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected() }))
-      const box = r.ring?.box
-      check(`R20 P4 ${size}: the epic selected behind its open item is ringed with its top on the map, or not at all`, r.sel === 'i:e-sync' && (r.ring === null || box[1] >= 0), JSON.stringify(r))
-      if (size === 'd1440') check('R20 P4 1440: there it is still ringed round the strip that names it', !!box && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
-      await p.context().close()
+    {
+      const rings = {}
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open20(size, '?in=i:sync-queue&at=i:e-sync')
+        rings[size] = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected() }))
+        await p.context().close()
+      }
+      const strip = rings.d1440.ring?.box
+      check('R20 P4 390, 320, 200% and 1440: the epic selected behind its open item is ringed with its top on the map (round the strip that names it at 1440), or not at all', Object.values(rings).every(r => r.sel === 'i:e-sync' && (r.ring === null || r.ring.box[1] >= 0)) && !!strip && strip[3] < 80, JSON.stringify(rings))
     }
 
     // P6: 390 Harbor's Later scrolled by a finger drew its open faces' names at 21.1, then 18.2, then 23.5 px at its rests (the
     // faces side by side shared the smallest scale of those on the map, each fitted to the part the map's edge left): one
     // size at every rest while Later is the place. Real touches, a fifth of the map up each (170 px at 390, as Fable's).
+    {
+    const runs = {}
     for (const size of ['p390', 'p320']) {
       const p = await open20(size, '?in=h:harbor:later'), cdp = await p.context().newCDPSession(p)
       const { width: W, height: H } = p.viewportSize()
@@ -10538,9 +10572,11 @@ try {
         await p.waitForTimeout(300); await rest20(p)
         seen.push(await names())
       }
-      const later = seen.filter(s => s.place === 'h:harbor:later'), all = new Set(later.flatMap(s => s.px))
-      check(`R20 P6 ${size} Harbor Later: at its landing and each rest of four finger scrolls in it the open faces' names are one size`, later.length >= 3 && later.every(s => s.px.length > 0) && all.size === 1, JSON.stringify(seen))
+      runs[size] = seen
       await p.context().close()
+    }
+    const one = seen => { const later = seen.filter(s => s.place === 'h:harbor:later'); return later.length >= 3 && later.every(s => s.px.length > 0) && new Set(later.flatMap(s => s.px)).size === 1 }
+    check("R20 P6 390 and 320 Harbor Later: at its landing and each rest of four finger scrolls in it the open faces' names are one size", Object.values(runs).every(one), JSON.stringify(runs))
     }
   }
   // ======== end Round twenty PAINT
