@@ -2022,16 +2022,17 @@ export class Renderer {
     const edge = !cut && !!o.clip && o.clip[1] + o.clip[3] < o.y + lh * o.k - 0.5
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
       const lead = size * (ICON + ICON_GAP)
-      let str = d.title, breaks = false
+      let str = d.title
       if (edge) {
         // Every line wholly on the map. A sliver that holds its first line only higher up holds it at the foot of the part
         // that shows (320 Harbor's "Move Export into" at its siblings' 19 px, not a 13 px label).
         const room = (o.clip![1] + o.clip![3] - o.y) / o.k, all = this.wrap(d.title, size, true, W - lead, maxLines)
         let shown = Math.floor((room - ly) / (size * 1.2) + 1e-6)
         if (shown < 1 && room >= size * 1.2) { shown = 1; ly = Math.min(ly, room - size * 1.2) }
-        if (shown < all.length) { str = all.slice(0, Math.max(0, shown)).join('\n'); breaks = true; maxLines = Math.max(1, shown) }
+        // Fewer lines than its whole card's: those lines, the last ending "…" after a whole word (round seventeen F1).
+        if (shown < all.length) { if (shown < 1) str = ''; maxLines = Math.max(1, shown) }
       }
-      const lines = this.text(i, 'title', str, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut, breaks })
+      const lines = this.text(i, 'title', str, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
       if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
       below('title', ly, size, lines)

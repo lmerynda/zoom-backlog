@@ -7592,9 +7592,9 @@ try {
           if (now < was - 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
           // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
           // A name whole over its foot at nine tenths of theirs takes that size rather than leave a line blank under "…" (round
-          // twenty-one P3; a card the map's foot cuts shows its whole card's lines, round twenty-one P2); never smaller, and at
-          // their size wherever it is cut with "…".
-          const shrunk = !!r.e && !r.e.text.includes('…') && r.e.px >= now * 0.9 - 0.05
+          // twenty-one P3), on its card whole or cut by the map's foot (that card's lines are its whole card's, round twenty-one
+          // P2, the last the map shows ending "…"); never smaller, and at their size wherever its own room cuts it.
+          const shrunk = !!r.e && (!r.e.whole || !r.e.text.includes('…')) && r.e.px >= now * 0.9 - 0.05
           if (r.e && r.e.px < now - 0.05 && !shrunk) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
           if (r.e?.whole) {
             drawn.push(at)
