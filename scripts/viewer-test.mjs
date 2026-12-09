@@ -7591,12 +7591,17 @@ try {
           // its longer name makes taller can lift the share its shorter card held down (390 column: 22.1 → 23.5).
           if (now < was - 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
           // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
-          if (r.e && r.e.px < now - 0.05) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
+          // A name whole over its foot at nine tenths of theirs takes that size rather than leave a line blank under "…" (round
+          // twenty-one P3; a card the map's foot cuts shows its whole card's lines, round twenty-one P2); never smaller, and at
+          // their size wherever it is cut with "…".
+          const shrunk = !!r.e && !r.e.text.includes('…') && r.e.px >= now * 0.9 - 0.05
+          if (r.e && r.e.px < now - 0.05 && !shrunk) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
           if (r.e?.whole) {
             drawn.push(at)
             const most = size.startsWith('p') && v === 'harbor' ? 4 : 3
             if (r.e.lines > most) bad.push(`${at}: ${r.e.lines} lines "${r.e.text}"`)
-            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet - 0.05)) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
+            // Its foot keeps pace with its name: under a name shrunk to nine tenths, as much under its siblings' feet.
+            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet * (shrunk ? r.e.px / now : 1) - (shrunk ? 0.1 : 0.05))) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
           }
           await shot14(p, `F1-${tag}-${size}-${v}`)
           await p.context().close()
@@ -11151,7 +11156,7 @@ try {
     }
 
     // P3: 390 Sync drew "Persist the / unsent edit…" over a blank line above "2 quotes" at its sibling's 18 px: a name its room
-    // would cut steps down, to four fifths at most, to be whole over its foot.
+    // would cut steps down, to nine tenths at most, to be whole over its foot.
     {
       const p = await open21('p390', '?in=i:e-sync')
       const r = await p.evaluate(() => {
@@ -11160,7 +11165,7 @@ try {
       })
       await p.context().close()
       const top = Math.max(...r.map(c => c.px))
-      check('R21 P3 390 Sync: every item\'s name is whole over its foot, none cut with "…", at four fifths of the largest or more', r.length >= 2 && r.every(c => !c.text.includes('…') && c.px >= top * 0.8 - 0.05 && c.foot != null && c.bottom <= c.foot), JSON.stringify(r))
+      check('R21 P3 390 Sync: every item\'s name is whole over its foot, none cut with "…", at nine tenths of the largest or more', r.length >= 2 && r.every(c => !c.text.includes('…') && c.px >= top * 0.9 - 0.05 && c.foot != null && c.bottom <= c.foot), JSON.stringify(r))
     }
   }
   // ======== end Round twenty-one PAINT

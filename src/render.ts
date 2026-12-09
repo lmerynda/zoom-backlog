@@ -1912,11 +1912,12 @@ export class Renderer {
     const shared = share < Infinity && (own.whole(share) || own.long(share)) ? share : own.size
     // Its foot before the shared size: a name that keeps its foot only a little smaller takes that size (nameFit footed).
     let size = !own.overFoot(shared) && !own.long(shared) && own.footed ? own.footed : shared
-    // A long name its room over its foot would cut with "…" steps down to four fifths (as a band's name does, not under its
-    // floor) where that names it whole over its foot: 390 Sync's "Persist the / unsent edit…" left a line blank above "2 quotes".
+    // A name its room over its foot would cut with "…" steps down to nine tenths (not under its floor) where that names it
+    // whole there: 390 Sync's "Persist the / unsent edit…" left a line blank above "2 quotes". A name longer still keeps its
+    // siblings' size, cut: never further under them (1440's 70-letter name drew 11.4 px beside 13 at four fifths).
     if (own.long(size)) {
       const floor = (this.cam.w >= WIDE_FOOT_W ? READ_FLOOR_PX : SHRUNK_TITLE_PX) / all.k
-      for (let s = size * 0.96; s >= Math.max(size * 0.8, floor) - 1e-9; s -= size * 0.04) if (own.overFoot(s)) { size = s; break }
+      for (let s = size * 0.98; s >= Math.max(size * 0.9, floor) - 1e-9; s -= size * 0.02) if (own.overFoot(s)) { size = s; break }
     }
     return { own, size, fit: p.cut ? this.nameFit(i, k, [lw, lh], p) : own }
   }
