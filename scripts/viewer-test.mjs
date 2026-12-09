@@ -7338,9 +7338,10 @@ try {
             const k15 = await cover15(p, touch)
             // A rest on a place's own landing (a phone's carousel page: the short Done column whole) covers what that landing
             // covers loaded fresh, never less: the floor is the lower of the two.
-            // So does a phone's rest at its page's foot (round twenty: a product scrolls down to its foot, where Done may stand
-            // alone in its row): what the product holds there is what it covers.
-            const at = await look15(p), foot = touch && await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return !!pg && pg.hi > pg.lo && Math.abs(v.y - pg.hi) * v.z < 1 })
+            // So does a phone's rest scrolled to within a map of its page's foot (round twenty: a product scrolls down to its foot,
+            // where Done may stand alone in its row): what the product holds there is what it covers (round twenty-one: a flick
+            // on from Atlas Identity's foot led a later 94 px scroll to rest 134 px above it, 47% covered, as the base does there).
+            const at = await look15(p), foot = touch && await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return !!pg && pg.hi > pg.lo && v.y <= pg.hi + 1 / v.z && (pg.hi - v.y) * v.z < pg.h })
             const floor = k15 >= least || foot ? Math.min(least, k15) : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
             if (k15 < floor) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(at)}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
           }
@@ -9052,7 +9053,8 @@ try {
 
     // F3: the Sync epic dragged down 340 px: the queue's link to This month stops 24 px or more short of + − Fit and its chip
     // names it there (1920: it ran through "+1 link", behind the buttons and off the map; 1440: 3 px beside them to the foot).
-    for (const size of ['d1920', 'd1440']) {
+    // At 1440 that drag now leaves the epic and rests on This week's landing (R21 M1), checked after this loop.
+    for (const size of ['d1920']) {
       const p = await open17(size, '?in=i:e-sync&at=i:e-sync')
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
@@ -9071,6 +9073,26 @@ try {
       })
       check(`R17 F3 ${size} Sync epic dragged down: no link within 24 px of the map buttons; the queue's link ends inside the map at its chip`, r.near.length === 0 && r.inside && r.joined, JSON.stringify(r))
       await shot17(p, `F3-${size}-dragged`)
+      await p.context().close()
+    }
+    {
+      const p = await open17('d1440', '?in=i:e-sync&at=i:e-sync')
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest17(p)
+      const r = await p.evaluate(() => {
+        const st = document.getElementById('stage'), s = st.getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect()
+        const [ox, oy, ow, oh] = [o.left - s.left - 24, o.top - s.top - 24, o.width + 48, o.height + 48], near = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) > ox && Math.min(x0, x1) < ox + ow && Math.max(y0, y1) > oy && Math.min(y0, y1) < oy + oh) near.push(`${e.s}>${e.t}`)
+        }
+        return { near, place: window.__zb.here().at(-1), url: decodeURIComponent(location.search), week: window.__zb.cardRect('h:harbor:week').map(Math.round) }
+      })
+      const f = await open17('d1440', r.url), week = await f.evaluate(() => window.__zb.cardRect('h:harbor:week').map(Math.round))
+      await f.context().close()
+      check('R17 F3 d1440 Sync epic dragged down 340 px: it leaves the epic and rests on This week\'s landing as its address reopens, no link within 24 px of the map buttons', r.place === 'h:harbor:week' && r.near.length === 0 && r.week.every((v, j) => Math.abs(v - week[j]) <= 1.5), `${JSON.stringify(r)} reopened week ${week}`)
+      await shot17(p, 'F3-d1440-dragged')
       await p.context().close()
     }
   }
@@ -10954,8 +10976,8 @@ try {
               if (w.length) { bad.push(`${pr} swipe ${k + 1} (${d} px): ${w.join(', ')}`); await shot20(p, `up-${size}-${pr}-${k}`); return }
               if (r.place !== id) {
                 // It may go on only once the finger has taken its foot past mid-map: a swipe longer than the way left to its
-                // foot and half the map.
-                const top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = !!a.page && d > (a.page.hi - a.y) * a.z + 0.5 * a.page.h - 2
+                // foot and half the map; or, from the foot of a product taller than the map, a flick (faster than 0.3 px/ms) of 48 px or more (R21 M4).
+                const way = a.page ? (a.page.hi - a.y) * a.z : Infinity, top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = d > way + 0.5 * (a.page?.h ?? 0) - 2 || (way <= 1 && a.page.hi > a.page.lo && d / (20 * 16) > 0.3 && d >= 48 - 2)
                 if (!(foot || past) || !top) bad.push(`${pr}: swipe ${k + 1} (${Math.round(d)} px) went to ${r.place} ${foot || past ? '' : 'before its foot passed mid-map '}${top ? '' : 'not at its top'}(${trail.join(' ')})`)
                 return
               }
@@ -10963,7 +10985,7 @@ try {
             }
             if (!foot) bad.push(`${pr}: foot never reached (${trail.join(' ')})`)
           })
-          check(`R20 M1 ${size} ${name}: upward swipes of 60-450 px from every product's landing (${products.length}) reach its foot, never move its card down, and go on only once a swipe takes its foot past mid-map, to the next product's top`, !bad.length, bad.slice(0, 6).join(' | '))
+          check(`R20 M1 ${size} ${name}: upward swipes of 60-450 px from every product's landing (${products.length}) reach its foot, never move its card down, and go on only once a swipe takes its foot past mid-map or flicks 48 px on from it, to the next product's top`, !bad.length, bad.slice(0, 6).join(' | '))
         }
         // M1: 12 random drags (5-450 px, slow or fast, any way) from wherever each rested, from a landing of every kind, never
         // rest further back than where they began, always on a page at its landing x, never past its top or foot.
@@ -11066,6 +11088,213 @@ try {
     check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place at its zoom and says "Point at a card…", the view moved only to make the notice's room, the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
   }
   // ======== end Round twenty MOVE
+
+  // ======== Round twenty-one MOVE (council M1-M6): a desktop or 200% drag that leaves the place it began in, or its zoom,
+  // rests on a landing, a card whole and the address reopening what is seen; a phone flick from a product's foot goes on;
+  // a sideways phone swipe never glides down; a live change under a finger moves nothing.
+  {
+    const rest21 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const V21 = { d1440: [{ width: 1440, height: 900 }, 1, false], d1920: [{ width: 1920, height: 1080 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 2, true] }
+    const open21 = async (size, q) => {
+      const [viewport, deviceScaleFactor, touch] = V21[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest21(p)
+      return p
+    }
+    const shot21 = (p, name) => p.screenshot({ path: `${SHOTS}/R21M-${name.replace(/\W+/g, '-')}.png` })
+    /** The place, the view, the address, how many cards are whole in the clear map (clear of the minimap, the map buttons and a dock), and the place's card on screen. */
+    const look21 = p => p.evaluate(() => {
+      const c = document.getElementById('canvas').getBoundingClientRect(), place = window.__zb.here().at(-1) ?? ''
+      const over = ['#minimap', '#zoomctl', '#dock'].map(s => document.querySelector(s)?.getBoundingClientRect()).filter(o => o && o.width && o.height).map(o => [o.left - c.left, o.top - c.top, o.width, o.height])
+      const clear = r => !!r && r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= c.width + 0.5 && r[1] + r[3] <= c.height + 0.5 && over.every(o => o[0] >= r[0] + r[2] || o[0] + o[2] <= r[0] || o[1] >= r[1] + r[3] || o[1] + o[3] <= r[1])
+      const ids = [], walk = id => { for (const k of window.__zb.children(id)) { ids.push(k.id); walk(k.id) } }
+      walk('')
+      const whole = ids.filter(id => (place ? id.startsWith('i:') : id.startsWith('p:')) && window.__zb.drawn(id) && clear(window.__zb.cardRect(id))).length
+      const v = window.__zb.view(), key = place || ids.find(id => id.startsWith('p:'))
+      return { place, x: v.x, y: v.y, z: v.z, url: location.search, whole, key, rect: window.__zb.cardRect(key) }
+    })
+    const mouse21 = async (p, size, dx, dy) => {
+      const { width: W, height: H } = V21[size][0], x0 = W * 0.4, y0 = H * 0.5
+      await p.mouse.move(x0, y0); await p.mouse.down()
+      for (let i = 1; i <= 15; i++) { await p.mouse.move(x0 + (dx * i) / 15, y0 + (dy * i) / 15); await p.waitForTimeout(16) }
+      await p.mouse.up(); await p.waitForTimeout(300); await rest21(p); await p.waitForTimeout(400); await rest21(p)
+    }
+    /** What a fresh load of the rest's address shows, and how far its key card is from where the live view drew it (px). */
+    const reopen21 = async (size, a) => {
+      const q = await open21(size, a.url), b = await look21(q)
+      await q.context().close()
+      return { ...b, off: a.rect && b.rect && a.key === b.key ? Math.max(...a.rect.map((v, j) => Math.abs(v - b.rect[j]))) : Infinity }
+    }
+    /**
+     * What is wrong with rest `r` after a drag from `a`: no card whole in the clear map; or an address that reopens
+     * elsewhere. A drag within the place it began in at that place's own zoom is a scroll, which rests where let go: its
+     * address reopens the same place at the same zoom.
+     */
+    const wrong21 = (a, r, o) => {
+      const out = []
+      if (!r.whole) out.push('no card whole')
+      const scroll = r.place === a.place && Math.abs(Math.log(o.z / r.z)) < 0.005
+      if (o.place !== r.place || (!scroll && !(o.off <= 1.5))) out.push(`reopens ${o.place || 'Portfolio'} ${o.off.toFixed(1)} px off, z ${r.z.toFixed(2)} vs ${o.z.toFixed(2)}`)
+      return out
+    }
+    const payEpic21 = await (async () => { const p = await open21('d1440', '?in=h:atlas-payments:2027-Q3'); const id = await p.evaluate(() => window.__zb.children('h:atlas-payments:2027-Q3').map(c => c.id).find(id => window.__zb.children(id).length)); await p.context().close(); return id })()
+
+    {
+      // M1/M2 fuzz: random 2-4 drag sequences from the queue, an epic, a column, a product and the program's Payments epic and
+      // Q3 column, each from where the last rested, at 1440, 1920 and 200% (12 of 72 rested with no card whole on the base,
+      // all after a drag left the view at item zoom; This week at z 19.76 reopened at 6.49).
+      let seed = 21
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const starts = ['i:sync-queue', 'i:e-sync', 'h:harbor:week', 'p:harbor', payEpic21, 'h:atlas-payments:2027-Q3']
+      const runs = Object.keys(V21).filter(s => !V21[s][2]).flatMap(size => starts.map(id => ({ size, id, drags: Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => [Math.round((rnd() - 0.5) * V21[size][0].width * 1.1), Math.round((rnd() - 0.5) * V21[size][0].height * 1.1)]) })))
+      const bad = []
+      let n = 0, scrolls = 0
+      const queue = [...runs]
+      await Promise.all(Array.from({ length: 3 }, async () => {
+        for (let run = queue.shift(); run; run = queue.shift()) {
+          const p = await open21(run.size, `?in=${run.id}`)
+          for (const [k, [dx, dy]] of run.drags.entries()) {
+            const a = await look21(p)
+            await mouse21(p, run.size, dx, dy)
+            const r = await look21(p), o = await reopen21(run.size, r), w = wrong21(a, r, o)
+            n++
+            if (r.place === a.place && Math.abs(Math.log(o.z / r.z)) < 0.005 && o.off > 1.5) scrolls++
+            if (w.length) { bad.push(`${run.size} ${run.id} drag ${k + 1} (${dx}, ${dy}) from ${a.place} z ${a.z.toFixed(2)}: ${r.place} ${w.join(', ')}`); if (bad.length <= 3) await shot21(p, `fuzz-${run.size}-${run.id}-${k}`) }
+          }
+          await p.context().close()
+        }
+      }))
+      check(`R21 M1/M2 d1440, d1920 and z200: ${n} rests of random 2-4 drag sequences from the queue, an epic, a column, a product and the program's Payments epic and Q3 column each have a card whole in the clear map, and a rest that left its place or its zoom is the frame its address reopens within 1.5 px (${scrolls} scrolls within the place at its zoom rest where let go)`, !bad.length && n === runs.reduce((s, r) => s + r.drags.length, 0), `${bad.length} bad: ${bad.slice(0, 5).join(' | ')}`)
+
+      // M1, Opus's repros: 1440 from the queue (-400,0) then (-325,-491); 1920 (-400,0) then (870,-20).
+      for (const [size, drags] of [['d1440', [[-400, 0], [-325, -491], [30, -35]]], ['d1920', [[-400, 0], [870, -20]]]]) {
+        const p = await open21(size, '?in=i:sync-queue'), got = []
+        let ok = true
+        for (const [dx, dy] of drags) {
+          const a = await look21(p)
+          await mouse21(p, size, dx, dy)
+          const r = await look21(p), o = await reopen21(size, r), w = wrong21(a, r, o)
+          got.push(`(${dx},${dy}) ${r.place} z ${r.z.toFixed(2)} ${r.whole} whole, reopened z ${o.z.toFixed(2)} ${o.off.toFixed(1)} px off`)
+          if (w.length) { ok = false; await shot21(p, `repro-${size}-${dx}-${dy}`) }
+        }
+        check(`R21 M1 ${size}: from the queue, drags ${drags.map(d => `(${d})`).join(' then ')} each rest with a card whole and reopen as seen`, ok, got.join(' | '))
+        await p.context().close()
+      }
+    }
+
+    {
+      // M2: at 200% a column-depth drag rested between This week and This month at z 2.4, cards cut on both sides.
+      const p = await open21('z200', '?in=h:harbor:week'), a = await look21(p)
+      await mouse21(p, 'z200', -128, 202)
+      const r = await look21(p), o = await reopen21('z200', r)
+      check('R21 M2 z200: at This week a (-128,202) drag rests on a landing with a card whole, as its address reopens', !wrong21(a, r, o).length && r.place !== '', `${r.place} z ${r.z.toFixed(2)} ${r.whole} whole; reopened ${o.place} z ${o.z.toFixed(2)} ${o.off.toFixed(1)} px off`)
+      if (wrong21(a, r, o).length) await shot21(p, 'M2-z200')
+      await p.context().close()
+    }
+
+    {
+      // M3: at 200% a drag off an open item that rests in its column lands in the column's own layout, its epics folded as
+      // ?in=h:harbor:week draws them (the epic was left open, tall, at coordinates the address never opens).
+      const bad = []
+      for (const [dx, dy] of [[300, -200], [350, -100], [400, 0]]) {
+        const p = await open21('z200', '?in=i:sync-queue')
+        await mouse21(p, 'z200', dx, dy)
+        const r = await look21(p)
+        if (r.place === 'h:harbor:week') {
+          const q = await open21('z200', r.url), cut = await Promise.all([p, q].map(x => x.evaluate(() => ({ open: window.__zb.open('i:e-sync'), rect: window.__zb.cardRect('i:e-sync') }))))
+          await q.context().close()
+          const off = Math.max(...cut[0].rect.map((v, j) => Math.abs(v - cut[1].rect[j])))
+          if (!(off <= 1.5) || Math.abs(cut[0].open - cut[1].open) > 0.01) bad.push(`(${dx},${dy}) Sync ${cut[0].rect.map(Math.round)} open ${cut[0].open.toFixed(2)}, reopened ${cut[1].rect.map(Math.round)} open ${cut[1].open.toFixed(2)}`)
+        } else bad.push(`(${dx},${dy}) rested in ${r.place}, not This week`)
+        await p.context().close()
+      }
+      check('R21 M3 z200: drags off the queue that rest in This week draw Sync as ?in=h:harbor:week does, folded and in the same spot within 1.5 px', !bad.length, bad.join(' | '))
+    }
+
+    /** Real touches (CDP) stamped `ms` apart through `pts` [dx, dy] offsets from (x, y), held `hold` ms before lifting. */
+    const touch21 = async p => {
+      const cdp = await p.context().newCDPSession(p)
+      return async (x, y, pts, ms, hold = 0, mid = null) => {
+        let T = Date.now() / 1000
+        const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: x + at[0], y: y + at[1], id: 1 }] : [] })
+        await t('touchStart', [0, 0])
+        for (const [k, at] of pts.entries()) { if (mid && k === Math.floor(pts.length / 2)) { await mid(); T += 1 } T += ms / 1000; await t('touchMove', at); await p.waitForTimeout(16) }
+        T += hold / 1000; await t('touchEnd', null)
+      }
+    }
+    const line21 = (dx, dy, n) => Array.from({ length: n }, (_, k) => [(dx * (k + 1)) / n, (dy * (k + 1)) / n])
+
+    {
+      // M4: at 390, from Harbor's foot a quick flick (48 px or more, as a column's across) goes on to the next product; 300 px
+      // slow still stays (it needs the foot past mid-map), and 5, 23 and 40 px touches never move (a quick 200 px flick at
+      // the foot stayed).
+      const foot = async () => {
+        const p = await open21('p390', '?in=p:harbor'), swipe = await touch21(p), b = await p.locator('#canvas').boundingBox()
+        for (let k = 0; k < 8; k++) {
+          const pg = await p.evaluate(() => window.__zb.page()), v = await p.evaluate(() => window.__zb.view())
+          if (Math.abs(pg.hi - v.y) * v.z <= 1) break
+          await swipe(b.x + b.width / 2, b.y + b.height * 0.8, line21(0, -Math.min(200, (pg.hi - v.y) * v.z), 20), 30); await rest21(p)
+        }
+        return { p, swipe, b, at: await look21(p) }
+      }
+      const got = []
+      for (const [what, dy, n, ms, want] of [['a 200 px flick', -200, 6, 16, 'next'], ['a 60 px flick', -60, 4, 12, 'next'], ['300 px slow', -300, 30, 40, 'stay'], ['5 px', -5, 2, 16, 'stay'], ['23 px', -23, 3, 16, 'stay'], ['40 px', -40, 4, 16, 'stay'], ['40 px fast', -40, 2, 8, 'stay']]) {
+        const { p, swipe, b, at } = await foot()
+        await swipe(b.x + b.width / 2, b.y + b.height * 0.8, line21(0, dy, n), ms)
+        await rest21(p)
+        const r = await look21(p), moved = Math.abs(r.y - at.y) * r.z
+        const ok = at.place === 'p:harbor' && (want === 'next' ? r.place !== 'p:harbor' && r.place.startsWith('p:') && r.rect[1] >= 0 && r.rect[1] <= 40 : r.place === 'p:harbor' && moved < 1)
+        got.push(`${what}: ${r.place}${want === 'stay' ? ` moved ${moved.toFixed(1)} px` : ` top ${Math.round(r.rect?.[1])}`}${ok ? '' : ' (wrong)'}`)
+        if (!ok) await shot21(p, `M4-${what}`)
+        await p.context().close()
+      }
+      check('R21 M4 p390: at Harbor\'s foot a quick 200 or 60 px flick goes on to the next product at its top; 300 px slow and 5, 23 and 40 px touches stay at the foot', got.every(g => !g.includes('wrong')), got.join(' | '))
+    }
+
+    {
+      // M5: a sideways swipe whose last moment dips down glides nowhere down on release: the view's height only ever moves
+      // from where the finger lifted back towards where the swipe began (it glided on down, then sprang back).
+      const p = await open21('p390', '?in=h:harbor:week'), swipe = await touch21(p), b = await p.locator('#canvas').boundingBox()
+      const y0 = (await look21(p)).y
+      const pts = [...line21(-150, 0, 8), [-150, 20], [-150, 40], [-150, 60], [-150, 80]]
+      await swipe(b.x + b.width * 0.7, b.y + b.height * 0.5, pts, 12)
+      const lift = (await look21(p)).y, ys = []
+      for (let k = 0; k < 40; k++) { ys.push(await p.evaluate(() => window.__zb.view().y)); await p.waitForTimeout(16) }
+      await rest21(p)
+      const r = await look21(p), lo = Math.min(y0, lift), hi = Math.max(y0, lift), past = Math.max(0, ...ys.map(y => Math.max(lo - y, y - hi))) * r.z
+      check('R21 M5 p390: a sideways swipe across This week whose last four samples dip 80 px down never glides down on release: the view only eases back to the height it began at', past <= 1 && Math.abs(r.y - y0) * r.z <= 1, `went ${past.toFixed(1)} px past where it was let go; rested ${((r.y - y0) * r.z).toFixed(1)} px from its start, on ${r.place}`)
+      await p.context().close()
+    }
+
+    {
+      // M6: a groomer's change laid out mid-touch (Harbor's This week loses a card to This month, so Harbor grows and every
+      // product under it moves) leaves a touch on Trailhead or Ledgerly resting exactly where it would with no change (it
+      // rested 152 px off: the pages the finger came down on were read off the old layout).
+      const groom = ops => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r21-m6', reason: 'R21 M6: a change mid-touch', ops }) })
+      const away = [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }], back = [{ op: 'item.update', id: 'export-menu', before: { horizon: 'month' }, after: { horizon: 'week' } }]
+      const touchRest = async (q, dx, dy, live) => {
+        const p = await open21('p390', q), swipe = await touch21(p), b = await p.locator('#canvas').boundingBox()
+        await swipe(b.x + b.width / 2, b.y + b.height * 0.55, line21(dx, dy, 12), 16, 0, live ? async () => { await groom(away); await p.waitForTimeout(900) } : async () => { await p.waitForTimeout(900) })
+        await p.waitForTimeout(300); await rest21(p)
+        const r = await look21(p)
+        await p.context().close()
+        if (live) await groom(back)
+        return r
+      }
+      const bad = [], got = []
+      for (const [q, dx, dy] of [['?in=p:trailhead', 0, -100], ['?in=h:trailhead:week', -150, 0], ['?in=h:trailhead:week', 0, -30], ['?in=p:ledgerly', 0, -200]]) {
+        const a = await touchRest(q, dx, dy, false), r = await touchRest(q, dx, dy, true)
+        const off = a.rect && r.rect ? Math.max(...a.rect.map((v, j) => Math.abs(v - r.rect[j]))) : Infinity
+        got.push(`${q} (${dx},${dy}): ${r.place} ${off.toFixed(1)} px`)
+        if (a.place !== r.place || !(off <= 1)) bad.push(`${q} (${dx},${dy}): without ${a.place} ${a.rect?.map(Math.round)}, with ${r.place} ${r.rect?.map(Math.round)}`)
+      }
+      check('R21 M6 p390: a groomer change laid out mid-touch, moving the products under Harbor, leaves four touches on Trailhead and Ledgerly resting on the place and spot they rest on with no change', !bad.length, bad.join(' | ') || got.join(' | '))
+    }
+  }
+  // ======== end Round twenty-one MOVE
 
   // ======== Round twenty-one PAINT (council P1-P4): a phone column scrolled a little keeps its icon and name at its band size
   // on one line, its band shrunk to that line; a card the map's foot cuts keeps its whole card's name size, icon and lines; a
