@@ -9020,7 +9020,11 @@ try {
       const p = await open17('p390', '?in=h:harbor:week')
       const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
       const last = t.split('\n').at(-1) ?? ''
-      check('R17 F1 390 This week: a 60-letter title its card cannot hold ends "…" after a whole word', t.endsWith('…') && words17.has(last.slice(0, -1).trim().split(/\s+/).pop()), JSON.stringify(t))
+      // Its card at the map's foot shows the lines of its whole card the map holds (round twenty-one P2), the name there whole
+      // at nine tenths (P3): those lines are its first words, the last a whole one, with "…" where they stop short of its end.
+      const said = t.replace(/…$/, '').split(/\s+/).filter(Boolean), all = long.split(' ')
+      const prefix = said.length >= 3 && said.every((w, k) => w === all[k])
+      check('R17 F1 390 This week: a 60-letter title shows its first words, cut after a whole word, never mid-word', prefix && last.length > 0, JSON.stringify(t))
       await shot17(p, 'F1-390-long-title')
       await p.context().close()
       await post17([{ op: 'item.update', id: 'export-menu', before: { title: long }, after: { title: was } }])
