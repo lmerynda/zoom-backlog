@@ -2309,7 +2309,7 @@ export class Renderer {
     if (this.frame(i)) {
       const left = Math.max(fx, 0) + 12, right = Math.min(fx + w, this.cam.w) - 12, bottom = Math.min(fy + bh, this.cam.h)
       // Its name sits below a notice docked across the map's top over the strip (200%: it cut "This week" in half).
-      const top = Math.max(fy, this.clearTop(Math.max(fy, 0), left, right))
+      const under = this.clearTop(Math.max(fy, 0), left, right), top = under > Math.max(fy, 0) ? under + 4 : Math.max(fy, 0)
       if (bottom - top < PARENT_PX * 1.2 + 6) return
       for (const px of new Set([this.stripPx(i, bottom - top), PARENT_PX])) {
         this.text(i, 'hparent', d.title, { k: 1, x: left, y: top + (bottom - top - px * 1.2) / 2, alpha: frame.alpha, dim: frame.dim, lx: 0, ly: 0, size: px, color: meta, wrap: right - left, whole: true })
@@ -2336,8 +2336,12 @@ export class Renderer {
       // Shrunk to fit its line as a band's name is, to four fifths at least (titled).
       let px = row
       while (px > row * 0.8 && (this.width(d.title, true) * px) / FONT_PX > room - px * (ICON + ICON_GAP)) px = Math.max(row * 0.8, px - row * 0.04)
-      // Its line starts below a notice docked over the map's top (clearTop), the band filled under the notice too.
-      const t0 = this.clearTop(0, fx, fx + w), pad = Math.max(4, px * 0.25), strip = t0 + bandLine(px), lead = px * (ICON + ICON_GAP)
+      // Its line starts below a notice docked over the map's top (clearTop), the band filled under the notice too; where the
+      // band left below the notice is short of that line, the name steps down to fit it, to a strip label's size at least
+      // (320 This week under the two-line notice was a wordless 26 px band).
+      const t0 = this.clearTop(0, fx, fx + w)
+      if (t0 > 0) while (px > PARENT_PX && !this.stuckBand(i, px)) px = Math.max(PARENT_PX, px - row * 0.04)
+      const pad = Math.max(4, px * 0.25), strip = t0 + bandLine(px), lead = px * (ICON + ICON_GAP)
       if (this.stuckBand(i, px)) {
         this.text(i, 'htitle', d.title, { ...o, k: 1, x: o.x + 9 * o.k, y: t0 + pad, lx: lead, ly: 0, size: px, wrap: (LW - 18) * o.k - lead, maxLines: 1, color: this.titleColor(o), bold: true, lead, whole: true })
         if (this.shows(i, 'htitle')) {
@@ -2486,7 +2490,7 @@ export class Renderer {
    * notice docked over the map's top, page-set in `avoid`), else `y`.
    */
   private clearTop(y: number, x0: number, x1: number): number {
-    return Math.max(y, ...this.avoid.filter(a => a[1] <= y && a[1] + a[3] > y && a[0] <= Math.max(x0, 0) && a[0] + a[2] >= Math.min(x1, this.cam.w)).map(a => a[1] + a[3] + 4))
+    return Math.max(y, ...this.avoid.filter(a => a[1] <= y && a[1] + a[3] > y && a[0] <= Math.max(x0, 0) && a[0] + a[2] >= Math.min(x1, this.cam.w)).map(a => a[1] + a[3]))
   }
 
   /**
