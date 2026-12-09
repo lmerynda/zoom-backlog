@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, Op, ProductState } from '../../src/core/types.ts'
-import { liveWords, noticeForms, noticeText, noticeWords, say, type Part } from '../../src/ui/undonote.ts'
+import { liveWords, noticeForms, noticeText, noticeWords, say, undoesSaid, type Part } from '../../src/ui/undonote.ts'
 
 const ch = (seq: number, ops: Op[], undoes: number | null = null): Change => ({ seq, at: '2026-12-01T10:00:00Z', actor: 'user', runId: null, reason: `change ${seq}`, ops, undoes, undoneBy: null })
 const status = (id: string, before: string, after: string): Op => ({ op: 'item.update', id, before: { status: before }, after: { status: after } }) as Op
@@ -115,5 +115,20 @@ describe('the groomer\'s notice', () => {
     expect(liveWords({ ...g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), actor: 'user' }, s, { product: 'harbor', selected: null })).toBeNull()
     expect(liveWords(g([{ op: 'source.groomed', sourceIds: ['s1'] } as Op]), s, { product: 'harbor', selected: null })).toBeNull()
     expect(liveWords(g([]), s, { product: 'harbor', selected: null })).toBeNull()
+  })
+})
+
+// Round twenty-one N2: a groomer's notice goes once its change is undone (its Show pointed at a card that moved back).
+describe("a groomer's notice and the undo of its change", () => {
+  const said = { product: 'harbor', change: 12 }
+  it('is undone by a fresh change of its product that undoes it, and by nothing else', () => {
+    expect(undoesSaid(said, 'harbor', [ch(13, [], 12)])).toBe(true)
+    expect(undoesSaid(said, 'harbor', [ch(13, []), ch(14, [], 12)])).toBe(true)
+    expect(undoesSaid(said, 'harbor', [ch(13, [], 11)])).toBe(false)
+    expect(undoesSaid(said, 'harbor', [ch(13, [])])).toBe(false)
+    expect(undoesSaid(said, 'harbor', [])).toBe(false)
+    expect(undoesSaid(said, 'ledgerly', [ch(13, [], 12)])).toBe(false)
+    expect(undoesSaid(null, 'harbor', [ch(13, [], 12)])).toBe(false)
+    expect(undoesSaid({ product: 'café-🙂', change: 0 }, 'café-🙂', [ch(1, [], 0)])).toBe(true)
   })
 })

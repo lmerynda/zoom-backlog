@@ -9679,7 +9679,7 @@ try {
       await listen18(p); const most = await pinch18(p, b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2, 30, 90)
       out.band = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
       await shot18(p, `G2-${size}-band-hold`)
-      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch out/.test(out.band.said)
+      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch in/.test(out.band.said)
       check(`R18 G2 ${size}: a spread on "Stop the white flash…" from This week goes in and says nothing; a spread over Harbor's band holds at its zoom and says to point at a card`, ok, JSON.stringify(out))
       await p.context().close()
     }
@@ -11437,6 +11437,174 @@ try {
     check('R21 P4 390 and 320: a column scrolled by a finger 20 px at a time keeps each card\'s name at one size at every rest', runs.every(r => r.ok), JSON.stringify(runs))
   }
   // ======== end Round twenty-one PAINT P4 guard
+
+  // ======== Round twenty-one NOTICE (council N1-N5): the map's notice docked over its top (200%, a phone) has its room on
+  // every path: a wheel held at the ceiling, a pinch, a zoom held back by a flight; a tap that dismisses it gives the room
+  // back. No word lies under it. The ceiling's notice says how a finger steps out truly, lasts 4 s and goes at the next
+  // touch anywhere. A groomer's notice goes when its change is undone; an undo's notice never covers the card it restored.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes21 = { z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const rest21 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open21 = async (size, q) => {
+      const [viewport, { touch = false }] = sizes21[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest21(p)
+      return p
+    }
+    // The notice's foot on the stage (0 hidden), its words, the place, its name's top and its card's top, every word drawn
+    // under the notice, and the view.
+    const look21 = p => p.evaluate(() => {
+      const n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect(), place = window.__zb.here().at(-1)
+      const foot = n.hidden || !n.getClientRects().length ? 0 : n.getBoundingClientRect().bottom - s.top
+      const words = window.__zbText().filter(t => t.alpha > 0.5)
+      const names = words.filter(t => t.id === place && /^(title|htitle|hsticky|otitle)$/.test(t.role)).map(t => t.box[1])
+      return { place, foot, text: foot ? n.textContent : '', name: names.length ? Math.min(...names) : null, top: window.__zb.cardRect(place)?.[1] ?? null, under: foot ? words.filter(t => t.box[1] < foot).map(t => `${t.role} "${t.text.slice(0, 16)}"`) : [], view: window.__zb.view() }
+    })
+    // Two fingers spread f times about (x, y) on the page, as a pinch in to zoom (a phone).
+    const spread21 = async (p, x, y, f) => {
+      const cdp = await p.context().newCDPSession(p), d0 = 30
+      const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+      await t('touchStart', [{ x: x - d0, y, id: 1 }, { x: x + d0, y, id: 2 }])
+      for (let k = 1; k <= 8; k++) { const d = d0 * (1 + ((f - 1) * k) / 8); await t('touchMove', [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]); await p.waitForTimeout(25) }
+      await t('touchEnd', [])
+    }
+    const tap21 = (p, size, x, y) => (sizes21[size][1].touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y))
+    // The ceiling at a place: a wheel notch in over its band (200%), a spread over it (a phone); `item`: over the open item.
+    const ceiling21 = async (p, size, place) => {
+      const box = await p.locator('#canvas').boundingBox(), c = await p.evaluate(id => window.__zb.cardRect(id), place)
+      const at = [box.x + c[0] + c[2] / 2, box.y + Math.max(c[1] + 10, 30)]
+      if (sizes21[size][1].touch) await spread21(p, ...at, 2.5)
+      else { await p.mouse.move(...at); await p.mouse.wheel(0, -100) }
+      await p.waitForTimeout(300); await rest21(p)
+      return at
+    }
+
+    // N1: 720 x 450 at 200% ?in=i:e-sync, a wheel in at the ceiling: the notice cut the parent band's "This week" in half;
+    // ?in=i:e-search it hid the place's name and its card's top edge (the wheel had turned within 250 ms, so no room was
+    // made). On a phone the room a pinch's notice made stayed after a tap dismissed it (9 px at 390, 27 at 320). At every
+    // size and place: while it shows the place's name and its card's top are 6 px or more below its foot and no word is
+    // drawn under it; a tap on the place's band dismisses it and the view is its landing again within 1 px. An item's
+    // landing held back by a flight (a spread on the queue's open face) has its room as it lands and gives it back as the
+    // notice goes by itself.
+    for (const size of ['z200', 'p390', 'p320']) {
+      const runs = [], bad = []
+      for (const q of ['?in=i:e-sync', '?in=i:e-search', '?in=h:harbor:week', '?in=p:harbor', '?in=i:it-paym-e3', '?in=i:sync-queue']) {
+        const p = await open21(size, q), l0 = await look21(p)
+        const at = await ceiling21(p, size, l0.place)
+        const on = await look21(p)
+        const why = []
+        if (!on.foot || on.place !== l0.place) why.push(`no notice at its place (${on.place})`)
+        if (on.name != null && on.name < on.foot + 5.5) why.push(`name ${on.name.toFixed(1)}`)
+        if (on.top == null || on.top < on.foot + 5.5) why.push(`top ${on.top?.toFixed(1)}`)
+        if (on.under.length) why.push(`under: ${on.under.join(', ')}`)
+        if (q === '?in=i:sync-queue') await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 12000 })
+        else await tap21(p, size, ...at)
+        await p.waitForTimeout(300); await rest21(p)
+        const off = await look21(p), dy = (off.view.y - l0.view.y) * l0.view.z
+        if (off.foot) why.push('the notice stayed')
+        if (off.place !== l0.place || Math.abs(dy) > 1 || Math.abs(off.view.z / l0.view.z - 1) > 0.001) why.push(`after it ${off.place} ${dy.toFixed(1)} px off its landing`)
+        const r = `${q} foot ${on.foot.toFixed(0)} name ${on.name?.toFixed(0)} top ${on.top?.toFixed(0)}${why.length ? `: ${why.join('; ')}` : ''}`
+        runs.push(r); if (why.length) bad.push(r)
+        await p.context().close()
+      }
+      check(`R21 N1 ${size}: at the ceiling of six places the notice's room is made (the place's name and card top 6 px under it, no word under it) and given back within 1 px once a tap or its time dismisses it`, !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+    // N1 with PAINT's stuck band line: a phone column dragged (30, -30) so its name passes under the map's top keeps its
+    // name on one line at the map's top; a spread there that holds docks the notice over that line. The line is drawn
+    // below the notice, whole, and no word lies under the notice.
+    {
+      const runs = []
+      for (const [size, q] of [['p390', '?in=h:harbor:month'], ['p320', '?in=h:harbor:week']]) {
+        const p = await open21(size, q), cdp = await p.context().newCDPSession(p)
+        const { width: W, height: H } = p.viewportSize()
+        let T = Date.now() / 1000
+        const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+        await t('touchStart', [W / 2, H * 0.45])
+        for (let s = 1; s <= 22; s++) { T += 0.016; await t('touchMove', [W / 2 + (30 * s) / 22, H * 0.45 - (30 * s) / 22]) }
+        T += 0.016; await t('touchEnd')
+        await p.waitForTimeout(300); await rest21(p)
+        const box = await p.locator('#canvas').boundingBox()
+        await spread21(p, box.x + W / 2, box.y + 14, 2.5)
+        await p.waitForTimeout(300); await rest21(p)
+        const on = await look21(p)
+        const name = await p.evaluate(pl => window.__zbText().find(t => t.alpha > 0.5 && t.id === pl && t.role === 'htitle')?.box ?? null, on.place)
+        runs.push({ size, q, place: on.place, foot: Math.round(on.foot), name: name && Math.round(name[1]), under: on.under, ok: on.place === q.slice(4) && on.foot > 0 && !!name && name[1] >= on.foot && !on.under.length })
+        await p.context().close()
+      }
+      check('R21 N1 390 and 320: a column scrolled a little keeps its one-line name below the notice docked over it, no word under the notice', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // N3 and N5: the ceiling's notice said "pinch out or tap Fit to step out" (fingers pinch in to step out) and stayed 8 s
+    // after one mis-pinch, through taps on the page. It says "pinch in", shows for 4 s, and a tap anywhere (on the notice
+    // itself here) dismisses it at once; at 200% a click does.
+    {
+      const said = {}
+      for (const size of ['p390', 'p320', 'z200']) {
+        const p = await open21(size, '?in=h:harbor:week')
+        // When the notice last showed and last went (performance.now()), as the page saw it.
+        await p.evaluate(() => { const n = document.getElementById('notice'); window.__flips = { on: 0, off: 0 }; new MutationObserver(() => { window.__flips[n.hidden ? 'off' : 'on'] = performance.now() }).observe(n, { attributes: true, attributeFilter: ['hidden'] }) })
+        await ceiling21(p, size, 'h:harbor:week')
+        const text = (await look21(p)).text
+        await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 12000 }).catch(() => {})
+        const flips = await p.evaluate(() => window.__flips), lasted = flips.off > flips.on ? Math.round(flips.off - flips.on) : null
+        await ceiling21(p, size, 'h:harbor:week')
+        const again = await p.evaluate(() => !document.getElementById('notice').hidden)
+        const n = await p.locator('#notice').boundingBox()
+        await tap21(p, size, n.x + n.width / 2, n.y + n.height / 2); await p.waitForTimeout(150)
+        const tapped = await p.evaluate(() => !document.getElementById('notice').hidden)
+        said[size] = { text, lasted, again, tapped }
+        await p.context().close()
+      }
+      check('R21 N3 390, 320 and 200%: the ceiling\'s notice shows 3.8 to 4.4 s, and a tap or click on it dismisses it at once', Object.values(said).every(s => s.lasted >= 3800 && s.lasted <= 4400 && s.again && !s.tapped), JSON.stringify(said))
+      check('R21 N5 390 and 320: a pinch held at the ceiling says "pinch in or tap Fit to step out", never "pinch out"', ['p390', 'p320'].every(s => said[s].text.endsWith('; pinch in or tap Fit to step out.') && !said[s].text.includes('pinch out')), JSON.stringify(said))
+    }
+
+    // N2: at 390 and 200% a groomer's move said 'Groomer moved "…" to This week / Show'; once that change was undone the
+    // notice stayed its six seconds and Show pointed at a card that had moved back. It goes once the undo is read.
+    {
+      const seen = {}
+      for (const size of ['p390', 'z200']) {
+        const p = await open21(size, '?in=h:harbor:week')
+        const c = await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r21-notice', reason: 'R21 N2', ops: [{ op: 'item.update', id: 'digest', before: { horizon: 'later' }, after: { horizon: 'week' } }] }) })
+        const shown = await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 5000 }).then(() => true, () => false)
+        const t0 = Date.now()
+        await api(`/api/products/harbor/changes/${c.seq}/undo`, { method: 'POST' })
+        const gone = await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 2500 }).then(() => Date.now() - t0, () => null)
+        seen[size] = { shown, gone }
+        await p.context().close()
+      }
+      check("R21 N2 390 and 200%: a groomer's notice goes within 2.5 s of its change being undone", Object.values(seen).every(s => s.shown && s.gone != null), JSON.stringify(seen))
+    }
+
+    // N4: at 200% Mark done on "Move Export into the note menu", then Undo on its notice: the card rested with its foot under
+    // the "Undone: … Redo" notice (390 too). The card it restored rests whole, 6 px or more above the notice.
+    {
+      const seen = {}
+      for (const size of ['z200', 'p390']) {
+        const p = await open21(size, '?in=h:harbor:week&at=i:export-menu')
+        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#tab-details').click()
+        const done = p.locator('#details button', { hasText: 'Mark done' }).first()
+        await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest21(p)
+        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
+        await p.locator('#undo-note button').first().click(); await p.waitForTimeout(600); await rest21(p)
+        seen[size] = await p.evaluate(() => {
+          const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note'), r = n.getBoundingClientRect(), c = window.__zb.cardRect('i:export-menu')
+          return { note: n.hidden ? null : [r.left - s.left, r.top - s.top, r.width, r.height].map(Math.round), card: c?.map(Math.round), words: n.innerText.replace(/\s+/g, ' ').trim(), sel: window.__zb.selected() }
+        })
+        await p.context().close()
+      }
+      const clear = ({ note: n, card: c }) => !!n && !!c && c[1] >= 0 && (c[0] >= n[0] + n[2] || c[0] + c[2] <= n[0] || c[1] + c[3] <= n[1] - 6)
+      check('R21 N4 200% and 390: after Mark done and Undo the restored card rests whole, 6 px or more above the "Undone: … Redo" notice', Object.values(seen).every(s => s.sel === 'i:export-menu' && /^Undone: /.test(s.words) && clear(s)), JSON.stringify(seen))
+    }
+  }
+  // ======== end Round twenty-one NOTICE
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

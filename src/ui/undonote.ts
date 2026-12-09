@@ -163,9 +163,32 @@ export function liveWords(c: Change, st: ProductState, view: { product: string |
 /** How long a groomer's change is said, in ms. */
 const LIVE_MS = 6000
 
-/** Says a groomer's change for six seconds, with Show, which goes to the card it changed where it now is. */
-export function liveNotice(said: { what: string; words: Words }, onShow: () => void) {
+/** The groomer's change the notice says now (`change` of `product`), till another notice replaces it; null for none. */
+let live: { product: string; change: number } | null = null
+
+/**
+ * Says a groomer's change for six seconds, with Show, which goes to the card it changed where it now is. `of`: that
+ * change, as its product and seq, so the notice goes once the change is undone (liveUndone).
+ */
+export function liveNotice(said: { what: string; words: Words }, onShow: () => void, of: { product: string; change: number }) {
   put(said.words, 'Show', 'live-show', `Show: ${said.what}`, () => { hide(); onShow() }, LIVE_MS)
+  live = of
+}
+
+/** Whether any of a product's `fresh` changes undoes the change `said` names (seq `change` of `product`; null for none). */
+export function undoesSaid(said: { product: string; change: number } | null, product: string, fresh: readonly Pick<Change, 'undoes'>[]): boolean {
+  return !!said && said.product === product && fresh.some(c => c.undoes === said.change)
+}
+
+/**
+ * A product's fresh changes are read: where one undoes the groomer's change the notice says, the notice goes, so its
+ * Show never points at a card that moved back (390, 200%: "Groomer moved … to This week" stayed after the move was undone).
+ */
+export function liveUndone(product: string, fresh: readonly Change[]) {
+  const el = note()
+  if (el.hidden || !el.querySelector('[data-act="live-show"]') || !undoesSaid(live, product, fresh)) return
+  live = null
+  hide()
 }
 
 /** Says what was done to a card, change `seq` of its product, and offers its Undo for five seconds. */
