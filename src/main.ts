@@ -2081,6 +2081,12 @@ class App implements Ctx {
       }
       if (best > 0) place = best
     }
+    // An empty column is no rest for a drag (1920: from This week a drag rested on Ledgerly's empty Later, "Nothing here
+    // yet" over 5% of the map): the column beside it nearest the map's centre that holds cards is.
+    if (t.nodes[place].cell && !t.children[place].length) {
+      const gap = (i: number) => { const [x, y, w, hh] = r.screenRect(i); return Math.hypot(Math.max(x - c.w / 2, 0, c.w / 2 - x - w), Math.max(y - c.h / 2, 0, c.h / 2 - y - hh)) }
+      place = t.children[t.parent[place]].filter(i => t.nodes[i].cell && t.children[i].length).reduce((b, i) => (b === place || gap(i) < gap(b) ? i : b), place)
+    }
     // The place's own layout (a column at 200% draws its epics folded, as ?in=<column> does; an epic open), then its frame.
     this.ensureFor(place)
     const s = r.selected, f = this.linkFrame(place, s > 0 && t.isAncestor(place, s) ? s : -1)
