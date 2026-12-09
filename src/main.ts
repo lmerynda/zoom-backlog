@@ -8,7 +8,7 @@ import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
-import { anchorOnMap, arrowedPlace, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
+import { anchorOnMap, arrowedPlace, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, holdScroll, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
 import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
@@ -2104,7 +2104,13 @@ class App implements Ctx {
     if (here <= 0) return null
     const depth = (i: number) => Math.abs(Math.log(this.linkFrame(i, -1).view()[2] / c.z))
     const off = depth(here)
-    if (here === began && off < 0.02) return null
+    if (here === began && off < 0.02) {
+      // A scroll, held over the place (logic.ts holdScroll): never past its foot or off a side it fits within.
+      const f = this.linkFrame(here, -1)
+      if (f.node !== here) return null
+      const held = holdScroll([c.x, c.y, c.z], f.view(), this.rectOf(here), this.stage())
+      return Math.hypot(held[0] - c.x, held[1] - c.y) * c.z < 0.5 ? null : { view: held, place: here }
+    }
     let place = here
     if (t.nodes[here].kind === 'product' && this.linkFrame(here, -1).view()[2] < c.z / 1.02) {
       let best = -1, score = [Infinity, Infinity]

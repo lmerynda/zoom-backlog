@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keepOver, NOTCH, restRung, revealPan, revealView, wheeledIn } from '../../src/zoom/logic.ts'
+import { holdScroll, keepOver, NOTCH, restRung, revealPan, revealView, wheeledIn } from '../../src/zoom/logic.ts'
 
 // A 390 phone's program: Payments 153 px wide at the portfolio's fit, 367 at its by-width landing, 734 at This
 // month's, 1120 at an item's.
@@ -138,5 +138,32 @@ describe('a reveal held over a place larger than the map', () => {
   it('leaves an axis on which the place is smaller than the map, and a view already over it, as they are', () => {
     expect(keepOver([200, 300, z], land, place, stage)[0]).toBe(200)
     expect(keepOver([120, 300, z], land, place, stage)).toEqual([120, 300, z])
+  })
+})
+
+describe('a scroll within a place held over it', () => {
+  // 200% This month at its landing: 107 world units wide and 209 tall at zoom 2.404 (257 x 502 px), its top-left at
+  // (19, 19) on a 720 x 374 stage, so it fits across and is taller than the map.
+  const stage = { w: 720, h: 374, clear: [] as [number, number, number, number][] }, z = 2.404
+  const place: [number, number, number, number] = [0, 0, 107, 209]
+  const land: [number, number, number] = [(360 - 19) / z, (187 - 19) / z, z]
+  const left = ([cx]: [number, number, number]) => (0 - cx) * z + 360, top = ([, cy]: [number, number, number]) => (0 - cy) * z + 187
+  const by = (dx: number, dy: number): [number, number, number] => [land[0] - dx / z, land[1] - dy / z, z]
+  it('never rests past its foot over bare stage, nor with its left side cut where it fits across (the drag up This month)', () => {
+    const v = holdScroll(by(-32, -292), land, place, stage)
+    expect(top(v) + 209 * z).toBeCloseTo(374)
+    expect(left(v)).toBeCloseTo(0)
+  })
+  it('never further down than its landing, nor past the stage\'s right edge', () => {
+    expect(top(holdScroll(by(0, 120), land, place, stage))).toBeCloseTo(19)
+    expect(left(holdScroll(by(900, 0), land, place, stage)) + 107 * z).toBeCloseTo(720)
+  })
+  it('leaves a scroll that keeps it over the stage, and its landing, as they are', () => {
+    expect(holdScroll(by(150, -60), land, place, stage)).toEqual(by(150, -60))
+    expect(holdScroll(land, land, place, stage)).toEqual(land)
+  })
+  it('holds its edge at the stage\'s at zero and one past', () => {
+    expect(left(holdScroll(by(-19, 0), land, place, stage))).toBeCloseTo(0)
+    expect(left(holdScroll(by(-20, 0), land, place, stage))).toBeCloseTo(0)
   })
 })
