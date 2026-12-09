@@ -11287,6 +11287,31 @@ try {
       check(`R21 N1 ${size}: at the ceiling of six places the notice's room is made (the place's name and card top 6 px under it, no word under it) and given back within 1 px once a tap or its time dismisses it`, !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // N1 with PAINT's stuck band line: a phone column dragged (30, -30) so its name passes under the map's top keeps its
+    // name on one line at the map's top; a spread there that holds docks the notice over that line. The line is drawn
+    // below the notice, whole, and no word lies under the notice.
+    {
+      const runs = []
+      for (const [size, q] of [['p390', '?in=h:harbor:month'], ['p320', '?in=h:harbor:week']]) {
+        const p = await open21(size, q), cdp = await p.context().newCDPSession(p)
+        const { width: W, height: H } = p.viewportSize()
+        let T = Date.now() / 1000
+        const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+        await t('touchStart', [W / 2, H * 0.45])
+        for (let s = 1; s <= 22; s++) { T += 0.016; await t('touchMove', [W / 2 + (30 * s) / 22, H * 0.45 - (30 * s) / 22]) }
+        T += 0.016; await t('touchEnd')
+        await p.waitForTimeout(300); await rest21(p)
+        const box = await p.locator('#canvas').boundingBox()
+        await spread21(p, box.x + W / 2, box.y + 14, 2.5)
+        await p.waitForTimeout(300); await rest21(p)
+        const on = await look21(p)
+        const name = await p.evaluate(pl => window.__zbText().find(t => t.alpha > 0.5 && t.id === pl && t.role === 'htitle')?.box ?? null, on.place)
+        runs.push({ size, q, place: on.place, foot: Math.round(on.foot), name: name && Math.round(name[1]), under: on.under, ok: on.place === q.slice(4) && on.foot > 0 && !!name && name[1] >= on.foot && !on.under.length })
+        await p.context().close()
+      }
+      check('R21 N1 390 and 320: a column scrolled a little keeps its one-line name below the notice docked over it, no word under the notice', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
     // N3 and N5: the ceiling's notice said "pinch out or tap Fit to step out" (fingers pinch in to step out) and stayed 8 s
     // after one mis-pinch, through taps on the page. It says "pinch in", shows for 4 s, and a tap anywhere (on the notice
     // itself here) dismisses it at once; at 200% a click does.
