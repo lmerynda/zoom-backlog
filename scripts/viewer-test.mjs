@@ -9044,7 +9044,8 @@ try {
 
     // F3: the Sync epic dragged down 340 px: the queue's link to This month stops 24 px or more short of + − Fit and its chip
     // names it there (1920: it ran through "+1 link", behind the buttons and off the map; 1440: 3 px beside them to the foot).
-    for (const size of ['d1920', 'd1440']) {
+    // At 1440 that drag now leaves the epic and rests on This week's landing (R21 M1), checked after this loop.
+    for (const size of ['d1920']) {
       const p = await open17(size, '?in=i:e-sync&at=i:e-sync')
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
@@ -9063,6 +9064,26 @@ try {
       })
       check(`R17 F3 ${size} Sync epic dragged down: no link within 24 px of the map buttons; the queue's link ends inside the map at its chip`, r.near.length === 0 && r.inside && r.joined, JSON.stringify(r))
       await shot17(p, `F3-${size}-dragged`)
+      await p.context().close()
+    }
+    {
+      const p = await open17('d1440', '?in=i:e-sync&at=i:e-sync')
+      const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
+      await rest17(p)
+      const r = await p.evaluate(() => {
+        const st = document.getElementById('stage'), s = st.getBoundingClientRect(), o = document.getElementById('zoomctl').getBoundingClientRect()
+        const [ox, oy, ow, oh] = [o.left - s.left - 24, o.top - s.top - 24, o.width + 48, o.height + 48], near = []
+        for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
+          const [x0, y0, x1, y1] = part.slice(k, k + 4)
+          if (Math.max(x0, x1) > ox && Math.min(x0, x1) < ox + ow && Math.max(y0, y1) > oy && Math.min(y0, y1) < oy + oh) near.push(`${e.s}>${e.t}`)
+        }
+        return { near, place: window.__zb.here().at(-1), url: decodeURIComponent(location.search), week: window.__zb.cardRect('h:harbor:week').map(Math.round) }
+      })
+      const f = await open17('d1440', r.url), week = await f.evaluate(() => window.__zb.cardRect('h:harbor:week').map(Math.round))
+      await f.context().close()
+      check('R17 F3 d1440 Sync epic dragged down 340 px: it leaves the epic and rests on This week\'s landing as its address reopens, no link within 24 px of the map buttons', r.place === 'h:harbor:week' && r.near.length === 0 && r.week.every((v, j) => Math.abs(v - week[j]) <= 1.5), `${JSON.stringify(r)} reopened week ${week}`)
+      await shot17(p, 'F3-d1440-dragged')
       await p.context().close()
     }
   }
