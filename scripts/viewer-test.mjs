@@ -7591,12 +7591,17 @@ try {
           // its longer name makes taller can lift the share its shorter card held down (390 column: 22.1 → 23.5).
           if (now < was - 0.05) bad.push(`${at}: siblings ${was.toFixed(1)} → ${now.toFixed(1)}`)
           // Cut by the map's edge it is named at its siblings' size too; whole, in its lines over its foot.
-          if (r.e && r.e.px < now - 0.05) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
+          // A name whole over its foot at nine tenths of theirs takes that size rather than leave a line blank under "…" (round
+          // twenty-one P3), on its card whole or cut by the map's foot (that card's lines are its whole card's, round twenty-one
+          // P2, the last the map shows ending "…"); never smaller, and at their size wherever its own room cuts it.
+          const shrunk = !!r.e && (!r.e.whole || !r.e.text.includes('…')) && r.e.px >= now * 0.9 - 0.05
+          if (r.e && r.e.px < now - 0.05 && !shrunk) bad.push(`${at}: the long name ${r.e.px.toFixed(1)} beside ${now.toFixed(1)}`)
           if (r.e?.whole) {
             drawn.push(at)
             const most = size.startsWith('p') && v === 'harbor' ? 4 : 3
             if (r.e.lines > most) bad.push(`${at}: ${r.e.lines} lines "${r.e.text}"`)
-            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet - 0.05)) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
+            // Its foot keeps pace with its name: under a name shrunk to nine tenths, as much under its siblings' feet.
+            if (r.e.foot == null || (feet < Infinity && r.e.foot < feet * (shrunk ? r.e.px / now : 1) - (shrunk ? 0.1 : 0.05))) bad.push(`${at}: its foot ${r.e.foot?.toFixed(1) ?? 'gone'} beside ${feet.toFixed(1)}`)
           }
           await shot14(p, `F1-${tag}-${size}-${v}`)
           await p.context().close()
@@ -9015,7 +9020,11 @@ try {
       const p = await open17('p390', '?in=h:harbor:week')
       const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
       const last = t.split('\n').at(-1) ?? ''
-      check('R17 F1 390 This week: a 60-letter title its card cannot hold ends "…" after a whole word', t.endsWith('…') && words17.has(last.slice(0, -1).trim().split(/\s+/).pop()), JSON.stringify(t))
+      // Its card at the map's foot shows the lines of its whole card the map holds (round twenty-one P2), the name there whole
+      // at nine tenths (P3): those lines are its first words, the last a whole one, with "…" where they stop short of its end.
+      const said = t.replace(/…$/, '').split(/\s+/).filter(Boolean), all = long.split(' ')
+      const prefix = said.length >= 3 && said.every((w, k) => w === all[k])
+      check('R17 F1 390 This week: a 60-letter title shows its first words, cut after a whole word, never mid-word', prefix && last.length > 0, JSON.stringify(t))
       await shot17(p, 'F1-390-long-title')
       await p.context().close()
       await post17([{ op: 'item.update', id: 'export-menu', before: { title: long }, after: { title: was } }])
@@ -11057,6 +11066,148 @@ try {
     check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place at its zoom and says "Point at a card…", the view moved only to make the notice's room, the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
   }
   // ======== end Round twenty MOVE
+
+  // ======== Round twenty-one PAINT (council P1-P4): a phone column scrolled a little keeps its icon and name at its band size
+  // on one line, its band shrunk to that line; a card the map's foot cuts keeps its whole card's name size, icon and lines; a
+  // long name steps down to four fifths before it leaves a line blank under "…"; a column's names keep one size at every rest
+  // of a scroll down it.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes21 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const rest21 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open21 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes21[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest21(p)
+      return p
+    }
+    /** A finger's drag of (dx, dy) from the map's middle, a move every 16 ms, then the rest it comes to. */
+    const drag21 = async (p, cdp, dx, dy) => {
+      const { width: W, height: H } = p.viewportSize()
+      let T = Date.now() / 1000
+      const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+      await t('touchStart', [W / 2, H * 0.45])
+      for (let s = 1; s <= 22; s++) { T += 0.016; await t('touchMove', [W / 2 + (dx * s) / 22, H * 0.45 + (dy * s) / 22]) }
+      T += 0.016; await t('touchEnd')
+      await p.waitForTimeout(300); await rest21(p)
+    }
+    const bandWords = p => p.evaluate(() => {
+      const place = window.__zb.here().at(-1), name = window.__zbText().find(t => t.alpha > 0.5 && t.id === place && (t.role === 'htitle' || t.role === 'hsticky'))
+      const band = window.__zbBand(place)
+      const painted = window.__zbFrames().filter(f => Math.abs(f[0] - band[0]) < 1 && Math.abs(f[2] - band[2]) < 1 && f[1] <= Math.max(0, band[1]) + 0.5).map(f => f[1] + f[3])
+      const icon = name && window.__zbIcons().find(b => b[0] + b[2] <= name.box[0] + 0.5 && b[0] >= name.box[0] - name.px * 2 && b[1] + b[3] / 2 > name.box[1] && b[1] + b[3] / 2 < name.box[1] + name.px * 1.2)
+      return { place, role: name?.role, px: name ? +name.px.toFixed(2) : null, x: name ? Math.round(name.box[0]) : null, foot: name ? name.box[1] + name.box[3] : null, icon: !!icon, top: band[1], painted: painted.length ? Math.max(...painted) : null }
+    })
+
+    // P1: 390 This month after a (30, -30) drag drew a 95 px empty band round a 22 px "This month" with no icon (its name
+    // was past the map's top): its name at its landing's size and place across, its icon before it, and the band painted
+    // to that one line.
+    {
+      const runs = []
+      for (const [size, q] of [['p390', '?in=h:harbor:month'], ['p390', '?in=h:harbor:week'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:month']]) {
+        const p = await open21(size, q), cdp = await p.context().newCDPSession(p)
+        const land = await bandWords(p)
+        await drag21(p, cdp, 30, -30)
+        const after = await bandWords(p)
+        const ok = after.place === land.place && after.top < -1 && after.role === 'htitle' && Math.abs(after.px - land.px) < 0.05 && Math.abs(after.x - land.x) <= 1 && after.icon && after.painted != null && after.painted <= after.foot + after.px * 0.5
+        runs.push({ size, q, ok, land: [land.px, land.x], after: { ...after, top: Math.round(after.top), foot: after.foot && Math.round(after.foot), painted: after.painted && Math.round(after.painted) } })
+        await p.context().close()
+      }
+      check('R21 P1 390 and 320: a column dragged so its name passes under the map\'s top names itself on one line with its icon at its landing\'s size, its band painted only to that line', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P2: a card the map's foot cut was named in a 13 px label (320 Harbor "Move Export into the note menu", its siblings 19 px)
+    // or lost its icon and moved left (390 "Keyboard shortcuts in the desktop build"): the same name size, place across and
+    // icon as the whole card above it in its column, wherever its part on the map holds one line of it.
+    {
+      const cut = p => p.evaluate(() => {
+        const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight
+        const words = window.__zbText().filter(t => t.alpha > 0.5), icons = window.__zbIcons(), cards = window.__zbCards()
+        const named = id => words.find(t => t.id === id && (t.role === 'title' || t.role === 'tsticky'))
+        const iconOf = (box, line) => icons.find(b => b[0] >= box[0] && b[0] + b[2] <= box[0] + box[2] && b[1] + b[3] / 2 > line[1] && b[1] + b[3] / 2 < line[1] + line[3])
+        const out = []
+        for (const c of cards) {
+          const [x, y, w, h] = c.box
+          // A closed face only (an open one, its name 'otitle', lays out in what shows of it).
+          if (c.peek || x < -0.5 || y < -0.5 || x + w > W + 0.5 || y + h <= H + 0.5 || words.some(t => t.id === c.id && t.role === 'otitle')) continue
+          const parent = window.__zbParent(c.id)
+          const sib = cards.filter(o => o.id !== c.id && window.__zbParent(o.id) === parent && Math.abs(o.box[0] - x) < 1 && o.box[1] >= -0.5 && o.box[1] + o.box[3] <= H + 0.5 && named(o.id)?.role === 'title').at(-1)
+          if (!sib) continue
+          const st = named(sib.id), t = named(c.id), si = iconOf(sib.box, [0, st.box[1], 0, st.px * 1.2])
+          // Its part on the map holds a line of its name at its sibling's size.
+          if (H - y < st.px * 1.2 + 1) continue
+          const ti = t && iconOf(c.box, [0, t.box[1], 0, t.px * 1.2])
+          out.push({ id: c.id, sib: sib.id, ok: t?.role === 'title' && Math.abs(t.px - st.px) < 0.05 && Math.abs(t.box[0] - st.box[0]) <= 1 && !!ti && !!si && Math.abs(ti[0] - si[0]) <= 1, role: t?.role, px: t && +t.px.toFixed(1), sibPx: +st.px.toFixed(1), x: t && Math.round(t.box[0]), sibX: Math.round(st.box[0]), icon: !!ti, shown: Math.round(H - y) })
+        }
+        return out
+      })
+      const seen = []
+      for (const [size, q] of [['p320', '?in=p:harbor'], ['p390', '?in=p:harbor'], ['p390', '?in=h:harbor:week'], ['p320', '?in=h:harbor:week']]) {
+        const p = await open21(size, q)
+        for (let k = 0; k < 5; k++) {
+          if (k) { await p.evaluate(() => window.__zbPan(0, -10)); await p.waitForTimeout(150) }
+          for (const r of await cut(p)) seen.push({ size, q, k, ...r })
+        }
+        await p.context().close()
+      }
+      const bad = seen.filter(r => !r.ok)
+      check('R21 P2 320 and 390 Harbor and This week, moved 10 px at a time: every card the map\'s foot cuts with room for a line of its name draws it at its whole sibling\'s size, place across and icon', seen.length >= 6 && !bad.length, `${seen.length} cut cards; ${JSON.stringify(bad.slice(0, 4))}`)
+    }
+
+    // P3: 390 Sync drew "Persist the / unsent edit…" over a blank line above "2 quotes" at its sibling's 18 px: a name its room
+    // would cut steps down, to nine tenths at most, to be whole over its foot.
+    {
+      const p = await open21('p390', '?in=i:e-sync')
+      const r = await p.evaluate(() => {
+        const words = window.__zbText().filter(t => t.alpha > 0.5), kids = window.__zb.children('i:e-sync').map(c => c.id)
+        return kids.map(id => ({ id, title: words.find(t => t.id === id && t.role === 'title'), foot: words.find(t => t.id === id && (t.role === 'foot' || t.role === 'block')) })).filter(c => c.title).map(c => ({ id: c.id, text: c.title.text.replace(/\n/g, ' / '), px: +c.title.px.toFixed(1), bottom: Math.round(c.title.box[1] + c.title.box[3]), foot: c.foot && Math.round(c.foot.box[1]) }))
+      })
+      await p.context().close()
+      const top = Math.max(...r.map(c => c.px))
+      check('R21 P3 390 Sync: every item\'s name is whole over its foot, none cut with "…", at nine tenths of the largest or more', r.length >= 2 && r.every(c => !c.text.includes('…') && c.px >= top * 0.9 - 0.05 && c.foot != null && c.bottom <= c.foot), JSON.stringify(r))
+    }
+  }
+  // ======== end Round twenty-one PAINT
+
+  // ======== Round twenty-one PAINT P4 guard (passes on the round-twenty tree too: the seeded columns never showed the change):
+  // a phone column scrolled by a finger 20 px at a time keeps every name of its cards, open faces and closed, at one size at
+  // every rest (render.ts closedNames and columnName read items that open by size as open wherever the map's edge is).
+  {
+    const sizesP4 = { p390: { width: 390, height: 844 }, p320: { width: 320, height: 568 } }
+    const restP4 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const runs = []
+    for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:month']]) {
+      const ctx = await browser.newContext({ viewport: sizesP4[size], deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await restP4(p)
+      const cdp = await ctx.newCDPSession(p), { width: W, height: H } = sizesP4[size]
+      const sizes = new Map(), places = new Set(), ys = new Set()
+      for (let k = 0; k <= 8; k++) {
+        if (k) {
+          let T = Date.now() / 1000
+          const t = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: y == null ? [] : [{ x: W / 2, y, id: 1 }] })
+          await t('touchStart', H * 0.6)
+          for (let s = 1; s <= 10; s++) { T += 0.016; await t('touchMove', H * 0.6 - 2 * s) }
+          T += 0.016; await t('touchEnd'); await p.waitForTimeout(300); await restP4(p)
+        }
+        const r = await p.evaluate(() => ({ place: window.__zb.here().at(-1), y: Math.round(window.__zb.view().y * window.__zb.view().z), t: window.__zbText().filter(t => t.alpha > 0.5 && (t.role === 'title' || t.role === 'otitle')).map(t => [t.id, +t.px.toFixed(2)]) }))
+        places.add(r.place); ys.add(r.y)
+        for (const [id, px] of r.t) sizes.set(id, (sizes.get(id) ?? new Set()).add(px))
+      }
+      await ctx.close()
+      const varying = [...sizes].filter(([, s]) => s.size > 1).map(([id, s]) => `${id} ${[...s]}`)
+      runs.push({ size, q, ok: places.size === 1 && ys.size >= 2 && sizes.size >= 2 && !varying.length, rests: ys.size, names: sizes.size, varying })
+    }
+    check('R21 P4 390 and 320: a column scrolled by a finger 20 px at a time keeps each card\'s name at one size at every rest', runs.every(r => r.ok), JSON.stringify(runs))
+  }
+  // ======== end Round twenty-one PAINT P4 guard
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
