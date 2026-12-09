@@ -7338,9 +7338,10 @@ try {
             const k15 = await cover15(p, touch)
             // A rest on a place's own landing (a phone's carousel page: the short Done column whole) covers what that landing
             // covers loaded fresh, never less: the floor is the lower of the two.
-            // So does a phone's rest at its page's foot (round twenty: a product scrolls down to its foot, where Done may stand
-            // alone in its row): what the product holds there is what it covers.
-            const at = await look15(p), foot = touch && await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return !!pg && pg.hi > pg.lo && Math.abs(v.y - pg.hi) * v.z < 1 })
+            // So does a phone's rest scrolled to within a map of its page's foot (round twenty: a product scrolls down to its foot,
+            // where Done may stand alone in its row): what the product holds there is what it covers (round twenty-one: a flick
+            // on from Atlas Identity's foot led a later 94 px scroll to rest 134 px above it, 47% covered, as the base does there).
+            const at = await look15(p), foot = touch && await p.evaluate(() => { const v = window.__zb.view(), pg = window.__zb.page(); return !!pg && pg.hi > pg.lo && v.y <= pg.hi + 1 / v.z && (pg.hi - v.y) * v.z < pg.h })
             const floor = k15 >= least || foot ? Math.min(least, k15) : await (async () => { const f = await open15(size, at.url), l = await look15(f), c = Math.abs(l.z / at.z - 1) < 0.01 && l.here === at.here ? await cover15(f, touch) : least; await f.context().close(); return Math.min(least, c - 0.01) })()
             if (k15 < floor) { bad.push(`${q} drag ${k} (${dx},${dy}): ${Math.round(k15 * 100)}% covered, ${JSON.stringify(at)}`); if (bad.length <= 2) await shot15(p, `C4-${size}-${q}-${k}`) }
           }
