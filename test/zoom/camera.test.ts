@@ -167,9 +167,9 @@ describe('one touch model on a phone, a row per kind of place (touchRest, TOUCH)
     const lo = top - M + H / 2
     return { i, kind, x, z: 1, top, foot, lo, hi: foot - top + M > H ? Math.max(lo, foot - H / 2) : lo }
   }
-  /** A drag from page `from` at (fx, fy), the finger moving the view by (dx, dy) world, let go at vx, gliding on `glide` more. */
-  const drag = (pages: Page[], from: Page, fx: number, fy: number, dx: number, dy: number, vx = 0, glide = 0) =>
-    touchRest(pages, { from, fromX: fx, fromY: fy, liftY: fy + dy, vx, sideways: Math.abs(dx) > Math.abs(dy) }, fx + dx, fy + dy + glide, 1, W, H)
+  /** A drag from page `from` at (fx, fy), the finger moving the view by (dx, dy) world, let go at (vx, vy), gliding on `glide` more. */
+  const drag = (pages: Page[], from: Page, fx: number, fy: number, dx: number, dy: number, vx = 0, glide = 0, vy = 0) =>
+    touchRest(pages, { from, fromX: fx, fromY: fy, liftY: fy + dy, vx, vy, sideways: Math.abs(dx) > Math.abs(dy) }, fx + dx, fy + dy + glide, 1, W, H)
   const small = [[0, 5], [0, -5], [0, 23], [0, -23], [0, 40], [0, -40], [5, 0], [-23, 0], [40, 0], [-40, 0], [30, 0], [-30, 0]]
 
   it('the table: every kind but the portfolio goes on to its neighbours; only the portfolio and a product spring back across', () => {
@@ -219,6 +219,24 @@ describe('one touch model on a phone, a row per kind of place (touchRest, TOUCH)
       // The first product holds going up; the last going down.
       expect(drag(pages, harbor, 148, harbor.lo, 0, -2000).page).toBe(harbor)
       expect(drag(pages, payments, 148, payments.hi, 0, 2000).page).toBe(payments)
+    })
+    it('on a product taller than the map a flick 48 px or more past its foot goes on, fast as a carousel flick (390 Harbor: a quick 200 px flick at the foot stayed); slow, small or short of the foot it stays', () => {
+      // The finger moving up (vy < 0) takes the view down past the foot.
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 200, 0, 0, -1)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 48, 0, 0, -0.5)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
+      expect(drag(pages, payments, 148, payments.lo, 0, -60, 0, 0, 1)).toEqual({ page: ledgerly, x: 148, y: ledgerly.hi })
+      // A product no taller than the map is never scrolled: a 100 px flick on it is a small drag (R19 M1), either way.
+      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, -100, 0, 0, 2).page).toBe(ledgerly)
+      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, 100, 0, 0, -2).page).toBe(ledgerly)
+      // 300 px slow, 47 px fast, a flick the wrong way: all stay. A flick down the page stops at its foot first, however far
+      // past it the finger goes, so a scroll never skips its last cards.
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 300, 0, 0, -0.2).page).toBe(harbor)
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 47, 0, 0, -2).page).toBe(harbor)
+      expect(drag(pages, harbor, 148, harbor.hi, 0, 200, 0, 0, 1).page).toBe(harbor)
+      expect(drag(pages, harbor, 148, harbor.hi - 100, 0, 300, 0, 0, -2)).toEqual({ page: harbor, x: 148, y: harbor.hi })
+      // The last product holds whatever the flick.
+      expect(drag(pages, payments, 148, payments.hi, 0, 200, 0, 0, -3).page).toBe(payments)
+      for (const [dx, dy] of small) expect(drag(pages, trailhead, 148, trailhead.lo, dx, dy, 0, 0, -3)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
     })
     it('a glide on from where the finger lifted stays on the page: only the finger takes it on', () => {
       expect(drag(pages, harbor, 148, harbor.hi, 0, 200, 0, 600)).toEqual({ page: harbor, x: 148, y: harbor.hi })
