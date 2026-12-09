@@ -9648,7 +9648,7 @@ try {
       await listen18(p); const most = await pinch18(p, b.x + band[0] + band[2] / 2, b.y + band[1] + band[3] / 2, 30, 90)
       out.band = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
       await shot18(p, `G2-${size}-band-hold`)
-      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch out/.test(out.band.said)
+      const ok = out.into.here !== 'h:harbor:week' && !out.into.said && out.band.here === 'p:harbor' && Math.abs(out.band.z / out.band.z0 - 1) < 1e-3 && out.band.most <= out.band.z0 * 1.001 && /^Point at a card.*pinch in/.test(out.band.said)
       check(`R18 G2 ${size}: a spread on "Stop the white flash…" from This week goes in and says nothing; a spread over Harbor's band holds at its zoom and says to point at a card`, ok, JSON.stringify(out))
       await p.context().close()
     }
