@@ -352,7 +352,7 @@ export type PageKind = 'portfolio' | 'product' | 'column' | 'epic' | 'item'
  * the width or on a real flick, else springs back; a place one page wide springs back to its landing x. Down and up every
  * page scrolls freely between its top and its foot and rests where let go; it goes on (`onward`) to the row that way only
  * once dragged SCROLL_SHARE of the map past where it rests (a page taller than the map: its foot, or top, past mid-map),
- * or, from where it rests at its foot (or top), flicked FLICK_PX past it as a carousel is across.
+ * or, a page taller than the map scrolled to its foot (or top), flicked FLICK_PX past it as a carousel is across.
  * Patched kind by kind, each fix moved the defect one level up (round eighteen columns rested between pages, nineteen
  * short columns changed place, twenty a product threw the view back up and a 23 px touch changed product).
  */
@@ -378,8 +378,8 @@ export interface Page { i: number; kind: PageKind; x: number; z: number; top: nu
 
 /**
  * A swipe past this share of the clear width, or a flick (FLICK_PX or more across, let go faster than SWIPE_FAST px/ms),
- * goes on to the next page; a scroll past SCROLL_SHARE of the clear height beyond where its page rests, or from its foot (or
- * top) a flick FLICK_PX or more past it, goes on to the next row.
+ * goes on to the next page; a scroll past SCROLL_SHARE of the clear height beyond where its page rests, or from a tall page's
+ * foot (or top) a flick FLICK_PX or more past it, goes on to the next row.
  */
 export const SWIPE_SHARE = 0.25, SWIPE_FAST = 0.3, SCROLL_SHARE = 0.5, FLICK_PX = 48
 
@@ -424,10 +424,11 @@ export function touchRest(pages: readonly Page[], s: Swipe, x: number, y: number
     const to = dir > 0 ? row.find(p => p.x > from.x + eps && p.x >= x - eps) ?? row.at(-1)! : [...row].reverse().find(p => p.x < from.x - eps && p.x <= x + eps) ?? row[0]
     return on(to, s.fromY)
   }
-  // On to the next row only as far as the finger took it: a glide after it runs on within the page it rests on. From its
-  // foot (or top) a flick FLICK_PX past goes on too (390: at Harbor's foot a quick 200 px flick stayed; 380 px slow went on);
-  // a flick down the page stops at its foot first, so a scroll never skips past the last cards.
-  const over = (s.liftY - clamp(s.liftY, from)) * z, edge = over > 0 ? s.fromY >= from.hi - eps : s.fromY <= from.lo + eps
+  // On to the next row only as far as the finger took it: a glide after it runs on within the page it rests on. On a page
+  // taller than the map, from its foot (or top) a flick FLICK_PX past goes on too (390: at Harbor's foot a quick 200 px
+  // flick stayed; 380 px slow went on); a flick down the page stops at its foot first, so a scroll never skips past the
+  // last cards. A page no taller than the map is never scrolled: a 100 px flick on it is a small drag, and stays.
+  const over = (s.liftY - clamp(s.liftY, from)) * z, edge = from.hi > from.lo + eps && (over > 0 ? s.fromY >= from.hi - eps : s.fromY <= from.lo + eps)
   const flick = edge && Math.abs(s.vy) > SWIPE_FAST && Math.abs(over) >= FLICK_PX && Math.sign(over) === -Math.sign(s.vy)
   const ahead = !rule.onward || k < 0 || (Math.abs(over) <= SCROLL_SHARE * h && !flick) ? [] : over > 0 ? rows.slice(k + 1) : rows.slice(0, k).reverse()
   if (!ahead.length) return own(y)

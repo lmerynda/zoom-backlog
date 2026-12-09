@@ -10967,8 +10967,8 @@ try {
               if (w.length) { bad.push(`${pr} swipe ${k + 1} (${d} px): ${w.join(', ')}`); await shot20(p, `up-${size}-${pr}-${k}`); return }
               if (r.place !== id) {
                 // It may go on only once the finger has taken its foot past mid-map: a swipe longer than the way left to its
-                // foot and half the map; or, from its foot, a flick (faster than 0.3 px/ms) of 48 px or more (R21 M4).
-                const way = a.page ? (a.page.hi - a.y) * a.z : Infinity, top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = d > way + 0.5 * (a.page?.h ?? 0) - 2 || (way <= 1 && d / (20 * 16) > 0.3 && d >= 48 - 2)
+                // foot and half the map; or, from the foot of a product taller than the map, a flick (faster than 0.3 px/ms) of 48 px or more (R21 M4).
+                const way = a.page ? (a.page.hi - a.y) * a.z : Infinity, top = r.page && Math.abs(r.y - r.page.lo) * r.z <= 1, past = d > way + 0.5 * (a.page?.h ?? 0) - 2 || (way <= 1 && a.page.hi > a.page.lo && d / (20 * 16) > 0.3 && d >= 48 - 2)
                 if (!(foot || past) || !top) bad.push(`${pr}: swipe ${k + 1} (${Math.round(d)} px) went to ${r.place} ${foot || past ? '' : 'before its foot passed mid-map '}${top ? '' : 'not at its top'}(${trail.join(' ')})`)
                 return
               }

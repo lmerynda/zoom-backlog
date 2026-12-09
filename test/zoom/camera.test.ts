@@ -220,11 +220,14 @@ describe('one touch model on a phone, a row per kind of place (touchRest, TOUCH)
       expect(drag(pages, harbor, 148, harbor.lo, 0, -2000).page).toBe(harbor)
       expect(drag(pages, payments, 148, payments.hi, 0, 2000).page).toBe(payments)
     })
-    it('a flick 48 px or more past its foot goes on, fast as a carousel flick (390 Harbor: a quick 200 px flick at the foot stayed); slow, small or short of the foot it stays', () => {
+    it('on a product taller than the map a flick 48 px or more past its foot goes on, fast as a carousel flick (390 Harbor: a quick 200 px flick at the foot stayed); slow, small or short of the foot it stays', () => {
       // The finger moving up (vy < 0) takes the view down past the foot.
       expect(drag(pages, harbor, 148, harbor.hi, 0, 200, 0, 0, -1)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
       expect(drag(pages, harbor, 148, harbor.hi, 0, 48, 0, 0, -0.5)).toEqual({ page: trailhead, x: 148, y: trailhead.lo })
-      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, -60, 0, 0, 1)).toEqual({ page: trailhead, x: 148, y: trailhead.hi })
+      expect(drag(pages, payments, 148, payments.lo, 0, -60, 0, 0, 1)).toEqual({ page: ledgerly, x: 148, y: ledgerly.hi })
+      // A product no taller than the map is never scrolled: a 100 px flick on it is a small drag (R19 M1), either way.
+      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, -100, 0, 0, 2).page).toBe(ledgerly)
+      expect(drag(pages, ledgerly, 148, ledgerly.lo, 0, 100, 0, 0, -2).page).toBe(ledgerly)
       // 300 px slow, 47 px fast, a flick the wrong way: all stay. A flick down the page stops at its foot first, however far
       // past it the finger goes, so a scroll never skips its last cards.
       expect(drag(pages, harbor, 148, harbor.hi, 0, 300, 0, 0, -0.2).page).toBe(harbor)
