@@ -432,13 +432,13 @@ describe('footNotes', () => {
     expect(footNotes([12, 120], '12 of 120 done · 14 elsewhere')).toEqual(['12 of 120 done · 14 elsewhere', '12 of 120 done'])
     expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere').every(n => /^\d+ of \d+ done/.test(n) && !n.includes('/'))).toBe(true)
   })
-  it('shortens an epic copy\'s foot to "in <home>" before it drops its home (council round twelve F5)', () => {
-    expect(footNotes([0, 3], '0 of 3 done · epic in This week')).toEqual(['0 of 3 done · epic in This week', '0 of 3 done · in This week', '0 of 3 done'])
-    expect(footNotes([12, 120], '12 of 120 done · epic in Q2 2027')).toEqual(['12 of 120 done · epic in Q2 2027', '12 of 120 done · in Q2 2027', '12 of 120 done'])
-    expect(footNotes([0, 0], 'No items yet · epic in Later')).toEqual(['No items yet · epic in Later', 'No items yet · in Later', 'No items yet'])
-    expect(footNotes([0, 3], '0 of 3 done · epic in Später')).toEqual(['0 of 3 done · epic in Später', '0 of 3 done · in Später', '0 of 3 done'])
-    // Only a copy's home shortens so: an epic's "elsewhere" and an item's foot drop whole parts.
+  it('says an epic copy\'s home one way, "epic in <home>", or not at all: never "· in <home>" (council round twenty-two P5)', () => {
+    expect(footNotes([0, 3], '0 of 3 done · epic in This week')).toEqual(['0 of 3 done · epic in This week', '0 of 3 done'])
+    expect(footNotes([12, 120], '12 of 120 done · epic in Q2 2027')).toEqual(['12 of 120 done · epic in Q2 2027', '12 of 120 done'])
+    expect(footNotes([0, 0], 'No items yet · epic in Later')).toEqual(['No items yet · epic in Later', 'No items yet'])
+    expect(footNotes([0, 3], '0 of 3 done · epic in Später')).toEqual(['0 of 3 done · epic in Später', '0 of 3 done'])
     expect(footNotes([0, 5], '0 of 5 done · 3 elsewhere')).toEqual(['0 of 5 done · 3 elsewhere', '0 of 5 done'])
+    expect(footNotes([0, 3], '0 of 3 done · epic in This week').some(n => / · in /.test(n))).toBe(false)
   })
   it('keeps a foot with no tally whole', () => {
     expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])

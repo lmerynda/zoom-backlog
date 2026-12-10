@@ -4318,8 +4318,8 @@ try {
         const text = t.text.replace(/\n/g, ' ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
-        // Round twelve F5: a copy's foot says its home ("epic in This week", then "in This week"), never "K here".
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (epic )?in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -5081,7 +5081,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · (epic )?in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5862,7 +5862,7 @@ try {
       for (const c of copies) {
         // (Round thirteen F2: a phone's count may break at its dot onto a second line.)
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
-        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -6024,14 +6024,14 @@ try {
       await p.context().close()
     }
 
-    // F7: a continuation whose whole foot does not fit keeps its home: "0 of 3 done · epic in This week" at 1440, then "0 of
-    // 3 done · in This week" (round twelve F5); never "· N here".
+    // F7: a continuation says its home one way: "0 of 3 done · epic in This week" at 1440, never "0 of 3 done · in This
+    // week" (round twenty-two P5); never "· N here".
     for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
-        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
@@ -11740,6 +11740,18 @@ try {
         await p.context().close()
       }
       check('R22 P4 200%, 390 and 320 Payments Q3: every link chip keeps 6 px off an epic\'s name and its progress bar', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P5: a cross-horizon epic's copy said "0 of 5 done · in This month" at 1920 and "epic in This month" at 390 and 1440:
+    // every copy's foot drawn says "epic in <home>", at every size.
+    {
+      const seen = []
+      for (const [size, q] of [['d1920', '?in=p:atlas-payments'], ['d1440', '?in=p:atlas-payments'], ['z200', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-payments'], ['d1920', '?in=p:harbor'], ['d1440', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done · epic in \S/.test(t.text) })
+        await p.context().close()
+      }
+      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
   }
   // ======== end Round twenty-two PAINT

@@ -2237,12 +2237,12 @@ export class Renderer {
 
   /**
    * The lines card i's foot may take: two for an epic in a product read by width whose tally says where else it is ("0 of
-   * 3 done · in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
+   * 3 done · epic in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
    * on a narrow map a continuation's foot is what says where its epic lives (layout.ts rowCardHeight keeps the room).
    */
   private footRows(i: number): 1 | 2 {
     const d = this.data[i]
-    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && this.inReadProduct(i) ? 2 : 1
+    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && (this.inReadProduct(i) || d.foot.includes(' · epic in ')) ? 2 : 1
   }
 
   /**
@@ -2282,7 +2282,7 @@ export class Renderer {
     if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done" and "0 of 3 done · in This week" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
+    // "3 of 48 items done" and "0 of 3 done" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
@@ -2511,7 +2511,7 @@ export class Renderer {
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
-        // Its foot in the longest form that fits beside the name ("0 of 3 done · epic in This week", else "0 of 3 done · in This week"), whole
+        // Its foot in the longest form that fits beside the name ("0 of 3 done · epic in This week", else "0 of 3 done"), whole
         // in that room or not drawn: never cut ("3 of 5 here · epic in This…" at 1440).
         const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(foot), z(foot), room)[0]
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(foot)) / FONT_PX > LW - 9) break
@@ -2700,7 +2700,7 @@ export class Renderer {
       const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || this.insideOneEpic(e.s, e.t)
       // A narrow map names an epic's "continues" line leaving it only while that epic is selected; else the line is not
       // drawn (390 This week: a dashed line left "Sync you can trust", ran down the edge and stopped on nothing); the
-      // epic's foot says where it goes on ("· in This month").
+      // epic's foot says where it goes on ("epic in This month").
       if (continues && startIn !== endIn && this.cam.w < 500 && focus !== e.s && focus !== e.t) continue
       const head = Math.min(12, Math.max(6, gut * 0.2))
       // One part of the line, with an arrowhead at its end (`tip`) and, for a link both ways, at its start (`back`).
