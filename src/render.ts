@@ -62,8 +62,8 @@ const GLOW_SPACING = 3
 const PLACE_KEPT = 0.15
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
-/** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
-const ASIDE = 0.9
+/** The strength of the columns beside a column that is the place, or the cards beside an epic that is, and of their cards (asideColumn): 70-75% (council R23 F5). */
+const ASIDE = 0.72
 /** The strength of such a column the map's side cuts, and of its cards: a neighbour past the edge (council R22 Y3). */
 const ASIDE_CUT = 0.55
 /**
@@ -715,21 +715,35 @@ export class Renderer {
   }
 
   /**
-   * Whether card i lies beside a desktop's column landing: the place is a column of a landscape product (not one read by
-   * width) and card i, outside it, is in the same product (another column or one of its cards).
+   * Whether card i lies beside the place, in its product, where the place is a column (not on a portrait phone, whose column
+   * landing is one column wide) or an epic: another column or a card of one, an epic's sibling. It recedes (ASIDE), so the
+   * place reads as the place (council R23 F5/F6: 1440 Later's neighbours, 200%'s This month, 390 Sync's open siblings
+   * were as bright as it).
    */
   private asideColumn(i: number): boolean {
     const P = this.place, kind = P > 0 ? this.data[P].kind : ''
-    if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
-    const product = this.tree.parent[P]
-    return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
+    const column = (kind === 'horizon' || kind === 'done') && this.cam.h < this.cam.w * 1.25
+    if ((!column && kind !== 'epic') || !this.outside(i)) return false
+    const product = this.productOf(P)
+    return product > 0 && this.tree.isAncestor(product, i)
   }
 
-  /** Whether the column holding aside card i (asideColumn), or i itself, is cut by the map's left or right edge. */
+  /** The product holding card i, or 0. */
+  private productOf(i: number): number {
+    let a = i
+    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
+    return a
+  }
+
+  /**
+   * Whether aside card i (asideColumn) is cut by the map's left or right edge: the card beside the place that holds it (a
+   * column beside a column, a card beside an epic in its column), else the column holding it.
+   */
   private asideCut(i: number): boolean {
-    const product = this.tree.parent[this.place]
+    const level = this.tree.parent[this.place], product = this.productOf(this.place)
     let c = i
-    while (c > 0 && this.tree.parent[c] !== product) c = this.tree.parent[c]
+    while (c > 0 && this.tree.parent[c] !== level) c = this.tree.parent[c]
+    if (c <= 0) for (c = i; c > 0 && this.tree.parent[c] !== product; ) c = this.tree.parent[c]
     const r = this.screenRect(c)
     return mapPart(r, this.cam.w, this.cam.h)[2] < r[2] - 0.5
   }
@@ -1447,8 +1461,8 @@ export class Renderer {
     }
     const mark = peek ? this.peekSpot([x, y, w, h]) : null
     const tint = peek && !mark
-    // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
-    // place (1440 Later drew Later and its neighbours at one brightness).
+    // Where a column (off a phone) or an epic is the place, what lies beside it in its product recedes to ASIDE: the place
+    // reads as the place (1440 Later drew Later and its neighbours at one brightness).
     // One the map's side cuts (1440 This week's Later) recedes further: it reads as the neighbour past the edge.
     const aside = this.asideColumn(i)
     const cutAside = aside && this.asideCut(i)

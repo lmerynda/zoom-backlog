@@ -12218,6 +12218,22 @@ try {
       check('R23 F9 390 program: no product\'s goal is cut short, a two-line name\'s included ("Start preferences honoured.")', seen['p390 program'].length >= 8 && seen['p390 program'].every(c => c.goal && !c.goal.includes('…')), JSON.stringify(seen['p390 program'].map(c => `${c.id}: ${c.goal}`)))
     }
 
+    // F5 / F6: once a column (off a phone) or an epic is the place, every card beside it in its product recedes, not only
+    // one the map's side cuts (1440 on Later: This month and Done at full strength; 200% This week; 390 Sync you can
+    // trust's two open siblings outweighed it); the place's own cards do not.
+    {
+      const seen = {}
+      for (const [size, q, place, beside] of [['d1440', '?in=h:harbor:later', 'h:harbor:later', ['h:harbor:month', 'd:harbor']], ['z200', '?in=h:harbor:week', 'h:harbor:week', ['h:harbor:month']], ['p390', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']], ['d1440', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']]]) {
+        const p = await open23(size, q)
+        const v = await p.evaluate(() => window.__zbCards().map(c => ({ id: c.id, aside: c.aside, parent: window.__zbParent(c.id) })))
+        await p.screenshot({ path: `${SHOTS}/r23-f5-${size}-${place.replace(/:/g, '_')}.png` })
+        await p.context().close()
+        const mine = v.filter(c => c.parent === place), others = v.filter(c => c.parent !== place && beside.includes(c.parent))
+        seen[`${size} ${place}`] = { ok: mine.length > 0 && mine.every(c => !c.aside) && others.length > 0 && others.every(c => c.aside), mine: mine.map(c => `${c.id}:${c.aside}`), others: others.map(c => `${c.id}:${c.aside}`) }
+      }
+      check('R23 F5/F6 1440 Later, 200% This week, 390 and 1440 Sync you can trust: the cards beside the place recede, its own do not', Object.values(seen).every(s => s.ok), JSON.stringify(seen))
+    }
+
     // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view
     // moves or a product is selected, and a click on it brings the portfolio back and turns it off again.
     {
