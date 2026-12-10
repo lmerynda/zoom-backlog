@@ -640,3 +640,18 @@ differently (12 of 72 random desktop drags rested with no whole card, all after 
 zoom). Fable and Neon: the notice's room is not made at 200% after a wheel, during a flying hold-back, or after a
 tap dismisses it. Neon: a 200% drag off an open item lands on its column in the wrong build. Smaller: a scrolled
 phone column's empty band, cut cards drawn smaller, a groomer notice outliving its undo, "pinch out" copy.
+
+## Status, round twenty-one (after the build)
+Fixed in three streams and one follow-up, merged; the full browser suite on the merged tree passed, 1633 checks:
+- A desktop or 200% drag that leaves its place, or its zoom, rests on that place's landing as its address reopens
+  it, with a card whole clear of the minimap, and never on an empty column. A seeded fuzz of 104 rests from six
+  starts at 1440, 1920 and 200% went from 14 with no whole card to none. A drag within its own place at its own
+  zoom stays a scroll, now held over the place: never past its foot, never cutting a place that fits across.
+- Phone: a quick flick from a tall product's foot goes on, a sideways swipe never glides down, a live change under
+  a finger leaves the touch where it was.
+- A docked notice gets its room on every path (wheel at the ceiling, flight, finger, minimap) and gives it back; no
+  word is drawn under it. The ceiling notice lasts 4 s, goes at the next touch and says "pinch in"; a groomer notice
+  goes when its change is undone; after Undo the restored card rests clear of the notice.
+- A scrolled phone column keeps its name at band size in a line stuck to the map's top; foot-cut cards keep their
+  whole card's size and icon; a long name steps down to nine tenths before leaving a line blank.
+Not done: nothing tried on a real phone; the room made for the Undo notice is not given back when it goes.
