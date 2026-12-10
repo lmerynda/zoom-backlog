@@ -655,3 +655,15 @@ Fixed in three streams and one follow-up, merged; the full browser suite on the 
 - A scrolled phone column keeps its name at band size in a line stuck to the map's top; foot-cut cards keep their
   whole card's size and icon; a long name steps down to nine tenths before leaving a line blank.
 Not done: nothing tried on a real phone; the room made for the Undo notice is not given back when it goes.
+
+# Round twenty-two, 2026-12-09
+
+## Scores
+Opus 9.1, Fable 8.9, Neon 9.8; Astra not run (its usage limit). Opus clears 9 for the first time: 72 of 72 random
+desktop drags and 108 mixed inputs rest with a card whole. Fable rechecks every round-twenty-one fix as fixed but
+finds one new defect: a live change arriving while the map rests scrolled inside a column or epic swaps the place,
+crumb, address and Details to another card while the camera stays (9 of 40 scrolled rests, every size). Neon finds
+the same root from the other side: a rest reached by a phone swipe or a 200% drag leaves the aim on the old place,
+so a notice there makes no room. Smaller: link pills pushed onto a card's border under a notice, the minimap over a
+neighbour's name, a half-empty 1440 portfolio, an empty item face, a phone column past its band with no name, a
+chip crowding an epic's name, no hint of the phone carousel's neighbours, a few copy and size nits.
