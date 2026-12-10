@@ -11754,6 +11754,37 @@ try {
       check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
 
+    // P7: a product card the 320 portfolio's foot cut was named in a 13 px label beside its siblings' names (Atlas Data
+    // Pipeline; Trailhead under 27 px names): it keeps its whole siblings' name size, icon and place across where its part
+    // holds a line of that, else its name steps down to the line that shows, at three quarters of it at least, never without
+    // its icon.
+    {
+      const seen = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open22(size, '')
+        for (let k = 0; k < 5; k++) {
+          if (k) { await p.evaluate(() => window.__zbPan(0, -10)); await p.waitForTimeout(150) }
+          seen.push(...(await p.evaluate(() => {
+            const H = document.getElementById('stage').clientHeight, icons = window.__zbIcons(), words = window.__zbText().filter(t => t.alpha > 0.5)
+            const cards = window.__zbCards().filter(c => /^p:/.test(c.id) && !c.peek), named = id => words.find(t => t.id === id && (t.role === 'title' || t.role === 'tsticky'))
+            const iconOf = (c, t) => t && icons.find(b => b[0] >= c.box[0] && b[0] + b[2] <= t.box[0] + 0.5 && b[1] + b[3] / 2 > t.box[1] && b[1] + b[3] / 2 < t.box[1] + t.px * 1.2)
+            const whole = cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] <= H + 0.5 && named(c.id)?.role === 'title')
+            return cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] > H + 0.5 && H - c.box[1] >= 24).flatMap(c => {
+              const sib = whole.find(o => Math.abs(o.box[0] - c.box[0]) < 1 && Math.abs(o.box[2] - c.box[2]) < 1)
+              if (!sib) return []
+              const st = named(sib.id), t = named(c.id), si = iconOf(sib, st), ti = iconOf(c, t)
+              const line = H - c.box[1] >= (st.box[1] - sib.box[1]) + st.px * 1.2
+              const ok = t?.role === 'title' && !!ti && !!si && Math.abs(ti[0] - c.box[0] - (si[0] - sib.box[0])) <= 1 && (line ? Math.abs(t.px - st.px) < 0.05 && Math.abs(t.box[0] - c.box[0] - (st.box[0] - sib.box[0])) <= 1 : t.px >= st.px * 0.75 - 0.05)
+              return [{ id: c.id, sib: sib.id, shown: Math.round(H - c.box[1]), line, ok, role: t?.role, px: t && +t.px.toFixed(1), sibPx: +st.px.toFixed(1), icon: !!ti }]
+            })
+          })).map(r => ({ size, k, ...r })))
+        }
+        await p.context().close()
+      }
+      const bad = seen.filter(r => !r.ok)
+      check('R22 P7 320, 390 and 200% portfolio, moved 10 px at a time: a product card its foot cuts keeps its siblings\' name size, icon and place across where a line shows, else a name stepped down with its icon', seen.length >= 3 && !bad.length, `${seen.length} cut cards; ${JSON.stringify(bad.slice(0, 4))}`)
+    }
+
     // P8: 390 Harbor broke "0 of 3 done ·" over "1 elsewhere", a dot hanging at the line's end: never a line ending " ·".
     {
       const hang = []

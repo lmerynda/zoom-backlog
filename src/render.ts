@@ -1504,7 +1504,7 @@ export class Renderer {
       // are), the map's foot hiding the rest: 320 Harbor's "Move Export into the note menu" was a 13 px label, 390's
       // "Keyboard shortcuts in the desktop build" lost its icon and moved left.
       const [mx, my, mw, mh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      const foot = (d.kind === 'item' || d.kind === 'epic') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
+      const foot = (d.kind === 'item' || d.kind === 'epic' || d.kind === 'product') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
       const part = this.facePart(i, foot)
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: foot ? [mx, my, mw, mh] : [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed })
@@ -2171,6 +2171,9 @@ export class Renderer {
         // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
+        // A card the map's foot cuts to less than a line of its name keeps its icon and place across, its name stepped down to
+        // the line that shows (320 portfolio: Trailhead's 28 px under its siblings' 27 px names was a 13 px label).
+        for (let s = size * 0.95; edge && !this.shows(i, 'title') && s * o.k >= PARENT_PX; s *= 0.95) titled(s, top + 12, 1, this.titleColor(o))
         // A product the map's edge cuts too narrow for its name at its size keeps it as a small label pinned in the part that
         // shows, as a band the top edge cuts does: no product on the map is a nameless sliver (a pinch stopped in a gutter).
         // With CUT_FACE_PX or more of it in view both ways it keeps its bar and foot under that label (390: a 174 x 172 px
