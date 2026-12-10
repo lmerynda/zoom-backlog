@@ -304,6 +304,13 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .grip i::before { content: '▴  Details'; }
 .grip[aria-expanded="true"] i::before { content: '▾  Map'; }
 .grip:focus-visible { outline-offset: -3px; }
+/* the place's column among its product's, each in its column's colour, the place's a filled bar (src/ui/layout.ts showPeers) */
+.grip .dots { display: flex; align-items: center; gap: 5px; flex: none; }
+.grip .dots[hidden] { display: none; }
+.grip .dot { width: 7px; height: 7px; border-radius: 4px; border: 1.5px solid var(--c); opacity: 0.75; }
+.grip .dot.here { width: 16px; background: var(--c); opacity: 1; }
+.grip .dot.tone-week { --c: var(--week); } .grip .dot.tone-month { --c: var(--month); } .grip .dot.tone-quarter { --c: var(--quarter); }
+.grip .dot.tone-later { --c: var(--later); } .grip .dot.tone-done { --c: var(--done); }
 
 /*
  * First visit: one line floating over the map's top margin, gone for good on the first scroll, click or key (src/ui/help.ts).
@@ -494,6 +501,11 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .grip b[data-cut]::before { line-height: 18px; }
   #dock > #zoomctl { margin-right: 8px; }
   #dock:not(.open) > #zoomctl button { padding: 0 10px; }
+  /* the column's dots under its name, so "This week" keeps its one line beside Details and "Fit product" */
+  .grip { position: relative; }
+  .grip .dots { position: absolute; left: 12px; bottom: 5px; gap: 4px; }
+  .grip .dot { width: 6px; height: 6px; }
+  .grip .dot.here { width: 12px; }
 }
 /* A touch screen pinches: only Fit stays */
 @media (max-width: 699px) and (pointer: coarse) {

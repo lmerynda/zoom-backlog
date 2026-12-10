@@ -64,6 +64,8 @@ const PLACE_KEPT = 0.15
 const DIM = 0.35
 /** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
 const ASIDE = 0.9
+/** The strength of such a column the map's side cuts, and of its cards: a neighbour past the edge (council R22 Y3). */
+const ASIDE_CUT = 0.55
 /**
  * A container opens in phases: below INNER_FROM it is a closed card (a whole face, nothing inside); from there its
  * band and children come in, whole by INNER_FULL. Its name hands over from the face to the header between HAND_A and
@@ -111,10 +113,10 @@ export const TITLE_PX = 9, META_PX = 10, BAND_PX = 10.5
 const PLACE_OPEN_PX = 10.5
 /** A product's goal on its closed face reads at this many CSS px at least, up to GOAL_MAX of its units (a compact card). */
 const GOAL_PX = 11, GOAL_MAX = 24
-/** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
-const SHRUNK_TITLE_PX = 11
 /** A product's line of what it holds, under its goal: this share of the goal's size, this many units under it. */
 const INSIDE_K = 0.85, INSIDE_GAP = 6, INSIDE_PX = 12
+/** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
+const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
 /**
@@ -292,7 +294,7 @@ export class Renderer {
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
    */
-  private cards: { i: number; r: [number, number, number, number]; peek: null | 'icon' | 'tint'; aside: boolean }[] = []
+  private cards: { i: number; r: [number, number, number, number]; peek: null | 'icon' | 'tint'; aside: boolean; cut: boolean }[] = []
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
@@ -344,7 +346,7 @@ export class Renderer {
     // Read-only, for the browser test: a card's corner radius on screen (a link's tick meets it past its curve).
     Object.assign(window, { __zbCorner: (id: string) => { const i = this.tree.byId.get(id); return i == null ? null : this.cornerOf(i).r } })
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -694,6 +696,15 @@ export class Renderer {
     if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
     const product = this.tree.parent[P]
     return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
+  }
+
+  /** Whether the column holding aside card i (asideColumn), or i itself, is cut by the map's left or right edge. */
+  private asideCut(i: number): boolean {
+    const product = this.tree.parent[this.place]
+    let c = i
+    while (c > 0 && this.tree.parent[c] !== product) c = this.tree.parent[c]
+    const r = this.screenRect(c)
+    return mapPart(r, this.cam.w, this.cam.h)[2] < r[2] - 0.5
   }
 
   /** Whether card i is a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own, or lies in one. */
@@ -1387,14 +1398,16 @@ export class Renderer {
     const tint = peek && !mark
     // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
     // place (1440 Later drew Later and its neighbours at one brightness).
+    // One the map's side cuts (1440 This week's Later) recedes further: it reads as the neighbour past the edge.
     const aside = this.asideColumn(i)
+    const cutAside = aside && this.asideCut(i)
     if (aside) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
-    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside })
+    if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside, cut: cutAside })
     else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })
     // A card not tied to the selection recedes by its surface, edge and shadow; its words keep AA contrast.
     const dimmed = !!this.related && !this.related[i]
-    const dim = dimmed ? DIM : 1
+    const dim = (dimmed ? DIM : 1) * (cutAside ? ASIDE_CUT / ASIDE : 1)
     const a = alpha * dim
     const kids = this.tree.children[i].length > 0
     if (w < DOT) {
@@ -1445,7 +1458,7 @@ export class Renderer {
     if (edged && this.innerShown(i) > 0.02) this.frames.push([x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
     if (edged) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
     if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
-    const o = { k, x, y, alpha, dim: dimmed }
+    const o = { k, x, y, alpha, dim: dimmed || cutAside }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
     // its open face (summary and quotes). Each handoff passes through nothing: the one side fades out before the other
     // fades in, so two names are never legible at once; at rest it snaps to one side.
@@ -1469,10 +1482,10 @@ export class Renderer {
       const foot = (d.kind === 'item' || d.kind === 'epic') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
       const part = this.facePart(i, foot)
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: foot ? [mx, my, mw, mh] : [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
-      if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed })
+      if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed || cutAside })
     }
     // At the strength the card would have unfaded: a faint icon would settle to nothing at rest.
-    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed })
+    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed || cutAside })
     const inner = this.innerShown(i)
     if (inner > 0.02) {
       // An open card's rings go under its children: no ring line runs across a card inside it.
@@ -1652,22 +1665,6 @@ export class Renderer {
   }
   private goalLinesMemo = { frame: -1, n: Infinity }
 
-  /** goalLines with every product's foot at `foot` CSS px least where given, else at its own (footPxAt). */
-  private goalLinesAt(foot?: number): number {
-    let n = Infinity
-    for (const c of this.tree.children[0]) {
-      if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
-      const f = this.facePart(c, true)
-      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p, foot ?? this.footPxAt(c)).lines)
-    }
-    return n
-  }
-
-  /** Whether card i is the place the page says the view is in (main.ts where()). */
-  private isPlace(i: number) { return this.place === i }
-
-  /** Where item i's open face would go on screen and its card's scale: null where it keeps its closed face by its geometry. */
-  private faceRoom(i: number): { x0: number; y0: number; w: number; h: number; k: number } | null {
   /**
    * The size (units) every closed product of the portfolio draws its line of what it holds at (insideText), under its whole
    * goal: up to INSIDE_K of its goal's, smaller where its line needs that to be one line, the least any card needs; 0 where
@@ -1694,6 +1691,22 @@ export class Renderer {
   }
   private insideMemo = { frame: -1, size: 0 }
 
+  /** goalLines with every product's foot at `foot` CSS px least where given, else at its own (footPxAt). */
+  private goalLinesAt(foot?: number): number {
+    let n = Infinity
+    for (const c of this.tree.children[0]) {
+      if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
+      const f = this.facePart(c, true)
+      if (f) n = Math.min(n, this.productFace(c, f.k, f.lw, f.lh, f.p, foot ?? this.footPxAt(c)).lines)
+    }
+    return n
+  }
+
+  /** Whether card i is the place the page says the view is in (main.ts where()). */
+  private isPlace(i: number) { return this.place === i }
+
+  /** Where item i's open face would go on screen and its card's scale: null where it keeps its closed face by its geometry. */
+  private faceRoom(i: number): { x0: number; y0: number; w: number; h: number; k: number } | null {
     const [x, y, cw, ch] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(cw / lw, ch / lh)
     const m = 8, x0 = Math.max(x, m), y0 = Math.max(y, m)
     const w = Math.min(x + cw, this.cam.w - m) - x0, h = Math.min(y + ch, this.cam.h - m) - y0
@@ -2188,6 +2201,9 @@ export class Renderer {
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
         const lines = this.goalLines() > 0 ? Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W), f.lines) : 0
         if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
+        const is = this.insideSize()
+        if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
         tail(size, true)
         break
       }
@@ -2210,9 +2226,6 @@ export class Renderer {
   }
 
   /**
-        // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
-        const is = this.insideSize()
-        if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
    * How far down its forms (footNotes) the tally on every closed card of this kind on the map goes this frame (footKind): the
    * furthest any of them must go to fit its line at its full size on its whole card, so one view says one form, and a sliver
    * the map's edge leaves of a card never shortens the others' (a 260 px epic dropped its "of 3" for a 15 px sliver of another).
