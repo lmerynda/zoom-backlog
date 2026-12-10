@@ -12189,6 +12189,35 @@ try {
       check('R23 O4 390 and 320: "Retry sends with backoff" gone into reaches down to a chip\'s room over the map\'s foot (64 px or less under it), no other card drawn under it',Object.values(seen).every(s => s.under <= 64 && s.under >= 0 && !s.others.length), JSON.stringify(seen))
     }
 
+    // O3 / O6 / F9: a portfolio card's room between its words and its bar holds a strip of what its columns hold, a mini
+    // card per card in its column's colour, the strips of a row at one height over their bars (1920 left 92 px blank on
+    // each card, a 390 phone 50); a two-line name leaves its goal two lines (390 program: "Start preferences…").
+    {
+      const look = p => p.evaluate(() => {
+        const text = window.__zbText(), bars = window.__zbBars(), strips = window.__zbStrips()
+        return window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= document.getElementById('stage').clientHeight).map(c => {
+          const bar = bars.find(b => b.id === c.id), strip = strips.find(s => s.id === c.id), ws = text.filter(t => t.id === c.id && t.alpha > 0.5 && bar && t.box[1] < bar.box[1])
+          const words = Math.max(...ws.map(t => t.box[1] + t.box[3])), top = strip ? Math.min(...strip.groups.map(g => g.box[1])) : null
+          return { id: c.id, groups: strip ? strip.groups.map(g => `${g.tone}:${g.n}`).join() : '', blank: bar ? Math.round(bar.box[1] - (strip ? top + strip.groups[0].box[3] : words)) : null, over: strip && bar ? +(bar.box[1] - top).toFixed(1) : null, gap: strip ? Math.round(top - words) : null, goal: ws.find(t => t.role === 'goal')?.text.replace(/\n/g, ' ') ?? '' }
+        })
+      })
+      const seen = {}
+      for (const [size, samples] of [['d1920', true], ['p390', true], ['p320', true], ['d1920', false], ['p390', false]]) {
+        const p = await open23(size, '', samples)
+        seen[`${size}${samples ? '' : ' program'}`] = await look(p)
+        await p.screenshot({ path: `${SHOTS}/r23-o3-${size}${samples ? '' : '-program'}.png` })
+        await p.context().close()
+      }
+      const harbor = seen.d1920.find(c => c.id === 'p:harbor')
+      check('R23 O3 1920: each of the three sample products draws its strip, Harbor Notes 3 this week, 3 this month, 4 later; 40 px or less blank between it and the bar, 6 px or more under the words', seen.d1920.length === 3 && seen.d1920.every(c => c.groups && c.blank <= 40 && c.gap >= 6) && harbor?.groups === 'week:3,month:3,later:4', JSON.stringify(seen.d1920))
+      for (const k of ['d1920', 'p390', 'p320', 'd1920 program']) {
+        const rows = new Map()
+        for (const c of seen[k]) if (c.over != null) rows.set(Math.round(c.over), (rows.get(Math.round(c.over)) ?? 0) + 1)
+        check(`R23 O3/O6 ${k}: every whole product draws a strip clear of its words, all at one height over their bars`, seen[k].length >= 2 && seen[k].every(c => c.groups && c.gap >= 3) && rows.size === 1, JSON.stringify(seen[k].slice(0, 6)))
+      }
+      check('R23 F9 390 program: no product\'s goal is cut short, a two-line name\'s included ("Start preferences honoured.")', seen['p390 program'].length >= 8 && seen['p390 program'].every(c => c.goal && !c.goal.includes('…')), JSON.stringify(seen['p390 program'].map(c => `${c.id}: ${c.goal}`)))
+    }
+
     // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view
     // moves or a product is selected, and a click on it brings the portfolio back and turns it off again.
     {
