@@ -1,11 +1,11 @@
 // After each change you make to a card (Mark done, Drop, Reopen, a move by the Horizon select, Rename): a notice over the
-// map for five seconds, 'Moved "…" to This month, Undo', whose Undo undoes that change as its row in the change log
+// map for five seconds (eight on a phone and at 200%: ownMs), 'Moved "…" to This month, Undo', whose Undo undoes that change as its row in the change log
 // does. Every undo or redo of such a change, however it is made (the notice, Ctrl+Z and Ctrl+Shift+Z, the log), says so
-// for five seconds with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
+// as long with the step that reverses it: 'Undone: moved "…" to This month, Redo', then 'Redone: …, Undo'.
 // Where the change log is out of sight (a phone, 200%) a groomer's change says itself there for six seconds: 'Groomer
 // moved "…" to This month, Show'. A notice says the change and its result whole: where its words do not fit (one line
 // on a desktop and at 200%, three on a phone) only the card's name is cut short, never where it went. It waits while the pointer
-// or the keyboard is on it, and a newer one replaces it.
+// or the keyboard is on it, and a newer one replaces it; a groomer's waits for your own to go.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
 import type { Change, Op, ProductState } from '../core/types.ts'
@@ -15,7 +15,13 @@ import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
 import { cutsOf, renameCuts } from './cut.ts'
 
-const SHOW_MS = 5000
+/**
+ * How long your own change's notice shows, in ms: five seconds on a desktop; eight where the change log is out of sight
+ * (`short`: a phone, 200%), since the notice is then the only way back (five read as too short to reach its Undo).
+ */
+export const ownMs = (short: boolean) => (short ? 8000 : 5000)
+/** The phone's and 200%'s layout (ui/layout.ts SHORT, style.css): the change log out of sight, the notices on the map. */
+const SHORT = '(max-width: 699px), (max-height: 599px)'
 
 /**
  * A notice's words: what was done, the card's name (quoted; none for "2 cards"), the result ("to This month"), a
@@ -33,10 +39,21 @@ type Did = { did: string; title: string; tail: string; next: string | null }
 /** What the notice offers: to undo change `seq` of a product (which, after an undo, redoes). */
 type Offer = Did & { productId: string; seq: number; step: Step; undo: (productId: string, seq: number) => void }
 
-let timer = 0, held = { pointer: false, focus: false }, showMs = SHOW_MS
+let timer = 0, held = { pointer: false, focus: false }, showMs = ownMs(false)
 const note = () => document.getElementById('undo-note') as HTMLElement
+/**
+ * A groomer's change waiting to be said while your own change's notice shows (liveNotice): said as that one goes, never
+ * in its place (320: a groomer's move replaced an Undo notice before its time, its Undo gone with it).
+ */
+let queued: { say: () => void; of: { product: string; change: number } } | null = null
 
-function hide() { clearTimeout(timer); note().hidden = true }
+function hide() {
+  clearTimeout(timer)
+  note().hidden = true
+  const q = queued
+  queued = null
+  q?.say()
+}
 function arm() { clearTimeout(timer); if (!held.pointer && !held.focus) timer = window.setTimeout(hide, showMs) }
 
 let wired = false
@@ -121,7 +138,7 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
 
 function show(o: Offer) {
   const { what, words, word } = noticeText(o)
-  put(words, word, 'undo-note', `${word}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, () => o.undo(o.productId, o.seq), SHOW_MS)
+  put(words, word, 'undo-note', `${word}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, () => o.undo(o.productId, o.seq), ownMs(matchMedia(SHORT).matches))
 }
 
 /**
@@ -171,6 +188,8 @@ let live: { product: string; change: number } | null = null
  * change, as its product and seq, so the notice goes once the change is undone (liveUndone).
  */
 export function liveNotice(said: { what: string; words: Words }, onShow: () => void, of: { product: string; change: number }) {
+  const el = note()
+  if (!el.hidden && el.querySelector('[data-act="undo-note"]')) { queued = { say: () => liveNotice(said, onShow, of), of }; return }
   put(said.words, 'Show', 'live-show', `Show: ${said.what}`, () => { hide(); onShow() }, LIVE_MS)
   live = of
 }
@@ -185,13 +204,14 @@ export function undoesSaid(said: { product: string; change: number } | null, pro
  * Show never points at a card that moved back (390, 200%: "Groomer moved … to This week" stayed after the move was undone).
  */
 export function liveUndone(product: string, fresh: readonly Change[]) {
+  if (queued && undoesSaid(queued.of, product, fresh)) queued = null
   const el = note()
   if (el.hidden || !el.querySelector('[data-act="live-show"]') || !undoesSaid(live, product, fresh)) return
   live = null
   hide()
 }
 
-/** Says what was done to a card, change `seq` of its product, and offers its Undo for five seconds. */
+/** Says what was done to a card, change `seq` of its product, and offers its Undo for five seconds (eight on a phone and at 200%). */
 export function undoNotice(d: Did, productId: string, seq: number, undo: (productId: string, seq: number) => void) {
   show({ ...d, productId, seq, step: 'did', undo })
 }
