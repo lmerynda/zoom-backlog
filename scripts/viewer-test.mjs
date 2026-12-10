@@ -12172,6 +12172,27 @@ try {
       check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
       check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
     }
+
+    // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view
+    // moves or a product is selected, and a click on it brings the portfolio back and turns it off again.
+    {
+      const seen = {}
+      const fitOff = p => p.evaluate(() => document.getElementById('zoom-fit').disabled)
+      for (const size of ['z200', 'd1440', 'p390']) {
+        const p = await open23(size, '')
+        const s = {}
+        s.home = await fitOff(p)
+        await p.evaluate(() => window.__zbPan(40, 60)); await rest23(p)
+        s.moved = await fitOff(p)
+        await p.locator('#zoom-fit').click(); await rest23(p)
+        s.back = await fitOff(p)
+        s.here = await p.evaluate(() => window.__zb.here().join())
+        if (size === 'z200') await p.screenshot({ path: `${SHOTS}/r23-o7-z200.png` })
+        await p.context().close()
+        seen[size] = s
+      }
+      check('R23 O7 200%, 1440 and 390: on the whole portfolio Fit is off; moved, it is on; a click on it fits the portfolio and turns it off', Object.values(seen).every(s => s.home && !s.moved && s.back && s.here === ''), JSON.stringify(seen))
+    }
   }
   // ======== end Round twenty-three PAINT
 

@@ -73,6 +73,8 @@ main { flex: 1; display: flex; min-height: 0; }
 :root[data-zoom="bar"] #zoomctl { position: static; flex-direction: row; gap: 6px; }
 :root[data-zoom="bar"] #zoomctl button { width: auto; height: auto; min-width: 34px; padding: 5px 11px; background: rgba(148, 163, 184, 0.08); border-radius: 8px; backdrop-filter: none; white-space: nowrap; }
 :root[data-zoom="bar"] #zoomctl button:hover { background: rgba(148, 163, 184, 0.16); }
+/* Fit where it would do nothing (the whole portfolio shown, src/main.ts refreshBar): off as Back is, in every home */
+#zoomctl button:disabled, #zoomctl button:disabled:hover, :root[data-zoom] #zoomctl button:disabled { color: #748299; background: none; border-style: dashed; cursor: not-allowed; }
 :root[data-zoom="bar"] #undo-note { --r: 12px; }
 #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #empty h2 { color: var(--title); margin: 0; }

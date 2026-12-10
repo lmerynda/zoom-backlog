@@ -1046,6 +1046,9 @@ class App implements Ctx {
       const say = `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
+      // Where it would do nothing (the whole portfolio shown, nothing selected) it is off, as Back is (council R23 O7).
+      const v = this.portfolioView(), now = this.view()
+      ;(fit as HTMLButtonElement).disabled = !product && !now.selected && Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
     }
   }
 
