@@ -374,6 +374,8 @@ export function headerShare(tree: Tree, i: number): number {
 export const PORTFOLIO_NAME_PX = 112
 /** How much larger by width than whole a portfolio's cards must draw for it to be read by width, top first. */
 const BY_WIDTH = 1.1
+/** Up to this many products, a landscape map lays the portfolio out in one row (portfolioGrid). */
+export const ROW_MAX = 3
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
 
@@ -394,6 +396,9 @@ export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
 export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
   const narrow = Math.max(0, ...areas.map(a => a[0])) < 640
   if (narrow) return gridAt(n, areas, true, GUTTER / 2)
+  // Three or fewer products on a landscape map read as one row across it, a third of a gutter apart: a 2 x 2 grid left a blank
+  // fourth slot and half the 1440 stage empty, and so close their cards draw large enough for the line of what each holds.
+  if (n > 0 && n <= ROW_MAX && areas.some(([aw, ah]) => aw > ah && aw >= 640)) return { cols: n, gap: GUTTER / 3, byWidth: false }
   // A desktop's products in three rows or more read as one board, half a gutter apart, so the grid takes the stage (a dozen at 1440 drew
   // 880 x 440 of 1050 x 848 a gutter apart); a few products in a row or two keep their gutters.
   const one = gridAt(n, areas, false, GUTTER)

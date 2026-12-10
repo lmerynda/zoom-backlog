@@ -113,6 +113,8 @@ const PLACE_OPEN_PX = 10.5
 const GOAL_PX = 11, GOAL_MAX = 24
 /** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
 const SHRUNK_TITLE_PX = 11
+/** A product's line of what it holds, under its goal: this share of the goal's size, this many units under it. */
+const INSIDE_K = 0.85, INSIDE_GAP = 6, INSIDE_PX = 12
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
 /**
@@ -1634,7 +1636,7 @@ export class Renderer {
     const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
     if (d.alert && !this.footFit(i, d, fs, k, W, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
-    return { size, two, top, gy, gs, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
+    return { size, two, top, gy, gs, room: bottom - gy, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
   /**
@@ -1663,6 +1665,32 @@ export class Renderer {
 
   /** Where item i's open face would go on screen and its card's scale: null where it keeps its closed face by its geometry. */
   private faceRoom(i: number): { x0: number; y0: number; w: number; h: number; k: number } | null {
+  /**
+   * The size (units) every closed product of the portfolio draws its line of what it holds at (insideText), under its whole
+   * goal: up to INSIDE_K of its goal's, smaller where its line needs that to be one line, the least any card needs; 0 where
+   * one card has no room for it there or it would draw under INSIDE_PX. A row of three at 1440 has it, a dozen cards at 1440
+   * do not: one grid shows one face.
+   */
+  private insideSize(): number {
+    if (this.insideMemo.frame !== this.frameNo) {
+      const faces = this.tree.children[0].flatMap(c => {
+        const d = this.data[c], f = this.facePart(c, true)
+        if (d.kind !== 'product' || this.innerShown(c) > 0.02 || !f) return []
+        return [{ d, k: f.k, face: this.productFace(c, f.k, f.lw, f.lh, f.p), W: f.lw - f.p.l - f.p.r }]
+      })
+      let size = this.goalLines() > 0 && faces.length ? Infinity : 0
+      for (const { d, face, W } of faces) size = Math.min(size, d.sub ? face.gs * INSIDE_K : 0, (W * FONT_PX) / Math.max(1, this.width(d.sub, false)))
+      size = Math.floor(size * 4) / 4
+      for (const { d, k, face, W } of faces) {
+        const need = Math.min(face.two ? 2 : 3, this.fitsLines(d.goal, face.gs, W))
+        if (size * k < INSIDE_PX || face.room < need * face.gs * 1.2 + INSIDE_GAP + size * 1.2) size = 0
+      }
+      this.insideMemo = { frame: this.frameNo, size: Number.isFinite(size) ? size : 0 }
+    }
+    return this.insideMemo.size
+  }
+  private insideMemo = { frame: -1, size: 0 }
+
     const [x, y, cw, ch] = this.screenRect(i), [lw, lh] = cardSize(this.tree, i), k = Math.min(cw / lw, ch / lh)
     const m = 8, x0 = Math.max(x, m), y0 = Math.max(y, m)
     const w = Math.min(x + cw, this.cam.w - m) - x0, h = Math.min(y + ch, this.cam.h - m) - y0
@@ -2173,6 +2201,9 @@ export class Renderer {
   }
 
   /**
+        // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
+        const is = this.insideSize()
+        if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
    * How far down its forms (footNotes) the tally on every closed card of this kind on the map goes this frame (footKind): the
    * furthest any of them must go to fit its line at its full size on its whole card, so one view says one form, and a sliver
    * the map's edge leaves of a card never shortens the others' (a 260 px epic dropped its "of 3" for a 15 px sliver of another).
