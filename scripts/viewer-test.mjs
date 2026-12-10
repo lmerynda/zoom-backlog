@@ -11840,6 +11840,100 @@ try {
   }
   // ======== end Round twenty-two PAINT
 
+  // ======== Round twenty-two LAYOUT (council Y1-Y3): three products or fewer on a landscape desktop lie in one row across the
+  // map, each card saying in one line what its columns hold; the program keeps its grid. An item no quote cites says so
+  // in its open face, not 180 px of blank. A phone column shows its neighbours as dots in the grip row; the column a
+  // desktop landing's side cuts recedes as a neighbour.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    /** A page at a size; `samples`: the portfolio as it is with the sample products alone (the program's teams left out of its list). */
+    const open22 = async (size, q, samples = false) => {
+      const [viewport, { touch = false }] = sizes22[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest22(p)
+      return p
+    }
+    const products22 = p => p.evaluate(() => {
+      const s = document.getElementById('stage')
+      return { w: s.clientWidth, cards: window.__zbCards().filter(c => c.id.startsWith('p:')).map(c => ({ id: c.id, box: c.box.map(Math.round) })), inside: window.__zbText().filter(t => t.role === 'inside').map(t => ({ id: t.id, text: t.text, px: +t.px.toFixed(1) })) }
+    })
+
+    // Y1: one row at 1440 and 1920, across the map, each card with its line; the program's portfolio keeps its rows.
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open22(size, '', true)
+      const v = await products22(p)
+      await p.screenshot({ path: `${SHOTS}/r22-y1-${size}.png` })
+      await p.context().close()
+      const tops = new Set(v.cards.map(c => c.box[1])), span = Math.max(...v.cards.map(c => c.box[0] + c.box[2])) - Math.min(...v.cards.map(c => c.box[0]))
+      check(`R22 Y1 ${size}: the three sample products lie in one row across 85% of the map or more, none hidden`, v.cards.length === 3 && tops.size === 1 && span >= 0.85 * v.w, JSON.stringify(v.cards) + ` span ${span} of ${v.w}`)
+      const harbor = v.inside.find(t => t.id === 'p:harbor')
+      check(`R22 Y1 ${size}: each product says in one line, at 12 px or more, what its columns hold ("3 this week · 3 this month · 4 later")`, v.inside.length === 3 && v.inside.every(t => !t.text.includes('\n') && !t.text.includes('…') && t.px >= 12 - 1e-6) && harbor?.text === '3 this week · 3 this month · 4 later', JSON.stringify(v.inside))
+    }
+    {
+      const p = await open22('d1440', '')
+      const v = await products22(p)
+      await p.context().close()
+      const rows = new Set(v.cards.map(c => c.box[1])).size
+      check('R22 Y1 d1440 program: a portfolio of more than three keeps its grid of three rows or more, with no line of what each holds', v.cards.length > 3 && rows >= 3 && v.inside.length === 0, `${v.cards.length} cards in ${rows} rows; ${JSON.stringify(v.inside.slice(0, 2))}`)
+    }
+
+    // Y2: an item no quote cites says so in its open face, its words reaching its card's lower part; one with quotes does not.
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open22(size, '?in=i:sync-retry')
+      const v = await p.evaluate(() => ({ card: window.__zb.cardRect('i:sync-retry'), words: window.__zbText().filter(t => t.id === 'i:sync-retry' && t.alpha > 0.5).map(t => ({ role: t.role, text: t.text, px: +t.px.toFixed(1), box: t.box.map(Math.round) })) }))
+      await p.screenshot({ path: `${SHOTS}/r22-y2-${size}.png` })
+      await p.context().close()
+      const none = v.words.find(t => t.role === 'onone'), foot = Math.max(...v.words.map(t => t.box[1] + t.box[3])), blank = v.card[1] + v.card[3] - foot, above = Math.min(...v.words.map(t => t.box[1])) - v.card[1]
+      check(`R22 Y2 ${size}: "Retry sends with backoff" says "No quotes cite this yet." inside its open face, at 12 px or more, its words reaching the face's lower part: under a quarter of it blank under them at 1440, at 1920 (its text at its largest) centred with no more blank under them than over them`, !!none && none.text === 'No quotes cite this yet.' && none.px >= 12 && none.box[1] + none.box[3] <= v.card[1] + v.card[3] && (size === 'd1440' ? blank < 0.25 * v.card[3] : blank <= above + 0.05 * v.card[3]), `blank ${Math.round(blank)} under, ${Math.round(above)} over, of ${Math.round(v.card[3])}; ${JSON.stringify(v.words)}`)
+      const q = await open22(size, '?in=i:sync-queue')
+      const said = await q.evaluate(() => window.__zbText().some(t => t.role === 'onone'))
+      await q.context().close()
+      check(`R22 Y2 ${size}: an item with quotes draws them, not the no-quotes line`, !said)
+    }
+
+    // Y3: the grip's dots at a phone's column, one per column, the place's filled; none where the place is no column.
+    for (const size of ['p390', 'p320']) {
+      const dots = async q => {
+        const p = await open22(size, q)
+        const v = await p.evaluate(() => {
+          const d = document.getElementById('grip-dots'), name = document.getElementById('grip-name').getBoundingClientRect(), g = document.getElementById('sheet-grip').getBoundingClientRect()
+          const r = d.getBoundingClientRect()
+          return { shown: !d.hidden && r.width > 0, n: d.children.length, here: [...d.children].findIndex(c => c.classList.contains('here')), tones: [...d.children].map(c => c.className.replace(/^dot tone-| here$/g, '')), inGrip: r.top >= g.top && r.bottom <= g.bottom && r.left >= g.left && r.right <= g.right, nameLines: Math.round(name.height / 18) }
+        })
+        if (q.includes('week')) await p.screenshot({ path: `${SHOTS}/r22-y3-${size}.png` })
+        await p.context().close()
+        return v
+      }
+      const week = await dots('?in=h:harbor:week'), later = await dots('?in=h:harbor:later')
+      check(`R22 Y3 ${size}: This week's grip row shows four dots in its columns' colours, the first the place, within the grip, its name on one line`, week.shown && week.n === 4 && week.here === 0 && week.tones.join() === 'week,month,later,done' && week.inGrip && week.nameLines <= 1, JSON.stringify(week))
+      check(`R22 Y3 ${size}: Later's grip row marks the third of four`, later.shown && later.n === 4 && later.here === 2, JSON.stringify(later))
+      const product = await dots('?in=p:harbor'), item = await dots('?in=i:sync-retry')
+      check(`R22 Y3 ${size}: no dots at a product's or an item's landing`, !product.shown && !item.shown, JSON.stringify({ product, item }))
+      const p = await open22(size, '?in=h:harbor:week')
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500)
+      const open = await p.evaluate(() => ({ dots: document.getElementById('grip-dots').getBoundingClientRect().width, tabs: document.getElementById('dock-tabs').getBoundingClientRect().right, grip: document.getElementById('sheet-grip').getBoundingClientRect().left }))
+      await p.context().close()
+      check(`R22 Y3 ${size}: with the sheet open the grip folds to its Map button, no dots in it, the tabs clear of it`, open.dots === 0 && open.tabs <= open.grip, JSON.stringify(open))
+    }
+    {
+      const p = await open22('d1440', '?in=h:harbor:week')
+      const v = await p.evaluate(() => window.__zbCards().map(c => ({ id: c.id, aside: c.aside, cut: c.cut, parent: window.__zbParent(c.id) })))
+      const grip = await p.evaluate(() => { const d = document.getElementById('grip-dots'); return !!d && d.getBoundingClientRect().width > 0 })
+      await p.context().close()
+      const later = v.filter(c => c.parent === 'h:harbor:later'), month = v.filter(c => c.parent === 'h:harbor:month')
+      check('R22 Y3 d1440 This week: the Later column the map\'s side cuts recedes as a neighbour (its cards faint), This month beside it only a tenth, and no grip dots off a phone', later.length > 0 && later.every(c => c.aside && c.cut) && month.length > 0 && month.every(c => c.aside && !c.cut) && !grip, JSON.stringify({ later, month: month.slice(0, 2), grip }))
+    }
+  }
+  // ======== end Round twenty-two LAYOUT
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

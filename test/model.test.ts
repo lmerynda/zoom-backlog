@@ -155,6 +155,18 @@ describe('progress and foot count the same population', () => {
 
   it('a product with no items says so', () => {
     expect(build([]).node('p:p').d.foot).toBe('No items yet')
+    expect(build([]).node('p:p').d.sub).toBe('')
+  })
+
+  it('a product says in one line what its columns hold, in time order, as their feet count them (council R22 Y1)', () => {
+    // The epic and the copy of it in This month each count where they sit, as the columns' feet do.
+    expect(build([...sync, item('m2', { horizon: 'month' })]).node('p:p').d.sub).toBe('1 this week · 2 this month · 1 later')
+    expect(build([item('a', { horizon: '2027-Q1' }), item('b', { horizon: 'later' }), item('c')]).node('p:p').d.sub).toBe('1 this week · 1 in Q1 2027 · 1 later')
+    // Many quarters are counted together; empty columns and Done are left out.
+    const roadmap = ['2027-Q1', '2027-Q2', '2027-Q3'].flatMap((h, k) => Array.from({ length: 4 + k }, (_, n) => item(`${h}-${n}`, { horizon: h as Item['horizon'] })))
+    expect(build([...roadmap, item('d', { status: 'done' })]).node('p:p').d.sub).toBe('15 in 3 quarters')
+    // Twelve or more in a column, multi-digit, keep their order.
+    expect(build([...Array.from({ length: 12 }, (_, n) => item(`w${n}`)), item('l', { horizon: 'later' })]).node('p:p').d.sub).toBe('12 this week · 1 later')
   })
 
   it('keeps an item\'s quote count neutral and its blockers apart', () => {
@@ -274,10 +286,19 @@ describe('the portfolio grid (council round four C8, C11)', () => {
     // A wider, lower map takes four across rather than three.
     expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
   })
-  it('keeps a gutter between a desktop\'s few products in a row or two', () => {
-    expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
-    expect(portfolioGrid(1, [[1050, 760]]).gap).toBe(56)
+  it('lays three or fewer products on a landscape desktop in one row, a third of a gutter apart', () => {
+    // 1440 and 1920: no 2 x 2 grid with a blank fourth slot.
+    expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
+    expect(portfolioGrid(3, [[1530, 940]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
+    expect(portfolioGrid(2, [[1050, 760]]).cols).toBe(2)
+    expect(portfolioGrid(1, [[1050, 760]]).cols).toBe(1)
+    // The row spans the map's width at 1440: its cards near 290 px, every one of them in it.
+    expect(whole(portfolioGrid(3, [[1050, 760]]), 3, [1050, 760])).toBeGreaterThan(285)
+  })
+  it('keeps a gutter between a desktop\'s four to six products in two rows, and the grid on a portrait tablet', () => {
+    expect(portfolioGrid(4, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
     expect(portfolioGrid(6, [[1500, 760]]).gap).toBe(56)
+    expect(portfolioGrid(3, [[768, 900]]).cols).not.toBe(3)
   })
   it('shows three products one across on a portrait phone, close together, taking its width', () => {
     const g = portfolioGrid(3, [[374, 650]])

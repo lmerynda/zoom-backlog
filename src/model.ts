@@ -25,7 +25,7 @@ export interface NodeData {
   itemId: string | null
   /** A product's or horizon's goal, shown on its card. */
   goal: string
-  /** A horizon's window, or an item's status line. */
+  /** A horizon's window, an item's status line, or what a product holds (insideText). */
   sub: string
   /** The neutral line at the foot of the card; a blocked card's "blocked by N" is drawn apart from it, from `blockers`. */
   foot: string
@@ -126,6 +126,19 @@ function readScale(counts: number[], done: number, read: ReadShape): number {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * What a product holds, in one line under its goal on its closed face: its columns' cards in time order ("3 this week ·
+ * 3 this month · 4 later"), one quarter by its name ("1 in Q1 2027"), more counted together ("12 in 8 quarters"), empty
+ * columns left out. The column feet count the same cards.
+ */
+export function insideText(columns: [Horizon, number][]): string {
+  const of = (h: Horizon) => columns.find(([c, n]) => n > 0 && c === h)?.[1]
+  const quarters = columns.filter(([c, n]) => n > 0 && isQuarter(c))
+  const q = quarters.reduce((s, [, n]) => s + n, 0)
+  const where = quarters.length === 1 ? horizonName(quarters[0][0]) : plural(quarters.length, 'quarter')
+  return [of('week') && `${of('week')} this week`, of('month') && `${of('month')} this month`, q && `${q} in ${where}`, of('later') && `${of('later')} later`].filter(Boolean).join(' · ')
+}
 
 /**
  * What a quarter's band says it is for: its epics' names where it has two or more; else how much it holds ("1 epic, 4
@@ -259,6 +272,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,
+      sub: insideText(horizons.map((h, k) => [h, counts[k]])),
       // It counts items, not epics, and says so: Done beside it counts both.
       foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',
       alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',

@@ -88,6 +88,36 @@ function fitGrip() {
   if (!gripName.clientWidth || !over()) return
   for (const cut of cutsOf(gripName.textContent ?? '').slice(1)) { gripName.dataset.cut = cut; if (!over()) return }
 }
+/** A column of the place's product, for the grip's dots (showPeers): its tone, its name, and whether it is the place. */
+export interface Peer { tone: string; name: string; here: boolean }
+
+/**
+ * On a phone, where the place is one of its product's columns and it has neighbours, the grip row says where they are:
+ * a dot per column in reading order, in its column's colour, the place's filled (Fable R22: the carousel gave no hint of
+ * its neighbours). Nothing where the place is no column or its product has one.
+ */
+export function showPeers(peers: Peer[]) {
+  const shown = peers.length > 1 && peers.some(p => p.here) ? peers : []
+  const key = shown.map(p => `${p.tone}${p.here ? '*' : ''}`).join()
+  if (dots.dataset.key === key) return
+  dots.dataset.key = key
+  dots.replaceChildren(...shown.map(p => {
+    const dot = document.createElement('span')
+    dot.className = `dot tone-${p.tone}${p.here ? ' here' : ''}`
+    return dot
+  }))
+  const at = shown.findIndex(p => p.here)
+  dots.hidden = !shown.length
+  dots.title = shown.length ? `Column ${at + 1} of ${shown.length}: ${shown.map(p => p.name).join(', ')}` : ''
+  fitGrip()
+}
+const dots = document.createElement('span')
+dots.id = 'grip-dots'
+dots.className = 'dots'
+dots.setAttribute('aria-hidden', 'true')
+dots.hidden = true
+gripName.after(dots)
+
 new MutationObserver(name).observe(details, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-says'] })
 new ResizeObserver(fitGrip).observe(grip)
 name()
