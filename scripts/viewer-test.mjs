@@ -12286,6 +12286,35 @@ try {
       check('R23 N3 200%, 390, 320: Mark done\'s and a move\'s Undo notice makes its room (the card clear of it) and gives it back, a groomer\'s change under it too: the address\'s frame within 1 px', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // O1: at 390 ?in=i:sync-queue a groomer's notice docked over the item's foot with no room made, and its foot chip
+    // "blocks: Retry sends with backoff" moved from under the card into its body (320: the notice over "1 more quote"). The
+    // item ends clear of the notice (an open face drawn tall stops above it), its foot chip under it, never in the card; as
+    // the notice goes it is as it was within 1 px. So too after a small swipe has left the view resting a little off the item.
+    {
+      const runs = [], bad = []
+      for (const [size, id, nudge] of [['p390', 'i:sync-queue', 0], ['p320', 'i:sync-queue', 0], ['p390', 'i:sync-merge', 0], ['p390', 'i:sync-queue', -30]]) {
+        const p = await open23(size, `?in=${id}`)
+        // A small swipe first, too short to page: the view rests where it went.
+        if (nudge) { await swipe23(p, 200, 300, nudge); await rest23(p) }
+        const look = () => p.evaluate(i => ({ card: window.__zb.cardRect(i), chips: window.__zb.chipRects().map(c => c.box), view: window.__zb.view() }), id)
+        const a = await look(), below = a.chips.filter(b => b[1] >= a.card[1] + a.card[3] - 0.5).length
+        const c = await groom23([move23('digest', 'later', 'month')], 'O1')
+        await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 8000 }).catch(() => {})
+        await p.waitForTimeout(500); await rest23(p)
+        const n = (await notes23(p)).note, b = await look(), foot = b.card[1] + b.card[3]
+        const under = b.chips.filter(x => x[1] >= foot - 0.5), inside = b.chips.filter(x => x[1] > b.card[1] + 0.5 && x[1] + x[3] < foot - 0.5)
+        const clearOf = !!n && (foot <= n[1] - 5.5 || b.card[1] <= 6.5) && under.every(x => x[1] + x[3] <= n[1] - 0.5)
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 20000 }).catch(() => {})
+        await p.waitForTimeout(700); await rest23(p)
+        const z = await look(), dy = z.card[1] - a.card[1]
+        const r = `${size} ${id}${nudge ? ` after a ${-nudge} px swipe` : ''}: foot ${foot.toFixed(1)} (top ${b.card[1].toFixed(1)}) over a notice at ${n?.[1].toFixed(1) ?? 'none'}, ${under.length} of ${below} foot chips under it, ${inside.length} inside; after ${dy.toFixed(1)} px off`
+        runs.push(r); if (!clearOf || under.length < below || inside.length || Math.abs(dy) > 1) bad.push(r)
+        await undo23(c)
+        await p.context().close()
+      }
+      check('R23 O1 390, 320: an item landing under a groomer\'s notice ends clear of it, its foot chip kept under the card, and is as it was once it goes', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
   }
   // ======== end Round twenty-three NAV
 

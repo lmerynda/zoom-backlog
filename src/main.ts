@@ -978,9 +978,11 @@ class App implements Ctx {
     const el = $('undo-note')
     if (el.hidden || el.parentElement !== this.stageEl) return v
     const s = this.stageEl.getBoundingClientRect(), n = el.getBoundingClientRect(), [x, y, w, hh] = this.rectOf(i), [cx, cy, z] = v
-    const left = (x - cx) * z + this.cam.w / 2, top = (y - cy) * z + this.cam.h / 2, foot = top + hh * z
-    if (left > n.right - s.left || left + w * z < n.left - s.left || foot < n.top - s.top - 6) return v
-    const need = Math.min(foot - (n.top - s.top - 6), top - 6)
+    // Its foot chip's room too (a link leaving its foot): the chip keeps its slot under the card, never moved into it. (A
+    // phone's open item drawn tall ends above the notice by itself: render.ts tallItem.)
+    const left = (x - cx) * z + this.cam.w / 2, top = (y - cy) * z + this.cam.h / 2, foot = top + hh * z, below = this.renderer.roomBelow(i)
+    if (left > n.right - s.left || left + w * z < n.left - s.left || foot < n.top - s.top - below) return v
+    const need = Math.min(foot - (n.top - s.top - below), top - 6)
     return need > 0 ? [cx, cy + need / z, z] : v
   }
 
@@ -1429,12 +1431,14 @@ class App implements Ctx {
 
   /**
    * Aim `a`'s view on the layout and the stage now: its frame, moved so the notices showing keep their room (an Undo
-   * notice at the map's foot clear of its `over` card, the map's notice docked over its top clear of its place's top).
+   * notice at the map's foot clear of its `over` card, else of an item that is the place; the map's notice docked over
+   * its top clear of its place's top).
    */
   private viewOf(a: Aim): View3 {
     const n = this.nodeOf(a)
     if (n < 0) return a.end
-    const v = a.frame(), o = a.over != null ? this.backlog.tree.byId.get(a.over) ?? -1 : -1
+    // An item that is the place itself is kept clear too (390 ?in=i:sync-queue: a groomer's notice lay over its foot).
+    const v = a.frame(), o = a.over != null ? this.backlog.tree.byId.get(a.over) ?? -1 : this.isLeaf(n) ? n : -1
     return this.underNotice(n, o > 0 ? this.overNote(o, v) : v)
   }
 
