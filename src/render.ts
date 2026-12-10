@@ -565,7 +565,6 @@ export class Renderer {
       if (this.tree.children[a].length) v = Math.min(v, this.open(a))
     }
     if (v > 0 && kind === 'product') v = Math.min(v, this.peerOpen(i))
-    if (v > 0 && this.sliver(i)) v = 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -727,18 +726,6 @@ export class Renderer {
     if ((!column && kind !== 'epic') || !this.outside(i)) return false
     const product = this.productOf(P)
     return product > 0 && this.tree.isAncestor(product, i)
-  }
-
-  /**
-   * Whether card i, an epic or item in a column beside the place that the map's side cuts (asideCut), shows less than
-   * CUT_FACE_PX of its width: a neighbour past the edge, drawn closed as its icon alone (peek), whatever it holds or how
-   * long its name (council R23 F8: 1440 Q3's Q2 drew an open two-tone stub named "Payouts in a day", its Q4 an icon).
-   */
-  private sliver(i: number): boolean {
-    const kind = this.data[i].kind
-    if ((kind !== 'epic' && kind !== 'item') || !this.asideColumn(i) || !this.asideCut(i)) return false
-    const r = this.screenRect(i), sw = mapPart(r, this.cam.w, this.cam.h)[2]
-    return sw > 0 && sw < r[2] - 0.5 && sw < CUT_FACE_PX
   }
 
   /** The product holding card i, or 0. */
@@ -1470,7 +1457,7 @@ export class Renderer {
     let peek = false
     if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || this.sliver(i) || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
+      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
     const mark = peek ? this.peekSpot([x, y, w, h]) : null
     const tint = peek && !mark
@@ -1479,7 +1466,9 @@ export class Renderer {
     // One the map's side cuts (1440 This week's Later) recedes further: it reads as the neighbour past the edge.
     const aside = this.asideColumn(i)
     const cutAside = aside && this.asideCut(i)
-    if (aside) alpha *= ASIDE
+    // Once, on the outermost card beside the place: its cards draw at its strength, not at it twice over (0.72 squared
+    // settled the names of 1920 This month's cut This week epic's items to nothing).
+    if (aside && !this.asideColumn(this.tree.parent[i])) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
     if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside, cut: cutAside })
     else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })

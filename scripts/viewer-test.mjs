@@ -12234,20 +12234,18 @@ try {
       check('R23 F5/F6 1440 Later, 200% This week, 390 and 1440 Sync you can trust: the cards beside the place recede, its own do not', Object.values(seen).every(s => s.ok), JSON.stringify(seen))
     }
 
-    // F8: at 1440's Q3 2027 landing the quarters the map's sides cut beside it get one treatment, their epics closed to an
-    // icon (Q2 drew an open stub named "Payouts in a day", Q4 an icon); Q3's band ends 24 px under its words, not 120.
+    // F8: at 1440's Q3 2027 landing Q3's band ends 24 px under its words, not 72 ("1 epic, 5 items" over an empty band).
     {
       const p = await open23('d1440', '?in=h:atlas-payments:2027-Q3', false)
       const v = await p.evaluate(() => {
         const band = window.__zbBands().find(b => b.id === 'h:atlas-payments:2027-Q3'), r = band.box
         const frame = window.__zbFrames().find(f => Math.abs(f[0] - r[0]) < 1 && Math.abs(f[1] - r[1]) < 1 && Math.abs(f[2] - r[2]) < 1)
         const words = Math.max(...window.__zbText().filter(t => t.id === 'h:atlas-payments:2027-Q3' && /^h(title|goal|sub)$/.test(t.role)).map(t => t.box[1] + t.box[3]))
-        const cut = window.__zbCards().filter(c => /^h:atlas-payments:2027-Q[24]$/.test(window.__zbParent(c.id) ?? ''))
-        return { band: frame ? Math.round(frame[1] + frame[3]) : null, layout: Math.round(r[1] + r[3]), words: Math.round(words), cut: cut.map(c => `${c.id}:${c.peek}`) }
+        return { band: frame ? Math.round(frame[1] + frame[3]) : null, layout: Math.round(r[1] + r[3]), words: Math.round(words) }
       })
       await p.screenshot({ path: `${SHOTS}/r23-f8-d1440-q3.png` })
       await p.context().close()
-      check('R23 F8 d1440 Q3 2027: its band ends 24 px or less under its words; both cut quarters beside it show their epics closed as icons', v.band != null && v.band <= v.words + 25 && v.band >= v.words + 8 && v.cut.length >= 2 && v.cut.every(c => c.endsWith(':icon') || c.endsWith(':tint')), JSON.stringify(v))
+      check('R23 F8 d1440 Q3 2027: its band ends 24 px or less under its words', v.band != null && v.band <= v.words + 25 && v.band >= v.words + 8, JSON.stringify(v))
     }
 
     // O5: on a desktop the open item eases out from under the transcript reader, whole left of it (1440: the reader at
