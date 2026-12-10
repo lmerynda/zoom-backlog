@@ -11624,6 +11624,56 @@ try {
   }
   // ======== end Round twenty-one NOTICE
 
+  // ======== Round twenty-two PAINT (council P1-P8): what the map paints keeps clear of itself at every size.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open22 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes22[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest22(p)
+      return p
+    }
+
+    // P1: at 390 the queue's landing pinched past its ceiling docked the notice over the map's top, and "blocks: Merge edits
+    // from two devices", over the card, went down to its foot as a stub on the border, over "blocks: Retry…": the chip over
+    // the card stays over it, under the notice, and the pills at its foot keep 8 px apart.
+    {
+      const chipsOf = p => p.evaluate(() => {
+        const card = window.__zb.cardRect('i:sync-queue'), n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect()
+        const nr = n.hidden || n.parentElement?.id !== 'stage' ? null : n.getBoundingClientRect()
+        return { card, note: nr && nr.bottom - s.top, chips: window.__zbChips().map(c => ({ id: c.id, stub: c.stub, pill: c.pill })) }
+      })
+      const runs = []
+      for (const size of ['p390', 'p320', 'z200']) {
+        const p = await open22(size, '?in=i:sync-queue'), { width: W, height: H } = p.viewportSize()
+        const land = await chipsOf(p)
+        const over = land.chips.filter(c => !c.stub && c.pill[1] + c.pill[3] <= land.card[1]).map(c => c.id)
+        if (size === 'z200') { await p.mouse.move(W / 2, H / 2); for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(80) } } else {
+          const cdp = await p.context().newCDPSession(p), cx = W / 2, cy = H * 0.45
+          const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
+          for (let r = 0; r < 3; r++) { await t('touchStart', [[cx - 30, cy], [cx + 30, cy]]); for (let k = 1; k <= 8; k++) { await t('touchMove', [[cx - 30 - 12 * k, cy], [cx + 30 + 12 * k, cy]]); await p.waitForTimeout(16) } await t('touchEnd', []); await p.waitForTimeout(300) }
+        }
+        await p.waitForTimeout(300); await rest22(p)
+        const at = await chipsOf(p), [, top, , ch] = at.card, foot = top + ch
+        const still = over.map(id => at.chips.find(c => c.id === id)).map(c => !!c && !c.stub && c.pill[1] + c.pill[3] <= top - 5.5 && c.pill[1] >= at.note + 11.5)
+        const low = at.chips.filter(c => c.pill[1] + c.pill[3] > foot - 40).map(c => c.pill)
+        const apart = low.every((a, k) => low.every((b, j) => j <= k || a[0] >= b[0] + b[2] + 8 || b[0] >= a[0] + a[2] + 8 || a[1] >= b[1] + b[3] + 8 || b[1] >= a[1] + a[3] + 8))
+        const offEdge = low.every(c => c[1] >= foot + 5.5 || c[1] + c[3] <= foot - 5.5)
+        runs.push({ size, ok: at.note != null && over.length === 1 && still.every(Boolean) && apart && offEdge, over, note: at.note && Math.round(at.note), card: at.card.map(Math.round), chips: at.chips.map(c => `${c.stub ? 'stub ' : ''}${c.id} ${c.pill.map(Math.round)}`) })
+        await p.context().close()
+      }
+      check('R22 P1 390, 320 and 200%: the queue held at its ceiling under the notice keeps its link chip over its top, under the notice, and its foot pills apart and off its border', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+  }
+  // ======== end Round twenty-two PAINT
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

@@ -310,6 +310,14 @@ export class Renderer {
    */
   chips: { x: number; y: number; w: number; h: number; id: string; src: string; text: string; near: string; exit: [number, number]; from: [number, number]; leader: boolean; stub: boolean; path: number[] | null; tick: number[] | null; pill: [number, number, number, number] }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
+  /** On a narrow map, per card whose link leaves its top: the CSS px over its top its chip docks in, 12 px off a float above. */
+  private upRoom = new Map<number, number>()
+  private upPlace = -1
+  /**
+   * The CSS px a notice docked over the map's top keeps above card i so the chip of a link leaving its top still docks
+   * over it (390 queue at the ceiling: "blocks: Merge edits…" went down onto the card's foot, over "blocks: Retry…"); 6 where none.
+   */
+  roomAbove(i: number): number { return Math.max(6, this.upRoom.get(i) ?? 0) }
   /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
   private moreLines: { box: [number, number, number, number]; node: number }[] = []
   private now = 0
@@ -2813,7 +2821,19 @@ export class Renderer {
       else if (!narrow) { c.draw(c.part); c.rest() } else this.undrawn(c)
     }
     const ringOff = this.ringRect(RING_CLEAR)
-    if (narrow) { this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true); return }
+    if (narrow) {
+      // Kept while the place stays: a pinch or a flight under way draws no chip there, and the notice's room is made then.
+      if (this.upPlace !== this.place) { this.upRoom.clear(); this.upPlace = this.place }
+      const bh = Math.floor(big * 1.2 + 2 * big * 0.29)
+      for (const [, c] of left) if (c.from[1] <= this.screenRect(c.near)[1] + 0.5) this.upRoom.set(c.near, CARD_CLEAR + bh + CHIP_CLEAR + 2)
+      this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true)
+      // A chip docked over its card's top from its side (320 queue: "blocks: Merge edits…" over the card's top right).
+      for (const c of this.chips) {
+        const i = this.tree.byId.get(c.near)!, top = this.screenRect(i)[1]
+        if (!c.stub && c.pill[1] + c.pill[3] <= top) this.upRoom.set(i, Math.max(this.upRoom.get(i) ?? 0, top - c.pill[1] + CHIP_CLEAR + 2))
+      }
+      return
+    }
     // A desktop link too is named beside its card where a spot within DESK_DOCK px is free, not at the end of its line
     // round the map (1440 Persist: a line over the epic and down the map's edge to a chip 290 px from its card).
     placed.push(...this.dockChips(left, quotes, floats(0), ringOff, DESK_DOCK, false))

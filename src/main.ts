@@ -927,11 +927,11 @@ class App implements Ctx {
     return need > 0 ? [cx, cy + need / z, z] : v
   }
 
-  /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top. */
+  /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top (or its top link's chip). */
   private underNotice(i: number, v: [number, number, number]): [number, number, number] {
     const el = $('notice')
     if (el.hidden || el.parentElement !== this.stageEl) return v
-    const [, y, z] = v, top = (this.rectOf(i)[1] - y) * z + this.cam.h / 2, need = el.offsetHeight + 6 - top
+    const [, y, z] = v, top = (this.rectOf(i)[1] - y) * z + this.cam.h / 2, need = el.offsetHeight + this.renderer.roomAbove(i) - top
     return top < -1 || need <= 0 ? v : [v[0], y - need / z, z]
   }
 
