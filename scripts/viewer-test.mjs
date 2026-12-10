@@ -12224,6 +12224,27 @@ try {
       check('R23 A4 320, 390, 200%: a groomer\'s change laid out under the ceiling\'s notice gives the notice\'s room back as the notices go: the place\'s top within 1 px of where it rested', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // N1: afterDraw read the model a live change is still being laid out from, against the place and the data drawn: two cards
+    // coming back to Harbor while the view is on Trailhead's 2027-Q1 shifted its indices past the data drawn, and the frame loop
+    // stopped on a TypeError. Frames drawn through the change (the pointer moving over the map): no error, and the map still
+    // zooms after it.
+    {
+      const seen = {}, e0 = errors.length
+      const dropped = await groom23(['digest', 'shortcuts'].map(id => ({ op: 'item.update', id, before: { status: 'open' }, after: { status: 'dropped' } })), 'N1 drop')
+      const p = await open23('d1440', '?in=h:trailhead:2027-Q1'), box = await p.locator('#canvas').boundingBox()
+      const back = await groom23(['digest', 'shortcuts'].map(id => ({ op: 'item.update', id, before: { status: 'dropped' }, after: { status: 'open' } })), 'N1 reopen')
+      for (let k = 0; k < 40; k++) await p.mouse.move(box.x + box.width * (0.3 + 0.4 * ((k % 8) / 8)), box.y + box.height * (0.4 + 0.02 * (k % 5)))
+      seen.arrived = await p.waitForFunction(() => window.__zb.children('h:harbor:later').some(c => c.id === 'i:digest'), null, { timeout: 8000 }).then(() => true, () => false)
+      await p.waitForTimeout(300)
+      const z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.keyboard.press('Equal'); await p.waitForTimeout(700)
+      seen.zoomed = +((await p.evaluate(() => window.__zb.zoom())) / z0).toFixed(3)
+      seen.errors = errors.slice(e0)
+      await p.context().close()
+      await undo23(back); await undo23(dropped)
+      check('R23 N1 1440: a live change laid out while frames draw throws nothing, and the map still zooms after it', seen.arrived && !seen.errors.length && seen.zoomed > 1.05, JSON.stringify(seen))
+    }
+
   }
   // ======== end Round twenty-three NAV
 

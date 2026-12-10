@@ -1111,8 +1111,10 @@ class App implements Ctx {
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }
-    // A column that is the place, and what the grip names, says where its neighbours are (ui/layout.ts showPeers).
-    const here = this.where().at(-1) ?? 0, t = this.model.tree
+    // A column that is the place, and what the grip names, says where its neighbours are (ui/layout.ts showPeers): read off the
+    // tree drawn, which where() names too, never the model a live change is still being laid out from (a card dropped or
+    // added there threw here, and the frame loop stopped).
+    const here = this.where().at(-1) ?? 0, t = r.tree
     showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
   }
