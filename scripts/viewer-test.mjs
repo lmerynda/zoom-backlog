@@ -619,7 +619,9 @@ try {
   await page.waitForFunction(() => window.__zb.flying(), null, { timeout: 2000 }).catch(() => {}); await settle()
   const placed = (await here()).at(-1)
   await page.setViewportSize({ width: 1440, height: 560 })
-  await page.waitForTimeout(300)
+  // Once the view has come to rest: a loaded run draws few frames as the window changes (one in 300 ms, the item 8 px off
+  // the map's top still on its way).
+  await page.waitForTimeout(300); await settle()
   check('a height-only resize fits the item gone to again, whole in what is left, still the place', placed === 'i:sync-merge' && await wholeInClear(page, 'i:sync-merge') && (await here()).at(-1) === 'i:sync-merge', `${placed} ${(await page.evaluate(() => window.__zb.cardRect('i:sync-merge'))).map(Math.round)}`)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForTimeout(300)
