@@ -317,6 +317,21 @@ export function holdScroll(view: [number, number, number], land: [number, number
   return [axis(cx, land[0], place[0], place[2], stage.w), axis(cy, land[1], place[1], place[3], stage.h), z]
 }
 
+/**
+ * How far (CSS px, across and down) to move what a stage `w` x `h` shows of a place a live change resized, the view kept
+ * on the place's top left: `was` and `now` its rectangle on the stage before and after. On each axis its far edge comes
+ * no further in than it was, nor than the stage's edge where it was past it, and its near edge no further in than the
+ * stage's. So a column scrolled to its foot that loses a card rests on its new foot, never over more bare stage, and a
+ * column that grows keeps what was seen.
+ */
+export function heldOver(was: Rect, now: Rect, w: number, h: number): [number, number] {
+  const axis = (a0: number, s0: number, a1: number, s1: number, span: number) => {
+    const want = Math.min(a0 + s0, span), far = a1 + s1
+    return far >= want ? 0 : Math.min(want - far, Math.max(0, -a1))
+  }
+  return [axis(was[0], was[2], now[0], now[2], w), axis(was[1], was[3], now[1], now[3], h)]
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 
