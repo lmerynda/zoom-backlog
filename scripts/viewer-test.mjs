@@ -12086,6 +12086,55 @@ try {
   }
   // ======== end Round twenty-two PLACE
 
+  // ======== Round twenty-three PAINT (council N2/A3, N5, A5, O3-O8, F5-F9): the program's grip names beside their dots, the
+  // minimap faded only under a drawn name, the no-quotes line on narrow faces, portfolio cards that use their room, quiet
+  // neighbours of a column or epic that is the place, and the map buttons counted in a landing's inset.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    /** A page at a size; `samples`: the portfolio with the sample products alone (the program's teams left out of its list). */
+    const open23 = async (size, q, samples = false) => {
+      const [viewport, { touch = false }] = sizes23[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest23(p)
+      return p
+    }
+
+    // N5: at rest the minimap is faded exactly while a name drawn on the map (its icon with it) lies under it: a name a
+    // first pass drew larger and the second pass shrank clear of it leaves it unfaded. Stepped down past its top edge.
+    {
+      const bad = [], seen = { faded: 0, clear: 0 }
+      for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1920', '?in=p:harbor']]) {
+        const p = await open23(size, q)
+        await p.evaluate(() => window.__zbPan(0, -160))
+        for (let k = 0; k < 40; k++) {
+          await p.evaluate(k => window.__zbPan(k % 3 === 0 ? 3 : 0, 9), k)
+          await rest23(p)
+          const v = await p.evaluate(() => {
+            const s = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
+            const r = [m.left - s.left, m.top - s.top, m.width, m.height]
+            const ov = b => !(b[0] >= r[0] + r[2] || b[0] + b[2] <= r[0] || b[1] >= r[1] + r[3] || b[1] + b[3] <= r[1])
+            // A name's icon leads it by 1.45 of its size (render.ts ICON + ICON_GAP).
+            const names = window.__zbText().filter(t => ['title', 'otitle', 'htitle'].includes(t.role) && t.alpha > 0.01 && ov([t.box[0] - 1.45 * t.px, t.box[1], t.box[2] + 1.45 * t.px, t.box[3]])).map(t => t.text.slice(0, 20))
+            return { faded: document.getElementById('minimap').classList.contains('faded'), names }
+          })
+          seen[v.faded ? 'faded' : 'clear']++
+          if (v.faded !== v.names.length > 0) bad.push({ size, q, k, ...v })
+        }
+        await p.context().close()
+      }
+      check('R23 N5 1440 and 1920: at rest the minimap is faded only while a drawn name lies under it, and always then', bad.length === 0 && seen.faded > 0 && seen.clear > 0, JSON.stringify({ seen, bad: bad.slice(0, 3) }))
+    }
+  }
+  // ======== end Round twenty-three PAINT
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

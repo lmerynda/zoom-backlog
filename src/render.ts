@@ -1302,6 +1302,9 @@ export class Renderer {
     this.stuck = null
     this.sums = []
     this.bodies.clear()
+    // Whether a name lies under the minimap is the drawn cards' alone: a first pass's larger name that the second pass
+    // (draw) shrank clear of it does not leave the minimap faded.
+    this.fading = false
   }
 
   /**
