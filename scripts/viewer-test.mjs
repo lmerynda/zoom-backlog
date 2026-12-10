@@ -12185,15 +12185,20 @@ try {
       await swipe23(p, sx, sy, -200); await rest23(p)
       const control = await state23(p), top0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
       let mid = 0
-      // The change is sent some ms into the swipe (its touches take about 1.4 s to send): laid out as the finger moves or as
-      // the view eases onto the page.
-      for (const delay of [800, 900, 1000, 1100, 1200, 1300]) {
+      // The finger moves, the change is sent, and the finger lifts some ms later: the change, laid out about half a second
+      // after it is sent, lands as the finger is still down or as the view eases onto the page (timed from the send, not
+      // from the touches, which take over a second to send on a loaded run).
+      for (const delay of [150, 250, 350, 450, 550]) {
         await again23(p, '?in=h:harbor:week')
         await watch23(p, 'i:digest')
-        const swiped = swipe23(p, sx, sy, -200)
-        await p.waitForTimeout(delay)
+        const cdp = await p.context().newCDPSession(p)
+        let T = Date.now() / 1000
+        const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+        await t('touchStart', [sx, sy]); for (let k = 1; k <= 10; k++) { T += 0.016; await t('touchMove', [sx - 20 * k, sy]) }
         const c = await groom23([move23('digest', 'later', 'month')], 'A1 ease')
-        await swiped
+        await p.waitForTimeout(delay)
+        T = Date.now() / 1000; await t('touchMove', [sx - 200, sy]); T += 0.016; await t('touchEnd')
+        await cdp.detach()
         await p.waitForFunction(() => window.__mid23 != null, null, { timeout: 8000 }).catch(() => {})
         await p.waitForTimeout(300); await rest23(p)
         const s = await state23(p), m = await p.evaluate(() => window.__mid23), r0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
