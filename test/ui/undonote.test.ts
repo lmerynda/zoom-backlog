@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, Op, ProductState } from '../../src/core/types.ts'
-import { liveWords, noticeForms, noticeText, noticeWords, say, undoesSaid, type Part } from '../../src/ui/undonote.ts'
+import { liveWords, noticeForms, noticeText, noticeWords, ownMs, say, undoesSaid, type Part } from '../../src/ui/undonote.ts'
 
 const ch = (seq: number, ops: Op[], undoes: number | null = null): Change => ({ seq, at: '2026-12-01T10:00:00Z', actor: 'user', runId: null, reason: `change ${seq}`, ops, undoes, undoneBy: null })
 const status = (id: string, before: string, after: string): Op => ({ op: 'item.update', id, before: { status: before }, after: { status: after } }) as Op
@@ -130,5 +130,13 @@ describe("a groomer's notice and the undo of its change", () => {
     expect(undoesSaid(said, 'ledgerly', [ch(13, [], 12)])).toBe(false)
     expect(undoesSaid(null, 'harbor', [ch(13, [], 12)])).toBe(false)
     expect(undoesSaid({ product: 'café-🙂', change: 0 }, 'café-🙂', [ch(1, [], 0)])).toBe(true)
+  })
+})
+
+// Round twenty-two L4: your own change's notice is the only way back where the change log is out of sight.
+describe('how long your own change\'s notice shows', () => {
+  it('is 5 s on a desktop and 8 s on a phone and at 200%', () => {
+    expect(ownMs(false)).toBe(5000)
+    expect(ownMs(true)).toBe(8000)
   })
 })
