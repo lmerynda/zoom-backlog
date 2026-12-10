@@ -12381,6 +12381,36 @@ try {
       await p.context().close()
       check('R23 O2 1440: a move\'s notice whose change was undone elsewhere says "Undone … Redo", and its Redo redoes it with no error over it', /^Moved/.test(seen.moved) && /^Undone/.test(seen.undone) && /Redo$/.test(seen.undone) && /^Redone/.test(seen.redone) && !seen.toast && seen.horizon === 'month', JSON.stringify(seen))
     }
+    // F1: at 1440 an 8 px drag on ?in=i:e-sync named This week and eased from z 19.76 to 6.49, the crumbs and the address
+    // with it (1280, 1366, 1680 too; 18 of 35 nudges at 1440): the landing frame shows the epic's siblings, and the place
+    // was read off the stage alone. A nudge that leaves the place's card holding the map's centre and most of its area
+    // keeps the place, its zoom, its crumbs and its address.
+    {
+      const runs = [], bad = []
+      for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1680, 1050], [1920, 1080]]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+        await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+        const p = await ctx.newPage()
+        p.on('pageerror', e => errors.push(e.message))
+        const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(3), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
+        let left = 0, n = 0
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=i:dark-flash']) {
+          await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p)
+          const a = await look(), box = await p.locator('#canvas').boundingBox()
+          for (const [dx, dy] of [[0, -8], [8, 0], [0, 8], [-8, 0]]) {
+            const x = box.x + box.width * 0.45, y = box.y + box.height * 0.55
+            await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 4 }); await p.mouse.up()
+            await p.waitForTimeout(150); await rest23(p)
+            const b = await look(), d = diff23(a, b)
+            n++
+            if (d.length) { left++; bad.push(`${w} ${q} (${dx},${dy}): ${d.join(', ')}`) }
+          }
+        }
+        runs.push(`${w}: ${left} of ${n} left`)
+        await ctx.close()
+      }
+      check('R23 F1 1280-1920: an 8 px drag on a product\'s, a column\'s, an epic\'s or an item\'s landing keeps its place, zoom, crumbs and address', !bad.length, bad.slice(0, 8).join(' | ') || runs.join(' | '))
+    }
   }
   // ======== end Round twenty-three NAV
 
