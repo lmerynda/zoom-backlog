@@ -119,6 +119,8 @@ const INSIDE_K = 0.85, INSIDE_GAP = 6, INSIDE_PX = 12
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
+/** A phone column scrolled past its band names itself on one stuck line at its band row's size, kept to this range, CSS px (header). */
+const STUCK_PX_MIN = 16, STUCK_PX_MAX = 18
 /**
  * The most a band's strip label grows to (stripPx), CSS px: a band the map cuts at its top or foot, taller than a landing's
  * strip (BAND_SHOWN_PX) after a drag, names itself larger in step with what shows of it, up to its own name's size or this
@@ -290,6 +292,11 @@ export class Renderer {
   avoid: [number, number, number, number][] = []
   /** What floats over the map for a moment (the Undo notice), set by the page: chips keep out of it; words and fits do not. */
   over: [number, number, number, number][] = []
+  /** The minimap's rect on the map, set by the page (one of `avoid`): a card's name under it is drawn, and it fades (faded). */
+  fade: [number, number, number, number] | null = null
+  /** Whether the last frame drew a card's name under the minimap: the page shows the minimap faded while it does. */
+  faded = false
+  private fading = false
   /**
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
@@ -314,6 +321,19 @@ export class Renderer {
    */
   chips: { x: number; y: number; w: number; h: number; id: string; src: string; text: string; near: string; exit: [number, number]; from: [number, number]; leader: boolean; stub: boolean; path: number[] | null; tick: number[] | null; pill: [number, number, number, number] }[] = []
   private quoteCards: { x: number; y: number; w: number; h: number; node: number; productId: ProductId; evidence: Evidence }[] = []
+  /** On a narrow map, per card whose link leaves its top: the CSS px over its top its chip docks in, 12 px off a float above. */
+  private upRoom = new Map<number, number>()
+  private upPlace = -1
+  /** This pass's closed epics' summary sizes drawn (CSS px), and the size they share on a desktop's frame (draw). */
+  private sums: number[] = []
+  private sumCap = Infinity
+  /** This frame's stuck line of a phone column scrolled past its band (header): painted over its cards, its words kept out. */
+  private stuck: { i: number; r: [number, number, number, number]; color: number; alpha: number } | null = null
+  /**
+   * The CSS px a notice docked over the map's top keeps above card i so the chip of a link leaving its top still docks
+   * over it (390 queue at the ceiling: "blocks: Merge edits…" went down onto the card's foot, over "blocks: Retry…"); 6 where none.
+   */
+  roomAbove(i: number): number { return Math.max(6, this.upRoom.get(i) ?? 0) }
   /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
   private moreLines: { box: [number, number, number, number]; node: number }[] = []
   private now = 0
@@ -1182,8 +1202,15 @@ export class Renderer {
     if (role !== 'chip') {
       // Words cut by the map's edge are not drawn: "ark theme at" at the left edge, half a goal under the top bar, read as noise.
       if (whole[0] < -1 || whole[1] < -1 || whole[0] + whole[2] > this.cam.w + 1 || whole[1] + whole[3] > this.cam.h + 1) return l.lines
-      // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit.
-      if (this.avoid.some(r => overlap(whole, r))) return l.lines
+      // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit. A card's name the
+      // minimap lies over is drawn, and the minimap fades while it does (faded), with every word under it (1920 Sync:
+      // "Stop the white flash…" was a nameless card under it).
+      const name = role === 'title' || role === 'otitle' || role === 'htitle'
+      const under = (r: [number, number, number, number]) => !!this.fade && r.every((v, k) => Math.abs(v - this.fade![k]) < 0.5)
+      if (name && this.fade && overlap(whole, this.fade)) this.fading = true
+      if (this.avoid.some(r => overlap(whole, r) && !(under(r) && (name || this.faded)))) return l.lines
+      // Nor words a phone column's stuck line lies over (header).
+      if (this.stuck && overlap(whole, this.stuck.r)) return l.lines
       // Nor words past the part of a cut card that shows: a name never spills from a sliver onto the card below.
       if (o.clip && (whole[0] < o.clip[0] - 1 || whole[1] < o.clip[1] - 1 || whole[0] + whole[2] > o.clip[0] + o.clip[2] + 1 || whole[1] + whole[3] > o.clip[1] + o.clip[3] + 1)) return l.lines
     }
@@ -1212,6 +1239,8 @@ export class Renderer {
     const px = o.size * o.k
     const a = this.settle(o.alpha)
     if (px < ICON_PX || a <= 0.01) return
+    // A card's icon a phone column's stuck line lies over is not drawn over it (320 Later: a lock sat on "Later").
+    if (this.stuck && overlap([o.x + o.lx * o.k, o.y + o.ly * o.k, px, px], this.stuck.r)) return
     const key = `${i}|${role}`
     let s = this.iconSprites.get(key)
     if (!s) { s = new Sprite(this.glyphTex.get(glyph)); this.icons.addChild(s); this.iconSprites.set(key, s) }
@@ -1270,6 +1299,8 @@ export class Renderer {
     this.nameOf.clear()
     this.bars = []
     this.halos = []
+    this.stuck = null
+    this.sums = []
     this.bodies.clear()
   }
 
@@ -1308,6 +1339,7 @@ export class Renderer {
     this.tall = null
     this.tall = this.tallItem(was)
     this.placeCap = this.placeOwn = Infinity
+    this.sumCap = Infinity
     this.placeCap = this.findPlaceCap()
     if (this.placeOwn === Infinity) this.placeOwn = this.placeCap
     this.relate()
@@ -1328,10 +1360,14 @@ export class Renderer {
     // finds things" at 34 px beside This week's 19.5 px names, mid-wheel). The place's own names do not read the caps,
     // so the second pass draws them as the first did.
     const drawn = this.drawnPlaceNames()
-    if (drawn.cap < this.placeCap - 0.05 || drawn.own < this.placeOwn - 0.05) {
+    // On a desktop the closed epics' summaries on the map share one size, the least any drew at (1440 This week: 12.6 px
+    // in This week, 14.9 px in This month beside it); drawn again at it.
+    const sums = this.cam.w >= NARROW_W * 1.2 ? this.sums : [], least = Math.min(...sums)
+    if (drawn.cap < this.placeCap - 0.05 || drawn.own < this.placeOwn - 0.05 || Math.max(...sums) - least > 0.05) {
       this.frameNo++
       this.placeCap = Math.min(this.placeCap, drawn.cap)
       this.placeOwn = Math.min(this.placeOwn, drawn.own)
+      if (sums.length) this.sumCap = least
       this.clearCards()
       this.drawChildren(0, 1)
     }
@@ -1339,9 +1375,13 @@ export class Renderer {
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
     this.drawChips(chips)
+    // Every word under the minimap is drawn on the frame after a name there faded it (and dropped once none is).
+    const flip = this.faded !== this.fading
+    this.faded = this.fading
+    this.fading = false
     this.lastDrew = now
     this.glowNext = this.resting && this.frameCost >= SLOW_FRAME_MS ? now + this.frameCost * GLOW_SPACING : now
-    return !this.resting
+    return !this.resting || flip
   }
 
   /**
@@ -1479,7 +1519,7 @@ export class Renderer {
       // are), the map's foot hiding the rest: 320 Harbor's "Move Export into the note menu" was a 13 px label, 390's
       // "Keyboard shortcuts in the desktop build" lost its icon and moved left.
       const [mx, my, mw, mh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      const foot = (d.kind === 'item' || d.kind === 'epic') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
+      const foot = (d.kind === 'item' || d.kind === 'epic' || d.kind === 'product') && mh > 0 && mx <= x + 0.5 && my <= y + 0.5 && mw >= w - 0.5 && mh < h - 0.5
       const part = this.facePart(i, foot)
       if (part) this.face(i, d, tone, { ...o, k: part.k, x: part.x, y: part.y, alpha: alpha * faceA, clip: foot ? [mx, my, mw, mh] : [part.x, part.y, part.lw * part.k, part.lh * part.k] }, part.lw, part.lh, part.p)
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed || cutAside })
@@ -1493,6 +1533,8 @@ export class Renderer {
       if (this.selected > 0 && (i === this.selected || this.rep(this.selected) === i)) this.ringMark(g, i, i === this.selected ? 'sel' : 'held')
       this.header(i, d, tone, { ...o, alpha: alpha * fadeIn(head) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
+      // A stuck line is over the cards scrolled under it, as the band it stands for was (opaque: they do not show through).
+      if (this.stuck?.i === i) { const [sx, sy, sw, sh] = this.stuck.r; g.rect(sx, sy, sw, sh).fill({ color: COLORS.base, alpha: this.stuck.alpha }).rect(sx, sy, sw, sh).fill({ color: this.stuck.color, alpha: this.stuck.alpha }) }
     }
   }
 
@@ -2146,9 +2188,10 @@ export class Renderer {
           // Over the foot at the size it keeps pace with the name at (tail).
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
-          let ss = Math.max(fs, Math.min(size * 0.8, 16))
+          let ss = Math.min(Math.max(fs, Math.min(size * 0.8, 16)), this.sumCap / o.k)
           while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
           if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
+          if (this.shows(i, 'summary')) this.sums.push(ss * o.k)
         }
         // A lone folded epic, its column's only card, names its items in the room left over its bar, one a line at 12 px or
         // more, the last saying how many more where they do not all fit (1440 Payments Q3: "Refunds without tickets" left
@@ -2178,6 +2221,9 @@ export class Renderer {
         // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
         titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
+        // A card the map's foot cuts to less than a line of its name keeps its icon and place across, its name stepped down to
+        // the line that shows (320 portfolio: Trailhead's 28 px under its siblings' 27 px names was a 13 px label).
+        for (let s = size * 0.95; edge && !this.shows(i, 'title') && s * o.k >= PARENT_PX; s *= 0.95) titled(s, top + 12, 1, this.titleColor(o))
         // A product the map's edge cuts too narrow for its name at its size keeps it as a small label pinned in the part that
         // shows, as a band the top edge cuts does: no product on the map is a nameless sliver (a pinch stopped in a gutter).
         // With CUT_FACE_PX or more of it in view both ways it keeps its bar and foot under that label (390: a 174 x 172 px
@@ -2257,22 +2303,23 @@ export class Renderer {
 
   /**
    * The lines card i's foot may take: two for an epic in a product read by width whose tally says where else it is ("0 of
-   * 3 done · in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
+   * 3 done · epic in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
    * on a narrow map a continuation's foot is what says where its epic lives (layout.ts rowCardHeight keeps the room).
    */
   private footRows(i: number): 1 | 2 {
     const d = this.data[i]
-    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && this.inReadProduct(i) ? 2 : 1
+    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && (this.inReadProduct(i) || d.foot.includes(' · epic in ')) ? 2 : 1
   }
 
   /**
    * The lines of a two-row foot (footRows) at `size` units in lines `wrap` wide: its longest form on one line, else its
-   * longest broken at its dot ("0 of 3 done ·" over "in This week"), else its shortest on one.
+   * longest broken where its dot was ("0 of 3 done" over "epic in This week"), else its shortest on one.
    */
   private twoRowFoot(i: number, d: NodeData, size: number, wrap: number): { lines: string[]; rows: 1 | 2 } {
     if (this.footRows(i) === 1) return { lines: [], rows: 1 }
     const all = footNotes(d.progress, d.foot), fits = (s: string) => (this.width(s, false) * size) / FONT_PX <= wrap
-    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [`${s.slice(0, k)} ·`, s.slice(k + 3)] }
+    // Broken before its dot, the dot dropped: the line break says it (390 "0 of 3 done ·" hung over "1 elsewhere").
+    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [s.slice(0, k), s.slice(k + 3)] }
     const one = all.find(fits), two = all.find(s => split(s).length === 2 && split(s).every(fits))
     return one === all[0] || !two ? { lines: [one ?? all.at(-1)!], rows: 1 } : { lines: split(two), rows: 2 }
   }
@@ -2302,7 +2349,7 @@ export class Renderer {
     if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
-    // "3 of 48 items done" and "0 of 3 done · in This week" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
+    // "3 of 48 items done" and "0 of 3 done" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
@@ -2404,6 +2451,23 @@ export class Renderer {
           return
         }
       }
+      // On a phone a column scrolled past its band, while it is the place, keeps one stuck line over its cards: its icon
+      // and name at 16 to 18 px (390 This week scrolled 100 px was a wordless 9 px strip). Its cards' words keep out of it
+      // (`stuck`), and it is painted over their bodies once they are drawn (drawCard).
+      if (!this.stuckBand(i, px) && i === this.place && this.cam.w < NARROW_W) {
+        let sp = Math.min(STUCK_PX_MAX, Math.max(STUCK_PX_MIN, row))
+        while (sp > STUCK_PX_MIN && (this.width(d.title, true) * sp) / FONT_PX > room - sp * (ICON + ICON_GAP)) sp = Math.max(STUCK_PX_MIN, sp - 0.5)
+        const spad = Math.max(4, sp * 0.25), sl = t0 + bandLine(sp), slead = sp * (ICON + ICON_GAP)
+        this.text(i, 'htitle', d.title, { ...o, k: 1, x: o.x + 9 * o.k, y: t0 + spad, lx: slead, ly: 0, size: sp, wrap: room - slead, maxLines: 1, color: this.titleColor(o), bold: true, lead: slead, whole: true })
+        if (this.shows(i, 'htitle')) {
+          this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, k: 1, x: o.x + 9 * o.k, y: t0 + spad, lx: 0, ly: (sp * 1.2 - sp * ICON) / 2, size: sp * ICON })
+          this.frames.push([fx, 0, w, sl])
+          this.stuck = { i, r: [fx, 0, w, sl], color: bandFill(tone), alpha: band }
+          return
+        }
+      }
+      // Never a wordless remnant of a band at the map's top too thin to name it.
+      if (fy + bh < 12) return
     }
     fill()
     const base = { ...o, wrap: LW - 16, lx: 9 }
@@ -2514,7 +2578,7 @@ export class Renderer {
         if (d.progress) this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.2, len: w / frame.k, th: 1.2 })
         if (!this.shows(i, 'htitle')) break
         // In a cut band the note on the right keeps clear of the name, or is left out.
-        // Its foot in the longest form that fits beside the name ("0 of 3 done · epic in This week", else "0 of 3 done · in This week"), whole
+        // Its foot in the longest form that fits beside the name ("0 of 3 done · epic in This week", else "0 of 3 done"), whole
         // in that room or not drawn: never cut ("3 of 5 here · epic in This…" at 1440).
         const room = LW - 9 - (9 + used + 8), note = d.blockers ? `blocked by ${d.blockers}` : this.fitLine(footNotes(d.progress, d.foot), false, z(foot), z(foot), room)[0]
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(foot)) / FONT_PX > LW - 9) break
@@ -2593,7 +2657,7 @@ export class Renderer {
       for (const top of [y + pad, y + h - pad - tall]) {
         // The row's stretches between what lies over it, widest first.
         let spans: [number, number][] = [[x + CUT_PAD_PX, x + w - CUT_PAD_PX]]
-        for (const [ax, ay, aw, ah] of this.avoid) {
+        for (const [ax, ay, aw, ah] of this.stuck ? [...this.avoid, this.stuck.r] : this.avoid) {
           if (ay >= top + tall || ay + ah <= top) continue
           spans = spans.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, ax - 1)], [Math.max(a, ax + aw + 1), b]]).filter(([a, b]) => b - a > 0)
         }
@@ -2672,6 +2736,7 @@ export class Renderer {
       // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card
       // and of what lies over the map (the map buttons sit in that margin).
       if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames], this.avoid)
+      else full = this.offColumnSides(full)
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
@@ -2703,7 +2768,7 @@ export class Renderer {
       const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || this.insideOneEpic(e.s, e.t)
       // A narrow map names an epic's "continues" line leaving it only while that epic is selected; else the line is not
       // drawn (390 This week: a dashed line left "Sync you can trust", ran down the edge and stopped on nothing); the
-      // epic's foot says where it goes on ("· in This month").
+      // epic's foot says where it goes on ("epic in This month").
       if (continues && startIn !== endIn && this.cam.w < 500 && focus !== e.s && focus !== e.t) continue
       const head = Math.min(12, Math.max(6, gut * 0.2))
       // One part of the line, with an arrowhead at its end (`tip`) and, for a link both ways, at its start (`back`).
@@ -2866,7 +2931,19 @@ export class Renderer {
       else if (!narrow) { c.draw(c.part); c.rest() } else this.undrawn(c)
     }
     const ringOff = this.ringRect(RING_CLEAR)
-    if (narrow) { this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true); return }
+    if (narrow) {
+      // Kept while the place stays: a pinch or a flight under way draws no chip there, and the notice's room is made then.
+      if (this.upPlace !== this.place) { this.upRoom.clear(); this.upPlace = this.place }
+      const bh = Math.floor(big * 1.2 + 2 * big * 0.29)
+      for (const [, c] of left) if (c.from[1] <= this.screenRect(c.near)[1] + 0.5) this.upRoom.set(c.near, CARD_CLEAR + bh + CHIP_CLEAR + 2)
+      this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true)
+      // A chip docked over its card's top from its side (320 queue: "blocks: Merge edits…" over the card's top right).
+      for (const c of this.chips) {
+        const i = this.tree.byId.get(c.near)!, top = this.screenRect(i)[1]
+        if (!c.stub && c.pill[1] + c.pill[3] <= top) this.upRoom.set(i, Math.max(this.upRoom.get(i) ?? 0, top - c.pill[1] + CHIP_CLEAR + 2))
+      }
+      return
+    }
     // A desktop link too is named beside its card where a spot within DESK_DOCK px is free, not at the end of its line
     // round the map (1440 Persist: a line over the epic and down the map's edge to a chip 290 px from its card).
     placed.push(...this.dockChips(left, quotes, floats(0), ringOff, DESK_DOCK, false))
@@ -2985,6 +3062,48 @@ export class Renderer {
     return { text, full, ink, bw: tw + 2 * padX, bh: Math.floor(text.length * size * 1.2 + 2 * padY) }
   }
 
+  /**
+   * A narrow map's link, in screen px, with every run down its middle (not the legs that leave and reach its cards) that lies
+   * within 6 px of an open column's side moved to the middle of the gutter beside that side: between it and the next
+   * column, or the product's edge (390 Payments: "Refunds without tickets" to "Five new currencies" ran 24 px down each
+   * column's border, 1.8 px inside it). Its legs across stretch to meet it; points it leaves in line are dropped.
+   */
+  private offColumnSides(pts: number[]): number[] {
+    const open = this.bands.filter(b => this.data[b.i].kind === 'horizon' || this.data[b.i].kind === 'product').map(b => ({ i: b.i, r: this.screenRect(b.i) }))
+    const cols = open.filter(c => this.data[c.i].kind === 'horizon')
+    const out = pts.slice(), n = out.length / 2
+    for (let k = 1; k + 2 < n; k++) {
+      const x = out[2 * k], y0 = Math.min(out[2 * k + 1], out[2 * k + 3]), y1 = Math.max(out[2 * k + 1], out[2 * k + 3])
+      if (Math.abs(out[2 * k + 2] - x) > 0.01) continue
+      for (const { r: [cx, cy, cw, ch] } of cols) {
+        if (Math.min(y1, cy + ch) - Math.max(y0, cy) <= 0) continue
+        const side = Math.abs(x - cx) < 6 ? -1 : Math.abs(x - cx - cw) < 6 ? 1 : 0
+        if (!side) continue
+        const edge = side < 0 ? cx : cx + cw
+        // The nearest open card's side across the gutter that faces this one: a column beside it, else its product's edge.
+        let far = edge + side * 24
+        for (const { r: [ox, oy, ow, oh] } of open) {
+          if (Math.min(y1, oy + oh) - Math.max(y0, oy) <= 0) continue
+          for (const e of [ox, ox + ow]) if ((e - edge) * side > 1 && (e - far) * side < 0) far = e
+        }
+        out[2 * k] = out[2 * k + 2] = (edge + far) / 2
+        break
+      }
+    }
+    // Points in line with both neighbours say nothing.
+    const kept = [out[0], out[1]]
+    for (let k = 1; k < n; k++) {
+      const [px, py] = kept.slice(-2), x = out[2 * k], y = out[2 * k + 1]
+      if (Math.abs(x - px) < 0.01 && Math.abs(y - py) < 0.01) continue
+      if (kept.length >= 4) {
+        const [ax, ay] = kept.slice(-4, -2)
+        if ((Math.abs(ax - px) < 0.01 && Math.abs(px - x) < 0.01) || (Math.abs(ay - py) < 0.01 && Math.abs(py - y) < 0.01)) { kept.splice(-2, 2) }
+      }
+      kept.push(x, y)
+    }
+    return kept
+  }
+
   /** Chip c's link is not drawn on this narrow map: its chip, its stub or Details names it (for tests, __zbEdges' drawn). */
   private undrawn(c: Chip) {
     for (const e of this.edgesDrawn) if (`${e.s}>${e.t}` === c.key) e.drawn = []
@@ -3078,10 +3197,11 @@ export class Renderer {
       // card's foot row, all its width (200% queue: "+1 link" sat on the row beside "2 quotes"), save as a last resort.
       const row: [number, number, number, number][] = foot ? [[ax, foot[1] - 2, aw, foot[3] + 4]] : []
       // Off every progress bar too (200% Payments Q3: "blocks: Automate refund flow" lay across the epic's bar).
-      // Its own card's name by its lines: beside a short last line is room (200% Payments Q3: the folded refunds epic has
-      // none else off its foot row, and "blocks: Automate refund flow" sat on that row beside "0 of 5 done").
-      const name = this.nameOf.get(c.near), words = name ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
-      const clear = [...floating, ...this.frames, ...grow(words, 2), ...grow([...quotes, ...placed, ...this.bars.map(b => b.box)], 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
+      // An item's own name by its lines: beside a short last line is room. An epic's name is its whole box, 6 px off it and
+      // its bar (200% Payments Q3: "blocks: Automate refund flow" beside "tickets" lay in the name's box and on the bar; it
+      // goes on the foot row, right of "0 of 5 done").
+      const epic = this.data[c.near].kind === 'epic', name = this.nameOf.get(c.near), words = name && !epic ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
+      const clear = [...floating, ...this.frames, ...grow(words, epic ? 6 : 2), ...grow([...quotes, ...placed], 4), ...grow(this.bars.map(b => b.box), epic ? 6 : 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
       // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
       // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
       // (a card with no other room, as a link the map does not show says nothing).

@@ -166,15 +166,14 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "0 of 3 done · epic in This week",
- * then "0 of 3 done · in This week" (it still says it continues an epic held elsewhere), then "0 of 3 done". A count
- * always says how many of how many ("N of M done"): only what follows it drops, never its "of M". Never "X/Y": one form
- * across a view.
+ * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "0 of 3 done · epic in This week"
+ * then "0 of 3 done": where it lives is said one way at every size ("· in This week" at 1920 beside "epic in This week"
+ * at 1440 read as two things). A count always says how many of how many ("N of M done"): only what follows it drops,
+ * never its "of M". Never "X/Y": one form across a view.
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
-  const parts = foot.split(' · '), home = parts.at(-1)!
+  const parts = foot.split(' · ')
   const forms = parts.map((_, k) => parts.slice(0, parts.length - k).join(' · '))
-  if (parts.length > 1 && home.startsWith('epic in ')) forms.splice(1, 0, [...parts.slice(0, -1), home.slice('epic '.length)].join(' · '))
   return [...new Set(progress && foot ? [...forms, tallyText(progress, foot)] : forms)]
 }
 

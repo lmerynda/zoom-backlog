@@ -225,6 +225,7 @@ class App implements Ctx {
       if (moving || this.dirty || glow || !this.cam.settled) {
         this.renderer.avoid = this.noticeDocked() ? this.overlays([$('minimap'), $('zoomctl'), this.dock, $('notice')]) : this.overlays()
         this.renderer.over = this.overlays([$('undo-note')])
+        this.renderer.fade = this.overlays([$('minimap')])[0] ?? null
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
         // A go-to's place, while the view flies there or rests where it landed, is what findHere holds on to: never a
@@ -237,6 +238,7 @@ class App implements Ctx {
         this.dirty = this.renderer.draw(now)
         this.app.renderer.render({ container: this.app.stage })
         this.minimap?.draw(this.cam)
+        $('minimap').classList.toggle('faded', this.renderer.faded)
         this.afterDraw()
       } else if (!this.placed) this.afterDraw()
       // Every move ends here once nothing moves it, whatever moved it: a drag or a fling come to rest and drawn so first
@@ -927,11 +929,11 @@ class App implements Ctx {
     return need > 0 ? [cx, cy + need / z, z] : v
   }
 
-  /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top. */
+  /** View v moved down so the notice docked over the map's top, while it shows, ends 6 px above card i's top (or its top link's chip). */
   private underNotice(i: number, v: [number, number, number]): [number, number, number] {
     const el = $('notice')
     if (el.hidden || el.parentElement !== this.stageEl) return v
-    const [, y, z] = v, top = (this.rectOf(i)[1] - y) * z + this.cam.h / 2, need = el.offsetHeight + 6 - top
+    const [, y, z] = v, top = (this.rectOf(i)[1] - y) * z + this.cam.h / 2, need = el.offsetHeight + this.renderer.roomAbove(i) - top
     return top < -1 || need <= 0 ? v : [v[0], y - need / z, z]
   }
 
