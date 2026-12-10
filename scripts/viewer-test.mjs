@@ -6116,6 +6116,8 @@ try {
     {
       const p = await open11('z200', '?in=p:harbor&at=i:tablet-crash')
       await change11(p, () => p.locator('#details [data-act="done"]').click())
+      // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after11(p)
       const v = await look11(p, ['p:harbor', 'i:tablet-crash']), l = await link11('z200', 'in=p:harbor&at=i:tablet-crash', 'p:harbor'), pr = v.r['p:harbor']
       check('R11 K1 200%: Mark done from the product rests on the product\'s link frame, the card revealed, no stage past its edges', v.here === 'p:harbor' && v.sel === 'i:tablet-crash' && near11(pr, l.r['p:harbor']) && pr[0] + pr[2] >= v.W - 14.5 && pr[1] + pr[3] >= v.H - 0.5, `${say11(v)}; link ${JSON.stringify(l.r['p:harbor'])} on ${v.W}x${v.H}`)
       await shot11(p, 'K1-200-marked-done')
@@ -6273,6 +6275,9 @@ try {
       for (const [size, id] of [['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
         const p = await open11(size, `?in=${id}`)
         await groom('month'); await after11(p)
+        // Measured once the groomer's notice has gone: while it shows, an item open on a phone stops above it (round
+        // twenty-three O1).
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after11(p)
         const v = await look11(p, [id]), l = await link11(size, `in=${id}`, id)
         if (v.here !== id || !near11(v.r[id], l.r[id])) bad.push(`${size} ${id}: ${say11(v)}; link ${say11(l)}`)
         await groom('week'); await after11(p)
@@ -6446,6 +6451,8 @@ try {
       await shot12(p, `P2-${size}-sheet-open`)
       await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
       await p.locator('#sheet-grip').click(); await after12(p)
+      // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after12(p)
       const closed = await look12(p, ['i:export-menu', 'h:harbor:month'])
       const q = await open12(size, '?in=h:harbor:month&at=i:export-menu'), link = await look12(q, ['i:export-menu', 'h:harbor:month']); await q.context().close()
       check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:export-menu' && near12(closed.r['i:export-menu'], link.r['i:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
