@@ -210,9 +210,10 @@ class App implements Ctx {
     // gesture: what is under a finger or the pointer stays there.
     const overlays = new ResizeObserver(() => { if (this.world && !this.gesturing() && this.reaim(!!this.aim?.address && this.atAim())) this.dirty = true })
     for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
-    // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over), and a landing
-    // that rose clear of it (overNote) eases back to its address as it goes (200%: the column's top stayed off the map).
-    new MutationObserver(() => { this.dirty = true; if ($('undo-note').hidden) this.noticeRoom() }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+    // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over), a landing it
+    // covers rises clear of it (overNote: Mark done, Drop and Move rested before it showed and kept none), and one that rose
+    // clear of it eases back to its address as it goes (200%: the column's top stayed off the map).
+    new MutationObserver(() => { this.dirty = true; this.noticeRoom() }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     // The map's notice showing, changing or going: a landing it is docked over makes room for it (noticeRoom).
     // Words it lies over are drawn below it or not at all (renderer.avoid), so it is drawn again.
     new MutationObserver(() => { this.dirty = true; this.noticeRoom() }).observe($('notice'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })

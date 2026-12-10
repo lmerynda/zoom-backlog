@@ -12245,6 +12245,47 @@ try {
       check('R23 N1 1440: a live change laid out while frames draw throws nothing, and the map still zooms after it', seen.arrived && !seen.errors.length && seen.zoomed > 1.05, JSON.stringify(seen))
     }
 
+    // N3, A4: Mark done, Drop, Reopen and Move showed their Undo notice after the view had rested, so the 8 s notice covered
+    // the card's foot at 200% and on phones (a move to Later: the card's foot 56 px under it at 390); and a groomer's change
+    // laid out under it kept the risen view. The card is clear of the notice while it shows (its foot 6 px above it, or its
+    // top at the map's top), and once the notices go the view is the address's frame
+    // (a fresh load of it) within 1 px.
+    {
+      const runs = [], bad = []
+      // Mark done on Export (it goes to Done), or a move of the dark-theme flash to Later (the foot of a long column).
+      const act23 = async (p, size, act) => {
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (act === 'done') { const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click() }
+        else { const m = p.locator('#details [data-act="move"]'); await m.scrollIntoViewIfNeeded(); await m.selectOption('later') }
+        await p.waitForTimeout(600); await rest23(p)
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
+        await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
+      }
+      for (const [size, act, live] of [['z200', 'done', false], ['p390', 'done', false], ['z200', 'move', false], ['p390', 'move', false], ['p320', 'move', false], ['z200', 'move', true], ['p390', 'move', true]]) {
+        const id = act === 'done' ? 'export-menu' : 'dark-flash', p = await open23(size, `?in=h:harbor:week&at=i:${id}`)
+        await act23(p, size, act)
+        const n = await notes23(p), card = await p.evaluate(i => window.__zb.cardRect(i), `i:${id}`)
+        const g = live ? await groom23([move23('digest', 'later', 'week')], 'N3 live') : null
+        if (g) { await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {}); await rest23(p) }
+        const clear = !!n.note && !!card && (card[1] + card[3] <= n.note[1] - 5.5 || card[1] <= 6.5)
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {})
+        // A groomer's notice waiting behind yours says itself as yours goes: wait for it too.
+        await p.waitForTimeout(1500); await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {})
+        await p.waitForTimeout(700); await rest23(p)
+        const after = await p.evaluate(() => ({ view: window.__zb.view(), address: location.search }))
+        const q = await open23(size, after.address), fresh = await q.evaluate(() => window.__zb.view())
+        await q.context().close()
+        const off = (after.view.y - fresh.y) * fresh.z, offX = (after.view.x - fresh.x) * fresh.z, dz = after.view.z / fresh.z - 1
+        const r = `${size} ${act}${live ? ' with a groomer\'s change' : ''}: card foot ${card ? (card[1] + card[3]).toFixed(1) : '?'} (top ${card?.[1].toFixed(1)}) over a notice at ${n.note?.[1].toFixed(1) ?? 'none'}; after ${off.toFixed(1)} px off ${decodeURIComponent(after.address)}`
+        runs.push(r); if (!clear || Math.abs(off) > 1 || Math.abs(offX) > 1 || Math.abs(dz) > 0.001) bad.push(r)
+        if (g) await undo23(g)
+        const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === id)).at(-1)
+        if (mine && (mine.ops[0].after?.status === 'done' || mine.ops[0].after?.horizon === 'later')) await undo23(mine)
+        await p.context().close()
+      }
+      check('R23 N3 200%, 390, 320: Mark done\'s and a move\'s Undo notice makes its room (the card clear of it) and gives it back, a groomer\'s change under it too: the address\'s frame within 1 px', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
   }
   // ======== end Round twenty-three NAV
 
