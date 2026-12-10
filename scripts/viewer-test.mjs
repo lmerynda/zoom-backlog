@@ -11766,7 +11766,7 @@ try {
           if (k) { await p.evaluate(() => window.__zbPan(0, -10)); await p.waitForTimeout(150) }
           seen.push(...(await p.evaluate(() => {
             const H = document.getElementById('stage').clientHeight, icons = window.__zbIcons(), words = window.__zbText().filter(t => t.alpha > 0.5)
-            const cards = window.__zbCards().filter(c => /^p:/.test(c.id) && !c.peek), named = id => words.find(t => t.id === id && (t.role === 'title' || t.role === 'tsticky'))
+            const cards = window.__zbCards().filter(c => c.id.startsWith('p:') && !c.peek), named = id => words.find(t => t.id === id && (t.role === 'title' || t.role === 'tsticky'))
             const iconOf = (c, t) => t && icons.find(b => b[0] >= c.box[0] && b[0] + b[2] <= t.box[0] + 0.5 && b[1] + b[3] / 2 > t.box[1] && b[1] + b[3] / 2 < t.box[1] + t.px * 1.2)
             const whole = cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] <= H + 0.5 && named(c.id)?.role === 'title')
             return cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] > H + 0.5 && H - c.box[1] >= 24).flatMap(c => {
