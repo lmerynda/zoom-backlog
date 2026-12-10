@@ -11701,6 +11701,11 @@ try {
       check(`R22 Y3 ${size}: Later's grip row marks the third of four`, later.shown && later.n === 4 && later.here === 2, JSON.stringify(later))
       const product = await dots('?in=p:harbor'), item = await dots('?in=i:sync-retry')
       check(`R22 Y3 ${size}: no dots at a product's or an item's landing`, !product.shown && !item.shown, JSON.stringify({ product, item }))
+      const p = await open22(size, '?in=h:harbor:week')
+      await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500)
+      const open = await p.evaluate(() => ({ dots: document.getElementById('grip-dots').getBoundingClientRect().width, tabs: document.getElementById('dock-tabs').getBoundingClientRect().right, grip: document.getElementById('sheet-grip').getBoundingClientRect().left }))
+      await p.context().close()
+      check(`R22 Y3 ${size}: with the sheet open the grip folds to its Map button, no dots in it, the tabs clear of it`, open.dots === 0 && open.tabs <= open.grip, JSON.stringify(open))
     }
     {
       const p = await open22('d1440', '?in=h:harbor:week')
