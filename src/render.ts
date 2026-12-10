@@ -565,6 +565,7 @@ export class Renderer {
       if (this.tree.children[a].length) v = Math.min(v, this.open(a))
     }
     if (v > 0 && kind === 'product') v = Math.min(v, this.peerOpen(i))
+    if (v > 0 && this.sliver(i)) v = 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -726,6 +727,18 @@ export class Renderer {
     if ((!column && kind !== 'epic') || !this.outside(i)) return false
     const product = this.productOf(P)
     return product > 0 && this.tree.isAncestor(product, i)
+  }
+
+  /**
+   * Whether card i, an epic or item in a column beside the place that the map's side cuts (asideCut), shows less than
+   * CUT_FACE_PX of its width: a neighbour past the edge, drawn closed as its icon alone (peek), whatever it holds or how
+   * long its name (council R23 F8: 1440 Q3's Q2 drew an open two-tone stub named "Payouts in a day", its Q4 an icon).
+   */
+  private sliver(i: number): boolean {
+    const kind = this.data[i].kind
+    if ((kind !== 'epic' && kind !== 'item') || !this.asideColumn(i) || !this.asideCut(i)) return false
+    const r = this.screenRect(i), sw = mapPart(r, this.cam.w, this.cam.h)[2]
+    return sw > 0 && sw < r[2] - 0.5 && sw < CUT_FACE_PX
   }
 
   /** The product holding card i, or 0. */
@@ -1457,7 +1470,7 @@ export class Renderer {
     let peek = false
     if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
-      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
+      if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || this.sliver(i) || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
     const mark = peek ? this.peekSpot([x, y, w, h]) : null
     const tint = peek && !mark
@@ -2486,7 +2499,7 @@ export class Renderer {
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k, { x: fx, y: fy } = frame
     // Only a band painted keeps chips off it (this.frames): a strip too thin for its name is not drawn, nor walls off a gutter.
-    const fill = () => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
+    const fill = (fh = bh) => { this.frames.push([fx, fy, w, fh]); g.moveTo(fx, fy + fh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + fh).closePath()
       .fill({ color: bandFill(tone), alpha: band }) }
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
@@ -2556,7 +2569,9 @@ export class Renderer {
       // Never a wordless remnant of a band at the map's top too thin to name it.
       if (fy + bh < 12) return
     }
-    fill()
+    // A column's band is filled once its words are laid out: to them and BAND_AIR_PX more (below the switch).
+    if (d.kind !== 'horizon') fill()
+    let wordsU = hh
     const base = { ...o, wrap: LW - 16, lx: 9 }
     // A name that does not fit its line shrinks (to four fifths, not under the band's floor), then takes a second line
     // where the band has room, before it is cut short. Its size and lines are the whole band's (`full` units, the band
@@ -2609,10 +2624,16 @@ export class Renderer {
         // or two, not under its floor (bandGoal).
         // At the size the product's row of columns shares (bandRow): a column the map cuts keeps it, whole or not at all.
         const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
-        if (!this.shows(i, 'htitle')) break
         const fl = this.goalFloor(i, o.k, hh), subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
         // Its goal under its name by NAME_OVER at least: a name too small to stand over a goal at its floor leaves it to Details.
         const top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
+        // Where its words end, in band units, on the whole band: a neighbour the map's side cuts, its name not drawn, ends
+        // where it would have, so a row's bands end alike.
+        {
+          const two = this.fitsLines(d.goal, s, LW0 - 18) > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9
+          wordsU = top == null ? 4 + name * 1.2 : Math.max(4 + name * 1.2, (two ? GOAL_TWO_Y : 38 + (subS - s) * 0.6) + (two ? 2 : 1) * s * 1.2)
+        }
+        if (!this.shows(i, 'htitle')) break
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
@@ -2672,6 +2693,9 @@ export class Renderer {
         this.text(i, 'hfoot', note, { ...base, size: z(foot), color: d.blockers ? COLORS.warn : meta, ly: footY, right: true, lx: LW - 9, wrap: room, bold: !!d.blockers, whole: true })
       }
     }
+    // A column's band ends BAND_AIR_PX under its words, not at its layout's depth: 1440 Q3 2027's band stood 120 px empty
+    // under "1 epic, 5 items" (council R23 F8). Its cards stay where they are, on the column's body.
+    if (d.kind === 'horizon') fill(Math.min(bh, wordsU * o.k + BAND_AIR_PX))
     // A band whose name is not drawn (past an edge of the map, under the minimap, too long for the part that shows) is named
     // by a label pinned in the part that shows (pinName): a column wheeled into and panned, a 320 phone's epic band wider
     // than the map, Later's band at the foot of 390's week landing, the quarters beside 1440's Q3.
@@ -3454,6 +3478,8 @@ type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: b
 const CUT_PAD_PX = 6
 /** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
 const CUT_FACE_PX = 120
+/** How far under its words a column's band ends, in px (header). */
+const BAND_AIR_PX = 24
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k
