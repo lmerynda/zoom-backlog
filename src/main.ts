@@ -188,7 +188,7 @@ class App implements Ctx {
     for (const id of ['minimap', 'zoomctl']) overlays.observe($(id))
     // The Undo notice showing, changing or going: the map's chips are placed again clear of it (renderer.over), and a landing
     // that rose clear of it (overNote) eases back to its address as it goes (200%: the column's top stayed off the map).
-    new MutationObserver(() => { this.dirty = true; this.noticeRoom() }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+    new MutationObserver(() => { this.dirty = true; if ($('undo-note').hidden) this.noticeRoom() }).observe($('undo-note'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
     // The map's notice showing, changing or going: a landing it is docked over makes room for it (noticeRoom).
     // Words it lies over are drawn below it or not at all (renderer.avoid), so it is drawn again.
     new MutationObserver(() => { this.dirty = true; this.noticeRoom() }).observe($('notice'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
