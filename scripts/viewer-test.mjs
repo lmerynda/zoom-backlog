@@ -11754,6 +11754,35 @@ try {
       check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
 
+    // P6: on the 390 program a link from Payments Q3's epic to Q4's ran 24 px down each column's border, 1.8 px inside it
+    // (and Platform Core's This month link 179 px down its column's right side): a phone's link never runs within 6 px
+    // along an open column's side for 12 px or more; it keeps to the gutter.
+    {
+      const seen = [], along = []
+      for (const [size, q] of [['p390', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-platform-core'], ['p390', '?in=p:atlas-identity'], ['p320', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        for (let k = 0; k < 3; k++) {
+          if (k) { await p.evaluate(() => window.__zbPan(0, -300)); await rest22(p) }
+          const r = await p.evaluate(() => {
+            const cols = window.__zbBands().filter(b => b.id.startsWith('h:')).map(b => ({ id: b.id, r: window.__zb.cardRect(b.id) }))
+            const segs = [], out = []
+            for (const e of window.__zbEdges()) for (const sp of e.drawn) for (let k = 0; k + 3 < sp.length; k += 2) {
+              const [x0, y0, x1, y1] = sp.slice(k, k + 4)
+              segs.push(1)
+              for (const { id, r: [fx, fy, fw, fh] } of cols) {
+                if (Math.abs(x0 - x1) < 0.01) { const run = Math.min(Math.max(y0, y1), fy + fh) - Math.max(Math.min(y0, y1), fy), d = Math.min(Math.abs(x0 - fx), Math.abs(x0 - fx - fw)); if (run >= 12 && d < 6) out.push(`${e.s}>${e.t} x ${x0.toFixed(1)} ${d.toFixed(1)} px off ${id}'s side for ${run.toFixed(0)} px`) }
+                if (Math.abs(y0 - y1) < 0.01) { const run = Math.min(Math.max(x0, x1), fx + fw) - Math.max(Math.min(x0, x1), fx), d = Math.min(Math.abs(y0 - fy), Math.abs(y0 - fy - fh)); if (run >= 12 && d < 6) out.push(`${e.s}>${e.t} y ${y0.toFixed(1)} ${d.toFixed(1)} px off ${id}'s side for ${run.toFixed(0)} px`) }
+              }
+            }
+            return { segs: segs.length, out }
+          })
+          seen.push(r.segs); along.push(...r.out.map(s => `${size} ${q} ${k}: ${s}`))
+        }
+        await p.context().close()
+      }
+      check('R22 P6 390 and 320 program: no drawn link runs along an open column\'s side; it keeps to the gutter', seen.reduce((a, b) => a + b, 0) >= 10 && !along.length, `${seen.reduce((a, b) => a + b, 0)} segments; ${along.slice(0, 5).join(' | ')}`)
+    }
+
     // P7: a product card the 320 portfolio's foot cut was named in a 13 px label beside its siblings' names (Atlas Data
     // Pipeline; Trailhead under 27 px names): it keeps its whole siblings' name size, icon and place across where its part
     // holds a line of that, else its name steps down to the line that shows, at three quarters of it at least, never without

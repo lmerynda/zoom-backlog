@@ -2683,6 +2683,7 @@ export class Renderer {
       // On a wide map a run along the map's side keeps LINE_SIDE px off it (the Details panel beside it), clear of every card
       // and of what lies over the map (the map buttons sit in that margin).
       if (!narrow) full = offSides(full, this.cam.w, this.cam.h, LINE_SIDE, [...this.cards.map(c => c.r), ...this.frames], this.avoid)
+      else full = this.offColumnSides(full)
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
@@ -3006,6 +3007,48 @@ export class Renderer {
     // Whole pixels tall, its words centred: a 12 px chip is 21 px, which 390's 33.6 px gutter under the sync epic holds 6 px
     // off the epic's border and the card under it (22.4 px did not: it said "+1 link").
     return { text, full, ink, bw: tw + 2 * padX, bh: Math.floor(text.length * size * 1.2 + 2 * padY) }
+  }
+
+  /**
+   * A narrow map's link, in screen px, with every run down its middle (not the legs that leave and reach its cards) that lies
+   * within 6 px of an open column's side moved to the middle of the gutter beside that side: between it and the next
+   * column, or the product's edge (390 Payments: "Refunds without tickets" to "Five new currencies" ran 24 px down each
+   * column's border, 1.8 px inside it). Its legs across stretch to meet it; points it leaves in line are dropped.
+   */
+  private offColumnSides(pts: number[]): number[] {
+    const open = this.bands.filter(b => this.data[b.i].kind === 'horizon' || this.data[b.i].kind === 'product').map(b => ({ i: b.i, r: this.screenRect(b.i) }))
+    const cols = open.filter(c => this.data[c.i].kind === 'horizon')
+    const out = pts.slice(), n = out.length / 2
+    for (let k = 1; k + 2 < n; k++) {
+      const x = out[2 * k], y0 = Math.min(out[2 * k + 1], out[2 * k + 3]), y1 = Math.max(out[2 * k + 1], out[2 * k + 3])
+      if (Math.abs(out[2 * k + 2] - x) > 0.01) continue
+      for (const { r: [cx, cy, cw, ch] } of cols) {
+        if (Math.min(y1, cy + ch) - Math.max(y0, cy) <= 0) continue
+        const side = Math.abs(x - cx) < 6 ? -1 : Math.abs(x - cx - cw) < 6 ? 1 : 0
+        if (!side) continue
+        const edge = side < 0 ? cx : cx + cw
+        // The nearest open card's side across the gutter that faces this one: a column beside it, else its product's edge.
+        let far = edge + side * 24
+        for (const { r: [ox, oy, ow, oh] } of open) {
+          if (Math.min(y1, oy + oh) - Math.max(y0, oy) <= 0) continue
+          for (const e of [ox, ox + ow]) if ((e - edge) * side > 1 && (e - far) * side < 0) far = e
+        }
+        out[2 * k] = out[2 * k + 2] = (edge + far) / 2
+        break
+      }
+    }
+    // Points in line with both neighbours say nothing.
+    const kept = [out[0], out[1]]
+    for (let k = 1; k < n; k++) {
+      const [px, py] = kept.slice(-2), x = out[2 * k], y = out[2 * k + 1]
+      if (Math.abs(x - px) < 0.01 && Math.abs(y - py) < 0.01) continue
+      if (kept.length >= 4) {
+        const [ax, ay] = kept.slice(-4, -2)
+        if ((Math.abs(ax - px) < 0.01 && Math.abs(px - x) < 0.01) || (Math.abs(ay - py) < 0.01 && Math.abs(py - y) < 0.01)) { kept.splice(-2, 2) }
+      }
+      kept.push(x, y)
+    }
+    return kept
   }
 
   /** Chip c's link is not drawn on this narrow map: its chip, its stub or Details names it (for tests, __zbEdges' drawn). */
