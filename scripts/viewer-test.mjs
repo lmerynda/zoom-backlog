@@ -3502,7 +3502,7 @@ try {
     }
 
     // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
-    // a phone's quotes read near 19 px, and a face with no quotes keeps its card's shape rather than stand two thirds empty.
+    // a phone's quotes read near 19 px, and a face with no quotes, drawn to the map's height (R23 O4), never stands two thirds empty.
     for (const [vp, q, opt, name, id, least] of [
       [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
@@ -12171,6 +12171,22 @@ try {
       }
       check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
       check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+    }
+
+    // O4: on a phone an item no quote cites, gone into, takes the map's height as one with quotes does: no 155 px strip of
+    // the epic under it, with a stray band and the next card's top (390 "Retry sends with backoff" ended at 280 of 699).
+    {
+      const seen = {}
+      for (const size of ['p390', 'p320']) {
+        const p = await open23(size, '?in=i:sync-retry')
+        seen[size] = await p.evaluate(() => {
+          const r = window.__zb.cardRect('i:sync-retry'), h = document.getElementById('stage').clientHeight
+          return { card: r.map(Math.round), h, under: Math.round(h - r[1] - r[3]), others: window.__zbCards().filter(c => c.id !== 'i:sync-retry' && c.box[1] + c.box[3] > r[1] + r[3] + 0.5 && c.box[1] < h && c.box[0] + c.box[2] > 0).map(c => `${c.id} ${c.box.map(Math.round)}`) }
+        })
+        await p.screenshot({ path: `${SHOTS}/r23-o4-${size}.png` })
+        await p.context().close()
+      }
+      check('R23 O4 390 and 320: "Retry sends with backoff" gone into reaches down to a chip\'s room over the map\'s foot (64 px or less under it), no other card drawn under it',Object.values(seen).every(s => s.under <= 64 && s.under >= 0 && !s.others.length), JSON.stringify(seen))
     }
 
     // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view

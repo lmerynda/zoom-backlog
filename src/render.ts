@@ -501,8 +501,9 @@ export class Renderer {
    */
   private tallItem(was: number): { node: number; h: number } | null {
     const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
-    // An item with no quotes keeps its own shape: drawn tall, its few words would leave most of the face empty.
-    if (i <= 0 || this.tree.children[i].length || !this.data[i].quotes.length || this.cam.h < this.cam.w * 1.25) return null
+    // An item with no quotes is drawn tall too: in its own shape it left 155 px of the cards holding it under it, a stray
+    // band and the next card's top (council R23 O4, 390 "Retry sends with backoff"). Its face reads from its top.
+    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
     const [x, y, w, h] = this.screenRect(i)
     // Dragged so its top has left the map, it is its own card again and the cards below it are drawn (a phone's item
     // dragged up left a blank stage).
