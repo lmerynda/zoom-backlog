@@ -17,7 +17,7 @@ import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
-import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState } from './ui/layout.ts'
+import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
 import { liveNotice, liveUndone, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
@@ -1063,6 +1063,9 @@ class App implements Ctx {
       if (r.selected <= 0) this.refreshPanels()
       else { this.refreshLog(); this.announce() }
     }
+    // A column that is the place, and what the grip names, says where its neighbours are (ui/layout.ts showPeers).
+    const here = this.where().at(-1) ?? 0, t = this.model.tree
+    showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
   }
 
