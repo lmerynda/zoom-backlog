@@ -1949,10 +1949,11 @@ class App implements Ctx {
   }
 
   /**
-   * The place the view last landed or rested on (the aim's card), where a move at its zoom leaves that card holding the
-   * map's centre (where it held it there) and 60% or more of the area it showed there: a nudge keeps the place and its
-   * zoom, whatever else the stage now shows (1440 ?in=i:e-sync: an 8 px drag named This week, the landing frame showing
-   * its siblings too, and eased from z 19.76 to 6.49). -1 where it does not.
+   * The place the view last landed or rested on (the aim's card), where a move at its zoom is a nudge: under NUDGE_PX from
+   * there, and that card still holds the map's centre where it held it there. A nudge keeps the place and its zoom, whatever
+   * else the stage now shows (1440 ?in=i:e-sync: an 8 px drag named This week, the landing frame showing its siblings too,
+   * and eased from z 19.76 to 6.49). A longer drag names the place from the stage (a 340 px drag leaves an epic taller than
+   * the map, its card still over all of it). -1 where it does not.
    */
   private keptPlace(): number {
     const a = this.aim, c = this.cam
@@ -1963,10 +1964,11 @@ class App implements Ctx {
     // The centre only where it held it there (1280: This week's landing stands left of the centre, its neighbours beside it).
     const centred = (l: number, t: number) => l <= c.w / 2 && l + w >= c.w / 2 && t <= c.h / 2 && t + h >= c.h / 2
     if (centred(lx, ly) && !centred(x, y)) return -1
-    const shown = (l: number, t: number) => Math.max(0, Math.min(l + w, c.w) - Math.max(l, 0)) * Math.max(0, Math.min(t + h, c.h) - Math.max(t, 0))
-    const was = shown(lx, ly)
-    return was > 0 && shown(x, y) >= 0.6 * was ? n : -1
+    return Math.hypot(lx - x, ly - y) < App.NUDGE_PX ? n : -1
   }
+
+  /** How far a move goes, CSS px, and still keeps the place it began in (keptPlace). */
+  private static readonly NUDGE_PX = 24
 
   /** Whether the view's last move has been settled (settle) and no zoom gesture or drag waits to come to rest. */
   settledNow(): boolean {

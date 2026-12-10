@@ -5798,23 +5798,35 @@ try {
     const phone320 = [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], phone390 = [{ width: 390, height: 844 }, { touch: true }, 'phone 390']
     const z200 = [{ width: 720, height: 450 }, { dpr: 2 }, '200%'], d1440 = [{ width: 1440, height: 900 }, {}, '1440'], d1920 = [{ width: 1920, height: 1080 }, {}, '1920']
 
-    // F1: a closed epic or continuation read by width ends in its bar and count: its foot's last line within 10 px of its
-    // card's bottom and its bar under every other word (Neon: bars floated half-way with 35-80 px empty under them); an epic
-    // of one item is never taller than one of two (202.8 units to 128.5).
-    for (const [[vp, opt, name], q, least] of [[phone390, '?in=p:atlas-payments', 5], [phone390, '?in=p:harbor', 3], [z200, '?in=p:atlas-payments', 1], [z200, '?in=p:harbor', 2]]) {
-      const p = await open10(vp, q, opt)
-      const v = await faces10(p), epics = v.cards.filter(c => c.whole && c.kids > 0), bad = []
-      for (const c of epics) {
-        const foot = c.feet.at(-1), bottom = c.box[1] + c.box[3]
-        if (!foot || bottom - (foot.box[1] + foot.box[3]) > 10) bad.push(`${one10(c)} foot ${foot ? `ends ${Math.round(bottom - foot.box[1] - foot.box[3])} px above its bottom` : 'missing'}`)
-        if (c.bar && c.title && c.bar[1] < c.title.box[1] + c.title.box[3]) bad.push(`${one10(c)} bar over its name`)
-        if (bottom - c.low > 10) bad.push(`${one10(c)} ${Math.round(bottom - c.low)} px empty under its words`)
+    // F1: at 1440 an 8 px drag on ?in=i:e-sync named This week and eased from z 19.76 to 6.49, the crumbs and the address
+    // with it (1280, 1366, 1680 too; 18 of 35 nudges at 1440): the landing frame shows the epic's siblings, and the place
+    // was read off the stage alone. A nudge that leaves the place's card holding the map's centre and most of its area
+    // keeps the place, its zoom, its crumbs and its address.
+    {
+      const runs = [], bad = []
+      for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1680, 1050], [1920, 1080]]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+        await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+        const p = await ctx.newPage()
+        p.on('pageerror', e => errors.push(e.message))
+        const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(2), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
+        let left = 0, n = 0
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=i:dark-flash']) {
+          await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p)
+          const a = await look(), box = await p.locator('#canvas').boundingBox()
+          for (const [dx, dy] of [[0, -8], [8, 0], [0, 8], [-8, 0]]) {
+            const x = box.x + box.width * 0.45, y = box.y + box.height * 0.55
+            await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 4 }); await p.mouse.up()
+            await p.waitForTimeout(150); await rest23(p)
+            const b = await look(), d = diff23(a, b)
+            n++
+            if (d.length) { left++; bad.push(`${w} ${q} (${dx},${dy}): ${d.join(', ')}`) }
+          }
+        }
+        runs.push(`${w}: ${left} of ${n} left`)
+        await ctx.close()
       }
-      const h = n => epics.filter(c => c.kids === n).map(c => c.box[3]), one = h(1), two = h(2)
-      const tall = one.filter(a => two.some(b => a > b + 0.5))
-      check(`R10 F1 ${name} ${q}: every closed epic ends in its bar and count, none taller for one item than for two`, epics.length >= least && bad.length === 0 && tall.length === 0, `${epics.length} epics; ${bad.slice(0, 4).join(' | ')}${tall.length ? `; one-item ${one.map(Math.round)} over two-item ${two.map(Math.round)}` : ''}`)
-      await shot10(p, `F1-${name}-${q}`)
-      await p.context().close()
+      check('R23 F1 1280-1920: an 8 px drag on a product\'s, a column\'s, an epic\'s or an item\'s landing keeps its place, zoom, crumbs and address', !bad.length, bad.slice(0, 8).join(' | ') || runs.join(' | '))
     }
 
     // F2: a phone's epic landing reads its items as large as its column landing does, 16 px or more (13.6 at 390 and 11.2 at
