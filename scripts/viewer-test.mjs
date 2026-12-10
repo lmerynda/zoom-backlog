@@ -11671,6 +11671,24 @@ try {
       }
       check('R22 P1 390, 320 and 200%: the queue held at its ceiling under the notice keeps its link chip over its top, under the notice, and its foot pills apart and off its border', runs.every(r => r.ok), JSON.stringify(runs))
     }
+
+    // P2: 1920 Sync's landing drew "Stop the white flash of the dark theme at launch" as a nameless card where the minimap
+    // lay over its name: a name under the minimap is drawn and the minimap fades to show it; with none under it, it does not.
+    {
+      const runs = []
+      for (const [size, q, card] of [['d1920', '?in=i:e-sync', 'i:dark-flash'], ['d1920', '?in=i:e-search', 'i:tablet-crash'], ['d1440', '?in=i:dark-flash', 'i:export-menu'], ['d1440', '?in=p:harbor', null], ['d1440', '?in=i:e-sync', null]]) {
+        const p = await open22(size, q)
+        const r = await p.evaluate(id => {
+          const s = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
+          const mini = [m.left - s.left, m.top - s.top, m.width, m.height], hit = b => b[0] < mini[0] + mini[2] && b[0] + b[2] > mini[0] && b[1] < mini[1] + mini[3] && b[1] + b[3] > mini[1]
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && ['title', 'otitle', 'htitle'].includes(t.role))
+          return { opacity: +getComputedStyle(document.getElementById('minimap')).opacity, named: id ? names.some(t => t.id === id) : null, under: names.filter(t => hit(t.box)).map(t => t.id) }
+        }, card)
+        runs.push({ size, q, ok: card ? r.named && r.under.includes(card) && r.opacity <= 0.4 : !r.under.length && r.opacity === 1, ...r })
+        await p.context().close()
+      }
+      check('R22 P2 1440 and 1920: a card\'s name the minimap lies over at a landing is drawn and the minimap fades over it; with no name under it the minimap shows whole', runs.every(r => r.ok), JSON.stringify(runs))
+    }
   }
   // ======== end Round twenty-two PAINT
 

@@ -286,6 +286,11 @@ export class Renderer {
   avoid: [number, number, number, number][] = []
   /** What floats over the map for a moment (the Undo notice), set by the page: chips keep out of it; words and fits do not. */
   over: [number, number, number, number][] = []
+  /** The minimap's rect on the map, set by the page (one of `avoid`): a card's name under it is drawn, and it fades (faded). */
+  fade: [number, number, number, number] | null = null
+  /** Whether the last frame drew a card's name under the minimap: the page shows the minimap faded while it does. */
+  faded = false
+  private fading = false
   /**
    * This frame's drawn card bodies with nothing drawn inside them (closed cards, items), in screen coordinates, each with
    * its node: a link's chip never sits in a card it does not belong to.
@@ -1177,8 +1182,13 @@ export class Renderer {
     if (role !== 'chip') {
       // Words cut by the map's edge are not drawn: "ark theme at" at the left edge, half a goal under the top bar, read as noise.
       if (whole[0] < -1 || whole[1] < -1 || whole[0] + whole[2] > this.cam.w + 1 || whole[1] + whole[3] > this.cam.h + 1) return l.lines
-      // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit.
-      if (this.avoid.some(r => overlap(whole, r))) return l.lines
+      // Nor words the minimap, the map buttons or a sheet lie over: no name reads half hidden under Fit. A card's name the
+      // minimap lies over is drawn, and the minimap fades while it does (faded), with every word under it (1920 Sync:
+      // "Stop the white flash…" was a nameless card under it).
+      const name = role === 'title' || role === 'otitle' || role === 'htitle'
+      const under = (r: [number, number, number, number]) => !!this.fade && r.every((v, k) => Math.abs(v - this.fade![k]) < 0.5)
+      if (name && this.fade && overlap(whole, this.fade)) this.fading = true
+      if (this.avoid.some(r => overlap(whole, r) && !(under(r) && (name || this.faded)))) return l.lines
       // Nor words past the part of a cut card that shows: a name never spills from a sliver onto the card below.
       if (o.clip && (whole[0] < o.clip[0] - 1 || whole[1] < o.clip[1] - 1 || whole[0] + whole[2] > o.clip[0] + o.clip[2] + 1 || whole[1] + whole[3] > o.clip[1] + o.clip[3] + 1)) return l.lines
     }
@@ -1334,9 +1344,13 @@ export class Renderer {
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
     this.drawChips(chips)
+    // Every word under the minimap is drawn on the frame after a name there faded it (and dropped once none is).
+    const flip = this.faded !== this.fading
+    this.faded = this.fading
+    this.fading = false
     this.lastDrew = now
     this.glowNext = this.resting && this.frameCost >= SLOW_FRAME_MS ? now + this.frameCost * GLOW_SPACING : now
-    return !this.resting
+    return !this.resting || flip
   }
 
   /**
