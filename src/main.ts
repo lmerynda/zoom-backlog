@@ -1886,7 +1886,7 @@ class App implements Ctx {
     }
     this.panned = true
     this.dragFrom = from.here ? t.byId.get(from.here) ?? 0 : 0
-    this.landmarked = false; this.carded = false
+    this.landmarked = false; this.carded = false; this.held = false
     this.places.record(from, from, true)
   }
 
@@ -1919,6 +1919,9 @@ class App implements Ctx {
     // A phone's drag rests as its one touch model says (camera.ts TOUCH): on a page, never between two, never past its foot.
     // A desktop or 200% drag that leaves the place it began in, or its zoom, rests on a landing (deskRest).
     const page = this.swipeRest() ?? this.deskRest()
+    // A scroll held over its place eases there, and its rest is then looked at once more (a short column held whole at
+    // 1440 can still leave the map mostly bare: the eases below bring cards in).
+    if (page && 'scroll' in page && page.scroll) { this.flyToView(page.view); this.held = true; this.panned = true; return }
     if (page) {
       const c = this.cam, v = page.view, t = this.backlog.tree
       const end = Math.hypot(v[0] - c.x, v[1] - c.y) * c.z >= 0.5 || Math.abs(Math.log(v[2] / c.z)) > 1e-6 ? this.flyToView(v, App.PAGE_MS) : [c.x, c.y, c.z] as [number, number, number]
@@ -1996,6 +1999,8 @@ class App implements Ctx {
   private landmarked = false
   /** This drag's rest has eased once to bring a card whole into a bare map (landmark): never twice. */
   private carded = false
+  /** This drag's scroll has eased once to be held over its place (deskRest): never twice, so the rest's other eases are not undone. */
+  private held = false
 
   /** How long a swipe's ease onto its page takes, in ms; how long a finger may stand still before it lifts and still flick. */
   private static readonly PAGE_MS = 320
@@ -2097,7 +2102,7 @@ class App implements Ctx {
    * which reopened at 6.49; 200%: from This week a (-128,202) drag rested between This week and This month at z 2.4,
    * cards cut on both sides.) Null for a drag it does not take.
    */
-  private deskRest(): { view: [number, number, number]; place: number } | null {
+  private deskRest(): { view: [number, number, number]; place: number; scroll: boolean } | null {
     const began = this.dragFrom
     if (began < 0 || matchMedia(PHONE).matches) return null
     const t = this.backlog.tree, r = this.renderer, c = this.cam, here = this.pannedHere().at(-1)!
@@ -2105,11 +2110,11 @@ class App implements Ctx {
     const depth = (i: number) => Math.abs(Math.log(this.linkFrame(i, -1).view()[2] / c.z))
     const off = depth(here)
     if (here === began && off < 0.02) {
-      // A scroll, held over the place (logic.ts holdScroll): never past its foot or off a side it fits within.
+      // A scroll, held over the place once (logic.ts holdScroll): never past its foot or off a side it fits within.
       const f = this.linkFrame(here, -1)
-      if (f.node !== here) return null
+      if (this.held || f.node !== here) return null
       const held = holdScroll([c.x, c.y, c.z], f.view(), this.rectOf(here), this.stage())
-      return Math.hypot(held[0] - c.x, held[1] - c.y) * c.z < 0.5 ? null : { view: held, place: here }
+      return Math.hypot(held[0] - c.x, held[1] - c.y) * c.z < 0.5 ? null : { view: held, place: here, scroll: true }
     }
     let place = here
     if (t.nodes[here].kind === 'product' && this.linkFrame(here, -1).view()[2] < c.z / 1.02) {
@@ -2134,7 +2139,7 @@ class App implements Ctx {
     // The place's own layout (a column at 200% draws its epics folded, as ?in=<column> does; an epic open), then its frame.
     this.ensureFor(place)
     const s = r.selected, f = this.linkFrame(place, s > 0 && t.isAncestor(place, s) ? s : -1)
-    return { view: f.view(), place: f.node }
+    return { view: f.view(), place: f.node, scroll: false }
   }
 
   /**
@@ -2430,7 +2435,7 @@ class App implements Ctx {
         this.swipe = paging && { ...paging, liftY: this.cam.y, vx: sideways ? speed(1) : 0, vy: sideways ? 0 : speed(2), sideways }
         this.dragFrom = placeDown
         this.panned = true
-        this.landmarked = false; this.carded = false
+        this.landmarked = false; this.carded = false; this.held = false
       }
       down = null
       canvas.style.cursor = 'grab'
