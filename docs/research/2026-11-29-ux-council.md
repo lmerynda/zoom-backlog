@@ -667,3 +667,18 @@ the same root from the other side: a rest reached by a phone swipe or a 200% dra
 so a notice there makes no room. Smaller: link pills pushed onto a card's border under a notice, the minimap over a
 neighbour's name, a half-empty 1440 portfolio, an empty item face, a phone column past its band with no name, a
 chip crowding an epic's name, no hint of the phone carousel's neighbours, a few copy and size nits.
+
+## Status, round twenty-two (after the build)
+Fixed in three streams, merged; the full browser suite on the merged tree passed 1667 checks with one timing check
+(a 320 rename notice) that passed when its block was rerun:
+- Where the view rests is the place, however it got there: a drag, swipe or held scroll rests as an aim, so a live
+  change under a scrolled view keeps its place, crumb and address (0 of 20 rests swapped, was 4 of 10), and a notice
+  at a swiped or dragged rest makes its room. An Undo notice gives its room back as it goes; your own notice lasts
+  8 s on a phone and at 200%, and a groomer's notice waits behind it.
+- A notice keeps room for an item's top link chip; the minimap fades over names; a phone column past its band keeps
+  one stuck name line; an epic's chip keeps off its name; phone links run in the gutter; a foot-cut product keeps
+  its siblings' size; one summary size per landing; no dot left hanging at a line break.
+- Three or fewer products lie in one row with a line of what their columns hold; an item no quote cites says so on
+  its face; a phone column shows its neighbours as dots in the grip; a desktop landing dims the column its edge cuts.
+Not done: a go-to's eased view still names cards by index across a live change; This month's goal can't take a
+second line at 390; the 1440 portfolio row fills a fifth of the stage's height.
