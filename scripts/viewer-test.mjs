@@ -4315,11 +4315,11 @@ try {
       const p = await open8(vp, q, opt)
       const v = await look8(p), bad = []
       for (const t of v.words.filter(w => w.id.startsWith('i:'))) {
-        const text = t.text.replace(/\n/g, ' ')
+        const text = t.text.replace(/\n/g, ' · ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
-        // Round twelve F5: a copy's foot says its home ("epic in This week", then "in This week"), never "K here".
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (epic )?in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -5081,7 +5081,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · (epic )?in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5860,9 +5860,9 @@ try {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        // (Round thirteen F2: a phone's count may break at its dot onto a second line.)
-        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
-        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        // (Round thirteen F2: a phone's count may break onto a second line where its dot was; round twenty-two P8 drops the dot.)
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
+        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -6024,14 +6024,14 @@ try {
       await p.context().close()
     }
 
-    // F7: a continuation whose whole foot does not fit keeps its home: "0 of 3 done · epic in This week" at 1440, then "0 of
-    // 3 done · in This week" (round twelve F5); never "· N here".
+    // F7: a continuation says its home one way: "0 of 3 done · epic in This week" at 1440, never "0 of 3 done · in This
+    // week" (round twenty-two P5); never "· N here".
     for (const [[vp, opt, name], q, home] of [[d1440, '?in=p:harbor', true], [p390, '?in=p:harbor', false], [p390, '?in=p:atlas-payments', false]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
-        if (!/^\d+ of \d+ done( · (epic )?in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
+        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
@@ -10586,9 +10586,10 @@ try {
       check('R20 P2 1000 x 640: every wide map "+N link" stub keeps 6 px off every card its line does not leave', stubs.length >= 1 && !close.length, close.join(' | ') || `${stubs.length} stubs`)
     }
 
-    // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row beside "0 of 5
-    // done" (390 and 320 too, there as "+1 link"): off that row, a tappable stub in its own card beside its name's last line
-    // (the room it has), 2 px off every word and 4 off its bar; at 1440 a chip off the card.
+    // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row against "0 of 5
+    // done" (390 and 320 too, there as "+1 link"): a tappable stub in its own card, 6 px off its foot's words, its name and
+    // its bar (round twenty-two P4: beside the name's last line it lay in the name and on the bar), the foot row's right
+    // its room; at 1440 a chip off the card.
     {
     const bad = [], seen = []
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
@@ -10608,13 +10609,12 @@ try {
       if (r.chips.length !== 1) why.push(`${r.chips.length} chips`)
       for (const c of r.chips) {
         const [px, py, pw, ph] = c.pill
-        if (r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph) why.push('on its foot row')
+        if (r.foot && ov(c.pill, r.foot, 5.99)) why.push('on its foot')
         if (c.stub) {
           if (px < x || py < y || px + pw > x + w || py + ph > y + h) why.push('a stub outside its card')
           if (r.others.some(b => ov(c.pill, b, 1.99))) why.push('on a word')
-          if (r.bars.some(b => ov(c.pill, b, 3.99))) why.push('on its bar')
-          // Beside its name's last line, never over the lines above it.
-          if (r.title && ov(c.pill, r.title, 1.99) && (py < r.last[1] - 0.5 || px < r.last[0] + 1.99)) why.push('on its name')
+          if (r.bars.some(b => ov(c.pill, b, 5.99))) why.push('on its bar')
+          if (r.title && ov(c.pill, r.title, 5.99)) why.push('on its name')
         } else if (!(py + ph <= y - 5.99 || py >= y + h + 5.99)) why.push('a chip on its card')
         if (!/Automate refund flow|\+1 link/.test(c.text)) why.push(`says "${c.text}"`)
       }
@@ -10622,7 +10622,7 @@ try {
       seen.push(say); if (why.length) bad.push(say)
       await p.context().close()
     }
-    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is off its foot row: a stub in its card beside its name's last line, off its words and bar, or at 1440 a chip off the card", !bad.length, bad.join(' | ') || seen.join(' | '))
+    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is a stub in its card 6 px off its foot's words, its name and its bar, or at 1440 a chip off the card", !bad.length, bad.join(' | ') || seen.join(' | '))
     }
 
     // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two
@@ -11623,6 +11623,222 @@ try {
     }
   }
   // ======== end Round twenty-one NOTICE
+
+  // ======== Round twenty-two PAINT (council P1-P8): what the map paints keeps clear of itself at every size.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
+    const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open22 = async (size, q) => {
+      const [viewport, { touch = false, dpr = 1 }] = sizes22[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest22(p)
+      return p
+    }
+
+    // P1: at 390 the queue's landing pinched past its ceiling docked the notice over the map's top, and "blocks: Merge edits
+    // from two devices", over the card, went down to its foot as a stub on the border, over "blocks: Retry…": the chip over
+    // the card stays over it, under the notice, and the pills at its foot keep 8 px apart.
+    {
+      const chipsOf = p => p.evaluate(() => {
+        const card = window.__zb.cardRect('i:sync-queue'), n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect()
+        const nr = n.hidden || n.parentElement?.id !== 'stage' ? null : n.getBoundingClientRect()
+        return { card, note: nr && nr.bottom - s.top, chips: window.__zbChips().map(c => ({ id: c.id, stub: c.stub, pill: c.pill })) }
+      })
+      const runs = []
+      for (const size of ['p390', 'p320', 'z200']) {
+        const p = await open22(size, '?in=i:sync-queue'), { width: W, height: H } = p.viewportSize()
+        const land = await chipsOf(p)
+        const over = land.chips.filter(c => !c.stub && c.pill[1] + c.pill[3] <= land.card[1]).map(c => c.id)
+        if (size === 'z200') { await p.mouse.move(W / 2, H / 2); for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(80) } } else {
+          const cdp = await p.context().newCDPSession(p), cx = W / 2, cy = H * 0.45
+          const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
+          for (let r = 0; r < 3; r++) { await t('touchStart', [[cx - 30, cy], [cx + 30, cy]]); for (let k = 1; k <= 8; k++) { await t('touchMove', [[cx - 30 - 12 * k, cy], [cx + 30 + 12 * k, cy]]); await p.waitForTimeout(16) } await t('touchEnd', []); await p.waitForTimeout(300) }
+        }
+        await p.waitForTimeout(300); await rest22(p)
+        const at = await chipsOf(p), [, top, , ch] = at.card, foot = top + ch
+        const still = over.map(id => at.chips.find(c => c.id === id)).map(c => !!c && !c.stub && c.pill[1] + c.pill[3] <= top - 5.5 && c.pill[1] >= at.note + 11.5)
+        const low = at.chips.filter(c => c.pill[1] + c.pill[3] > foot - 40).map(c => c.pill)
+        const apart = low.every((a, k) => low.every((b, j) => j <= k || a[0] >= b[0] + b[2] + 8 || b[0] >= a[0] + a[2] + 8 || a[1] >= b[1] + b[3] + 8 || b[1] >= a[1] + a[3] + 8))
+        const offEdge = low.every(c => c[1] >= foot + 5.5 || c[1] + c[3] <= foot - 5.5)
+        runs.push({ size, ok: at.note != null && over.length === 1 && still.every(Boolean) && apart && offEdge, over, note: at.note && Math.round(at.note), card: at.card.map(Math.round), chips: at.chips.map(c => `${c.stub ? 'stub ' : ''}${c.id} ${c.pill.map(Math.round)}`) })
+        await p.context().close()
+      }
+      check('R22 P1 390, 320 and 200%: the queue held at its ceiling under the notice keeps its link chip over its top, under the notice, and its foot pills apart and off its border', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P2: 1920 Sync's landing drew "Stop the white flash of the dark theme at launch" as a nameless card where the minimap
+    // lay over its name: a name under the minimap is drawn and the minimap fades to show it; with none under it, it does not.
+    {
+      const runs = []
+      for (const [size, q, card] of [['d1920', '?in=i:e-sync', 'i:dark-flash'], ['d1920', '?in=i:e-search', 'i:tablet-crash'], ['d1440', '?in=i:dark-flash', 'i:export-menu'], ['d1440', '?in=p:harbor', null], ['d1440', '?in=i:e-sync', null]]) {
+        const p = await open22(size, q)
+        const r = await p.evaluate(id => {
+          const s = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
+          const mini = [m.left - s.left, m.top - s.top, m.width, m.height], hit = b => b[0] < mini[0] + mini[2] && b[0] + b[2] > mini[0] && b[1] < mini[1] + mini[3] && b[1] + b[3] > mini[1]
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && ['title', 'otitle', 'htitle'].includes(t.role))
+          return { opacity: +getComputedStyle(document.getElementById('minimap')).opacity, named: id ? names.some(t => t.id === id) : null, under: names.filter(t => hit(t.box)).map(t => t.id) }
+        }, card)
+        runs.push({ size, q, ok: card ? r.named && r.under.includes(card) && r.opacity <= 0.4 : !r.under.length && r.opacity === 1, ...r })
+        await p.context().close()
+      }
+      check('R22 P2 1440 and 1920: a card\'s name the minimap lies over at a landing is drawn and the minimap fades over it; with no name under it the minimap shows whole', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P3: 390 This week scrolled 100 px drew no name at all, only a wordless 9 px band strip (320: from 73 px): a phone column
+    // scrolled past its band keeps one stuck line, its icon and name at 16 to 18 px, while it is the place, no card's word or
+    // icon on it; and no band is left on the map's top under 12 px tall.
+    {
+      const runs = []
+      for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:later']]) {
+        const p = await open22(size, q), cdp = await p.context().newCDPSession(p), { width: W, height: H } = p.viewportSize(), id = q.slice(4)
+        const rests = []
+        for (let k = 0; k < 6; k++) {
+          let T = Date.now() / 1000
+          const t = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: y == null ? [] : [{ x: W / 2, y, id: 1 }] })
+          await t('touchStart', H * 0.6)
+          for (let s = 1; s <= 30; s++) { T += 0.016; await t('touchMove', H * 0.6 - (25 * s) / 30); await p.waitForTimeout(16) }
+          T += 0.016; await t('touchEnd'); await p.waitForTimeout(300); await rest22(p)
+          rests.push(await p.evaluate(id => {
+            const band = window.__zb.bandRect(id), words = window.__zbText().filter(t => t.alpha > 0.5)
+            const name = words.find(t => t.id === id && t.role === 'htitle'), icons = window.__zbIcons()
+            const icon = name && icons.some(b => b[0] + b[2] <= name.box[0] + 0.5 && b[0] >= name.box[0] - name.px * 2 && b[1] + b[3] / 2 > name.box[1] && b[1] + b[3] / 2 < name.box[1] + name.px * 1.2)
+            const line = name ? name.box[1] + name.box[3] : 0
+            const over = name ? words.filter(t => t.id !== id && t.box[1] < line && t.box[1] + t.box[3] > 0).map(t => t.text.slice(0, 20)) : []
+            const iconsOver = name ? icons.filter(b => b[1] < line - 1 && b[1] + b[3] > 0 && !(b[0] + b[2] <= name.box[0] + 0.5 && b[0] >= name.box[0] - name.px * 2)).length : 0
+            const thin = window.__zbFrames().filter(f => f[2] > 12 && f[1] <= 0.5 && f[1] + f[3] > 0 && f[1] + f[3] < 12).length
+            return { here: window.__zb.here().at(-1), foot: Math.round(band[1] + band[3]), px: name ? +name.px.toFixed(1) : null, icon: !!icon, over, iconsOver, thin }
+          }, id))
+        }
+        const past = rests.filter(r => r.foot < 28)
+        runs.push({ size, q, ok: past.length >= 2 && rests.every(r => r.here === id && r.thin === 0) && past.every(r => r.px >= 16 && r.px <= 18 && r.icon && !r.over.length && !r.iconsOver), rests })
+        await p.context().close()
+      }
+      check('R22 P3 390 and 320: a column scrolled past its band keeps its icon and name at 16 to 18 px on one stuck line with no card\'s word or icon on it, and never a band strip under 12 px', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P4: 200% Payments Q3 put "blocks: Automate refund flow" beside "tickets", in the epic's name and 4 px over its bar
+    // (390 and 320: "+1 link" in the name's box): a link chip keeps 6 px off an epic's name and its bar.
+    {
+      const runs = []
+      for (const size of ['z200', 'p390', 'p320']) {
+        const p = await open22(size, '?in=h:atlas-payments:2027-Q3')
+        const r = await p.evaluate(() => {
+          const epics = new Set(window.__zbCards().map(c => c.id).filter(id => window.__zb.children(id).length || /-e\d/.test(id)))
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && epics.has(t.id) && (t.role === 'title' || t.role === 'htitle')).map(t => ({ id: t.id, box: t.box }))
+          const bars = window.__zbBars().filter(b => epics.has(b.id))
+          const near = (a, b) => a[0] < b[0] + b[2] + 6 && a[0] + a[2] > b[0] - 6 && a[1] < b[1] + b[3] + 6 && a[1] + a[3] > b[1] - 6
+          const chips = window.__zbChips().map(c => ({ text: c.text, pill: c.pill.map(Math.round), on: [...names.filter(n => near(c.pill, n.box)).map(n => `name ${n.id}`), ...bars.filter(b => near(c.pill, b.box)).map(b => `bar ${b.id}`)] }))
+          return { names: names.length, bars: bars.length, chips }
+        })
+        runs.push({ size, ok: r.names >= 1 && r.bars >= 1 && r.chips.length >= 1 && r.chips.every(c => !c.on.length), ...r })
+        await p.context().close()
+      }
+      check('R22 P4 200%, 390 and 320 Payments Q3: every link chip keeps 6 px off an epic\'s name and its progress bar', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P5: a cross-horizon epic's copy said "0 of 5 done · in This month" at 1920 and "epic in This month" at 390 and 1440:
+    // every copy's foot drawn says "epic in <home>", at every size.
+    {
+      const seen = []
+      for (const [size, q] of [['d1920', '?in=p:atlas-payments'], ['d1440', '?in=p:atlas-payments'], ['z200', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-payments'], ['d1920', '?in=p:harbor'], ['d1440', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done · epic in \S/.test(t.text) })
+        await p.context().close()
+      }
+      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
+    }
+
+    // P6: on the 390 program a link from Payments Q3's epic to Q4's ran 24 px down each column's border, 1.8 px inside it
+    // (and Platform Core's This month link 179 px down its column's right side): a phone's link never runs within 6 px
+    // along an open column's side for 12 px or more; it keeps to the gutter.
+    {
+      const seen = [], along = []
+      for (const [size, q] of [['p390', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-platform-core'], ['p390', '?in=p:atlas-identity'], ['p320', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        for (let k = 0; k < 3; k++) {
+          if (k) { await p.evaluate(() => window.__zbPan(0, -300)); await rest22(p) }
+          const r = await p.evaluate(() => {
+            const cols = window.__zbBands().filter(b => b.id.startsWith('h:')).map(b => ({ id: b.id, r: window.__zb.cardRect(b.id) }))
+            const segs = [], out = []
+            for (const e of window.__zbEdges()) for (const sp of e.drawn) for (let k = 0; k + 3 < sp.length; k += 2) {
+              const [x0, y0, x1, y1] = sp.slice(k, k + 4)
+              segs.push(1)
+              for (const { id, r: [fx, fy, fw, fh] } of cols) {
+                if (Math.abs(x0 - x1) < 0.01) { const run = Math.min(Math.max(y0, y1), fy + fh) - Math.max(Math.min(y0, y1), fy), d = Math.min(Math.abs(x0 - fx), Math.abs(x0 - fx - fw)); if (run >= 12 && d < 6) out.push(`${e.s}>${e.t} x ${x0.toFixed(1)} ${d.toFixed(1)} px off ${id}'s side for ${run.toFixed(0)} px`) }
+                if (Math.abs(y0 - y1) < 0.01) { const run = Math.min(Math.max(x0, x1), fx + fw) - Math.max(Math.min(x0, x1), fx), d = Math.min(Math.abs(y0 - fy), Math.abs(y0 - fy - fh)); if (run >= 12 && d < 6) out.push(`${e.s}>${e.t} y ${y0.toFixed(1)} ${d.toFixed(1)} px off ${id}'s side for ${run.toFixed(0)} px`) }
+              }
+            }
+            return { segs: segs.length, out }
+          })
+          seen.push(r.segs); along.push(...r.out.map(s => `${size} ${q} ${k}: ${s}`))
+        }
+        await p.context().close()
+      }
+      check('R22 P6 390 and 320 program: no drawn link runs along an open column\'s side; it keeps to the gutter', seen.reduce((a, b) => a + b, 0) >= 10 && !along.length, `${seen.reduce((a, b) => a + b, 0)} segments; ${along.slice(0, 5).join(' | ')}`)
+    }
+
+    // P7: a product card the 320 portfolio's foot cut was named in a 13 px label beside its siblings' names (Atlas Data
+    // Pipeline; Trailhead under 27 px names): it keeps its whole siblings' name size, icon and place across where its part
+    // holds a line of that, else its name steps down to the line that shows, at three quarters of it at least, never without
+    // its icon.
+    {
+      const seen = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open22(size, '')
+        for (let k = 0; k < 5; k++) {
+          if (k) { await p.evaluate(() => window.__zbPan(0, -10)); await p.waitForTimeout(150) }
+          seen.push(...(await p.evaluate(() => {
+            const H = document.getElementById('stage').clientHeight, icons = window.__zbIcons(), words = window.__zbText().filter(t => t.alpha > 0.5)
+            const cards = window.__zbCards().filter(c => c.id.startsWith('p:') && !c.peek), named = id => words.find(t => t.id === id && (t.role === 'title' || t.role === 'tsticky'))
+            const iconOf = (c, t) => t && icons.find(b => b[0] >= c.box[0] && b[0] + b[2] <= t.box[0] + 0.5 && b[1] + b[3] / 2 > t.box[1] && b[1] + b[3] / 2 < t.box[1] + t.px * 1.2)
+            const whole = cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] <= H + 0.5 && named(c.id)?.role === 'title')
+            return cards.filter(c => c.box[1] >= -0.5 && c.box[1] + c.box[3] > H + 0.5 && H - c.box[1] >= 24).flatMap(c => {
+              const sib = whole.find(o => Math.abs(o.box[0] - c.box[0]) < 1 && Math.abs(o.box[2] - c.box[2]) < 1)
+              if (!sib) return []
+              const st = named(sib.id), t = named(c.id), si = iconOf(sib, st), ti = iconOf(c, t)
+              const line = H - c.box[1] >= (st.box[1] - sib.box[1]) + st.px * 1.2
+              const ok = t?.role === 'title' && !!ti && !!si && Math.abs(ti[0] - c.box[0] - (si[0] - sib.box[0])) <= 1 && (line ? Math.abs(t.px - st.px) < 0.05 && Math.abs(t.box[0] - c.box[0] - (st.box[0] - sib.box[0])) <= 1 : t.px >= st.px * 0.75 - 0.05)
+              return [{ id: c.id, sib: sib.id, shown: Math.round(H - c.box[1]), line, ok, role: t?.role, px: t && +t.px.toFixed(1), sibPx: +st.px.toFixed(1), icon: !!ti }]
+            })
+          })).map(r => ({ size, k, ...r })))
+        }
+        await p.context().close()
+      }
+      const bad = seen.filter(r => !r.ok)
+      check('R22 P7 320, 390 and 200% portfolio, moved 10 px at a time: a product card its foot cuts keeps its siblings\' name size, icon and place across where a line shows, else a name stepped down with its icon', seen.length >= 3 && !bad.length, `${seen.length} cut cards; ${JSON.stringify(bad.slice(0, 4))}`)
+    }
+
+    // P8: 390 Harbor broke "0 of 3 done ·" over "1 elsewhere", a dot hanging at the line's end: never a line ending " ·".
+    {
+      const hang = []
+      for (const [size, q] of [['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['p320', '?in=p:harbor'], ['z200', '?in=p:atlas-payments'], ['d1920', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        hang.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip' && t.text.split('\n').some(l => /\s·$/.test(l))).map(t => `${t.id} "${t.text.replace(/\n/g, '/')}"`))).map(s => `${size} ${q} ${s}`))
+        await p.context().close()
+      }
+      check('R22 P8 390, 320, 200% and 1920: no line of a card\'s words ends in a hanging " ·"', !hang.length, hang.slice(0, 6).join(' | '))
+    }
+
+    // P8: 1440 This week's landing drew its epics' summaries at 12.6 px in This week and 14.9 px in This month beside it:
+    // a desktop landing's epic summaries share one size.
+    {
+      const runs = []
+      for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1440', '?in=h:harbor:month'], ['d1920', '?in=h:harbor:week'], ['d1920', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        const px = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.3 && t.role === 'summary').map(t => [t.id, +t.px.toFixed(2)]))
+        runs.push({ size, q, ok: px.length >= 2 && px.every(([, s]) => Math.abs(s - px[0][1]) < 0.06), px })
+        await p.context().close()
+      }
+      check('R22 P8 1440 and 1920 landings: every epic summary on the map is drawn at one size', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+  }
+  // ======== end Round twenty-two PAINT
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
