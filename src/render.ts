@@ -3087,10 +3087,11 @@ export class Renderer {
       // card's foot row, all its width (200% queue: "+1 link" sat on the row beside "2 quotes"), save as a last resort.
       const row: [number, number, number, number][] = foot ? [[ax, foot[1] - 2, aw, foot[3] + 4]] : []
       // Off every progress bar too (200% Payments Q3: "blocks: Automate refund flow" lay across the epic's bar).
-      // Its own card's name by its lines: beside a short last line is room (200% Payments Q3: the folded refunds epic has
-      // none else off its foot row, and "blocks: Automate refund flow" sat on that row beside "0 of 5 done").
-      const name = this.nameOf.get(c.near), words = name ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
-      const clear = [...floating, ...this.frames, ...grow(words, 2), ...grow([...quotes, ...placed, ...this.bars.map(b => b.box)], 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
+      // An item's own name by its lines: beside a short last line is room. An epic's name is its whole box, 6 px off it and
+      // its bar (200% Payments Q3: "blocks: Automate refund flow" beside "tickets" lay in the name's box and on the bar; it
+      // goes on the foot row, right of "0 of 5 done").
+      const epic = this.data[c.near].kind === 'epic', name = this.nameOf.get(c.near), words = name && !epic ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
+      const clear = [...floating, ...this.frames, ...grow(words, epic ? 6 : 2), ...grow([...quotes, ...placed], 4), ...grow(this.bars.map(b => b.box), epic ? 6 : 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
       // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
       // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
       // (a card with no other room, as a link the map does not show says nothing).

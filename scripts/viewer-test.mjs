@@ -10586,9 +10586,10 @@ try {
       check('R20 P2 1000 x 640: every wide map "+N link" stub keeps 6 px off every card its line does not leave', stubs.length >= 1 && !close.length, close.join(' | ') || `${stubs.length} stubs`)
     }
 
-    // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row beside "0 of 5
-    // done" (390 and 320 too, there as "+1 link"): off that row, a tappable stub in its own card beside its name's last line
-    // (the room it has), 2 px off every word and 4 off its bar; at 1440 a chip off the card.
+    // P3: 200% Payments Q3: the folded refunds epic's "blocks: Automate refund flow" sat inside its foot row against "0 of 5
+    // done" (390 and 320 too, there as "+1 link"): a tappable stub in its own card, 6 px off its foot's words, its name and
+    // its bar (round twenty-two P4: beside the name's last line it lay in the name and on the bar), the foot row's right
+    // its room; at 1440 a chip off the card.
     {
     const bad = [], seen = []
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
@@ -10608,13 +10609,12 @@ try {
       if (r.chips.length !== 1) why.push(`${r.chips.length} chips`)
       for (const c of r.chips) {
         const [px, py, pw, ph] = c.pill
-        if (r.foot && px < x + w && x < px + pw && py < r.foot[1] + r.foot[3] + 2 && r.foot[1] - 2 < py + ph) why.push('on its foot row')
+        if (r.foot && ov(c.pill, r.foot, 5.99)) why.push('on its foot')
         if (c.stub) {
           if (px < x || py < y || px + pw > x + w || py + ph > y + h) why.push('a stub outside its card')
           if (r.others.some(b => ov(c.pill, b, 1.99))) why.push('on a word')
-          if (r.bars.some(b => ov(c.pill, b, 3.99))) why.push('on its bar')
-          // Beside its name's last line, never over the lines above it.
-          if (r.title && ov(c.pill, r.title, 1.99) && (py < r.last[1] - 0.5 || px < r.last[0] + 1.99)) why.push('on its name')
+          if (r.bars.some(b => ov(c.pill, b, 5.99))) why.push('on its bar')
+          if (r.title && ov(c.pill, r.title, 5.99)) why.push('on its name')
         } else if (!(py + ph <= y - 5.99 || py >= y + h + 5.99)) why.push('a chip on its card')
         if (!/Automate refund flow|\+1 link/.test(c.text)) why.push(`says "${c.text}"`)
       }
@@ -10622,7 +10622,7 @@ try {
       seen.push(say); if (why.length) bad.push(say)
       await p.context().close()
     }
-    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is off its foot row: a stub in its card beside its name's last line, off its words and bar, or at 1440 a chip off the card", !bad.length, bad.join(' | ') || seen.join(' | '))
+    check("R20 P3 200%, 390, 320 and 1440 Payments Q3: the folded epic's link is a stub in its card 6 px off its foot's words, its name and its bar, or at 1440 a chip off the card", !bad.length, bad.join(' | ') || seen.join(' | '))
     }
 
     // P4: 390 the queue's landing with its epic selected drew the epic's ring under the tall open item: its foot showed as two
@@ -11720,6 +11720,26 @@ try {
         await p.context().close()
       }
       check('R22 P3 390 and 320: a column scrolled past its band keeps its icon and name at 16 to 18 px on one stuck line with no card\'s word or icon on it, and never a band strip under 12 px', runs.every(r => r.ok), JSON.stringify(runs))
+    }
+
+    // P4: 200% Payments Q3 put "blocks: Automate refund flow" beside "tickets", in the epic's name and 4 px over its bar
+    // (390 and 320: "+1 link" in the name's box): a link chip keeps 6 px off an epic's name and its bar.
+    {
+      const runs = []
+      for (const size of ['z200', 'p390', 'p320']) {
+        const p = await open22(size, '?in=h:atlas-payments:2027-Q3')
+        const r = await p.evaluate(() => {
+          const epics = new Set(window.__zbCards().map(c => c.id).filter(id => window.__zb.children(id).length || /-e\d/.test(id)))
+          const names = window.__zbText().filter(t => t.alpha > 0.5 && epics.has(t.id) && (t.role === 'title' || t.role === 'htitle')).map(t => ({ id: t.id, box: t.box }))
+          const bars = window.__zbBars().filter(b => epics.has(b.id))
+          const near = (a, b) => a[0] < b[0] + b[2] + 6 && a[0] + a[2] > b[0] - 6 && a[1] < b[1] + b[3] + 6 && a[1] + a[3] > b[1] - 6
+          const chips = window.__zbChips().map(c => ({ text: c.text, pill: c.pill.map(Math.round), on: [...names.filter(n => near(c.pill, n.box)).map(n => `name ${n.id}`), ...bars.filter(b => near(c.pill, b.box)).map(b => `bar ${b.id}`)] }))
+          return { names: names.length, bars: bars.length, chips }
+        })
+        runs.push({ size, ok: r.names >= 1 && r.bars >= 1 && r.chips.length >= 1 && r.chips.every(c => !c.on.length), ...r })
+        await p.context().close()
+      }
+      check('R22 P4 200%, 390 and 320 Payments Q3: every link chip keeps 6 px off an epic\'s name and its progress bar', runs.every(r => r.ok), JSON.stringify(runs))
     }
   }
   // ======== end Round twenty-two PAINT
