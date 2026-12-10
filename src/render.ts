@@ -98,6 +98,8 @@ const READ_CUE = 'Read ›'
 const OPEN_TITLE_LINES = 3
 /** An open face's inset, and its quote and citation sizes, gaps and line heights, in its own units. */
 const FACE_PAD = 22
+/** How much closer under its summary, and into the foot pad, a short face's lone "No quotes cite this yet." sits (facePlan). */
+const NONE_TUCK = 8
 /** The most room added under each block of an open face that has more than it needs. */
 const FACE_AIR = 18
 const FACE = { QS: 14.5, CS: 13, gap: 14, head: 13.5 * 1.2 + 8, moreH: 13.5 * 1.2 + 6, line: 16 * 1.2 }
@@ -1608,7 +1610,10 @@ export class Renderer {
     const fits = y + summary + (n ? head + rows : 0)
     // An item no quote cites says so under its summary, where the face has room for it (council R22 Y2: a 1440 face had
     // 180 px blank under its summary).
-    const none = !n && fits + head + f.H * 1.2 <= bottom, need = fits + (none ? head + f.H * 1.2 : 0)
+    // A short face (a phone's, 200%) drops the line's heading first, then draws the line alone NONE_TUCK units closer under
+    // the summary and as much into the face's foot pad (council R23 A5: 390, 320 and 200% said nothing, 40 units free).
+    const none: 'head' | 'line' | '' = n ? '' : fits + head + f.H * 1.2 <= bottom ? 'head' : fits + f.H * 1.2 <= bottom + 2 * NONE_TUCK ? 'line' : ''
+    const need = fits + (none === 'head' ? head : 0) + (none ? f.H * 1.2 : 0) - (none === 'line' ? 2 * NONE_TUCK : 0)
     const level = (!n || legible) && fits <= bottom ? 3
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
       : n && f.H * kk >= META_PX && y + moreH <= bottom ? 1 : 0
@@ -1851,8 +1856,8 @@ export class Renderer {
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) {
       if (p.none && lines > 0) {
-        this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
-        this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + head })
+        if (p.none === 'head') this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + (p.none === 'head' ? head : -NONE_TUCK) })
       }
       return true
     }

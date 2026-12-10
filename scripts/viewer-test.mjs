@@ -12154,6 +12154,24 @@ try {
       check('R23 N2 390 Atlas Payments: every column\'s name whole in the grip, its eleven dots shown under it', seen['atlas-payments'].every(g => !g.cut && g.whole && g.dots === 11 && g.shown && g.under) && seen['atlas-payments'].some(g => g.name === 'Q3 2027'), JSON.stringify(seen['atlas-payments']))
       check('R23 N2 390 Harbor Notes: a name that fits beside its four dots keeps them beside it on its line', seen.harbor.every(g => !g.cut && g.whole && g.dots === 4 && g.beside), JSON.stringify(seen.harbor))
     }
+
+    // A5: "Retry sends with backoff", cited by no quote, says so on its open face at every size: on a short face (390, 320,
+    // 200%) the line alone under its summary, at 12 px or more, 8 px or more inside its card; at 1440 under its heading.
+    {
+      const seen = {}
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open23(size, '?in=i:sync-retry')
+        seen[size] = await p.evaluate(() => {
+          const card = window.__zb.cardRect('i:sync-retry'), ws = window.__zbText().filter(t => t.id === 'i:sync-retry' && t.alpha > 0.5)
+          const none = ws.find(t => t.role === 'onone'), sum = ws.find(t => t.role === 'osummary')
+          return { card: card.map(Math.round), none: none && { px: +none.px.toFixed(1), top: Math.round(none.box[1]), foot: Math.round(card[1] + card[3] - none.box[1] - none.box[3]) }, sumFoot: sum && Math.round(sum.box[1] + sum.box[3]), head: ws.some(t => t.role === 'oquotes') }
+        })
+        await p.screenshot({ path: `${SHOTS}/r23-a5-${size}.png` })
+        await p.context().close()
+      }
+      check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
+      check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+    }
   }
   // ======== end Round twenty-three PAINT
 
