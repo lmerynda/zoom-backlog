@@ -18,7 +18,7 @@ import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
-import { liveNotice, liveUndone, liveWords, noteUndid, say } from './ui/undonote.ts'
+import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -769,6 +769,8 @@ class App implements Ctx {
       await this.refreshProduct(productId, c.seq)
       return c
     } catch (e) {
+      // What went wrong is said in the Undo notice's place, never over it.
+      dropNote()
       if (e instanceof ApiError && e.status === 409) {
         this.notice('That changed while you were looking. It is refreshed: check it and try again.')
         await this.refreshProduct(productId).catch(() => {})
@@ -818,6 +820,7 @@ class App implements Ctx {
       else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
       else focusInPanel(this.details.querySelector<HTMLElement>('.title'))
     } catch (e) {
+      dropNote()
       if (e instanceof ApiError && e.status === 409) {
         this.notice(`Change #${seq} is already undone. The log is refreshed.`)
         await this.refreshProduct(productId).catch(() => {})

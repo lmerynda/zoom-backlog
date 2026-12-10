@@ -136,7 +136,11 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
   arm()
 }
 
+/** Your own change the notice offers to undo (or redo) now; null while it says a groomer's change or nothing. */
+let offered: Offer | null = null
+
 function show(o: Offer) {
+  offered = o
   const { what, words, word } = noticeText(o)
   put(words, word, 'undo-note', `${word}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, () => o.undo(o.productId, o.seq), ownMs(matchMedia(SHORT).matches))
 }
@@ -192,6 +196,7 @@ export function liveNotice(said: { what: string; words: Words }, onShow: () => v
   if (!el.hidden && el.querySelector('[data-act="undo-note"]')) { queued = { say: () => liveNotice(said, onShow, of), of }; return }
   put(said.words, 'Show', 'live-show', `Show: ${said.what}`, () => { hide(); onShow() }, LIVE_MS)
   live = of
+  offered = null
 }
 
 /** Whether any of a product's `fresh` changes undoes the change `said` names (seq `change` of `product`; null for none). */
@@ -206,8 +211,18 @@ export function undoesSaid(said: { product: string; change: number } | null, pro
 export function liveUndone(product: string, fresh: readonly Change[]) {
   if (queued && undoesSaid(queued.of, product, fresh)) queued = null
   const el = note()
+  // Your own change undone elsewhere (another tab, the API): the notice says so and offers the step back, never an Undo that
+  // can only fail (1440: 'Moved … Undo' stayed, and its Undo met 409 with a second notice over it).
+  const o = offered, u = o && o.productId === product && !el.hidden && el.querySelector('[data-act="undo-note"]') ? fresh.find(c => c.undoes === o.seq) : undefined
+  if (o && u) { show({ ...o, seq: u.seq, step: o.step === 'undone' ? 'redone' : 'undone' }); return }
   if (el.hidden || !el.querySelector('[data-act="live-show"]') || !undoesSaid(live, product, fresh)) return
   live = null
+  hide()
+}
+
+/** Your own change's notice goes at once: an error said in its place replaces it, never lies over it. */
+export function dropNote() {
+  if (note().hidden || !note().querySelector('[data-act="undo-note"]')) return
   hide()
 }
 

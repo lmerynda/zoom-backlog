@@ -12355,6 +12355,32 @@ try {
       check('R23 O1 390, 320: an item landing under a groomer\'s notice ends clear of it, its foot chip kept under the card, and is as it was once it goes', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
+    // O2: at 1440 a move's notice kept "Moved … Undo" after that change was undone elsewhere (the API, another tab); its Undo
+    // met 409 and a second notice drew over it. The notice says the change is undone and offers Redo, which works; an error is
+    // said in its place, never over it.
+    {
+      const p = await open23('d1440', '?in=i:sync-queue'), seen = {}
+      const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
+      await p.locator('#details [data-act="move"]').selectOption('month')
+      await p.waitForFunction(() => /^Moved/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+      await p.locator('#undo-note').hover()
+      seen.moved = await word()
+      const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === 'sync-queue')).at(-1)
+      await undo23(mine)
+      await p.waitForFunction(() => /^Undone/.test(document.getElementById('undo-note').innerText.trim()) || document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+      seen.undone = await word()
+      if (seen.undone) { await p.locator('#undo-note button').click(); await p.waitForTimeout(1200) }
+      seen.redone = await word()
+      seen.toast = await p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden ? '' : n.textContent })
+      seen.horizon = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').horizon
+      // Back as it was: the change and its undo and redo undone till sync-queue is in This week.
+      for (let k = 0; k < 3 && (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').horizon !== 'week'; k++) {
+        const last = (await api('/api/products/harbor')).changes.filter(c => c.undoneBy == null && c.ops.some(o => o.id === 'sync-queue')).at(-1)
+        await undo23(last)
+      }
+      await p.context().close()
+      check('R23 O2 1440: a move\'s notice whose change was undone elsewhere says "Undone … Redo", and its Redo redoes it with no error over it', /^Moved/.test(seen.moved) && /^Undone/.test(seen.undone) && /Redo$/.test(seen.undone) && /^Redone/.test(seen.redone) && !seen.toast && seen.horizon === 'month', JSON.stringify(seen))
+    }
   }
   // ======== end Round twenty-three NAV
 
