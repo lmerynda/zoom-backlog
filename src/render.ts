@@ -320,6 +320,9 @@ export class Renderer {
   /** On a narrow map, per card whose link leaves its top: the CSS px over its top its chip docks in, 12 px off a float above. */
   private upRoom = new Map<number, number>()
   private upPlace = -1
+  /** This pass's closed epics' summary sizes drawn (CSS px), and the size they share on a desktop's frame (draw). */
+  private sums: number[] = []
+  private sumCap = Infinity
   /** This frame's stuck line of a phone column scrolled past its band (header): painted over its cards, its words kept out. */
   private stuck: { i: number; r: [number, number, number, number]; color: number; alpha: number } | null = null
   /**
@@ -1284,6 +1287,7 @@ export class Renderer {
     this.bars = []
     this.halos = []
     this.stuck = null
+    this.sums = []
     this.bodies.clear()
   }
 
@@ -1322,6 +1326,7 @@ export class Renderer {
     this.tall = null
     this.tall = this.tallItem(was)
     this.placeCap = this.placeOwn = Infinity
+    this.sumCap = Infinity
     this.placeCap = this.findPlaceCap()
     if (this.placeOwn === Infinity) this.placeOwn = this.placeCap
     this.relate()
@@ -1342,10 +1347,14 @@ export class Renderer {
     // finds things" at 34 px beside This week's 19.5 px names, mid-wheel). The place's own names do not read the caps,
     // so the second pass draws them as the first did.
     const drawn = this.drawnPlaceNames()
-    if (drawn.cap < this.placeCap - 0.05 || drawn.own < this.placeOwn - 0.05) {
+    // On a desktop the closed epics' summaries on the map share one size, the least any drew at (1440 This week: 12.6 px
+    // in This week, 14.9 px in This month beside it); drawn again at it.
+    const sums = this.cam.w >= NARROW_W * 1.2 ? this.sums : [], least = Math.min(...sums)
+    if (drawn.cap < this.placeCap - 0.05 || drawn.own < this.placeOwn - 0.05 || Math.max(...sums) - least > 0.05) {
       this.frameNo++
       this.placeCap = Math.min(this.placeCap, drawn.cap)
       this.placeOwn = Math.min(this.placeOwn, drawn.own)
+      if (sums.length) this.sumCap = least
       this.clearCards()
       this.drawChildren(0, 1)
     }
@@ -2129,9 +2138,10 @@ export class Renderer {
           // Over the foot at the size it keeps pace with the name at (tail).
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
-          let ss = Math.max(fs, Math.min(size * 0.8, 16))
+          let ss = Math.min(Math.max(fs, Math.min(size * 0.8, 16)), this.sumCap / o.k)
           while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
           if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
+          if (this.shows(i, 'summary')) this.sums.push(ss * o.k)
         }
         // A lone folded epic, its column's only card, names its items in the room left over its bar, one a line at 12 px or
         // more, the last saying how many more where they do not all fit (1440 Payments Q3: "Refunds without tickets" left
@@ -2247,12 +2257,13 @@ export class Renderer {
 
   /**
    * The lines of a two-row foot (footRows) at `size` units in lines `wrap` wide: its longest form on one line, else its
-   * longest broken at its dot ("0 of 3 done ·" over "in This week"), else its shortest on one.
+   * longest broken where its dot was ("0 of 3 done" over "epic in This week"), else its shortest on one.
    */
   private twoRowFoot(i: number, d: NodeData, size: number, wrap: number): { lines: string[]; rows: 1 | 2 } {
     if (this.footRows(i) === 1) return { lines: [], rows: 1 }
     const all = footNotes(d.progress, d.foot), fits = (s: string) => (this.width(s, false) * size) / FONT_PX <= wrap
-    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [`${s.slice(0, k)} ·`, s.slice(k + 3)] }
+    // Broken before its dot, the dot dropped: the line break says it (390 "0 of 3 done ·" hung over "1 elsewhere").
+    const split = (s: string) => { const k = s.indexOf(' · '); return k < 0 ? [s] : [s.slice(0, k), s.slice(k + 3)] }
     const one = all.find(fits), two = all.find(s => split(s).length === 2 && split(s).every(fits))
     return one === all[0] || !two ? { lines: [one ?? all.at(-1)!], rows: 1 } : { lines: split(two), rows: 2 }
   }

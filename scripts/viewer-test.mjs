@@ -4315,7 +4315,7 @@ try {
       const p = await open8(vp, q, opt)
       const v = await look8(p), bad = []
       for (const t of v.words.filter(w => w.id.startsWith('i:'))) {
-        const text = t.text.replace(/\n/g, ' ')
+        const text = t.text.replace(/\n/g, ' · ')
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
         // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
@@ -5081,7 +5081,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5860,8 +5860,8 @@ try {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        // (Round thirteen F2: a phone's count may break at its dot onto a second line.)
-        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
+        // (Round thirteen F2: a phone's count may break onto a second line where its dot was; round twenty-two P8 drops the dot.)
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
         if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
@@ -6030,7 +6030,7 @@ try {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
-        const foot = c.feet.map(f => f.text.replace(/\n/g, ' ')).join(' ')
+        const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
         if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -11752,6 +11752,30 @@ try {
         await p.context().close()
       }
       check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
+    }
+
+    // P8: 390 Harbor broke "0 of 3 done ·" over "1 elsewhere", a dot hanging at the line's end: never a line ending " ·".
+    {
+      const hang = []
+      for (const [size, q] of [['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['p320', '?in=p:harbor'], ['z200', '?in=p:atlas-payments'], ['d1920', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        hang.push(...(await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip' && t.text.split('\n').some(l => /\s·$/.test(l))).map(t => `${t.id} "${t.text.replace(/\n/g, '/')}"`))).map(s => `${size} ${q} ${s}`))
+        await p.context().close()
+      }
+      check('R22 P8 390, 320, 200% and 1920: no line of a card\'s words ends in a hanging " ·"', !hang.length, hang.slice(0, 6).join(' | '))
+    }
+
+    // P8: 1440 This week's landing drew its epics' summaries at 12.6 px in This week and 14.9 px in This month beside it:
+    // a desktop landing's epic summaries share one size.
+    {
+      const runs = []
+      for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1440', '?in=h:harbor:month'], ['d1920', '?in=h:harbor:week'], ['d1920', '?in=p:atlas-payments']]) {
+        const p = await open22(size, q)
+        const px = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.3 && t.role === 'summary').map(t => [t.id, +t.px.toFixed(2)]))
+        runs.push({ size, q, ok: px.length >= 2 && px.every(([, s]) => Math.abs(s - px[0][1]) < 0.06), px })
+        await p.context().close()
+      }
+      check('R22 P8 1440 and 1920 landings: every epic summary on the map is drawn at one size', runs.every(r => r.ok), JSON.stringify(runs))
     }
   }
   // ======== end Round twenty-two PAINT
