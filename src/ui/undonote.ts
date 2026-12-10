@@ -54,16 +54,25 @@ function hide() {
   queued = null
   q?.say()
 }
+
+/**
+ * Whether the keyboard is on the notice: focus there that shows (:focus-visible) holds it open. A tap's or a click's focus
+ * does not (390, 320, 200%: Redo kept the focus a tap on Undo left, and 'Undone … Redo' was still up after 16 s).
+ */
+/** Whether the last pointer pressed was a mouse: a finger's :hover stays on what it tapped, and holds nothing. */
+let mouse = true
+const keyed = (el: HTMLElement) => { const a = document.activeElement; return !!a && el.contains(a) && a.matches(':focus-visible') }
 function arm() { clearTimeout(timer); if (!held.pointer && !held.focus) timer = window.setTimeout(hide, showMs) }
 
 let wired = false
 function wire(el: HTMLElement) {
   if (wired) return
   wired = true
-  el.addEventListener('pointerenter', () => { held.pointer = true; arm() })
+  addEventListener('pointerdown', e => { mouse = e.pointerType === 'mouse' }, true)
+  el.addEventListener('pointerenter', e => { held.pointer = e.pointerType === 'mouse'; arm() })
   el.addEventListener('pointerleave', () => { held.pointer = false; arm() })
-  el.addEventListener('focusin', () => { held.focus = true; arm() })
-  el.addEventListener('focusout', e => { held.focus = el.contains(e.relatedTarget as Node | null); arm() })
+  el.addEventListener('focusin', () => { held.focus = keyed(el); arm() })
+  el.addEventListener('focusout', e => { held.focus = held.focus && el.contains(e.relatedTarget as Node | null); arm() })
   addEventListener('resize', () => fitNote())
 }
 
@@ -120,8 +129,8 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
   const el = note()
   shown = words
   wire(el)
-  held = { pointer: el.matches(':hover'), focus: el.contains(document.activeElement) }
-  const kept = held.focus
+  const kept = el.contains(document.activeElement)
+  held = { pointer: mouse && el.matches(':hover'), focus: keyed(el) }
   showMs = ms
   el.replaceChildren(
     h('span', { class: 'what' }, ...noticeForms(words)[0].map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t)))),

@@ -2734,8 +2734,9 @@ try {
       const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
       await tap('#details [data-act="drop"]')
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
-      // The keyboard on its Undo holds the notice while the landing settles and it is measured (a loaded run takes over 5 s).
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      // The keyboard on its Undo (a key, then its focus: a focus that shows) holds the notice while the landing settles and
+      // it is measured (a loaded run takes over 5 s).
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       await rest7(p)
       const n = await noteBox(p)
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
@@ -4172,7 +4173,7 @@ try {
       const ghost = { open: await p.evaluate(() => document.getElementById('dock').classList.contains('open')), changes: (await harbor()).changes.at(-1).seq - before, note: await p.locator('#undo-note').isVisible() }
       check(`R8 phone ${vp.width}: a tap on the folded grip opens the sheet and nothing under the finger once it is open`, ghost.open && ghost.changes === 0 && !ghost.note, JSON.stringify(ghost))
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       // Round ten L5: it now sits in the open sheet, under its tabs, off the map and clear of Fit.
       const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'), t = b('dock-tabs'); return { underTabs: Math.round(n.top - t.bottom), inSheet: n.top >= d.top && n.bottom <= d.bottom, offMap: n.top >= s.bottom, clearOfFit: n.top >= f.bottom + 4 || n.left >= f.right + 4, right: Math.round(d.right - n.right) } })
       await shot8(p, `P1-notice-${vp.width}`)
@@ -5310,7 +5311,7 @@ try {
       const p = await open9({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:export-menu')
       await p.locator('#details [data-act="drop"]').click()
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       await rest9(p)
       const c = await p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note').getBoundingClientRect()
@@ -12424,6 +12425,32 @@ try {
       if (mine) await undo23(mine)
       await p.context().close()
       check('R23 F2 200%: a card marked done from the product\'s view rests clear of its own Undo notice', !!n && foot <= n[1] - 5.5, `card foot ${foot.toFixed(1)} over a notice at ${n?.[1].toFixed(1) ?? 'none'}`)
+    }
+    // F4: after a tap on Undo the focus stayed on Redo and held "Undone … Redo" up for good (still up after 16 s at 390, 320
+    // and 200%). Only the keyboard's focus (one that shows) holds it: tapped or clicked, it goes in its time; reached by the
+    // keyboard, it stays while the keyboard is on it. (A finger's :hover stays on what it tapped: it holds nothing either.)
+    {
+      const runs = [], bad = []
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open23(size, '?in=h:harbor:week&at=i:export-menu')
+        const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
+        await p.waitForFunction(() => /^Marked done/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+        const undo = p.locator('#undo-note [data-act="undo-note"]'), keys = size === 'd1440'
+        if (touch23(size)) await undo.tap(); else if (keys) { await p.keyboard.press('Shift'); await undo.focus(); await p.keyboard.press('Enter') } else { await undo.click(); await p.mouse.move(1, 1) }
+        await p.waitForFunction(() => /^Undone/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+        const undone = await word(), t0 = Date.now()
+        // Your own notice lasts 8 s on a phone and at 200%, 5 s on a desktop: 12 s is past either.
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 12000 }).catch(() => {})
+        const gone = !(await word()), s = ((Date.now() - t0) / 1000).toFixed(1)
+        runs.push(`${size} ${keys ? 'keyboard' : touch23(size) ? 'tap' : 'click'}: "${undone.slice(0, 24)}…" ${gone ? `gone after ${s} s` : `still up after ${s} s`}`)
+        if (!/^Undone/.test(undone) || gone === keys) bad.push(runs.at(-1))
+        const mine = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu')
+        if (mine.status !== 'open') { const c = (await api('/api/products/harbor')).changes.filter(c => c.undoneBy == null && c.ops.some(o => o.id === 'export-menu')).at(-1); await undo23(c) }
+        await p.context().close()
+      }
+      check('R23 F4 390, 320, 200%, 1440: "Undone … Redo" goes in its time after a tap or a click on Undo, and stays while the keyboard is on it', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
   }
   // ======== end Round twenty-three NAV
