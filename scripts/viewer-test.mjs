@@ -12411,6 +12411,20 @@ try {
       }
       check('R23 F1 1280-1920: an 8 px drag on a product\'s, a column\'s, an epic\'s or an item\'s landing keeps its place, zoom, crumbs and address', !bad.length, bad.slice(0, 8).join(' | ') || runs.join(' | '))
     }
+    // F2: at 200% a card marked done from the product's view rested under its own Undo notice (44-52 px of it covered): the
+    // notice shows first and the view makes its room, the card clear of it.
+    {
+      const p = await open23('z200', '?in=p:harbor&at=i:dark-flash')
+      await p.locator('#tab-details').click()
+      const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
+      await p.waitForTimeout(600); await rest23(p); await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
+      const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:dark-flash'))
+      const foot = card ? card[1] + card[3] : NaN
+      const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === 'dark-flash')).at(-1)
+      if (mine) await undo23(mine)
+      await p.context().close()
+      check('R23 F2 200%: a card marked done from the product\'s view rests clear of its own Undo notice', !!n && foot <= n[1] - 5.5, `card foot ${foot.toFixed(1)} over a notice at ${n?.[1].toFixed(1) ?? 'none'}`)
+    }
   }
   // ======== end Round twenty-three NAV
 
