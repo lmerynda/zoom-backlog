@@ -97,6 +97,9 @@ export function search(bl: Backlog, query: string): Hit[] {
   return out.sort((a, b) => b.score - a.score)
 }
 
+/** What a hit names: its card, and where on it the words were found (a quote's source and line, a source). */
+export const hitKey = (x: Hit) => [x.id, x.found?.kind ?? '', x.found?.sourceId ?? '', x.found?.from ?? ''].join('\n')
+
 /** How many results the list holds; the count line says how many more matched. */
 export const SHOWN = 30
 
@@ -146,7 +149,7 @@ export class SearchBox {
     visualViewport?.addEventListener('resize', refit)
     this.input.addEventListener('input', () => { this.found = search(this.bl(), this.input.value); this.hits = this.found.slice(0, SHOWN); this.at = 0; this.render() })
     this.input.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown') { this.at = Math.min(this.hits.length - 1, this.at + 1); this.render(); e.preventDefault() }
+      if (e.key === 'ArrowDown') { this.at = Math.max(0, Math.min(this.hits.length - 1, this.at + 1)); this.render(); e.preventDefault() }
       else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
       else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) void this.pick(hit); e.preventDefault() }
       else if (e.key === 'Tab') { e.preventDefault(); this.close() }
@@ -160,6 +163,21 @@ export class SearchBox {
   }
 
   get isOpen() { return !this.el.hidden }
+
+  /**
+   * The backlog changed under an open search (a groomer's change, another tab's): the query is run again, the active
+   * option kept by what it names where it still matches, and the list, the count and the active option change together;
+   * the last match gone, "Nothing matches." (1440: a dropped item stayed listed, Down emptied the list under "1 match").
+   */
+  refresh() {
+    if (!this.isOpen || !this.input.value.trim()) return
+    const was = this.hits[this.at]
+    this.found = search(this.bl(), this.input.value)
+    this.hits = this.found.slice(0, SHOWN)
+    const k = was ? this.hits.findIndex(x => hitKey(x) === hitKey(was)) : -1
+    this.at = k >= 0 ? k : Math.max(0, Math.min(this.at, this.hits.length - 1))
+    this.render()
+  }
 
   open() {
     if (!this.isOpen) { const a = document.activeElement as HTMLElement | null; this.opener = a && a !== document.body ? a : null }

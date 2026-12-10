@@ -12198,6 +12198,46 @@ try {
       await p.context().close()
     }
 
+    // A2: at 1440 a search for "Weekly digest" kept offering it after the groomer dropped it; Down emptied the list under "1
+    // match" and Enter closed the search on Harbor Notes. An open search runs again as the backlog changes: the active option
+    // kept by what it names, the count and the list together; "Nothing matches." once the last match goes.
+    {
+      const p = await open23('d1440', '?in=p:harbor'), seen = {}
+      const look = () => p.evaluate(() => ({ open: !document.getElementById('search').hidden, rows: [...document.querySelectorAll('#search [role=option]')].map(o => o.querySelector('.r-title').textContent), active: document.querySelector('#search [role=option].on .r-title')?.textContent ?? null, activedescendant: document.querySelector('#search input').getAttribute('aria-activedescendant'), count: document.querySelector('#search .r-count').hidden ? '' : document.querySelector('#search .r-count').textContent, empty: document.querySelector('#search .empty')?.textContent ?? '' }))
+      await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest'); await p.waitForTimeout(200)
+      seen.before = await look()
+      const c = await groom23([{ op: 'item.update', id: 'digest', before: { status: 'open' }, after: { status: 'dropped' } }], 'A2 drop')
+      await p.waitForFunction(() => !window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      seen.dropped = await look()
+      await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300)
+      seen.enter = await look()
+      await undo23(c)
+      if (!seen.enter.open) { await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest') }
+      await p.waitForFunction(() => !!window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      seen.back = await look()
+      // The active option kept by what it names as the list changes round it: "sync", an option active, then a
+      // groomer's rename of another match (an item with no "sync" in its summary) puts it out of the list.
+      await p.locator('#search input').fill('sync'); await p.waitForTimeout(200)
+      const listed = (await look()).rows, first = (await api('/api/products/harbor')).items.find(i => listed.includes(i.title) && !/sync/i.test(i.summary))
+      const k = first && listed.at(-1) !== first.title ? listed.length - 1 : 0
+      for (let j = 0; j < k; j++) await p.keyboard.press('ArrowDown')
+      await p.waitForTimeout(100)
+      const s0 = await look()
+      const r = first ? await groom23([{ op: 'item.update', id: first.id, before: { title: first.title }, after: { title: 'Renamed by the R23 check' } }], 'A2 rename') : null
+      await p.waitForFunction(n => [...document.querySelectorAll('#search [role=option] .r-title')].length !== n, s0.rows.length, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      const s1 = await look()
+      if (r) await undo23(r)
+      seen.kept = { active: [s0.active, s1.active], count: [s0.count, s1.count], rows: [s0.rows.length, s1.rows.length] }
+      const ok = seen.before.rows.length === 1 && seen.dropped.open && !seen.dropped.rows.length && seen.dropped.empty === 'Nothing matches.' && !seen.dropped.count && !seen.dropped.activedescendant
+        && seen.enter.open && seen.enter.empty === 'Nothing matches.' && seen.back.rows.length === 1 && seen.back.count === '1 match' && seen.back.active === seen.back.rows[0]
+        && !!r && s1.rows.length === s0.rows.length - 1 && s1.active === s0.active && s1.count !== s0.count
+      check('R23 A2 1440: an open search refreshes as the backlog changes: a dropped match leaves for "Nothing matches.", count and active option with it, Enter keeps the search; a match coming back is listed; the active option is kept by what it names', ok, JSON.stringify(seen))
+      await p.context().close()
+    }
+
     // A4: at 320 the ceiling's notice moved This month's top from 12.8 to 40 px; a groomer's change laid out under it left it
     // at 40 once both notices went (390: 9.4 px, 200%: 6.4 px). The room is kept off the frame the change keeps, so as the
     // notices go the view returns to the place's own frame within 1 px.

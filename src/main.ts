@@ -559,6 +559,8 @@ class App implements Ctx {
     this.herePath = ''
     this.dirty = true
     this.refreshPanels()
+    // An open search reads the backlog now shown.
+    this.search.refresh()
   }
 
   /**
