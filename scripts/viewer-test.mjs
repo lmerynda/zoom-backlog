@@ -12132,6 +12132,28 @@ try {
       }
       check('R23 N5 1440 and 1920: at rest the minimap is faded only while a drawn name lies under it, and always then', bad.length === 0 && seen.faded > 0 && seen.clear > 0, JSON.stringify({ seen, bad: bad.slice(0, 3) }))
     }
+
+    // N2 / A3: on a 390 phone a column's name is whole in the grip: beside its dots where both fit (Harbor's four), the dots
+    // under it where they do not (Atlas Payments' eleven left "Q3 2027" 19 px, drawn "Q…").
+    {
+      const grip23 = p => p.evaluate(() => {
+        const b = document.getElementById('grip-name'), d = document.getElementById('grip-dots'), br = b.getBoundingClientRect(), dr = d.getBoundingClientRect()
+        return { name: b.textContent, cut: b.dataset.cut ?? null, whole: b.scrollWidth <= b.clientWidth + 0.5, dots: d.hidden ? 0 : d.children.length, under: dr.top >= br.bottom - 0.5, beside: dr.left >= br.right - 0.5 && dr.top < br.bottom && dr.bottom > br.top, shown: dr.width > 0 }
+      })
+      const seen = {}
+      for (const [q, ids] of [['atlas-payments', ['h:atlas-payments:week', 'h:atlas-payments:month', 'h:atlas-payments:2027-Q3', 'h:atlas-payments:2028-Q1']], ['harbor', ['h:harbor:week', 'h:harbor:month']]]) {
+        const p = await open23('p390', `?in=${ids[0]}`)
+        seen[q] = []
+        for (const id of ids) {
+          if (id !== ids[0]) { await p.goto(`${BASE}/?in=${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p) }
+          seen[q].push(await grip23(p))
+        }
+        if (q === 'atlas-payments') await p.screenshot({ path: `${SHOTS}/r23-n2-390-payments.png` })
+        await p.context().close()
+      }
+      check('R23 N2 390 Atlas Payments: every column\'s name whole in the grip, its eleven dots shown under it', seen['atlas-payments'].every(g => !g.cut && g.whole && g.dots === 11 && g.shown && g.under) && seen['atlas-payments'].some(g => g.name === 'Q3 2027'), JSON.stringify(seen['atlas-payments']))
+      check('R23 N2 390 Harbor Notes: a name that fits beside its four dots keeps them beside it on its line', seen.harbor.every(g => !g.cut && g.whole && g.dots === 4 && g.beside), JSON.stringify(seen.harbor))
+    }
   }
   // ======== end Round twenty-three PAINT
 

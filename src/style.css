@@ -314,6 +314,14 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .grip .dot.here { width: 16px; background: var(--c); opacity: 1; }
 .grip .dot.tone-week { --c: var(--week); } .grip .dot.tone-month { --c: var(--month); } .grip .dot.tone-quarter { --c: var(--quarter); }
 .grip .dot.tone-later { --c: var(--later); } .grip .dot.tone-done { --c: var(--done); }
+/* a name the dots leave too little room beside them takes the row, the dots under it (src/ui/layout.ts fitGrip), as under 360 px */
+@media (min-width: 360px) {
+  .grip.stack { position: relative; }
+  .grip.stack b { margin-bottom: 8px; }
+  .grip.stack .dots { position: absolute; left: 14px; bottom: 5px; gap: 4px; }
+  .grip.stack .dot { width: 6px; height: 6px; }
+  .grip.stack .dot.here { width: 12px; }
+}
 
 /*
  * First visit: one line floating over the map's top margin, gone for good on the first scroll, click or key (src/ui/help.ts).
