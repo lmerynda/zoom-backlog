@@ -1547,15 +1547,18 @@ export class Renderer {
     let rows = -gap
     for (let r = 0; r * cols < n; r++) rows += rowH(r) + gap
     const summary = this.wrap(d.summary || 'No summary yet.', f.S, false, wrap, 6).length * line + 16
-    const need = y + summary + (n ? head + rows : 0)
-    const level = (!n || legible) && need <= bottom ? 3
+    const fits = y + summary + (n ? head + rows : 0)
+    // An item no quote cites says so under its summary, where the face has room for it (council R22 Y2: a 1440 face had
+    // 180 px blank under its summary).
+    const none = !n && fits + head + f.H * 1.2 <= bottom, need = fits + (none ? head + f.H * 1.2 : 0)
+    const level = (!n || legible) && fits <= bottom ? 3
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
       : n && f.H * kk >= META_PX && y + moreH <= bottom ? 1 : 0
     // Room left when everything fits, spread as up to FACE_AIR units under the name, under the summary and between quotes.
     // Room past that (a very large face) sits half above the name and half under the last quote: the face is centred.
     const gaps = 2 + Math.max(0, Math.ceil(n / cols) - 1), air = level === 3 ? Math.max(0, Math.min(FACE_AIR, (bottom - need) / gaps - 0.5)) : 0
     const lift = level === 3 ? Math.max(0, (bottom - need - air * gaps - 1) / 2) : 0
-    return { wrap, bottom, status, n, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift, f }
+    return { wrap, bottom, status, n, none, cols, qw, qtext, citeRoom, cites, rowH, level, air, lift, f }
   }
 
   /**
@@ -1788,7 +1791,13 @@ export class Renderer {
     const reserve = !n ? 0 : quotes ? 16 + (headOn ? head : 0) + needQ : moreH + 16
     const lines = Math.max(0, Math.min(6, Math.floor((bottom - y - reserve) / line)))
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
-    if (!n) return true
+    if (!n) {
+      if (p.none && lines > 0) {
+        this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + head })
+      }
+      return true
+    }
     const word = (c: number) => (c === 1 ? 'quote' : 'quotes')
     let shown = 0
     if (quotes) {
