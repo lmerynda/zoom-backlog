@@ -115,6 +115,8 @@ const GOAL_PX = 11, GOAL_MAX = 24
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
 const PARENT_PX = 13
+/** A phone column scrolled past its band names itself on one stuck line at its band row's size, kept to this range, CSS px (header). */
+const STUCK_PX_MIN = 16, STUCK_PX_MAX = 18
 /**
  * The most a band's strip label grows to (stripPx), CSS px: a band the map cuts at its top or foot, taller than a landing's
  * strip (BAND_SHOWN_PX) after a drag, names itself larger in step with what shows of it, up to its own name's size or this
@@ -318,6 +320,8 @@ export class Renderer {
   /** On a narrow map, per card whose link leaves its top: the CSS px over its top its chip docks in, 12 px off a float above. */
   private upRoom = new Map<number, number>()
   private upPlace = -1
+  /** This frame's stuck line of a phone column scrolled past its band (header): painted over its cards, its words kept out. */
+  private stuck: { i: number; r: [number, number, number, number]; color: number; alpha: number } | null = null
   /**
    * The CSS px a notice docked over the map's top keeps above card i so the chip of a link leaving its top still docks
    * over it (390 queue at the ceiling: "blocks: Merge edits…" went down onto the card's foot, over "blocks: Retry…"); 6 where none.
@@ -1189,6 +1193,8 @@ export class Renderer {
       const under = (r: [number, number, number, number]) => !!this.fade && r.every((v, k) => Math.abs(v - this.fade![k]) < 0.5)
       if (name && this.fade && overlap(whole, this.fade)) this.fading = true
       if (this.avoid.some(r => overlap(whole, r) && !(under(r) && (name || this.faded)))) return l.lines
+      // Nor words a phone column's stuck line lies over (header).
+      if (this.stuck && overlap(whole, this.stuck.r)) return l.lines
       // Nor words past the part of a cut card that shows: a name never spills from a sliver onto the card below.
       if (o.clip && (whole[0] < o.clip[0] - 1 || whole[1] < o.clip[1] - 1 || whole[0] + whole[2] > o.clip[0] + o.clip[2] + 1 || whole[1] + whole[3] > o.clip[1] + o.clip[3] + 1)) return l.lines
     }
@@ -1217,6 +1223,8 @@ export class Renderer {
     const px = o.size * o.k
     const a = this.settle(o.alpha)
     if (px < ICON_PX || a <= 0.01) return
+    // A card's icon a phone column's stuck line lies over is not drawn over it (320 Later: a lock sat on "Later").
+    if (this.stuck && overlap([o.x + o.lx * o.k, o.y + o.ly * o.k, px, px], this.stuck.r)) return
     const key = `${i}|${role}`
     let s = this.iconSprites.get(key)
     if (!s) { s = new Sprite(this.glyphTex.get(glyph)); this.icons.addChild(s); this.iconSprites.set(key, s) }
@@ -1275,6 +1283,7 @@ export class Renderer {
     this.nameOf.clear()
     this.bars = []
     this.halos = []
+    this.stuck = null
     this.bodies.clear()
   }
 
@@ -1500,6 +1509,8 @@ export class Renderer {
       if (this.selected > 0 && (i === this.selected || this.rep(this.selected) === i)) this.ringMark(g, i, i === this.selected ? 'sel' : 'held')
       this.header(i, d, tone, { ...o, alpha: alpha * fadeIn(head) }, w, h, alpha * inner * (dimmed ? 0.5 : 1))
       this.drawChildren(i, alpha * inner)
+      // A stuck line is over the cards scrolled under it, as the band it stands for was (opaque: they do not show through).
+      if (this.stuck?.i === i) { const [sx, sy, sw, sh] = this.stuck.r; g.rect(sx, sy, sw, sh).fill({ color: COLORS.base, alpha: this.stuck.alpha }).rect(sx, sy, sw, sh).fill({ color: this.stuck.color, alpha: this.stuck.alpha }) }
     }
   }
 
@@ -2373,6 +2384,23 @@ export class Renderer {
           return
         }
       }
+      // On a phone a column scrolled past its band, while it is the place, keeps one stuck line over its cards: its icon
+      // and name at 16 to 18 px (390 This week scrolled 100 px was a wordless 9 px strip). Its cards' words keep out of it
+      // (`stuck`), and it is painted over their bodies once they are drawn (drawCard).
+      if (!this.stuckBand(i, px) && i === this.place && this.cam.w < NARROW_W) {
+        let sp = Math.min(STUCK_PX_MAX, Math.max(STUCK_PX_MIN, row))
+        while (sp > STUCK_PX_MIN && (this.width(d.title, true) * sp) / FONT_PX > room - sp * (ICON + ICON_GAP)) sp = Math.max(STUCK_PX_MIN, sp - 0.5)
+        const spad = Math.max(4, sp * 0.25), sl = t0 + bandLine(sp), slead = sp * (ICON + ICON_GAP)
+        this.text(i, 'htitle', d.title, { ...o, k: 1, x: o.x + 9 * o.k, y: t0 + spad, lx: slead, ly: 0, size: sp, wrap: room - slead, maxLines: 1, color: this.titleColor(o), bold: true, lead: slead, whole: true })
+        if (this.shows(i, 'htitle')) {
+          this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, k: 1, x: o.x + 9 * o.k, y: t0 + spad, lx: 0, ly: (sp * 1.2 - sp * ICON) / 2, size: sp * ICON })
+          this.frames.push([fx, 0, w, sl])
+          this.stuck = { i, r: [fx, 0, w, sl], color: bandFill(tone), alpha: band }
+          return
+        }
+      }
+      // Never a wordless remnant of a band at the map's top too thin to name it.
+      if (fy + bh < 12) return
     }
     fill()
     const base = { ...o, wrap: LW - 16, lx: 9 }
@@ -2562,7 +2590,7 @@ export class Renderer {
       for (const top of [y + pad, y + h - pad - tall]) {
         // The row's stretches between what lies over it, widest first.
         let spans: [number, number][] = [[x + CUT_PAD_PX, x + w - CUT_PAD_PX]]
-        for (const [ax, ay, aw, ah] of this.avoid) {
+        for (const [ax, ay, aw, ah] of this.stuck ? [...this.avoid, this.stuck.r] : this.avoid) {
           if (ay >= top + tall || ay + ah <= top) continue
           spans = spans.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, ax - 1)], [Math.max(a, ax + aw + 1), b]]).filter(([a, b]) => b - a > 0)
         }

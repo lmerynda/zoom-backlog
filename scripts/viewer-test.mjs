@@ -11689,6 +11689,38 @@ try {
       }
       check('R22 P2 1440 and 1920: a card\'s name the minimap lies over at a landing is drawn and the minimap fades over it; with no name under it the minimap shows whole', runs.every(r => r.ok), JSON.stringify(runs))
     }
+
+    // P3: 390 This week scrolled 100 px drew no name at all, only a wordless 9 px band strip (320: from 73 px): a phone column
+    // scrolled past its band keeps one stuck line, its icon and name at 16 to 18 px, while it is the place, no card's word or
+    // icon on it; and no band is left on the map's top under 12 px tall.
+    {
+      const runs = []
+      for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:later']]) {
+        const p = await open22(size, q), cdp = await p.context().newCDPSession(p), { width: W, height: H } = p.viewportSize(), id = q.slice(4)
+        const rests = []
+        for (let k = 0; k < 6; k++) {
+          let T = Date.now() / 1000
+          const t = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: y == null ? [] : [{ x: W / 2, y, id: 1 }] })
+          await t('touchStart', H * 0.6)
+          for (let s = 1; s <= 30; s++) { T += 0.016; await t('touchMove', H * 0.6 - (25 * s) / 30); await p.waitForTimeout(16) }
+          T += 0.016; await t('touchEnd'); await p.waitForTimeout(300); await rest22(p)
+          rests.push(await p.evaluate(id => {
+            const band = window.__zb.bandRect(id), words = window.__zbText().filter(t => t.alpha > 0.5)
+            const name = words.find(t => t.id === id && t.role === 'htitle'), icons = window.__zbIcons()
+            const icon = name && icons.some(b => b[0] + b[2] <= name.box[0] + 0.5 && b[0] >= name.box[0] - name.px * 2 && b[1] + b[3] / 2 > name.box[1] && b[1] + b[3] / 2 < name.box[1] + name.px * 1.2)
+            const line = name ? name.box[1] + name.box[3] : 0
+            const over = name ? words.filter(t => t.id !== id && t.box[1] < line && t.box[1] + t.box[3] > 0).map(t => t.text.slice(0, 20)) : []
+            const iconsOver = name ? icons.filter(b => b[1] < line - 1 && b[1] + b[3] > 0 && !(b[0] + b[2] <= name.box[0] + 0.5 && b[0] >= name.box[0] - name.px * 2)).length : 0
+            const thin = window.__zbFrames().filter(f => f[2] > 12 && f[1] <= 0.5 && f[1] + f[3] > 0 && f[1] + f[3] < 12).length
+            return { here: window.__zb.here().at(-1), foot: Math.round(band[1] + band[3]), px: name ? +name.px.toFixed(1) : null, icon: !!icon, over, iconsOver, thin }
+          }, id))
+        }
+        const past = rests.filter(r => r.foot < 28)
+        runs.push({ size, q, ok: past.length >= 2 && rests.every(r => r.here === id && r.thin === 0) && past.every(r => r.px >= 16 && r.px <= 18 && r.icon && !r.over.length && !r.iconsOver), rests })
+        await p.context().close()
+      }
+      check('R22 P3 390 and 320: a column scrolled past its band keeps its icon and name at 16 to 18 px on one stuck line with no card\'s word or icon on it, and never a band strip under 12 px', runs.every(r => r.ok), JSON.stringify(runs))
+    }
   }
   // ======== end Round twenty-two PAINT
 
