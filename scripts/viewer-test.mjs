@@ -12086,6 +12086,147 @@ try {
   }
   // ======== end Round twenty-two PLACE
 
+  // ======== Round twenty-three NAV (council A1, A2, A4, N1, N3, O1, O2): a go-to names its card by id, so a live change laid
+  // out on the way, at a rest or mid-ease lands where the user chose; an open search reads the backlog as it now is; the
+  // room a notice takes is given back after a live change under it; a live change laid out never stops the frame loop; your
+  // own change's Undo notice makes its room on every path; a groomer's notice keeps an item landing clear; an Undo notice
+  // whose change was undone elsewhere says so.
+  {
+    const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const touch23 = size => !!sizes23[size][1].touch
+    const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open23 = async (size, q) => {
+      const [viewport] = sizes23[size], touch = touch23(size)
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest23(p)
+      return p
+    }
+    const again23 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p) }
+    const groom23 = (ops, why) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r23-nav', reason: `R23 NAV ${why}`, ops }) })
+    const move23 = (id, from, to) => ({ op: 'item.update', id, before: { horizon: from }, after: { horizon: to } })
+    const undo23 = c => api(`/api/products/harbor/changes/${c.seq}/undo`, { method: 'POST' })
+    const state23 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', address: decodeURIComponent(location.search), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), details: document.querySelector('#details .title')?.textContent ?? '', selected: window.__zb.selected() }))
+    const diff23 = (a, b) => Object.keys(a).filter(k => a[k] !== b[k]).map(k => `${k} ${a[k]} -> ${b[k]}`)
+    // Whether the swap of a live change touching `id` came while the view was on its way (a flight or a rest's ease).
+    const watch23 = (p, id) => p.evaluate(i => { window.__mid23 = null; const tick = () => { if (window.__zb.lit(8000).includes(i)) { window.__mid23 = window.__zb.flying(); return } requestAnimationFrame(tick) }; requestAnimationFrame(tick) }, id)
+    const notes23 = p => p.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), r = id => { const e = document.getElementById(id); if (e.hidden || !e.getClientRects().length || e.parentElement?.id !== 'stage') return null; const b = e.getBoundingClientRect(); return [b.left - s.left, b.top - s.top, b.width, b.height] }; return { notice: r('notice'), note: r('undo-note') } })
+    const swipe23 = async (p, x, y, dx) => {
+      const cdp = await p.context().newCDPSession(p)
+      let T = Date.now() / 1000
+      const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+      await t('touchStart', [x, y]); for (let s = 1; s <= 10; s++) { T += 0.016; await t('touchMove', [x + (dx * s) / 10, y]) } T += 0.016; await t('touchEnd')
+      await cdp.detach()
+    }
+    // A pinch spread at a phone's ceiling, or a wheel notch at 200%: the ceiling's notice docks over the map's top.
+    const ceiling23 = async (p, size, x, y) => {
+      if (!touch23(size)) { await p.mouse.move(x, y); await p.mouse.wheel(0, -100); return }
+      const cdp = await p.context().newCDPSession(p), t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: d ? [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] : [] })
+      await t('touchStart', 30); for (let k = 1; k <= 8; k++) { await t('touchMove', 30 + (45 * k) / 8); await p.waitForTimeout(25) } await t('touchEnd', 0)
+      await cdp.detach()
+    }
+    const pick23 = async (p, size, q) => {
+      if (touch23(size)) { await p.locator('#btn-search').tap() } else await p.keyboard.press('/')
+      await p.locator('#search input').fill(q)
+      const opt = p.locator('#search [role=option]').first()
+      await opt.waitFor()
+      if (touch23(size)) { const b = await opt.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2) } else await p.keyboard.press('Enter')
+    }
+
+    // A1: at 390 a search's flight from Trailhead to "Prefix matching in search", a groomer's move of the unrelated "Weekly
+    // digest" laid out 45 ms into it, landed on ?in=i:search-highlight with Details offering that card's edits (the aim named
+    // its card by its index in the old layout). From a search tap (phones) or Enter (200%, 1440), the change landing at
+    // several points of the flight: the crumbs, the address, Details and the selection are those of the same pick with no
+    // change; at least one change per size lands mid-flight.
+    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+      const p = await open23(size, '?in=p:trailhead'), runs = [], bad = []
+      await pick23(p, size, 'prefix'); await rest23(p)
+      const control = await state23(p)
+      let mid = 0
+      // A negative delay sends the change that long before the pick: it is laid out early in the flight.
+      for (const delay of [-450, -300, -150, 0, 80]) {
+        await again23(p, '?in=p:trailhead')
+        await watch23(p, 'i:digest')
+        let c = delay < 0 ? await groom23([move23('digest', 'later', 'week')], 'A1 flight') : null
+        if (delay < 0) await p.waitForTimeout(-delay)
+        await pick23(p, size, 'prefix')
+        if (delay >= 0) { await p.waitForTimeout(delay); c = await groom23([move23('digest', 'later', 'week')], 'A1 flight') }
+        const lit = await p.waitForFunction(() => window.__mid23 != null, null, { timeout: 8000 }).then(() => true, () => false)
+        await rest23(p)
+        const s = await state23(p), m = await p.evaluate(() => window.__mid23), d = diff23(control, s)
+        if (m) mid++
+        const r = `${delay} ms${m ? ' mid-flight' : ''}${!lit ? ' (never arrived)' : ''}${d.length ? `: ${d.join('; ')}` : ''}`
+        runs.push(r); if (d.length || !lit) bad.push(r)
+        await undo23(c)
+      }
+      if (!mid) bad.push(`no change landed mid-flight: ${runs.join(' | ')}`)
+      check(`R23 A1 ${size}: a search's go-to that a groomer's change is laid out on mid-flight lands on the card picked, its crumbs, address, Details and selection as with no change`, !bad.length, bad.join(' | ') || `${control.address}; ${runs.join(' | ')}`)
+      await p.context().close()
+    }
+
+    // A1: a rest mid-ease (390: a swipe from This week to This month, the change laid out as the view eases onto the page):
+    // the rest is the page the swipe chose, at its spot, as with no change.
+    {
+      const runs = [], bad = []
+      const p = await open23('p390', '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox(), sx = box.x + box.width * 0.8, sy = box.y + box.height * 0.5
+      await swipe23(p, sx, sy, -200); await rest23(p)
+      const control = await state23(p), top0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+      let mid = 0
+      // The change is sent some ms into the swipe (its touches take about 1.4 s to send): laid out as the finger moves or as
+      // the view eases onto the page.
+      for (const delay of [800, 900, 1000, 1100, 1200, 1300]) {
+        await again23(p, '?in=h:harbor:week')
+        await watch23(p, 'i:digest')
+        const swiped = swipe23(p, sx, sy, -200)
+        await p.waitForTimeout(delay)
+        const c = await groom23([move23('digest', 'later', 'month')], 'A1 ease')
+        await swiped
+        await p.waitForFunction(() => window.__mid23 != null, null, { timeout: 8000 }).catch(() => {})
+        await p.waitForTimeout(300); await rest23(p)
+        const s = await state23(p), m = await p.evaluate(() => window.__mid23), r0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        if (m) mid++
+        const d = diff23(control, s), dy = r0[1] - top0[1], dx = r0[0] - top0[0]
+        const r = `${delay} ms${m ? ' mid-ease' : ''}: ${s.here} at (${dx.toFixed(1)}, ${dy.toFixed(1)})${d.length ? `: ${d.join('; ')}` : ''}`
+        runs.push(r); if (d.length || Math.abs(dx) > 1 || Math.abs(dy) > 1) bad.push(r)
+        await undo23(c)
+      }
+      if (!mid) bad.push(`no change landed mid-ease: ${runs.join(' | ')}`)
+      check('R23 A1 390: a swipe to This month that a groomer\'s change is laid out on mid-ease rests on This month at its spot, as with no change', !bad.length, bad.join(' | ') || runs.join(' | '))
+      await p.context().close()
+    }
+
+    // A4: at 320 the ceiling's notice moved This month's top from 12.8 to 40 px; a groomer's change laid out under it left it
+    // at 40 once both notices went (390: 9.4 px, 200%: 6.4 px). The room is kept off the frame the change keeps, so as the
+    // notices go the view returns to the place's own frame within 1 px.
+    {
+      const runs = [], bad = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open23(size, '?in=h:harbor:month'), box = await p.locator('#canvas').boundingBox()
+        const v0 = await p.evaluate(() => window.__zb.view()), r0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        await ceiling23(p, size, box.x + box.width * 0.49, box.y + Math.max(30, r0[1] + 10)); await p.waitForTimeout(300); await rest23(p)
+        const on = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), hint = (await notes23(p)).notice
+        const c = await groom23([move23('digest', 'later', 'week')], 'A4 hint')
+        await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {})
+        await rest23(p)
+        const during = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        await p.waitForFunction(() => document.getElementById('notice').hidden && document.getElementById('undo-note').hidden, null, { timeout: 20000 }).catch(() => {})
+        await p.waitForTimeout(1200); await rest23(p)
+        const v1 = await p.evaluate(() => window.__zb.view()), r1 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), place = (await state23(p)).here
+        const dy = r1[1] - r0[1], dz = v1.z / v0.z - 1
+        const r = `${size}: top ${r0[1].toFixed(1)} -> ${on[1].toFixed(1)} under the hint${hint ? '' : ' (no hint docked)'}, ${during[1].toFixed(1)} after the change, ${r1[1].toFixed(1)} once both went (zoom ${(dz * 100).toFixed(2)}% off) in ${place}`
+        runs.push(r); if (!hint || on[1] <= r0[1] + 1 || Math.abs(dy) > 1 || Math.abs(dz) > 0.001 || place !== 'h:harbor:month') bad.push(r)
+        await undo23(c)
+        await p.context().close()
+      }
+      check('R23 A4 320, 390, 200%: a groomer\'s change laid out under the ceiling\'s notice gives the notice\'s room back as the notices go: the place\'s top within 1 px of where it rested', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+  }
+  // ======== end Round twenty-three NAV
+
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 

@@ -45,6 +45,30 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 /** A laid-out backlog: the model's tree with its cards placed. */
 type Build = { backlog: Backlog; world: World }
 type Builds = { flat: Build; read: Build | null; open: Build | null }
+/** A view as its centre in world units and its zoom. */
+type View3 = [number, number, number]
+
+/**
+ * Where the view last came to rest, by a go-to or by a move, or is on its way to: its place's card by id ('' the
+ * portfolio), never by its index in a layout, so a live change laid out on the way, at a rest or mid-ease finds the same
+ * card on the new layout (390: a groomer's move 45 ms into a search's flight to "Prefix matching" landed on "Highlight
+ * the hit", whose index it then had). `frame` works its view out on the layout shown, its cards named by id too; the
+ * room the notices take is added over it (viewOf), so the frame is the place's own picture with no notice showing.
+ */
+interface Aim {
+  readonly id: string
+  frame: () => View3
+  /** The card an Undo notice over the map's foot keeps clear (overNote), by id, or null. */
+  over: string | null
+  /** The flight there (to know it is still this one), or null. */
+  flight: object | null
+  /** Where it lands, or rests. */
+  end: View3
+  /** A link opened it on load and the view has not moved since. */
+  address: boolean
+  /** A move rested there (a drag, a swipe or a held scroll, its place read off the stage) rather than a go-to. */
+  rest: boolean
+}
 /** Where a finger came down on a phone's pages (pageStart): the pages, the one the view was on, the place and the view's centre (world). */
 type PageStart = { pages: Page[]; from: Page; place: number; x: number; y: number }
 /** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
@@ -154,14 +178,14 @@ class App implements Ctx {
       if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && this.backlog.tree.isAncestor(place, sel)) {
         this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
         const f = this.linkFrame(place, sel)
-        this.aimAt(f.node, f.view)
+        this.aimAt(f.node, f.view, { over: sel })
       }
       // A card selected outside the place (a link's "+1 link" stub on the next epic's card, at the map's foot): the sheet
       // opening eases it into the strip left by the least pan, at the same zoom, the place kept (it was left off the map).
       else if (w === was.w && hh !== was.h && ids && !this.cam.flying && resting && sel > 0 && sel !== place && !this.backlog.tree.isAncestor(place, sel) && !this.backlog.tree.isAncestor(sel, place)) {
         this.cam.set(was.x, was.y - (was.h - hh) / (2 * was.z), was.z)
         const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
-        this.aimAt(place, () => v)
+        this.aimAt(place, this.onCard(place, v), { over: sel })
       }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       else if (this.reaim(addressed)) this.dirty = true
@@ -404,7 +428,7 @@ class App implements Ctx {
       const v = this.upView(i) ?? this.landing(i).view
       this.cam.set(...v)
       // The place gone to stays the place, resting on its new fit.
-      if (this.aim?.node === p) this.aim.end = v
+      if (this.aim && this.nodeOf(this.aim) === p) this.aim.end = v
     } else this.fitAll(true)
     this.dirty = true
   }
@@ -437,12 +461,19 @@ class App implements Ctx {
     this.builds = builds
     const { backlog: bl, world } = was ?? builds.flat
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.where(), data: this.renderer.data, selected: this.renderer.selected } : null
-    // The last go-to names cards by their place in the old tree: a new layout ends it, except that a place the view
-    // rests on stays the place once the view is kept on it below.
-    const pinned = old && this.atAim() ? (this.aim!.node === 0 ? 0 : old.tree.nodes[this.aim!.node].id) : null, camWas = [this.cam.x, this.cam.y, this.cam.z]
-    // Where the place's card stood on the stage, and whether a move rested there: a rest kept is kept as one.
-    const pinnedWas = pinned != null ? (this.renderer.screenRect(this.aim!.node) as Rect) : null, pinnedRest = !!this.aim?.rest
-    if (old) this.aim = null
+    // The aim names its card by id, so it outlives the new layout where the view is on its way there (a go-to's flight, a
+    // rest's ease) or rests there; an aim the view has moved off ends.
+    const a = this.aim, camWas = [this.cam.x, this.cam.y, this.cam.z]
+    const flying = !!old && !!a && this.cam.flying && a.flight === this.cam.flight
+    const pinned = old && !flying && this.atAim() ? a!.id : null
+    // The cards holding the aim's, nearest first: where a change takes it off the map mid-flight, the flight goes on to them.
+    const holders = flying ? this.chain(Math.max(0, this.nodeOf(a!))).reverse().map(k => old!.data[k].id) : []
+    // Where the place's card stood on the stage; and the room the notices showing took off its frame, in px, so the frame kept
+    // is the place's own picture and gives that room back as they go (320: a groomer's change under the ceiling's notice
+    // left This month 27 px down once it went).
+    const pinnedWas = pinned != null ? (this.renderer.screenRect(this.nodeOf(a!)) as Rect) : null
+    const room = pinned != null ? (() => { const f = a!.frame(), v = this.viewOf(a!); return [(v[0] - f[0]) * v[2], (v[1] - f[1]) * v[2]] })() : [0, 0]
+    if (old && !flying) this.aim = null
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
@@ -498,16 +529,30 @@ class App implements Ctx {
       // changes then rest by restAfterChange.
       // A place scrolled within (a column dragged 30 px) keeps the view's offset in its card, clamped to its new size
       // (logic.ts heldOver): a column that lost a card under a view at its foot rests on its new foot.
+      // The rest kept is the same aim, its frame the view kept less the notices' room: as they go, the view eases to it.
       if (pinned != null && stayed && !this.cam.flying) {
-        const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned)!, c = this.cam
+        const ni = bl.tree.byId.get(pinned)!, c = this.cam
         if (ni > 0 && pinnedWas) { const [dx, dy] = heldOver(pinnedWas, this.renderer.screenRect(ni) as Rect, c.w, c.h); if (dx || dy) c.set(c.x - dx / c.z, c.y - dy / c.z, c.z) }
-        const end: [number, number, number] = [c.x, c.y, c.z]
-        this.aim = { node: ni, view: () => end, flight: null, end, address: false, rest: pinnedRest }
+        a!.frame = this.onCard(ni, [c.x - room[0] / c.z, c.y - room[1] / c.z, c.z])
+        a!.end = [c.x, c.y, c.z]; a!.flight = null; a!.address = false
+        this.aim = a
       } else if (pinned != null && !this.cam.flying && !this.gesturing()) {
-        const ni = pinned === 0 ? 0 : bl.tree.byId.get(pinned) ?? old.here.slice(0, -1).reverse().map(k => bl.tree.byId.get(old.tree.nodes[k].id) ?? -1).find(k => k >= 0) ?? 0
-        const sel = this.renderer.selected, f = this.linkFrame(ni, sel > 0 && (ni === 0 || bl.tree.isAncestor(ni, sel)) ? sel : -1), v = f.view()
-        if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 1e-3) this.aimAt(f.node, f.view)
-        else this.aim = { node: f.node, view: f.view, flight: null, end: [this.cam.x, this.cam.y, this.cam.z], address: false, rest: false }
+        const ni = bl.tree.byId.get(pinned) ?? old.here.slice(0, -1).reverse().map(k => bl.tree.byId.get(old.tree.nodes[k].id) ?? -1).find(k => k >= 0) ?? 0
+        const sel = this.renderer.selected, at = sel > 0 && (ni === 0 || bl.tree.isAncestor(ni, sel)) ? sel : -1, f = this.linkFrame(ni, at)
+        const next = this.aimOn(f.node, f.view, [this.cam.x, this.cam.y, this.cam.z], { over: at }), v = this.viewOf(next)
+        if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 1e-3) this.aimAt(f.node, f.view, { over: at })
+        else this.aim = next
+      }
+      // A go-to (a search pick, a crumb, Back) or a rest's ease under way: its card, found by id on the new layout, is where
+      // it lands, the flight bent there over the time it has left (camera.ts aim), with the crumbs, the address, Details
+      // and the selection; where the change took that card off the map, the nearest card that held it.
+      if (flying) {
+        const n = this.nodeOf(a!)
+        if (n >= 0) { const v = this.viewOf(a!); if (this.cam.aim(...v)) a!.end = v }
+        else {
+          const k = holders.map(id => bl.tree.byId.get(id) ?? -1).find(i => i >= 0) ?? 0, f = this.linkFrame(k, -1)
+          this.aimAt(f.node, f.view)
+        }
       }
     }
     this.herePath = ''
@@ -815,7 +860,7 @@ class App implements Ctx {
     this.ensureFor(place)
     const f = this.linkFrame(place, at)
     this.renderer.selected = at
-    const [x, y, z] = this.aimAt(f.node, at > 0 ? () => this.overNote(at, f.view()) : f.view)
+    const [x, y, z] = this.aimAt(f.node, f.view, { over: at })
     this.places.record(from, { x, y, z, selected: at > 0 ? this.backlog.data[at].id : null, here: f.node > 0 ? this.backlog.data[f.node].id : null }, drop)
     this.refreshPanels()
   }
@@ -829,14 +874,18 @@ class App implements Ctx {
    */
   private linkFrame(place: number, at: number): { node: number; view: () => [number, number, number] } {
     const t = this.backlog.tree
-    const reveal = (node: number, land: () => [number, number, number], card: number) => () => {
-      const l = land()
-      return card > 0 && card !== node ? keepOver(revealView(this.rectOf(card), l, this.stage()), l, this.rectOf(node), this.stage()) : l
+    // The cards by id (ref): the frame is worked out again on whatever layout is shown when it is asked.
+    const reveal = (node: number, land: (n: number) => [number, number, number], card: number) => {
+      const n = this.ref(node), c = this.ref(card)
+      return () => {
+        const k = n(), j = c(), l = land(k)
+        return j > 0 && j !== k ? keepOver(revealView(this.rectOf(j), l, this.stage()), l, this.rectOf(k), this.stage()) : l
+      }
     }
     if (place <= 0) return { node: 0, view: reveal(0, () => this.portfolioView(), at > 0 ? this.chain(at)[1] : -1) }
     const kind = t.nodes[place].kind, named = kind === 'product' || kind === 'epic', node = this.landing(place, named).node
     if (at > 0 && at !== node && !t.isAncestor(node, at) && t.isAncestor(place, at)) return this.linkFrame(at, at)
-    return { node, view: reveal(node, () => this.landing(node, named && node === place).view, at > 0 && t.isAncestor(node, at) ? at : -1) }
+    return { node, view: reveal(node, k => this.landing(k, named && node === place).view, at > 0 && t.isAncestor(node, at) ? at : -1) }
   }
 
   /**
@@ -904,15 +953,14 @@ class App implements Ctx {
     if (this.pointers > 0 || this.miniFrom || this.cam.zooming) { this.noticeDue = true; return }
     const flying = this.cam.flying && a.flight === this.cam.flight
     if (!flying && !this.atAim()) return
-    const base = this.noticeBase?.aim === a ? this.noticeBase.view : a.view
-    this.noticeBase = { aim: a, view: base }
-    a.view = () => this.underNotice(a.node, base())
-    const v = a.view()
+    this.roomed = a
+    const v = this.viewOf(a)
     if (Math.abs(v[1] - a.end[1]) * v[2] < 0.5) return
     if (a.address && !flying) { this.cam.set(...v); a.end = v } else { a.end = this.flyToView(v, App.PAGE_MS); a.flight = this.cam.flight }
     this.dirty = true
   }
-  private noticeBase: { aim: object; view: () => [number, number, number] } | null = null
+  /** The aim the notices' room was last worked out for (noticeRoom): a landing reached since makes it on arrival (settle). */
+  private roomed: Aim | null = null
   /** The notice showed or went while the view could not move: noticeRoom runs once the view rests (settle). */
   private noticeDue = false
   /** The notice shows docked over the map's top (a phone, 200%), where a landing makes room for it. */
@@ -1131,7 +1179,7 @@ class App implements Ctx {
     // would otherwise pass the place to a card it crosses.
     const f = this.linkFrame(place, next), framed = f.node === place ? f.view() : null
     const v = framed && Math.abs(Math.log(framed[2] / this.cam.z)) < 1e-3 ? framed : revealView(this.rectOf(next), [this.cam.x, this.cam.y, this.cam.z], this.stage())
-    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, () => v)
+    if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z >= 1) this.aimAt(place, this.onCard(place, v))
   }
 
   /**
@@ -1161,7 +1209,7 @@ class App implements Ctx {
     const v = this.portfolioView()
     this.cam.set(...v)
     // Shown at once (the first load, a refit): the portfolio is the place, fitted again if the stage settles differently.
-    this.aim = { node: 0, view: () => this.portfolioView(), flight: null, end: v, address: true, rest: false }
+    this.aim = this.aimOn(0, () => this.portfolioView(), v, { address: true })
     return v
   }
 
@@ -1316,7 +1364,7 @@ class App implements Ctx {
     if (this.cam.settled) this.keepFrame(this.where().at(-1)!)
     this.ensureFor(i)
     const { node } = this.landing(i, named)
-    this.flyToPlace(node, () => this.landing(node, named).view, record)
+    this.flyToPlace(node, this.landed(node, named), record)
     return node
   }
 
@@ -1341,20 +1389,66 @@ class App implements Ctx {
    * While the view rests there, that card is the place (see where()): a live change keeps it, a notice makes its room
    * there, a sheet opening refits it, whichever way the view got there.
    */
-  private aim: { node: number; view: () => [number, number, number]; flight: object | null; end: [number, number, number]; address: boolean; rest: boolean } | null = null
+  private aim: Aim | null = null
+
+  /** The card aim `a` names, on the layout shown now (0 the portfolio), or -1 where a change took it off the map. */
+  private nodeOf(a: Aim): number { return this.backlog.tree.byId.get(a.id) ?? -1 }
+
+  /**
+   * Card i named by its id: a frame worked out later (a flight aimed again, a live change laid out under it, a notice
+   * making room) finds it on whatever layout is then current, never another card that took its index (-1 once gone).
+   */
+  private ref(i: number): () => number {
+    if (i <= 0) return () => i
+    const id = this.backlog.data[i].id
+    return () => this.backlog.tree.byId.get(id) ?? -1
+  }
+
+  /** View v, as it stands over card i now, kept on that card: on a new layout, the same spot and scale on it. */
+  private onCard(i: number, v: View3): () => View3 {
+    const n = this.ref(i), [ox, oy, ow] = this.rectOf(i)
+    return () => {
+      const k = n()
+      if (k < 0) return v
+      const [x, y, w] = this.rectOf(k), s = w / ow
+      return [x + (v[0] - ox) * s, y + (v[1] - oy) * s, v[2] / s]
+    }
+  }
+
+  /** Card i's landing (see landing), worked out on whatever layout is shown when asked: card i found by id (ref). */
+  private landed(i: number, named = false): () => View3 { const n = this.ref(i); return () => this.landing(Math.max(0, n()), named).view }
+
+  /** An aim at card i (0 the portfolio) by its id, framed by `frame`, which lands (or rests) at `end`. */
+  private aimOn(i: number, frame: () => View3, end: View3, o: { flight?: object | null; address?: boolean; rest?: boolean; over?: number } = {}): Aim {
+    const id = (k: number) => (k > 0 ? this.backlog.data[k].id : '')
+    return { id: id(i), frame, over: (o.over ?? -1) > 0 ? id(o.over!) : null, flight: o.flight ?? null, end, address: !!o.address, rest: !!o.rest }
+  }
+
+  /**
+   * Aim `a`'s view on the layout and the stage now: its frame, moved so the notices showing keep their room (an Undo
+   * notice at the map's foot clear of its `over` card, the map's notice docked over its top clear of its place's top).
+   */
+  private viewOf(a: Aim): View3 {
+    const n = this.nodeOf(a)
+    if (n < 0) return a.end
+    const v = a.frame(), o = a.over != null ? this.backlog.tree.byId.get(a.over) ?? -1 : -1
+    return this.underNotice(n, o > 0 ? this.overNote(o, v) : v)
+  }
 
   /**
    * Starts the flight to card i's view (over `ms` where given), kept so a stage that changes on the way (resize observer)
-   * can aim it again.
+   * can aim it again. `frame` names its cards by id (ref, onCard), so a live change laid out on the way re-aims it (swap).
    */
-  private aimAt(i: number, view: () => [number, number, number], ms?: number): [number, number, number] {
+  private aimAt(i: number, frame: () => View3, o: { ms?: number; over?: number; rest?: boolean } = {}): View3 {
     this.ensureFor(i)
     this.renderer.anchor = null
     this.panned = false
-    const end = this.flyToView(view(), ms)
-    this.aim = { node: i, view, flight: this.cam.flight, end, address: false, rest: false }
+    const a = this.aimOn(i, frame, [this.cam.x, this.cam.y, this.cam.z], { over: o.over, rest: o.rest })
+    a.end = this.flyToView(this.viewOf(a), o.ms)
+    a.flight = this.cam.flight
+    this.aim = a
     this.dirty = true
-    return end
+    return a.end
   }
 
   /**
@@ -1364,8 +1458,13 @@ class App implements Ctx {
    */
   private reaim(addressed: boolean | undefined): boolean {
     const a = this.aim
-    if (a && this.cam.flying && a.flight === this.cam.flight) { this.aimAt(a.node, a.view); return true }
-    if (a && addressed) { const v = a.view(); this.cam.set(...v); a.end = v; return true }
+    if (a && this.cam.flying && a.flight === this.cam.flight) {
+      const n = this.nodeOf(a)
+      if (n < 0) return false
+      this.aimAt(n, a.frame, { over: a.over != null ? this.backlog.tree.byId.get(a.over) : -1, rest: a.rest })
+      return true
+    }
+    if (a && addressed) { const v = this.viewOf(a); this.cam.set(...v); a.end = v; return true }
     return false
   }
 
@@ -1385,15 +1484,15 @@ class App implements Ctx {
     // While a go-to flies, its destination is the place: the crumbs' row (which changes the stage's height) then
     // stays put instead of following the cards the flight passes, which could resize the stage on every frame.
     const a = this.aim
-    if (a && this.cam.flying && a.flight === this.cam.flight) return this.chain(a.node)
-    return this.atAim() ? this.chain(a!.node) : this.renderer.here
+    if (a && this.cam.flying && a.flight === this.cam.flight) return this.chain(Math.max(0, this.nodeOf(a)))
+    return this.atAim() ? this.chain(Math.max(0, this.nodeOf(a!))) : this.renderer.here
   }
 
   private goView(v: View) {
     const i = v.selected ? this.backlog.tree.byId.get(v.selected) ?? -1 : -1
     this.renderer.selected = i > 0 ? i : -1
     const place = v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0
-    this.aimAt(place, () => [v.x, v.y, v.z])
+    this.aimAt(place, this.onCard(place, [v.x, v.y, v.z]))
     this.dirty = true
     this.refreshPanels()
   }
@@ -1417,7 +1516,7 @@ class App implements Ctx {
       if (p <= 0) return
       const f = this.linkFrame(0, p), view = f.view()
       this.cam.set(...view)
-      this.aim = { node: 0, view: f.view, flight: null, end: view, address: true, rest: false }
+      this.aim = this.aimOn(0, f.view, view, { address: true })
     }
     if (w.in === PORTFOLIO) {
       if (w.at && named <= 0) this.notice('That link names a card that is not here any more: showing everything.')
@@ -1441,7 +1540,7 @@ class App implements Ctx {
     const f = this.linkFrame(place, at), view = f.view()
     this.cam.set(...view)
     // The crumbs' row may yet change the stage: until the view is moved, the link's place is fitted again.
-    this.aim = { node: f.node, view: f.view, flight: null, end: view, address: true, rest: false }
+    this.aim = this.aimOn(f.node, f.view, view, { address: true })
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
     // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync). An `at` holding the place `in` names stays
@@ -1581,10 +1680,11 @@ class App implements Ctx {
   private leftView(node: number, inner: number): (() => [number, number, number]) | null {
     const kept = this.leftFrom.get(this.backlog.data[node].id)
     if (!kept) return null
-    const land = () => (node === 0 ? this.portfolioView() : this.landing(node).view)
+    const n = this.ref(node), at = () => Math.max(0, n())
+    const land = () => (at() === 0 ? this.portfolioView() : this.landing(at()).view)
     const view = (): [number, number, number] => {
-      const [wx, wy, ww] = this.rectOf(node), z = kept[2] / ww
-      return keepOver([wx - (kept[0] - this.cam.w / 2) / z, wy - (kept[1] - this.cam.h / 2) / z, z], land(), this.rectOf(node), this.stage())
+      const [wx, wy, ww] = this.rectOf(at()), z = kept[2] / ww
+      return keepOver([wx - (kept[0] - this.cam.w / 2) / z, wy - (kept[1] - this.cam.h / 2) / z, z], land(), this.rectOf(at()), this.stage())
     }
     const v = view(), l = land()
     if (Math.abs(Math.log(v[2] / l[2])) > 0.01) return null
@@ -1710,7 +1810,7 @@ class App implements Ctx {
     const step1 = () => {
       if (!this.restOnLanding(sx, sy, this.zoomFrom, App.STEP_MS)) return false
       this.stepOnly = true
-      if (f > 1 && this.aim?.node === this.zoomPlace.at(-1)) this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
+      if (f > 1 && this.aim && this.nodeOf(this.aim) === this.zoomPlace.at(-1)) this.ceilingHint(f, Infinity, { z: this.cam.z, card: this.zoomPlace.at(-1)! }, 'Escape steps out')
       return true
     }
     if (fresh && kind === 'key' && this.builds?.read && step1()) return
@@ -1754,7 +1854,7 @@ class App implements Ctx {
       if (this.cam.targetZ < this.portfolioView()[2] * 0.999) { this.fitAll(false); return }
       const place = this.where().at(-1)!
       if (from != null && this.cam.z > from * 1.001 && place > 0 && this.backlog.tree.nodes[place].kind === 'product' && !this.atAim() && this.renderer.innerShown(place) <= 0.02) {
-        this.flyToPlace(place, () => this.landing(place, true).view, false)
+        this.flyToPlace(place, this.landed(place, true), false)
         return
       }
       // Wheeled in from outside a product, short of its landing: once its card is large enough (logic.ts wheeledIn) it is
@@ -1763,7 +1863,7 @@ class App implements Ctx {
       if (from != null && this.cam.z > from * 1.001 && P > 0 && !began.includes(P)) {
         const w = this.rectOf(P)[2]
         if (this.cam.z < this.landing(P, true).view[2] * 0.999 && wheeledIn(w * this.cam.z, w * this.portfolioView()[2], this.cam.w, this.cam.h)) {
-          this.flyToPlace(P, () => this.landing(P, true).view, false)
+          this.flyToPlace(P, this.landed(P, true), false)
           this.selectWithin(P)
           return
         }
@@ -1780,7 +1880,7 @@ class App implements Ctx {
     // the margin above its band).
     if (c.band && z >= c.z * 0.98) {
       if (from != null && Math.abs(z / from - 1) < 1e-3 && this.where().at(-1) === c.card) return
-      this.flyToPlace(c.card, () => this.landing(c.card, true).view, false)
+      this.flyToPlace(c.card, this.landed(c.card, true), false)
       return
     }
     // A zoom in held still at its ceiling moves nothing: it never pans onto a card holding the place (1440, at the dark
@@ -1813,7 +1913,7 @@ class App implements Ctx {
    * a column scrolled 30 px made a card of another column the place: the rest named it by its index in the old layout).
    */
   private restAt(node: number, end: [number, number, number]) {
-    this.aim = { node, view: () => end, flight: null, end, address: false, rest: true }
+    this.aim = this.aimOn(node, this.onCard(node, end), end, { rest: true, flight: this.cam.flight })
   }
 
   /**
@@ -1842,13 +1942,13 @@ class App implements Ctx {
 
   private settle() {
     // The notice's room, owed since a gesture, or for a landing reached while the notice shows, is made where the view rests.
-    if (this.noticeDue || (this.noticeDocked() && this.noticeBase?.aim !== this.aim && this.atAim())) { this.noticeDue = false; this.noticeRoom() }
+    if (this.noticeDue || (this.noticeDocked() && this.roomed !== this.aim && this.atAim())) { this.noticeDue = false; this.noticeRoom() }
     const c = this.cam, was = this.settledAt, aimed = this.atAim()
     if (!was || was[0] !== c.x || was[1] !== c.y || was[2] !== c.z) {
       const pan = !!was && Math.abs(Math.log(c.z / was[2])) < 1e-6
       if (!pan) this.restDepth = this.where().length
       // A rest a phone's swipe named its place for (landmark) keeps it.
-      if (pan && aimed && this.aim!.rest) this.restDepth = Math.max(this.restDepth, this.chain(this.aim!.node).length)
+      if (pan && aimed && this.aim!.rest) this.restDepth = Math.max(this.restDepth, this.chain(this.nodeOf(this.aim!)).length)
       else if (pan && !aimed) {
         const here = this.pannedHere()
         this.restAt(here.at(-1)!, [c.x, c.y, c.z])
@@ -2197,7 +2297,7 @@ class App implements Ctx {
     if (dry) return inward && from != null && (back0 || (to.node === began && this.atAim()))
     if (inward && from != null && this.zoomView && back0) {
       const v = this.zoomView
-      this.aimAt(began, () => v, ms)
+      this.aimAt(began, this.onCard(began, v), { ms })
       // Each gesture that holds here says so again (a second spread over the same band was silent: stoppedAt still named it).
       this.stoppedAt = -1
       this.ceilingHint(2, Infinity, { z: this.cam.z, card: began }, this.pinching ? App.PINCH_OUT : 'Escape steps out')
@@ -2212,7 +2312,7 @@ class App implements Ctx {
       // The portfolio as the view left it; else, read by width (a dozen products two across), keeping the gesture's spot at its fit's zoom and x.
       this.ensureFor(0)
       const wy = this.cam.toWorld(sx, sy)[1]
-      this.aimAt(0, back(0) ?? (() => this.keepSpot(this.portfolioView(), 0, wy, sy)), ms)
+      this.aimAt(0, back(0) ?? (() => this.keepSpot(this.portfolioView(), 0, wy, sy)), { ms })
       this.selectWithin(0)
       return true
     }
@@ -2220,7 +2320,7 @@ class App implements Ctx {
     // Every other landing a gesture rests on is framed as its link frames it (landing), or stepping back out as the view
     // left it: one frame, whichever way there.
     const node = to.node
-    this.aimAt(node, back(node) ?? (() => this.landing(node).view), ms)
+    this.aimAt(node, back(node) ?? this.landed(node), { ms })
     this.selectWithin(node)
     return true
   }
@@ -2627,7 +2727,7 @@ class App implements Ctx {
   }
 
   /** Works out card i's view going up to it, for a flight there (aimAt); a stage that cannot show it whole any more lands as going in would. */
-  private upAim(i: number): () => [number, number, number] { return () => this.upView(i) ?? this.landing(i).view }
+  private upAim(i: number): () => [number, number, number] { const n = this.ref(i); return () => { const k = Math.max(0, n()); return this.upView(k) ?? this.landing(k).view } }
 
   /**
    * Card i's view going up to it (upView), when that is not the view already shown; else null. A product the view is
