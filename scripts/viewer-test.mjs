@@ -12250,6 +12250,23 @@ try {
       check('R23 F8 d1440 Q3 2027: its band ends 24 px or less under its words; both cut quarters beside it show their epics closed as icons', v.band != null && v.band <= v.words + 25 && v.band >= v.words + 8 && v.cut.length >= 2 && v.cut.every(c => c.endsWith(':icon') || c.endsWith(':tint')), JSON.stringify(v))
     }
 
+    // O5: on a desktop the open item eases out from under the transcript reader, whole left of it (1440: the reader at
+    // x 808-1428 covered the item at 105-945; 1920 at 1288 covered 153-1377).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open23(size, '?in=i:dark-flash')
+      await p.locator('#details .quote').first().click()
+      await p.waitForSelector('#reader:not([hidden])', { timeout: 5000 })
+      await p.waitForTimeout(300); await rest23(p)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('reader').getBoundingClientRect()
+        const b = (window.__zbCards().find(c => c.id === 'i:dark-flash') ?? window.__zbBands().find(c => c.id === 'i:dark-flash'))?.box
+        return { reader: Math.round(r.left), card: b ? [Math.round(b[0] + s.left), Math.round(b[0] + b[2] + s.left)] : null }
+      })
+      await p.screenshot({ path: `${SHOTS}/r23-o5-${size}.png` })
+      await p.context().close()
+      check(`R23 O5 ${size}: with the reader open the open item is whole left of it`, !!v.card && v.card[0] >= 0 && v.card[1] <= v.reader - 8, JSON.stringify(v))
+    }
+
     // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view
     // moves or a product is selected, and a click on it brings the portfolio back and turns it off again.
     {
