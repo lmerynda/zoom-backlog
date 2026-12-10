@@ -300,6 +300,23 @@ export function keepOver(view: [number, number, number], land: [number, number, 
   return [axis(cx, land[0], place[0], place[2], stage.w), axis(cy, land[1], place[1], place[3], stage.h), z]
 }
 
+/**
+ * Where a scroll within place `place` at its landing `land` rests (view and landing: centre and zoom, the same zoom):
+ * on an axis on which the place is larger than the stage, as keepOver holds it; on one on which it fits, whole on the
+ * stage, or no further off it than its landing is. So a scroll never rests past a place's foot over bare stage, nor
+ * with a column that fits across cut at the stage's edge (200%: a drag up This month left its foot halfway down the
+ * map and its left side cut, a sixth of the stage covered).
+ */
+export function holdScroll(view: [number, number, number], land: [number, number, number], place: Rect, stage: Stage): [number, number, number] {
+  const [cx, cy, z] = view
+  const axis = (c: number, lc: number, a: number, size: number, span: number) => {
+    const at = (cc: number) => (a - cc) * z + span / 2, l = at(lc), far = span - size * z
+    const to = Math.min(Math.max(at(c), Math.min(l, 0, far)), Math.max(l, 0, far))
+    return c + (at(c) - to) / z
+  }
+  return [axis(cx, land[0], place[0], place[2], stage.w), axis(cy, land[1], place[1], place[3], stage.h), z]
+}
+
 /** A rectangle: x, y, width, height (world units, or CSS px on the stage). */
 export type Rect = [number, number, number, number]
 

@@ -9775,6 +9775,24 @@ try {
       }
       check('R18 G5: 42 seeded desktop drags (1920 This week, 1920 the program\'s Q3 2027, 200% the queue) each rest with epics and items over 15% of the stage', !low.length, low.join(' | '))
     }
+
+    // Round twenty-one G5: a scroll within a column rests over the column. At 200% from This month's landing a drag up
+    // (-26,-231) rested with its foot halfway down the map and its left side cut (G5's drag 6: 14% of the stage covered,
+    // bare ground below), and a drag left (-326,-16) with its left side cut. Each rests in This month, whole across the
+    // stage, its foot no higher than the stage's (or whole, where it is no taller).
+    {
+      const p = await open18('z200', '?in=h:harbor:month'), b = await p.locator('#canvas').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2, seen = []
+      for (const [dx, dy] of [[-26, -231], [-326, -16]]) {
+        await go18(p, '?in=h:harbor:month')
+        await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + dx, cy + dy, { steps: 10 }); await p.mouse.up()
+        await after18(p)
+        const r = await p.evaluate(() => window.__zb.cardRect('h:harbor:month').map(Math.round)), { here } = await look18(p)
+        seen.push({ dx, dy, here, r, ok: here === 'h:harbor:month' && r[0] >= 0 && r[0] + r[2] <= b.width && (r[3] > b.height ? r[1] + r[3] >= b.height - 1 : r[1] >= 0 && r[1] + r[3] <= b.height + 1) })
+        await shot18(p, `R21G5-z200-month-${dx}-${dy}`)
+      }
+      check('R21 G5 200%: a drag up and a drag left within This month each rest in it, whole across the stage, its foot at or below the stage\'s (whole where it is no taller)', seen.every(s => s.ok), `${JSON.stringify(seen)} stage ${Math.round(b.width)}x${Math.round(b.height)}`)
+      await p.context().close()
+    }
   }
   // ======== end Round eighteen GESTURE
 
