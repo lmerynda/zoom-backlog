@@ -84,8 +84,15 @@ const name = () => {
  */
 function fitGrip() {
   delete gripName.dataset.cut
+  grip.classList.remove('stack')
   const over = () => gripName.scrollWidth > gripName.clientWidth + 0.5 || gripName.scrollHeight > gripName.clientHeight + 0.5
   if (!gripName.clientWidth || !over()) return
+  // A name its column's dots leave too little room beside them has the row, the dots under it (style.css `.grip.stack`,
+  // as under 360 px): eleven of the program's columns left "Q3 2027" 19 px, drawn "Q…" (390).
+  if (!dots.hidden) {
+    grip.classList.add('stack')
+    if (!over()) return
+  }
   for (const cut of cutsOf(gripName.textContent ?? '').slice(1)) { gripName.dataset.cut = cut; if (!over()) return }
 }
 /** A column of the place's product, for the grip's dots (showPeers): its tone, its name, and whether it is the place. */

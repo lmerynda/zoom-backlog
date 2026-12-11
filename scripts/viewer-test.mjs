@@ -3505,7 +3505,7 @@ try {
     }
 
     // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
-    // a phone's quotes read near 19 px, and a face with no quotes keeps its card's shape rather than stand two thirds empty.
+    // a phone's quotes read near 19 px, and a face with no quotes, drawn to the map's height (R23 O4), never stands two thirds empty.
     for (const [vp, q, opt, name, id, least] of [
       [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
@@ -12468,6 +12468,208 @@ try {
     }
   }
   // ======== end Round twenty-three NAV
+
+  // ======== Round twenty-three PAINT (council N2/A3, N5, A5, O3-O8, F5-F9): the program's grip names beside their dots, the
+  // minimap faded only under a drawn name, the no-quotes line on narrow faces, portfolio cards that use their room, quiet
+  // neighbours of a column or epic that is the place, and the map buttons counted in a landing's inset.
+  {
+    const { execFileSync } = await import('node:child_process')
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    /** A page at a size; `samples`: the portfolio with the sample products alone (the program's teams left out of its list). */
+    const open23 = async (size, q, samples = false) => {
+      const [viewport, { touch = false }] = sizes23[size]
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest23(p)
+      return p
+    }
+
+    // N5: at rest the minimap is faded exactly while a name drawn on the map (its icon with it) lies under it: a name a
+    // first pass drew larger and the second pass shrank clear of it leaves it unfaded. Stepped down past its top edge.
+    {
+      const bad = [], seen = { faded: 0, clear: 0 }
+      for (const [size, q] of [['d1440', '?in=h:harbor:week'], ['d1920', '?in=p:harbor']]) {
+        const p = await open23(size, q)
+        await p.evaluate(() => window.__zbPan(0, -160))
+        for (let k = 0; k < 40; k++) {
+          await p.evaluate(k => window.__zbPan(k % 3 === 0 ? 3 : 0, 9), k)
+          await rest23(p)
+          const v = await p.evaluate(() => {
+            const s = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
+            const r = [m.left - s.left, m.top - s.top, m.width, m.height]
+            const ov = b => !(b[0] >= r[0] + r[2] || b[0] + b[2] <= r[0] || b[1] >= r[1] + r[3] || b[1] + b[3] <= r[1])
+            // A name's icon leads it by 1.45 of its size (render.ts ICON + ICON_GAP).
+            const names = window.__zbText().filter(t => ['title', 'otitle', 'htitle'].includes(t.role) && t.alpha > 0.01 && ov([t.box[0] - 1.45 * t.px, t.box[1], t.box[2] + 1.45 * t.px, t.box[3]])).map(t => t.text.slice(0, 20))
+            return { faded: document.getElementById('minimap').classList.contains('faded'), names }
+          })
+          seen[v.faded ? 'faded' : 'clear']++
+          if (v.faded !== v.names.length > 0) bad.push({ size, q, k, ...v })
+        }
+        await p.context().close()
+      }
+      check('R23 N5 1440 and 1920: at rest the minimap is faded only while a drawn name lies under it, and always then', bad.length === 0 && seen.faded > 0 && seen.clear > 0, JSON.stringify({ seen, bad: bad.slice(0, 3) }))
+    }
+
+    // N2 / A3: on a 390 phone a column's name is whole in the grip: beside its dots where both fit (Harbor's four), the dots
+    // under it where they do not (Atlas Payments' eleven left "Q3 2027" 19 px, drawn "Q…").
+    {
+      const grip23 = p => p.evaluate(() => {
+        const b = document.getElementById('grip-name'), d = document.getElementById('grip-dots'), br = b.getBoundingClientRect(), dr = d.getBoundingClientRect()
+        return { name: b.textContent, cut: b.dataset.cut ?? null, whole: b.scrollWidth <= b.clientWidth + 0.5, dots: d.hidden ? 0 : d.children.length, under: dr.top >= br.bottom - 0.5, beside: dr.left >= br.right - 0.5 && dr.top < br.bottom && dr.bottom > br.top, shown: dr.width > 0 }
+      })
+      const seen = {}
+      for (const [q, ids] of [['atlas-payments', ['h:atlas-payments:week', 'h:atlas-payments:month', 'h:atlas-payments:2027-Q3', 'h:atlas-payments:2028-Q1']], ['harbor', ['h:harbor:week', 'h:harbor:month']]]) {
+        const p = await open23('p390', `?in=${ids[0]}`)
+        seen[q] = []
+        for (const id of ids) {
+          if (id !== ids[0]) { await p.goto(`${BASE}/?in=${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p) }
+          seen[q].push(await grip23(p))
+        }
+        if (q === 'atlas-payments') await p.screenshot({ path: `${SHOTS}/r23-n2-390-payments.png` })
+        await p.context().close()
+      }
+      check('R23 N2 390 Atlas Payments: every column\'s name whole in the grip, its eleven dots shown under it', seen['atlas-payments'].every(g => !g.cut && g.whole && g.dots === 11 && g.shown && g.under) && seen['atlas-payments'].some(g => g.name === 'Q3 2027'), JSON.stringify(seen['atlas-payments']))
+      check('R23 N2 390 Harbor Notes: a name that fits beside its four dots keeps them beside it on its line', seen.harbor.every(g => !g.cut && g.whole && g.dots === 4 && g.beside), JSON.stringify(seen.harbor))
+    }
+
+    // A5: "Retry sends with backoff", cited by no quote, says so on its open face at every size: on a short face (390, 320,
+    // 200%) the line alone under its summary, at 12 px or more, 8 px or more inside its card; at 1440 under its heading.
+    {
+      const seen = {}
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open23(size, '?in=i:sync-retry')
+        seen[size] = await p.evaluate(() => {
+          const card = window.__zb.cardRect('i:sync-retry'), ws = window.__zbText().filter(t => t.id === 'i:sync-retry' && t.alpha > 0.5)
+          const none = ws.find(t => t.role === 'onone'), sum = ws.find(t => t.role === 'osummary')
+          return { card: card.map(Math.round), none: none && { px: +none.px.toFixed(1), top: Math.round(none.box[1]), foot: Math.round(card[1] + card[3] - none.box[1] - none.box[3]) }, sumFoot: sum && Math.round(sum.box[1] + sum.box[3]), head: ws.some(t => t.role === 'oquotes') }
+        })
+        await p.screenshot({ path: `${SHOTS}/r23-a5-${size}.png` })
+        await p.context().close()
+      }
+      check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
+      check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+    }
+
+    // O4: on a phone an item no quote cites, gone into, takes the map's height as one with quotes does: no 155 px strip of
+    // the epic under it, with a stray band and the next card's top (390 "Retry sends with backoff" ended at 280 of 699).
+    {
+      const seen = {}
+      for (const size of ['p390', 'p320']) {
+        const p = await open23(size, '?in=i:sync-retry')
+        seen[size] = await p.evaluate(() => {
+          const r = window.__zb.cardRect('i:sync-retry'), h = document.getElementById('stage').clientHeight
+          return { card: r.map(Math.round), h, under: Math.round(h - r[1] - r[3]), others: window.__zbCards().filter(c => c.id !== 'i:sync-retry' && c.box[1] + c.box[3] > r[1] + r[3] + 0.5 && c.box[1] < h && c.box[0] + c.box[2] > 0).map(c => `${c.id} ${c.box.map(Math.round)}`) }
+        })
+        await p.screenshot({ path: `${SHOTS}/r23-o4-${size}.png` })
+        await p.context().close()
+      }
+      check('R23 O4 390 and 320: "Retry sends with backoff" gone into reaches down to a chip\'s room over the map\'s foot (64 px or less under it), no other card drawn under it',Object.values(seen).every(s => s.under <= 64 && s.under >= 0 && !s.others.length), JSON.stringify(seen))
+    }
+
+    // O3 / O6 / F9: a portfolio card's room between its words and its bar holds a strip of what its columns hold, a mini
+    // card per card in its column's colour, the strips of a row at one height over their bars (1920 left 92 px blank on
+    // each card, a 390 phone 50); a two-line name leaves its goal two lines (390 program: "Start preferences…").
+    {
+      const look = p => p.evaluate(() => {
+        const text = window.__zbText(), bars = window.__zbBars(), strips = window.__zbStrips()
+        return window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[1] >= 0 && c.box[1] + c.box[3] <= document.getElementById('stage').clientHeight).map(c => {
+          const bar = bars.find(b => b.id === c.id), strip = strips.find(s => s.id === c.id), ws = text.filter(t => t.id === c.id && t.alpha > 0.5 && bar && t.box[1] < bar.box[1])
+          const words = Math.max(...ws.map(t => t.box[1] + t.box[3])), top = strip ? Math.min(...strip.groups.map(g => g.box[1])) : null
+          return { id: c.id, groups: strip ? strip.groups.map(g => `${g.tone}:${g.n}`).join() : '', blank: bar ? Math.round(bar.box[1] - (strip ? top + strip.groups[0].box[3] : words)) : null, over: strip && bar ? +(bar.box[1] - top).toFixed(1) : null, gap: strip ? Math.round(top - words) : null, goal: ws.find(t => t.role === 'goal')?.text.replace(/\n/g, ' ') ?? '' }
+        })
+      })
+      const seen = {}
+      for (const [size, samples] of [['d1920', true], ['p390', true], ['p320', true], ['d1920', false], ['p390', false]]) {
+        const p = await open23(size, '', samples)
+        seen[`${size}${samples ? '' : ' program'}`] = await look(p)
+        await p.screenshot({ path: `${SHOTS}/r23-o3-${size}${samples ? '' : '-program'}.png` })
+        await p.context().close()
+      }
+      const harbor = seen.d1920.find(c => c.id === 'p:harbor')
+      check('R23 O3 1920: each of the three sample products draws its strip, Harbor Notes 3 this week, 3 this month, 4 later; 40 px or less blank between it and the bar, 6 px or more under the words', seen.d1920.length === 3 && seen.d1920.every(c => c.groups && c.blank <= 40 && c.gap >= 6) && harbor?.groups === 'week:3,month:3,later:4', JSON.stringify(seen.d1920))
+      for (const k of ['d1920', 'p390', 'p320', 'd1920 program']) {
+        const rows = new Map()
+        for (const c of seen[k]) if (c.over != null) rows.set(Math.round(c.over), (rows.get(Math.round(c.over)) ?? 0) + 1)
+        check(`R23 O3/O6 ${k}: every whole product draws a strip clear of its words, all at one height over their bars`, seen[k].length >= 2 && seen[k].every(c => c.groups && c.gap >= 3) && rows.size === 1, JSON.stringify(seen[k].slice(0, 6)))
+      }
+      check('R23 F9 390 program: no product\'s goal is cut short, a two-line name\'s included ("Start preferences honoured.")', seen['p390 program'].length >= 8 && seen['p390 program'].every(c => c.goal && !c.goal.includes('…')), JSON.stringify(seen['p390 program'].map(c => `${c.id}: ${c.goal}`)))
+    }
+
+    // F5 / F6: once a column (off a phone) or an epic is the place, every card beside it in its product recedes, not only
+    // one the map's side cuts (1440 on Later: This month and Done at full strength; 200% This week; 390 Sync you can
+    // trust's two open siblings outweighed it); the place's own cards do not.
+    {
+      const seen = {}
+      for (const [size, q, place, beside] of [['d1440', '?in=h:harbor:later', 'h:harbor:later', ['h:harbor:month', 'd:harbor']], ['z200', '?in=h:harbor:week', 'h:harbor:week', ['h:harbor:month']], ['p390', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']], ['d1440', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']]]) {
+        const p = await open23(size, q)
+        const v = await p.evaluate(() => window.__zbCards().map(c => ({ id: c.id, aside: c.aside, parent: window.__zbParent(c.id) })))
+        await p.screenshot({ path: `${SHOTS}/r23-f5-${size}-${place.replace(/:/g, '_')}.png` })
+        await p.context().close()
+        const mine = v.filter(c => c.parent === place), others = v.filter(c => c.parent !== place && beside.includes(c.parent))
+        seen[`${size} ${place}`] = { ok: mine.length > 0 && mine.every(c => !c.aside) && others.length > 0 && others.every(c => c.aside), mine: mine.map(c => `${c.id}:${c.aside}`), others: others.map(c => `${c.id}:${c.aside}`) }
+      }
+      check('R23 F5/F6 1440 Later, 200% This week, 390 and 1440 Sync you can trust: the cards beside the place recede, its own do not', Object.values(seen).every(s => s.ok), JSON.stringify(seen))
+    }
+
+    // F8: at 1440's Q3 2027 landing Q3's band ends 24 px under its words, not 72 ("1 epic, 5 items" over an empty band).
+    {
+      const p = await open23('d1440', '?in=h:atlas-payments:2027-Q3', false)
+      const v = await p.evaluate(() => {
+        const band = window.__zbBands().find(b => b.id === 'h:atlas-payments:2027-Q3'), r = band.box
+        const frame = band.fill == null ? null : [r[0], r[1], r[2], band.fill]
+        const words = Math.max(...window.__zbText().filter(t => t.id === 'h:atlas-payments:2027-Q3' && /^h(title|goal|sub)$/.test(t.role)).map(t => t.box[1] + t.box[3]))
+        return { band: frame ? Math.round(frame[1] + frame[3]) : null, layout: Math.round(r[1] + r[3]), words: Math.round(words) }
+      })
+      await p.screenshot({ path: `${SHOTS}/r23-f8-d1440-q3.png` })
+      await p.context().close()
+      check('R23 F8 d1440 Q3 2027: its band ends 24 px or less under its words', v.band != null && v.band <= v.words + 25 && v.band >= v.words + 8, JSON.stringify(v))
+    }
+
+    // O5: on a desktop the open item eases out from under the transcript reader, whole left of it (1440: the reader at
+    // x 808-1428 covered the item at 105-945; 1920 at 1288 covered 153-1377).
+    for (const size of ['d1440', 'd1920']) {
+      const p = await open23(size, '?in=i:dark-flash')
+      await p.locator('#details .quote').first().click()
+      await p.waitForSelector('#reader:not([hidden])', { timeout: 5000 })
+      await p.waitForTimeout(300); await rest23(p)
+      const v = await p.evaluate(() => {
+        const s = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('reader').getBoundingClientRect()
+        const b = (window.__zbCards().find(c => c.id === 'i:dark-flash') ?? window.__zbBands().find(c => c.id === 'i:dark-flash'))?.box
+        return { reader: Math.round(r.left), card: b ? [Math.round(b[0] + s.left), Math.round(b[0] + b[2] + s.left)] : null }
+      })
+      await p.screenshot({ path: `${SHOTS}/r23-o5-${size}.png` })
+      await p.context().close()
+      check(`R23 O5 ${size}: with the reader open the open item is whole left of it`, !!v.card && v.card[0] >= 0 && v.card[1] <= v.reader - 8, JSON.stringify(v))
+    }
+
+    // O7: Fit is off where it would do nothing (the whole portfolio shown, nothing selected), as Back is; on once the view
+    // moves or a product is selected, and a click on it brings the portfolio back and turns it off again.
+    {
+      const seen = {}
+      const fitOff = p => p.evaluate(() => document.getElementById('zoom-fit').disabled)
+      for (const size of ['z200', 'd1440', 'p390']) {
+        const p = await open23(size, '')
+        const s = {}
+        s.home = await fitOff(p)
+        await p.evaluate(() => window.__zbPan(40, 60)); await rest23(p)
+        s.moved = await fitOff(p)
+        await p.locator('#zoom-fit').click(); await rest23(p)
+        s.back = await fitOff(p)
+        s.here = await p.evaluate(() => window.__zb.here().join())
+        if (size === 'z200') await p.screenshot({ path: `${SHOTS}/r23-o7-z200.png` })
+        await p.context().close()
+        seen[size] = s
+      }
+      check('R23 O7 200%, 1440 and 390: on the whole portfolio Fit is off; moved, it is on; a click on it fits the portfolio and turns it off', Object.values(seen).every(s => s.home && !s.moved && s.back && s.here === ''), JSON.stringify(seen))
+    }
+  }
+  // ======== end Round twenty-three PAINT
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))

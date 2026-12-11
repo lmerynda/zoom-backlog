@@ -62,8 +62,8 @@ const GLOW_SPACING = 3
 const PLACE_KEPT = 0.15
 /** An unrelated card's surface, edge and arrows while something is selected; its text stays at full strength. */
 const DIM = 0.35
-/** The strength of the columns beside a desktop's column landing, and of their cards (asideColumn). */
-const ASIDE = 0.9
+/** The strength of the columns beside a column that is the place, or the cards beside an epic that is, and of their cards (asideColumn): 70-75% (council R23 F5). */
+const ASIDE = 0.72
 /** The strength of such a column the map's side cuts, and of its cards: a neighbour past the edge (council R22 Y3). */
 const ASIDE_CUT = 0.55
 /**
@@ -98,6 +98,8 @@ const READ_CUE = 'Read ›'
 const OPEN_TITLE_LINES = 3
 /** An open face's inset, and its quote and citation sizes, gaps and line heights, in its own units. */
 const FACE_PAD = 22
+/** How much closer under its summary, and into the foot pad, a short face's lone "No quotes cite this yet." sits (facePlan). */
+const NONE_TUCK = 8
 /** The most room added under each block of an open face that has more than it needs. */
 const FACE_AIR = 18
 const FACE = { QS: 14.5, CS: 13, gap: 14, head: 13.5 * 1.2 + 8, moreH: 13.5 * 1.2 + 6, line: 16 * 1.2 }
@@ -115,6 +117,8 @@ const PLACE_OPEN_PX = 10.5
 const GOAL_PX = 11, GOAL_MAX = 24
 /** A product's line of what it holds, under its goal: this share of the goal's size, this many units under it. */
 const INSIDE_K = 0.85, INSIDE_GAP = 6, INSIDE_PX = 12
+/** A product's strip of mini cards (columnStrip): at most this tall (units), never under STRIP_PX on screen, STRIP_AIR clear above and below. */
+const STRIP_MAX = 14, STRIP_PX = 6, STRIP_AIR = 6
 /** A card's name shrunk to fit its card whole is never drawn smaller than this many CSS px. */
 const SHRUNK_TITLE_PX = 11
 /** The name of a card holding the place, in the strip of its band on the map, in CSS px. */
@@ -262,6 +266,8 @@ export class Renderer {
   private halos: string[] = []
   /** The progress bars on closed faces this frame, with their card, in screen coordinates, for tests. */
   private bars: { id: string; box: [number, number, number, number] }[] = []
+  /** The strips of what each closed product's columns hold drawn this frame (columnStrip): a box per column, its tone and cards. */
+  private strips: { id: string; groups: { tone: string; n: number; box: [number, number, number, number] }[] }[] = []
   private shown: (BitmapText | Sprite)[] = []
   private glyphTex = new Map<Glyph, Texture>()
   private iconSprites = new Map<string, Sprite>()
@@ -305,7 +311,7 @@ export class Renderer {
   /** This frame's open containers' bands and the strips along their edges, in screen coordinates: a chip sits in a gutter, never on them. */
   private frames: [number, number, number, number][] = []
   /** This frame's open cards' header bands in screen coordinates, each with its node, for tests. */
-  private bands: { i: number; r: [number, number, number, number] }[] = []
+  private bands: { i: number; r: [number, number, number, number]; fill?: number }[] = []
 
   /** Whether open card i's header band was drawn on the last frame: an open card whose band is not drawn reads as ground. */
   bandDrawn(i: number): boolean { return this.bands.some(b => b.i === i) }
@@ -369,7 +375,7 @@ export class Renderer {
     // Read-only, for the browser test: a card's corner radius on screen (a link's tick meets it past its curve).
     Object.assign(window, { __zbCorner: (id: string) => { const i = this.tree.byId.get(id); return i == null ? null : this.cornerOf(i).r } })
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbStrips: () => this.strips, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r, fill: b.fill })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -502,8 +508,9 @@ export class Renderer {
    */
   private tallItem(was: number): { node: number; h: number } | null {
     const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
-    // An item with no quotes keeps its own shape: drawn tall, its few words would leave most of the face empty.
-    if (i <= 0 || this.tree.children[i].length || !this.data[i].quotes.length || this.cam.h < this.cam.w * 1.25) return null
+    // An item with no quotes is drawn tall too: in its own shape it left 155 px of the cards holding it under it, a stray
+    // band and the next card's top (council R23 O4, 390 "Retry sends with backoff"). Its face reads from its top.
+    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
     const [x, y, w, h] = this.screenRect(i)
     // Dragged so its top has left the map, it is its own card again and the cards below it are drawn (a phone's item
     // dragged up left a blank stage).
@@ -713,21 +720,35 @@ export class Renderer {
   }
 
   /**
-   * Whether card i lies beside a desktop's column landing: the place is a column of a landscape product (not one read by
-   * width) and card i, outside it, is in the same product (another column or one of its cards).
+   * Whether card i lies beside the place, in its product, where the place is a column (not on a portrait phone, whose column
+   * landing is one column wide) or an epic: another column or a card of one, an epic's sibling. It recedes (ASIDE), so the
+   * place reads as the place (council R23 F5/F6: 1440 Later's neighbours, 200%'s This month, 390 Sync's open siblings
+   * were as bright as it).
    */
   private asideColumn(i: number): boolean {
     const P = this.place, kind = P > 0 ? this.data[P].kind : ''
-    if ((kind !== 'horizon' && kind !== 'done') || !this.outside(i)) return false
-    const product = this.tree.parent[P]
-    return !this.tree.nodes[product].size && this.tree.isAncestor(product, i)
+    const column = (kind === 'horizon' || kind === 'done') && this.cam.h < this.cam.w * 1.25
+    if ((!column && kind !== 'epic') || !this.outside(i)) return false
+    const product = this.productOf(P)
+    return product > 0 && this.tree.isAncestor(product, i)
   }
 
-  /** Whether the column holding aside card i (asideColumn), or i itself, is cut by the map's left or right edge. */
+  /** The product holding card i, or 0. */
+  private productOf(i: number): number {
+    let a = i
+    while (a > 0 && this.data[a].kind !== 'product') a = this.tree.parent[a]
+    return a
+  }
+
+  /**
+   * Whether aside card i (asideColumn) is cut by the map's left or right edge: the card beside the place that holds it (a
+   * column beside a column, a card beside an epic in its column), else the column holding it.
+   */
   private asideCut(i: number): boolean {
-    const product = this.tree.parent[this.place]
+    const level = this.tree.parent[this.place], product = this.productOf(this.place)
     let c = i
-    while (c > 0 && this.tree.parent[c] !== product) c = this.tree.parent[c]
+    while (c > 0 && this.tree.parent[c] !== level) c = this.tree.parent[c]
+    if (c <= 0) for (c = i; c > 0 && this.tree.parent[c] !== product; ) c = this.tree.parent[c]
     const r = this.screenRect(c)
     return mapPart(r, this.cam.w, this.cam.h)[2] < r[2] - 0.5
   }
@@ -1303,10 +1324,14 @@ export class Renderer {
     this.footOf.clear()
     this.nameOf.clear()
     this.bars = []
+    this.strips = []
     this.halos = []
     this.stuck = null
     this.sums = []
     this.bodies.clear()
+    // Whether a name lies under the minimap is the drawn cards' alone: a first pass's larger name that the second pass
+    // (draw) shrank clear of it does not leave the minimap faded.
+    this.fading = false
   }
 
   /**
@@ -1441,12 +1466,14 @@ export class Renderer {
     }
     const mark = peek ? this.peekSpot([x, y, w, h]) : null
     const tint = peek && !mark
-    // At a desktop's column landing the columns beside the place, and their cards, recede a tenth: the place reads as the
-    // place (1440 Later drew Later and its neighbours at one brightness).
+    // Where a column (off a phone) or an epic is the place, what lies beside it in its product recedes to ASIDE: the place
+    // reads as the place (1440 Later drew Later and its neighbours at one brightness).
     // One the map's side cuts (1440 This week's Later) recedes further: it reads as the neighbour past the edge.
     const aside = this.asideColumn(i)
     const cutAside = aside && this.asideCut(i)
-    if (aside) alpha *= ASIDE
+    // Once, on the outermost card beside the place: its cards draw at its strength, not at it twice over (0.72 squared
+    // settled the names of 1920 This month's cut This week epic's items to nothing).
+    if (aside && !this.asideColumn(this.tree.parent[i])) alpha *= ASIDE
     this.drawnStamp[i] = this.frameNo
     if (this.innerShown(i) <= 0.02) this.cards.push({ i, r: [x, y, w, h], peek: !peek ? null : tint ? 'tint' : 'icon', aside, cut: cutAside })
     else this.bands.push({ i, r: [x, y, w, headerShare(this.tree, i) * h] })
@@ -1610,7 +1637,10 @@ export class Renderer {
     const fits = y + summary + (n ? head + rows : 0)
     // An item no quote cites says so under its summary, where the face has room for it (council R22 Y2: a 1440 face had
     // 180 px blank under its summary).
-    const none = !n && fits + head + f.H * 1.2 <= bottom, need = fits + (none ? head + f.H * 1.2 : 0)
+    // A short face (a phone's, 200%) drops the line's heading first, then draws the line alone NONE_TUCK units closer under
+    // the summary and as much into the face's foot pad (council R23 A5: 390, 320 and 200% said nothing, 40 units free).
+    const none: 'head' | 'line' | '' = n ? '' : fits + head + f.H * 1.2 <= bottom ? 'head' : fits + f.H * 1.2 <= bottom + 2 * NONE_TUCK ? 'line' : ''
+    const need = fits + (none === 'head' ? head : 0) + (none ? f.H * 1.2 : 0) - (none === 'line' ? 2 * NONE_TUCK : 0)
     const level = (!n || legible) && fits <= bottom ? 3
       : n && legible && y + rowH(0) + (n > cols ? moreH : 0) <= bottom ? 2
       : n && f.H * kk >= META_PX && y + moreH <= bottom ? 1 : 0
@@ -1693,7 +1723,7 @@ export class Renderer {
     const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
     const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r), this.productShare() / k)
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
-    const gy = top + (two ? 10 + 2 * size * 1.2 + 4 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
+    const gy = top + (two ? 8 + 2 * size * 1.2 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
     const footS = this.footSize(i, k, foot)
     const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
@@ -1737,6 +1767,64 @@ export class Renderer {
     return this.insideMemo.size
   }
   private insideMemo = { frame: -1, size: 0 }
+
+  /** Product i's columns that hold cards, in order (not Done): their tone and how many cards each holds (model.ts insideText's counts). */
+  private stripGroups(i: number): { tone: string; n: number }[] {
+    return this.tree.children[i].filter(c => this.data[c].kind === 'horizon' && this.tree.children[c].length).map(c => ({ tone: this.data[c].tone, n: this.tree.children[c].length }))
+  }
+
+  /**
+   * The height (units) of the mini cards, and the room under them over the bar, every closed product of the portfolio draws its strip in (columnStrip): from the
+   * least room any of them has between its words (goal, line of what it holds) and its bar, a third of it up to
+   * STRIP_MAX; 0 where that room is too small for one, or a card would draw them under STRIP_PX. One grid shows one face.
+   */
+  private stripSize(): { h: number; under: number } {
+    if (this.stripMemo.frame !== this.frameNo) {
+      let room = Infinity, k = Infinity, any = false
+      const gl = this.goalLines(), is = this.insideSize()
+      for (const c of this.tree.children[0]) {
+        const d = this.data[c], f = this.facePart(c, true)
+        if (d.kind !== 'product' || this.innerShown(c) > 0.02 || !f) continue
+        const face = this.productFace(c, f.k, f.lw, f.lh, f.p), W = f.lw - f.p.l - f.p.r
+        const lines = gl > 0 ? Math.min(face.two ? 2 : 3, this.fitsLines(d.goal, face.gs, W), face.lines) : 0
+        if (!lines) { room = 0; continue }
+        any = true
+        room = Math.min(room, face.room - lines * face.gs * 1.2 - (is > 0 ? INSIDE_GAP + is * 1.2 : 0))
+        k = Math.min(k, f.k)
+      }
+      const h = any ? Math.min(STRIP_MAX, room / 3) : 0
+      const ok = h * k >= STRIP_PX && room >= h + 2 * STRIP_AIR
+      this.stripMemo = { frame: this.frameNo, h: ok ? h : 0, under: ok ? (room - h) / 2 : 0 }
+    }
+    return this.stripMemo
+  }
+  private stripMemo = { frame: -1, h: 0, under: 0 }
+
+  /**
+   * A closed product's strip of what its columns hold, in the room between its words (to `top`, units) and its bar (from
+   * `bottom`): a mini card per card in each column, in its column's colour, the columns apart (council R23 O3: 90 px blank
+   * on each 1920 portfolio card). The cards narrow where a long column needs it, never under square; none where they would.
+   */
+  private columnStrip(i: number, o: Box, lx: number, W: number, top: number, bottom: number) {
+    // At one height over the bar on every card, so a row's strips line up as its bars do.
+    const { h, under } = this.stripSize(), groups = this.stripGroups(i)
+    if (!h || !groups.length || !this.shows(i, 'title') || bottom - top < h + 2 * STRIP_AIR) return
+    const n = groups.reduce((s, g) => s + g.n, 0), gap = h * 0.4, apart = h * 1.4
+    const w = Math.min(h * 1.6, (W - (n - groups.length) * gap - (groups.length - 1) * apart) / n)
+    if (w < h) return
+    const y = o.y + (bottom - under - h) * o.k, g = this.bodies, r = Math.min(h * 0.3, 3 / o.k) * o.k, rec: { tone: string; n: number; box: [number, number, number, number] }[] = []
+    let x = o.x + lx * o.k
+    for (const { tone, n: m } of groups) {
+      const color = COLORS[tone as keyof typeof COLORS] as number, x0 = x
+      for (let k = 0; k < m; k++) {
+        g.roundRect(x, y, w * o.k, h * o.k, r).fill({ color, alpha: 0.28 * o.alpha }).stroke({ width: 1, color, alpha: 0.85 * o.alpha, alignment: 1 })
+        x += (w + gap) * o.k
+      }
+      rec.push({ tone, n: m, box: [x0, y, x - gap * o.k - x0, h * o.k] })
+      x += (apart - gap) * o.k
+    }
+    if (o.alpha > 0.5) this.strips.push({ id: this.data[i].id, groups: rec })
+  }
 
   /** goalLines with every product's foot at `foot` CSS px least where given, else at its own (footPxAt). */
   private goalLinesAt(foot?: number): number {
@@ -1853,8 +1941,8 @@ export class Renderer {
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) {
       if (p.none && lines > 0) {
-        this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
-        this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + head })
+        if (p.none === 'head') this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + (p.none === 'head' ? head : -NONE_TUCK) })
       }
       return true
     }
@@ -2225,7 +2313,7 @@ export class Renderer {
         // that size in the part that shows, whole or not at all. A name that does not fit one line takes two: cut to one
         // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
-        titled(size, top + (two ? 10 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
+        titled(size, top + (two ? 8 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         // A card the map's foot cuts to less than a line of its name keeps its icon and place across, its name stepped down to
         // the line that shows (320 portfolio: Trailhead's 28 px under its siblings' 27 px names was a 13 px label).
         for (let s = size * 0.95; edge && !this.shows(i, 'title') && s * o.k >= PARENT_PX; s *= 0.95) titled(s, top + 12, 1, this.titleColor(o))
@@ -2255,6 +2343,7 @@ export class Renderer {
         // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
         const is = this.insideSize()
         if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
+        if (lines > 0 && !cut) this.columnStrip(i, o, p.l, W, gy + lines * gs * 1.2 + (is > 0 ? INSIDE_GAP + is * 1.2 : 0), gy + f.room)
         tail(size, true)
         break
       }
@@ -2404,7 +2493,7 @@ export class Renderer {
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k, { x: fx, y: fy } = frame
     // Only a band painted keeps chips off it (this.frames): a strip too thin for its name is not drawn, nor walls off a gutter.
-    const fill = () => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + bh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + bh).closePath()
+    const fill = (fh = bh) => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + fh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + fh).closePath()
       .fill({ color: bandFill(tone), alpha: band }) }
     const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
@@ -2474,7 +2563,9 @@ export class Renderer {
       // Never a wordless remnant of a band at the map's top too thin to name it.
       if (fy + bh < 12) return
     }
-    fill()
+    // A column's band is filled once its words are laid out: to them and BAND_AIR_PX more (below the switch).
+    if (d.kind !== 'horizon') fill()
+    let wordsU = hh
     const base = { ...o, wrap: LW - 16, lx: 9 }
     // A name that does not fit its line shrinks (to four fifths, not under the band's floor), then takes a second line
     // where the band has room, before it is cut short. Its size and lines are the whole band's (`full` units, the band
@@ -2527,10 +2618,16 @@ export class Renderer {
         // or two, not under its floor (bandGoal).
         // At the size the product's row of columns shares (bandRow): a column the map cuts keeps it, whole or not at all.
         const name = this.bandRow(i) / o.k, used = titled(name, 4, LW - 18, undefined, true)
-        if (!this.shows(i, 'htitle')) break
         const fl = this.goalFloor(i, o.k, hh), subS = Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl))
         // Its goal under its name by NAME_OVER at least: a name too small to stand over a goal at its floor leaves it to Details.
         const top = goalUnder(name, subS, fl), s = top == null ? 0 : this.bandGoal(this.tree.parent[i], top, fl, hh)
+        // Where its words end, in band units, on the whole band: a neighbour the map's side cuts, its name not drawn, ends
+        // where it would have, so a row's bands end alike.
+        {
+          const two = this.fitsLines(d.goal, s, LW0 - 18) > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9
+          wordsU = top == null ? 4 + name * 1.2 : Math.max(4 + name * 1.2, (two ? GOAL_TWO_Y : 38 + (subS - s) * 0.6) + (two ? 2 : 1) * s * 1.2)
+        }
+        if (!this.shows(i, 'htitle')) break
         // The window ("30 Nov–6 Dec") sits right of the name on its baseline, at most SUB_K of the name's size (it never
         // competes with it: "Jul to Sep" was 34 px beside a 40 px "Q3 2027"), sized to the room left beside it, where that
         // is at least its floor and 11 px, 6 px clear of the name and SUB_PAD_PX in from the band's edge, or, in a band too
@@ -2589,6 +2686,14 @@ export class Renderer {
         if (side && 9 + used + 8 + (this.width(note, !!d.blockers) * z(foot)) / FONT_PX > LW - 9) break
         this.text(i, 'hfoot', note, { ...base, size: z(foot), color: d.blockers ? COLORS.warn : meta, ly: footY, right: true, lx: LW - 9, wrap: room, bold: !!d.blockers, whole: true })
       }
+    }
+    // A column's band ends BAND_AIR_PX under its words, not at its layout's depth: 1440 Q3 2027's band stood 120 px empty
+    // under "1 epic, 5 items" (council R23 F8). Its cards stay where they are, on the column's body; chips keep off the
+    // whole band as before (this.frames), so a link's stub at 200% Q3 stays a stub, not a chip in the freed strip.
+    if (d.kind === 'horizon') {
+      const fh = Math.min(bh, wordsU * o.k + BAND_AIR_PX), b = this.bands.findLast(b => b.i === i)
+      fill(fh)
+      if (b) b.fill = fh
     }
     // A band whose name is not drawn (past an edge of the map, under the minimap, too long for the part that shows) is named
     // by a label pinned in the part that shows (pinName): a column wheeled into and panned, a 320 phone's epic band wider
@@ -3376,6 +3481,8 @@ type Pads = { l: number; t: number; r: number; b: number; cut: boolean; below: b
 const CUT_PAD_PX = 6
 /** A product card the map's edge cuts to its pinned label keeps its bar and foot with this much of it in view both ways, CSS px. */
 const CUT_FACE_PX = 120
+/** How far under its words a column's band ends, in px (header). */
+const BAND_AIR_PX = 24
 /** The insets of a closed face at scale k, CUT_PAD_PX on each side that is cut. */
 function facePads(k: number, cut: { l: boolean; t: boolean; r: boolean; b: boolean }): Pads {
   const c = CUT_PAD_PX / k

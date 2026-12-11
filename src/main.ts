@@ -725,6 +725,15 @@ class App implements Ctx {
     renderReader(this.reader, src, cited, () => this.closeReader())
     this.reader.hidden = false
     document.body.classList.add('reading')
+    // On a desktop the selected card (else the place) eases out from under the reader, whole left of it, smaller where
+    // it must be, its top kept (council R23 O5: 1440's reader covered the open item's right third).
+    const sel = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
+    const room = this.reader.getBoundingClientRect().left - this.stageEl.getBoundingClientRect().left - 16
+    const [rx, ry, rw] = sel > 0 ? this.rectOf(sel) : [0, 0, 0], { x, y, z, w } = this.cam
+    if (sel > 0 && !matchMedia(PHONE).matches && room > 200 && (rx + rw - x) * z + w / 2 > room) {
+      const z2 = Math.min(z, (room - 16) / rw)
+      this.aimAt(this.where().at(-1)!, () => [rx + rw / 2 + (w / 2 - room / 2 - 8) / z2, ry - ((ry - y) * z) / z2, z2])
+    }
     this.reader.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true })
   }
 
@@ -1102,6 +1111,9 @@ class App implements Ctx {
       const say = `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
+      // Where it would do nothing (the whole portfolio shown, nothing selected) it is off, as Back is (council R23 O7).
+      const v = this.portfolioView(), now = this.view()
+      ;(fit as HTMLButtonElement).disabled = !product && !now.selected && Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
     }
   }
 
