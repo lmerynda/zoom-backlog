@@ -619,7 +619,9 @@ try {
   await page.waitForFunction(() => window.__zb.flying(), null, { timeout: 2000 }).catch(() => {}); await settle()
   const placed = (await here()).at(-1)
   await page.setViewportSize({ width: 1440, height: 560 })
-  await page.waitForTimeout(300)
+  // Once the view has come to rest: a loaded run draws few frames as the window changes (one in 300 ms, the item 8 px off
+  // the map's top still on its way).
+  await page.waitForTimeout(300); await settle()
   check('a height-only resize fits the item gone to again, whole in what is left, still the place', placed === 'i:sync-merge' && await wholeInClear(page, 'i:sync-merge') && (await here()).at(-1) === 'i:sync-merge', `${placed} ${(await page.evaluate(() => window.__zb.cardRect('i:sync-merge'))).map(Math.round)}`)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForTimeout(300)
@@ -2734,8 +2736,9 @@ try {
       const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
       await tap('#details [data-act="drop"]')
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
-      // The keyboard on its Undo holds the notice while the landing settles and it is measured (a loaded run takes over 5 s).
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      // The keyboard on its Undo (a key, then its focus: a focus that shows) holds the notice while the landing settles and
+      // it is measured (a loaded run takes over 5 s).
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       await rest7(p)
       const n = await noteBox(p)
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
@@ -4172,7 +4175,7 @@ try {
       const ghost = { open: await p.evaluate(() => document.getElementById('dock').classList.contains('open')), changes: (await harbor()).changes.at(-1).seq - before, note: await p.locator('#undo-note').isVisible() }
       check(`R8 phone ${vp.width}: a tap on the folded grip opens the sheet and nothing under the finger once it is open`, ghost.open && ghost.changes === 0 && !ghost.note, JSON.stringify(ghost))
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       // Round ten L5: it now sits in the open sheet, under its tabs, off the map and clear of Fit.
       const r = await p.evaluate(() => { const b = id => document.getElementById(id).getBoundingClientRect(); const n = b('undo-note'), d = b('dock'), f = b('zoom-fit'), s = b('stage'), t = b('dock-tabs'); return { underTabs: Math.round(n.top - t.bottom), inSheet: n.top >= d.top && n.bottom <= d.bottom, offMap: n.top >= s.bottom, clearOfFit: n.top >= f.bottom + 4 || n.left >= f.right + 4, right: Math.round(d.right - n.right) } })
       await shot8(p, `P1-notice-${vp.width}`)
@@ -5310,7 +5313,7 @@ try {
       const p = await open9({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:export-menu')
       await p.locator('#details [data-act="drop"]').click()
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
-      await p.locator('#undo-note [data-act="undo-note"]').focus()
+      await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
       await rest9(p)
       const c = await p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note').getBoundingClientRect()
@@ -6115,6 +6118,8 @@ try {
     {
       const p = await open11('z200', '?in=p:harbor&at=i:tablet-crash')
       await change11(p, () => p.locator('#details [data-act="done"]').click())
+      // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after11(p)
       const v = await look11(p, ['p:harbor', 'i:tablet-crash']), l = await link11('z200', 'in=p:harbor&at=i:tablet-crash', 'p:harbor'), pr = v.r['p:harbor']
       check('R11 K1 200%: Mark done from the product rests on the product\'s link frame, the card revealed, no stage past its edges', v.here === 'p:harbor' && v.sel === 'i:tablet-crash' && near11(pr, l.r['p:harbor']) && pr[0] + pr[2] >= v.W - 14.5 && pr[1] + pr[3] >= v.H - 0.5, `${say11(v)}; link ${JSON.stringify(l.r['p:harbor'])} on ${v.W}x${v.H}`)
       await shot11(p, 'K1-200-marked-done')
@@ -6272,6 +6277,9 @@ try {
       for (const [size, id] of [['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
         const p = await open11(size, `?in=${id}`)
         await groom('month'); await after11(p)
+        // Measured once the groomer's notice has gone: while it shows, an item open on a phone stops above it (round
+        // twenty-three O1).
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after11(p)
         const v = await look11(p, [id]), l = await link11(size, `in=${id}`, id)
         if (v.here !== id || !near11(v.r[id], l.r[id])) bad.push(`${size} ${id}: ${say11(v)}; link ${say11(l)}`)
         await groom('week'); await after11(p)
@@ -6445,6 +6453,8 @@ try {
       await shot12(p, `P2-${size}-sheet-open`)
       await change12(p, () => p.locator('#details select[data-act="move"]').selectOption('month'))
       await p.locator('#sheet-grip').click(); await after12(p)
+      // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
+      await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after12(p)
       const closed = await look12(p, ['i:export-menu', 'h:harbor:month'])
       const q = await open12(size, '?in=h:harbor:month&at=i:export-menu'), link = await look12(q, ['i:export-menu', 'h:harbor:month']); await q.context().close()
       check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:export-menu' && near12(closed.r['i:export-menu'], link.r['i:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
@@ -12085,6 +12095,379 @@ try {
     }
   }
   // ======== end Round twenty-two PLACE
+
+  // ======== Round twenty-three NAV (council A1, A2, A4, N1, N3, O1, O2): a go-to names its card by id, so a live change laid
+  // out on the way, at a rest or mid-ease lands where the user chose; an open search reads the backlog as it now is; the
+  // room a notice takes is given back after a live change under it; a live change laid out never stops the frame loop; your
+  // own change's Undo notice makes its room on every path; a groomer's notice keeps an item landing clear; an Undo notice
+  // whose change was undone elsewhere says so.
+  {
+    const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
+    const touch23 = size => !!sizes23[size][1].touch
+    const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
+    const open23 = async (size, q) => {
+      const [viewport] = sizes23[size], touch = touch23(size)
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      const p = await ctx.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
+      await rest23(p)
+      return p
+    }
+    const again23 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p) }
+    const groom23 = (ops, why) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r23-nav', reason: `R23 NAV ${why}`, ops }) })
+    const move23 = (id, from, to) => ({ op: 'item.update', id, before: { horizon: from }, after: { horizon: to } })
+    const undo23 = c => api(`/api/products/harbor/changes/${c.seq}/undo`, { method: 'POST' })
+    const state23 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', address: decodeURIComponent(location.search), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), details: document.querySelector('#details .title')?.textContent ?? '', selected: window.__zb.selected() }))
+    const diff23 = (a, b) => Object.keys(a).filter(k => a[k] !== b[k]).map(k => `${k} ${a[k]} -> ${b[k]}`)
+    // Whether the swap of a live change touching `id` came while the view was on its way (a flight or a rest's ease).
+    const watch23 = (p, id) => p.evaluate(i => { window.__mid23 = null; const tick = () => { if (window.__zb.lit(8000).includes(i)) { window.__mid23 = window.__zb.flying(); return } requestAnimationFrame(tick) }; requestAnimationFrame(tick) }, id)
+    const notes23 = p => p.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), r = id => { const e = document.getElementById(id); if (e.hidden || !e.getClientRects().length || e.parentElement?.id !== 'stage') return null; const b = e.getBoundingClientRect(); return [b.left - s.left, b.top - s.top, b.width, b.height] }; return { notice: r('notice'), note: r('undo-note') } })
+    const swipe23 = async (p, x, y, dx) => {
+      const cdp = await p.context().newCDPSession(p)
+      let T = Date.now() / 1000
+      const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+      await t('touchStart', [x, y]); for (let s = 1; s <= 10; s++) { T += 0.016; await t('touchMove', [x + (dx * s) / 10, y]) } T += 0.016; await t('touchEnd')
+      await cdp.detach()
+    }
+    // A pinch spread at a phone's ceiling, or a wheel notch at 200%: the ceiling's notice docks over the map's top.
+    const ceiling23 = async (p, size, x, y) => {
+      if (!touch23(size)) { await p.mouse.move(x, y); await p.mouse.wheel(0, -100); return }
+      const cdp = await p.context().newCDPSession(p), t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: d ? [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] : [] })
+      await t('touchStart', 30); for (let k = 1; k <= 8; k++) { await t('touchMove', 30 + (45 * k) / 8); await p.waitForTimeout(25) } await t('touchEnd', 0)
+      await cdp.detach()
+    }
+    const pick23 = async (p, size, q) => {
+      if (touch23(size)) { await p.locator('#btn-search').tap() } else await p.keyboard.press('/')
+      await p.locator('#search input').fill(q)
+      const opt = p.locator('#search [role=option]').first()
+      await opt.waitFor()
+      if (touch23(size)) { const b = await opt.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2) } else await p.keyboard.press('Enter')
+    }
+
+    // A1: at 390 a search's flight from Trailhead to "Prefix matching in search", a groomer's move of the unrelated "Weekly
+    // digest" laid out 45 ms into it, landed on ?in=i:search-highlight with Details offering that card's edits (the aim named
+    // its card by its index in the old layout). From a search tap (phones) or Enter (200%, 1440), the change landing at
+    // several points of the flight: the crumbs, the address, Details and the selection are those of the same pick with no
+    // change; at least one change per size lands mid-flight.
+    for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+      const p = await open23(size, '?in=p:trailhead'), runs = [], bad = []
+      await pick23(p, size, 'prefix'); await rest23(p)
+      const control = await state23(p)
+      let mid = 0
+      // A negative delay sends the change that long before the pick: it is laid out early in the flight.
+      for (const delay of [-450, -300, -150, 0, 80]) {
+        await again23(p, '?in=p:trailhead')
+        await watch23(p, 'i:digest')
+        let c = delay < 0 ? await groom23([move23('digest', 'later', 'week')], 'A1 flight') : null
+        if (delay < 0) await p.waitForTimeout(-delay)
+        await pick23(p, size, 'prefix')
+        if (delay >= 0) { await p.waitForTimeout(delay); c = await groom23([move23('digest', 'later', 'week')], 'A1 flight') }
+        const lit = await p.waitForFunction(() => window.__mid23 != null, null, { timeout: 8000 }).then(() => true, () => false)
+        await rest23(p)
+        const s = await state23(p), m = await p.evaluate(() => window.__mid23), d = diff23(control, s)
+        if (m) mid++
+        const r = `${delay} ms${m ? ' mid-flight' : ''}${!lit ? ' (never arrived)' : ''}${d.length ? `: ${d.join('; ')}` : ''}`
+        runs.push(r); if (d.length || !lit) bad.push(r)
+        await undo23(c)
+      }
+      if (!mid) bad.push(`no change landed mid-flight: ${runs.join(' | ')}`)
+      check(`R23 A1 ${size}: a search's go-to that a groomer's change is laid out on mid-flight lands on the card picked, its crumbs, address, Details and selection as with no change`, !bad.length, bad.join(' | ') || `${control.address}; ${runs.join(' | ')}`)
+      await p.context().close()
+    }
+
+    // A1: a rest mid-ease (390: a swipe from This week to This month, the change laid out as the view eases onto the page):
+    // the rest is the page the swipe chose, at its spot, as with no change.
+    {
+      const runs = [], bad = []
+      const p = await open23('p390', '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox(), sx = box.x + box.width * 0.8, sy = box.y + box.height * 0.5
+      await swipe23(p, sx, sy, -200); await rest23(p)
+      const control = await state23(p), top0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+      let mid = 0
+      // The finger moves, the change is sent, and the finger lifts some ms later: the change, laid out about half a second
+      // after it is sent, lands as the finger is still down or as the view eases onto the page (timed from the send, not
+      // from the touches, which take over a second to send on a loaded run).
+      for (const delay of [150, 250, 350, 450, 550]) {
+        await again23(p, '?in=h:harbor:week')
+        await watch23(p, 'i:digest')
+        const cdp = await p.context().newCDPSession(p)
+        let T = Date.now() / 1000
+        const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
+        await t('touchStart', [sx, sy]); for (let k = 1; k <= 10; k++) { T += 0.016; await t('touchMove', [sx - 20 * k, sy]) }
+        const c = await groom23([move23('digest', 'later', 'month')], 'A1 ease')
+        await p.waitForTimeout(delay)
+        T = Date.now() / 1000; await t('touchMove', [sx - 200, sy]); T += 0.016; await t('touchEnd')
+        await cdp.detach()
+        await p.waitForFunction(() => window.__mid23 != null, null, { timeout: 8000 }).catch(() => {})
+        await p.waitForTimeout(300); await rest23(p)
+        const s = await state23(p), m = await p.evaluate(() => window.__mid23), r0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        if (m) mid++
+        const d = diff23(control, s), dy = r0[1] - top0[1], dx = r0[0] - top0[0]
+        const r = `${delay} ms${m ? ' mid-ease' : ''}: ${s.here} at (${dx.toFixed(1)}, ${dy.toFixed(1)})${d.length ? `: ${d.join('; ')}` : ''}`
+        runs.push(r); if (d.length || Math.abs(dx) > 1 || Math.abs(dy) > 1) bad.push(r)
+        await undo23(c)
+      }
+      if (!mid) bad.push(`no change landed mid-ease: ${runs.join(' | ')}`)
+      check('R23 A1 390: a swipe to This month that a groomer\'s change is laid out on mid-ease rests on This month at its spot, as with no change', !bad.length, bad.join(' | ') || runs.join(' | '))
+      await p.context().close()
+    }
+
+    // A2: at 1440 a search for "Weekly digest" kept offering it after the groomer dropped it; Down emptied the list under "1
+    // match" and Enter closed the search on Harbor Notes. An open search runs again as the backlog changes: the active option
+    // kept by what it names, the count and the list together; "Nothing matches." once the last match goes.
+    {
+      const p = await open23('d1440', '?in=p:harbor'), seen = {}
+      const look = () => p.evaluate(() => ({ open: !document.getElementById('search').hidden, rows: [...document.querySelectorAll('#search [role=option]')].map(o => o.querySelector('.r-title').textContent), active: document.querySelector('#search [role=option].on .r-title')?.textContent ?? null, activedescendant: document.querySelector('#search input').getAttribute('aria-activedescendant'), count: document.querySelector('#search .r-count').hidden ? '' : document.querySelector('#search .r-count').textContent, empty: document.querySelector('#search .empty')?.textContent ?? '' }))
+      await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest'); await p.waitForTimeout(200)
+      seen.before = await look()
+      const c = await groom23([{ op: 'item.update', id: 'digest', before: { status: 'open' }, after: { status: 'dropped' } }], 'A2 drop')
+      await p.waitForFunction(() => !window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      seen.dropped = await look()
+      await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300)
+      seen.enter = await look()
+      await undo23(c)
+      if (!seen.enter.open) { await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest') }
+      await p.waitForFunction(() => !!window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      seen.back = await look()
+      // The active option kept by what it names as the list changes round it: "sync", an option active, then a
+      // groomer's rename of another match (an item with no "sync" in its summary) puts it out of the list.
+      await p.locator('#search input').fill('sync'); await p.waitForTimeout(200)
+      const listed = (await look()).rows, first = (await api('/api/products/harbor')).items.find(i => listed.includes(i.title) && !/sync/i.test(i.summary))
+      const k = first && listed.at(-1) !== first.title ? listed.length - 1 : 0
+      for (let j = 0; j < k; j++) await p.keyboard.press('ArrowDown')
+      await p.waitForTimeout(100)
+      const s0 = await look()
+      const r = first ? await groom23([{ op: 'item.update', id: first.id, before: { title: first.title }, after: { title: 'Renamed by the R23 check' } }], 'A2 rename') : null
+      await p.waitForFunction(n => [...document.querySelectorAll('#search [role=option] .r-title')].length !== n, s0.rows.length, { timeout: 8000 }).catch(() => {})
+      await p.waitForTimeout(300)
+      const s1 = await look()
+      if (r) await undo23(r)
+      seen.kept = { active: [s0.active, s1.active], count: [s0.count, s1.count], rows: [s0.rows.length, s1.rows.length] }
+      const ok = seen.before.rows.length === 1 && seen.dropped.open && !seen.dropped.rows.length && seen.dropped.empty === 'Nothing matches.' && !seen.dropped.count && !seen.dropped.activedescendant
+        && seen.enter.open && seen.enter.empty === 'Nothing matches.' && seen.back.rows.length === 1 && seen.back.count === '1 match' && seen.back.active === seen.back.rows[0]
+        && !!r && s1.rows.length === s0.rows.length - 1 && s1.active === s0.active && s1.count !== s0.count
+      check('R23 A2 1440: an open search refreshes as the backlog changes: a dropped match leaves for "Nothing matches.", count and active option with it, Enter keeps the search; a match coming back is listed; the active option is kept by what it names', ok, JSON.stringify(seen))
+      await p.context().close()
+    }
+
+    // A4: at 320 the ceiling's notice moved This month's top from 12.8 to 40 px; a groomer's change laid out under it left it
+    // at 40 once both notices went (390: 9.4 px, 200%: 6.4 px). The room is kept off the frame the change keeps, so as the
+    // notices go the view returns to the place's own frame within 1 px.
+    {
+      const runs = [], bad = []
+      for (const size of ['p320', 'p390', 'z200']) {
+        const p = await open23(size, '?in=h:harbor:month'), box = await p.locator('#canvas').boundingBox()
+        const v0 = await p.evaluate(() => window.__zb.view()), r0 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        await ceiling23(p, size, box.x + box.width * 0.49, box.y + Math.max(30, r0[1] + 10)); await p.waitForTimeout(300); await rest23(p)
+        const on = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), hint = (await notes23(p)).notice
+        const c = await groom23([move23('digest', 'later', 'week')], 'A4 hint')
+        await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {})
+        await rest23(p)
+        const during = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
+        await p.waitForFunction(() => document.getElementById('notice').hidden && document.getElementById('undo-note').hidden, null, { timeout: 20000 }).catch(() => {})
+        await p.waitForTimeout(1200); await rest23(p)
+        const v1 = await p.evaluate(() => window.__zb.view()), r1 = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), place = (await state23(p)).here
+        const dy = r1[1] - r0[1], dz = v1.z / v0.z - 1
+        const r = `${size}: top ${r0[1].toFixed(1)} -> ${on[1].toFixed(1)} under the hint${hint ? '' : ' (no hint docked)'}, ${during[1].toFixed(1)} after the change, ${r1[1].toFixed(1)} once both went (zoom ${(dz * 100).toFixed(2)}% off) in ${place}`
+        runs.push(r); if (!hint || on[1] <= r0[1] + 1 || Math.abs(dy) > 1 || Math.abs(dz) > 0.001 || place !== 'h:harbor:month') bad.push(r)
+        await undo23(c)
+        await p.context().close()
+      }
+      check('R23 A4 320, 390, 200%: a groomer\'s change laid out under the ceiling\'s notice gives the notice\'s room back as the notices go: the place\'s top within 1 px of where it rested', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+    // N1: afterDraw read the model a live change is still being laid out from, against the place and the data drawn: two cards
+    // coming back to Harbor while the view is on Trailhead's 2027-Q1 shifted its indices past the data drawn, and the frame loop
+    // stopped on a TypeError. Frames drawn through the change (the pointer moving over the map): no error, and the map still
+    // zooms after it.
+    {
+      const seen = {}, e0 = errors.length
+      const dropped = await groom23(['digest', 'shortcuts'].map(id => ({ op: 'item.update', id, before: { status: 'open' }, after: { status: 'dropped' } })), 'N1 drop')
+      const p = await open23('d1440', '?in=h:trailhead:2027-Q1'), box = await p.locator('#canvas').boundingBox()
+      const back = await groom23(['digest', 'shortcuts'].map(id => ({ op: 'item.update', id, before: { status: 'dropped' }, after: { status: 'open' } })), 'N1 reopen')
+      for (let k = 0; k < 40; k++) await p.mouse.move(box.x + box.width * (0.3 + 0.4 * ((k % 8) / 8)), box.y + box.height * (0.4 + 0.02 * (k % 5)))
+      seen.arrived = await p.waitForFunction(() => window.__zb.children('h:harbor:later').some(c => c.id === 'i:digest'), null, { timeout: 8000 }).then(() => true, () => false)
+      await p.waitForTimeout(300)
+      const z0 = await p.evaluate(() => window.__zb.zoom())
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.keyboard.press('Equal'); await p.waitForTimeout(700)
+      seen.zoomed = +((await p.evaluate(() => window.__zb.zoom())) / z0).toFixed(3)
+      seen.errors = errors.slice(e0)
+      await p.context().close()
+      await undo23(back); await undo23(dropped)
+      check('R23 N1 1440: a live change laid out while frames draw throws nothing, and the map still zooms after it', seen.arrived && !seen.errors.length && seen.zoomed > 1.05, JSON.stringify(seen))
+    }
+
+    // N3, A4: Mark done, Drop, Reopen and Move showed their Undo notice after the view had rested, so the 8 s notice covered
+    // the card's foot at 200% and on phones (a move to Later: the card's foot 56 px under it at 390); and a groomer's change
+    // laid out under it kept the risen view. The card is clear of the notice while it shows (its foot 6 px above it, or its
+    // top at the map's top), and once the notices go the view is the address's frame
+    // (a fresh load of it) within 1 px.
+    {
+      const runs = [], bad = []
+      // Mark done on Export (it goes to Done), or a move of the dark-theme flash to Later (the foot of a long column).
+      const act23 = async (p, size, act) => {
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (act === 'done') { const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click() }
+        else { const m = p.locator('#details [data-act="move"]'); await m.scrollIntoViewIfNeeded(); await m.selectOption('later') }
+        await p.waitForTimeout(600); await rest23(p)
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
+        await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
+      }
+      for (const [size, act, live] of [['z200', 'done', false], ['p390', 'done', false], ['z200', 'move', false], ['p390', 'move', false], ['p320', 'move', false], ['z200', 'move', true], ['p390', 'move', true]]) {
+        const id = act === 'done' ? 'export-menu' : 'dark-flash', p = await open23(size, `?in=h:harbor:week&at=i:${id}`)
+        await act23(p, size, act)
+        const n = await notes23(p), card = await p.evaluate(i => window.__zb.cardRect(i), `i:${id}`)
+        const g = live ? await groom23([move23('digest', 'later', 'week')], 'N3 live') : null
+        if (g) { await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {}); await rest23(p) }
+        const clear = !!n.note && !!card && (card[1] + card[3] <= n.note[1] - 5.5 || card[1] <= 6.5)
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {})
+        // A groomer's notice waiting behind yours says itself as yours goes: wait for it too.
+        await p.waitForTimeout(1500); await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {})
+        await p.waitForTimeout(700); await rest23(p)
+        const after = await p.evaluate(() => ({ view: window.__zb.view(), address: location.search }))
+        const q = await open23(size, after.address), fresh = await q.evaluate(() => window.__zb.view())
+        await q.context().close()
+        const off = (after.view.y - fresh.y) * fresh.z, offX = (after.view.x - fresh.x) * fresh.z, dz = after.view.z / fresh.z - 1
+        const r = `${size} ${act}${live ? ' with a groomer\'s change' : ''}: card foot ${card ? (card[1] + card[3]).toFixed(1) : '?'} (top ${card?.[1].toFixed(1)}) over a notice at ${n.note?.[1].toFixed(1) ?? 'none'}; after ${off.toFixed(1)} px off ${decodeURIComponent(after.address)}`
+        runs.push(r); if (!clear || Math.abs(off) > 1 || Math.abs(offX) > 1 || Math.abs(dz) > 0.001) bad.push(r)
+        if (g) await undo23(g)
+        const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === id)).at(-1)
+        if (mine && (mine.ops[0].after?.status === 'done' || mine.ops[0].after?.horizon === 'later')) await undo23(mine)
+        await p.context().close()
+      }
+      check('R23 N3 200%, 390, 320: Mark done\'s and a move\'s Undo notice makes its room (the card clear of it) and gives it back, a groomer\'s change under it too: the address\'s frame within 1 px', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+    // O1: at 390 ?in=i:sync-queue a groomer's notice docked over the item's foot with no room made, and its foot chip
+    // "blocks: Retry sends with backoff" moved from under the card into its body (320: the notice over "1 more quote"). The
+    // item ends clear of the notice (an open face drawn tall stops above it), its foot chip under it, never in the card; as
+    // the notice goes it is as it was within 1 px. So too after a small swipe has left the view resting a little off the item.
+    {
+      const runs = [], bad = []
+      for (const [size, id, nudge] of [['p390', 'i:sync-queue', 0], ['p320', 'i:sync-queue', 0], ['p390', 'i:sync-merge', 0], ['p390', 'i:sync-queue', -30]]) {
+        const p = await open23(size, `?in=${id}`)
+        // A small swipe first, too short to page: the view rests where it went.
+        if (nudge) { await swipe23(p, 200, 300, nudge); await rest23(p) }
+        const look = () => p.evaluate(i => ({ card: window.__zb.cardRect(i), chips: window.__zb.chipRects().map(c => c.box), view: window.__zb.view() }), id)
+        const a = await look(), below = a.chips.filter(b => b[1] >= a.card[1] + a.card[3] - 0.5).length
+        const c = await groom23([move23('digest', 'later', 'month')], 'O1')
+        await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 8000 }).catch(() => {})
+        await p.waitForTimeout(500); await rest23(p)
+        const n = (await notes23(p)).note, b = await look(), foot = b.card[1] + b.card[3]
+        const under = b.chips.filter(x => x[1] >= foot - 0.5), inside = b.chips.filter(x => x[1] > b.card[1] + 0.5 && x[1] + x[3] < foot - 0.5)
+        const clearOf = !!n && (foot <= n[1] - 5.5 || b.card[1] <= 6.5) && under.every(x => x[1] + x[3] <= n[1] - 0.5)
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 20000 }).catch(() => {})
+        await p.waitForTimeout(700); await rest23(p)
+        const z = await look(), dy = z.card[1] - a.card[1]
+        const r = `${size} ${id}${nudge ? ` after a ${-nudge} px swipe` : ''}: foot ${foot.toFixed(1)} (top ${b.card[1].toFixed(1)}) over a notice at ${n?.[1].toFixed(1) ?? 'none'}, ${under.length} of ${below} foot chips under it, ${inside.length} inside; after ${dy.toFixed(1)} px off`
+        runs.push(r); if (!clearOf || under.length < below || inside.length || Math.abs(dy) > 1) bad.push(r)
+        await undo23(c)
+        await p.context().close()
+      }
+      check('R23 O1 390, 320: an item landing under a groomer\'s notice ends clear of it, its foot chip kept under the card, and is as it was once it goes', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+
+    // O2: at 1440 a move's notice kept "Moved … Undo" after that change was undone elsewhere (the API, another tab); its Undo
+    // met 409 and a second notice drew over it. The notice says the change is undone and offers Redo, which works; an error is
+    // said in its place, never over it.
+    {
+      const p = await open23('d1440', '?in=i:sync-queue'), seen = {}
+      const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
+      await p.locator('#details [data-act="move"]').selectOption('month')
+      await p.waitForFunction(() => /^Moved/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+      await p.locator('#undo-note').hover()
+      seen.moved = await word()
+      const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === 'sync-queue')).at(-1)
+      await undo23(mine)
+      await p.waitForFunction(() => /^Undone/.test(document.getElementById('undo-note').innerText.trim()) || document.getElementById('undo-note').hidden, null, { timeout: 5000 }).catch(() => {})
+      seen.undone = await word()
+      if (seen.undone) { await p.locator('#undo-note button').click(); await p.waitForTimeout(1200) }
+      seen.redone = await word()
+      seen.toast = await p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden ? '' : n.textContent })
+      seen.horizon = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').horizon
+      // Back as it was: the change and its undo and redo undone till sync-queue is in This week.
+      for (let k = 0; k < 3 && (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue').horizon !== 'week'; k++) {
+        const last = (await api('/api/products/harbor')).changes.filter(c => c.undoneBy == null && c.ops.some(o => o.id === 'sync-queue')).at(-1)
+        await undo23(last)
+      }
+      await p.context().close()
+      check('R23 O2 1440: a move\'s notice whose change was undone elsewhere says "Undone … Redo", and its Redo redoes it with no error over it', /^Moved/.test(seen.moved) && /^Undone/.test(seen.undone) && /Redo$/.test(seen.undone) && /^Redone/.test(seen.redone) && !seen.toast && seen.horizon === 'month', JSON.stringify(seen))
+    }
+    // F1: at 1440 an 8 px drag on ?in=i:e-sync named This week and eased from z 19.76 to 6.49, the crumbs and the address
+    // with it (1280, 1366, 1680 too; 18 of 35 nudges at 1440): the landing frame shows the epic's siblings, and the place
+    // was read off the stage alone. A nudge that leaves the place's card holding the map's centre and most of its area
+    // keeps the place, its zoom, its crumbs and its address.
+    {
+      const runs = [], bad = []
+      for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1680, 1050], [1920, 1080]]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+        await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+        const p = await ctx.newPage()
+        p.on('pageerror', e => errors.push(e.message))
+        const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(2), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
+        let left = 0, n = 0
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=i:dark-flash']) {
+          await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p)
+          const a = await look(), box = await p.locator('#canvas').boundingBox()
+          for (const [dx, dy] of [[0, -8], [8, 0], [0, 8], [-8, 0]]) {
+            const x = box.x + box.width * 0.45, y = box.y + box.height * 0.55
+            await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 4 }); await p.mouse.up()
+            await p.waitForTimeout(150); await rest23(p)
+            const b = await look(), d = diff23(a, b)
+            n++
+            if (d.length) { left++; bad.push(`${w} ${q} (${dx},${dy}): ${d.join(', ')}`) }
+          }
+        }
+        runs.push(`${w}: ${left} of ${n} left`)
+        await ctx.close()
+      }
+      check('R23 F1 1280-1920: an 8 px drag on a product\'s, a column\'s, an epic\'s or an item\'s landing keeps its place, zoom, crumbs and address', !bad.length, bad.slice(0, 8).join(' | ') || runs.join(' | '))
+    }
+    // F2: at 200% a card marked done from the product's view rested under its own Undo notice (44-52 px of it covered): the
+    // notice shows first and the view makes its room, the card clear of it.
+    {
+      const p = await open23('z200', '?in=p:harbor&at=i:dark-flash')
+      await p.locator('#tab-details').click()
+      const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
+      await p.waitForTimeout(600); await rest23(p); await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
+      const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:dark-flash'))
+      const foot = card ? card[1] + card[3] : NaN
+      const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === 'dark-flash')).at(-1)
+      if (mine) await undo23(mine)
+      await p.context().close()
+      check('R23 F2 200%: a card marked done from the product\'s view rests clear of its own Undo notice', !!n && foot <= n[1] - 5.5, `card foot ${foot.toFixed(1)} over a notice at ${n?.[1].toFixed(1) ?? 'none'}`)
+    }
+    // F4: after a tap on Undo the focus stayed on Redo and held "Undone … Redo" up for good (still up after 16 s at 390, 320
+    // and 200%). Only the keyboard's focus (one that shows) holds it: tapped or clicked, it goes in its time; reached by the
+    // keyboard, it stays while the keyboard is on it. (A finger's :hover stays on what it tapped: it holds nothing either.)
+    {
+      const runs = [], bad = []
+      for (const size of ['p390', 'p320', 'z200', 'd1440']) {
+        const p = await open23(size, '?in=h:harbor:week&at=i:export-menu')
+        const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
+        await p.waitForFunction(() => /^Marked done/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+        const undo = p.locator('#undo-note [data-act="undo-note"]'), keys = size === 'd1440'
+        if (touch23(size)) await undo.tap(); else if (keys) { await p.keyboard.press('Shift'); await undo.focus(); await p.keyboard.press('Enter') } else { await undo.click(); await p.mouse.move(1, 1) }
+        await p.waitForFunction(() => /^Undone/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
+        const undone = await word(), t0 = Date.now()
+        // Your own notice lasts 8 s on a phone and at 200%, 5 s on a desktop: 12 s is past either.
+        await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 12000 }).catch(() => {})
+        const gone = !(await word()), s = ((Date.now() - t0) / 1000).toFixed(1)
+        runs.push(`${size} ${keys ? 'keyboard' : touch23(size) ? 'tap' : 'click'}: "${undone.slice(0, 24)}…" ${gone ? `gone after ${s} s` : `still up after ${s} s`}`)
+        if (!/^Undone/.test(undone) || gone === keys) bad.push(runs.at(-1))
+        const mine = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu')
+        if (mine.status !== 'open') { const c = (await api('/api/products/harbor')).changes.filter(c => c.undoneBy == null && c.ops.some(o => o.id === 'export-menu')).at(-1); await undo23(c) }
+        await p.context().close()
+      }
+      check('R23 F4 390, 320, 200%, 1440: "Undone … Redo" goes in its time after a tap or a click on Undo, and stays while the keyboard is on it', !bad.length, bad.join(' | ') || runs.join(' | '))
+    }
+  }
+  // ======== end Round twenty-three NAV
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
