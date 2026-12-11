@@ -682,3 +682,16 @@ Fixed in three streams, merged; the full browser suite on the merged tree passed
   its face; a phone column shows its neighbours as dots in the grip; a desktop landing dims the column its edge cuts.
 Not done: a go-to's eased view still names cards by index across a live change; This month's goal can't take a
 second line at 390; the 1440 portfolio row fills a fifth of the stage's height.
+
+# Round twenty-three, 2026-12-10
+
+## Scores
+Opus 8.9, Fable 8.9, Astra 8.8, Neon 9.5. Astra ran again for the first time since round seventeen. Every seat
+rechecks round twenty-two's fixes as fixed (0 of 64 scrolled rests swap place under a live change; notices queue,
+make and give back room) but each finds a new defect on a path the fixes did not cover. Astra: a search flight that
+a live change lands on mid-flight opens another card, and an open search keeps a dropped item. Opus: a phone item
+under a groomer notice gets no room and its foot chip jumps into the card; an Undo notice goes stale after an undo
+made elsewhere and its 409 toast stacks on it. Fable: an 8 px drag on a desktop epic or item landing leaves the
+place and zooms out two to three times (15-18 of 35 nudges at 1280-1680). Neon: the frame loop can throw while a
+live change re-lays the map. Smaller: grip dots crowd a quarter's name at 390, blank in portfolio cards, the reader
+covering the open card, neighbour columns not dimmed, a few chips and insets.

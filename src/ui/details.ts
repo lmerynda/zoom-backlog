@@ -142,11 +142,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
   if (it.status === 'open') {
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { goTo(c); offerUndo({ did: 'Marked done' })(c) }) }, 'Mark done'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { if (c) away(); offerUndo({ did: 'Dropped' })(c) }) } }, 'Drop'),
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { offerUndo({ did: 'Marked done' })(c); goTo(c) }) }, 'Mark done'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),
     )
   } else {
-    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(c => { goTo(c); offerUndo({ did: 'Reopened' })(c) }) }, 'Reopen'))
+    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(c => { offerUndo({ did: 'Reopened' })(c); goTo(c) }) }, 'Reopen'))
   }
 
   // An epic drawn in another horizon (a copy) is that horizon's part of it; its Horizon control still moves the epic's home.
@@ -158,7 +158,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
     // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
     // Focus is on the rebuilt control, in view (it fell to the page, and the phone's sheet scrolled it away for the notice).
-    const moved = (c: Change | null) => { goTo(c); offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c); if (c) document.querySelector<HTMLElement>('#details [data-act="move"]')?.focus() }
+    const moved = (c: Change | null) => { offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c); goTo(c); if (c) document.querySelector<HTMLElement>('#details [data-act="move"]')?.focus() }
     if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(moved); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)

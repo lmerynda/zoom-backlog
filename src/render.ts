@@ -340,6 +340,9 @@ export class Renderer {
    * over it (390 queue at the ceiling: "blocks: Merge edits…" went down onto the card's foot, over "blocks: Retry…"); 6 where none.
    */
   roomAbove(i: number): number { return Math.max(6, this.upRoom.get(i) ?? 0) }
+  private downRoom = new Map<number, number>()
+  /** The same below card i, for its foot chip, which an Undo notice over the map's foot keeps clear (main.ts overNote); 6 where none. */
+  roomBelow(i: number): number { return Math.max(6, this.downRoom.get(i) ?? 0) }
   /** This frame's "N quotes in the details panel" lines, in screen coordinates, for pickMore. */
   private moreLines: { box: [number, number, number, number]; node: number }[] = []
   private now = 0
@@ -512,10 +515,12 @@ export class Renderer {
     // Dragged so its top has left the map, it is its own card again and the cards below it are drawn (a phone's item
     // dragged up left a blank stage).
     if (w < itemOpenAt(this.cam.w)[1] || (!this.anchor && y < -1)) return null
-    const below = this.avoid.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
+    const under = (rs: [number, number, number, number][]) => rs.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
     // It stops a chip's room above the map's foot, as its landing leaves one over it (logic.ts CHIP_ROOM): a link that
     // leaves it has a whole chip there (a phone item once Fit left the map: "blocks: Retry sen…" squeezed in at the top).
-    const bottom = Math.min(this.cam.h - CHIP_ROOM + 12, ...below) - 12
+    // So too above a notice over the map's foot (this.over: 390 ?in=i:sync-queue, a groomer's notice lay over its foot and its
+    // foot chip went into its body).
+    const bottom = Math.min(this.cam.h - CHIP_ROOM + 12, ...under(this.avoid), ...under(this.over).map(b => b - CHIP_ROOM + 12)) - 12
     return bottom - y > h ? { node: i, h: bottom - y } : null
   }
 
@@ -3038,9 +3043,13 @@ export class Renderer {
     const ringOff = this.ringRect(RING_CLEAR)
     if (narrow) {
       // Kept while the place stays: a pinch or a flight under way draws no chip there, and the notice's room is made then.
-      if (this.upPlace !== this.place) { this.upRoom.clear(); this.upPlace = this.place }
+      if (this.upPlace !== this.place) { this.upRoom.clear(); this.downRoom.clear(); this.upPlace = this.place }
       const bh = Math.floor(big * 1.2 + 2 * big * 0.29)
-      for (const [, c] of left) if (c.from[1] <= this.screenRect(c.near)[1] + 0.5) this.upRoom.set(c.near, CARD_CLEAR + bh + CHIP_CLEAR + 2)
+      for (const [, c] of left) {
+        const [, top, , tall] = this.screenRect(c.near)
+        if (c.from[1] <= top + 0.5) this.upRoom.set(c.near, CARD_CLEAR + bh + CHIP_CLEAR + 2)
+        else if (c.from[1] >= top + tall - 0.5) this.downRoom.set(c.near, CARD_CLEAR + bh + CHIP_CLEAR + 2)
+      }
       this.dockChips(left, quotes, floats(0), ringOff, DOCK_GAP, true)
       // A chip docked over its card's top from its side (320 queue: "blocks: Merge edits…" over the card's top right).
       for (const c of this.chips) {
