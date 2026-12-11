@@ -12239,7 +12239,7 @@ try {
       const p = await open23('d1440', '?in=h:atlas-payments:2027-Q3', false)
       const v = await p.evaluate(() => {
         const band = window.__zbBands().find(b => b.id === 'h:atlas-payments:2027-Q3'), r = band.box
-        const frame = window.__zbFrames().find(f => Math.abs(f[0] - r[0]) < 1 && Math.abs(f[1] - r[1]) < 1 && Math.abs(f[2] - r[2]) < 1)
+        const frame = band.fill == null ? null : [r[0], r[1], r[2], band.fill]
         const words = Math.max(...window.__zbText().filter(t => t.id === 'h:atlas-payments:2027-Q3' && /^h(title|goal|sub)$/.test(t.role)).map(t => t.box[1] + t.box[3]))
         return { band: frame ? Math.round(frame[1] + frame[3]) : null, layout: Math.round(r[1] + r[3]), words: Math.round(words) }
       })
