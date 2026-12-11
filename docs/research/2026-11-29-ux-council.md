@@ -695,3 +695,24 @@ made elsewhere and its 409 toast stacks on it. Fable: an 8 px drag on a desktop 
 place and zooms out two to three times (15-18 of 35 nudges at 1280-1680). Neon: the frame loop can throw while a
 live change re-lays the map. Smaller: grip dots crowd a quarter's name at 390, blank in portfolio cards, the reader
 covering the open card, neighbour columns not dimmed, a few chips and insets.
+
+## Status, round twenty-three (after the build)
+Fixed in two streams, merged; the full browser suite on the merged tree passed 1699 checks. A chosen card is named by
+id, so a live change mid-flight, at rest or mid-ease ends on it; an open search follows the backlog; every change's
+Undo notice makes its room (also over a phone item) and turns to "Undone … Redo" when undone elsewhere; an 8 px drag
+keeps the place; a live change can no longer stop the frame loop. Portfolio cards show a strip of mini cards per
+column; neighbours of a column or epic place recede; a long phone grip name keeps its row; the reader eases the open
+item out from under it; Fit is off on the portfolio.
+
+# Round twenty-four, 2026-12-11 (the last round)
+
+## Scores
+Neon 9.7, Opus 9.0, Fable 9.0, Astra 8.8. Three of four seats at 9 or above; the owner capped the loop here. Every
+seat rechecks round twenty-three's fixes as fixed. Still open, ranked by the seats:
+- A desktop drag of 30 px or more on an epic or item landing leaves the place and zooms out at 1280-1680, while 1920
+  keeps even 160 px (Opus, Fable P1): one rule at every width is wanted.
+- A live change between the two clicks of a double-click opens another card (Astra P1).
+- Opening Details on the 390 program portfolio shrinks the cards until no team name shows (Astra P1).
+- After the transcript closes the item keeps its shifted frame; a notice can disagree with the log after an undo and
+  redo arrive in one refresh; 390 program goals under two-line names are cut; neighbours recede too little; empty
+  desktop item faces at epic landings; a tall empty phone item with no quotes; the 1440 portfolio has no strip.
