@@ -6,7 +6,7 @@ import { summarize } from '../src/core/fold.ts'
 import { newId } from '../src/core/ids.ts'
 import { textToLines } from '../src/core/sources.ts'
 import type { Actor, Source, SourceKind } from '../src/core/types.ts'
-import { invert } from '../src/core/undo.ts'
+import { invert, undoReason } from '../src/core/undo.ts'
 import { isoDate, parseChangeRequest } from '../src/core/validate.ts'
 import { Store, type Outcome } from './store.ts'
 
@@ -171,7 +171,7 @@ export function createApp(store: Store, distDir: string): Server {
           if (target.undoneBy !== null) return { ok: false, status: 409, reason: `change ${seq} was already undone by change ${target.undoneBy}` }
           const ops = invert(target)
           if (ops.length === 0) return { ok: false, status: 422, reason: `change ${seq} only adds or grooms sources; that cannot be undone` }
-          return { ok: true, value: { actor: 'user', runId: null, reason: `Undo of change ${seq}: ${target.reason}`, ops, undoes: seq } }
+          return { ok: true, value: { actor: 'user', runId: null, reason: undoReason(target, current.changes), ops, undoes: seq } }
         }))
       }
     }

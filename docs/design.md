@@ -104,43 +104,118 @@ month goals), each with evidence and a reason, and finally marks the sources gro
 standing automation and waits for the user's go.
 
 ## Zoom levels
-1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed.
+1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed. The products are
+   packed toward the map's shape (`layoutJobs`'s stage aspect), so a portrait phone shows two columns of them, names
+   about 14 px, instead of a wide grid in a strip of its screen.
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
-   each with its goal in its band (a quarter's band names its epics), and Done as a slimmer last column whose band counts its finished items. Every column of a product is as tall as its fullest
-   column needs (up to five cards), so little work leaves no tall empty trays. A column stacks up to five cards one
-   wide as row cards (240 x 110 units) from its top, as wide as the column allows, and packs more as base cards. Every
-   column opens by its own width on screen, so all of a product's columns open together: at 1440 x 900 with the dock
-   they are all open at the product's fit, titles at 11 to 14 px. The product's sources are in the details panel.
+   each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
+   scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
+   51 items done": it counts items, not epics) (council
+   round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
+   whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
+   three up to fifteen), and more than fifteen are packed as base cards. Each column is as tall as its own cards need
+   (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
+   wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
+   product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
+   2.2 times a column's name, and its tally sits over its new material on the right. A column's band is 72 of its units:
+   its name at 26, its goal at 22 (shrinking toward its floor before it is cut short), its window beside the name
+   where it fits whole (else only on the closed face and in Details). Every column opens by its cards' width on screen,
+   so all of a product's columns open together, and a product that spans half the view opens at the same widths:
+   80..105 px of row card, smaller than other containers, as a roadmap is read by its bands and its cards' names (9 px
+   and up by then). So the twelve-team program's product of eleven columns opens whole at 1440 x 900 with the dock
+   (column names near 11 px, goals at 10.5, card names near 10), and Fit and Escape step through it; the portfolio's
+   products stay closed faces until one fills half the view (council round three). The product's sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
-4. Epic: its items; `blockedBy` drawn as edges, as at every depth. An item keeps its own horizon (the owner,
+4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
+   every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
+   edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
+   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
-   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text stops growing at 1.25 times
-   a card's base size, and is never larger than leaves a face 460 x 300 units, so zooming further gives the quotes room
-   and a small open card is not crowded; the open face is laid out in the part of the card on screen. Room for one
-   quote, and a line counting the rest, is kept before the summary takes its lines; when none fits, a line says how
-   many quotes are in the details panel. A double-click on a quote card opens the
-   reader at its lines (`Renderer.pickQuote`).
+   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that
+   fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
+   units: everything with quotes at 13 px or more, else one row of quotes at that size (a phone's short face drops the
+   summary and the quotes' heading before a whole quote, so at 390 a quote reads at 14.5 px and its citation at 13),
+   else everything smaller, else the line counting the quotes. Where everything fits with room over, the room is
+   spread under the name, the summary and each quote, and past that the face is centred, so a 1440 or 1920 face is
+   not half empty (council round three). The
+   open face is laid out in the part of the card on screen. Each quote card is as tall as its quote's lines, stacked,
+   or two abreast where that fits more; quotes fill the face before a line counts the rest. A quote card is drawn only with its
+   words: where they would be under their floor, a line says how many quotes are in the details panel, and a card
+   whose open name would be under 9 px (a neighbour cut by the map's edge) keeps its closed face. A click or tap on a quote card opens the
+   reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
-The change log is a side panel at every level, filtered to what is in view, with an Undo button per change.
+The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
+change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
+they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
+log) the notice says "Undone: … · Redo" for the seconds left, and a redo closes it. The map's link chips keep clear of it.
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
-line says where you are and what is selected.
+line says where you are and what is selected. The first arrow in a place selects its first card in reading order (rows
+by their tops, so a product starts at This week, not its short Done column), and Enter on the place itself does the same.
 
 Going in and out (council round two): a double-click, double tap, Enter, a search pick, an Inside button or a link
-lands where the card can be read. An item fits 0.8 of the map and is at least 520 px wide, so its open face is whole
-even on a phone or at 200%, where the item is then wider than the map (`diveView` in `src/zoom/logic.ts`); the
-wheel's ceiling for an item is the larger of 0.95 of the map and that width, and reaching it says once "Nothing
-further in here". A container lands where its cards are about nine tenths open (a product, where its first horizon's
-cards are too), anchored at its top left when that is larger than the map. Escape steps over a level whose view is the
-one already shown. Arrows select only cards that are drawn. A link's `in` is the place fitted and its `at` the card
-selected. Turning a phone refits the place. A move holds the view on the nearest card that stayed put; a move the
-user makes then flies to where the item went, a groomer's does not. While the reader or a dialog is open, no global
+lands where the card can be read, and never larger than the map's clear area: the map less what floats over it (the
+minimap, the map buttons and a sheet laid over it; never the first-visit line, which floats over the map and is no
+part of any fit, so a first visit is fitted as a return visit is and the line going at the first touch, wheel or key
+moves nothing (council round six)), as a band across above and below them or a band down beside them,
+whichever shows the card larger, and of those showing it about as large (within a tenth) the one that puts it nearest
+the stage's middle; in its area the card sits as near the stage's middle as the area allows, and on a portrait map (a
+phone) at the area's top, so what follows it fills the rest rather than the wordless bands holding it (council rounds
+three and four; `clearAreas` and `diveView` in `src/zoom/logic.ts`, `landing` in `src/main.ts`, measured from the
+page). An item fits 0.8 of that area and is 520 px wide where there is room, never more than it is whole in (a phone
+with its sheet open), and never wider than the clear width less 12 px a side, so its open face and ring are whole on a phone or at 200% (it
+opens at 0.8 of a narrow map); the wheel's ceiling for an item is the larger of 0.95 of the map and 520 px, so a phone
+zooms on to give the open face's quotes their room, and reaching it says once "Nothing further in here". A container
+lands whole where its cards are about nine tenths open there (a product where it is open, its columns drawn whole,
+and its first column's cards are about nine tenths open; a column reads at 100 px of row card); else across its whole width, top first, where they are open that way; else (a
+product on a phone, a program's roadmap on a small window) on its first column, which is then selected, so the
+crumbs and Details name it; a card whose first card has none of its own (an epic on a small window) lands across the clear
+width less 6 px a side where its inside is drawn about three quarters there, else on its first card,
+never wider than the map. On a map that reads products by width (a phone, 200%: `readShape`) every landing inside a
+product, the product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
+landing above it; an epic there wraps its items to the map's width, two across on every phone and at 200%
+(`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
+there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
+or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
+spot. The layout changes only then or on a go-to, never mid-gesture; a drag never changes the zoom, the place or the
+layout (council round nine). A product named outright (a search pick, its crumb, an Inside row) is the place even where
+its columns cannot be read: it lands whole, and on a phone the sheet opens on its Details, whose Inside list names its
+horizons (council round four). The card a go-to lands on is the place the crumbs, Details and the live line name
+while it flies and until the view is zoomed (a drag, its glide or a key's step at the same zoom keeps the place while
+any of it is on the map; a zoom makes the deepest card filling the view the place, followed down the branch under
+the zoom's anchor, the pointer a wheel turns at or a pinch's centre, and a card goes on to be the place only once it
+spans half the clear width or its siblings are mostly off screen; `findPlace` in `src/zoom/logic.ts`, council round
+six). A landing still flying when the stage changes (the
+crumbs' row appearing, a sheet opening, the Fit button's font loading) is aimed again; a link's place, until moved.
+During a gesture (a finger or the mouse down, a wheel turning, a pinch) nothing is refitted: the world stays pinned
+to the page, so a tap selects the card that was under the finger at touch-down and a notch zooms by its usual step.
+When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
+Touch on a phone is one model, a row per kind of place (`TOUCH` and `touchRest` in `src/zoom/camera.ts`, council round
+twenty): a drag rests on a page, the place it began at or a card beside it that lands at its zoom across the map (the
+portfolio alone; the products one under another; a product's columns; a column's epics; an epic's items). Across, a
+carousel goes on to the next page past a quarter of the width or on a flick (48 px or more, let go faster than 0.3 px/ms
+between the finger's last two moments), else springs back; the portfolio and a product, one page wide, always spring
+back to their landing x. Down and up every page scrolls freely between its top and its foot and rests where let go, never
+further back than where the drag began; it goes on to the row that way only once the finger has taken it half the map
+past where it rests (a page taller than the map: its foot, or top, past mid-map), resting at that page's top (or foot).
+A desktop drag from an open item rests on an item's open face, or on the epic's landing where the epic is then the place.
+Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
+whole product the view is in (its label says "Fit: the whole product in view"), then the whole portfolio ("Fit: everything in view").
+The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at
+least 1.15 times larger, across its width, top first, to be read by panning down. Arrows select only cards that are
+drawn. A click on a link's chip at the map's edge goes to the card it names. A link's `in` is the place
+fitted and its `at` the card selected (with `at` alone, a place too large to read lands on its first column,
+selected). Turning a phone lays the portfolio out again toward the map's new shape (`layoutJobs` takes the map's
+aspect) and refits the place. A move holds the view on the nearest card that stayed put; a move, Mark done, Reopen, undo
+or redo the user makes then flies to the card it changed (the selection when it was one of them) unless it is whole
+on screen already, a groomer's does not. A wheel notch zooms by about an eighth. A short or narrow map (under 520 px
+tall or 600 px wide) keeps only Fit of the map buttons, as a touch phone does. While the reader or a dialog is open, no global
 key acts behind it. On a phone, a search pick with the sheet folded focuses its grip; with the sheet on Changes it
 brings Details forward first.
 
@@ -150,24 +225,39 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
 - Cards tinted from their colour into the dark with a lighter edge, a soft shadow, and an icon for what they are
   (bolt for this week, calendar for this month, hourglass for later, a check for done, layers for an epic, a quest
   marker for an item, a lock for a blocked one). An open container has a header band; its children arrive as a wave
-  outward from where the zoom is aimed.
+  outward from where the zoom is aimed. A band's name is never drawn over 40 px (its other words in step), a name that
+  does not fit shrinks to four fifths, then takes a second line where the band has room, before it is cut short; band
+  words cut by the map's edge are not drawn, and once a card inside is the place, the bands around it lose their words.
 - One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
   quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
-- Words on the map are drawn whole or not at all once the view rests: card text under 7.5 px is not drawn, and a fade
+- Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
+  (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
+  drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units, and a column band's dates, goal
+  or tally 16, and where the band or foot has room each grows to its floor (a foot by up to 15%, a band line up to
+  its name's size) rather than vanish, so a product's whole fit at 1440 keeps Done's "1 item finished", the dates,
+  the goals and "blocked by 1". A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
 - The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
   watched landing on the map; products and epics carry a progress bar of their finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
+- The dock gives Details the height its card needs, up to two thirds, and Changes the rest (240 px or more); a panel
+  cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
   dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
 - Phones (below 700 px wide): the map takes the whole width; the dock is a sheet at the foot, folded to a grip that
-  names what Details shows and opening to half the screen with Details and Changes as two tabs; the bar is one row
+  names what Details shows and opening to half the screen with Details and Changes as two tabs (the grip folds to
+  a Map button beside them, so the card is named once, in Details); the bar is one row
   of Search, ? and More (Back, Forward, Add material, New product) and, below 900 px, a second row for the place;
   the reader fills the screen; no minimap; touch targets 44 px. `src/ui/layout.ts` moves the buttons, ids kept.
+- The map buttons (+, − and Fit) sit on the map's foot only on a map 800 px wide or more. On a narrower map every
+  corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
+  grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
+  toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
+  map is ever under it.
 - Short or narrow screens (200% zoom, below 600 px tall): Details and Changes are tabs so Details gets the dock,
-  no minimap, and the breadcrumbs keep the last two names whole and fold the rest into "…".
+  no minimap, and the breadcrumbs keep the last two names on one line, a long one ending in "…", and fold the rest into "…".
 - First visit: one line over the stage says how to zoom, dive and find the keys, gone for good on the first
   scroll, click or key. `?` (the key or the bar's button) opens Help: the keys, and each colour and icon in words
   (`src/ui/help.ts`).

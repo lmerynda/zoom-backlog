@@ -1,8 +1,9 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
-import type { Evidence, Horizon, Item, ProductState } from '../core/types.ts'
+import type { Change, Evidence, Horizon, Item, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { horizonName, isQuarter, moveTargets, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
+import { undoNotice } from './undonote.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -20,14 +21,29 @@ function field(label: string, ...kids: (Node | string)[]) { return h('div', { cl
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
+/** Whether a card is a quarter's column, which says what it holds ("1 epic, 3 items") where another column says its goal. */
+const quarterOf = (d: NodeData) => d.kind === 'horizon' && !!d.horizon && isQuarter(d.horizon)
+
 /**
  * What a card is, in words: its kind, where it sits and its foot line ("Epic, This week, 3 items"). A kind
- * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item".
+ * that is the card's own name (the Done column) is not said twice: "Done, 1 finished item". A quarter says what it
+ * holds once: "Quarter, 1 epic, 3 items" (it said "Horizon, 1 epic or item" over "1 epic, 3 items").
  */
 export function cardWords(d: NodeData): string {
   const where = d.kind === 'item' || d.kind === 'epic' ? (d.sub === 'open' && d.horizon ? horizonName(d.horizon) : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]) : ''
-  const kind = KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
-  return [kind, where, d.foot, d.alert].filter(Boolean).join(', ')
+  const kind = quarterOf(d) ? 'Quarter' : KIND_WORD[d.kind] === d.title ? '' : KIND_WORD[d.kind]
+  return [kind, where, quarterOf(d) ? d.goal : d.foot, d.alert].filter(Boolean).join(', ')
+}
+
+/**
+ * What a card is and where, in two or three words ("Item, Later", "Horizon, Harbor Notes"): what a phone's folded sheet
+ * grip says of the card it names, which a screen reader heard as a bare "button" after Show.
+ */
+export function kindPlace(ctx: Ctx, d: NodeData | null): string {
+  if (!d || d.kind === 'root') return ''
+  if (d.kind === 'item' || d.kind === 'epic') return [KIND_WORD[d.kind], d.sub === 'open' && d.horizon ? horizonName(d.horizon) : STATUS_WORD[d.sub as keyof typeof STATUS_WORD]].filter(Boolean).join(', ')
+  const product = ctx.backlog.products.find(p => p.id === d.productId)?.name
+  return [quarterOf(d) ? 'Quarter' : d.kind === 'done' ? 'Done column' : KIND_WORD[d.kind], d.kind === 'product' ? null : product].filter(Boolean).join(', ')
 }
 
 /**
@@ -39,19 +55,38 @@ function inside(ctx: Ctx, d: NodeData) {
   const i = bl.tree.byId.get(d.id)
   const kids = i == null ? [] : bl.tree.children[i]
   if (!kids.length) return null
-  return field('Inside', h('ul', { class: 'plain inside' }, ...kids.map(c => {
+  // One full-width row per card: its name on the first line, what it is and where it sits on the second, a
+  // product's or horizon's goal on a third (zoom-in-architecture's Inside list).
+  return field(`Inside · ${kids.length}`, h('ul', { class: 'plain inside' }, ...kids.map(c => {
     const k = bl.data[c]
-    return h('li', null, h('button', { class: 'link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) }, k.title),
-      h('span', { class: 'muted' }, ` ${cardWords(k)}`),
-      (k.kind === 'product' || k.kind === 'horizon') && k.goal ? h('p', { class: 'muted' }, k.goal) : null)
+    const goal = (k.kind === 'product' || k.kind === 'horizon') && k.goal && !quarterOf(k) ? k.goal : null
+    return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
+      h('span', { class: 'i-title' }, k.title),
+      h('span', { class: 'i-meta' }, cardWords(k)),
+      goal && h('span', { class: 'i-goal' }, goal)))
   })))
+}
+
+/**
+ * An epic's open items that sit in other horizons than its home, drawn there under the epic's part: one row each,
+ * like Inside, that flies to the item where it is. The map's foot counts them ("1 elsewhere").
+ */
+function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
+  const bl = ctx.backlog
+  const away = st.items.filter(c => c.parentId === epic.id && c.status === 'open' && c.horizon !== epic.horizon)
+    .map(c => bl.tree.byId.get(itemId(c.id))).filter((i): i is number => i != null).map(i => bl.data[i])
+  if (!away.length) return null
+  return field(`Elsewhere · ${away.length}`, h('ul', { class: 'plain inside' }, ...away.map(k =>
+    h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
+      h('span', { class: 'i-title' }, k.title),
+      h('span', { class: 'i-meta' }, cardWords(k)))))))
 }
 
 function itemLink(ctx: Ctx, st: ProductState, id: string) {
   const it = st.items.find(i => i.id === id)
   if (!it) return h('span', { class: 'muted' }, id)
   const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+  return h('button', { class: 'link', type: 'button', 'data-node': `i:${id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -60,11 +95,15 @@ let editing: Editing | null = null
 
 function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const pid = st.product.id
+  // Every change made here (Mark done, Drop, Reopen, a move, Rename) says what it did and where to, with an Undo, over the map.
+  const offerUndo = (did: { did: string; tail?: string; next?: string }) => (c: Change | null) => { if (c) undoNotice({ title: it.title, tail: '', next: null, ...did }, pid, c.seq, (p, seq) => void ctx.undo(p, seq)) }
   const parent = it.parentId ? st.items.find(i => i.id === it.parentId) : null
   const inEpic = !!parent && parent.kind === 'epic' && parent.status === 'open'
   const send = (reason: string, before: Partial<Item>, after: Partial<Item>) => ctx.send(pid, { actor: 'user', runId: null, reason, ops: [{ op: 'item.update', id: it.id, before, after }] })
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
+  // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
+  const controls = h('div', { class: 'row' })
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -73,32 +112,41 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // Whoever focuses the rebuilt editor (this panel, or the app giving focus back) finds the caret where it was.
     input.addEventListener('focus', () => input.setSelectionRange(ed.start, ed.end), { once: true })
     const save = async () => {
+      if (ed.saving) return
       const next = input.value.trim()
       if (!next || next === it.title) { cancel(); return }
       // Against the title as it is now: a rename that landed while typing is replaced knowingly, not refused.
       ed.saving = next
-      if (!(await send(`Renamed "${it.title}"`, { title: it.title }, { title: next }))) ed.saving = undefined
+      const c = await send(`Renamed "${it.title}"`, { title: it.title }, { title: next })
+      if (!c) { ed.saving = undefined; return }
+      offerUndo({ did: 'Renamed', tail: 'to', next })(c)
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
+    controls.replaceChildren(h('div', { class: 'actions' },
+      h('button', { type: 'button', 'data-act': 'save-title', onclick: () => void save() }, 'Save'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'cancel-title', onclick: cancel }, 'Cancel')))
     if (ed.from !== it.title) note.textContent = `Renamed to "${it.title}" while you were typing. Your draft is kept: Enter saves it over that, Escape keeps the new name.`
     if (focus) input.focus()
   }
   const edit = h('button', { class: 'ghost', type: 'button', 'data-act': 'edit-title', onclick: () => openEditor({ itemId: it.id, from: it.title, draft: it.title, start: 0, end: it.title.length }, true) }, 'Rename')
+  controls.append(edit)
   // A rename in progress survives the panel being rebuilt (a live change, a refresh): same editor, same draft.
   if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
   else editing = null
 
   const actions = h('div', { class: 'actions' })
+  // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
+  const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
   if (it.status === 'open') {
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }) }, 'Mark done'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }) }, 'Drop'),
+      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { offerUndo({ did: 'Marked done' })(c); goTo(c) }) }, 'Mark done'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),
     )
   } else {
-    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }) }, 'Reopen'))
+    actions.append(h('button', { type: 'button', 'data-act': 'reopen', onclick: () => void send(`Reopened "${it.title}"`, { status: it.status }, { status: 'open' }).then(c => { offerUndo({ did: 'Reopened' })(c); goTo(c) }) }, 'Reopen'))
   }
 
   // An epic drawn in another horizon (a copy) is that horizon's part of it; its Horizon control still moves the epic's home.
@@ -108,11 +156,12 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     if (to === it.horizon) return
     const why = `Moved "${it.title}" to ${horizonName(to)}`
     // An item keeps its own horizon: one in an epic moves alone and keeps its place among the epic's items; a loose one goes to the end of the horizon.
-    // Once moved, the view flies to the card in its new place, where it glows; focus stays on this control.
-    const follow = (ok: boolean) => { if (ok) ctx.select(itemId(it.id), true) }
-    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(follow); return }
+    // Once moved, the view follows the card to its new place (main.ts followMove), where it glows; focus stays on this control.
+    // Focus is on the rebuilt control, in view (it fell to the page, and the phone's sheet scrolled it away for the notice).
+    const moved = (c: Change | null) => { offerUndo({ did: 'Moved', tail: `to ${horizonName(to)}` })(c); goTo(c); if (c) document.querySelector<HTMLElement>('#details [data-act="move"]')?.focus() }
+    if (inEpic) { void send(why, { horizon: it.horizon }, { horizon: to }).then(moved); return }
     const rank = Math.max(0, ...st.items.filter(i => i.horizon === to && i.status === 'open' && !i.parentId).map(i => i.rank)) + 1
-    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(follow)
+    void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
   const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
@@ -122,15 +171,20 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
-    h('div', { class: 'row' }, edit),
-    copy && h('p', { class: 'muted copy-part' }, `${copy.count} of ${copy.total} ${copy.total === 1 ? 'item' : 'items'} in ${horizonName(copy.here)} · Epic home: ${horizonName(it.horizon)}`),
+    controls,
+    // "Epic in This month, 3 of 5 here in This week": where the epic lives (a link there), then this part of it.
+    copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
+      h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
+      `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     inside(ctx, d),
+    !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
     actions,
     it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
-    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain' }, ...it.blockedBy.map(b => h('li', null, itemLink(ctx, st, b))))),
-    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain' }, ...blocks.map(b => h('li', null, itemLink(ctx, st, b.id))))),
+    // Each row knows its sentence ("Design fraud rules blocks"), which it says when a stub lights it (focusLink).
+    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, b))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, b.id))))),
     field('Where this comes from', quotes(ctx, st, it.evidence)),
   ]
 }
@@ -138,11 +192,208 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 /** The card Details last showed: another card starts at the top of the panel, a live re-render of the same one keeps its scroll. */
 let shownId: string | null = null
 
+/** The fade at a scrolled panel's foot (style.css .panel::after): a row under it reads as cut. */
+const FADE_PX = 44
+
+/** What a search found on a card: a quote (its source and first line) or a source in Material (no line). */
+let found: { cardId: string; sourceId: string; from: number | null; shown: boolean } | null = null
+
+/** Lights a quote or a source on a card the next time Details shows it, until Details shows another card. */
+export function markFound(cardId: string, sourceId: string, from: number | null) { found = { cardId, sourceId, from, shown: false } }
+
+function lightFound(root: HTMLElement, d: NodeData | null) {
+  if (!found) return
+  if (d?.id !== found.cardId) { if (found.shown) found = null; return }
+  const sel = found.from == null ? `.sources button[data-source="${CSS.escape(found.sourceId)}"]` : `button.quote[data-source="${CSS.escape(found.sourceId)}"][data-lines^="${found.from}-"]`
+  const el = root.querySelector<HTMLElement>(sel)
+  el?.classList.add('found')
+  // The first time, the panel scrolls (only the panel, never the page) to bring it into sight: its whole row (a source's
+  // kind, date and "not groomed" pill too), clear of the fade at the panel's foot.
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (el && scroller && !found.shown) {
+    const r = (el.closest('li') ?? el).getBoundingClientRect(), b = scroller.getBoundingClientRect()
+    if (r.bottom > b.bottom - FADE_PX || r.top < b.top) scroller.scrollTop += r.top - b.top - 24
+  }
+  found.shown = true
+}
+
+/**
+ * Scrolls the panel holding `el` (only the panel, never the page) so `el` is whole in the part of it on screen: under its
+ * top and its sticky heading (its scroll-padding), above the fade at its foot and the viewport's foot, 8 px clear. `around`
+ * (a log row, a quote's list item) comes whole into view with it where the room holds it. Show focused the Details heading
+ * at y -199 above a 320 sheet starting at 347; a log Undo's Redo sat at 596-640 under a 568 px screen.
+ */
+export function revealInPanel(el: HTMLElement, around: Element[] = headed(el)) {
+  const panel = el.closest<HTMLElement>('.panel')
+  if (!panel) return
+  const s = getComputedStyle(panel), p = panel.getBoundingClientRect()
+  const top = Math.max(0, p.top + panel.clientTop + (parseFloat(s.scrollPaddingTop) || 0)) + 8
+  const bottom = Math.min(innerHeight, p.top + panel.clientTop + panel.clientHeight) - FADE_PX
+  const by = (r: { top: number; bottom: number }) => r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0
+  const rs = [el, ...around].map(e => e.getBoundingClientRect()), a = { top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) }
+  panel.scrollTop += a.bottom - a.top <= bottom - top ? by(a) : by(rs[0])
+}
+
+/** A Details heading comes into sight with the chips over it ("Item", "Horizon"): a strip of them was left under a phone's tabs. */
+const headed = (el: HTMLElement): Element[] => el.matches('h2.title') && el.previousElementSibling?.matches('.chips') ? [el.previousElementSibling] : []
+
+/**
+ * Focuses `el` whole in sight in its panel (revealInPanel): a focus Show, search or a notice places is never off screen.
+ * A row of Details (a quote a search found, a source, the first quote, a lit link) goes under the card's heading pinned at
+ * the panel's top (revealUnderTitle), as a "+1 link" stub's row does: after a quote search the 1440 heading was cut 5 px
+ * under the panel's top, and at 200% and 390 scrolled away with "Epic" or a link 4 px under the tabs.
+ */
+export function focusInPanel(el: HTMLElement | null | undefined, around?: Element) {
+  if (!el) return
+  const details = el.closest<HTMLElement>('#details')
+  if (details && !el.matches('h2.title')) revealUnderTitle(details, el, around ?? el.closest('li') ?? el)
+  else revealInPanel(el, around ? [around] : undefined)
+  el.focus({ preventScroll: true })
+}
+
+/** The card whose heading Details keeps pinned at its top (a route focused one of its rows), until Details shows another. */
+let pinnedOn: string | null = null
+
+/**
+ * What may be left cut under the pinned heading when `row` is shown, as rects: Details' fields, each whole; or, `fine`,
+ * the field that holds the row as its head (its label and the rows before the row, together) apart from the row, so a
+ * later row can stand under the heading with all before it out of sight (320: a second quote's heading fell to one line,
+ * cut mid-word, the quote before it half under it). The heading itself is never one.
+ */
+function parts(root: Element, row: Element, fine: boolean): DOMRect[] {
+  const prev = fine ? row.previousElementSibling : null
+  const field = prev ? [...root.children].find(e => e !== row && e.contains(row)) : undefined
+  return [...root.children].filter(e => !e.matches('h2.title')).map(e => {
+    const r = e.getBoundingClientRect()
+    return e === field && prev ? new DOMRect(r.left, r.top, r.width, prev.getBoundingClientRect().bottom - r.top) : r
+  })
+}
+
+/**
+ * Pins Details' heading at its panel's top and scrolls the panel (only the panel) so `row`, which holds `el`, is whole
+ * under it: with its field's heading ("Blocks", "Where this comes from") 8 px under it where the row fits so, the row
+ * itself in any case, clear of the fading foot and the viewport's foot. No field is left cut by the pinned heading's foot
+ * (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs): it goes out of sight where the row stays
+ * whole, else it comes whole into sight where the row stays clear of the fade. A phone's heading takes two lines where
+ * that leaves no field cut, else one (320: the lit "Blocks" row's field cut under a two-line heading).
+ */
+function revealUnderTitle(root: HTMLElement, el: HTMLElement, row: Element) {
+  const scroller = root.closest<HTMLElement>('.panel')
+  if (!scroller) return
+  pinnedOn = shownId
+  root.classList.add('pin-title')
+  root.classList.remove('pin-one')
+  root.classList.toggle('pin-room', scroller.scrollHeight > scroller.clientHeight + 1 || root.classList.contains('pin-room'))
+  const title = root.querySelector<HTMLElement>('h2.title'), at = scroller.scrollTop
+  /** How far the panel scrolls, and whether that leaves no field cut under the heading. */
+  const plan = (fine = false) => {
+    const b = scroller.getBoundingClientRect()
+    const top = b.top + scroller.clientTop + (title?.offsetHeight ?? 0), foot = Math.min(innerHeight, b.bottom) - FADE_PX
+    const r = row.getBoundingClientRect()
+    const head = el.closest('.field')?.querySelector('.label')?.getBoundingClientRect().top ?? r.top
+    const most = scroller.scrollHeight - scroller.clientHeight
+    const reach = (d: number) => Math.min(most, Math.max(0, at + d)) - at
+    let by = r.bottom > foot || head < top || r.top < top ? reach(Math.min(r.top - top - 8, Math.max(head - top - 8, r.bottom - foot))) : 0
+    const cut = parts(root, row, fine).find(c => c.top - by < top - 0.5 && c.bottom - by > top + 0.5)
+    if (!cut) return { by, whole: true, short: 0 }
+    const down = reach(cut.bottom - top), up = reach(cut.top - top)
+    if (cut.bottom - down <= top + 0.5 && r.top - down >= top) return { by: down, whole: true, short: 0 }
+    if (cut.top - up >= top - 0.5 && r.bottom - up <= foot) return { by: up, whole: true, short: 0 }
+    // The panel's foot came first: the room it lacks to take what is cut out of sight above the row.
+    return { by, whole: false, short: r.top - (cut.bottom - top) >= top ? Math.ceil(at + cut.bottom - top - most) : 0 }
+  }
+  root.style.removeProperty('--pin-more')
+  const two = () => !!title && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5 + 12
+  let p = plan()
+  // One line where two leave a field cut (320: a lit "Blocks" row keeps its field's label in sight so).
+  if (!p.whole && two()) { root.classList.add('pin-one'); p = plan(); if (!p.whole) root.classList.remove('pin-one') }
+  // Else a later row stands under the heading with its field's head and the rows before it out of sight, the panel
+  // scrolling as far as that needs (200%: the second of two quotes); one line only where two cannot.
+  if (!p.whole) {
+    p = plan(true)
+    if (!p.whole && p.short > 0 && root.classList.contains('pin-room')) { root.style.setProperty('--pin-more', `${p.short}px`); p = plan(true) }
+    if (!p.whole && two()) { root.classList.add('pin-one'); p = plan(true) }
+  }
+  scroller.scrollTop = at + p.by
+}
+
+/** Focuses the first quote Details lists (the way on from a card's "N quotes in the details panel" line); false when it lists none. */
+export function focusFirstQuote(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote')
+  focusInPanel(q, q?.closest('li') ?? undefined)
+  return !!q
+}
+
+/** Focuses the quote a search found on the card Details shows (markFound), whole in sight; false when Details lists none. */
+export function focusFound(root: HTMLElement): boolean {
+  const q = root.querySelector<HTMLElement>('button.quote.found')
+  focusInPanel(q)
+  return !!q
+}
+
+/** The link a "+1 link" stub lit in Details: the card Details shows and the far card's id, until Details shows another card. */
+let litLink: { cardId: string; id: string } | null = null
+
+/** The far card of the link Details has lit on card `cardId` (a stub's first tap showed it), or null: where the next tap goes. */
+export function litLinkOn(cardId: string): string | null { return litLink?.cardId === cardId ? litLink.id : null }
+
+/**
+ * Lights the row naming card `id` in Details' Blocked by or Blocks list as a whole sentence, both ends together, run on as
+ * one line of text: "Design fraud rules blocks Automate refund flow", the far card's name its link (390 Payments Q3: the
+ * row said only "Automate refund flow", the item it leaves named 242 px up, scrolled away, while the map ringed its folded
+ * epic; then the subject sat on a grey line of its own over a blank band). Every other relation reads as a sentence too,
+ * without the lit row's box; one row is lit at a time (a second stub tap on the same card lit a second row and gave two
+ * elements the id link-says). Returns the row's button, or null.
+ */
+function lightLink(root: HTMLElement, id: string): HTMLElement | null {
+  const el = root.querySelector<HTMLElement>(`ul.links button[data-node="${CSS.escape(id)}"]`)
+  const li = el?.closest('li')
+  if (!el || !li) return null
+  for (const o of root.querySelectorAll('ul.links .found')) o.classList.remove('found')
+  for (const o of root.querySelectorAll('ul.links [aria-describedby="link-says"]')) o.removeAttribute('aria-describedby')
+  root.querySelector('#link-says')?.removeAttribute('id')
+  for (const ul of root.querySelectorAll('ul.links')) ul.classList.add('sentences')
+  for (const row of root.querySelectorAll<HTMLElement>('ul.links li')) if (!row.querySelector('.says')) row.prepend(h('span', { class: 'says' }, `${row.dataset.says ?? ''} `))
+  li.classList.add('found')
+  el.classList.add('found')
+  li.querySelector('.says')!.id = 'link-says'
+  el.setAttribute('aria-describedby', 'link-says')
+  return el
+}
+
+/**
+ * Lights and focuses the row of Details' Blocked by or Blocks list naming card `id` (the way on from a link's "+1 link"
+ * stub on card `cardId`, which Details shows), scrolling the panel to it clear of its fading foot; false when Details
+ * lists no such link. The row stays lit while Details shows that card, a live re-render too.
+ */
+export function focusLink(root: HTMLElement, cardId: string, id: string): boolean {
+  const el = lightLink(root, id)
+  if (!el) return false
+  litLink = { cardId, id }
+  // The card's heading stays pinned at the panel's top over the lit row (320 Payments Q3: "Design fraud rules" was
+  // scrolled to y -52 while the map showed its epic): the row goes under it, not under the panel's top.
+  focusInPanel(el, el.closest('li')!)
+  return true
+}
+
 export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
+  fillDetails(root, ctx, d)
+  root.dataset.says = kindPlace(ctx, d)
+  lightFound(root, d)
+  const lit = !!litLink && litLink.cardId === d?.id
+  // A live re-render keeps the heading pinned while Details shows the card whose row a route focused.
+  root.classList.toggle('pin-title', !!d && pinnedOn === d.id)
+  if (!root.classList.contains('pin-title')) { root.classList.remove('pin-room', 'pin-one'); root.style.removeProperty('--pin-more') }
+  if (lit) lightLink(root, litLink!.id)
+}
+
+function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (d?.kind !== 'item' && d?.kind !== 'epic') editing = null
   const id = d?.id ?? ''
   if (id !== shownId) {
     shownId = id
+    litLink = null
+    pinnedOn = null
     const scroller = root.closest<HTMLElement>('.panel') ?? root
     scroller.scrollTop = 0
   }
@@ -175,7 +426,8 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, d.foot), ...nodes([inside(ctx, d)]))
+    const q = quarterOf(d)
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([inside(ctx, d)]))
     return
   }
   // Product
@@ -187,7 +439,7 @@ export function renderDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
-      h('li', null, h('button', { class: 'link', type: 'button', onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
+      h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
         h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
   )
 }

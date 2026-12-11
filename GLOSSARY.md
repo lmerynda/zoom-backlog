@@ -10,3 +10,7 @@
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.
 - **Groom pass**: one run of the groomer over a product; its changes share a run id.
+- **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
+  by the address's `in`.
+- **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view
+  rests, a selection outside the place's column (or product) is let go, and the address is written from both.

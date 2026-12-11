@@ -2,6 +2,7 @@
 // in-memory fixture of three invented products. State is a fold over each product's change log, as in
 // docs/design.md, so edits, undo and live events behave like the real thing. Run: node scripts/fake-server.mjs [port]
 import { createServer } from 'node:http'
+import { undoReason } from '../src/core/undo.ts'
 
 const PORT = Number(process.argv[2] ?? process.env.PORT ?? 5190)
 
@@ -344,7 +345,7 @@ const server = createServer(async (req, res) => {
       // As server/app.ts: a change that only adds or grooms sources has nothing to undo.
       const ops = inverse(log, target)
       if (!ops.length) throw new Refused(422, `change ${seq} only adds or grooms sources; that cannot be undone`)
-      return send(res, 200, append(log, { actor: 'user', runId: null, reason: `Undid #${seq}: ${target.reason}`, ops }, seq))
+      return send(res, 200, append(log, { actor: 'user', runId: null, reason: undoReason(target, log.changes), ops }, seq))
     }
     send(res, 404, { error: 'not found' })
   } catch (e) {
