@@ -8,6 +8,9 @@ change, the groomer's or yours, is in the change log with one-click Undo.
 - Run: `npm install`, `npx vite build`, then `BACKLOG_DATA=<data folder> node server/main.ts` (port 5190, or `PORT`).
   The data folder lives outside the repo: transcripts are private. This repo holds source only; how and where it is
   deployed (data folder, start script, network address) is kept with the deployment, never committed here.
+  There is no sign-in, so it listens on 127.0.0.1 only; `HOST=<address>` opts in to another address. It answers only
+  requests addressed to localhost, an IP address or `HOST`, refuses any request a browser marks as coming from another
+  site (Origin), and takes JSON bodies only as `content-type: application/json`.
 - Develop: the server as above plus `npx vite` (port 5191, proxies /api).
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.

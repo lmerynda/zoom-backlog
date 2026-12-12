@@ -1,3 +1,4 @@
+import { isIPv6, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { createApp } from './app.ts'
 import { Store } from './store.ts'
@@ -12,5 +13,10 @@ if (!dataDir) {
 
 const store = new Store(dataDir)
 await store.load()
-const server = createApp(store, process.env.BACKLOG_DIST ?? join(import.meta.dirname, '..', 'dist'))
-server.listen(port, () => console.log(`zoom-backlog listening on ${port}, data in ${dataDir}`))
+// There is no sign-in and the transcripts are private: only this PC by default. HOST opts in to another address.
+const host = process.env.HOST || '127.0.0.1'
+const server = createApp(store, process.env.BACKLOG_DIST ?? join(import.meta.dirname, '..', 'dist'), host)
+server.listen(port, host, () => {
+  const { address } = server.address() as AddressInfo
+  console.log(`zoom-backlog listening on http://${isIPv6(address) ? `[${address}]` : address}:${port}, data in ${dataDir}`)
+})

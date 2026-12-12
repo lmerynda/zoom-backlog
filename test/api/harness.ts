@@ -25,17 +25,21 @@ export class Backlog {
   port = 0
   private child: ChildProcess | null = null
 
-  async start(dataDir?: string): Promise<void> {
+  /** The line the server printed when it started listening. */
+  banner = ''
+
+  async start(dataDir?: string, env: Record<string, string> = {}): Promise<void> {
     this.dataDir = dataDir ?? await mkdtemp(join(tmpdir(), 'zb-data-'))
     this.distDir = this.distDir || await mkdtemp(join(tmpdir(), 'zb-dist-'))
     this.port = await freePort()
+    const { HOST: _inherited, ...parentEnv } = process.env
     const child = spawn(process.execPath, ['server/main.ts'], {
-      env: { ...process.env, PORT: String(this.port), BACKLOG_DATA: this.dataDir, BACKLOG_DIST: this.distDir },
+      env: { ...parentEnv, PORT: String(this.port), BACKLOG_DATA: this.dataDir, BACKLOG_DIST: this.distDir, ...env },
       stdio: ['ignore', 'pipe', 'inherit'],
     })
     this.child = child
     await new Promise<void>((resolve, reject) => {
-      child.stdout!.on('data', d => { if (String(d).includes('listening')) resolve() })
+      child.stdout!.on('data', d => { if (String(d).includes('listening')) { this.banner = String(d).trim(); resolve() } })
       child.on('exit', code => reject(new Error(`server exited early with ${code}`)))
     })
   }

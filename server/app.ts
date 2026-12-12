@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { isIP } from 'node:net'
 import { extname, join, normalize, sep } from 'node:path'
 import { summarize } from '../src/core/fold.ts'
 import { newId } from '../src/core/ids.ts'
@@ -44,7 +45,11 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
+const mediaType = (req: IncomingMessage): string => (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+
+// A browser sends text/plain (and form types) cross-site without asking first; application/json it never does.
 async function readJson(req: IncomingMessage): Promise<unknown> {
+  if (mediaType(req) !== 'application/json') throw new HttpError(415, 'send the body as content-type: application/json')
   const body = await readBody(req)
   try { return JSON.parse(body.toString('utf8')) } catch { throw new HttpError(400, 'body is not valid JSON') }
 }
@@ -56,7 +61,7 @@ interface SourceForm { kind?: string; title?: string; occurredOn?: string; actor
 
 async function readSourceForm(req: IncomingMessage): Promise<SourceForm> {
   const type = req.headers['content-type'] ?? ''
-  if (type.startsWith('multipart/form-data')) {
+  if (mediaType(req) === 'multipart/form-data') {
     const body = await readBody(req)
     let form: FormData
     try { form = await new Response(new Uint8Array(body), { headers: { 'content-type': type } }).formData() } catch { throw new HttpError(400, 'malformed multipart body') }
@@ -100,8 +105,28 @@ async function serveStatic(root: string, pathname: string, res: ServerResponse):
   return false
 }
 
-export function createApp(store: Store, distDir: string): Server {
+// There is no sign-in, so the server trusts only its own pages. A DNS-rebinding page reaches it under the attacker's
+// own name, so the Host must be localhost, an IP address or the name the server was told to listen on. A browser
+// names the page behind every cross-site request in Origin; when it does, that page must be this server itself.
+function checkCaller(req: IncomingMessage, listenHost: string): void {
+  const host = req.headers.host
+  if (!host) throw new HttpError(400, 'the request has no Host header')
+  let self: URL
+  try { self = new URL(`http://${host}`) } catch { throw new HttpError(400, `bad Host header ${JSON.stringify(host)}`) }
+  const name = self.hostname
+  if (name !== 'localhost' && isIP(name.replace(/^\[|\]$/g, '')) === 0 && name !== listenHost.toLowerCase()) {
+    throw new HttpError(403, `this server answers to localhost or its address, not ${JSON.stringify(host)}`)
+  }
+  const origin = req.headers.origin
+  if (origin === undefined) return
+  let from: URL | null = null
+  try { from = new URL(origin) } catch { /* "null" and other opaque origins */ }
+  if (from?.protocol !== 'http:' || from.host !== self.host) throw new HttpError(403, `refused a request from another site (${origin})`)
+}
+
+export function createApp(store: Store, distDir: string, listenHost: string): Server {
   const route = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    checkCaller(req, listenHost)
     const url = new URL(req.url ?? '/', 'http://localhost')
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     const method = req.method ?? 'GET'
