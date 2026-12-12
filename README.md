@@ -10,7 +10,10 @@ change, the groomer's or yours, is in the change log with one-click Undo.
   deployed (data folder, start script, network address) is kept with the deployment, never committed here.
   There is no sign-in, so it listens on 127.0.0.1 only; `HOST=<address>` opts in to another address. It answers only
   requests addressed to localhost, an IP address or `HOST`, refuses any request a browser marks as coming from another
-  site (Origin), and takes JSON bodies only as `content-type: application/json`.
+  site (Origin), and takes JSON bodies only as `content-type: application/json`. Behind a reverse proxy that keeps
+  the browser's Host (an HTTPS front on another port), name the page in `PUBLIC_ORIGINS`, comma-separated full origins
+  such as `PUBLIC_ORIGINS=https://name.example:8450`: a request addressed to that host and port is accepted, and its
+  Origin, when sent, must be that exact origin. None by default; a malformed entry stops the server at start.
 - Develop: the server as above plus `npx vite` (port 5191, proxies /api).
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.

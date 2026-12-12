@@ -32,7 +32,7 @@ export class Backlog {
     this.dataDir = dataDir ?? await mkdtemp(join(tmpdir(), 'zb-data-'))
     this.distDir = this.distDir || await mkdtemp(join(tmpdir(), 'zb-dist-'))
     this.port = await freePort()
-    const { HOST: _inherited, ...parentEnv } = process.env
+    const { HOST: _host, PUBLIC_ORIGINS: _publicOrigins, ...parentEnv } = process.env
     const child = spawn(process.execPath, ['server/main.ts'], {
       env: { ...parentEnv, PORT: String(this.port), BACKLOG_DATA: this.dataDir, BACKLOG_DIST: this.distDir, ...env },
       stdio: ['ignore', 'pipe', 'inherit'],
@@ -40,7 +40,7 @@ export class Backlog {
     this.child = child
     await new Promise<void>((resolve, reject) => {
       child.stdout!.on('data', d => { if (String(d).includes('listening')) { this.banner = String(d).trim(); resolve() } })
-      child.on('exit', code => reject(new Error(`server exited early with ${code}`)))
+      child.on('exit', code => { this.child = null; reject(new Error(`server exited early with ${code}`)) })
     })
   }
 

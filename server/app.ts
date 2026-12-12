@@ -105,28 +105,54 @@ async function serveStatic(root: string, pathname: string, res: ServerResponse):
   return false
 }
 
+/**
+ * The pages a reverse proxy serves this app under, from PUBLIC_ORIGINS: comma-separated origins such as
+ * `https://name.example:8450`. Throws on anything that is not a bare http(s) origin.
+ */
+export function parsePublicOrigins(value: string): URL[] {
+  return value.split(',').map(entry => {
+    const text = entry.trim()
+    let url: URL | null = null
+    try { url = new URL(text) } catch { /* reported below */ }
+    if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || url.origin !== text.replace(/\/$/, '').toLowerCase()) {
+      throw new Error(`PUBLIC_ORIGINS entry ${JSON.stringify(text)} is not an origin like https://name.example:8450`)
+    }
+    return url
+  })
+}
+
 // There is no sign-in, so the server trusts only its own pages. A DNS-rebinding page reaches it under the attacker's
 // own name, so the Host must be localhost, an IP address or the name the server was told to listen on. A browser
 // names the page behind every cross-site request in Origin; when it does, that page must be this server itself.
-function checkCaller(req: IncomingMessage, listenHost: string): void {
+// A reverse proxy (an HTTPS front on another port) passes on the browser's Host and Origin: a Host named in
+// PUBLIC_ORIGINS is accepted, and then Origin, when sent, must be that very origin.
+function checkCaller(req: IncomingMessage, listenHost: string, publicOrigins: URL[]): void {
   const host = req.headers.host
   if (!host) throw new HttpError(400, 'the request has no Host header')
+  const origin = req.headers.origin
+  const named = host.toLowerCase()
+  const proxied = publicOrigins.find(o => named === o.host || named === `${o.hostname}:${o.protocol === 'https:' ? 443 : 80}`)
+  if (proxied) {
+    if (origin !== undefined && origin !== proxied.origin) {
+      throw new HttpError(403, `refused a request from another site (${origin})`)
+    }
+    return
+  }
   let self: URL
   try { self = new URL(`http://${host}`) } catch { throw new HttpError(400, `bad Host header ${JSON.stringify(host)}`) }
   const name = self.hostname
   if (name !== 'localhost' && isIP(name.replace(/^\[|\]$/g, '')) === 0 && name !== listenHost.toLowerCase()) {
     throw new HttpError(403, `this server answers to localhost or its address, not ${JSON.stringify(host)}`)
   }
-  const origin = req.headers.origin
   if (origin === undefined) return
   let from: URL | null = null
   try { from = new URL(origin) } catch { /* "null" and other opaque origins */ }
   if (from?.protocol !== 'http:' || from.host !== self.host) throw new HttpError(403, `refused a request from another site (${origin})`)
 }
 
-export function createApp(store: Store, distDir: string, listenHost: string): Server {
+export function createApp(store: Store, distDir: string, listenHost: string, publicOrigins: URL[]): Server {
   const route = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    checkCaller(req, listenHost)
+    checkCaller(req, listenHost, publicOrigins)
     const url = new URL(req.url ?? '/', 'http://localhost')
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     const method = req.method ?? 'GET'
