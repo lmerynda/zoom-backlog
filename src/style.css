@@ -563,6 +563,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   /* the top bar is one row, the place beside the tools (Forward and New product in More), so the map keeps the height */
   #bar { flex-wrap: nowrap; }
   #crumbs { order: 1; flex: 1 1 auto; padding-bottom: 0; }
+  /* the place shrinks to the strip beside the tools and ends in an ellipsis, never clipped mid-letter at its edge */
+  .crumb:last-child { flex-shrink: 1; min-width: 0; }
   .tools { order: 2; flex: none; }
   .more { display: block; }
   #modebar { display: flex; flex: none; gap: 4px; padding: 3px 8px; background: var(--bar); border-top: 1px solid var(--line); }
