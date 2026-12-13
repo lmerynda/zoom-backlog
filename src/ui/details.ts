@@ -69,7 +69,7 @@ function inside(ctx: Ctx, d: NodeData) {
 
 /**
  * An epic's open items that sit in other horizons than its home, drawn there under the epic's part: one row each,
- * like Inside, that flies to the item where it is. The map's foot counts them ("1 elsewhere").
+ * like Inside, that flies to the item where it is. The map's foot names their horizons ("This month 1").
  */
 function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
   const bl = ctx.backlog

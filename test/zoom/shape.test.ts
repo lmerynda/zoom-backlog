@@ -51,7 +51,7 @@ describe('a product read by width', () => {
     const { bl, world } = lay({ width: 390, across: 2 })
     const p = bl.tree.byId.get('p:p')!, n = bl.tree.nodes[p], r = (c: number) => [0, 1, 2, 3].map(k => world.rect[c * 4 + k])
     expect(n.size![0]).toBe(CARD_W)
-    expect(n.block).toBe(false)
+    expect(n.timeline).toBe('row')
     const kids = bl.tree.children[p], ids = kids.map(c => bl.tree.nodes[c].id)
     expect(ids).toEqual(['h:p:week', 'h:p:month', 'h:p:later', 'd:p'])
     expect(kids.map(c => bl.tree.nodes[c].cell)).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])

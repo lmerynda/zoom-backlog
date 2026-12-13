@@ -4,7 +4,7 @@
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
 import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
-import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
+import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
 import { cardWidth, deskCardHeight, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
 import type { Tone } from './palette.ts'
@@ -38,11 +38,16 @@ export interface NodeData {
   progress: [done: number, total: number] | null
   /** For an epic drawn in a horizon other than its own: the id of its home card (`i:<epicId>`). Null elsewhere. */
   copyOf: string | null
+  /** For an open epic whose open items sit in more than one horizon: where they are, every card of the epic. Null elsewhere. */
+  spread: Spread[] | null
   /** An item's or epic's summary, drawn when the item opens past the last zoom level. */
   summary: string
   /** An item's or epic's evidence, drawn as quote cards inside its open face. */
   quotes: Quote[]
 }
+
+/** One horizon an epic's open items sit in: how many, and the epic's card there (its home `i:<id>` or a copy). */
+export interface Spread { horizon: Horizon; open: number; node: string }
 
 export interface Backlog {
   tree: Tree
@@ -71,8 +76,8 @@ export const PORTFOLIO_HEADER = 0.1
  * The band (units of a product's card CARD_W wide) that draws `units` of its timeline's units tall: a timeline of columns in
  * `cells` sized `sizes` spans the card's inner width (readCard).
  */
-function bandFor(sizes: [number, number][], cells: [number, number][], block: boolean, units: number): number {
-  const w = placeCells(cells, sizes, COLUMN_GAP, block).w - COLUMN_GAP
+function bandFor(sizes: [number, number][], cells: [number, number][], shape: TimelineShape, units: number): number {
+  const w = placeCells(cells, sizes, COLUMN_GAP, shape).w - COLUMN_GAP
   return (units * CARD_W * (1 - 2 * PRODUCT_PAD)) / Math.max(1, w)
 }
 
@@ -129,12 +134,11 @@ export function footNotes(progress: [number, number] | null, foot: string): stri
 }
 
 /**
- * An epic's copy's foot: the epic's progress, as its home card says it (a continuation never reads like progress: "1 of 3
- * here" beside "0 of 3 done"), and where the epic itself is. How many of its items sit here is the card's to show (its
- * items) and Details' ("1 of 3 here in This month"): at a column's landing "0 of 3 done · 1 here · epic in This week" read
- * as a third count.
+ * An epic's foot on every card of it, home or copy: its progress, then where its open items are, in time order ("0 of 4
+ * done · This week 3 · This month 1"; Astra 6.3, proposal C), so each card says the whole epic and which part of it is
+ * here. Its shorter forms drop horizons from the end (footNotes), never the count.
  */
-export const copyFoot = (progress: [number, number], home: Horizon) => `${tallyText(progress, 'No items yet')} · epic in ${horizonName(home)}`
+export const spreadFoot = (progress: [number, number], spread: Spread[]) => [tallyText(progress, 'No items yet'), ...spread.map(s => `${horizonName(s.horizon)} ${s.open}`)].join(' · ')
 
 /** What Done holds, by kind: "3 items and 1 epic finished". */
 export const finishedText = (done: Item[]) => {
@@ -158,7 +162,7 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded', fitted: boolean): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
-  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
+  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [] }
   const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
   const links: [string, string][] = []
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
@@ -194,8 +198,14 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // The timeline's columns are as wide as their lanes of their kind's cards (timeline.ts slotWidth), whatever their
     // cards' heights. Read by width, a card is as tall as its closed face needs at the scale the product's landing draws
     // its leading columns at (timeline.ts leadSpan); on a desktop as tall as its name needs at its card's width.
-    /** An epic's card's foot in horizon `h`: on its home card its progress and how many of its items are elsewhere, on a copy where its home is. */
-    const epicFoot = (e: Item, h: Horizon) => (e.horizon !== h ? copyFoot(tally(kidsOf(e.id)), e.horizon) : itemData(e).foot)
+    /** Where an open epic's open items are, by horizon in time order, its home among them; null where they are all at home. */
+    const spreadOf = (e: Item): Spread[] | null => {
+      if (e.status !== 'open') return null
+      const open = kidsOf(e.id).filter(c => c.status === 'open'), hs = [...new Set([e.horizon, ...open.map(c => c.horizon)])].sort(horizonOrder)
+      return hs.length < 2 ? null : hs.map(h => ({ horizon: h, open: open.filter(c => c.horizon === h).length, node: h === e.horizon ? itemId(e.id) : epicCopyId(e.id, h) }))
+    }
+    /** An epic's card's foot in any horizon: the same on its home and its copies (spreadFoot). */
+    const epicFoot = (e: Item, _h: Horizon) => itemData(e).foot
     const widths = slots.map((s, k) => slotWidth(s.kind, s.kind === 'done' ? done.length : counts[k], !read))
     const scale = read ? leadSpan(widths.filter((_, k) => slots[k].kind !== 'later' && slots[k].kind !== 'done'), read.width, read.across).scale : 0
     const rowCard = (h: number, w: number) => ({ size: [w, h] as [number, number], header: (0.16 * CARD_H) / h })
@@ -238,11 +248,11 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     })
     // A desktop stacks its Now group as a block left of the axis; a map read by width keeps every column in the row, so a
     // swipe pages through them in time order.
-    const block = !read
+    const block = !read, shape: TimelineShape = block ? 'block' : 'row'
     const cells = timelineCells(slots, block)
     // A product's band reads at READ_BAND_PX at its landing on a map read by width, at DESK_BAND_UNITS on a desktop.
-    const band = bandFor(sizes, cells, block, read ? READ_BAND_PX / Math.max(scale, 1e-6) : DESK_BAND_UNITS)
-    add({ id: productNodeId(pid), parent: null, kind: 'product', block, ...(fitted ? readCard(sizes, cells, band, block) : { header: PORTFOLIO_HEADER }) }, {
+    const band = bandFor(sizes, cells, shape, read ? READ_BAND_PX / Math.max(scale, 1e-6) : DESK_BAND_UNITS)
+    add({ id: productNodeId(pid), parent: null, kind: 'product', timeline: shape, ...(fitted ? readCard(sizes, cells, band, shape) : { header: PORTFOLIO_HEADER }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
       goal: st.plans.week?.goal ?? product.vision,
       sub: insideText(horizons.map((h, k) => [h, counts[k]])),
@@ -278,7 +288,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
           // Named plainly, as the epic: never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
           // It carries its home's bar: the same progress, whichever card of the epic it is.
-          foot: copyFoot(tally(kidsOf(e.id)), e.horizon), progress: tally(kidsOf(e.id)), copyOf: itemId(e.id),
+          progress: tally(kidsOf(e.id)), copyOf: itemId(e.id),
         })
         for (const k of kids) addItem(k, itemId(k.id), id, null)
       }
@@ -294,16 +304,15 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const blockers = it.status === 'open' ? it.blockedBy.filter(b => openById.has(b)).length : 0
       const q = it.evidence.length
       let foot = q ? plural(q, 'quote') : ''
-      let progress: [number, number] | null = null
+      let progress: [number, number] | null = null, spread: Spread[] | null = null
       if (it.kind === 'epic') {
-        // An epic's bar and foot count all its items; the foot says how many sit in other horizons.
-        const kids = kidsOf(it.id)
-        progress = tally(kids)
-        const away = it.status === 'open' ? kids.filter(c => c.status === 'open' && c.horizon !== it.horizon).length : 0
-        foot = [tallyText(progress, 'No items yet'), away ? `${away} elsewhere` : ''].filter(Boolean).join(' · ')
+        // An epic's bar and foot count all its items; the foot says where its open items are (spreadFoot).
+        progress = tally(kidsOf(it.id))
+        spread = spreadOf(it)
+        foot = spread ? spreadFoot(progress, spread) : tallyText(progress, 'No items yet')
       }
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
-      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, summary: it.summary, quotes }
+      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, spread, summary: it.summary, quotes }
     }
     /** Adds an item or epic; `shape` is an epic's card read by width (epicCard), else null. */
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {

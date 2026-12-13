@@ -113,7 +113,9 @@ standing automation and waits for the user's go.
    first scheduled, where that is earlier) to the last that holds open work, in time order, its cards 190 units wide;
    a quarter with nothing in it between two that have work stays on the axis as a narrow labelled gap (its band
    "Q1 2027", its body "Nothing planned"), so the distance in time reads as distance on the map, and a year starts
-   with a marker over its first quarter. Later, wanted but not scheduled, and Done, the history, are a shelf under the
+   with a marker over its first quarter: over the axis a strip (`AXIS_STRIP`) holds a rule with a tick at every quarter
+   and the year at each year's first, and a rule in the gutter after This month is the Now group's boundary (read by
+   width, "Now" stands over This week in the same strip; `drawTimeline`). Later, wanted but not scheduled, and Done, the history, are a shelf under the
    axis, apart from it: Done's band counts what it holds by kind ("3 items and 1 epic finished", while the product
    says "3 of 51 items done": it counts items, not epics). On a desktop the Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
@@ -137,7 +139,13 @@ standing automation and waits for the user's go.
    that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
-   items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
+   items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
+   foot: its progress, then where its open items are in time order ("0 of 4 done · This week 3 · This month 1":
+   `spreadFoot`), the horizon this card is in drawn bright, the others muted and underlined, each a click or tap to that
+   horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
+   elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
+   the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
+   next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that

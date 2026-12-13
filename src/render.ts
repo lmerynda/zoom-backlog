@@ -9,11 +9,13 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
-import type { Evidence, ProductId } from './core/types.ts'
+import type { Evidence, ProductId, Quarter } from './core/types.ts'
+import { horizonName, isQuarter } from './core/horizon.ts'
+import { axisMarks } from './zoom/timeline.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
 import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
@@ -1401,6 +1403,8 @@ export class Renderer {
       this.clearCards()
       this.drawChildren(0, 1)
     }
+    this.drawTimeline()
+    this.drawSpreads()
     const chips = this.drawEdges()
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
@@ -2396,13 +2400,13 @@ export class Renderer {
   private levelMemo = { frame: -1, levels: new Map<string, number>() }
 
   /**
-   * The lines card i's foot may take: two for an epic in a product read by width whose tally says where else it is ("0 of
-   * 3 done · epic in This week", "0 of 3 done · 1 elsewhere"): at READ_FOOT_PX a phone's card has no line that holds it, and
-   * on a narrow map a continuation's foot is what says where its epic lives (layout.ts rowCardHeight keeps the room).
+   * The lines card i's foot may take: two for an epic whose items sit in more than one horizon ("0 of 4 done" over "This
+   * week 3 · This month 1": model.ts spreadFoot), on every map, as its card keeps the room (layout.ts rowCardHeight,
+   * timeline.ts deskCardHeight): the foot is what says where the rest of the epic is.
    */
   private footRows(i: number): 1 | 2 {
     const d = this.data[i]
-    return d.kind === 'epic' && !!d.progress && d.foot.includes(' · ') && (this.inReadProduct(i) || d.foot.includes(' · epic in ')) ? 2 : 1
+    return d.kind === 'epic' && !!d.progress && !!d.spread ? 2 : 1
   }
 
   /**
@@ -2440,7 +2444,7 @@ export class Renderer {
   private foot(i: number, d: NodeData, tone: number, base: Box & { lx: number; wrap: number; whole: boolean }, ly: number, full: number, right: number, top: number, floor = this.footPxAt(i)) {
     const two = this.footRows(i) === 2 ? this.twoRowFoot(i, d, full, base.wrap) : null
     // Its two lines set as they are given (twoRowFoot measured each), one label.
-    if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
+    if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: d.spread ? COLORS.dim : metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
     const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" and "0 of 3 done" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
@@ -2460,7 +2464,7 @@ export class Renderer {
     // The note ends short of the new-material alert on the right, so the two never run into each other.
     const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
     // The note is whole or not drawn: never "blocked by 1 · 2…".
-    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly, whole: true })
+    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
     if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
   }
 
@@ -2806,6 +2810,119 @@ export class Renderer {
   }
 
   /** Draws the links shown at this zoom; returns the chips for the links that leave the map (drawn last, drawChips). */
+  /**
+   * A product's timeline marks (zoom/timeline.ts), once its columns are drawn: over the axis, in its strip, a rule with
+   * a tick at each quarter and the year at the first quarter of each year; and the Now group's boundary, a rule in the
+   * gutter between This month and the axis (on a desktop down the Now block's side; read by width through the row,
+   * "Now" over This week).
+   */
+  private drawTimeline() {
+    const t = this.tree, g = this.lines
+    for (const p of t.children[0] ?? []) {
+      const shape = t.nodes[p].timeline, a = Math.min(1, this.innerShown(p) * 1.5)
+      if (!shape || a <= 0.02) continue
+      const [px, py, pw, ph] = this.screenRect(p)
+      if (px > this.cam.w || py > this.cam.h || px + pw < 0 || py + ph < 0) continue
+      const top = t.children[p].filter(c => t.nodes[c].cell?.[1] === 0 || (shape === 'block' && t.nodes[c].cell?.[0] === 0))
+      const axis = top.filter(c => isQuarter(this.data[c].horizon ?? 'later')).map(c => ({ c, r: this.screenRect(c) }))
+      const now = top.filter(c => this.data[c].horizon === 'week' || this.data[c].horizon === 'month').map(c => ({ c, r: this.screenRect(c) }))
+      const first = axis[0] ?? now[0]
+      if (!first) continue
+      const k = first.r[2] / t.nodes[first.c].size![0], strip = AXIS_STRIP * k, y = Math.min(...axis.map(c => c.r[1]), Infinity)
+      const label = y - strip + Math.max(2 * k, (strip - 10 * k - COLUMN_TITLE * 1.2 * k) / 2)
+      const line = (w: number, alpha: number) => g.stroke({ width: Math.min(2, Math.max(1, w * k)), color: COLORS.edge, alpha: alpha * a, cap: 'round' })
+      if (axis.length) {
+        const left = Math.min(...axis.map(c => c.r[0])), right = Math.max(...axis.map(c => c.r[0] + c.r[2])), rule = y - 10 * k
+        g.moveTo(left, rule).lineTo(right, rule); line(2, 0.55)
+        for (const m of axisMarks(axis.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
+          const up = m.kind === 'year' ? strip - 6 * k : 12 * k
+          g.moveTo(m.x, rule).lineTo(m.x, rule - up); line(m.kind === 'year' ? 2.5 : 2, m.kind === 'year' ? 0.8 : 0.55)
+          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: m.label })
+        }
+      }
+      // A gap quarter's body says it holds nothing: the distance in time is drawn, not dropped.
+      for (const { c, r } of axis) {
+        if (t.children[c].length) continue
+        const band = headerShare(t, c) * r[3]
+        this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
+      }
+      if (!now.length) continue
+      const nowRight = Math.max(...now.map(c => c.r[0] + c.r[2])), next = axis.length ? Math.min(...axis.map(c => c.r[0])) : nowRight + COLUMN_GAP * k
+      const x = (nowRight + next) / 2, y0 = shape === 'block' ? Math.min(...now.map(c => c.r[1])) : label, y1 = Math.max(...now.map(c => c.r[1] + c.r[3]))
+      g.moveTo(x, y0).lineTo(x, y1); line(3, 0.7)
+      if (shape === 'row') this.text(p, 'axisnow', 'Now', { k, x: Math.min(...now.map(c => c.r[0])) + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.title, bold: true })
+    }
+  }
+
+  /** This frame's parts of epics' feet naming another horizon of the epic, in screen coordinates, for pickSpread. */
+  private spreadHits: { r: [number, number, number, number]; node: string }[] = []
+
+  /**
+   * An epic's foot names where its open items are ("This week 3 · This month 1": model.ts spreadFoot). Once it is drawn,
+   * the horizon this card is in is drawn again over it in the name's colour, the others left in the foot's muted one,
+   * each a place a click or tap goes to: that horizon's card of the epic (pickSpread).
+   */
+  private drawSpreads() {
+    this.spreadHits = []
+    // An epic's trajectory: its cards across the horizons, joined in time order by a line in its home's colour, from one
+    // card's side to the next one's (down from This week to This month where they stack), so an epic reads as one piece
+    // of work across the timeline. Only between cards drawn closed on the map: an end off it is the foot's to name.
+    const drawn = new Map(this.cards.filter(c => !c.peek && !c.cut).map(c => [c.i, c.r]))
+    const g = this.lines, seen = new Set<string>()
+    for (const i of drawn.keys()) {
+      const d = this.data[i]
+      if (!d.spread || !d.itemId || seen.has(d.itemId)) continue
+      seen.add(d.itemId)
+      const ends = d.spread.map(s => this.tree.byId.get(s.node) ?? -1).filter(n => drawn.has(n))
+      const alpha = 0.6 * Math.min(1, this.innerShown(this.tree.parent[this.tree.parent[i]]) * 1.5)
+      if (ends.length < 2 || alpha <= 0.02) continue
+      const color = COLORS[this.data[this.tree.byId.get(`i:${d.itemId}`) ?? i].tone]
+      for (let k = 1; k < ends.length; k++) {
+        const [ax, ay, aw, ah] = drawn.get(ends[k - 1])!, [bx, by, bw, bh] = drawn.get(ends[k])!, below = bx < ax + aw && bx + bw > ax
+        const pts: [number, number][] = below ? [[ax + aw / 2, ay + ah], [bx + bw / 2, by]] : [[ax + aw, ay + ah / 2], [bx, by + bh / 2]]
+        g.moveTo(...pts[0])
+        if (below) g.lineTo(...pts[1])
+        else {
+          // Out of its card's side into the gutter past its column, along the gutter to the next card's height, and in:
+          // round the cards between, never over them.
+          const [cx, , cw] = this.screenRect(this.tree.parent[ends[k - 1]]), [[x0, y0], [x1, y1]] = pts
+          const xg = Math.min(x1 - 4, cx + cw + (x1 - cx - cw > 0 ? Math.min(14, (x1 - cx - cw) / 2) : 6))
+          const r = Math.min(10, Math.abs(y1 - y0) / 2, (xg - x0) / 2, (x1 - xg) / 2), dy = Math.sign(y1 - y0)
+          if (Math.abs(y1 - y0) < 2 || r <= 0) g.lineTo(x1, y1)
+          else g.lineTo(xg - r, y0).quadraticCurveTo(xg, y0, xg, y0 + dy * r).lineTo(xg, y1 - dy * r).quadraticCurveTo(xg, y1, xg + r, y1).lineTo(x1, y1)
+        }
+        g.stroke({ width: 2, color, alpha, cap: 'round', join: 'round' })
+        for (const [x, y] of pts) g.circle(x, y, 3).fill({ color, alpha })
+      }
+    }
+    for (const [i, box] of this.footOf) {
+      const d = this.data[i], l = this.labels.get(`${i}|foot`)
+      if (!d.spread || !l || !l.t.visible) continue
+      const px = l.t.scale.x * FONT_PX, lines = l.t.text.split('\n'), tally = footNotes(d.progress, d.foot).at(-1)!
+      if (lines[0].startsWith(tally)) this.text(i, 'spreadtally', tally, { k: 1, x: box[0], y: box[1], alpha: l.t.alpha, lx: 0, ly: 0, size: px, wrap: box[2] + 4, color: COLORS.body })
+      for (const s of d.spread) {
+        const seg = `${horizonName(s.horizon)} ${s.open}`
+        lines.forEach((line, j) => {
+          const at = line.indexOf(seg)
+          if (at < 0) return
+          const x = box[0] + (this.width(line.slice(0, at), false) * px) / FONT_PX, y = box[1] + j * px * 1.2, w = (this.width(seg, false) * px) / FONT_PX
+          if (s.horizon === d.horizon) this.text(i, 'spreadnow', seg, { k: 1, x, y, alpha: l.t.alpha, lx: 0, ly: 0, size: px, wrap: w + 4, color: COLORS.title, slot: `${j}` })
+          else {
+            // Underlined in its muted colour: a way to the epic's card there.
+            this.lines.moveTo(x, y + px * 1.12).lineTo(x + w, y + px * 1.12).stroke({ width: 1, color: COLORS.dim, alpha: 0.7 * l.t.alpha })
+            this.spreadHits.push({ r: [x, y, w, px * 1.2], node: s.node })
+          }
+        })
+      }
+    }
+  }
+
+  /** The card of an epic in another horizon that the part of an epic's foot under a screen point names; null where none is. */
+  pickSpread(sx: number, sy: number): string | null {
+    const t = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 8 : 2
+    return this.spreadHits.find(h => sx >= h.r[0] - t && sy >= h.r[1] - t && sx <= h.r[0] + h.r[2] + t && sy <= h.r[1] + h.r[3] + t)?.node ?? null
+  }
+
   private drawEdges(): [number, Chip][] {
     const edges = aggregateEdges(this.tree, i => this.rep(i))
     const g = this.lines

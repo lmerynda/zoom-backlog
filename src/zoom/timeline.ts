@@ -42,7 +42,7 @@ export function axisYears(slots: Slot[]): { year: number; from: number; to: numb
 /** The width (units) of a row card in a Now column, and in a quarter's or the shelf's: the Now group has the most room. */
 export const NOW_CARD_W = 240, AXIS_CARD_W = 190
 /** A gap quarter's width (units): a narrow labelled column, never a card's room; its body under its band (units). */
-export const GAP_W = 120, GAP_ROOM = 70
+export const GAP_W = 170, GAP_ROOM = 70
 /** How many lanes a shelf column (Later, Done) lays its cards in, side by side: a shelf reads across, not down. */
 export const SHELF_LANES = 4
 
@@ -93,4 +93,19 @@ export function leadSpan(widths: number[], width: number, most: number): { n: nu
 export function deskCardHeight(title: string, footLines: number, bar: boolean, cardW: number): number {
   const lines = Math.min(4, boldLines(title, 23, (cardW - 32 - 23 * 1.45) * 0.96))
   return Math.max(84, 14 + 8 + lines * 23 * 1.2 + (footLines ? 6 + 15.5 * 1.25 * footLines : 2) + (bar ? 10 : 0) + 6)
+}
+
+/** A mark over a timeline's axis at screen x `x`: a year where its first quarter on the axis starts, else a quarter tick. */
+export interface AxisMark { kind: 'year' | 'quarter'; x: number; label: string }
+
+/**
+ * The marks over a timeline's axis for its quarter columns (`cols`, each its quarter and its left edge on screen):
+ * a tick at every quarter, and at the first quarter of each year on the axis (the axis's first, and every Q1) the year.
+ */
+export function axisMarks(cols: { horizon: Quarter; x: number }[]): AxisMark[] {
+  const sorted = [...cols].sort((a, b) => a.x - b.x)
+  return sorted.map((c, k) => {
+    const year = c.horizon.slice(0, 4)
+    return k === 0 || sorted[k - 1].horizon.slice(0, 4) !== year ? { kind: 'year' as const, x: c.x, label: year } : { kind: 'quarter' as const, x: c.x, label: c.horizon.slice(5) }
+  })
 }

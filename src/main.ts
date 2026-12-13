@@ -2577,7 +2577,7 @@ class App implements Ctx {
         if (this.renderer.pointAt(sx, sy)) this.dirty = true
         if (next !== this.renderer.hover) { this.renderer.hover = next; this.dirty = true }
         // A quote on an open item opens its transcript at a click: the pointer says so.
-        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) || this.renderer.pickMore(sx, sy) ? 'pointer' : 'grab'
+        canvas.style.cursor = next > 0 || this.renderer.pickQuote(sx, sy) || this.renderer.pickChip(sx, sy) || this.renderer.pickSpread(sx, sy) || this.renderer.pickMore(sx, sy) ? 'pointer' : 'grab'
         return
       }
       const dx = e.clientX - down.px, dy = e.clientY - down.py
@@ -2681,6 +2681,8 @@ class App implements Ctx {
   private dive(sx: number, sy: number) {
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.toChip(chip); return }
+    const spread = this.renderer.pickSpread(sx, sy)
+    if (spread) { this.select(spread, true); return }
     const q = this.renderer.pickQuote(sx, sy)
     if (q) { void this.openReader(q.productId, q.evidence); return }
     const i = this.pickAt(sx, sy)
@@ -2698,6 +2700,9 @@ class App implements Ctx {
   private clickAt(sx: number, sy: number) {
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.toChip(chip); return }
+    // A horizon named in an epic's foot goes to the epic's card there (render.ts drawSpreads).
+    const spread = this.renderer.pickSpread(sx, sy)
+    if (spread) { this.select(spread, true); return }
     const more = this.renderer.pickMore(sx, sy)
     if (more) { this.toQuotes(more); return }
     const q = this.renderer.pickQuote(sx, sy)

@@ -13,8 +13,8 @@ export interface TreeNode {
   size?: [number, number]
   /** An epic read by width (layout.ts epicCard): its items in this many lanes of row cards. */
   lanes?: number
-  /** A product whose Now columns stack as a block left of its axis (layout.ts blockPlace), not in its row. */
-  block?: boolean
+  /** A product's timeline: its Now group stacked as a block left of its axis, or in one row (layout.ts placeCells). */
+  timeline?: 'block' | 'row'
 }
 
 /** Node 0 is a virtual root holding the top-level nodes, so the whole landscape is one more container. */

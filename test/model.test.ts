@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, footNotes, quarterGoal, windowText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, footNotes, spreadFoot, quarterGoal, windowText, type NodeData } from '../src/model.ts'
 import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, stackedSize, stackSize, stacked } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
@@ -55,7 +55,12 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    expect(copy.d.foot).toBe('0 of 3 done · epic in This week')
+    // Every card of the epic says the whole epic: its progress, then where its open items are, in time order, each a
+    // way to that horizon's card of it (Astra 6.3 proposal C).
+    expect(copy.d.foot).toBe('0 of 3 done · This week 2 · This month 1')
+    expect(home.d.foot).toBe(copy.d.foot)
+    expect(copy.d.spread).toEqual([{ horizon: 'week', open: 2, node: 'i:e-sync' }, { horizon: 'month', open: 1, node: 'i:e-sync@month' }])
+    expect(home.d.spread).toEqual(copy.d.spread)
     // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
     expect(copy.d.progress).toEqual(home.d.progress)
     expect(copy.kids).toEqual(['i:merge'])
@@ -70,9 +75,10 @@ describe('an item keeps its own horizon', () => {
     ])
     expect(node('i:e').parent).toBe('h:p:week')
     expect(node('i:e').kids).toEqual([])
-    expect(node('i:e').d.foot).toBe('0 of 2 done · 2 elsewhere')
+    // Its home is named with none there, so its card is still one of the places the foot goes.
+    expect(node('i:e').d.foot).toBe('0 of 2 done · This week 0 · Later 2')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · epic in This week'])
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · This week 0 · Later 2'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -138,8 +144,13 @@ describe('progress and foot count the same population', () => {
   it('an epic writes its bar as a count, and says when it has none', () => {
     const { node } = build([...sync, item('e2', { kind: 'epic' })])
     expect(node('i:e-sync').d.progress).toEqual([0, 3])
-    expect(node('i:e-sync').d.foot).toBe('0 of 3 done · 1 elsewhere')
+    expect(node('i:e-sync').d.foot).toBe('0 of 3 done · This week 2 · This month 1')
     expect(node('i:e2').d.foot).toBe('No items yet')
+    // An epic all of whose open items are at home has no spread: its count alone.
+    expect(node('i:e2').d.spread).toBeNull()
+    // Multi-digit counts and quarters keep their order in time, not as text.
+    expect(spreadFoot([12, 120], [{ horizon: '2027-Q4', open: 10, node: 'a' }, { horizon: '2028-Q1', open: 2, node: 'b' }])).toBe('12 of 120 done · Q4 2027 10 · Q1 2028 2')
+    expect(footNotes([0, 4], '0 of 4 done · This week 3 · This month 1')).toEqual(['0 of 4 done · This week 3 · This month 1', '0 of 4 done · This week 3', '0 of 4 done'])
     expect(node('i:e2').d.progress).toEqual([0, 0])
   })
 
@@ -344,7 +355,7 @@ describe('roadmap quarters', () => {
     expect(cols).toEqual(['h:p:week', 'h:p:month', 'h:p:2026-Q3', 'h:p:2026-Q4', 'h:p:2027-Q1', 'h:p:2027-Q2', 'h:p:later', 'd:p'])
     // On a desktop the Now group stacks at the left, the axis runs in one row beside it, the shelf under the axis.
     expect(cols.map(id => bl.tree.nodes[node(id).i].cell)).toEqual([[0, 0], [0, 1], [1, 0], [2, 0], [3, 0], [4, 0], [1, 1], [2, 1]])
-    expect(bl.tree.nodes[node('p:p').i].block).toBe(true)
+    expect(bl.tree.nodes[node('p:p').i].timeline).toBe('block')
     // A quarter with only finished work draws no column.
     expect(has('h:p:2028-Q1')).toBe(false)
     const q2 = node('h:p:2027-Q2').d
@@ -355,7 +366,7 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · epic in Q2 2027')
+    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · Q1 2027 1 · Q2 2027 1')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 

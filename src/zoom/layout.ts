@@ -33,8 +33,8 @@ export interface LayoutJob {
   aspect: number
   /** Space between cards and around them, in local units; edges run along its centre line. */
   gap: number
-  /** Fixed cells placed as a block (blockPlace): a product whose Now group stacks. */
-  block: boolean
+  /** A product's timeline (placeCells): its Now group stacked as a block, or in one row; null for any other container. */
+  timeline: TimelineShape | null
 }
 
 export interface SiblingRoute {
@@ -224,9 +224,10 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
  * Where a product's timeline puts its columns (timeline.ts timelineCells) with its Now group as a block: the cells in
  * column 0 stacked down the left (This week over This month), the rest placed as gridPlace places them (the axis in a
  * row, the shelf in the row under it) to the block's right. So the axis starts at the product's top beside the block,
- * however tall This week is, and the shelf hangs under the axis, not under the block.
+ * however tall This week is, and the shelf hangs under the axis, not under the block. The axis sits `strip` units down,
+ * under the strip its years and quarter ticks are drawn in (render.ts drawTimeline).
  */
-export function blockPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
+export function blockPlace(cells: [number, number][], sizes: [number, number][], gap: number, strip: number) {
   const block = cells.map((c, k) => k).filter(k => cells[k][0] === 0).sort((a, b) => cells[a][1] - cells[b][1])
   const rest = cells.map((c, k) => k).filter(k => cells[k][0] !== 0)
   const pos: number[] = Array(cells.length * 2).fill(0)
@@ -234,12 +235,25 @@ export function blockPlace(cells: [number, number][], sizes: [number, number][],
   for (const k of block) { pos[k * 2] = gap; pos[k * 2 + 1] = y; y += sizes[k][1] + gap; bw = Math.max(bw, sizes[k][0]) }
   const g = rest.length ? gridPlace(rest.map(k => cells[k]), rest.map(k => sizes[k]), gap) : { pos: [], w: gap, h: gap }
   const dx = block.length ? bw + gap : 0
-  rest.forEach((k, n) => { pos[k * 2] = g.pos[n * 2] + dx; pos[k * 2 + 1] = g.pos[n * 2 + 1] })
-  return { pos, w: Math.max(block.length ? gap + bw + gap : gap, g.w + dx), h: Math.max(y, g.h) }
+  rest.forEach((k, n) => { pos[k * 2] = g.pos[n * 2] + dx; pos[k * 2 + 1] = g.pos[n * 2 + 1] + strip })
+  return { pos, w: Math.max(block.length ? gap + bw + gap : gap, g.w + dx), h: Math.max(y, g.h + (rest.length ? strip : 0)) }
 }
 
-/** Where fixed cells put their cards: as a block (blockPlace) for a product whose Now group stacks, else gridPlace. */
-export const placeCells = (cells: [number, number][], sizes: [number, number][], gap: number, block: boolean) => (block ? blockPlace(cells, sizes, gap) : gridPlace(cells, sizes, gap))
+/** How a product lays its timeline out: its Now group stacked as a block left of the axis (a desktop), or all in one row. */
+export type TimelineShape = 'block' | 'row'
+/** The strip over a timeline's axis (units of its columns) its year markers and quarter ticks are drawn in. */
+export const AXIS_STRIP = 48
+
+/**
+ * Where fixed cells put their cards: a product's timeline as a block (blockPlace) or in its row with the strip over it,
+ * anything else by gridPlace.
+ */
+export function placeCells(cells: [number, number][], sizes: [number, number][], gap: number, timeline: TimelineShape | null) {
+  if (timeline === 'block') return blockPlace(cells, sizes, gap, AXIS_STRIP)
+  const g = gridPlace(cells, sizes, gap)
+  if (!timeline || !cells.length) return g
+  return { pos: g.pos.map((v, k) => (k % 2 ? v + AXIS_STRIP : v)), w: g.w, h: g.h + AXIS_STRIP }
+}
 
 /** A column's name (render.ts COLUMN_TITLE) and a row card's name (render.ts NAME_UNITS.item), in a column's own units. */
 export const COLUMN_NAME_UNITS = 26, CARD_NAME_UNITS = 23
@@ -323,8 +337,8 @@ export const READ_BAND_PX = 44
  * The card of a product read by width: the base card's width, and as tall as its columns in `cells` need at that width
  * with a band `band` units tall; the band as a share of that height.
  */
-export function readCard(sizes: [number, number][], cells: [number, number][], band: number, block: boolean): { size: [number, number]; header: number } {
-  const g = placeCells(cells, sizes, COLUMN_GAP, block), pad = PRODUCT_PAD * CARD_W
+export function readCard(sizes: [number, number][], cells: [number, number][], band: number, timeline: TimelineShape): { size: [number, number]; header: number } {
+  const g = placeCells(cells, sizes, COLUMN_GAP, timeline), pad = PRODUCT_PAD * CARD_W
   // placeWorld's contentBox: the band, then half an inset, the columns at the width's scale, an inset and a half below.
   const h = band + 1.5 * pad + ((CARD_W - 2 * pad) / (g.w - COLUMN_GAP)) * (g.h - COLUMN_GAP)
   return { size: [CARD_W, h], header: band / h }
@@ -430,7 +444,7 @@ export function layoutJobs(tree: Tree, portfolio: PortfolioGrid): LayoutJob[] {
       : fixed ? c.map(k => tree.nodes[k].cell!) : grid ? c.map((_, r): [number, number] => [r % grid, Math.floor(r / grid)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
     const aspect = contentAspect(headerShare(tree, i), own[0], own[1])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER, block: !!tree.nodes[i].block })
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER, timeline: tree.nodes[i].timeline ?? null })
   }
   return jobs
 }

@@ -1,7 +1,7 @@
 // A product's roadmap as a timeline: week and month, the quarters in time order with empty ones as gaps, then the shelf.
 import { describe, expect, it } from 'vitest'
 import type { Horizon } from '../../src/core/types.ts'
-import { blockPlace, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace } from '../../src/zoom/layout.ts'
+import { AXIS_STRIP, blockPlace, placeCells, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace } from '../../src/zoom/layout.ts'
 import { axisYears, deskCardHeight, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from '../../src/zoom/timeline.ts'
 
 const TODAY = '2026-12-13'
@@ -46,16 +46,27 @@ describe('timelineCells', () => {
 
 describe('blockPlace', () => {
   it('stacks column 0 down the left and starts the rest right of it, the axis at the top however tall the block is', () => {
-    const g = blockPlace([[0, 0], [0, 1], [1, 0], [1, 1]], [[100, 300], [100, 200], [50, 40], [60, 30]], 10)
+    const g = blockPlace([[0, 0], [0, 1], [1, 0], [1, 1]], [[100, 300], [100, 200], [50, 40], [60, 30]], 10, 0)
     expect(g.pos).toEqual([10, 10, 10, 320, 120, 10, 120, 60])
     expect([g.w, g.h]).toEqual([190, 530])
   })
   it('with no block is gridPlace', () => {
     const cells: [number, number][] = [[0, 0], [1, 0]], sizes: [number, number][] = [[10, 10], [20, 20]]
-    expect(blockPlace(cells.map(([x, y]) => [x + 1, y]), sizes, 5)).toEqual(gridPlace(cells.map(([x, y]) => [x + 1, y]), sizes, 5))
+    expect(blockPlace(cells.map(([x, y]) => [x + 1, y]), sizes, 5, 0)).toEqual(gridPlace(cells.map(([x, y]) => [x + 1, y]), sizes, 5))
+  })
+  it('leaves the axis strip over the axis: beside the block on a desktop, over the whole row read by width', () => {
+    const cells: [number, number][] = [[0, 0], [1, 0]], sizes: [number, number][] = [[100, 100], [50, 40]]
+    const b = placeCells(cells, sizes, 10, 'block')
+    expect([b.pos[1], b.pos[3]]).toEqual([10, 10 + AXIS_STRIP])
+    const r = placeCells(cells, sizes, 10, 'row'), g = gridPlace(cells, sizes, 10)
+    expect(r.pos).toEqual(g.pos.map((v, k) => (k % 2 ? v + AXIS_STRIP : v)))
+    expect(r.h).toBe(g.h + AXIS_STRIP)
+    // Any other container's cells are gridPlace's, and an empty timeline takes no strip.
+    expect(placeCells(cells, sizes, 10, null)).toEqual(g)
+    expect(placeCells([], [], 10, 'row')).toEqual(gridPlace([], [], 10))
   })
   it('places nothing for no cells', () => {
-    expect(blockPlace([], [], 10)).toEqual({ pos: [], w: 10, h: 10 })
+    expect(blockPlace([], [], 10, 0)).toEqual({ pos: [], w: 10, h: 10 })
   })
 })
 

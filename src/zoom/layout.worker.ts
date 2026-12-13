@@ -33,7 +33,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
   packed.forEach((job, n) => elkOf.set(job.id, g.children![n]))
   return jobs.map(job => {
     let pos: number[], w: number, h: number
-    if (job.cells) ({ pos, w, h } = placeCells(job.cells, job.sizes, job.gap, job.block))
+    if (job.cells) ({ pos, w, h } = placeCells(job.cells, job.sizes, job.gap, job.timeline))
     else {
       const c = elkOf.get(job.id)!
       const at = new Map(c.children!.map(k => [k.id, k]))
