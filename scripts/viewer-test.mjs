@@ -1000,7 +1000,7 @@ try {
     await page.keyboard.press('?')
     check('? opens Help with the keys and the colour key', await page.evaluate(() => {
       const d = document.getElementById('dlg-help')
-      return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Violet')
+      return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Lilac')
     }))
     // A single click or tap opens a quote's reader (K4): Help says so, and nowhere asks for a double one on a quote.
     check('Help says a click or a tap on a quote reads it', await page.evaluate(() => {
@@ -1269,13 +1269,13 @@ try {
     check('P6 a click outside the reader closes it, and nothing behind it acts', await p.locator('#reader').isHidden() && await p.locator('#search').isHidden() && after.sel === before, JSON.stringify({ before, ...after }))
     check('P6 closing it by a click outside gives focus back to the quote', after.quote, JSON.stringify(after))
 
-    // P10: a row a live change lights keeps its muted words readable on the amber glow
+    // P10: a row a live change lights keeps its muted words readable on its light wash
     const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
     await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
     // Read in the same turn the lit row is found: a live change rebuilds the log twice, and on a loaded run the second
     // rebuild could land between finding the row and reading it.
     const lit = await (await p.waitForFunction(() => { const e = [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')]; return e.length ? e.map(x => getComputedStyle(x).color) : null })).jsonValue()
-    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
+    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(183, 194, 212)'), lit.join())
 
     // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
     await p.keyboard.press('/')
@@ -1298,7 +1298,7 @@ try {
     // P4: Help's legend names the quarter's pink flag and the dashed "continues" line, with the map's icons
     await p.keyboard.press('?')
     const legend = await p.evaluate(() => { const l = document.querySelector('#dlg-help .legend'); return { text: l.textContent, icons: [...l.querySelectorAll('svg.gl')].map(s => s.getBoundingClientRect().width) } })
-    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Pink, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
+    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Blue-grey, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
     check('P4 the legend shows the map\'s icons', legend.icons.length >= 9 && legend.icons.every(w => w === 16), legend.icons.join())
     await p.screenshot({ path: `${SHOTS}/r3-help-1440.png` })
     await p.keyboard.press('Escape')
@@ -2103,8 +2103,8 @@ try {
       await p.context().close()
     }
 
-    // C13: a groomer's change lands with a clearly visible, soft halo: bright at the card's edge, wide, easing outward with
-    // no rings, held through the first second and fading by the end. Read on a paused page clock, so frame times are exact.
+    // C13: a groomer's change lights the card's own edge, clearly, with nothing spilling onto the ground round it (no halo),
+    // still lit through the first second and eased back by the end. Read on a paused page clock, so frame times are exact.
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
@@ -2142,13 +2142,11 @@ try {
       const gain = {}
       let at = 0
       for (const t of [150, 1200, 3000]) { await p.clock.runFor(t - at); at = t; gain[t] = (await row()).map((v, k) => Math.round(v - still[k])) }
-      // From 1 px out: the card's own edge stroke is at 0.
-      const halo = gain[150].slice(1, 20), peak = t => Math.max(...gain[t].slice(1, 4))
-      const wide = halo.filter(v => v >= 40).length, rises = halo.slice(1).filter((v, k) => v > halo[k] + 1 || halo[k] - v > 20).length
-      check('R5 C13 1440: a live change lands with a bright halo at the card\'s edge (luminance +140 or more)', peak(150) >= 140, gain[150].join(' '))
-      check('R5 C13 1440: the halo is wide, +40 or more for 12 px or more outward', wide >= 12, `${wide} px: ${halo.join(' ')}`)
-      check('R5 C13 1440: the halo eases outward with no rings or steps', rises === 0, halo.join(' '))
-      check('R5 C13 1440: it holds through the first second and fades by the end', peak(1200) >= 100 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
+      // The card's own edge stroke is at 0 and 1 (it thickens a pixel while lit); the ground from 3 px out.
+      const peak = t => Math.max(...gain[t].slice(0, 2)), ground = gain[150].slice(3, 20)
+      check('R5 C13 1440: a live change brightens the card\'s edge (luminance +50 or more)', peak(150) >= 50, gain[150].join(' '))
+      check('R5 C13 1440: no halo: the ground 3 to 20 px out is unchanged', ground.every(v => Math.abs(v) <= 6), ground.join(' '))
+      check('R5 C13 1440: the edge is still lit through the first second and eased back by the end', peak(1200) >= peak(150) * 0.3 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
       await ctx.close()
       await change(`${q.summary} Glow.`, q.summary)
     }

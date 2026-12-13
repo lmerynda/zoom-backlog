@@ -63,6 +63,8 @@ const FONT_PX = 40
 const FLASH_MS = 3200
 /** A card's corner radius: drawn, not moulded; this many CSS px per card unit, never over CORNER_MAX. */
 const CORNER = 0.7, CORNER_MAX = 14
+/** The least CSS px a closed product's name is shrunk to so its two lines stay whole (a 200% portfolio names every product at 12 px or more). */
+const NAME_MIN_PX = 12
 const corner = (k: number) => Math.min(10 * CORNER * k, CORNER_MAX)
 /** A change marker's radius on screen (CSS px): a small bright dot on the card's corner. */
 const MARK_PX = 3.5
@@ -827,7 +829,7 @@ export class Renderer {
     const part = this.facePart(P, true)
     if (!part) return Math.min(this.closedCap(P), NAME_UNITS[this.data[P].kind] * this.unitScale(P))
     const d = this.data[P], W = part.lw - part.p.l - part.p.r
-    if (d.kind === 'product') return Math.min(this.productName(P, W) * part.k, this.productShare())
+    if (d.kind === 'product') return Math.min(this.productName(P, W, part.k) * part.k, this.productShare())
     if (d.kind === 'item' || d.kind === 'epic') return this.nameFit(P, part.k, [part.lw, part.lh], part.p).size * part.k
     return NAME_UNITS[d.kind] * part.k
   }
@@ -1723,14 +1725,17 @@ export class Renderer {
     return plan
   }
 
-  /** A product's closed name in its units on a face W units wide: 30, shrunk to 24 to take one line (a name longer still takes two). */
-  private productName(i: number, W: number): number {
+  /**
+   * A product's closed name in its units on a face W units wide drawn at scale k: 30, shrunk to 24 to take one line (a name
+   * longer still takes two), then on to 18 to keep its two lines whole, but never under the 12 CSS px a name is read at.
+   */
+  private productName(i: number, W: number, k: number): number {
     const fits = (s: number) => (this.width(this.data[i].title, true) * s) / FONT_PX <= W - s * (ICON + ICON_GAP)
     let size = 30
     while (size > 24 && !fits(size)) size -= 1
     // On two lines, whole: a name whose second line would end in "…" ("Atlas Warehouse…") steps down until it fits.
     const whole = (s: number) => !this.wrap(this.data[i].title, s, true, W - s * (ICON + ICON_GAP), 2).at(-1)!.endsWith('…')
-    while (size > 18 && !fits(size) && !whole(size)) size -= 1
+    while (size > Math.max(18, NAME_MIN_PX / k) && !fits(size) && !whole(size)) size -= 1
     return size
   }
 
@@ -1744,7 +1749,7 @@ export class Renderer {
     for (const c of this.tree.children[0]) {
       if (this.data[c].kind !== 'product' || this.innerShown(c) > 0.02) continue
       const part = this.facePart(c, true)
-      if (part) px = Math.min(px, this.productName(c, part.lw - part.p.l - part.p.r) * part.k)
+      if (part) px = Math.min(px, this.productName(c, part.lw - part.p.l - part.p.r, part.k) * part.k)
     }
     this.productMemo = { frame: this.frameNo, px }
     return px
@@ -1760,7 +1765,7 @@ export class Renderer {
    */
   private productFace(i: number, k: number, lw: number, lh: number, p: Pads, foot = this.footPxAt(i)) {
     const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
-    const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r), this.productShare() / k)
+    const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r, whole.k), this.productShare() / k)
     const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 8 + 2 * size * 1.2 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.

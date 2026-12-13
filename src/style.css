@@ -47,12 +47,12 @@ kbd { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line); 
 .crumb:hover { color: var(--text); background: var(--sel); }
 /* the place you are in takes the bar's free room before it ends in "…"; its parents keep to 18 characters */
 .crumb:last-child { color: var(--title); font-weight: 600; max-width: none; }
-/* 4.9:1 on the bar: quieter than a crumb, still read */
+/* 4.6:1 on the bar: quieter than a crumb, still read */
 .sep { color: #6f7f96; }
 .tools { display: flex; align-items: center; gap: 6px; }
 .tool { background: rgba(150, 170, 200, 0.08); border: 1px solid var(--line); color: var(--text); padding: 5px 11px; border-radius: 8px; white-space: nowrap; }
 .tool:hover:not(:disabled) { color: var(--title); background: rgba(150, 170, 200, 0.16); }
-/* disabled reads by its look, not by fading: no fill, a dashed edge and muted text that still reads (5.1:1 on the bar, 4.8:1 in More) */
+/* disabled reads by its look, not by fading: no fill, a dashed edge and muted text that still reads (5.3:1 on the bar, 4.8:1 in More; scripts/contrast.ts) */
 .tool:disabled { color: #7b889e; background: none; border-style: dashed; cursor: not-allowed; }
 .tool.primary { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
 .tool.primary:hover { background: #fff; color: var(--act-ink); }
