@@ -379,7 +379,11 @@ export class SearchBox {
       const all = linesOf(pid, sid)
       const at = r.said && (r.said.kind === 'quote' || r.said.kind === 'line') ? r.said : null
       if (!all) return h('blockquote', { class: 'pv-quote' }, ...(at ? mark(at.text, at.at, at.len) : [fallback]))
-      const a = Math.max(1, from - 2), b = Math.min(all.length, to + 2), rows: HTMLElement[] = []
+      let a = Math.max(1, from - 2), b = Math.min(all.length, to + 2)
+      // Blank lines at the edges of the context say nothing (a transcript's gap after its heading).
+      while (a < from && !all[a - 1]?.trim()) a++
+      while (b > to && !all[b - 1]?.trim()) b--
+      const rows: HTMLElement[] = []
       for (let k = a; k <= b; k++) {
         const t = all[k - 1] ?? '', hit = k >= from && k <= to
         // The found words marked where they are on this line.
