@@ -1,7 +1,8 @@
 /*
  * Follow blockers (src/ui/follow.ts): the chain's cards cut out of a veil, a route in the blocker colour through large
  * numbered stops, and a panel naming what to unblock first. Every accent is the blocker colour, var(--warn), so a
- * restyle of blockers restyles the route. Cross-product markers (src/ui/crossmarks.ts) share it.
+ * restyle of blockers restyles the route. Cross-product markers (src/ui/crossmarks.ts) and the disappearing lock
+ * (src/ui/unlock.ts) share it.
  */
 #follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 /* on a phone it lies over the page from the map's top down, its sheet too, under the reader */
@@ -21,6 +22,8 @@
 .follow-stop:hover { background: color-mix(in srgb, var(--warn) 22%, var(--solid)); }
 .follow-stop.first { background: var(--warn); color: var(--act-ink); font-size: 14px; }
 .follow-stop.s-done { border-color: var(--done); color: var(--done); }
+.follow-stop.many { transform: translate(calc(-1 * var(--r)), -50%); width: auto; min-width: calc(var(--r) * 2); padding: 0 9px; border-radius: 999px; white-space: nowrap; }
+.follow-stop.many::before { border-radius: 999px; }
 
 .follow-panel { position: absolute; right: 12px; top: 12px; width: 340px; max-height: calc(100% - 24px); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
   background: var(--solid); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent); border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); color: var(--text); animation: follow-in 260ms ease-out both; }
@@ -28,10 +31,12 @@
 .follow-panel .label { margin: 0; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--warn); }
 .follow-top .label { color: var(--dim); }
 .follow-top kbd { margin-left: 6px; font-size: 10.5px; }
+.follow-top button { white-space: nowrap; flex: none; }
 .follow-body { overflow: auto; padding: 12px 14px 14px; display: grid; gap: 14px; }
 .follow-first { display: grid; gap: 8px; }
 .follow-first h2 { margin: 0; font-size: 19px; line-height: 1.25; }
 .follow-first h2:focus { outline: none; }
+.follow-also { margin: -6px 0 0; }
 .follow-first-go { all: unset; cursor: pointer; color: var(--title); font-weight: 700; }
 .follow-first-go:hover { text-decoration: underline; text-decoration-color: var(--warn); text-underline-offset: 3px; }
 .follow-first-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
@@ -76,10 +81,40 @@ ol.follow-route::before { content: ""; position: absolute; left: 19px; top: 20px
   .follow-top button, .follow-go, .follow-beyond, .follow-out > button { min-height: 44px; }
 }
 
+/* ---- the disappearing lock (src/ui/unlock.ts) ---- */
+.unlock-layer { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.unlock-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.unlock-lines path { fill: none; stroke: var(--warn); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--warn) 60%, transparent)); }
+.unlock-lock { position: absolute; width: var(--s); height: var(--s); transform: translate(-50%, -50%); opacity: 0; border-radius: 6px; background: var(--solid); box-shadow: 0 0 0 3px var(--solid); }
+.unlock-lock.on { opacity: 1; }
+.unlock-lock svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.lock-body { fill: var(--warn); }
+.lock-shackle { fill: none; stroke: var(--warn); stroke-width: 2.6; stroke-linecap: round; transform-box: view-box; transform-origin: 16px 11px; }
+/* it opens: the shackle lifts and swings, then the whole lock rises away and the card's own mark is left */
+.unlock-lock.opens.on { opacity: calc(1 - clamp(0, (var(--u) - 0.55) * 2.4, 1)); transform: translate(-50%, calc(-50% - clamp(0, (var(--u) - 0.5) * 2, 1) * 14px)); }
+.unlock-lock.opens .lock-shackle { transform: translateY(calc(clamp(0, var(--u) * 4, 1) * -3px)) rotate(calc(clamp(0, var(--u) * 2.5 - 0.3, 1) * -38deg)); }
+/* it still waits on other open work: the lock shakes once and stays shut, then goes as the line does */
+.unlock-lock.stays.on { animation: unlock-shake 420ms ease-in-out 1; opacity: calc(1 - clamp(0, (var(--u) - 0.8) * 5, 1)); }
+@keyframes unlock-shake { 20% { transform: translate(calc(-50% - 3px), -50%) rotate(-8deg); } 50% { transform: translate(calc(-50% + 3px), -50%) rotate(7deg); } 80% { transform: translate(calc(-50% - 1px), -50%); } }
+.unlock-note { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+  padding: 5px 6px 5px 12px; background: var(--solid); color: var(--title); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 999px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); font-size: 13.5px; animation: follow-in 260ms ease-out both; }
+.unlock-icon { width: 18px; height: 18px; flex: none; display: grid; }
+.unlock-icon svg { width: 18px; height: 18px; overflow: visible; }
+.unlock-icon .lock-shackle.open { transform: translateY(-3px) rotate(-38deg); }
+.unlock-note-words { min-width: 0; }
+.unlock-note button { border-radius: 999px; flex: none; }
+.unlock.still .unlock-note { animation: none; }
+@media (max-width: 699px) {
+  .unlock-note { top: 8px; border-radius: 14px; }
+  .unlock-note button { min-height: 44px; min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .unlock-note { animation: none; } }
+
 /* ---- a link to another product's item, named on the card where it is drawn (src/ui/crossmarks.ts) ---- */
 .cross-marks { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
 .follow-open .cross-marks, .why-open .cross-marks { display: none; }
-.cross-mark { position: absolute; transform: translate(-100%, -50%); pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; max-width: var(--w);
+.cross-mark { position: absolute; transform: translate(-100%, -25%); pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; max-width: var(--w);
   padding: 2px 9px 2px 7px; font: 600 12px/18px var(--font); white-space: nowrap; color: var(--title); background: var(--solid);
   border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: 999px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); }
 .cross-mark::before { content: ""; position: absolute; inset: -10px -2px; }

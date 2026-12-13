@@ -247,6 +247,11 @@ on "Document ledger" in Atlas Payments.").
   itself 170 px wide or more, a named destination sits on its foot at the right: "waits on Atlas Payments: Document
   ledger ↗" (or "blocks …"; the product alone where the item's name does not fit, "+1" for more), a click going there.
   It hides while a route or a trail is laid out.
+- **The disappearing lock** (`src/ui/unlock.ts`): when a blocker is marked done (by you, the groomer or any client), a
+  line in the blocker colour traces forward from it to each open item that waited on it; the lock on one with no other
+  open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
+  quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
+  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what

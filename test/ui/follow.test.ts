@@ -1,8 +1,9 @@
-// Follow blockers' words and geometry, and the cross-product markers' words.
+// Follow blockers' words and geometry, the disappearing lock's line, and the cross-product markers' words.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
-import { Deps, routeOf } from '../../src/core/deps.ts'
+import { Deps, routeOf, unlocks } from '../../src/core/deps.ts'
 import { affectedWords, fitView, link, stopWords } from '../../src/ui/follow.ts'
+import { unlockWords } from '../../src/ui/unlock.ts'
 import { crossMarks, markWords } from '../../src/ui/crossmarks.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
@@ -46,6 +47,22 @@ describe('the route on the map', () => {
     expect((50 - v[0]) * v[2] + 720).toBeCloseTo(540, 3)
     expect(fitView([0, 0, 100, 50], [[0, 0, 1080, 900]], 1440, 900, 2)[2]).toBe(2)
     expect(fitView([10, 10, 0, 0], [], 300, 300, 3)).toEqual([10, 10, 3])
+  })
+})
+
+describe('the disappearing lock says', () => {
+  it('what can start now, and what still waits on other open work', () => {
+    const was = new Deps([wh, pay])
+    const now = st('wh', 'Warehouse Ops', wh.items.map(i => (i.id === 'design' ? { ...i, status: 'done' as const } : i)))
+    expect(unlockWords(unlocks(was, new Deps([now, pay]), [now]))).toBe('Automate pick lists can start now.')
+    const later = st('wh', 'Warehouse Ops', now.items.map(i => (i.id === 'pick' ? { ...i, status: 'done' as const } : i)))
+    expect(unlockWords(unlocks(new Deps([now, pay]), new Deps([later, pay]), [later]))).toBe('Harden cycle counts for APAC still waits on Atlas Payments: Ledger API.')
+    expect(unlockWords([])).toBeNull()
+  })
+  it('names the blocker\'s own team\'s items first, other teams\' with their product', () => {
+    const mob = st('mob', 'Atlas Mobile', [item('mob', 'push', { title: 'Automate push permissions', blockedBy: ['wh/design'] })])
+    const now = st('wh', 'Warehouse Ops', wh.items.map(i => (i.id === 'design' ? { ...i, status: 'done' as const } : i)))
+    expect(unlockWords(unlocks(new Deps([wh, pay, mob]), new Deps([now, pay, mob]), [now]))).toBe('Automate pick lists and Atlas Mobile: Automate push permissions can start now.')
   })
 })
 

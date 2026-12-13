@@ -175,7 +175,7 @@ function fill(o: Open) {
       h('div', { class: 'follow-first' },
         h('div', { class: 'label' }, route.first.length > 1 ? `First unblock these (${route.first.length})` : 'First unblock this'),
         h('h2', { id: 'follow-first', tabindex: -1 }, h('button', { type: 'button', class: 'follow-first-go', 'data-node': itemId(first.it.id), onclick: () => select(first) }, home && first.st.product.id === home ? first.it.title : `${first.st.product.name}: ${first.it.title}`)),
-        route.first.length > 1 ? h('p', { class: 'muted' }, `and ${route.first.slice(1).map(f => nameFrom(home, f)).join(', ')}`) : null,
+        route.first.length > 1 ? h('p', { class: 'muted follow-also' }, `and ${route.first.slice(1).map(f => nameFrom(home, f)).join(', ')}`) : null,
         latest ? saidStop(ctx, first.st.product.id, latest, { 'data-act': 'follow-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'),
         affected ? h('p', { class: 'follow-affected', 'data-act': 'follow-affected' }, affected) : null),
       h('ol', { class: 'follow-route', 'aria-label': 'The route, upstream first' }, ...rows),
@@ -200,13 +200,19 @@ function place(o: Open) {
   const at: ([number, number] | null)[] = rects.map((r, k) => {
     if (!r) return null
     const g = groups.get(r.map(Math.round).join(','))!, n = g.length, j = g.indexOf(k)
+    // Where they fit down the left edge with room between them, one under another; else one stop names them all
+    // ("1 · 4 · 5": a product holding four stops at portfolio scale), so no stop covers another.
     if (n === 1) return [r[0], r[1] + Math.min(r[3] / 2, 26)]
-    // Where they fit down the left edge with room between them, there; else in a row along the card's top edge
-    // (a product holding four stops at portfolio scale), so no stop covers another.
-    const step = 2 * R + 6
-    if (r[3] >= n * step) return [r[0], r[1] + ((j + 1) * r[3]) / (n + 1)]
-    return [r[0] + R + 4 + j * Math.min(step, (r[2] - 2 * R - 8) / Math.max(1, n - 1)), r[1]]
+    if (r[3] < n * (2 * R + 6)) return [r[0], r[1]]
+    return [r[0], r[1] + ((j + 1) * r[3]) / (n + 1)]
   })
+  // The stops merged into their card's first: k -> the stops it names (one, or several sharing a card that has no room).
+  const merged = new Map<number, number[]>()
+  for (const g of groups.values()) {
+    const r = rects[g[0]]!
+    if (g.length > 1 && r[3] < g.length * (2 * R + 6)) merged.set(g[0], g)
+  }
+  const hidden = new Set([...merged.values()].flatMap(g => g.slice(1)))
   const holes = [...groups.keys()].map(k => k.split(',').map(Number) as Box)
   const firstRect = rects[route.stops.findIndex(s => route.first.includes(s.dep))]
   // The veil: the stage dimmed to a fifth of its strength, the chain's cards cut out of it.
@@ -232,11 +238,12 @@ function place(o: Open) {
   o.svg.replaceChildren(defs, veil, ...rings, ...(firstRing ? [firstRing] : []), ...paths)
   // The stops: large buttons on each card's left edge, numbered as the panel lists them; the first item's filled.
   const buttons = route.stops.map((s, k) => {
-    const p = at[k]
+    const p = at[k], many = merged.get(k)
+    if (hidden.has(k)) return null
     if (!p || p[0] < -R || p[1] < -R || p[0] > W + R || p[1] > H + R) return null
-    return h('button', { type: 'button', class: `follow-stop s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}`, 'data-node': itemId(s.dep.it.id), 'data-stop': k + 1,
+    return h('button', { type: 'button', class: `follow-stop s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}${many ? ' many' : ''}`, 'data-node': itemId(s.dep.it.id), 'data-stop': k + 1,
       style: `left:${p[0]}px;top:${p[1]}px;--r:${R}px;animation-delay:${80 + s.depth * 220}ms`, 'aria-label': `${k + 1}. ${s.dep.it.title}: ${stopWords(route, k)}`, title: `${s.dep.it.title}: ${stopWords(route, k)}`,
-      onclick: () => host.ctx.select(itemId(s.dep.it.id)) }, s.state === 'done' ? '✓' : String(k + 1))
+      onclick: () => host.ctx.select(itemId(s.dep.it.id)) }, many ? many.map(j => j + 1).join(' · ') : s.state === 'done' ? '✓' : String(k + 1))
   }).filter((b): b is HTMLButtonElement => !!b)
   o.stops.replaceChildren(...buttons)
 }

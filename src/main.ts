@@ -26,6 +26,8 @@ import { lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
+import { UnlockMoment } from './ui/unlock.ts'
+import { Deps, unlocks } from './core/deps.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
 import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
@@ -121,6 +123,7 @@ class App implements Ctx {
   /** Live changes shown by what they changed (ui/livemark.ts), passes watched arriving (ui/passlive.ts), and the replay. */
   private marks!: LiveMarks
   private cross?: CrossLayer
+  private unlocker!: UnlockMoment
   private passWatch!: PassWatch
   private deck!: ReplayDeck
   /** A product shown as the log stood at a replay's step, in place of its live state; and its model, built once per step. */
@@ -149,12 +152,13 @@ class App implements Ctx {
     this.renderer = new Renderer(this.app, this.cam)
     this.renderer.placeOf = () => this.where().at(-1)!
     this.marks = new LiveMarks(this.stageEl, () => this.renderer, () => this.backlog.tree)
-    // Links across products named on their cards (ui/crossmarks.ts).
+    // Links across products named on their cards (ui/crossmarks.ts), and the disappearing lock (ui/unlock.ts).
     const asItself = (node: string): Rect | null => {
       const r = this.renderer, t = this.backlog.tree, k = t.byId.get(node)
       return k != null && k > 0 && r.inner(t.parent[k]) > 0.5 ? r.screenRect(k) : null
     }
     this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.fly(node) })
+    this.unlocker = new UnlockMoment({ stage: this.stageEl, rect: node => this.drawnAt(node), icon: node => this.renderer.iconRect(node), go: node => this.showCard(node) })
     this.passWatch = new PassWatch(this.stageEl, pid => this.model.products.find(p => p.id === pid)?.name ?? pid, (pid, seqs) => this.replay(pid, seqs))
     this.deck = new ReplayDeck({
       stage: this.stageEl,
@@ -350,16 +354,22 @@ class App implements Ctx {
     if (marked) for (const q of quietCards(fresh)) this.quiet.add(q)
     for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
     this.pendingFlash.push(...cardsTouched(id, fresh))
+    const before = this.model.states
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     this.model = buildBacklog(products, states, today(), null, 'folded', false)
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
+    // What a blocker marked done opens, and where each blocker was drawn before its card goes on to Done (ui/unlock.ts).
+    const opened = this.replayed?.pid === id ? [] : unlocks(new Deps(before.values()), new Deps(states.values()), [st])
+    const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it.id), this.drawnAt(itemId(u.blocker.it.id))]))
     await this.relayout(false)
     marked?.()
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
+    // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product.
+    this.unlocker.play(opened, blockersWere)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).

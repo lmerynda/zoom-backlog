@@ -7,7 +7,7 @@ change, the groomer's or yours, is in the change log with one-click Undo; a groo
 on the map. Every commitment shows why it exists: the quotes it rests on in the order they were said, and what the log
 did with it since; W lays that trail out on the map, and in a transcript each cited line shows the items and goals it
 shaped. An item can wait on another product's item; B (or Follow blockers) lays a dependency chain out on the map with
-what to unblock first.
+what to unblock first, and finishing a blocker opens the locks of what was waiting on it.
 
 - Run: `npm install`, `npx vite build`, then `BACKLOG_DATA=<data folder> node server/main.ts` (port 5190, or `PORT`).
   The data folder lives outside the repo: transcripts are private. This repo holds source only; how and where it is
