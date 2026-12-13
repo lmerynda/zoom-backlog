@@ -434,6 +434,8 @@ class App implements Ctx {
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
     // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product.
+    // A line already up that this change made false (an Undo of the Mark done) goes first (review 2, flaw 9).
+    this.unlocker.revise(this.model.deps)
     this.unlocker.play(opened, blockersWere)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)

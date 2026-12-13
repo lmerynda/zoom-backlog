@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
 import { Deps, hasRoute, isForeign, nameFrom, refTo, routeOf, targetOf, unlocks } from '../src/core/deps.ts'
 import { brief, moves } from '../src/brief.ts'
+import { stillTrue } from '../src/ui/unlock.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
   id, productId: pid, parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -94,6 +95,19 @@ describe('the disappearing lock', () => {
     const [u] = unlocks(new Deps([pay, was]), new Deps([pay, now]), [pay, now])
     expect(u.opened).toEqual([])
     expect(u.still.map(s => [s.dep.it.id, s.waitsOn.map(w => w.it.id)])).toEqual([['token', ['ledger']]])
+  })
+  it('holds what it said only while it is true: an Undo of the Mark done makes "can start now" false', () => {
+    const before = warehouse()
+    const after = st('wh', 'Warehouse Ops', before.items.map(i => (i.id === 'design' ? { ...i, status: 'done' as const } : i)))
+    const u = unlocks(new Deps([before]), new Deps([after]), [after])
+    expect(stillTrue(u, new Deps([after]))).toBe(true)
+    // Undo: the blocker is open again, and the item it opened waits on it again.
+    expect(stillTrue(u, new Deps([before]))).toBe(false)
+    // The opened item gained another open blocker, or was finished meanwhile: no longer "can start now".
+    const more = st('wh', 'Warehouse Ops', after.items.map(i => (i.id === 'pick' ? { ...i, blockedBy: [...i.blockedBy, 'aside'] } : i)))
+    expect(stillTrue(u, new Deps([more]))).toBe(false)
+    expect(stillTrue(u, new Deps([st('wh', 'Warehouse Ops', after.items.map(i => (i.id === 'pick' ? { ...i, status: 'done' as const } : i)))]))).toBe(false)
+    expect(stillTrue([], new Deps([]))).toBe(true)
   })
   it('says nothing for a drop, an item already done, or a blocker nothing waits on', () => {
     const before = warehouse()
