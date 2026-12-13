@@ -3,7 +3,7 @@
 export default async function (t) {
   const { check } = t
   const tap = (p, size, loc) => (size === 'p390' ? loc.tap() : loc.click())
-  const openDetails = async (p, size) => { if (size === 'p390' && (await p.locator('#sheet-grip').getAttribute('aria-expanded')) !== 'true') { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } }
+  const openDetails = p => t.details(p)
 
   for (const size of Object.keys(t.SIZES)) {
     // ---- Why this exists, in Details

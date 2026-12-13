@@ -22,6 +22,15 @@ export function planWindow(plan: HorizonPlan, date = today()) {
 
 function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
 
+/**
+ * Marks a part of Details as evidence (quotes, the trail, material) or edit (its controls): a 200% window shows each as
+ * a pane of its own (ui/layout.ts setPane, style.css).
+ */
+function tag<T extends HTMLElement>(el: T, part: 'evidence' | 'edit'): T { el.dataset.part = part; return el }
+
+/** A phone (ui/layout.ts PHONE), where Details is the sheet that extends the card. */
+const phone = () => matchMedia('(max-width: 699px)').matches
+
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
 /** Whether a card is a quarter's column, which says what it holds ("1 epic, 3 items") where another column says its goal. */
@@ -106,7 +115,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
   // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
-  const controls = h('div', { class: 'row' })
+  const controls = h('div', { class: 'row', 'data-part': 'edit' })
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -140,7 +149,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
   else editing = null
 
-  const actions = h('div', { class: 'actions' })
+  const actions = h('div', { class: 'actions', 'data-part': 'edit' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
   if (it.status === 'open') {
@@ -174,18 +183,20 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
-    controls,
+    // On a phone Rename waits under the evidence: the sheet extends the card, words first (Astra 6.3, flaw 6).
+    !phone() && controls,
     // "Epic in This month, 3 of 5 here in This week": where the epic lives (a link there), then this part of it.
     copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
       `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
-    whyThisExists(ctx, st, it, () => ctx.why(d.id)),
+    tag(whyThisExists(ctx, st, it, () => ctx.why(d.id)), 'evidence'),
+    phone() && controls,
     inside(ctx, d),
     !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
     actions,
-    it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
+    it.status === 'open' && tag(field(copy ? 'Move epic home' : 'Horizon', move), 'edit'),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     // Each row knows its sentence ("Design fraud rules blocks"), which it says when a stub lights it (focusLink).
     it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, b))))),
@@ -424,7 +435,7 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
       plan ? planWindow(plan) : null,
       h('p', { class: 'summary' }, plan?.goal ?? d.goal),
       inside(ctx, d),
-      field('Why this exists', planTrail(ctx, st, d.horizon))]),
+      tag(field('Why this exists', planTrail(ctx, st, d.horizon)), 'evidence')]),
     )
     return
   }
@@ -440,9 +451,9 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     h('h2', { class: 'title', tabindex: -1 }, pr.name),
     h('p', { class: 'summary' }, pr.vision),
     ...(['week', 'month'] as const).flatMap(hz => { const plan = st.plans[hz]; return plan ? [field(horizonName(hz), h('p', { class: 'summary' }, plan.goal), planWindow(plan))] : [] }),
-    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
+    h('div', { class: 'actions', 'data-part': 'edit' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'move-product', onclick: () => ctx.moveProduct(pr.id) }, 'Move product')),
     ...nodes([inside(ctx, d)]),
-    field('Material', st.sources.length ? footprintList(ctx, st) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
+    tag(field('Material', st.sources.length ? footprintList(ctx, st) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')), 'evidence'),
   )
 }

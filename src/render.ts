@@ -1890,7 +1890,7 @@ export class Renderer {
   }
 
   /** Whether item i draws an open face this frame by its size and room (its scale aside). */
-  private faceOpen(i: number): boolean {
+  faceOpen(i: number): boolean {
     if (this.tree.children[i].length) return false
     const [oa, ob] = itemOpenAt(this.cam.w)
     return smooth(oa, ob, this.screenRect(i)[2]) >= 0.5 && !!this.faceRoom(i)

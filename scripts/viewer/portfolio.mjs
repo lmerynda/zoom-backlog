@@ -29,9 +29,8 @@ export default async function (t) {
     if (phone) {
       const grip = (await page.locator('#grip-name').innerText()).trim()
       t.check(`portfolio ${size}: the sheet's grip says what the brief counts`, /^Portfolio · (\d+ to look at|All clear)$/.test(grip), grip)
-      await page.click('#sheet-grip')
-      await page.waitForTimeout(500)
     }
+    await t.details(page)
     const head = page.locator('.brief-head')
     t.check(`portfolio ${size}: the brief leads with the chain most commitments wait on`, (await head.innerText()).trim() === HEADLINE, await head.innerText())
     const follow = page.locator('[data-act="follow-dependency"]')
@@ -58,7 +57,7 @@ export default async function (t) {
 
   for (const size of Object.keys(t.SIZES)) {
     const page = await open(size, ENDED)
-    if (size === 'p390') { await page.click('#sheet-grip'); await page.waitForTimeout(500) }
+    await t.details(page)
     const row = page.locator('.brief-row[data-kind="ended"]')
     t.check(`portfolio ${size}: ended week plans are one line of the brief`, (await row.count()) === 1 && (await row.innerText()).includes(`This week plans in three products ended ${day}`), (await row.count()) ? await row.innerText() : 'none')
     const text = (await page.evaluate(() => window.__zbText().map(x => x.text))).join(' | ')

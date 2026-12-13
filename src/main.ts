@@ -25,7 +25,8 @@ import { citations, citeHash, readCite } from './trail.ts'
 import { lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
 import { SearchBox } from './ui/search.ts'
-import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
+import { dockOverMap, escapeFirst, fitCrumbs, focusGrip, onPane, openSheet, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers } from './ui/layout.ts'
+import { renderPlan, wirePlan } from './ui/plan.ts'
 import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
@@ -178,6 +179,15 @@ class App implements Ctx {
     this.stageEl.append(this.status)
     this.wireCanvas(canvas)
     this.wireControls()
+    // A phone's Plan (ui/plan.ts): drawn as it shows, swiped between columns; the sheet opens over an open item at its
+    // full height, which leaves the map as it is (flaw 6), and to half elsewhere, the selection in the strip above it.
+    onPane(() => this.refreshPanels())
+    escapeFirst(() => !!litNow() || !!whyOn())
+    wirePlan($('plan'), this)
+    sheetOpensTo(() => {
+      const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
+      return s > 0 && this.renderer.faceOpen(s) ? 'full' : 'half'
+    })
     this.placeButtons()
     let at = this.stageEl.getBoundingClientRect()
     new ResizeObserver(() => {
@@ -757,6 +767,20 @@ class App implements Ctx {
     // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
     if (sheetState().tab === 'log') openSheet('details')
     focusInPanel(this.details.querySelector<HTMLElement>('.title'))
+    // Details out of sight (a 200% window on its Map): focus stays on the map, which shows the card, never the page.
+    if (!this.details.contains(document.activeElement)) this.canvas.focus({ preventScroll: true })
+  }
+
+  /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
+  planGo(nodeId: string) {
+    if (!this.backlog.tree.byId.has(nodeId)) return
+    this.select(nodeId, true, true)
+  }
+
+  /** Plan's Show on map and Edit in Details: the map, as it now stands, with the sheet on Details where `details`. */
+  showMap(details = false) {
+    setPane('map', !details)
+    if (details) { openSheet('details'); focusInPanel(this.details.querySelector<HTMLElement>('.title')) }
   }
 
   /** `from`: the quote it opens from (a control, or a quote card's top on the page): its cited line opens there. */
@@ -786,10 +810,13 @@ class App implements Ctx {
       openOnMap: (ref, line) => {
         const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
         this.closeReader()
+        // On the map, whatever pane the reader was opened from (a phone's Plan, a 200% pane).
+        setPane('map')
         this.light(lineLit(productId, title, line, refs, true))
         this.fly(ref.node)
       },
       linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
+      returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
     })
     this.citeAddress(productId, sourceId, cited[0]?.from ?? null, cited[0]?.to)
     this.reader.hidden = false
@@ -1085,6 +1112,8 @@ class App implements Ctx {
     const t = this.backlog.tree, i = t.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
     const st = d?.productId ? this.backlog.states.get(d.productId) : undefined, it = st?.items.find(x => x.id === d?.itemId)
     if (i == null || !st || !it) return
+    // Why? on the map is the map's: from a pane over it (a phone's Plan, a 200% pane), the map comes forward.
+    setPane('map')
     toggleWhy({
       stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
       // The card where it is drawn: itself, or the card holding it at this zoom (an item inside a closed epic).
@@ -1182,7 +1211,10 @@ class App implements Ctx {
     // The trail on the map belongs to the card it was laid out for: another selection puts it away.
     if (whyOn() && whyOn() !== this.whyTarget()) closeWhy()
     const kept = this.focusKey()
-    renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : this.where().length > 1 ? r.data[this.where().at(-1)!] : null)
+    const shown = r.selected > 0 ? r.data[r.selected] : this.where().length > 1 ? r.data[this.where().at(-1)!] : null
+    renderDetails(this.details, this, shown)
+    // A phone's Plan reads the same card (ui/plan.ts), so it and the map never disagree.
+    renderPlan($('plan'), this, shown)
     this.refreshLog()
     this.refreshBar()
     this.announce()
@@ -1440,6 +1472,9 @@ class App implements Ctx {
   private overlays(els = [$('minimap'), $('zoomctl'), this.dock]): Rect[] {
     const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
     for (const el of els) {
+      // A sheet or a pane laid over the whole map (ui/layout.ts dockOverMap) is no part of a fit: it hides the map, it
+      // does not shrink it, and going back shows the map as it was.
+      if (this.dock.contains(el) && dockOverMap()) continue
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
     }

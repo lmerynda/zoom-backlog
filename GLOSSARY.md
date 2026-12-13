@@ -17,6 +17,11 @@
   month), the **quarter axis** (every quarter from the next to the last scheduled; an empty one between is a **gap**,
   drawn narrow and labelled "Nothing planned"), and the **shelf** under it (Later and Done).
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
+- **Plan view** ("Plan" in a phone's bottom bar): the place the map shows, read as a page that scrolls down, in step
+  with the map both ways. Not a plan in the sense above, though a product's Plan view leads with its This week plan.
+- **Pane**: what a phone or a 200% window shows at a time, from its bottom bar: the map, a phone's Plan view, or at
+  200% Details, Evidence, Edit or Changes laid over the map. A phone's **sheet** (Details and Changes under the map)
+  is folded, half or full.
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.
 - **Groom pass**: one run of the groomer over a product; its changes share a run id. The change log shows one as a

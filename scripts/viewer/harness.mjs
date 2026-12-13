@@ -60,6 +60,19 @@ export async function harness() {
       await t.settle(page)
       return page
     },
+    /**
+     * Brings Details into sight: on a phone the sheet opened from its grip, at 200% the bottom bar's Details pane (over the
+     * map, which then is out of sight until Map). Nothing on a desktop, where Details is beside the map.
+     */
+    async details(page) {
+      const s = await page.evaluate(() => ({ phone: matchMedia('(max-width: 699px)').matches, zoomed: matchMedia('(min-width: 700px) and (max-height: 599px)').matches, open: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true', pane: document.documentElement.dataset.pane }))
+      if (s.phone && !s.open) { await page.locator('#sheet-grip').click(); await page.waitForTimeout(500) }
+      if (s.zoomed && s.pane !== 'details') { await page.locator('#modebar [data-pane="details"]').click(); await page.waitForTimeout(200) }
+    },
+    /** Back to the map from a 200% pane or a phone's Plan (the bottom bar's Map). */
+    async map(page) {
+      if (await page.evaluate(() => (document.documentElement.dataset.pane ?? 'map') !== 'map')) { await page.locator('#modebar [data-pane="map"]').click(); await page.waitForTimeout(200) }
+    },
     async settle(page) { await page.waitForFunction(() => window.__zb.settled()); await page.waitForTimeout(250); await page.waitForFunction(() => window.__zb.settled()) },
     here: page => page.evaluate(() => window.__zb.here()),
     /** Centre of a card in page coordinates. */

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/ui/replay.css">
   <link rel="stylesheet" href="/src/trail.css">
+  <link rel="stylesheet" href="/src/ui/plan.css">
 </head>
 <body>
   <header id="bar">
@@ -46,7 +47,10 @@
         <p>Create a product, then add the meeting transcripts and notes the groomer should read.</p>
       </div>
     </section>
-    <aside id="dock" data-tab="details">
+    <!-- a phone's Plan: the place as a page to scroll (src/ui/plan.ts), over the map and the sheet -->
+    <section id="plan" aria-label="Plan" hidden></section>
+    <aside id="dock" data-tab="details" data-snap="peek">
+      <button id="sheet-handle" type="button" aria-label="Sheet height: folded"></button>
       <button id="sheet-grip" class="grip" type="button" aria-expanded="false" aria-controls="dock-tabs panel-details panel-log" aria-describedby="grip-says"><b id="grip-name">Portfolio</b><i></i></button><span id="grip-says" hidden></span>
       <div id="dock-tabs" class="tabs" role="tablist" aria-label="Panels">
         <button id="tab-details" role="tab" type="button" aria-selected="true" aria-controls="panel-details">Details</button>
@@ -61,6 +65,16 @@
       </section>
     </aside>
   </main>
+  <!-- the bottom bar of a phone (Back, Map, Plan, Changes, Add material) and of a 200% window (Map, Details, Evidence,
+       Edit, Changes): src/ui/layout.ts moves Back and Add material in on a phone -->
+  <nav id="modebar" aria-label="Views">
+    <button type="button" class="mode" data-pane="map" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>Map</span></button>
+    <button type="button" class="mode" data-pane="plan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Plan</span></button>
+    <button type="button" class="mode" data-pane="details" aria-pressed="false"><span>Details</span></button>
+    <button type="button" class="mode" data-pane="evidence" aria-pressed="false"><span>Evidence</span></button>
+    <button type="button" class="mode" data-pane="edit" aria-pressed="false"><span>Edit</span></button>
+    <button type="button" class="mode" data-pane="log" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4"/></svg><span>Changes</span></button>
+  </nav>
   <aside id="reader" hidden aria-label="Source reader"></aside>
   <div id="notice" role="status" hidden></div>
   <dialog id="dlg-help" aria-labelledby="help-title">

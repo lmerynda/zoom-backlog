@@ -1066,10 +1066,10 @@ try {
     // With the sheet open the map is 325 px tall: the column lands as wide as it reads, its top first, to be read by panning down.
     const colR = await phone.evaluate(() => window.__zb.cardRect('h:harbor:week'))
     check('K1 phone: the column it lands on is across the map, top first, open', colR[0] >= 0 && colR[1] >= 0 && colR[0] + colR[2] <= 390 && (await phone.evaluate(() => window.__zb.open('h:harbor:week'))) >= 0.89, JSON.stringify(colR))
-    await phone.locator('#btn-more').tap()
-    check('More holds Back, Forward, Add material and New product', (await phone.locator('#more-menu button').evaluateAll(bs => bs.map(b => b.id))).join() === 'btn-back,btn-forward,btn-material,btn-product')
+    // Astra 6.3 rank 17: Back and Add material are the bottom bar's ends, under the thumb; More keeps Forward and New product.
+    check('More holds Forward and New product; Back and Add material are in the bottom bar', (await phone.locator('#more-menu button').evaluateAll(bs => bs.map(b => b.id))).join() === 'btn-forward,btn-product' && (await phone.locator('#modebar #btn-back').count()) === 1 && (await phone.locator('#modebar #btn-material').count()) === 1)
     await phone.locator('#btn-material').tap()
-    check('Add material opens from More', await phone.locator('#dlg-material').isVisible())
+    check('Add material opens from the bottom bar', await phone.locator('#dlg-material').isVisible())
     await phone.keyboard.press('Escape')
     await phone.locator('#tab-log').tap()
     check('the Changes tab shows the log in place of Details', await phone.locator('#panel-log').isVisible() && await phone.locator('#panel-details').isHidden())
@@ -2577,8 +2577,9 @@ try {
     // the map short) brings the sheet's Details forward with focus on its first quote.
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
-      // The sheet opened on Changes: the tap brings Details forward.
-      await p.locator('#sheet-grip').click(); await p.locator('#tab-log').click(); await p.waitForTimeout(400); await rest5(p)
+      // The sheet opened on Changes (the bottom bar's Changes: half, the map short; the grip opens it full over an open
+      // item, which keeps every quote: Astra 6.3 flaw 6): the tap brings Details forward.
+      await p.locator('#modebar [data-pane="log"]').click(); await p.waitForTimeout(400); await rest5(p)
       const more = (await p.evaluate(() => window.__zb.moreRects())).find(m => m.id === 'i:sync-queue')
       const box = await p.locator('#canvas').boundingBox()
       if (more) await p.touchscreen.tap(box.x + more.box[0] + more.box[2] / 2, box.y + more.box[1] + more.box[3] / 2)
@@ -2804,7 +2805,7 @@ try {
       await p.locator('#details [data-act="done"]').click()
       const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
       await rest7(p)
-      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      if (vp.width < 700 || vp.height < 600) { await p.locator(vp.width < 700 ? '#tab-log' : '#modebar [data-pane="log"]').click(); await p.waitForTimeout(200) }
       // The row's head under the heading: the log scrolled to the row's reason line.
       await row.evaluate(r => { const panel = document.getElementById('panel-log'); panel.scrollTop += r.querySelector('.reason').getBoundingClientRect().top - document.getElementById('log-title').getBoundingClientRect().top })
       await p.waitForTimeout(100)
@@ -2826,7 +2827,7 @@ try {
       const p = await open7(vp, '?in=p:harbor', opts)
       const phone = vp.width < 700, got = []
       for (const [button, dlg, close] of [['#btn-material', '#dlg-material', 'Escape'], ['#btn-product', '#dlg-product', 'Cancel']]) {
-        if (phone) await p.locator('#btn-more').click()
+        if (phone && button === '#btn-product') await p.locator('#btn-more').click()
         await p.locator(button).click()
         await p.locator(dlg).waitFor()
         if (close === 'Escape') await p.keyboard.press('Escape')
@@ -2834,7 +2835,7 @@ try {
         await p.locator(dlg).waitFor({ state: 'detached' })
         got.push(await p.evaluate(() => { const a = document.activeElement; return `${a?.id || a?.localName}${a?.checkVisibility() ? '' : ' (hidden)'}` }))
       }
-      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-more,btn-more' : 'btn-material,btn-product'), got.join())
+      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'Add material in the bottom bar, then the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-material,btn-more' : 'btn-material,btn-product'), got.join())
       await p.context().close()
     }
 
@@ -4207,7 +4208,7 @@ try {
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
       await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
       const seq = (await harbor()).changes.find(c => c.seq > since && c.reason.startsWith('Marked')).seq
-      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      if (vp.width < 700 || vp.height < 600) { await p.locator(vp.width < 700 ? '#tab-log' : '#modebar [data-pane="log"]').click(); await p.waitForTimeout(200) }
       const r = await p.locator(`#log li.change[data-seq="${seq}"]`).evaluate(li => {
         const p = li.querySelector('.reason'), t = p.querySelector(':scope > span:first-child'), s = p.querySelector('.state'), sr = s.getBoundingClientRect(), pr = p.getBoundingClientRect()
         // The title's words line by line (the pill's left out), from the text's own boxes.
@@ -7867,7 +7868,8 @@ try {
       if (size === 'p320') await shot14(p, 'N6-320-material')
       await p.locator('#dlg-material button.quiet').click()
       out.push(`material ${JSON.stringify([e1, e2, e3, e4, e5, e6, e7])}`)
-      if (phone) await p.locator('#btn-more').click()
+      // New product waits in More on a phone and at 200% (the place shares the top bar's row there).
+      if (size !== 'd1440') await p.locator('#btn-more').click()
       await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
       const n = await small('#dlg-product')
       await p.locator('#dlg-product input[name="name"]').pressSequentially(' ')
@@ -11629,7 +11631,7 @@ try {
       const seen = {}
       for (const size of ['z200', 'p390']) {
         const p = await open21(size, '?in=h:harbor:week&at=i:export-menu')
-        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#tab-details').click()
+        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first()
         await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest21(p)
         if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
@@ -12066,7 +12068,7 @@ try {
       const seen = {}
       const words22 = p => p.evaluate(() => document.getElementById('undo-note').innerText.replace(/\s+/g, ' ').trim())
       const markDone22 = async (p, size) => {
-        if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first()
         await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest22(p)
         if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
@@ -12321,7 +12323,7 @@ try {
       const runs = [], bad = []
       // Mark done on Export (it goes to Done), or a move of the dark-theme flash to Later (the foot of a long column).
       const act23 = async (p, size, act) => {
-        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         if (act === 'done') { const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click() }
         else { const m = p.locator('#details [data-act="move"]'); await m.scrollIntoViewIfNeeded(); await m.selectOption('later') }
         await p.waitForTimeout(600); await rest23(p)
@@ -12442,7 +12444,7 @@ try {
     // notice shows first and the view makes its room, the card clear of it.
     {
       const p = await open23('z200', '?in=p:harbor&at=i:dark-flash')
-      await p.locator('#tab-details').click()
+      await p.locator('#modebar [data-pane="details"]').click()
       const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
       await p.waitForTimeout(600); await rest23(p); await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
       const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:dark-flash'))
@@ -12460,7 +12462,7 @@ try {
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
         const p = await open23(size, '?in=h:harbor:week&at=i:export-menu')
         const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
-        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
         await p.waitForFunction(() => /^Marked done/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
         const undo = p.locator('#undo-note [data-act="undo-note"]'), keys = size === 'd1440'
