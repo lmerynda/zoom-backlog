@@ -5,6 +5,7 @@ import { horizonNodeId, itemId, productNodeId } from '../model.ts'
 import { horizonName, isHorizon } from '../core/horizon.ts'
 import { clear, h, when, type Ctx } from './dom.ts'
 import { cutWords, len, RUN } from './cut.ts'
+import { citedLines, groupRows, keptMaterial, plusLine, summarize, undoEffect, type Pass } from './passes.ts'
 
 // A name or value cut for the row at a word boundary (ui/cut.ts): "Stop the white flash of the dark th…" cut inside a word.
 const clip = (s: string, n = 60) => cutWords(s, n)
@@ -232,20 +233,91 @@ export function titleEnd(reason: string): [string, string] {
   return at <= 0 ? ['', t] : [t.slice(0, at), t.slice(at)]
 }
 
+/**
+ * One change's row: who, when, its headline, its diff and its Undo. Inside a pass (`inPass`) the row says what its Undo
+ * would affect ("Undo: "…" goes back to Q1 2027"), and material it read or added says it is kept.
+ */
+function changeRow(ctx: Ctx, { productId, productName, root: c, chain, state }: Fold, showProduct: boolean, inPass: boolean) {
+  // An odd number of steps leaves the change undone; its one button acts on the newest step (Redo, then Undo again).
+  const undone = chain.length % 2 === 1, tip = chain.at(-1) ?? c
+  const effect = inPass ? undoEffect(tip, state) : []
+  return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, 'data-chain': [c, ...chain].map(x => x.seq).join(' '), 'data-product': productId, tabindex: -1 },
+    h('div', { class: 'change-head' },
+      h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
+      h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
+      chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
+      showProduct && !inPass && h('span', { class: 'chip' }, productName)),
+    h('p', { class: 'reason' }, chain.length ? (([head, last]) => h('span', null, head, h('span', { class: 'end' }, last, h('span', { class: 'state' }, undone ? 'undone' : 'redone'))))(titleEnd(headline(c, state))) : h('span', null, headline(c, state))),
+    h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
+    h('div', { class: 'change-foot' },
+      effect.length ? h('span', { class: 'effect', 'data-act': 'effect' }, `${undoWords(tip, state.changes).word}: ${effect.join('; ')}.`) : null,
+      undoButton(ctx, productId, tip, state)))
+}
+
+/** The passes shown expanded, by product and run id: kept across the log's re-renders. */
+const expanded = new Set<string>()
+const passKey = (p: Pass) => `${p.productId}\u0000${p.runId}`
+
+/** How many "+" lines a pass card shows before "and N more". */
+const PLUS = 6
+
+/**
+ * A groom pass as one card: its editorial summary, a "+" line per change, the lines it cites and the material it read
+ * (kept: Undo never removes it), Review on map and Expand changes; expanded, each change as its own row with its Undo.
+ */
+function passCard(ctx: Ctx, p: Pass, showProduct: boolean) {
+  const changes = p.folds.map(f => f.root), s = summarize(p.folds, p.state, p.productName)
+  const cited = citedLines(changes), kept = keptMaterial(changes, p.state), key = passKey(p), open = expanded.has(key)
+  const seqs = p.folds.flatMap(f => [f.root, ...f.chain].map(x => x.seq))
+  const plus = p.folds.map(plusLine), newest = p.folds.at(-1)!.root
+  const list = h('ol', { class: 'log pass-changes', hidden: !open }, ...[...p.folds].reverse().map(f => changeRow(ctx, f, showProduct, true)))
+  const toggle = h('button', { class: 'quiet small', type: 'button', 'data-act': 'expand', 'aria-expanded': open }, open ? 'Fold changes' : 'Expand changes')
+  toggle.onclick = () => {
+    const now = !expanded.has(key)
+    if (now) expanded.add(key); else expanded.delete(key)
+    list.hidden = !now
+    toggle.setAttribute('aria-expanded', String(now))
+    toggle.textContent = now ? 'Fold changes' : 'Expand changes'
+  }
+  return h('li', { class: 'pass', 'data-run': p.runId, 'data-product': p.productId, 'data-chain': seqs.join(' '), 'data-seq': newest.seq, tabindex: -1 },
+    h('div', { class: 'change-head' },
+      h('span', { class: 'actor groomer' }, 'Groomer'),
+      h('span', { class: 'muted' }, `groom pass, ${changes.length} changes, ${when(newest.at)}`),
+      showProduct && h('span', { class: 'chip' }, p.productName)),
+    h('p', { class: 'pass-heading' }, s.heading),
+    s.lines.length ? h('ul', { class: 'pass-sum' }, ...s.lines.map(l => h('li', null, l))) : null,
+    ...s.attention.map(a => h('p', { class: 'pass-attn' }, a)),
+    h('ul', { class: 'plus', 'aria-label': 'Changes in this pass' },
+      ...plus.slice(0, PLUS).map(l => h('li', { class: `${l.undone ? 'undone' : ''}${l.kept ? ' kept' : ''}`.trim() || null },
+        h('span', { class: 'sign', 'aria-hidden': 'true' }, l.kept ? '·' : '+'),
+        h('span', { class: 'lbl' }, l.label),
+        h('span', { class: 'txt' }, l.text, l.more ? h('span', { class: 'muted' }, ` +${l.more}`) : null, l.undone ? h('span', { class: 'state' }, 'undone') : null))),
+      plus.length > PLUS ? h('li', { class: 'more muted' }, `and ${plus.length - PLUS} more`) : null),
+    kept.length ? h('p', { class: 'kept' }, h('span', { class: 'kept-tag' }, 'Material kept'), ` ${kept.join(', ')}. Undo never removes material.`) : null,
+    h('div', { class: 'pass-foot' },
+      h('span', { class: 'muted' }, cited ? `${cited} cited ${cited === 1 ? 'line' : 'lines'}` : 'no cited lines'),
+      h('button', { class: 'small', type: 'button', 'data-act': 'review', onclick: () => ctx.replay(p.productId, p.folds.map(f => f.root.seq)) }, 'Review on map'),
+      toggle),
+    list)
+}
+
+/**
+ * The row holding change `seq` of a product, ready to act on: a change inside a folded pass card unfolds it, and its own
+ * row is given (focus and Undo go there, never to a hidden button). Null where the log holds no such change.
+ */
+export function rowOf(log: HTMLElement, productId: string, seq: number): HTMLElement | null {
+  const sel = `li[data-product="${CSS.escape(productId)}"][data-chain~="${seq}"]`
+  const pass = log.querySelector<HTMLElement>(`li.pass${sel.slice(2)}`)
+  if (pass) {
+    const toggle = pass.querySelector<HTMLButtonElement>('[data-act="expand"]')
+    if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click()
+    return pass.querySelector<HTMLElement>(`li.change${sel.slice(2)}`)
+  }
+  return log.querySelector<HTMLElement>(sel)
+}
+
 export function renderLog(root: HTMLElement, ctx: Ctx, entries: LogEntry[], showProduct: boolean) {
   clear(root)
   if (!entries.length) { root.append(h('p', { class: 'muted' }, 'No changes yet. Edits by you and by the groomer are listed here.')); return }
-  root.append(h('ol', { class: 'log' }, ...foldLog(entries).map(({ productId, productName, root: c, chain, state }) => {
-    // An odd number of steps leaves the change undone; its one button acts on the newest step (Redo, then Undo again).
-    const undone = chain.length % 2 === 1, tip = chain.at(-1) ?? c
-    return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, 'data-chain': [c, ...chain].map(x => x.seq).join(' '), 'data-product': productId, tabindex: -1 },
-      h('div', { class: 'change-head' },
-        h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
-        h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
-        chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
-        showProduct && h('span', { class: 'chip' }, productName)),
-      h('p', { class: 'reason' }, chain.length ? (([head, last]) => h('span', null, head, h('span', { class: 'end' }, last, h('span', { class: 'state' }, undone ? 'undone' : 'redone'))))(titleEnd(headline(c, state))) : h('span', null, headline(c, state))),
-      h('ul', { class: 'diff' }, ...c.ops.flatMap(op => describeOp(op, state)).map(line)),
-      h('div', { class: 'change-foot' }, undoButton(ctx, productId, tip, state)))
-  })))
+  root.append(h('ol', { class: 'log' }, ...groupRows(foldLog(entries)).map(r => (r.kind === 'pass' ? passCard(ctx, r.pass, showProduct) : changeRow(ctx, r.fold, showProduct, false)))))
 }

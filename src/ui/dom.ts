@@ -49,6 +49,8 @@ export interface Ctx {
   /** Sends a user change; resolves to the change once applied, or null when it was not (a 409 or 422 shows a one-line notice). */
   send(productId: ProductId, req: ChangeRequest): Promise<Change | null>
   undo(productId: ProductId, seq: number): Promise<void>
+  /** Replays on the map a product's changes `seqs` (a groom pass) from the log folded to just before them (ui/replay.ts). */
+  replay(productId: ProductId, seqs: number[]): void
   addMaterial(productId: ProductId): void
   notice(text: string): void
 }
