@@ -39,7 +39,7 @@ describe('the weekly brief', () => {
     const b = run([ops])
     // zones (month) waits on slotting too: three commitments in all wait on it, through zones or directly.
     expect(b.headline).toBe('Warehouse Ops has three commitments waiting on "Design slotting".')
-    expect(b.follow).toEqual({ target: 'i:slotting', title: 'Design slotting' })
+    expect(b.follow).toEqual({ target: 'i:slotting', title: 'Design slotting', across: false })
     expect(b.rows[0]).toEqual({ kind: 'chain', text: 'Warehouse Ops has one commitment waiting on "Löschen".', target: 'i:x' })
     expect(b.calm).toBe(false)
   })

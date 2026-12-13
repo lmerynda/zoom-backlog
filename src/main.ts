@@ -35,6 +35,10 @@ import { CompareView } from './ui/compare.ts'
 import { bySlot } from './core/portfolio.ts'
 import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
+import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
+import { CrossLayer } from './ui/crossmarks.ts'
+import { UnlockMoment } from './ui/unlock.ts'
+import { Deps, unlocks } from './core/deps.ts'
 import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
 
 /** The product whose finished card node `id` names (`i:<id>`, or an epic's copy), or null for any other card. */
@@ -135,6 +139,8 @@ class App implements Ctx {
   private freshRows = new Map<string, number>()
   /** Live changes shown by what they changed (ui/livemark.ts), passes watched arriving (ui/passlive.ts), and the replay. */
   private marks!: LiveMarks
+  private cross?: CrossLayer
+  private unlocker!: UnlockMoment
   private passWatch!: PassWatch
   private deck!: ReplayDeck
   /** A product shown as the log stood at a replay's step, in place of its live state; and its model, built once per step. */
@@ -174,6 +180,13 @@ class App implements Ctx {
     this.renderer = new Renderer(this.app, this.cam)
     this.renderer.placeOf = () => this.where().at(-1)!
     this.marks = new LiveMarks(this.stageEl, () => this.renderer, () => this.backlog.tree)
+    // Links across products named on their cards (ui/crossmarks.ts), and the disappearing lock (ui/unlock.ts).
+    const asItself = (node: string): Rect | null => {
+      const r = this.renderer, t = this.backlog.tree, k = t.byId.get(node)
+      return k != null && k > 0 && r.inner(t.parent[k]) > 0.5 ? r.screenRect(k) : null
+    }
+    this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.fly(node) })
+    this.unlocker = new UnlockMoment({ stage: this.stageEl, rect: node => this.drawnAt(node), icon: node => this.renderer.iconRect(node), go: node => this.showCard(node) })
     this.passWatch = new PassWatch(this.stageEl, pid => this.model.products.find(p => p.id === pid)?.name ?? pid, (pid, seqs) => this.replay(pid, seqs))
     this.deck = new ReplayDeck({
       stage: this.stageEl,
@@ -401,6 +414,7 @@ class App implements Ctx {
     if (marked) for (const q of quietCards(fresh)) this.quiet.add(q)
     for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
     this.pendingFlash.push(...cardsTouched(id, fresh))
+    const before = this.model.states
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     if (fresh.some(c => c.actor === 'user' && c.ops.some(o => o.op === 'item.update' && o.after.status === 'done'))) this.history.add(id)
@@ -408,10 +422,17 @@ class App implements Ctx {
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
+    // What a blocker marked done opens, and where each blocker was drawn before its card goes on to Done (ui/unlock.ts).
+    const opened = this.replayed?.pid === id ? [] : unlocks(new Deps(before.values()), new Deps(states.values()), [st])
+    const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it.id), this.drawnAt(itemId(u.blocker.it.id))]))
     await this.relayout(false)
     marked?.()
     // A new product's first plan has landed: the sentences it came from stand beside the cards they made, for a while.
     if (prior && firstRunOf(prior) && !firstRunOf(st) && this.productHere() === id) this.origins.start(st, false)
+    // A route on the map is read again from the new state, where it is: the camera stays.
+    refreshFollow()
+    // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product.
+    this.unlocker.play(opened, blockersWere)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -592,6 +613,7 @@ class App implements Ctx {
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    this.cross?.reset()
     // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
     this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
     if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash].filter(id => !this.quiet.has(id.split('@')[0])), performance.now())
@@ -1168,7 +1190,18 @@ class App implements Ctx {
    * After the user's own move, Mark done or Reopen (details.ts), on the new layout: the view rests on the landing the
    * change was made from where it still holds the card, else on the card's column (restAfterChange), the card selected.
    */
+  /** Card `node` where it is drawn now: itself, or the card holding it; in stage px. */
+  private drawnAt(node: string): Rect | null {
+    const r = this.renderer, t = this.backlog.tree, k = t.byId.get(node)
+    if (k == null) return null
+    const at = r.inner(t.parent[k]) > 0.5 ? k : r.rep(k)
+    return at > 0 ? (r.screenRect(at) as Rect) : null
+  }
+
   followMove(nodeId: string) {
+    // With a route laid out, the view stays on it: the route goes on from where it now starts (ui/follow.ts refreshFollow).
+    const on = followOn()
+    if (on) { this.select(on.node); return }
     this.restAfterChange(this.sentFrom ?? this.madeHere(), nodeId)
   }
 
@@ -1268,12 +1301,57 @@ class App implements Ctx {
     if (i == null || !st || !it) return
     // Why? on the map is the map's: from a pane over it (a phone's Plan, a 200% pane), the map comes forward.
     setPane('map')
+    closeFollow(true)
     toggleWhy({
       stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
       // The card where it is drawn: itself, or the card holding it at this zoom (an item inside a closed epic).
       rect: () => { const r = this.renderer, at = r.inner(t.parent[i]) > 0.5 ? i : r.rep(i); return at > 0 ? r.screenRect(at) : null },
       closed: () => { this.dirty = true },
     }, st, it, nodeId)
+  }
+
+  /** The view Follow blockers was opened over: Escape or Exit route returns to it. */
+  private followFrom: View | null = null
+
+  follow(nodeId: string, across = false) {
+    const t = this.backlog.tree, i = t.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
+    const st = d?.productId ? this.backlog.states.get(d.productId) : undefined, it = st?.items.find(x => x.id === d?.itemId)
+    if (i == null || !st || !it) return
+    closeWhy()
+    if (!followOn()) this.followFrom = this.view()
+    // The item followed from is the selection, so Details shows it beside the route.
+    if (this.renderer.selected !== i) this.select(nodeId, false, false, false)
+    openFollow({
+      stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
+      rect: node => this.drawnAt(node),
+      fit: (nodes, wide, panel) => this.fitRoute(nodes, wide, panel),
+      restore: () => { const v = this.followFrom; this.followFrom = null; if (v) this.goView(v) },
+      changed: () => { this.dirty = true },
+    }, { st, it }, across)
+  }
+
+  /**
+   * Flies to the view that fits the route's cards in the map's clear part beside its panel (`panel`, stage px): within
+   * a product the items, at most 320 px a card so none opens into its face; across products the products holding them, at
+   * portfolio scale. The place is the deepest card holding them all.
+   */
+  private fitRoute(nodes: string[], across: boolean, panel: Rect) {
+    const ids = () => {
+      const tt = this.backlog.tree
+      const ks = nodes.map(n => tt.byId.get(n)).filter((k): k is number => k != null && k > 0)
+      return across ? [...new Set(ks.map(k => this.chain(k)[1]))] : ks
+    }
+    const ks = ids()
+    if (!ks.length) return
+    const anchor = across ? 0 : ks.reduce((a, k) => this.backlog.tree.lca(a, k))
+    this.aimAt(anchor, () => {
+      const rs = ids().map(k => this.rectOf(k))
+      if (!rs.length) return [this.cam.x, this.cam.y, this.cam.z]
+      const x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1]))
+      const u: Rect = [x0, y0, Math.max(...rs.map(r => r[0] + r[2])) - x0, Math.max(...rs.map(r => r[1] + r[3])) - y0]
+      const widest = Math.max(...rs.map(r => r[2]))
+      return fitView(u, clearAreas(this.cam.w, this.cam.h, [...this.overlays(), panel]), this.cam.w, this.cam.h, (across ? 420 : 320) / widest)
+    })
   }
 
   /** The page y of card `node`'s quote card at stage y `sy` (its first with null): where the reader opens that line. */
@@ -3281,6 +3359,8 @@ class App implements Ctx {
       else if (!this.reader.hidden) this.closeReader()
       // The trail laid out on the map goes, then what is kept lit, each before the selection or the place.
       else if (closeWhy()) { /* put away */ }
+      // The route Follow blockers laid out goes, the view returning to where it was opened.
+      else if (closeFollow()) { /* exited */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
       else if (this.renderer.selected > 0) this.select(null)
@@ -3301,6 +3381,15 @@ class App implements Ctx {
       if (e.repeat) return
       const id = this.whyTarget() ?? whyOn()
       if (id) this.why(id)
+      return
+    }
+    // B follows the selected item's blockers on the map (ui/follow.ts); again, or Escape, exits the route.
+    if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      if (e.repeat) return
+      const on = followOn(), id = this.whyTarget()
+      if (on && (!id || id === on.node)) closeFollow()
+      else if (id) this.follow(id)
       return
     }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
@@ -3344,6 +3433,8 @@ Object.assign(window, {
     litRings: () => app.renderer.litRings,
     /** The card whose decision trail is laid out on the map, or null. */
     why: () => whyOn(),
+    /** The route Follow blockers shows (the item followed from and whether across products), or null. */
+    follow: () => followOn(),
     moreRects: () => app.renderer.moreRects(),
     chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },

@@ -3,6 +3,8 @@
 export type ProductId = string
 export type SourceId = string
 export type ItemId = string
+/** A blockedBy entry: an item id of the same product, or `<productId>/<itemId>` for another product's item. */
+export type ItemRef = string
 
 /** A calendar quarter of a roadmap, such as '2027-Q3'. */
 export type Quarter = `${number}-Q${1 | 2 | 3 | 4}`
@@ -35,7 +37,8 @@ export interface Item {
   kind: 'epic' | 'item'
   title: string; summary: string
   horizon: Horizon; status: Status; rank: number
-  blockedBy: ItemId[]
+  /** What it waits on: an item of this product by its id, or another product's as `<productId>/<itemId>` (core/deps.ts). */
+  blockedBy: ItemRef[]
   evidence: Evidence[]
 }
 

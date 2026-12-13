@@ -3,7 +3,8 @@
 // two-year replatforming of a logistics company, run by 12 teams. Each team is a product with its own transcripts
 // (a two-year roadmap offsite, a sprint planning, a retro, and for some an ungroomed steering note), eight quarterly
 // epics from Q1 2027 to Q4 2028 with their items (each in its roadmap quarter; the first in this month), a week and a month goal, finished and dropped work, blockers inside
-// the team, and dependencies on other teams written into summaries (the model links blockers only inside a product).
+// the team, and dependencies on other teams as real cross-product links ("<product>/<item>" in blockedBy), added once
+// every team exists.
 // Every item and goal quotes the transcript line it rests on. Content and ids are fixed by the seed, so a run is
 // reproducible. Run against an empty data folder:
 //   PORT=5290 BACKLOG_DATA=<an empty folder outside the repo> node server/main.ts
@@ -78,6 +79,8 @@ const cite = (src, needle) => {
 const t0 = performance.now()
 let items = 0, changes = 0
 const teamNames = TEAM_LIST.map(t => t[0])
+/** Each team's product and plan by its name, and the items that wait on another team: linked once every team exists. */
+const teams = new Map(), crossDeps = []
 for (const [team, vision, nouns, themes] of TEAM_LIST) {
   const product = await call('POST', '/api/products', { name: `Atlas ${team}`, vision })
   const pid = product.product?.id ?? product.id ?? product.ops?.[0]?.after?.id
@@ -116,10 +119,11 @@ for (const [team, vision, nouns, themes] of TEAM_LIST) {
       const blockedBy = []
       if (n > 0 && chance(0.3)) blockedBy.push(p.kids[n - 1].id)
       if (n === 0 && prevLast && chance(0.35)) blockedBy.push(prevLast)
-      const summary = `Done when the ${nouns[(p.q + n) % nouns.length]} change is live for every market ${k.why}.${k.dep ? ` Waits on ${k.dep} (another team), which the backlog cannot link across teams.` : ''}`
+      const summary = `Done when the ${nouns[(p.q + n) % nouns.length]} change is live for every market ${k.why}.${k.dep ? ` Waits on ${k.dep}.` : ''}`
       const evidence = [cite(src, `we ${k.title.charAt(0).toLowerCase()}${k.title.slice(1)}`)]
       if (p.q === 0) { const s = sprint.lines.findIndex(l => l.includes(k.title.slice(1))); if (s >= 0) evidence.push({ sourceId: sprint.id, from: s + 1, to: s + 1, quote: sprint.lines[s] }) }
       ops.push({ op: 'item.create', item: { id: k.id, productId: pid, parentId: p.epicId, kind: 'item', title: k.title, summary, horizon, status: 'open', rank: n, blockedBy, evidence } })
+      if (k.dep) crossDeps.push({ pid, id: k.id, title: k.title, q: p.q, dep: k.dep, blockedBy })
       items++
     })
     prevLast = p.kids.at(-1).id
@@ -141,5 +145,17 @@ for (const [team, vision, nouns, themes] of TEAM_LIST) {
   // Some teams have steering notes nobody groomed yet.
   if (chance(0.5)) await addSource(pid, 'Steering committee, 1 Dec', 'notes', '2026-12-01', ['Steering committee', '', `Ask: can ${team} pull ${plan[2].theme.toLowerCase()} into ${QUARTERS[1]}?`, `Risk: ${pick(teamNames.filter(n => n !== team))} is late on its dependency.`])
   console.log(`${team}: ${plan.reduce((n, p) => n + p.kids.length + 1, 0)} roadmap items as ${pid}`)
+  teams.set(team, { pid, plan })
 }
+// The links across teams, once every team exists: an item that waits on another team waits on that team's first item
+// of the quarter before its own (of the first quarter, for one in it), so the work it needs is planned earlier.
+let links = 0
+for (const x of crossDeps) {
+  const other = teams.get(x.dep)
+  if (!other) continue
+  const target = other.plan[Math.max(0, x.q - 1)].kids[0]
+  await change(x.pid, `${x.title} waits on ${x.dep}: ${target.title}`, [{ op: 'item.update', id: x.id, before: { blockedBy: x.blockedBy }, after: { blockedBy: [...x.blockedBy, `${other.pid}/${target.id}`] } }])
+  changes++; links++
+}
+if (links) console.log(`linked ${links} items to the teams they wait on`)
 console.log(`seeded ${TEAMS} teams, ${items} open roadmap items and epics, ${changes} groom changes, in ${Math.round(performance.now() - t0)} ms`)

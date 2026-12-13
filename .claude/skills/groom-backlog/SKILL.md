@@ -32,7 +32,13 @@ whose week plan ends before today, one after another.
      month, a coming quarter or later, whichever the material supports; an epic titled with its quarter ("Q3 2027:
      …") moves to that quarter and loses the prefix.
    - Rank within each horizon by what the material says matters most; blockers above what they block.
-   - `blockedBy` only when the material says one thing waits for another.
+   - `blockedBy` only when the material says one thing waits for another. An item of this product is named by its id
+     (`"it-k3j9x2"`). When it waits on another team's work, find that item with `bl find <words>` and name it as the
+     line prints it, `<product>/<item id>` (`"atlas-payments/it-paym-1-1"`), never only in the summary: the map, the
+     brief and Follow blockers follow the link, and the server refuses one that names no item or closes a cycle. If the
+     other team has no such item yet, say so in the summary and leave the link out.
+   - Mark a blocker `done` only on a quote that says it finished: the items waiting on it unlock on the map, and the
+     viewer says which can start now.
 3. **Plans.** Rewrite the week and month goals whenever their contents changed or their window has passed. A goal is
    one or two sentences naming the outcome, not a list of items ("Ship the outpost trade loop to the playtest group,
    with the price board readable on phones"). Windows: week = today to today+6; month = today to today+29.

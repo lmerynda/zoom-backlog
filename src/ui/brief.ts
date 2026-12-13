@@ -38,7 +38,8 @@ export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = to
   const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, `Products · ${bl.products.length}`), insideList) : null
   return h('section', { class: `brief${b.calm ? ' calm' : ''}`, 'aria-label': 'Weekly brief', 'data-short': b.short },
     h('p', { class: 'brief-head' }, b.headline),
-    b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Go to "${b.follow.title}"`, onclick: () => go(b.follow!.target) }, 'Follow the dependency →'),
+    // The chain on the map (ui/follow.ts): its cards lit, the rest faded, what to unblock first named; across teams too.
+    b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency →'),
     rows && h('div', { class: 'label' }, b.calm ? 'For when you have a minute' : 'Also needs attention'),
     rows,
     inside)

@@ -2,6 +2,7 @@ import type {
   ChangeRequest, Evidence, HorizonPlan, Item, ItemFields, Op, ProductFields, ProductState, Source, SourceId,
 } from './types.ts'
 import { isHorizon } from './horizon.ts'
+import { targetOf } from './deps.ts'
 
 export interface Refusal { status: 409 | 422; reason: string }
 export type Result<T> = { ok: true; value: T } | ({ ok: false } & Refusal)
@@ -27,6 +28,8 @@ const ACTORS = ['groomer', 'user']
 const ITEM_KINDS = ['epic', 'item']
 const ITEM_FIELD_KEYS: (keyof ItemFields)[] = ['parentId', 'kind', 'title', 'summary', 'horizon', 'status', 'rank', 'blockedBy', 'evidence']
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,39}$/
+/** A blockedBy entry: an item id of the same product, or `<productId>/<itemId>` for another product's (core/deps.ts). */
+const REF_PATTERN = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[a-z0-9][a-z0-9-]{1,39}$/
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -84,7 +87,11 @@ function parseField(key: keyof ItemFields, v: unknown, what: string): unknown {
     case 'horizon': return typeof v === 'string' && isHorizon(v) ? v : bad(`${what}.horizon must be week, month, a quarter such as 2027-Q3, or later`)
     case 'status': return oneOf(v, STATUSES, `${what}.status`)
     case 'rank': return typeof v === 'number' && Number.isFinite(v) ? v : bad(`${what}.rank must be a finite number`)
-    case 'blockedBy': return idList(v, `${what}.blockedBy`)
+    case 'blockedBy': {
+      const refs = idList(v, `${what}.blockedBy`)
+      for (const r of refs) if (!REF_PATTERN.test(r)) bad(`${what}.blockedBy ${JSON.stringify(r)} must be an item id, or <product>/<item id> for another product's item`)
+      return refs
+    }
     case 'evidence': return parseEvidenceList(v, `${what}.evidence`)
   }
 }
@@ -185,8 +192,11 @@ function checkEvidence(sources: ReadonlyMap<SourceId, Source>, ev: Evidence, wha
   }
 }
 
-function findCycle(items: readonly Item[], startId: string): string[] | null {
-  const byId = new Map(items.map(i => [i.id, i]))
+/**
+ * A cycle of blockers through `start`, across products: keys are `product/id`, and `blockersOf` gives an item's
+ * blockers as keys. Null when there is none.
+ */
+function findCycle(blockersOf: (key: string) => string[], start: string): string[] | null {
   const path: string[] = []
   const done = new Set<string>()
   const visit = (id: string): string[] | null => {
@@ -194,7 +204,7 @@ function findCycle(items: readonly Item[], startId: string): string[] | null {
     if (at >= 0) return [...path.slice(at), id]
     if (done.has(id)) return null
     path.push(id)
-    for (const dep of byId.get(id)?.blockedBy ?? []) {
+    for (const dep of blockersOf(id)) {
       const cycle = visit(dep)
       if (cycle) return cycle
     }
@@ -202,11 +212,11 @@ function findCycle(items: readonly Item[], startId: string): string[] | null {
     done.add(id)
     return null
   }
-  return visit(startId)
+  return visit(start)
 }
 
 // `state` already holds the item as it will be after the op.
-function checkItem(state: ProductState, sources: ReadonlyMap<SourceId, Source>, itemId: string): void {
+function checkItem(state: ProductState, sources: ReadonlyMap<SourceId, Source>, others: Others, itemId: string): void {
   const item = state.items.find(i => i.id === itemId)!
   const at = `item ${item.id}`
   if (item.productId !== state.product.id) bad(`${at}: productId ${item.productId} is not ${state.product.id}`)
@@ -217,11 +227,23 @@ function checkItem(state: ProductState, sources: ReadonlyMap<SourceId, Source>, 
     else if (parent.kind !== 'epic') bad(`${at}: parent ${item.parentId} is not an epic`)
   }
   if (new Set(item.blockedBy).size !== item.blockedBy.length) bad(`${at}: blockedBy has duplicates`)
-  for (const dep of item.blockedBy) {
-    if (!state.items.some(i => i.id === dep)) bad(`${at}: blockedBy ${dep} does not exist in ${state.product.id}`)
+  const home = state.product.id
+  // Another product's items by its id: what a qualified ref must name, and what the cycle check walks across.
+  const itemsOf = (pid: string) => (pid === home ? state.items : others(pid)?.items)
+  for (const ref of item.blockedBy) {
+    const t = targetOf(home, ref)
+    if (t.productId === home && ref.includes('/')) bad(`${at}: blockedBy ${ref} is in ${home} itself: name it ${t.id}`)
+    const items = itemsOf(t.productId)
+    if (!items) bad(`${at}: blockedBy ${ref}: there is no product ${t.productId}`)
+    else if (!items.some(i => i.id === t.id)) bad(`${at}: blockedBy ${ref} does not exist in ${t.productId}`)
   }
-  const cycle = findCycle(state.items, item.id)
-  if (cycle) bad(`${at}: blockedBy cycle ${cycle.join(' -> ')}`)
+  const blockersOf = (key: string) => {
+    const t = targetOf(home, key)
+    const it = itemsOf(t.productId)?.find(i => i.id === t.id)
+    return (it?.blockedBy ?? []).map(r => { const b = targetOf(t.productId, r); return `${b.productId}/${b.id}` })
+  }
+  const cycle = findCycle(blockersOf, `${home}/${item.id}`)
+  if (cycle) bad(`${at}: blockedBy cycle ${cycle.map(k => (k.startsWith(`${home}/`) ? k.slice(home.length + 1) : k)).join(' -> ')}`)
   item.evidence.forEach((ev, i) => checkEvidence(sources, ev, `${at} evidence[${i}]`))
 }
 
@@ -232,8 +254,13 @@ function sameKeys(before: object, after: object, at: string): string[] {
   return keys
 }
 
+/** Another product's state by its id, for a blockedBy that names one of its items; undefined for no such product. */
+export type Others = (productId: string) => ProductState | undefined
+
 export interface CheckContext {
   state: ProductState
+  /** The other products as they stand now. */
+  others: Others
   sources: ReadonlyMap<SourceId, Source>
   applyOp: (state: ProductState, op: Op) => ProductState
 }
@@ -265,7 +292,7 @@ export function checkOps(ctx: CheckContext, ops: readonly Op[], opts: { allowSou
         case 'item.create': {
           if (state.items.some(it => it.id === op.item.id)) bad(`${at}: item ${op.item.id} already exists`)
           state = ctx.applyOp(state, op)
-          checkItem(state, sources, op.item.id)
+          checkItem(state, sources, ctx.others, op.item.id)
           break
         }
         case 'item.update': {
@@ -278,7 +305,7 @@ export function checkOps(ctx: CheckContext, ops: readonly Op[], opts: { allowSou
             }
           }
           state = ctx.applyOp(state, op)
-          checkItem(state, sources, op.id)
+          checkItem(state, sources, ctx.others, op.id)
           break
         }
         case 'plan.set': {

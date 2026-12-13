@@ -5,6 +5,7 @@
 import type { Evidence, Horizon, HorizonPlan, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
 import { bySlot } from './core/portfolio.ts'
+import { Deps, isForeign, openBlockerCount } from './core/deps.ts'
 import { markOf } from './symbols.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf } from './core/horizon.ts'
@@ -175,6 +176,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [], ended: null, mark: null }
   const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
   const links: [string, string][] = []
+  // Who waits on whom across every product: a card counts the open work it waits on wherever that is (core/deps.ts).
+  const deps = new Deps(states.values())
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
     nodes.push(n)
     data.push({ id: n.id, kind: n.kind as NodeKind, ...d })
@@ -243,7 +246,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // tall in units as a row card's.
     const besideOf = (it: Item, cards: number, h: Horizon) => {
       if (cards > STACK_MAX) return null
-      const blockers = it.blockedBy.filter(b => openById.has(b)).length
+      const blockers = openBlockerCount(deps, st, it)
       if (!read) return deskOf(it.title, it.evidence.length + blockers > 0 ? 'quotes' : '', false, h)
       return epics === 'open' ? rowCard(besideHeight(it.title, it.summary, it.evidence.length, blockers, read), widthAt(h)) : readOf(it.title, it.evidence.length + blockers > 0 ? 1 : 0, false, h)
     }
@@ -277,7 +280,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       ended: weekEnded,
       mark: markOf(products.indexOf(product)),
       // What is at risk now: its open This week items waiting on open work (the face's amber "2 blocked").
-      blockers: open.filter(i => i.horizon === 'week' && i.blockedBy.some(b => openById.has(b))).length,
+      blockers: open.filter(i => i.horizon === 'week' && openBlockerCount(deps, st, i) > 0).length,
       sub: insideText(horizons.map((h, k) => [h, counts[k]])),
       // It counts items, not epics, and says so: Done beside it counts both.
       foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',
@@ -326,7 +329,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {
-      const blockers = it.status === 'open' ? it.blockedBy.filter(b => openById.has(b)).length : 0
+      const blockers = openBlockerCount(deps, st!, it)
       const q = it.evidence.length
       let foot = q ? plural(q, 'quote') : ''
       let progress: [number, number] | null = null, spread: Spread[] | null = null
@@ -342,7 +345,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     /** Adds an item or epic; `shape` is an epic's card read by width (epicCard), else null. */
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {
       add({ id, parent, kind: it.kind, header: 0.16, ...shape }, itemData(it))
-      for (const b of it.blockedBy) if (openById.has(b) && it.status === 'open') links.push([itemId(b), itemId(it.id)])
+      // A link to another product's item is no arrow: Follow blockers names it (ui/follow.ts).
+      for (const b of it.blockedBy) if (!isForeign(b) && openById.has(b) && it.status === 'open') links.push([itemId(b), itemId(it.id)])
     }
   }
   return { tree: new Tree(nodes, links), data, states, products }
