@@ -62,7 +62,7 @@ export default async function (t) {
     const o = await p.evaluate(() => ({ panel: !document.getElementById('firstrun') || document.getElementById('firstrun').hidden, head: document.querySelector('.origin-head')?.textContent, n: document.querySelectorAll('.origin').length,
       whole: [...document.querySelectorAll('.origin, .origin-head')].every(b => { const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }),
       apart: (() => { const rs = [...document.querySelectorAll('.origin')].map(b => b.getBoundingClientRect()); return rs.every((a, i) => rs.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)) })() }))
-    check(`firstrun ${size}: after the first pass the panel goes, and each sentence stands beside the card it made, whole and apart`, o.panel && /became a plan/.test(o.head ?? '') && o.n >= 2 && o.whole && o.apart, JSON.stringify(o))
+    check(`firstrun ${size}: after the first pass the panel goes, and each sentence stands beside the card it made, whole and apart`, o.panel && /Your first plan is ready/.test(o.head ?? '') && o.n >= 2 && o.whole && o.apart, JSON.stringify(o))
     await t.shot(p, `firstrun-${size}-3-origins`)
     await tap(p, size, p.locator('.origin').first())
     await p.waitForSelector('#reader:not([hidden]) li.cited', { timeout: 5000 }).catch(() => {})

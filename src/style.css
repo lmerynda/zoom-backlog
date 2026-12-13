@@ -549,6 +549,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #modebar > #btn-material { flex: 0 0 52px; margin-left: 4px; font-size: 0; background: var(--act); color: var(--act-ink); border-radius: 14px; }
   #modebar > #btn-material::before { content: '+'; font-size: 28px; line-height: 1; font-weight: 500; }
   #modebar > #btn-material:disabled { opacity: 0.4; }
+  /* At depth the global action recedes (main.ts refreshBar): the work in view has the brightest action. */
+  :root[data-depth="deep"] #modebar > #btn-material { background: none; color: var(--title); border: 1px solid var(--line); }
   #plan { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--solid); }
   #dock.open { height: min(50dvh, calc(100dvh - 330px)); padding-top: 14px; }
   #dock[data-snap="full"], #dock.dragging { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; }

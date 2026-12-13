@@ -91,15 +91,15 @@ function voices(cs: Commitment[]) {
 }
 
 /**
- * The item's "Why this exists" section: its Why? control (the trail laid out on the map), the trail of quotes (each
- * interpretation marked as one), the commitments by voice where they disagree, and what the change log recorded.
+ * The item's "Why this exists" section, its one decision trail: the trail of quotes (each interpretation marked as one),
+ * the commitments by voice where they disagree, and what the change log recorded. W brings it forward (main.ts why);
+ * nothing lays a copy of it over the map.
  */
-export function whyThisExists(ctx: Ctx, st: ProductState, it: Item, onWhy: (() => void) | null) {
+export function whyThisExists(ctx: Ctx, st: ProductState, it: Item) {
   const t = trailOf(st, it)
   return h('section', { class: 'field why', 'aria-labelledby': `why-${it.id}` },
     h('div', { class: 'why-head' },
-      h('div', { class: 'label', id: `why-${it.id}` }, 'Why this exists'),
-      onWhy && t.said.length + t.steps.length > 0 ? h('button', { class: 'quiet small why-btn', type: 'button', 'data-act': 'why', title: 'Lay the trail out on the map (W; hold to peek)', 'aria-keyshortcuts': 'W', onclick: onWhy }, 'Why? on the map') : null),
+      h('div', { class: 'label', id: `why-${it.id}`, tabindex: -1 }, 'Why this exists')),
     saidTrail(ctx, st, t.said),
     t.steps.length || t.differs ? h('div', { class: 'commitments' },
       t.differs ? voices(t.commitments) : null,

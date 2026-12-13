@@ -39,7 +39,8 @@ export default async function (t) {
     await page.locator('#details [data-act="opens"]').click()
     await wait(page)
     const on = await opens(page)
-    t.check(`opens ${size} step 2: What opens up? opens on Design slotting`, on?.node === DESIGN, JSON.stringify(on))
+    const scene = await page.evaluate(() => document.documentElement.dataset.scene ?? 'map')
+    t.check(`opens ${size} step 2: What opens up? opens on Design slotting, as the route scene`, on?.node === DESIGN && scene === 'route', JSON.stringify({ on, scene }))
     const ready = await page.evaluate(() => [...document.querySelectorAll('.opens-card[data-fate="ready"]')].map(c => ({ title: c.querySelector('.opens-card-title').textContent, team: c.querySelector('.opens-team-name').textContent, fate: c.querySelector('.opens-fate').textContent, filled: !!c.querySelector('.opens-tick.filled') })))
     t.check(`opens ${size} step 2: three commitments in three teams are ready if it is finished, hollow ticks`, ready.map(r => r.title).join() === READY.join() && new Set(ready.map(r => r.team)).size === 3
       && ready.every(r => r.fate === 'Ready if finished' && !r.filled), JSON.stringify(ready))
@@ -152,8 +153,8 @@ export default async function (t) {
     t.check(`opens ${size} step 7: Undo turns it back into a forecast, in place`, undone.status === 'open' && undone.kicker === 'What opens up?' && undone.filled === 0 && undone.here.join() === here7.join(), JSON.stringify(undone))
     await p7.keyboard.press('Escape')
     await p7.waitForTimeout(300)
-    const gone = { opens: await opens(p7), here: await t.here(p7) }
-    t.check(`opens ${size}: Escape puts it away, the map as it was`, gone.opens === null && gone.here.join() === here7.join(), JSON.stringify(gone))
+    const gone = { opens: await opens(p7), here: await t.here(p7), scene: await p7.evaluate(() => document.documentElement.dataset.scene ?? 'map') }
+    t.check(`opens ${size}: Escape puts it away, the map as it was`, gone.opens === null && gone.scene === 'map' && gone.here.join() === here7.join(), JSON.stringify(gone))
     await p7.context().close()
   }
 

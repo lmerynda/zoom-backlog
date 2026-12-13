@@ -15,6 +15,7 @@ import { markOf, symbolEl } from '../symbols.ts'
 import { dayMonth, saidOf } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
 import { readingNote, saidStop } from './trail.ts'
+import { leaveScene } from './stage.ts'
 
 /** What the composition needs from the app. */
 export interface OpensHost {
@@ -133,27 +134,39 @@ export function opensLine(ctx: Ctx, deps: Deps, self: Dep, node: string) {
     h('span', { class: 'opens-line-go' }, 'What opens up? →'))
 }
 
-/** Puts the composition away; false when none was shown. Nothing on the map moved, so nothing is restored. */
-export function closeOpens(): boolean {
-  if (!open) return false
-  const o = open
-  open = null
+/** Takes composition `o` off the screen. */
+function teardown(o: Open) {
   o.ro.disconnect()
   o.root.remove()
   document.documentElement.classList.remove('opens-open')
+}
+
+/**
+ * Puts the composition away and ends its route scene (ui/stage.ts): unless `keep` (a go-to elsewhere decides the view),
+ * back to the view, sheet and pane it was opened over; false when none was shown.
+ */
+export function closeOpens(keep = false): boolean {
+  if (!open) return false
+  const o = open
+  open = null
+  teardown(o)
+  leaveScene('route', !keep)
   o.host.changed()
-  if (o.back?.isConnected) o.back.focus({ preventScroll: true })
+  if (!keep && o.back?.isConnected) o.back.focus({ preventScroll: true })
   return true
 }
 
-/** Opens the composition for item `d` (the same item again puts it away). Says so when nothing waits on it and it waits on nothing. */
-export function openOpens(host: OpensHost, d: Dep) {
-  if (open && open.pid === d.st.product.id && open.id === d.it.id) { closeOpens(); return }
+/**
+ * Opens the composition for item `d` (the same item again puts it away); false when it is not shown after. Says so when
+ * nothing waits on it and it waits on nothing.
+ */
+export function openOpens(host: OpensHost, d: Dep): boolean {
+  if (open && open.pid === d.st.product.id && open.id === d.it.id) { closeOpens(); return false }
   const back = open ? open.back : document.activeElement as HTMLElement | null
-  if (open) closeOpens()
+  if (open) { teardown(open); open = null }
   const deps = new Deps(host.ctx.backlog.states.values())
   const now = deps.find(d.st.product.id, d.it.id)
-  if (!now || !hasOpens(deps, now)) { host.ctx.notice(`"${d.it.title}" waits on nothing open, and nothing open waits on it.`); return }
+  if (!now || !hasOpens(deps, now)) { host.ctx.notice(`"${d.it.title}" waits on nothing open, and nothing open waits on it.`); return false }
   const lines = document.createElementNS(SVG, 'svg')
   lines.setAttribute('class', 'opens-lines')
   lines.setAttribute('aria-hidden', 'true')
@@ -171,6 +184,7 @@ export function openOpens(host: OpensHost, d: Dep) {
   ro.observe(content)
   root.querySelector<HTMLElement>('#opens-title')?.focus({ preventScroll: true })
   host.changed()
+  return true
 }
 
 /** The backlog changed (Mark done, its Undo, a groomer's change): the same item is read again where the composition is. */
@@ -322,7 +336,7 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
       h('div', { class: 'opens-actions' },
         h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
         h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
-        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => { closeOpens(); ctx.fly(itemId(d.it.id)) } }, 'Show on map')))
+        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => { closeOpens(true); ctx.fly(itemId(d.it.id)) } }, 'Show on map')))
     return
   }
   const canFinish = !x.finished && focal.it.status === 'open' && !x.before.length

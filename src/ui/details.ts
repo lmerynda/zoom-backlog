@@ -208,7 +208,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // What finishing it releases, before anything is done (ui/opens.ts): the way into What opens up?.
     self && opensLine(ctx, deps, self, d.copyOf ?? d.id),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
-    tag(whyThisExists(ctx, st, it, () => ctx.why(d.id)), 'evidence'),
+    tag(whyThisExists(ctx, st, it), 'evidence'),
     phone() && (editing ? home : controls),
     inside(ctx, d),
     !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
