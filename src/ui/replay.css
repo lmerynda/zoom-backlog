@@ -106,7 +106,7 @@ p.replay-step { display: block; }
 .replay-undo button:hover { border-color: var(--focus); }
 .replay-sum { padding: 8px 10px; border-radius: 8px; background: rgba(166, 172, 255, 0.08); border: 1px solid rgba(166, 172, 255, 0.25); }
 .replay-sum p { margin: 3px 0 0; }
-.replay-sum .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.replay-sum .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
 .replay-sum h4 { margin: 0 0 3px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 .replay-sum ul { margin: 0; padding-left: 16px; }
 .replay-sum li, .replay-sum .cols p { font-size: 12.5px; margin: 0 0 2px; }

@@ -22,7 +22,8 @@
 - **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
   state while it waits for a groom pass, then, once the whole first pass has landed, its **story**: what the plan holds
   and the sentences it came from beside the cards they made.
-- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, shown in this browser
+- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, kept apart from your
+  own work (search, Recent changes and the portfolio's risk leave it out unless you are in it), shown in this browser
   only and removable; never sent to the server, never groomed live.
 - **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
 - **Compare**: a second product's roadmap pinned under a product's, under one calendar, over the map.
@@ -41,18 +42,24 @@
   **pass card**: a summary of the pass, a "+" line per change and its changes, each with its own Undo, on Expand.
 - **Review chip**: the chip over the map that says a groom pass is arriving, then that it has landed, with Review on map.
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
-  playhead and an Undo per step, as **history**: a scene of its own, read only, left by Return to live. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
-  in what was completed, committed and left outstanding.
-- **Scene**: what owns the map besides the map itself: a route or history, one at a time (`src/ui/stage.ts`).
+  playhead and an Undo per step, as **history**: a scene of its own, read only, left by Return to live. Review on map
+  replays a pass; **Rewind** replays the last 7 days of a product and ends in what it finished, committed to, made
+  possible and left waiting; work first recorded as already done is named apart.
+- **Scene**: what owns the map besides the map itself: a route (Follow blockers, What opens up?) or history, one at a time (`src/ui/stage.ts`).
 - **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
   waiting on them, upstream first, within the item's product. Across products the chain is What opens up?.
 - **What opens up?**: the consequence of finishing one item, shown before anything changes: the map recedes and the
   items concerned stand out of it by name, each with its team's mark. Its **immediate release** is the open items that
   wait on nothing else open once it is finished ("Ready if finished", then "Ready now" once it is done); the rest of
   its **downstream** still waits, each naming on what.
-- **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
-  and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
-  material not yet groomed.
+- **Brief**: what the portfolio says first with nothing selected: the best move today, then the week's risk, the next
+  moves, ended plans, the groomer's changes since the last visit and material not yet groomed. Its commitments are the
+  open This week and This month items; one is **blocked** while it waits on open work in any product.
+- **Move**: an open item that waits on nothing open, read as the work to start: the commitments that **can start at
+  once** when it is done (it is the only open thing they wait on) and those that **wait on it in all**, through any
+  number of links.
+- **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
+  "N blocked" add up to its This week count.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

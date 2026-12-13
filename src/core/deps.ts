@@ -2,7 +2,7 @@
 // `blockedBy` names what it waits on: an item of its own product by its id ("it-ware-1-1"), or another product's item as
 // "<productId>/<itemId>" ("atlas-payments/it-paym-1-1"). Pure: the server's boundary (validate.ts), the brief, the map's
 // Follow blockers and the disappearing lock all read the same graph.
-import type { Item, ItemId, ItemRef, ProductId, ProductState } from './types.ts'
+import type { Change, Item, ItemId, ItemRef, ProductId, ProductState } from './types.ts'
 import { horizonOrder } from './horizon.ts'
 
 /** The item a ref names. */
@@ -55,12 +55,26 @@ export class Deps {
   dependents(d: Dep): Dep[] { return this.waiters.get(depKey(d)) ?? [] }
   /** The open items `d` keeps locked while it is open. */
   openDependents(d: Dep): Dep[] { return d.it.status === 'open' ? this.dependents(d).filter(w => w.it.status === 'open') : [] }
+
+  /**
+   * The one answer every view gives about an item's dependencies (Astra 6.3 review 2, rank 1): Plan, the map's cards,
+   * Details, search, the brief, routes, Compare and the change log all read it, so none counts only its own product's
+   * work. An item no product holds stands alone.
+   */
+  standing(productId: ProductId, id: ItemId): Standing {
+    const d = this.find(productId, id)
+    return d ? { named: this.blockers(d), waitsOn: this.openBlockers(d), holds: this.openDependents(d) } : { named: [], waitsOn: [], holds: [] }
+  }
 }
 
-/** How many open items an open item waits on, in any product: what its card's lock counts. */
-export const openBlockerCount = (deps: Deps, st: ProductState, it: Item) => {
-  const d = deps.find(st.product.id, it.id)
-  return d ? deps.openBlockers(d).length : 0
+/** Where an item stands in the graph, read across every product. */
+export interface Standing {
+  /** What its blockedBy names, in any product and any status, in its order. */
+  named: Dep[]
+  /** The open items it waits on, in any product: what its lock counts. None for a finished or dropped item. */
+  waitsOn: Dep[]
+  /** The open items waiting on it, in any product: what finishing it moves. None unless it is open. */
+  holds: Dep[]
 }
 
 /** Where a stop of a route stands: ready to start (waits on nothing open), waiting on open work, or finished. */
@@ -175,3 +189,22 @@ export function unlocks(before: Deps, after: Deps, states: Iterable<ProductState
 
 /** A name for an item seen from product `home`: its title, and its product's name first where that is another product. */
 export const nameFrom = (home: ProductId | null, d: Dep) => (home === d.st.product.id ? d.it.title : `${d.st.product.name}: ${d.it.title}`)
+
+/** Where the log recorded a link: when, by whom and the reason given. */
+export interface LinkRecord { at: string; actor: Change['actor']; reason: string }
+
+/**
+ * The change in `st`'s log, not undone, that made item `id` wait on `ref` (created it so, or added the link); null when
+ * none did. What opens up? names it beside the link it explains.
+ */
+export function linkRecord(st: ProductState, id: ItemId, ref: ItemRef): LinkRecord | null {
+  for (const c of [...st.changes].reverse()) {
+    if (c.undoneBy != null || c.undoes != null) continue
+    for (const op of c.ops) {
+      const made = op.op === 'item.create' ? op.item.id === id && op.item.blockedBy.includes(ref)
+        : op.op === 'item.update' && op.id === id && !!op.after.blockedBy?.includes(ref) && !op.before.blockedBy?.includes(ref)
+      if (made) return { at: c.at, actor: c.actor, reason: c.reason }
+    }
+  }
+  return null
+}

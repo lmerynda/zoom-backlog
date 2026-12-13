@@ -19,7 +19,7 @@
 .opens-tally { margin: 4px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 13px; color: var(--dim); }
 .opens-tally > span { display: inline-flex; align-items: center; gap: 6px; }
 .opens-tally-ready { color: var(--done); font-weight: 600; }
-.opens-tally-wait { color: color-mix(in srgb, var(--warn) 80%, var(--text)); }
+.opens-tally-locked { color: color-mix(in srgb, var(--warn) 80%, var(--text)); }
 .opens-tally svg { width: 15px; height: 15px; }
 
 .opens-tier { display: grid; justify-items: center; gap: 10px; width: 100%; animation: opens-rise 360ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 80ms); }
@@ -32,7 +32,7 @@
 .opens-card:hover { transform: translateY(-1px); border-color: rgba(150, 170, 200, 0.45); }
 .opens-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .opens-card.ready { border-color: color-mix(in srgb, var(--done) 52%, transparent); }
-.opens-card.waiting { border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
+.opens-card.locked { border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
 .opens-card.far { width: 212px; padding: 9px 12px 10px; }
 .opens-card.picked { border-color: var(--title); box-shadow: 0 0 0 1px var(--title), 0 14px 34px rgba(0, 0, 0, 0.5); }
 #opens.picking .opens-card:not(.on-path), #opens.picking .opens-focal:not(.on-path) { opacity: 0.38; }
@@ -48,7 +48,7 @@
 .opens-fate-mark { flex: none; display: grid; margin-top: 0.5px; }
 .opens-fate-mark svg { width: 16px; height: 16px; }
 .opens-card.ready .opens-fate, .opens-card.up.ready .opens-fate { color: var(--done); font-weight: 600; }
-.opens-card.waiting .opens-fate { color: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+.opens-card.locked .opens-fate { color: color-mix(in srgb, var(--warn) 72%, var(--text)); }
 
 .opens-tick circle { fill: none; stroke: currentColor; stroke-width: 1.6; }
 .opens-tick path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }

@@ -2,8 +2,8 @@
 // the link as the log recorded it.
 import { describe, expect, it } from 'vitest'
 import type { Change, Item, ProductState } from '../../src/core/types.ts'
-import { Deps } from '../../src/core/deps.ts'
-import { linkRecord, opensOf } from '../../src/core/opens.ts'
+import { Deps, linkRecord } from '../../src/core/deps.ts'
+import { opensOf } from '../../src/core/opens.ts'
 import { fateWords, opensWords, whyWords } from '../../src/ui/opens.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({

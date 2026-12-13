@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Change, Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog } from '../../src/model.ts'
 import { countWords, snippet, SHOWN } from '../../src/ui/search.ts'
-import { decisions, find, locate, sections, type Lines } from '../../src/ui/searchindex.ts'
+import { decisions, find, locate, sections, withoutSample, type Lines } from '../../src/ui/searchindex.ts'
+import { isSample, SAMPLE_ID, sampleSource, sampleState } from '../../src/sample.ts'
 
 describe('countWords', () => {
   it('says one match in the singular', () => expect(countWords(1)).toBe('1 match'))
@@ -199,5 +200,28 @@ describe('decisions (rank 15)', () => {
   it('never joins two decisions through a product card that every change touches', () => {
     const ds = decisions(find(program(true), lines, ask('notify')))
     expect(ds.every(r => !(r.related ?? []).some(x => x.card === 'p:notify' && r.card !== 'p:notify'))).toBe(true)
+  })
+})
+
+describe('flaw 5 of review 2: the sample never wins a search against your own work', () => {
+  // Your own product, groomed from your Gate 4 sentence, beside the bundled sample, whose Gate 4 item names it too.
+  const sample = sampleState(2, '2026-12-12')
+  const own = program(true).states.get('shuttle')!
+  const states = new Map([[own.product.id, own], [sample.product.id, sample]])
+  const bl = buildBacklog([own.product, sample.product], states, '2026-12-12', null, 'folded', false, { has: () => true })
+  const both: Lines = (pid, sid) => (pid === SAMPLE_ID ? sampleSource('2026-12-12').lines : lines(pid, sid))
+  it('leaves the sample out unless asked, and says how many it left out', () => {
+    const all = find(bl, both, ask('Gate 4', 'shuttle'))
+    expect(all.some(r => isSample(r.productId))).toBe(true)
+    const { shown, apart } = withoutSample(all, false)
+    expect(shown[0]).toMatchObject({ productId: 'shuttle', card: 'h:shuttle:week' })
+    expect(shown.every(r => !isSample(r.productId))).toBe(true)
+    expect(apart).toBe(all.length - shown.length)
+    expect(apart).toBeGreaterThan(0)
+  })
+  it('lists it whole where asked: in the sample, or with Include the sample', () => {
+    const all = find(bl, both, ask('Gate 4', SAMPLE_ID))
+    expect(withoutSample(all, true)).toEqual({ shown: all, apart: 0 })
+    expect(withoutSample([], false)).toEqual({ shown: [], apart: 0 })
   })
 })

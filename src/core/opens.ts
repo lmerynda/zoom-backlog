@@ -1,9 +1,9 @@
 // What opens up (Astra 6.3 review 2, big idea I and proposal D, rank 4): the consequence of finishing one item, read
-// from the one graph of blockers (core/deps.ts) before anything is changed. Its dependents that wait on nothing else
+// from the one graph of blockers (Deps.standing, core/deps.ts) before anything is changed. Its dependents that wait on nothing else
 // open are ready the moment it is finished (the immediate release); the rest of the work downstream still waits on
 // something, and each says on what. Upstream, what the item itself still waits on. Pure: the composition
 // (ui/opens.ts), Details' line and the tests all read this one answer, before and after the item is marked done.
-import type { Change, ItemId, ItemRef, ProductId, ProductState } from './types.ts'
+import type { ProductId } from './types.ts'
 import { depKey, type Dep, type Deps } from './deps.ts'
 import { horizonOrder } from './horizon.ts'
 
@@ -75,24 +75,24 @@ function tiers(start: Dep, next: (d: Dep) => Dep[]): Map<string, { dep: Dep; tie
 export function opensOf(deps: Deps, focal: Dep): Opens {
   const home = focal.st.product.id
   const finished = focal.it.status !== 'open'
+  const standing = (d: Dep) => deps.standing(d.st.product.id, d.it.id)
   // Downstream: the open items that name it, through any links; read the same before and after it is finished.
-  const waiters = (d: Dep) => deps.dependents(d).filter(w => w.it.status === 'open')
-  const down = tiers(focal, waiters)
+  const down = tiers(focal, d => openWaiters(deps, d))
   const after: Stop[] = [...down.values()].map(({ dep, tier }) => {
-    const stillOn = deps.openBlockers(dep).filter(b => depKey(b) !== depKey(focal))
+    const stillOn = standing(dep).waitsOn.filter(b => depKey(b) !== depKey(focal))
     return { dep, tier, fate: stillOn.length ? 'waiting' : 'ready', stillOn, commitment: isCommitment(dep) }
   })
   after.sort((a, b) => a.tier - b.tier || (a.fate === b.fate ? 0 : a.fate === 'ready' ? -1 : 1) || byPlace(home)(a, b))
   // Upstream: what it waits on now, through any links; none once it is finished.
-  const up = finished ? new Map() : tiers(focal, d => deps.openBlockers(d))
+  const up = finished ? new Map() : tiers(focal, d => standing(d).waitsOn)
   const before: Stop[] = [...up.values()].map(({ dep, tier }) => {
-    const stillOn = deps.openBlockers(dep)
+    const stillOn = standing(dep).waitsOn
     return { dep, tier: -tier, fate: stillOn.length ? 'waiting' : 'ready', stillOn, commitment: isCommitment(dep) }
   })
   before.sort((a, b) => b.tier - a.tier || byPlace(home)(a, b))
   const inside = new Map<string, Dep>([[depKey(focal), focal], ...[...before, ...after].map(s => [depKey(s.dep), s.dep] as [string, Dep])])
   const links: [Dep, Dep][] = []
-  for (const w of inside.values()) for (const b of deps.blockers(w)) {
+  for (const w of inside.values()) for (const b of standing(w).named) {
     const at = inside.get(depKey(b))
     // A finished blocker no longer holds an open item, except the focal one: its links are the forecast being drawn.
     if (at && (at.it.status === 'open' || at === focal) && w.it.status === 'open') links.push([at, w])
@@ -106,21 +106,13 @@ export function opensOf(deps: Deps, focal: Dep): Opens {
   }
 }
 
-/** Where the log recorded a link: when, by whom and the reason given; the change that last made `id` wait on `ref`. */
-export interface LinkRecord { at: string; actor: Change['actor']; reason: string }
-
-/** The change in `st`'s log, not undone, that made item `id` wait on `ref` (created it so, or added the link); null when none did. */
-export function linkRecord(st: ProductState, id: ItemId, ref: ItemRef): LinkRecord | null {
-  for (const c of [...st.changes].reverse()) {
-    if (c.undoneBy != null || c.undoes != null) continue
-    for (const op of c.ops) {
-      const made = op.op === 'item.create' ? op.item.id === id && op.item.blockedBy.includes(ref)
-        : op.op === 'item.update' && op.id === id && !!op.after.blockedBy?.includes(ref) && !op.before.blockedBy?.includes(ref)
-      if (made) return { at: c.at, actor: c.actor, reason: c.reason }
-    }
-  }
-  return null
-}
-
 /** Whether the composition has anything to show for `d`: open work waits on it, or it waits on open work. */
-export const hasOpens = (deps: Deps, d: Dep) => deps.dependents(d).some(w => w.it.status === 'open') || deps.openBlockers(d).length > 0
+export const hasOpens = (deps: Deps, d: Dep) => openWaiters(deps, d).length > 0 || deps.standing(d.st.product.id, d.it.id).waitsOn.length > 0
+
+/**
+ * The open items waiting on `d`: what it holds (Deps.standing) while it is open; once it is finished, the open items that
+ * still name it, so the composition reads the same before and after Mark done (the forecast turned into what is).
+ */
+export function openWaiters(deps: Deps, d: Dep): Dep[] {
+  return d.it.status === 'open' ? deps.standing(d.st.product.id, d.it.id).holds : deps.dependents(d).filter(w => w.it.status === 'open')
+}

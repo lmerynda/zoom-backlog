@@ -8,7 +8,8 @@ import { windowText, type Backlog, type Quote } from '../model.ts'
 import { focusFound, focusInPanel, markFound } from './details.ts'
 import { headline } from './changes.ts'
 import { clear, h, nodes, when } from './dom.ts'
-import { citing, decisions, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
+import { citing, decisions, find, lineWords, sections, TABS, withoutSample, type Result, type Tab } from './searchindex.ts'
+import { isSample, SAMPLE_LINES } from '../sample.ts'
 import { meetingName } from '../trail.ts'
 
 export { locate, wherePath } from './searchindex.ts'
@@ -67,13 +68,18 @@ const linesOf = (pid: ProductId, sid: SourceId) => loaded.get(keyOf(pid, sid))
 /** Reads the lines of every source not read yet; `then` once some arrived. */
 function loadLines(bl: Backlog, then: () => void) {
   const want: Promise<void>[] = []
+  let got = false
   for (const [pid, st] of bl.states) for (const s of st.sources) {
     const k = keyOf(pid, s.id)
     if (loaded.has(k) || loading.has(k)) continue
+    // The sample's meeting is bundled, never on the server: asking for it failed, and each failure re-ran the search,
+    // which asked again, re-listing the results many times a second.
+    if (isSample(pid)) { loaded.set(k, [...SAMPLE_LINES]); got = true; continue }
     loading.add(k)
-    want.push(api.source(pid, s.id).then(src => { loaded.set(k, src.lines) }, () => {}).finally(() => loading.delete(k)))
+    want.push(api.source(pid, s.id).then(src => { loaded.set(k, src.lines); got = true }, () => {}).finally(() => loading.delete(k)))
   }
-  if (want.length) void Promise.all(want).then(then)
+  // Only what loaded runs the search again; a source that could not be read is not asked for in a loop.
+  void Promise.all(want).then(() => { if (got) then() })
 }
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
@@ -104,6 +110,9 @@ export class SearchBox {
   private count = h('p', { class: 'r-count', role: 'status', hidden: true })
   /** Every result for the query and scope; those the tab shows; the part of them listed. */
   private found: Result[] = []
+  /** Whether the sample's results are listed though the search was opened outside it (Include the sample), and how many it holds now. */
+  private withSample = false
+  private inSample = 0
   private hits: Result[] = []
   private at = 0
   /**
@@ -180,6 +189,8 @@ export class SearchBox {
     this.el.hidden = false
     document.body.classList.add('searching')
     this.input.value = ''
+    // Each search starts with the sample kept apart again.
+    this.withSample = false
     this.tab = 'all'
     this.found = this.hits = []
     this.at = 0
@@ -209,7 +220,10 @@ export class SearchBox {
 
   /** Runs the query for the scope, keeping the active option on the result named `keep` where it is still found. */
   private run(keep?: string) {
-    this.found = find(this.host.backlog(), linesOf, { query: this.input.value, here: this.product, scope: this.scope.value || null })
+    const all = find(this.host.backlog(), linesOf, { query: this.input.value, here: this.product, scope: this.scope.value || null })
+    const { shown, apart } = withoutSample(all, this.withSample || isSample(this.product))
+    this.found = shown
+    this.inSample = apart
     this.show(keep)
   }
 
@@ -324,6 +338,9 @@ export class SearchBox {
       for (const r of s.results) group.append(this.row(bl, r, k++))
       this.list.append(group)
     }
+    // The sample's matches, left out, are one choice away: never ranked among your own.
+    if (q && this.inSample) this.list.append(h('p', { class: 'muted sample-apart' }, `${this.inSample} more in the sample. `,
+      h('button', { type: 'button', class: 'link', 'data-act': 'include-sample', onclick: () => { this.withSample = true; this.run(); this.input.focus() } }, 'Include the sample')))
     this.count.textContent = countWords(decisions(this.found.filter(r => TABS.find(t => t.tab === this.tab)!.groups.includes(r.group))).length)
     this.count.hidden = !q
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
@@ -377,12 +394,14 @@ export class SearchBox {
     const kicker = (...words: (string | null | undefined)[]) => h('p', { class: 'pv-kicker' }, why(), words.filter(Boolean).join(' · '))
     // Why it is listed, at the head of the preview.
     const why = () => h('span', { class: `pv-why t${r.tier}` }, r.why)
-    // A card as the preview names it: its name, then its horizon and status ("This week · Open · waits on 1").
+    // A card as the preview names it: its name, then its horizon and status ("This week · Open · waits on 1"), the open
+    // work it waits on counted across products as Plan and the map count it (core/deps.ts standing).
     const cardLine = (id: string) => {
       const i = bl.tree.byId.get(id)
       if (i == null) return null
       const c = bl.data[i], it = c.itemId ? st?.items.find(x => x.id === c.itemId) : undefined
-      const facts = it ? [horizonName(it.horizon), STATUS_WORD[it.status], it.blockedBy.length ? `waits on ${it.blockedBy.length}` : ''] : [c.kind === 'horizon' && c.horizon ? 'Plan' : c.kind === 'product' ? 'Product' : '', c.sub]
+      const waits = it && st ? bl.deps.standing(st.product.id, it.id).waitsOn.length : 0
+      const facts = it ? [horizonName(it.horizon), STATUS_WORD[it.status], waits ? `waits on ${waits}` : ''] : [c.kind === 'horizon' && c.horizon ? 'Plan' : c.kind === 'product' ? 'Product' : '', c.sub]
       return h('div', { class: 'pv-card' }, h('span', { class: `dot tone-${c.tone}` }), h('span', { class: 'pv-name' }, c.title), h('span', { class: 'pv-facts' }, facts.filter(Boolean).join(' · ')))
     }
     const mark = (text: string, at: number, len: number): (string | HTMLElement)[] => [text.slice(0, at), h('mark', null, text.slice(at, at + len)), text.slice(at + len)]

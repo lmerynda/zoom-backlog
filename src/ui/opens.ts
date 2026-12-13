@@ -6,10 +6,9 @@
 // thin routes. Selecting an item says why it is ready or must wait, with the link as the log recorded it. Mark done
 // makes the forecast real in place: the ticks fill ("Ready now"), the locks stay, attention stays on the released work,
 // and Undo turns it back into a forecast. Nothing is changed until Mark done. Read from core/opens.ts.
-import { Deps, depKey, type Dep } from '../core/deps.ts'
-import { refTo } from '../core/deps.ts'
+import { depKey, linkRecord, refTo, type Dep, type Deps } from '../core/deps.ts'
 import { horizonName } from '../core/horizon.ts'
-import { hasOpens, linkRecord, opensOf, type Opens, type Stop } from '../core/opens.ts'
+import { hasOpens, openWaiters, opensOf, type Opens, type Stop } from '../core/opens.ts'
 import { itemId, horizonTone } from '../model.ts'
 import { markOf, symbolEl } from '../symbols.ts'
 import { dayMonth, saidOf } from '../trail.ts'
@@ -122,7 +121,7 @@ export function whyWords(o: Opens, s: Stop): string {
 
 /** The line Details gives an item that open work waits on: what finishing it releases, with the way into the composition. */
 export function opensLine(ctx: Ctx, deps: Deps, self: Dep, node: string) {
-  if (!deps.dependents(self).some(w => w.it.status === 'open')) return null
+  if (!openWaiters(deps, self).length) return null
   const o = opensOf(deps, self)
   const n = o.ready.length
   const lead = o.finished ? (n ? `${Count(n)} opened when it was done` : 'Done; what waited still waits')
@@ -164,7 +163,7 @@ export function openOpens(host: OpensHost, d: Dep): boolean {
   if (open && open.pid === d.st.product.id && open.id === d.it.id) { closeOpens(); return false }
   const back = open ? open.back : document.activeElement as HTMLElement | null
   if (open) { teardown(open); open = null }
-  const deps = new Deps(host.ctx.backlog.states.values())
+  const deps = host.ctx.backlog.deps
   const now = deps.find(d.st.product.id, d.it.id)
   if (!now || !hasOpens(deps, now)) { host.ctx.notice(`"${d.it.title}" waits on nothing open, and nothing open waits on it.`); return false }
   const lines = document.createElementNS(SVG, 'svg')
@@ -191,7 +190,7 @@ export function openOpens(host: OpensHost, d: Dep): boolean {
 export function refreshOpens() {
   if (!open) return
   const o = open
-  const deps = new Deps(o.host.ctx.backlog.states.values())
+  const deps = o.host.ctx.backlog.deps
   const now = deps.find(o.pid, o.id)
   if (!now) { closeOpens(); return }
   const was = o.finished
@@ -241,7 +240,8 @@ function team(ctx: Ctx, d: Dep) {
 /** One item of the composition, as a button: its team, its name, its horizon and how it stands. */
 function card(o: Open, x: Opens, s: Stop, picked: boolean) {
   const key = depKey(s.dep)
-  const state = s.tier < 0 ? `up ${s.fate}` : s.fate
+  // A card that still waits wears the lock, by name: saffron is for obstacles only (test/palette.test.ts).
+  const look = s.fate === 'waiting' ? 'locked' : 'ready', state = s.tier < 0 ? `up ${look}` : look
   return h('button', { type: 'button', class: `opens-card ${state}${s.commitment ? ' commitment' : ''}${picked ? ' picked' : ''}${Math.abs(s.tier) > 1 ? ' far' : ''}`,
     'data-key': key, 'data-node': itemId(s.dep.it.id), 'data-fate': s.tier < 0 ? `up-${s.fate}` : s.fate, 'aria-pressed': String(picked),
     onclick: () => pick(o, picked ? null : key) },
@@ -266,7 +266,7 @@ function pick(o: Open, key: string | null) {
 /** Builds the composition from the live backlog: header, upstream, the focal item, downstream by tier, and the foot. */
 function fill(o: Open, landing: boolean) {
   const { host } = o, ctx = host.ctx
-  const deps = new Deps(ctx.backlog.states.values())
+  const deps = ctx.backlog.deps
   const focal = deps.find(o.pid, o.id)
   if (!focal) { closeOpens(); return }
   const x = opensOf(deps, focal)
@@ -298,7 +298,7 @@ function fill(o: Open, landing: boolean) {
     h('h2', { id: 'opens-title', tabindex: -1 }, x.finished ? `${focal.it.title} is done` : `If ${focal.it.title} is finished`),
     h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
       h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${x.ready.length} ready ${x.finished ? 'now' : 'at once'}`),
-      h('span', { class: 'opens-tally-wait' }, h('span', { 'aria-hidden': 'true' }, lock()), ` ${x.waiting.length} still waiting`),
+      h('span', { class: 'opens-tally-locked' }, h('span', { 'aria-hidden': 'true' }, lock()), ` ${x.waiting.length} still waiting`),
       h('span', { class: 'opens-tally-all' }, `${plural(x.after.length, 'item')} downstream, ${plural(x.commitments, 'commitment')}`)))
   o.content.replaceChildren(head, ...order.filter(t => t < 0).map(row), focalCard, ...order.filter(t => t > 0).map(row))
   o.root.classList.toggle('finished', x.finished)
@@ -323,8 +323,9 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
   if (picked) {
     const d = picked.dep
     // The link the selected item waits on through, as the log recorded it: the change that made it wait, and why.
-    const via = picked.tier > 0 ? [focal, ...x.after.map(s => s.dep)].find(b => d.it.blockedBy.includes(refTo(d.st.product.id, { productId: b.st.product.id, id: b.it.id })))
-      : x.before.concat([]).map(s => s.dep).concat([focal]).find(w => w.it.blockedBy.includes(refTo(w.st.product.id, { productId: d.st.product.id, id: d.it.id })))
+    const names = (w: Dep, b: Dep) => ctx.backlog.deps.standing(w.st.product.id, w.it.id).named.some(n => depKey(n) === depKey(b))
+    const via = picked.tier > 0 ? [focal, ...x.after.map(s => s.dep)].find(b => names(d, b))
+      : [...x.before.map(s => s.dep), focal].find(w => names(w, d))
     const rec = via ? (picked.tier > 0 ? linkRecord(d.st, d.it.id, refTo(d.st.product.id, { productId: via.st.product.id, id: via.it.id }))
       : linkRecord(via.st, via.it.id, refTo(via.st.product.id, { productId: d.st.product.id, id: d.it.id }))) : null
     o.foot.replaceChildren(h('div', { class: 'opens-why', 'data-act': 'opens-why' },
@@ -356,7 +357,7 @@ function draw(o: Open) {
   o.lines.style.height = `${box.height}px`
   const at = new Map<string, DOMRect>()
   for (const el of o.content.querySelectorAll<HTMLElement>('[data-key]')) at.set(el.dataset.key!, el.getBoundingClientRect())
-  const deps = new Deps(o.host.ctx.backlog.states.values())
+  const deps = o.host.ctx.backlog.deps
   const focal = deps.find(o.pid, o.id)
   if (!focal) return
   const x = opensOf(deps, focal)

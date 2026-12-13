@@ -19,7 +19,7 @@ import { axisMarks } from './zoom/timeline.ts'
 
 /** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
-import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
+import { citeText, footNotes, isEndedAlert, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
 import { bandFill, cardFill, COLORS, edgeColor, iconColor, metaColor, mix, quoteEdge, quoteFill, quoteHotFill, staleColor, trackEdge } from './palette.ts'
 import { FACES, faceFont, type FaceName } from './fonts.ts'
@@ -2559,7 +2559,7 @@ export class Renderer {
     // The note is whole or not drawn: never "blocked by 1 · 2…".
     if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
     // New material is routine, not risk: a quiet lilac mark (the voice not read yet), never the saffron of a blocker.
-    if (alert) this.text(i, 'alert', alert, { ...base, size, color: d.ended ? staleColor : COLORS.source, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right })
+    if (alert) this.text(i, 'alert', alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right })
   }
 
   /**
@@ -2706,7 +2706,7 @@ export class Renderer {
         // A change inside lights the tally to the names' ink for as long as the changed card's edge is lit.
         const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
         this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: d.ended ? staleColor : COLORS.source, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2 })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the

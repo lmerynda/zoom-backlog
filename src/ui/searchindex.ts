@@ -5,6 +5,7 @@ import { match } from '../zoom/logic.ts'
 import { horizonNodeId, itemId, productNodeId, type Backlog } from '../model.ts'
 import type { ProductId, ProductState, SourceId } from '../core/types.ts'
 import { cardsTouched } from './changes.ts'
+import { isSample } from '../sample.ts'
 
 /**
  * The kind of thing a result is; each has its section and its filter tab (Meetings holds quotes and meetings). A quote or
@@ -199,6 +200,16 @@ export function citing(bl: Backlog, productId: ProductId, sourceId: SourceId, n:
 }
 
 /** Every result for the query, best first (see Tier); each says why it is here. */
+/**
+ * The sample kept apart (Astra 6.3 review 2, rank 13, flaw 5): its results are listed only where asked for (`sample`: the
+ * view is in the sample, or Include the sample was chosen), so a demonstration never wins a search against your own work.
+ * `apart` is how many of `all` are the sample's and were left out.
+ */
+export function withoutSample(all: Result[], sample: boolean): { shown: Result[]; apart: number } {
+  const shown = sample ? all : all.filter(r => !isSample(r.productId))
+  return { shown, apart: all.length - shown.length }
+}
+
 export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
   const q = query(ask.query)
   if (!q.phrase) return []
