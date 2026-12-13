@@ -7,7 +7,7 @@ import type { Item, ProductState } from '../core/types.ts'
 import { horizonName } from '../core/horizon.ts'
 import { dayMonth, previousCommitment, trailOf, type Step } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
-import { saidStop } from './trail.ts'
+import { readingNote, saidStop, VOICE, voiceSource } from './trail.ts'
 
 type Box = [number, number, number, number]
 
@@ -63,7 +63,7 @@ export function toggleWhy(host: WhyHost, st: ProductState, it: Item, nodeId: str
   const t = trailOf(st, it)
   const pid = st.product.id
   const stops: HTMLElement[] = [
-    ...t.said.map((s, k) => h('li', { class: 'why-stop said', style: `--i: ${k}` }, saidStop(host.ctx, pid, s, { 'data-why': '1' }))),
+    ...t.said.map((s, k) => h('li', { class: 'why-stop said', style: `--i: ${k}` }, saidStop(host.ctx, pid, s, { 'data-why': '1' }), readingNote(s))),
     ...t.steps.map((s, k) => h('li', { class: `why-stop step${s.undone ? ' undone' : ''}`, style: `--i: ${t.said.length + k}` },
       h('span', { class: 'step-head' }, h('time', { class: 'said-date', datetime: s.at }, dayMonth(s.at)), h('span', { class: `actor ${s.actor}` }, s.actor === 'groomer' ? 'Groomer' : 'You'), h('span', { class: 'step-what' }, STEP[s.what](s)), s.undone ? h('span', { class: 'state' }, 'undone') : null),
       s.reason ? h('span', { class: 'step-why' }, h('span', { class: 'step-label' }, s.actor === 'groomer' ? 'Groomer’s reasoning' : 'Your note'), ` ${s.reason}`) : null)),
@@ -71,7 +71,7 @@ export function toggleWhy(host: WhyHost, st: ProductState, it: Item, nodeId: str
   // Where it stands now, against what it was first said or planned to be where that differs.
   const prev = previousCommitment(t.commitments)
   if (it.status === 'open') stops.push(h('li', { class: 'why-stop now', style: `--i: ${stops.length}` }, h('span', { class: 'step-head' }, h('span', { class: 'said-date' }, 'Now'), h('span', { class: 'step-what' }, 'Current commitment ', h('b', null, horizonName(it.horizon)))),
-    prev ? h('span', { class: 'step-why' }, h('span', { class: 'step-label' }, 'Previous commitment'), ` ${horizonName(prev.horizon)}, ${prev.by === 'said' ? `${prev.who ? `${prev.who}, ` : ''}${dayMonth(prev.on)}` : `${prev.who}, ${dayMonth(prev.on)}`}`) : null))
+    prev ? h('span', { class: 'step-why' }, h('span', { class: `voice ${prev.by}` }, VOICE[prev.by]), ` ${horizonName(prev.horizon)}, ${voiceSource(prev)}`) : null))
   const panel = h('section', { class: 'why-trail', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'why-title' },
     h('div', { class: 'why-top' },
       h('div', null, h('div', { class: 'label' }, 'Why this exists'), h('h2', { class: 'why-title', id: 'why-title', tabindex: -1 }, it.title)),

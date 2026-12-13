@@ -29,29 +29,29 @@ ol.quotes.trail:has(> li:only-child)::before { display: none; }
 .quote.said .quote-where { margin-top: 6px; font-size: 12px; }
 .said-by { color: var(--quote); font-weight: 600; }
 
-/* commitments: previous and current, then the comparison and the log's history */
+/*
+ * The three voices (Astra 6.3 review 2, proposal E): Said in the quote's lilac, solid; Interpreted dashed and quiet, an
+ * inference and no more; Recorded in the product's blue-grey, the log's; Now in the names' ink.
+ */
+.voice { display: inline-block; flex: none; font: 600 10.5px/1.6 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; padding: 0 6px; border-radius: 4px; border: 1px solid; }
+.voice.said { color: var(--quote); border-color: color-mix(in srgb, var(--quote) 50%, transparent); }
+.voice.interpreted { color: var(--dim); border-style: dashed; border-color: color-mix(in srgb, var(--dim) 70%, transparent); }
+.voice.recorded { color: var(--product); border-color: color-mix(in srgb, var(--product) 45%, transparent); }
+.voice.now { color: var(--title); border-color: color-mix(in srgb, var(--title) 40%, transparent); }
+.said-reads { margin: 5px 0 0 12px; font-size: 12px; color: var(--dim); }
+.said-reads .voice { margin-right: 4px; }
 .commitments { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-dl.commit { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: 13px; }
-dl.commit dt { color: var(--dim); }
-dl.commit dd { margin: 0; color: var(--title); }
-dl.commit dd .muted { font-size: 12px; }
-.compare-wrap { margin: 8px 0 4px; overflow-x: auto; container-type: inline-size; }
-/* a narrow panel (200%, a phone) reads each commitment as two lines: when and what, then where it is from */
-@container (max-width: 380px) {
-  table.compare thead { display: none; }
-  table.compare tr { display: grid; grid-template-columns: 4.2em 1fr; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
-  table.compare td { border: 0; padding: 0 8px 0 0; }
-  table.compare td:last-child { grid-column: 2; margin-top: 2px; color: var(--text); }
-}
-table.compare { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-table.compare th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
-table.compare td { padding: 6px 8px 6px 0; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
-table.compare td:first-child { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; color: var(--text); }
-table.compare td b { color: var(--title); white-space: nowrap; }
-table.compare .by { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); }
-table.compare tr.by-said .by { color: var(--quote); border-color: color-mix(in srgb, var(--quote) 45%, transparent); }
-table.compare tr.by-now td { border-bottom: 0; }
+.voices { display: grid; gap: 8px; margin: 0 0 6px; }
+.voices-head { margin: 0; font-size: 12.5px; color: var(--text); }
+.voices-head .label { display: inline; margin-right: 4px; color: var(--title); }
+.voices-rows { display: grid; gap: 6px; }
+.voice-row { display: grid; grid-template-columns: 6.6em max-content 1fr; align-items: baseline; gap: 2px 10px; font-size: 12.5px; }
+.voice-row .voice { justify-self: start; }
+.voice-row b { color: var(--title); white-space: nowrap; }
+.voice-from { color: var(--dim); min-width: 0; }
+@media (max-width: 699px), (max-height: 599px) { .voice-row { grid-template-columns: 6.6em 1fr; } .voice-from { grid-column: 2; } }
 .hist-label { margin-top: 12px; }
+.hist-label .voice { margin-right: 4px; }
 ol.history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 ol.history li, .why-stop.step, .why-stop.now { margin: 0; font-size: 12.5px; }
 .step-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

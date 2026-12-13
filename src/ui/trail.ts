@@ -1,9 +1,10 @@
 // "Why this exists" in Details: an item's decision trail. What was said, in the order it was said (the date, the
 // meeting, the quote in the voice of the person who said it, its line), then what the log did with it (each move with
-// who made it and the reason they gave, labelled as theirs), then the commitments side by side where they differ.
+// who made it and the reason they gave, labelled as theirs), then the commitments side by side where they differ. Three
+// voices are never blurred: what was said, what was interpreted from it, and what the log recorded.
 import type { Item, ProductState } from '../core/types.ts'
 import { horizonName } from '../core/horizon.ts'
-import { dayMonth, meetingName, previousCommitment, saidOf, trailOf, type Commitment, type Said, type Step } from '../trail.ts'
+import { dayMonth, meetingName, saidOf, trailOf, type Commitment, type Said, type Step } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
 
 export const lineWords = (from: number, to: number) => (from === to ? `Line ${from}` : `Lines ${from}–${to}`)
@@ -26,10 +27,19 @@ export function saidStop(ctx: Ctx, productId: string, s: Said, extra: Record<str
     h('span', { class: 'quote-where' }, s.speaker ? h('span', { class: 'said-by' }, s.speaker) : null, s.speaker ? ` said in ${name}` : `Written in ${name}`))
 }
 
+/**
+ * Under a quote whose horizon is read out of relative words, that reading, marked as an interpretation and not as what
+ * was said ("Interpreted as This week, from “this sprint”"); nothing where the words name the quarter themselves.
+ */
+export function readingNote(s: Said) {
+  if (!s.says || !s.reading || s.reading.literal) return null
+  return h('p', { class: 'said-reads', 'data-voice': 'interpreted' }, h('span', { class: 'voice interpreted' }, 'Interpreted'), ` as ${horizonName(s.says)}, from “${s.reading.phrase.toLowerCase()}”`)
+}
+
 /** The trail of quotes: one stop each, in the order they were said, joined by a line. */
 export function saidTrail(ctx: Ctx, st: ProductState, said: Said[]) {
   if (!said.length) return h('p', { class: 'muted' }, 'No quotes cite this yet.')
-  return h('ol', { class: 'quotes trail' }, ...said.map(s => h('li', null, saidStop(ctx, st.product.id, s))))
+  return h('ol', { class: 'quotes trail' }, ...said.map(s => h('li', null, saidStop(ctx, st.product.id, s), readingNote(s))))
 }
 
 const STEP_WORDS: Record<Step['what'], (s: Step) => string> = {
@@ -52,53 +62,48 @@ function history(steps: Step[]) {
     s.reason ? h('span', { class: 'step-why' }, h('span', { class: 'step-label' }, s.actor === 'groomer' ? 'Groomer’s reasoning' : 'Your note'), ` ${s.reason}`) : null)))
 }
 
-/** "Previous commitment Q1 2027 · Current commitment This week": the earliest commitment that differs from now, and now. */
-function commitmentRows(cs: Commitment[]) {
-  const now = cs.find(c => c.by === 'now'), prev = previousCommitment(cs)
-  if (!now && !prev) return null
-  const said = (c: Commitment) => c.by === 'said' ? `${c.who ? `${c.who}, ` : ''}${c.label.replace(/, line \d+$/, '')}` : `${c.who}, ${dayMonth(c.on)}`
-  return h('dl', { class: 'commit' },
-    prev && h('dt', null, 'Previous commitment'), prev && h('dd', null, h('b', null, horizonName(prev.horizon)), h('span', { class: 'muted' }, ` ${said(prev)}`)),
-    now && h('dt', null, 'Current commitment'), now && h('dd', null, h('b', null, horizonName(now.horizon))))
-}
+/** The three voices a commitment can come in, and where the item is now: the words each row is tagged with. */
+export const VOICE: Record<Commitment['by'], string> = { said: 'Said', interpreted: 'Interpreted', recorded: 'Recorded', now: 'Now' }
 
-/** Every commitment the trail holds, in time order, each with its source: what each meeting said and what each change did. */
-function compareTable(cs: Commitment[]) {
-  const rows = [...cs].sort((a, b) => (a.by === 'now' ? 1 : b.by === 'now' ? -1 : a.on.localeCompare(b.on)))
-  const by = { said: 'Said', logged: 'Logged', now: 'Now' }
-  return h('table', { class: 'compare' },
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'When'), h('th', { scope: 'col' }, 'Commitment'), h('th', { scope: 'col' }, 'From'))),
-    h('tbody', null, ...rows.map(c => h('tr', { class: `by-${c.by}` },
-      h('td', null, c.by === 'now' ? 'Now' : dayMonth(c.on)),
-      h('td', null, h('b', null, horizonName(c.horizon))),
-      h('td', null, h('span', { class: 'by' }, by[c.by]), ' ', c.by === 'said' ? `${c.who ? `${c.who}, ` : ''}${c.label}` : c.by === 'logged' ? `${c.who}: ${c.label}` : 'Where the item is now')))))
+/** Who gave a commitment, in a few words: "Dev, Roadmap offsite, 20 Nov", "from “this sprint”, Lena, …", "Groomer, 13 Dec: …". */
+export function voiceSource(c: Commitment): string {
+  const meeting = [c.who, c.label, c.on ? dayMonth(c.on) : ''].filter(Boolean).join(', ')
+  if (c.by === 'said') return meeting
+  if (c.by === 'interpreted') return `from “${(c.phrase ?? '').toLowerCase()}”, ${meeting}`
+  if (c.by === 'recorded') return `${c.who}, ${dayMonth(c.on)}: ${c.label}`
+  return 'Where the item is now'
 }
-
-/** Whether Compare commitments is open, per item, while the page lives: a live re-render keeps it as it was. */
-const comparing = new Set<string>()
 
 /**
- * The item's "Why this exists" section: its Why? control (the trail laid out on the map), the trail of quotes, its
- * commitments and the log's history of it.
+ * Where the evidence and the log name different periods (Astra 6.3 review 2, proposal E and barrier 7): every
+ * commitment side by side in time order, each tagged with its voice (said in so many words, interpreted from relative
+ * words, recorded by a change, or now), and the disagreement named without settling it. Nothing where they agree.
+ */
+function voices(cs: Commitment[]) {
+  const rows = [...cs].sort((a, b) => (a.by === 'now' ? 1 : b.by === 'now' ? -1 : a.on.localeCompare(b.on)))
+  const named = [...new Set(rows.filter(c => c.by !== 'now').map(c => horizonName(c.horizon)))]
+  return h('section', { class: 'voices', 'data-act': 'voices', 'aria-label': 'Commitments, by who gave them' },
+    h('p', { class: 'voices-head' }, h('span', { class: 'label' }, 'They disagree'), ` The evidence and the log name ${named.length > 2 ? `${named.length} periods` : named.join(' and ')}; nothing here settles it.`),
+    h('ol', { class: 'plain voices-rows' }, ...rows.map(c => h('li', { class: `voice-row by-${c.by}`, 'data-voice': c.by },
+      h('span', { class: `voice ${c.by}` }, VOICE[c.by]),
+      h('b', null, horizonName(c.horizon)),
+      h('span', { class: 'voice-from' }, voiceSource(c))))))
+}
+
+/**
+ * The item's "Why this exists" section: its Why? control (the trail laid out on the map), the trail of quotes (each
+ * interpretation marked as one), the commitments by voice where they disagree, and what the change log recorded.
  */
 export function whyThisExists(ctx: Ctx, st: ProductState, it: Item, onWhy: (() => void) | null) {
   const t = trailOf(st, it)
-  const table = h('div', { class: 'compare-wrap', id: `compare-${it.id}`, hidden: !comparing.has(it.id) }, compareTable(t.commitments))
-  const compare = t.differs ? h('button', { class: 'quiet small', type: 'button', 'data-act': 'compare', 'aria-expanded': comparing.has(it.id), 'aria-controls': `compare-${it.id}`,
-    onclick: (e: Event) => {
-      const b = e.currentTarget as HTMLButtonElement, open = !comparing.has(it.id)
-      if (open) comparing.add(it.id); else comparing.delete(it.id)
-      b.setAttribute('aria-expanded', String(open)); table.hidden = !open
-    } }, 'Compare commitments') : null
   return h('section', { class: 'field why', 'aria-labelledby': `why-${it.id}` },
     h('div', { class: 'why-head' },
       h('div', { class: 'label', id: `why-${it.id}` }, 'Why this exists'),
       onWhy && t.said.length + t.steps.length > 0 ? h('button', { class: 'quiet small why-btn', type: 'button', 'data-act': 'why', title: 'Lay the trail out on the map (W; hold to peek)', 'aria-keyshortcuts': 'W', onclick: onWhy }, 'Why? on the map') : null),
     saidTrail(ctx, st, t.said),
     t.steps.length || t.differs ? h('div', { class: 'commitments' },
-      commitmentRows(t.commitments),
-      compare, t.differs ? table : null,
-      t.steps.length ? h('div', { class: 'label hist-label' }, 'History, from the change log') : null,
+      t.differs ? voices(t.commitments) : null,
+      t.steps.length ? h('div', { class: 'label hist-label' }, h('span', { class: 'voice recorded' }, 'Recorded'), ' in the change log') : null,
       t.steps.length ? history(t.steps) : null) : null)
 }
 
