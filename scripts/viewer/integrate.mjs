@@ -73,10 +73,10 @@ export default async function (t) {
     await p.locator('#pass-chip [data-act="review-pass"]').tap()
     await p.waitForSelector('#replay:not([hidden])', { timeout: 8000 }).catch(() => {})
     await p.waitForTimeout(600)
-    const deck = await box('#replay'), mb = await box('#modebar')
+    const deck = await box('#replay'), mb = await box('#modebar'), map = await box('#stage')
     const hit = await p.evaluate(() => { const r = document.querySelector('#replay [data-act="step"]')?.getBoundingClientRect(); if (!r) return null; const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!at?.closest('#replay') })
     // History is a scene of its own (ui/stage.ts): the bottom bar is gone and the deck stands at the map's foot.
-    check('seams p390: in history the bottom bar gives way and the replay deck stands whole at the foot of the map, its Step under the thumb', !!deck && mb === null && deck.bottom <= stage.bottom + 0.5 && deck.top >= stage.top - 0.5 && hit === true, JSON.stringify({ deck, modebar: mb, stage, hit }))
+    check('seams p390: in history the bottom bar gives way and the replay deck stands whole at the foot of the map, its Step under the thumb', !!deck && mb === null && deck.bottom <= map.bottom + 0.5 && deck.top >= map.top - 0.5 && hit === true, JSON.stringify({ deck, modebar: mb, map, hit }))
     await t.shot(p, 'seams-p390-replay')
     await p.locator('#replay-bar [data-act="exit"]').tap().catch(() => {})
     await p.context().close()
