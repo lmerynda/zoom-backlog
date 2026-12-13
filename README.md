@@ -14,6 +14,9 @@ change, the groomer's or yours, is in the change log with one-click Undo; a groo
   the browser's Host (an HTTPS front on another port), name the page in `PUBLIC_ORIGINS`, comma-separated full origins
   such as `PUBLIC_ORIGINS=https://name.example:8450`: a request addressed to that host and port is accepted, and its
   Origin, when sent, must be that exact origin. None by default; a malformed entry stops the server at start.
+- Upgrade: a data folder from before products had slots (their fixed places on the portfolio) stops the server with
+  a message; `node scripts/migrate-slots.mjs <data folder>` gives each product its slot in its current order, once,
+  after keeping `products.json.before-slots`.
 - Develop: the server as above plus `npx vite` (port 5191, proxies /api).
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.

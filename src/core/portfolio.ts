@@ -21,7 +21,7 @@ export function parseProducts(raw: unknown): Product[] {
     const { id, name, vision, slot } = p as Record<string, unknown>
     if (typeof id !== 'string' || !id) throw new Error(`${at}.id must be a non-empty string`)
     if (typeof name !== 'string' || typeof vision !== 'string') throw new Error(`${at} (${id}) needs a name and a vision`)
-    if (!isSlot(slot)) throw new Error(`${at} (${id}) needs a slot, a whole number from 0 to ${MAX_SLOT}: its place on the portfolio in reading order (got ${JSON.stringify(slot)})`)
+    if (!isSlot(slot)) throw new Error(`${at} (${id}) needs a slot, a whole number from 0 to ${MAX_SLOT}: its place on the portfolio in reading order (got ${JSON.stringify(slot)}); a folder from before slots: node scripts/migrate-slots.mjs <data folder>`)
     const other = taken.get(slot)
     if (other) throw new Error(`${at} (${id}) has slot ${slot}, which ${other} already has: every product needs its own`)
     taken.set(slot, id)
