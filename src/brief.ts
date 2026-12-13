@@ -26,7 +26,7 @@ export interface Brief {
   /** The one sentence said first: the top chain, else the calm state. */
   headline: string
   /** The headline's action: the upstream item to go to ("Follow the dependency"); null when calm. */
-  follow: { target: string; title: string } | null
+  follow: { target: string; title: string; across: boolean } | null
   /** The other things that need attention, most pressing first, at most `MAX_ROWS`. */
   rows: Row[]
   /** Nothing is blocked and no plan has ended: an ordinary day. */
@@ -131,7 +131,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const need = cs.length + (blocked.some(x => x.its.some(i => !inChains.has(i.id))) ? 1 : 0) + rows.filter(r => r.kind === 'ended').length
   return {
     headline: top ? chainText(top) : !sts.length ? 'No products yet.' : 'Nothing needs your attention today: nothing is blocked and every plan is current.',
-    follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title } : null,
+    follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     rows: rows.slice(0, MAX_ROWS),
     calm,
     short: calm ? 'All clear' : `${need} to look at`,

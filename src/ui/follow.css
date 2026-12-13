@@ -1,0 +1,88 @@
+/*
+ * Follow blockers (src/ui/follow.ts): the chain's cards cut out of a veil, a route in the blocker colour through large
+ * numbered stops, and a panel naming what to unblock first. Every accent is the blocker colour, var(--warn), so a
+ * restyle of blockers restyles the route. Cross-product markers (src/ui/crossmarks.ts) share it.
+ */
+#follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+/* on a phone it lies over the page from the map's top down, its sheet too, under the reader */
+#follow.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
+.follow-map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.follow-veil { fill: rgba(4, 6, 12, 0.76); animation: follow-fade 260ms ease-out both; }
+.follow-hole { fill: none; stroke: color-mix(in srgb, var(--warn) 45%, transparent); stroke-width: 1.25; }
+.follow-start { fill: none; stroke: var(--warn); stroke-width: 2.5; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--warn) 55%, transparent)); animation: follow-fade 420ms ease-out both; }
+.follow-line { fill: none; stroke: var(--warn); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: follow-draw 520ms ease-out both; }
+.follow-glow { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; opacity: 0.16; stroke-dasharray: 1; animation: follow-draw 520ms ease-out both; }
+.follow-head { fill: var(--warn); }
+.follow-stops { position: absolute; inset: 0; }
+.follow-stop { position: absolute; transform: translate(-50%, -50%); width: calc(var(--r) * 2); height: calc(var(--r) * 2); padding: 0; border-radius: 50%;
+  background: var(--solid); border: 2px solid var(--warn); color: var(--warn); font: 700 13px/1 var(--font); pointer-events: auto;
+  box-shadow: 0 0 0 4px rgba(4, 6, 12, 0.85), 0 6px 18px rgba(0, 0, 0, 0.5); animation: follow-pop 300ms cubic-bezier(.2, 1.4, .5, 1) both; }
+.follow-stop::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.follow-stop:hover { background: color-mix(in srgb, var(--warn) 22%, var(--solid)); }
+.follow-stop.first { background: var(--warn); color: var(--act-ink); font-size: 14px; }
+.follow-stop.s-done { border-color: var(--done); color: var(--done); }
+
+.follow-panel { position: absolute; right: 12px; top: 12px; width: 340px; max-height: calc(100% - 24px); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
+  background: var(--solid); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent); border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); color: var(--text); animation: follow-in 260ms ease-out both; }
+.follow-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px 8px 14px; border-bottom: 1px solid var(--line); }
+.follow-panel .label { margin: 0; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--warn); }
+.follow-top .label { color: var(--dim); }
+.follow-top kbd { margin-left: 6px; font-size: 10.5px; }
+.follow-body { overflow: auto; padding: 12px 14px 14px; display: grid; gap: 14px; }
+.follow-first { display: grid; gap: 8px; }
+.follow-first h2 { margin: 0; font-size: 19px; line-height: 1.25; }
+.follow-first h2:focus { outline: none; }
+.follow-first-go { all: unset; cursor: pointer; color: var(--title); font-weight: 700; }
+.follow-first-go:hover { text-decoration: underline; text-decoration-color: var(--warn); text-underline-offset: 3px; }
+.follow-first-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.follow-affected { margin: 0; color: var(--warn); font-weight: 650; font-size: 13.5px; }
+ol.follow-route { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; position: relative; }
+ol.follow-route::before { content: ""; position: absolute; left: 19px; top: 20px; bottom: 20px; width: 2px; background: color-mix(in srgb, var(--warn) 45%, transparent); }
+.follow-row { position: relative; animation: follow-in 300ms ease-out both; animation-delay: calc(100ms + var(--i, 0) * 60ms); }
+.follow-go { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 6px; background: none; border: 0; border-radius: 9px; text-align: left; color: var(--text); }
+.follow-go:hover { background: var(--sel); }
+.follow-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--solid); border: 2px solid var(--warn); color: var(--warn); font: 700 12px/1 var(--font); position: relative; }
+.follow-row.first .follow-n { background: var(--warn); color: var(--act-ink); }
+.follow-row.s-done .follow-n { border-color: var(--done); color: var(--done); }
+.follow-what { display: grid; gap: 1px; min-width: 0; padding-top: 2px; }
+.follow-name { color: var(--title); font-weight: 600; }
+.follow-state { color: var(--dim); font-size: 12.5px; }
+.follow-row.s-waiting .follow-state { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.follow-out { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.follow-out ul { display: grid; gap: 4px; }
+.follow-beyond { display: grid; width: 100%; text-align: left; padding: 7px 10px; background: color-mix(in srgb, var(--warn) 8%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 9px; color: var(--text); }
+.follow-beyond:hover { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.follow-way { font-size: 12px; color: var(--dim); }
+.follow-dest { color: var(--title); font-weight: 600; }
+.follow-btn kbd { margin-left: 6px; }
+@media (hover: none) { .follow-btn kbd, .follow-top kbd { display: none; } }
+#follow.still .follow-veil, #follow.still .follow-start, #follow.still .follow-line, #follow.still .follow-glow, #follow.still .follow-stop, #follow.still .follow-panel, #follow.still .follow-row { animation: none; }
+@keyframes follow-fade { from { opacity: 0; } }
+@keyframes follow-draw { from { stroke-dashoffset: 1; } }
+@keyframes follow-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); } }
+@keyframes follow-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .follow-veil, .follow-start, .follow-line, .follow-glow, .follow-stop, .follow-panel, .follow-row { animation: none !important; }
+}
+/* a short or narrow map (200%): the panel narrower, against the map's right */
+@media (max-height: 560px), (max-width: 900px) {
+  .follow-panel { width: 300px; right: 8px; top: 8px; max-height: calc(100% - 16px); }
+  .follow-body { padding: 10px 12px 12px; gap: 10px; }
+  .follow-first h2 { font-size: 17px; }
+}
+/* a phone: over the sheet at the screen's foot, the map above it keeping the route */
+@media (max-width: 699px) {
+  #follow.cover .follow-panel { position: fixed; left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 44vh; border-radius: 12px; }
+  .follow-top button, .follow-go, .follow-beyond, .follow-out > button { min-height: 44px; }
+}
+
+/* ---- a link to another product's item, named on the card where it is drawn (src/ui/crossmarks.ts) ---- */
+.cross-marks { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.follow-open .cross-marks, .why-open .cross-marks { display: none; }
+.cross-mark { position: absolute; transform: translate(-100%, -50%); pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; max-width: var(--w);
+  padding: 2px 9px 2px 7px; font: 600 12px/18px var(--font); white-space: nowrap; color: var(--title); background: var(--solid);
+  border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: 999px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); }
+.cross-mark::before { content: ""; position: absolute; inset: -10px -2px; }
+.cross-mark .cm-way { color: var(--warn); font-weight: 700; }
+.cross-mark .cm-dest { overflow: hidden; text-overflow: ellipsis; }
+.cross-mark:hover { background: color-mix(in srgb, var(--warn) 16%, var(--solid)); }

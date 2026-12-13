@@ -27,6 +27,8 @@
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
   playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
   in what was completed, committed and left outstanding.
+- **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
+  waiting on them, upstream first; within a product, or **across products** on request.
 - **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
   and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
   material not yet groomed.

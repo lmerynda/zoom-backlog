@@ -7,7 +7,7 @@ import { undoNotice } from './undonote.ts'
 import { briefSection } from './brief.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
-import { Deps, refTo, targetOf } from '../core/deps.ts'
+import { Deps, hasRoute, refTo, targetOf } from '../core/deps.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -175,6 +175,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   // What waits on it, in this product and in others (core/deps.ts).
   const deps = new Deps(ctx.backlog.states.values()), self = deps.find(st.product.id, it.id)
   const blocks = self ? deps.openDependents(self) : []
+  // Follow blockers (ui/follow.ts): the chain this item is in, on the map, with what to unblock first.
+  if (self && hasRoute(deps, self)) actions.append(h('button', { type: 'button', class: 'quiet follow-btn', 'data-act': 'follow', title: 'Follow blockers on the map (B)', onclick: () => ctx.follow(d.copyOf ?? d.id) }, 'Follow blockers', h('kbd', null, 'B')))
   return [
     h('div', { class: 'chips' },
       copy ? h('span', { class: `chip tone-${horizonTone(copy.here)}` }, horizonName(copy.here)) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : horizonTone(it.horizon)}` }, it.status === 'open' ? horizonName(it.horizon) : STATUS_WORD[it.status]),

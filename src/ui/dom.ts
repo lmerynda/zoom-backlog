@@ -58,6 +58,8 @@ export interface Ctx {
   notice(text: string): void
   /** Lays item card `nodeId`'s decision trail out on the map beside it (src/ui/why.ts); again, puts it away. */
   why(nodeId: string): void
+  /** Follow blockers (src/ui/follow.ts): the route through item card `nodeId` on the map, across products with `across`. */
+  follow(nodeId: string, across?: boolean): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

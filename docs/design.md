@@ -223,6 +223,31 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
   line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
 
+## Dependencies (Astra 6.3, proposal D, ranks 7 and 8)
+An item's `blockedBy` names what it waits on: an item of its product by id, or another product's item as
+`<productId>/<itemId>` (a **cross-product link**). One graph over every product (`src/core/deps.ts`) answers who waits on
+whom both ways; a card's lock and "blocked by N", the portfolio's "2 blocked" and the brief's chains count open blockers
+in any product, so the brief follows a commitment into the team it waits on ("Atlas Identity has one commitment waiting
+on "Document ledger" in Atlas Payments.").
+- **Follow blockers** (Details' button on an item in a chain, B on a selected item, the brief's "Follow the dependency →";
+  `src/ui/follow.ts`): the route through the item is the first open items to unblock (the open items it waits on, through
+  any number of links, that wait on nothing open; itself when it waits on nothing) and every open item waiting on them,
+  in order upstream first. Everything else recedes under a veil (about a fifth of its strength) with the route's cards
+  cut out of it; the camera fits the route's cards in the map's part the panel leaves clear (a card at most 320 px wide,
+  so none opens into its face); a line in the blocker colour runs through large numbered stops on each card's left edge
+  (a stop selects its item, the route staying), the first item's filled and its card ringed. The panel says FIRST
+  UNBLOCK THIS and the item, its latest quote (one click opens the reader at its line), how each stop stands ("Waiting
+  on Design slotting", "Start here") and "2 downstream commitments affected". Within a product a link to another
+  product's item is not followed but named under Other teams ("Pilot token exchange waits on Atlas Payments: Document
+  ledger ↗", a click travels there), and **Follow across products** draws the whole route at portfolio scale, the stops
+  on the products holding them. Escape, B again or Exit route restores the view it was opened over (place and selection).
+  A live change reads the route again where it is: the camera stays, and Mark done of its first item moves FIRST UNBLOCK
+  THIS on to the next. Reduced motion: nothing draws in.
+- **A cross-product link on the map** (`src/ui/crossmarks.ts`): never an arrow across the portfolio. On a card drawn as
+  itself 170 px wide or more, a named destination sits on its foot at the right: "waits on Atlas Payments: Document
+  ledger ↗" (or "blocks …"; the product alone where the item's name does not fit, "+1" for more), a click going there.
+  It hides while a route or a trail is laid out.
+
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
 they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
