@@ -41,5 +41,5 @@ describe('private details', () => {
     expect(files.length).toBeGreaterThan(20)
     const found = files.flatMap(f => privateDetails(readFileSync(join(root, f), 'utf8')).map(d => `${f}:${d}`))
     expect(found).toEqual([])
-  })
+  }, 30_000) // Reads every tracked file: under the full suite's parallel load that passes 5 s.
 })

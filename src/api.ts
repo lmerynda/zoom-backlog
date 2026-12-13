@@ -25,6 +25,8 @@ export const api = {
   product: (id: ProductId) => call<ProductState>(`/api/products/${encodeURIComponent(id)}`),
   source: (id: ProductId, sourceId: SourceId) => call<Source>(`/api/products/${encodeURIComponent(id)}/sources/${encodeURIComponent(sourceId)}`),
   createProduct: (name: string, vision: string) => call<Product>('/api/products', json('POST', { name, vision })),
+  /** Puts a product in a slot of the portfolio (a taken one swaps); resolves to every product, by slot. */
+  moveProduct: (id: ProductId, slot: number) => call<Product[]>(`/api/products/${encodeURIComponent(id)}/slot`, json('POST', { slot })),
   change: (id: ProductId, req: ChangeRequest) => call<Change>(`/api/products/${encodeURIComponent(id)}/changes`, json('POST', req)),
   undo: (id: ProductId, seq: number) => call<Change>(`/api/products/${encodeURIComponent(id)}/changes/${seq}/undo`, { method: 'POST' }),
   addSource: (id: ProductId, s: NewSource) => call<Change>(`/api/products/${encodeURIComponent(id)}/sources`, json('POST', s)),

@@ -67,8 +67,13 @@ const trailLines = [
 
 const T0 = Date.parse('2026-11-26T09:00:00Z')
 const at = n => new Date(T0 + n * 3600e3).toISOString()
-const W = { from: '2026-11-30', to: '2026-12-06' }
-const M = { from: '2026-11-30', to: '2026-12-30' }
+// The plans' windows run from this week's Monday (worked out from today, as NEXT_QUARTER is), so the fixture's plans
+// are current whatever day it runs; a suite that needs them ended fixes the page's clock past `W.to`.
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const MONDAY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d })()
+const plus = n => { const d = new Date(MONDAY); d.setDate(d.getDate() + n); return iso(d) }
+const W = { from: plus(0), to: plus(6) }
+const M = { from: plus(0), to: plus(30) }
 const NEXT_QUARTER = (() => { const d = new Date(), i = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3) + 1; return `${Math.floor(i / 4)}-Q${(i % 4) + 1}` })()
 
 const sources = {
@@ -127,7 +132,7 @@ function seedHarbor() {
   push('groomer', 'run-1', 'Read both sources', [{ op: 'source.groomed', sourceIds: ['s1', 's2'] }], 5)
   push('user', null, 'Moved "Cap the image cache on older tablets" to This month', [{ op: 'item.update', id: 'tablet-crash', before: { horizon: 'later' }, after: { horizon: 'month' } }], 20)
   void groom
-  return { product: { id: 'harbor', name: 'Harbor Notes', vision: 'A calm note app for people who write on the move: fast, offline, and never loses a thought.' }, changes }
+  return { product: { id: 'harbor', name: 'Harbor Notes', vision: 'A calm note app for people who write on the move: fast, offline, and never loses a thought.', slot: 0 }, changes }
 }
 
 function seedLedgerly() {
@@ -145,7 +150,7 @@ function seedLedgerly() {
     { actor: 'groomer', runId: 'run-1', reason: 'One customer, one goal: get paid faster', ops: items.map(item => ({ op: 'item.create', item })), at: at(7) },
     { actor: 'groomer', runId: 'run-1', reason: 'The customer named the goal', ops: [{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'Invoices look right and can be emailed.', ...W, evidence: [cite(p, 's1', 'Goal for me')] } }, { op: 'plan.set', before: null, after: { horizon: 'month', goal: 'Get paid faster with automatic reminders.', ...M, evidence: [cite(p, 's1', 'Goal for me')] } }, { op: 'source.groomed', sourceIds: ['s1'] }], at: at(7) },
   ]
-  return { product: { id: 'ledgerly', name: 'Ledgerly', vision: 'Invoicing for one-person businesses that want to send a bill and get paid without a spreadsheet.' }, changes }
+  return { product: { id: 'ledgerly', name: 'Ledgerly', vision: 'Invoicing for one-person businesses that want to send a bill and get paid without a spreadsheet.', slot: 1 }, changes }
 }
 
 function seedTrailhead() {
@@ -161,7 +166,7 @@ function seedTrailhead() {
     { actor: 'user', runId: null, reason: 'Added the founders sync notes', ops: [{ op: 'source.add', source: { id: 's1', productId: p, kind: 'notes', title: sources.trailhead[0].title, occurredOn: '2026-11-26', addedAt: at(8), lines: trailLines } }], at: at(8) },
     { actor: 'groomer', runId: 'run-1', reason: 'First pass over the early notes', ops: items.map(item => ({ op: 'item.create', item })).concat([{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'A route you draw is still there tomorrow.', ...W, evidence: [cite(p, 's1', 'saving a route')] } }]), at: at(9) },
   ]
-  return { product: { id: 'trailhead', name: 'Trailhead', vision: 'A hiking planner that starts from the trail, not the map.' }, changes }
+  return { product: { id: 'trailhead', name: 'Trailhead', vision: 'A hiking planner that starts from the trail, not the map.', slot: 2 }, changes }
 }
 
 // ---------------------------------------------------------------- state
@@ -303,15 +308,27 @@ const server = createServer(async (req, res) => {
         if (!b.name?.trim()) throw new Refused(422, 'a product needs a name')
         const id = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `p${logs.size + 1}`
         if (logs.has(id)) throw new Refused(422, `a product called ${id} exists`)
-        const product = { id, name: b.name.trim(), vision: (b.vision ?? '').trim() }
+        // As server/store.ts: the slot after the last taken.
+        const slot = Math.max(-1, ...[...logs.values()].map(l => l.product.slot)) + 1
+        const product = { id, name: b.name.trim(), vision: (b.vision ?? '').trim(), slot }
         logs.set(id, { product, changes: [] })
-        for (const c of clients) c.write(`data: ${JSON.stringify({ productId: id, seq: 0 })}\n\n`)
+        for (const c of clients) c.write(`data: ${JSON.stringify({ products: true })}\n\n`)
         return send(res, 200, product)
       }
     }
     const log = logs.get(path[2])
     if (!log) return send(res, 404, { error: `no product ${path[2]}` })
     if (path.length === 3 && req.method === 'GET') return send(res, 200, stateOf(log))
+    // As server/app.ts: a move to a slot another product holds swaps the two.
+    if (path[3] === 'slot' && path.length === 4 && req.method === 'POST') {
+      const { slot } = JSON.parse((await readBody(req)).toString() || '{}')
+      if (!Number.isInteger(slot) || slot < 0 || slot > 255) throw new Refused(422, 'slot must be a whole number from 0 to 255')
+      const was = log.product.slot
+      for (const l of logs.values()) if (l !== log && l.product.slot === slot) l.product.slot = was
+      log.product.slot = slot
+      for (const c of clients) c.write(`data: ${JSON.stringify({ products: true })}\n\n`)
+      return send(res, 200, [...logs.values()].map(l => clone(l.product)).sort((a, b) => a.slot - b.slot))
+    }
     if (path[3] === 'sources' && path.length === 5 && req.method === 'GET') {
       const src = fold(log).srcs.get(path[4])
       return src ? send(res, 200, src) : send(res, 404, { error: `no source ${path[4]}` })

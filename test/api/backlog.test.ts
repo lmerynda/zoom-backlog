@@ -16,7 +16,7 @@ const summaryOf = (r: { body: any }, id: string) => r.body.find((s: any) => s.pr
 describe('products and sources', () => {
   it('creates a product with a slug id and lists it with a summary', async () => {
     const r = await api.call('POST', '/api/products', { name: 'Łódź Racer', vision: 'Fast cars.' })
-    expect(r).toEqual({ status: 200, body: { id: 'lodz-racer', name: 'Łódź Racer', vision: 'Fast cars.' } })
+    expect(r).toEqual({ status: 200, body: { id: 'lodz-racer', name: 'Łódź Racer', vision: 'Fast cars.', slot: 0 } })
     const mine = summaryOf(await api.call('GET', '/api/products'), 'lodz-racer')
     expect(mine).toMatchObject({ weekGoal: null, monthGoal: null, openItems: 0, ungroomedSources: 0, lastChangeAt: null })
   })

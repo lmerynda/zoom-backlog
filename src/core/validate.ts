@@ -1,5 +1,5 @@
 import type {
-  ChangeRequest, Evidence, HorizonPlan, Item, ItemFields, Op, Product, ProductState, Source, SourceId,
+  ChangeRequest, Evidence, HorizonPlan, Item, ItemFields, Op, ProductFields, ProductState, Source, SourceId,
 } from './types.ts'
 import { isHorizon } from './horizon.ts'
 
@@ -119,9 +119,9 @@ function parsePlan(v: unknown, what: string): HorizonPlan {
   }
 }
 
-function parseProductFields(v: unknown, what: string): Partial<Omit<Product, 'id'>> {
+function parseProductFields(v: unknown, what: string): Partial<ProductFields> {
   const o = obj(v, what)
-  const out: Partial<Omit<Product, 'id'>> = {}
+  const out: Partial<ProductFields> = {}
   for (const k of Object.keys(o)) {
     if (k !== 'name' && k !== 'vision') bad(`${what}: ${k} is not a product field`)
     out[k as 'name' | 'vision'] = text(o[k], `${what}.${k}`)

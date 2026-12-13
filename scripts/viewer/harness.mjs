@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { holdChromeLock } from '../chrome-lock.mjs'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
@@ -23,6 +24,7 @@ export const SIZES = {
 }
 
 export async function harness() {
+  await holdChromeLock()
   mkdirSync(SHOTS, { recursive: true })
   const children = []
   const start = (args, ready, env = {}) => new Promise((resolve, reject) => {

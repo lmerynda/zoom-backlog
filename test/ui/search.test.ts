@@ -55,21 +55,21 @@ const change = (seq: number, reason: string, f: Partial<Change> = {}): Change =>
 function program(groomed: boolean) {
   const ev = { sourceId: 's1', from: 4, to: 4, quote: LINE }
   const shuttle: ProductState = {
-    product: { id: 'shuttle', name: 'Arrival Board', vision: 'Riders always know when the next shuttle leaves.' },
+    product: { id: 'shuttle', name: 'Arrival Board', vision: 'Riders always know when the next shuttle leaves.', slot: 0 },
     items: groomed ? [item('shuttle', 'next-arrival', { title: 'Display next arrival', evidence: [ev] })] : [],
     plans: { week: groomed ? { horizon: 'week', goal: 'Show the next shuttle at Gate 4', from: '2026-12-07', to: '2026-12-13', evidence: [ev] } : null, month: null },
     sources: [{ id: 's1', productId: 'shuttle', kind: 'transcript', title: 'Shuttle planning, 12 Dec', occurredOn: '2026-12-12', addedAt: '2026-12-12T09:00:00Z', lineCount: SHUTTLE_LINES.length, groomed }],
     changes: groomed ? [change(2, 'Planned the Gate 4 arrival board from the shuttle call')] : [],
   }
   const notify: ProductState = {
-    product: { id: 'notify', name: 'Notify', vision: 'Messages that arrive.' },
+    product: { id: 'notify', name: 'Notify', vision: 'Messages that arrive.', slot: 1 },
     items: [item('notify', 'sms', { title: 'SMS gateway v4 failover', status: 'done' }), item('notify', 'sms2', { title: 'SMS gateway', summary: 'Route through the provider gateway on 4G' }), item('notify', 'sms3', { title: 'Design SMS gateway', horizon: '2028-Q4' })],
     plans: { week: null, month: null },
     sources: [],
     changes: [change(1, 'Moved the SMS gateway to done')],
   }
   const states = new Map([['shuttle', shuttle], ['notify', notify]])
-  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, 'folded')
+  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, 'folded', false)
 }
 const lines: Lines = (pid, sid) => (pid === 'shuttle' && sid === 's1' ? SHUTTLE_LINES : undefined)
 const ask = (query: string, here: string | null = null, scope: string | null = null) => ({ query, here, scope })

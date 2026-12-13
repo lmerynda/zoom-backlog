@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { holdChromeLock } from './chrome-lock.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
@@ -30,6 +31,7 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 let failures = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
 
+await holdChromeLock()
 let browser
 try {
   await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
@@ -40,7 +42,14 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
 
-  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, init)).json()
+  // These checks read one change's row in the log; the log draws a groom pass of two or more changes as one card
+  // (scripts/viewer/replay.mjs checks those), so each change posted here is a pass of its own.
+  let passes = 0
+  const onePass = init => {
+    const b = typeof init?.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : null
+    return b?.actor === 'groomer' && b.runId ? { ...init, body: JSON.stringify({ ...b, runId: `${b.runId}-${++passes}` }) } : init
+  }
+  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, onePass(init))).json()
   const shot = name => page.screenshot({ path: `${SHOTS}/${name}.png` })
   const settle = async () => { await page.waitForFunction(() => window.__zb.settled()); await page.waitForTimeout(250); await page.waitForFunction(() => window.__zb.settled()) }
   const here = () => page.evaluate(() => window.__zb.here())
@@ -1038,7 +1047,8 @@ try {
     check('phone 390: nothing runs off screen', await noOverflow(phone))
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
-    check('phone: the grip names the place, and at the portfolio how many products it holds (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 3 products')
+    // At the portfolio it says what the weekly brief counts (Astra 6.3 proposal A): the fixture's two dependency chains.
+    check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 2 to look at', await phone.locator('#grip-name').innerText())
     await phone.locator('#sheet-grip').tap()
     check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
@@ -1691,6 +1701,8 @@ try {
       const p = await mk({ width: 1440, height: 900 })
       const led = (await api('/api/products/ledgerly')).changes.length
       const undoSel = `#log li[data-product="ledgerly"][data-seq="2"] [data-act="undo"]`
+      // Change 2 is in Ledgerly's first groom pass: its card opens to show the change's own row.
+      await p.locator('#log li.pass[data-product="ledgerly"] [data-act="expand"]').click()
       await p.locator(undoSel).focus()
       const sq = await item('sync-queue')
       await groom('harbor', 'R3: a change in another product', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: sq.summary.trimEnd() } }])
@@ -2167,7 +2179,7 @@ try {
       const faces = [...new Set(v.words.filter(t => t.role === 'otitle').map(t => t.id))]
       const info = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), quotes: window.__zb.quoteRects(id) })), faces)
       const bare = v.words.filter(t => t.role === 'oquotes' && !info.find(f => f.id === t.id).quotes.some(q => q[1] >= t.box[1] + t.box[3] - 1)).map(t => t.id)
-      check(`R5 C2 ${name}: every "Where this comes from" heading has a quote under it`, bare.length === 0, bare.join(' | '))
+      check(`R5 C2 ${name}: every "Why this exists" heading has a quote under it`, bare.length === 0, bare.join(' | '))
       const loose = v.words.filter(t => t.role === 'omore' && t.box[1] + t.box[3] > (() => { const r = info.find(f => f.id === t.id).r; return Math.min(r[1] + r[3], v.H) })() - 4).map(t => `${t.id}: ${t.text}`)
       check(`R5 C2 ${name}: the quotes-in-the-details-panel line sits inside its card`, loose.length === 0, loose.join(' | '))
       /** The share of a card on the map, of as much of it as the map could hold. */
@@ -3488,7 +3500,7 @@ try {
       const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const v = await look6(p)
       const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
-      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere count them as "N of M done", "· K elsewhere" where it fits', feet.every(t => /^\d+ of \d+ done( · \d+ elsewhere)?$/.test(t)), feet.join(' | '))
+      check('R6 C4 1440 Atlas Payments: the epics with items in other horizons count them as "N of M done", then where they are where it fits (timeline slice: spreadFoot)', feet.every(t => /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(t.replace(/\n/g, ' · '))), feet.join(' | '))
       await p.context().close()
     }
 
@@ -4325,7 +4337,7 @@ try {
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
         // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(text.replace(/\n/g, ' · '))) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -5087,7 +5099,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5478,12 +5490,12 @@ try {
       await s.context().close()
     }
 
-    // L6: at 320 the folded grip says "Portfolio · N products" whole beside Details and Fit all, on the samples and the program.
+    // L6: at 320 the folded grip says "Portfolio · N to look at" (the weekly brief's count) whole beside Details and Fit all, on the samples and the program.
     for (const [vp, opt, name] of [p320, p390]) {
       const p = await open10(vp, '', opt)
       const g = await p.evaluate(() => { const n = document.getElementById('grip-name'); return { text: n.textContent, scroll: n.scrollWidth, client: n.clientWidth } })
       await shot10(p, `L6-${name}-grip`)
-      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · \d+ products$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
+      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · (\d+ to look at|All clear)$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
       await p.context().close()
     }
   }
@@ -5839,7 +5851,7 @@ try {
         if (id === 'i:sync-retry' && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
       }
       const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
-      if (!count || !/^0 of 3 done( · 1 elsewhere)?$/.test(count.text) || (epic === 'i:e-sync' && count.text !== '0 of 3 done · 1 elsewhere')) bad.push(`band count "${count?.text}"`)
+      if (!count || !/^0 of 3 done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(count.text.replace(/\n/g, ' · '))) bad.push(`band count "${count?.text}"`)
       const names = v.cards.filter(c => c.title && items.includes(c.id)).map(c => c.title.px)
       if (title && names.some(px => title.px < 1.15 * px - 0.05)) bad.push(`band name ${title.px.toFixed(1)} not over its items' ${Math.max(...names).toFixed(1)}`)
       const sides = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && !items.includes(c.id) && c.box[2] > 0.8 * v.W && c.box[3] > 120 && c.title && !c.otitle)
@@ -5868,7 +5880,7 @@ try {
       for (const c of copies) {
         // (Round thirteen F2: a phone's count may break onto a second line where its dot was; round twenty-two P8 drops the dot.)
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -6037,7 +6049,7 @@ try {
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
@@ -11761,10 +11773,10 @@ try {
       const seen = []
       for (const [size, q] of [['d1920', '?in=p:atlas-payments'], ['d1440', '?in=p:atlas-payments'], ['z200', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-payments'], ['d1920', '?in=p:harbor'], ['d1440', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments']]) {
         const p = await open22(size, q)
-        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done · epic in \S/.test(t.text) })
+        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)+$/.test(t.text) })
         await p.context().close()
       }
-      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
+      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot names the horizons its items are in (timeline slice), never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text)), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
 
     // P6: on the 390 program a link from Payments Q3's epic to Q4's ran 24 px down each column's border, 1.8 px inside it
@@ -12556,7 +12568,7 @@ try {
         await p.context().close()
       }
       check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
-      check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+      check('R23 A5 1440: there it keeps its heading "Why this exists" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
     }
 
     // O4: on a phone an item no quote cites, gone into, takes the map's height as one with quotes does: no 155 px strip of
