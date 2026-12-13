@@ -122,7 +122,7 @@ try {
   {
     const open4 = async (viewport, q = '', touch = false) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -942,7 +942,7 @@ try {
         return { col, n: kids.length, title: k.title.slice(0, 16), px: Math.round(px * 10) / 10 }
       })
     }))
-    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
+    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five); Done is folded to its count (Astra 6.3 B)',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
     check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     // The product here holds a new source and a column of five; its band lines and a blocked card's foot still draw.
@@ -1047,7 +1047,10 @@ try {
     // At the portfolio it says what the weekly brief counts (Astra 6.3 proposal A): the fixture's two dependency chains.
     check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 2 to look at', await phone.locator('#grip-name').innerText())
     await phone.locator('#sheet-grip').tap()
-    check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
+    // Astra 6.3 proposal J: an unrelated tap no longer puts the line away; only a zoom or its own close does.
+    check('J: a tap on the grip leaves the welcome untaught', !(await phone.evaluate(() => localStorage.getItem('zb.taught') ?? '')).includes('welcome'))
+    await phone.evaluate(() => document.querySelector('#welcome .teach-close').click())
+    check('J: its close puts the welcome away for good', await phone.locator('#welcome').isHidden() && (await phone.evaluate(() => localStorage.getItem('zb.taught') ?? '')).includes('welcome'))
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
     // Round nine P1: Fit lives in the sheet's top row, beside its Map button, never on the map.
@@ -1222,7 +1225,7 @@ try {
   {
     const mk = async (viewport, touch, path = '/') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1377,7 +1380,7 @@ try {
   {
     const mk = async (viewport, touch, path = '/', welcomed = true) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1515,7 +1518,7 @@ try {
   {
     const mk = async (viewport, { touch = false, reduce = false, path = '/' } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch, reducedMotion: reduce ? 'reduce' : 'no-preference' })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1793,7 +1796,7 @@ try {
   // ======== Stress program findings: Escape pressed faster than the flights still climbs a level per press
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     await p.goto(`${BASE}/?at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     for (let k = 0; k < 6; k++) { await p.keyboard.press('Escape'); await p.waitForTimeout(120) }
@@ -1806,7 +1809,7 @@ try {
   // ======== Roadmap quarters: a quarter is a column between This month and Later, and an item can move into one
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     const d = new Date(), qi = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3)
     const qid = n => `${Math.floor((qi + n) / 4)}-Q${((qi + n) % 4) + 1}`, qname = n => `Q${((qi + n) % 4) + 1} ${Math.floor((qi + n) / 4)}`
@@ -1831,7 +1834,7 @@ try {
   {
     const open3 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -1911,7 +1914,7 @@ try {
   // ======== Round four camera K4: Mark done takes the card to Done and the view goes with it, as a move does; Reopen brings both back
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     p.on('pageerror', e => errors.push(e.message))
     const rest = async () => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
@@ -1937,7 +1940,7 @@ try {
   {
     const open4 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2119,7 +2122,7 @@ try {
     // no rings, held through the first second and fading by the end. Read on a paused page clock, so frame times are exact.
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.clock.install()
@@ -2395,7 +2398,7 @@ try {
   {
     const open5 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2468,9 +2471,13 @@ try {
       })
       const first = await look()
       check(`K2 ${name} first visit: the line shows where the map is 600 px tall or more, and every product drawn whole is named`, first.welcome === line && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
+      // Astra 6.3 J: an unrelated key keeps the line; its own close takes it away.
       await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
+      const kept = await look()
+      check(`K2 ${name} J: an unrelated key leaves the line as it was`, kept.welcome === line, JSON.stringify(kept))
+      await p.evaluate(() => document.querySelector('#welcome .teach-close').click()); await p.waitForTimeout(400); await rest5(p)
       const after = await look()
-      check(`K2 ${name}: the first key takes the line away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
+      check(`K2 ${name}: the line's close takes it away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
       await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
       await p.context().close()
     }
@@ -2596,7 +2603,7 @@ try {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(w => {
-        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
+        if (w) try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ }
         // Every size the stage takes from the first paint on.
         window.__stageSizes = []
         addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
@@ -2633,14 +2640,20 @@ try {
       const p = await open6(vp, '', { ...opts, welcomed: false })
       const look = () => p.evaluate(() => {
         const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
-        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
+        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: (localStorage.getItem('zb.taught') ?? '').includes('welcome') }
       })
       const s = await look()
       await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
       check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      // Astra 6.3 J: an unrelated key never counts; a zoom gesture (here +, on the map) teaches the line.
       await p.keyboard.press('Shift'); await p.waitForTimeout(200)
-      const t = await look()
-      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
+      const k = await look()
+      check(`P1 ${vp.width}x${vp.height} J: an unrelated key leaves the line ${shown ? 'shown' : 'unseen'}`, k.shown === shown && !k.seen, JSON.stringify(k))
+      if (shown) {
+        await p.locator('#canvas').focus(); await p.keyboard.press('+'); await p.waitForTimeout(200)
+        const t = await look()
+        check(`P1 ${vp.width}x${vp.height} J: zooming takes the line away for good`, !t.shown && t.seen, JSON.stringify(t))
+      }
       await p.context().close()
     }
 
@@ -2677,7 +2690,7 @@ try {
     const errors7 = errors.length
     const open7 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2909,7 +2922,7 @@ try {
   {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3129,7 +3142,7 @@ try {
   {
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3355,7 +3368,7 @@ try {
   {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3645,7 +3658,7 @@ try {
     const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3934,7 +3947,7 @@ try {
   {
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4049,7 +4062,7 @@ try {
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4260,7 +4273,7 @@ try {
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4570,7 +4583,7 @@ try {
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4792,7 +4805,7 @@ try {
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async ([viewport, opt], q = '') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5021,7 +5034,7 @@ try {
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5214,7 +5227,7 @@ try {
     const rest9 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5348,7 +5361,7 @@ try {
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5508,7 +5521,7 @@ try {
     const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5669,7 +5682,7 @@ try {
     const rest12 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -5790,7 +5803,7 @@ try {
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5941,7 +5954,7 @@ try {
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6079,7 +6092,7 @@ try {
     const open11 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V11[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6312,7 +6325,7 @@ try {
     const sizes12 = { 'phone 320': [{ width: 320, height: 568 }, { touch: true }], 'phone 390': [{ width: 390, height: 844 }, { touch: true }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -6390,7 +6403,7 @@ try {
     const open12 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V12[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6558,7 +6571,7 @@ try {
     const open13 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch = touch
@@ -6707,7 +6720,7 @@ try {
     const open13 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch13 = !!opt.touch
@@ -6938,7 +6951,7 @@ try {
     const open13 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -7057,7 +7070,7 @@ try {
     const open14 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch14 = !!opt.touch
@@ -7221,7 +7234,7 @@ try {
     const open15 = async (size, q = '') => {
       const [viewport, opt] = V15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go15(p, q)
@@ -7425,7 +7438,7 @@ try {
     const open14 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch = touch
@@ -7575,7 +7588,7 @@ try {
     const open14 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -7721,7 +7734,7 @@ try {
     const open14 = async (size, q = '') => {
       const [viewport, opt] = V14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go14(p, q)
@@ -7917,7 +7930,7 @@ try {
     const open15 = async (size, q = '') => {
       const [viewport, opt] = V15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go15(p, q)
@@ -8127,7 +8140,7 @@ try {
     const open15 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -8202,7 +8215,7 @@ try {
     const open16 = async (size, q = '') => {
       const [viewport, opt] = V16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go16(p, q)
@@ -8406,7 +8419,7 @@ try {
     const open16 = async (size, q = '', welcomed = true) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -8535,7 +8548,7 @@ try {
     const open16 = async (size, q = '') => {
       const [viewport, opt] = V16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p)
@@ -8702,7 +8715,7 @@ try {
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p)
@@ -8885,7 +8898,7 @@ try {
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
@@ -9009,7 +9022,7 @@ try {
     const open17 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -9131,7 +9144,7 @@ try {
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go17(p, q)
@@ -9275,7 +9288,7 @@ try {
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go17(p, q)
@@ -9480,7 +9493,7 @@ try {
     const open18 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -9609,7 +9622,7 @@ try {
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go18(p, q)
@@ -9826,7 +9839,7 @@ try {
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
@@ -10023,7 +10036,7 @@ try {
     const open19 = async size => {
       const [viewport, opt] = V19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -10176,7 +10189,7 @@ try {
     const open19 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -10307,7 +10320,7 @@ try {
     const open19 = async (size, q = '', reducedMotion = 'no-preference') => {
       const [viewport, opt] = V19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, reducedMotion })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest19(p)
@@ -10537,7 +10550,7 @@ try {
     const open20 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -10702,7 +10715,7 @@ try {
     const open20 = async (size, q = '') => {
       const [viewport, opt] = V20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest20(p)
@@ -10904,7 +10917,7 @@ try {
     const open20 = async size => {
       const [viewport, deviceScaleFactor, touch] = V20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -11138,7 +11151,7 @@ try {
     const open21 = async (size, q) => {
       const [viewport, deviceScaleFactor, touch] = V21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest21(p)
@@ -11348,7 +11361,7 @@ try {
     const open21 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11452,7 +11465,7 @@ try {
     const runs = []
     for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:month']]) {
       const ctx = await browser.newContext({ viewport: sizesP4[size], deviceScaleFactor: 2, hasTouch: true, isMobile: true })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await restP4(p)
@@ -11490,7 +11503,7 @@ try {
     const open21 = async (size, q) => {
       const [viewport, { touch = false }] = sizes21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11655,7 +11668,7 @@ try {
     const open22 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11875,7 +11888,7 @@ try {
     const open22 = async (size, q, samples = false) => {
       const [viewport, { touch = false }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
@@ -11966,7 +11979,7 @@ try {
     const open22 = async (size, q) => {
       const [viewport, { touch = false }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -12120,7 +12133,7 @@ try {
     const open23 = async (size, q) => {
       const [viewport] = sizes23[size], touch = touch23(size)
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -12416,7 +12429,7 @@ try {
       const runs = [], bad = []
       for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1680, 1050], [1920, 1080]]) {
         const ctx = await browser.newContext({ viewport: { width: w, height: h } })
-        await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+        await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
         const p = await ctx.newPage()
         p.on('pageerror', e => errors.push(e.message))
         const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(2), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
@@ -12493,7 +12506,7 @@ try {
     const open23 = async (size, q, samples = false) => {
       const [viewport, { touch = false }] = sizes23[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })

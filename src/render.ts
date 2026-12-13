@@ -430,8 +430,13 @@ export class Renderer {
   glowDue(now: number): boolean {
     if (this.lastTick > 0 && this.lastDrew === this.lastTick) this.frameCost = now - this.lastTick
     this.lastTick = now
-    return this.flashes.size > 0 && now >= this.glowNext
+    return (this.flashes.size > 0 && now >= this.glowNext) || now - this.selAt < SELECT_MS + 20
   }
+  /** The selection's emphasis (motion vocabulary, Astra 6.3 proposal K): the card last selected, and when. */
+  private selWas = -1
+  private selAt = -Infinity
+  /** Reduced motion: the selection is ringed at once, with no emphasis. */
+  still = false
   private lastTick = 0
   private lastDrew = 0
   private frameCost = 0
@@ -2694,7 +2699,7 @@ export class Renderer {
           const fl = this.goalFloor(i, o.k, hh), top = goalUnder(this.bandRow(i) / o.k, Math.min(z(COLUMN_TITLE), Math.max(z(COLUMN_SUB), fl)), fl)
           if (top == null) break
           const s0 = this.bandGoal(this.tree.parent[i], top, fl, hh)
-          const [note, s] = this.fitLine([d.foot, `${this.tree.children[i].length} finished`], false, s0, fl, LW - 18)
+          const [note, s] = this.fitLine([d.foot, d.sub], false, s0, fl, LW - 18)
           this.text(i, 'hfoot', note, { ...base, size: s, color: meta, ly: 38 + (s0 - s) * 0.6 })
         }
         break
@@ -2878,6 +2883,12 @@ export class Renderer {
         if (t.children[c].length || this.innerShown(c) < 0.5 || this.labels.get(`${c}|hgoal`)?.t.visible) continue
         const band = headerShare(t, c) * r[3]
         this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
+      }
+      // A folded Done (model.ts buildBacklog, history) says under its band how to unfold it.
+      for (const c of t.children[p]) {
+        if (this.data[c].kind !== 'done' || t.children[c].length || this.innerShown(c) < 0.5) continue
+        const r = this.screenRect(c), kc = r[2] / t.nodes[c].size![0], band = headerShare(t, c) * r[3]
+        this.text(c, 'donenote', 'Folded. Go in to unfold it', { k: kc, x: r[0] + 12 * kc, y: r[1] + band + 14 * kc, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
       }
       if (!now.length) continue
       const nowRight = Math.max(...now.map(c => c.r[0] + c.r[2])), next = axis.length ? Math.min(...axis.map(c => c.r[0])) : nowRight + COLUMN_GAP * k
@@ -3618,9 +3629,17 @@ export class Renderer {
       return
     }
     g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width: kind === 'sel' ? 2.5 : 1.5, color: COLORS.focus, alpha: kind === 'sel' ? 1 : 0.7 })
-    if (kind === 'sel') g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
+    if (kind !== 'sel') return
+    // A new selection is emphasised for SELECT_MS: its outer ring starts wider and brighter and settles onto the card.
+    const now = performance.now()
+    if (this.selected !== this.selWas) { this.selWas = this.selected; this.selAt = this.still ? -Infinity : now }
+    const e = 1 - Math.min(1, (now - this.selAt) / SELECT_MS), out = 7 + 7 * e * e
+    g.roundRect(x - out, y - out, w + 2 * out, h + 2 * out, r + out).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 + 0.4 * e })
   }
 }
+
+/** How long a new selection's emphasis takes, in ms (motion vocabulary: select, 100 to 140 ms). */
+export const SELECT_MS = 120
 
 /** Whether two screen rects (x, y, w, h) overlap. */
 const overlap = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]

@@ -1,0 +1,102 @@
+/*
+ * First run (src/ui/firstrun.ts): a new product's map opens on one focused panel, "Start with a conversation", the
+ * empty columns quiet under a veil behind it; then the sentences a first plan came from, beside the cards they made.
+ */
+#firstrun {
+  position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(600px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; overscroll-behavior: contain;
+  padding: 26px 28px 22px; border-radius: 16px;
+  background: color-mix(in srgb, var(--panel-ground) 94%, transparent); border: 1px solid color-mix(in srgb, var(--quote) 34%, var(--line));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.02) inset; backdrop-filter: blur(14px);
+  animation: fr-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+#firstrun[hidden] { display: none; }
+/* the empty map behind it recedes: three empty columns are no message of their own */
+body.firstrun-on #stage::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--stage) 62%, transparent); pointer-events: none; z-index: 3; }
+body.firstrun-on #welcome { display: none; }
+@keyframes fr-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); } }
+.fr-eyebrow { margin: 0 0 6px; font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.fr-title { margin: 0 0 8px; font-family: var(--said-font); font-weight: 600; font-size: 30px; line-height: 1.15; color: var(--title); letter-spacing: -0.01em; }
+.fr-lead { margin: 0 0 16px; color: var(--text); max-width: 52ch; text-wrap: pretty; }
+.fr-form { display: grid; gap: 10px; }
+.fr-drop { position: relative; border-radius: 12px; border: 1.5px dashed var(--edge); background: rgba(148, 163, 184, 0.05); transition: border-color 140ms, background 140ms; }
+.fr-drop.over { border-color: var(--quote); background: color-mix(in srgb, var(--quote) 10%, transparent); }
+.fr-drop.has-file { border-style: solid; border-color: var(--quote); }
+.fr-drop textarea { display: block; width: 100%; min-height: 128px; resize: vertical; border: 0; background: none; padding: 14px 16px; font-family: var(--said-font); font-size: 15.5px; line-height: 1.5; color: var(--title); }
+.fr-drop textarea::placeholder { color: var(--dim); font-family: var(--font); font-size: 14px; }
+.fr-drop textarea:focus-visible { outline: none; }
+.fr-drop:focus-within { border-color: var(--focus); border-style: solid; }
+.fr-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.fr-row input { background: var(--solid); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+.fr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+.fr-add { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 9px; padding: 8px 16px; font-weight: 700; }
+.fr-add:hover:not(:disabled) { background: #fff; }
+.fr-add:disabled { opacity: 0.7; cursor: progress; }
+#firstrun .quiet { background: rgba(148, 163, 184, 0.08); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; color: var(--text); }
+.fr-choose { position: relative; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 8px 2px; }
+.fr-choose:hover { color: var(--text); }
+.fr-choose:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.fr-file { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.fr-sample { margin-left: auto; background: none; border: 0; padding: 8px 2px; color: var(--quote); font-weight: 600; }
+.fr-sample:hover { color: var(--title); }
+#firstrun .form-error { margin: 0; min-height: 0; color: var(--bad); }
+#firstrun .form-error:empty { display: none; }
+.fr-promises { list-style: none; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); display: grid; gap: 7px; color: var(--text); }
+.fr-promises li { display: flex; align-items: baseline; gap: 10px; }
+.fr-mark { flex: none; width: 18px; text-align: center; font-weight: 700; }
+.p-words .fr-mark { color: var(--quote); font-family: var(--said-font); font-size: 20px; line-height: 0.8; }
+.p-plan .fr-mark { color: var(--week); }
+.p-undo .fr-mark { color: var(--title); }
+.fr-status { list-style: none; margin: 4px 0 18px; padding: 0; display: grid; gap: 8px; font-size: 15px; }
+.fr-status li { display: flex; align-items: center; gap: 10px; }
+.fr-saved { color: var(--title); }
+.fr-tick { color: var(--done); font-weight: 700; width: 18px; text-align: center; }
+.fr-wait { color: var(--text); }
+.fr-ring { width: 12px; height: 12px; margin: 0 3px; border-radius: 50%; border: 2px solid var(--dim); flex: none; animation: fr-wait 2.4s ease-in-out infinite; }
+@keyframes fr-wait { 50% { border-color: var(--text); } }
+/* a phone and 200%: the panel takes the map, top first, and scrolls */
+@container (max-width: 560px) {
+  #firstrun { top: 8px; transform: translateX(-50%); width: calc(100% - 16px); max-height: calc(100% - 16px); padding: 18px 16px 16px; animation-name: fr-in-top; }
+  .fr-title { font-size: 25px; }
+  .fr-drop textarea { min-height: 96px; }
+  .fr-sample { margin-left: 0; }
+  .fr-row { grid-template-columns: 1fr; }
+  .fr-add, #firstrun .quiet, .fr-sample, .fr-choose { min-height: 44px; }
+}
+@container (max-height: 480px) {
+  #firstrun { top: 8px; transform: translateX(-50%); max-height: calc(100% - 16px); padding: 16px 18px; animation-name: fr-in-top; }
+  .fr-title { font-size: 22px; margin-bottom: 4px; }
+  .fr-lead { margin-bottom: 10px; }
+  .fr-drop textarea { min-height: 84px; }
+  .fr-promises { margin-top: 12px; padding-top: 10px; }
+}
+@keyframes fr-in-top { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* the sentences a first plan came from, beside the cards they made */
+.origin-head { position: absolute; z-index: 4; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
+  padding: 8px 10px 8px 16px; border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--quote) 45%, transparent); backdrop-filter: blur(10px); color: var(--text); animation: origin-in 280ms ease-out; }
+.origin-head b { color: var(--title); white-space: nowrap; }
+.origin-head .quiet { background: rgba(148, 163, 184, 0.1); border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; color: var(--title); }
+.origin { position: absolute; z-index: 4; left: 0; top: 0; width: 260px; display: grid; gap: 4px; text-align: left; padding: 9px 12px 8px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-ground) 92%, transparent); border: 1px solid color-mix(in srgb, var(--quote) 40%, transparent); border-left: 3px solid var(--quote);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); color: var(--text); animation: origin-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.origin[hidden] { display: none; }
+.origin:hover { border-color: var(--quote); }
+.origin-quote { font-family: var(--said-font); font-size: 14.5px; line-height: 1.4; color: var(--title); quotes: "\201C" "\201D"; }
+.origin-quote::before { content: open-quote; } .origin-quote::after { content: close-quote; }
+.origin-cite { font-family: var(--mono); font-size: 11px; color: var(--quote); }
+.origin[data-side="right"]::before, .origin[data-side="left"]::before { content: ""; position: absolute; top: 16px; width: 10px; border-top: 1px solid var(--quote); }
+.origin[data-side="right"]::before { left: -13px; }
+.origin[data-side="left"]::before { right: -11px; }
+.origin:nth-of-type(2) { animation-delay: 120ms; } .origin:nth-of-type(3) { animation-delay: 240ms; }
+@keyframes origin-in { from { opacity: 0; translate: 0 6px; } }
+@container (max-width: 560px) { .origin { width: min(240px, calc(100cqw - 24px)); } .origin-head { flex-wrap: wrap; top: 6px; } }
+@media (prefers-reduced-motion: reduce) {
+  #firstrun, .origin, .origin-head { animation: none; }
+  .fr-ring { animation: none; }
+}
+
+/* the sample says what it is in its Details, where a product's vision would be */
+.sample-note { margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--quote) 55%, transparent); background: color-mix(in srgb, var(--quote) 7%, transparent); }
+.sample-note p { margin: 0 0 8px; }
+.sample-note b { color: var(--title); }

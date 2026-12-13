@@ -238,14 +238,15 @@ export class Camera {
    * in; near ones are a plain zoom. Duration follows the path length. Returns where it lands (centre
    * and zoom), the same whether it flies or, with no time to fly (reduced motion), is placed there at once.
    */
-  flyTo(x: number, y: number, w: number, h: number, now: number, fill = 0.85, dur?: number): [number, number, number] {
+  flyTo(x: number, y: number, w: number, h: number, now: number, fill = 0.85, dur?: number, path?: Pick<Flight, 'S' | 'at'>): [number, number, number] {
     const z1 = Math.min((this.w * fill) / w, (this.h * fill) / h)
     this.hand()
     this.anchor = null
     this.vx = this.vy = 0
-    const f = flight(this.x, this.y, this.w / this.z, x + w / 2, y + h / 2, this.w / z1)
+    // A path given (zoom/motion.ts) is the way there, over its own time, which may be longer than a glide's (a travel).
+    const f = path ?? flight(this.x, this.y, this.w / this.z, x + w / 2, y + h / 2, this.w / z1)
     this.loose = false
-    const ms = Math.min(this.maxFlightMs, dur ?? Math.max(350, 300 + f.S * 120))
+    const ms = this.maxFlightMs <= 0 ? 0 : path && dur != null ? dur : Math.min(this.maxFlightMs, dur ?? Math.max(350, 300 + f.S * 120))
     const end = f.at(f.S)
     const lands: [number, number, number] = [end[0], end[1], this.w / end[2]]
     if (ms <= 0) { this.place(...lands); return lands }

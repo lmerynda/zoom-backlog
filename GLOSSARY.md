@@ -16,6 +16,15 @@
 - **Timeline**: a product's columns as the map draws them, time left to right: the **Now group** (This week and This
   month), the **quarter axis** (every quarter from the next to the last scheduled; an empty one between is a **gap**,
   drawn narrow and labelled "Nothing planned"), and the **shelf** under it (Later and Done).
+- **History layer**: a product's Done, folded by default to its count ("3 items and 1 epic finished") and unfolded in
+  place when gone into, or when a finished card is asked for.
+- **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
+  state while it waits for a groom pass, then the sentences its first plan came from beside the cards they made.
+- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, shown in this browser
+  only and removable; never sent to the server, never groomed live.
+- **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
+- **Compare**: a second product's roadmap pinned under a product's, under one calendar, over the map.
+- **Travel**: the motion to somewhere far: up to a view that holds both ends, then down into the destination.
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.

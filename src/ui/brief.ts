@@ -4,6 +4,7 @@
 import { brief, parseVisits, visit } from '../brief.ts'
 import { today } from '../core/horizon.ts'
 import { h, type Ctx } from './dom.ts'
+import { isSample } from '../sample.ts'
 
 const KEY = 'zb.visit'
 let since: string | null | undefined
@@ -27,7 +28,8 @@ const KIND_WORD = { chain: 'Waiting', blocked: 'Blocked', ended: 'Plan ended', c
 /** The brief's section, the products' list (`insideList`, a field) folded under it. */
 export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = today()): HTMLElement {
   const bl = ctx.backlog
-  const b = brief(bl.products, bl.states, date, visitSince())
+  // The sample (sample.ts) is no product of yours: the brief never names it.
+  const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, date, visitSince())
   // A card the map does not draw as its own (folded inside its epic) is reached through its product.
   const go = (target: string) => ctx.fly(bl.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
   const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r =>

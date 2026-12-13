@@ -26,7 +26,22 @@ import { lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
+import { Teacher } from './ui/teach.ts'
+import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
+import { cueJump } from './ui/jump.ts'
+import { CompareView } from './ui/compare.ts'
+import { bySlot } from './core/portfolio.ts'
+import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
+import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
+
+/** The product whose finished card node `id` names (`i:<id>`, or an epic's copy), or null for any other card. */
+function doneOwner(states: Map<ProductId, ProductState>, id: string): ProductId | null {
+  if (!id.startsWith('i:')) return null
+  const item = id.slice(2).split('@')[0]
+  for (const st of states.values()) if (st.items.some(x => x.id === item && x.status === 'done')) return st.product.id
+  return null
+}
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -84,7 +99,7 @@ const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
 class App implements Ctx {
   /** The backlog the map shows: the model laid out as the portfolio or as products read by width (useBuild). */
-  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded', false)
+  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded', false, new Set())
   /** The latest model, its products as landscape cards: what the next layout lays out (relayout). */
   private model: Backlog = this.backlog
   /**
@@ -124,6 +139,15 @@ class App implements Ctx {
   private replayed: { pid: ProductId; st: ProductState; bl?: Backlog; of?: Backlog } | null = null
   /** Cards a live change only renamed: their words are marked (livemark), and they do not glow whole. */
   private quiet = new Set<string>()
+  /** The products whose Done is unfolded on the map: a history layer, folded to its one line until asked for (model.ts). */
+  private history = new Set<ProductId>()
+  /** A new product's first-run panel, and the sentences its first plan came from beside their cards (ui/firstrun.ts). */
+  private firstRun!: FirstRunPanel
+  private origins!: Origins
+  /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
+  private teach!: Teacher
+  /** Two roadmaps under one calendar, over the map (ui/compare.ts). */
+  private comparing!: CompareView
   private moved = 0
   /** Each layout's cards that hold no cards, as world rects: the bounds a pan keeps in view (camera.ts past). */
   private boundsOf = new WeakMap<World, Rect[]>()
@@ -163,13 +187,30 @@ class App implements Ctx {
     })
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
+    this.renderer.still = this.cam.maxFlightMs <= 0
     // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
     this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w, here => {
       const i = here ? this.backlog.tree.byId.get(here) : 0
       return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
     this.places.onGo = v => this.goView(v)
-    this.search = new SearchBox(() => this.backlog, id => this.fly(id))
+    this.firstRun = new FirstRunPanel(this.stageEl, {
+      add: async (pid, s) => {
+        const c = 'file' in s ? await api.uploadSource(pid, s.file, { kind: s.kind, title: s.title, occurredOn: s.occurredOn }) : await api.addSource(pid, s)
+        await this.refreshProduct(pid, c.seq)
+      },
+      openSource: (pid, sid) => void this.openSource(pid, sid),
+      sample: () => void this.sample(true),
+    })
+    const link = placeWords(location.search)
+    this.teach = new Teacher($('welcome'), !!(link.at || link.in))
+    this.comparing = new CompareView(this.stageEl, {
+      states: () => this.model.states,
+      products: () => bySlot(this.model.products).map(p => ({ id: p.id, name: p.name })),
+      go: node => this.fly(node),
+    })
+    this.origins = new Origins(this.stageEl, (pid, ev, el) => void this.openReader(pid, ev, el))
+    this.search = new SearchBox(() => this.findable(), id => this.fly(id))
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
     Object.assign(canvas, { tabIndex: 0 })
     canvas.setAttribute('role', 'application')
@@ -321,12 +362,18 @@ class App implements Ctx {
     const states = await Promise.all(list.map(s => api.product(s.product.id)))
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
-    this.model = buildBacklog(list.map(s => s.product), map, today(), null, 'folded', false)
+    const products = list.map(s => s.product)
+    if (first) { const w = placeWords(location.search); for (const id of [w.at, w.in]) { const pid = id ? doneOwner(map, id) : null; if (pid) this.history.add(pid) } }
+    // The sample (sample.ts) is laid out after the products, in the next free place, while it is shown in this browser.
+    if (sampleShown() && !map.has(SAMPLE_ID)) { const st = sampleState(nextSlot(products), today()); map.set(SAMPLE_ID, st); products.push(st.product) }
+    this.model = buildBacklog(products, map, today(), null, 'folded', false, this.history)
     await this.relayout(first)
     this.$empty()
   }
 
   async refreshProduct(id: ProductId, seq?: number) {
+    // The sample lives in this browser only: the server has nothing to say about it.
+    if (isSample(id)) return
     // Already fetched (the live event beat the reply): wait for that fetch's layout, so the caller sees the change drawn.
     if (seq != null && (this.lastSeq.get(id) ?? -1) >= seq) { await this.building; return }
     if (!this.model.states.has(id)) { await this.loadAll(); return }
@@ -343,12 +390,15 @@ class App implements Ctx {
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
-    this.model = buildBacklog(products, states, today(), null, 'folded', false)
+    if (fresh.some(c => c.actor === 'user' && c.ops.some(o => o.op === 'item.update' && o.after.status === 'done'))) this.history.add(id)
+    this.model = buildBacklog(products, states, today(), null, 'folded', false, this.history)
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
     marked?.()
+    // A new product's first plan has landed: the sentences it came from stand beside the cards they made, for a while.
+    if (prior && firstRunOf(prior) && !firstRunOf(st) && this.productHere() === id) this.origins.start(st, false)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -403,6 +453,7 @@ class App implements Ctx {
    * another product, the view first goes to the column the card left, so the log is that product's.
    */
   private showCard(node: string, pid?: ProductId, seq?: number) {
+    if (this.unfoldFor(node, () => this.showCard(node, pid, seq))) return
     const t = this.backlog.tree, i = t.byId.get(node) ?? -1
     if (i > 0) {
       const column = !!t.nodes[i].cell
@@ -487,8 +538,8 @@ class App implements Ctx {
         this.grid = grid; this.read = read
         // A desktop lays its products out a second time too, each shaped to its timeline (model.ts buildBacklog, fitted): the
         // portfolio keeps its landscape cards, and the product gone into is as tall as its columns, no taller.
-        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded', true) : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open', true) : null
-        const inside = read ? null : buildBacklog(bl.products, bl.states, today(), null, 'folded', true)
+        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded', true, this.history) : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open', true, this.history) : null
+        const inside = read ? null : buildBacklog(bl.products, bl.states, today(), null, 'folded', true, this.history)
         const [local, tallLocal, openLocal, insideLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null, inside ? runLayout(layoutJobs(inside.tree, grid)) : null])
         if (bl !== this.shownModel()) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
@@ -603,8 +654,9 @@ class App implements Ctx {
     this.herePath = ''
     this.dirty = true
     this.refreshPanels()
-    // An open search reads the backlog now shown.
+    // An open search reads the backlog now shown, and an open comparison the states.
     this.search.refresh()
+    this.comparing?.refresh()
   }
 
   /**
@@ -696,12 +748,58 @@ class App implements Ctx {
 
   /** Selects a card, and with `fly` goes into it, as a step Back returns from unless `record` is false; `named` when it was named outright (see landing). */
   select(nodeId: string | null, fly = false, named = false, record = true) {
+    // A finished card in a folded Done (a search pick, a quote's Open on map, a replay's step): Done unfolds, then it is selected.
+    if (this.unfoldFor(nodeId, () => this.select(nodeId, fly, named, record))) return
     let i = nodeId ? this.backlog.tree.byId.get(nodeId) ?? -1 : -1
+    if (!fly && i > 0 && i !== this.where().at(-1)) this.teach.selected(this.backlog.data[i].title, true)
     // A flight may land on a card inside this one (a product too large to read whole lands on its first column): that card is selected.
     if (fly && i > 0) i = this.flyToNode(i, record, named)
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
+  }
+
+  compare(pid: ProductId) { this.comparing.show(pid) }
+
+  historyOpen(pid: ProductId): boolean { return this.history.has(pid) }
+
+  /** What search reads: the backlog shown, with every Done unfolded, so a finished card is found where it is folded away. */
+  private findable(): Backlog {
+    const f = this.found
+    if (f?.of === this.backlog) return f.bl
+    const bl = buildBacklog(this.backlog.products, this.backlog.states, today(), null, 'folded', false, { has: () => true })
+    this.found = { of: this.backlog, bl }
+    return bl
+  }
+  private found: { of: Backlog; bl: Backlog } | null = null
+
+  /**
+   * Unfolds (open) or folds product pid's Done in place: the product is laid out again with its finished cards on the
+   * shelf, or without them, and the view goes to Done.
+   */
+  setHistory(pid: ProductId, open: boolean) { void this.foldHistory(pid, open, true) }
+
+  private async foldHistory(pid: ProductId, open: boolean, go: boolean) {
+    if (this.history.has(pid) === open) return
+    if (open) this.history.add(pid)
+    else this.history.delete(pid)
+    this.model = buildBacklog(this.model.products, this.model.states, today(), null, 'folded', false, this.history)
+    await this.relayout(false)
+    const done = this.backlog.tree.byId.get(horizonNodeId(pid, 'done')) ?? -1
+    if (go && done > 0) { this.renderer.selected = done; this.restOn(done, done) }
+    this.refreshPanels()
+  }
+
+  /**
+   * Card `nodeId` is a finished card of a product whose Done is folded, so it is not on the map: Done unfolds, then `then`
+   * runs (true). False where the card is on the map, or is no finished card.
+   */
+  private unfoldFor(nodeId: string | null, then: () => void): boolean {
+    if (!nodeId || this.backlog.tree.byId.has(nodeId)) return false
+    const pid = doneOwner(this.model.states, nodeId)
+    if (!pid || this.history.has(pid)) return false
+    void this.foldHistory(pid, true, false).then(then)
+    return true
   }
 
   /**
@@ -747,6 +845,7 @@ class App implements Ctx {
    * page. With `sheet` false (a crumb) the map moves and nothing else: the phone's sheet stays folded or on its tab.
    */
   fly(nodeId: string, sheet = true, record = true) {
+    if (this.unfoldFor(nodeId, () => this.fly(nodeId, sheet, record))) return
     this.select(nodeId, true, true, record)
     // A product too large to read on a phone lands whole as the place: the sheet opens on its Details, whose Inside
     // list names its horizons to go on to.
@@ -768,7 +867,8 @@ class App implements Ctx {
 
   private async showSource(productId: ProductId, sourceId: string, cited: Evidence[], anchorY: number | null = null) {
     const key = `${productId}/${sourceId}`
-    let src = this.sources.get(key)
+    this.teach.read()
+    let src = isSample(productId) ? sampleSource(today()) : this.sources.get(key)
     try {
       if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
     } catch { this.notice('Could not load that source.'); return }
@@ -851,6 +951,7 @@ class App implements Ctx {
   }
 
   async send(productId: ProductId, req: Parameters<typeof api.change>[1]) {
+    if (this.sampleRefused(productId)) return null
     const from = this.madeHere()
     try {
       const c = await this.mine(productId, api.change(productId, req))
@@ -873,6 +974,7 @@ class App implements Ctx {
   private undoing: Promise<void> = Promise.resolve()
 
   undo(productId: ProductId, seq: number): Promise<void> {
+    if (this.sampleRefused(productId)) return Promise.resolve()
     this.undoing = this.undoNow(productId, seq)
     return this.undoing
   }
@@ -1022,7 +1124,7 @@ class App implements Ctx {
   private shownModel(): Backlog {
     const r = this.replayed
     if (!r) return this.model
-    if (r.of !== this.model || !r.bl) { r.bl = buildBacklog(this.model.products, new Map(this.model.states).set(r.pid, r.st), today(), null, 'folded', false); r.of = this.model }
+    if (r.of !== this.model || !r.bl) { r.bl = buildBacklog(this.model.products, new Map(this.model.states).set(r.pid, r.st), today(), null, 'folded', false, this.history); r.of = this.model }
     return r.bl
   }
 
@@ -1045,7 +1147,8 @@ class App implements Ctx {
   }
 
   addMaterial(productId: ProductId | null) {
-    addMaterialDialog(this.model.products, productId, id => void this.refreshProduct(id), t => this.notice(t))
+    if (productId && this.sampleRefused(productId)) return
+    addMaterialDialog(this.model.products.filter(p => !isSample(p.id)), productId, id => void this.refreshProduct(id), t => this.notice(t))
   }
 
   /**
@@ -1053,6 +1156,7 @@ class App implements Ctx {
    * of a product's log: its notice stands outside the log's undo and redo (seq -1 matches no change).
    */
   moveProduct(productId: ProductId) {
+    if (this.sampleRefused(productId)) return
     const p = this.model.products.find(x => x.id === productId)
     if (!p) return
     const back = (from: number, to: number) => {
@@ -1285,6 +1389,9 @@ class App implements Ctx {
     const path = this.where().join(',')
     if (path !== this.herePath) {
       this.herePath = path
+      const at = this.where(), last = r.data[at.at(-1)!]
+      this.teach.placed(at.length - 1)
+      if (last?.kind === 'item' && last.quotes.length) this.teach.opened()
       const crumbs = $('crumbs')
       crumbs.replaceChildren(...this.where().flatMap((i, k) => [
         k ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '/') : null,
@@ -1300,6 +1407,43 @@ class App implements Ctx {
     const here = this.where().at(-1) ?? 0, t = r.tree
     showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
+    const pid = this.productHere()
+    this.firstRun.show(pid && !this.deck?.active ? this.backlog.states.get(pid) ?? null : null)
+    if (this.origins.on) this.origins.place(id => this.drawnRect(id), pid, this.cam.w, this.cam.h)
+  }
+
+  /** The product the view is in, or null at the portfolio. */
+  private productHere(): ProductId | null {
+    const p = this.where()[1]
+    return p ? this.backlog.data[p]?.productId ?? null : null
+  }
+
+  /** Card `id`'s rect on screen where it is drawn as itself (the card holding it is open), else null. */
+  private drawnRect(id: string): [number, number, number, number] | null {
+    const t = this.renderer.tree, i = t.byId.get(id)
+    if (i == null || i <= 0 || this.renderer.inner(t.parent[i]) <= 0.5) return null
+    return this.renderer.screenRect(i) as [number, number, number, number]
+  }
+
+  /** The sample refuses every change: nothing in it is saved. Says so, and returns true, for the sample's id. */
+  private sampleRefused(pid: ProductId): boolean {
+    if (!isSample(pid)) return false
+    this.notice('This is the sample: nothing in it is saved. Remove sample is in its Details.')
+    return true
+  }
+
+  /**
+   * Shows the sample (on) and goes into it, its plan's sentences beside its cards; or takes it off the map, back to the
+   * portfolio. It lives in this browser only (sample.ts).
+   */
+  async sample(on: boolean) {
+    showSample(on)
+    if (!on && this.productHere() === SAMPLE_ID) this.home()
+    await this.loadAll()
+    if (!on) { this.notice('The sample is off the map. Explore a sample meeting brings it back.'); return }
+    this.fly(`p:${SAMPLE_ID}`)
+    const st = this.model.states.get(SAMPLE_ID)
+    if (st) this.origins.start(st, true)
   }
 
   /**
@@ -1561,13 +1705,20 @@ class App implements Ctx {
   /** Flies to a view given as its centre and zoom; returns where it lands. */
   private flyToView([cx, cy, z]: [number, number, number], ms?: number): [number, number, number] {
     const vw = this.cam.w / z, vh = this.cam.h / z
-    return this.cam.flyTo(cx - vw / 2, cy - vh / 2, vw, vh, performance.now(), 1, ms)
+    // A go-to from rest takes the motion vocabulary's way there (zoom/motion.ts): in and out about the point that stays
+    // put, across straight, far away up and down again. One already flying, or timed by its caller, glides as before.
+    const a: ViewW = [this.cam.x, this.cam.y, this.cam.w / this.cam.z], b: ViewW = [cx, cy, vw], aspect = this.cam.h / this.cam.w
+    const m = ms == null && !this.cam.flying ? movePath(moveKind(a, b, aspect), a, b, aspect) : null
+    return this.cam.flyTo(cx - vw / 2, cy - vh / 2, vw, vh, performance.now(), 1, m?.ms ?? ms, m?.path)
   }
 
   /** Flies into a card (see landing); returns the card landed on, which the caller selects. */
   private flyToNode(i: number, record: boolean, named = false): number {
     // The place left, as it stood: a step back out returns there (leftView).
     if (this.cam.settled) this.keepFrame(this.where().at(-1)!)
+    // Going into a folded Done unfolds it in place: its finished cards are laid out on the shelf, and the view goes on there.
+    const d = this.backlog.data[i]
+    if (d.kind === 'done' && !this.history.has(d.productId!)) { void this.foldHistory(d.productId!, true, true); return i }
     this.ensureFor(i)
     const { node } = this.landing(i, named)
     this.flyToPlace(node, this.landed(node, named), record)
@@ -1651,8 +1802,11 @@ class App implements Ctx {
     this.ensureFor(i)
     this.renderer.anchor = null
     this.panned = false
-    const a = this.aimOn(i, frame, [this.cam.x, this.cam.y, this.cam.z], { over: o.over, rest: o.rest })
+    const a = this.aimOn(i, frame, [this.cam.x, this.cam.y, this.cam.z], { over: o.over, rest: o.rest }), was = [this.cam.x, this.cam.y, this.cam.z]
     a.end = this.flyToView(this.viewOf(a), o.ms)
+    // Reduced motion puts the view there at once: a short fade and the destination's name say where it went.
+    if (this.cam.maxFlightMs <= 0 && (Math.hypot(a.end[0] - was[0], a.end[1] - was[1]) * a.end[2] > 4 || Math.abs(Math.log(a.end[2] / was[2])) > 0.01))
+      cueJump(this.canvas, this.stageEl, i > 0 ? this.chain(i).slice(1).map(c => this.backlog.data[c].title).join(' / ') : 'Portfolio')
     a.flight = this.cam.flight
     this.aim = a
     this.dirty = true
@@ -1697,6 +1851,7 @@ class App implements Ctx {
   }
 
   private goView(v: View) {
+    if (this.unfoldFor(v.selected ?? v.here ?? null, () => this.goView(v))) return
     const i = v.selected ? this.backlog.tree.byId.get(v.selected) ?? -1 : -1
     this.renderer.selected = i > 0 ? i : -1
     const place = v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0

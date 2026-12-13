@@ -24,7 +24,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false)
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false, { has: () => true })
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)
@@ -162,6 +162,29 @@ describe('progress and foot count the same population', () => {
     expect(build([item('e', { kind: 'epic', status: 'done' })]).node('d:p').d.foot).toBe('1 epic finished')
   })
 
+  it('Done is a history layer: folded, it holds no cards and its band still counts them; unfolded, it holds them all', () => {
+    const items = [...Array.from({ length: 12 }, (_, k) => item(`d${k}`, { status: 'done', rank: k })), item('e', { kind: 'epic', status: 'done' }), item('c')]
+    const st = state(items)
+    const at = (history: Set<string>, read: { width: number; across: number } | null) => {
+      const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'folded', true, history), i = bl.tree.byId.get('d:p')!
+      return { kids: bl.tree.children[i].length, d: bl.data[i], size: bl.tree.nodes[i].size!, finished: bl.tree.byId.has('i:d11') }
+    }
+    for (const read of [null, { width: 390, across: 2 }]) {
+      const folded = at(new Set(), read), open = at(new Set(['p']), read)
+      expect(folded.kids).toBe(0)
+      expect(folded.finished).toBe(false)
+      expect(folded.d.foot).toBe('12 items and 1 epic finished')
+      // Its short form counts the folded cards, never the none drawn: "13 finished", multi-digit.
+      expect(folded.d.sub).toBe('13 finished')
+      expect(open.kids).toBe(13)
+      expect(open.finished).toBe(true)
+      expect(folded.size[1]).toBeLessThan(open.size[1])
+      expect(folded.size[0]).toBeLessThanOrEqual(open.size[0])
+    }
+    // Another product's unfolded Done is no reason to unfold this one's.
+    expect(at(new Set(['other']), null).kids).toBe(0)
+  })
+
   it('a product with no items says so', () => {
     expect(build([]).node('p:p').d.foot).toBe('No items yet')
     expect(build([]).node('p:p').d.sub).toBe('')
@@ -293,7 +316,7 @@ describe('the portfolio grid: columns from the map\'s width alone, each product 
     const add = (k: number, slot: number) => { const id = `p${k}`; states.set(id, { ...state([]), product: { id, name: `Pröduct ${k}`, vision: 'v', slot } }) }
     for (let k = 0; k < 12; k++) add(k, k)
     const place = () => {
-      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, 'folded', false)
+      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, 'folded', false, { has: () => true })
       const g = portfolioGrid(Math.max(...[...states.values()].map(s => s.product.slot)) + 1, [[1050, 760]])
       const job = layoutJobs(bl.tree, g).find(j => j.id === 0)!
       expect(job.slots).toBe(true)

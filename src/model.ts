@@ -166,9 +166,10 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
  * for that width need. `epics`, read by width: 'open', each epic as tall as its items wrapped to the map's width
  * (epicCard), the layout an epic's landing and the cards inside it are read in; 'folded', each a row card (its name,
  * bar and count), the layout a product's and a column's landings are read in (main.ts ensureFor). A desktop folds its
- * epics into row cards either way.
+ * epics into row cards either way. `history`: the products whose Done is unfolded; every other product's Done is folded
+ * (Astra 6.3 proposal B: a collapsible history layer), a column with no cards whose band says what it holds.
  */
-export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded', fitted: boolean): Backlog {
+export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded', fitted: boolean, history: Pick<ReadonlySet<ProductId>, 'has'>): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [], ended: null, mark: null }
@@ -198,6 +199,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const openKids = (epic: string, h: Horizon) => open.filter(c => c.parentId === epic && c.horizon === h).sort(byRank)
 
     const slots = timelineSlots(open.map(i => i.horizon), done.length > 0, today)
+    // Folded, Done holds no cards: its band's line says what it holds, its body that going in unfolds it.
+    const unfolded = history.has(pid), shelved = unfolded ? done : []
     const cols = slots.filter(s => s.kind !== 'done')
     const horizons = cols.map(s => s.horizon as Horizon)
     const work = horizons.map(h => ({
@@ -217,7 +220,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     }
     /** An epic's card's foot in any horizon: the same on its home and its copies (spreadFoot). */
     const epicFoot = (e: Item, _h: Horizon) => itemData(e).foot
-    const widths = slots.map((s, k) => slotWidth(s.kind, s.kind === 'done' ? done.length : counts[k], !read))
+    const widths = slots.map((s, k) => slotWidth(s.kind, s.kind === 'done' ? Math.max(1, shelved.length) : counts[k], !read))
     const scale = read ? leadSpan(widths.filter((_, k) => slots[k].kind !== 'later' && slots[k].kind !== 'done'), read.width, read.across).scale : 0
     const rowCard = (h: number, w: number) => ({ size: [w, h] as [number, number], header: (0.16 * CARD_H) / h })
     const widthAt = (h: Horizon | 'done') => cardWidth(slots.find(s => s.horizon === h)!.kind)
@@ -251,9 +254,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       return !read ? deskOf(it.title, foot ? 'quotes' : '', it.kind === 'epic', 'done') : epics === 'folded' ? readOf(it.title, foot ? 1 : 0, it.kind === 'epic', 'done') : null
     }
     const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k], h))?.size[1] ?? ROW_H))
-    const doneHeights = done.map(it => doneOf(it)?.size[1] ?? ROW_H)
+    const doneHeights = shelved.map(it => doneOf(it)?.size[1] ?? ROW_H)
     const sizes = slots.map((s, k): [number, number] => {
       if (s.kind === 'gap') return [GAP_W, COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
+      if (s.kind === 'done' && !unfolded) return [slotWidth('done', 1, !read), COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
       const hs = s.kind === 'done' ? doneHeights : heights[k]
       return stackedSize(slotLanes(s.kind, hs.length, !read), hs, COLUMN_BAND, cardWidth(s.kind))
     })
@@ -316,9 +320,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     })
     if (done.length) {
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
-        ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done),
+        ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done), sub: `${done.length} finished`,
       })
-      for (const it of done) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
+      for (const it of shelved) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {

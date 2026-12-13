@@ -1,5 +1,5 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
-import type { Change, Horizon, HorizonPlan, Item, ProductState } from '../core/types.ts'
+import type { Change, Horizon, HorizonPlan, Item, ProductId, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { endedText, horizonName, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
@@ -7,6 +7,7 @@ import { undoNotice } from './undonote.ts'
 import { briefSection } from './brief.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
+import { isSample } from '../sample.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -430,7 +431,7 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
     const q = quarterOf(d)
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([inside(ctx, d)]))
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([d.kind === 'done' ? historyToggle(ctx, d.productId!) : null, inside(ctx, d)]))
     return
   }
   // Product
@@ -438,11 +439,25 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   root.append(
     h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
     h('h2', { class: 'title', tabindex: -1 }, pr.name),
-    h('p', { class: 'summary' }, pr.vision),
+    isSample(pr.id) ? sampleNote(ctx) : h('p', { class: 'summary' }, pr.vision),
     ...(['week', 'month'] as const).flatMap(hz => { const plan = st.plans[hz]; return plan ? [field(horizonName(hz), h('p', { class: 'summary' }, plan.goal), planWindow(plan))] : [] }),
-    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'move-product', onclick: () => ctx.moveProduct(pr.id) }, 'Move product')),
+    ...nodes([isSample(pr.id) ? null : h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'move-product', onclick: () => ctx.moveProduct(pr.id) }, 'Move product'))]),
+    ...nodes([ctx.backlog.products.length > 1 ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', 'data-act': 'compare', onclick: () => ctx.compare(pr.id) }, 'Compare with another product')) : null]),
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? footprintList(ctx, st) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
   )
+}
+
+/** Done is a history layer, folded to its one line by default: one button unfolds it in place, and folds it again. */
+function historyToggle(ctx: Ctx, pid: ProductId) {
+  const open = ctx.historyOpen(pid)
+  return h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'history', 'aria-expanded': open, onclick: () => ctx.setHistory(pid, !open) }, open ? 'Fold the history' : 'Unfold the history'))
+}
+
+/** The sample says what it is where its vision would be, and how to take it off the map. */
+function sampleNote(ctx: Ctx) {
+  return h('div', { class: 'sample-note' },
+    h('p', null, h('b', null, 'A sample, in this browser only. '), 'A short meeting and the plan a groom pass would make of it, written ahead of time: nothing here was groomed live, and nothing in it is saved. Your own material is read when you run the groomer, a Claude Code skill on this computer.'),
+    h('button', { type: 'button', class: 'quiet', 'data-act': 'remove-sample', onclick: () => ctx.sample(false) }, 'Remove sample'))
 }

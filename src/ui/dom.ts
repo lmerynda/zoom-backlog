@@ -58,6 +58,14 @@ export interface Ctx {
   notice(text: string): void
   /** Lays item card `nodeId`'s decision trail out on the map beside it (src/ui/why.ts); again, puts it away. */
   why(nodeId: string): void
+  /** Pins a second product beneath product `productId` under the same calendar, over the map (ui/compare.ts). */
+  compare(productId: ProductId): void
+  /** Shows the sample meeting and its precomputed plan and goes into it (on), or takes it off the map (sample.ts). */
+  sample(on: boolean): void
+  /** Whether product `productId`'s Done is unfolded on the map (a history layer, folded by default). */
+  historyOpen(productId: ProductId): boolean
+  /** Unfolds (or folds) product `productId`'s Done in place: unfolded, the view goes to it. */
+  setHistory(productId: ProductId, open: boolean): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }
