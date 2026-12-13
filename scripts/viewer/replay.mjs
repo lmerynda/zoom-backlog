@@ -88,7 +88,7 @@ export default async function (t) {
       await page.locator('#replay [data-act="playhead"]').evaluate(r => { r.value = r.max; r.dispatchEvent(new Event('input', { bubbles: true })) })
       await page.waitForFunction(() => /^Change (\d+) of \1$/.test(document.querySelector('.replay-count')?.textContent ?? ''), null, { timeout: 20000 }).catch(() => {})
       const end = await page.locator('#replay .replay-sum').innerText().catch(() => '')
-      t.check(`replay ${size}: Friday's rewind ends in completed, new commitments and what is still to decide`, /the last 7 days/i.test(end) && /completed/i.test(end) && /new commitments/i.test(end) && /still to decide/i.test(end) && end.includes(`Ship the export for`) === false, end.replace(/\n/g, ' | ').slice(0, 200))
+      t.check(`replay ${size}: Friday's rewind ends in what was finished, committed, newly possible and still waiting`, /the last 7 days/i.test(end) && /^Finished/m.test(end) && /^Committed/m.test(end) && /^Now possible/m.test(end) && /^Still waiting/m.test(end) && end.includes(`Ship the export for`) === false, end.replace(/\n/g, ' | ').slice(0, 200))
       await t.shot(page, `replay-${size}-rewind`)
       await page.locator('#replay [data-act="exit"]').click()
     }

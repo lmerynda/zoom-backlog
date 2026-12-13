@@ -9,7 +9,7 @@ import { focusFound, focusInPanel, markFound } from './details.ts'
 import { headline } from './changes.ts'
 import { clear, h, nodes, when } from './dom.ts'
 import { citing, find, lineWords, sections, TABS, withoutSample, type Result, type Tab } from './searchindex.ts'
-import { isSample } from '../sample.ts'
+import { isSample, SAMPLE_LINES } from '../sample.ts'
 
 export { locate, wherePath } from './searchindex.ts'
 
@@ -67,13 +67,18 @@ const linesOf = (pid: ProductId, sid: SourceId) => loaded.get(keyOf(pid, sid))
 /** Reads the lines of every source not read yet; `then` once some arrived. */
 function loadLines(bl: Backlog, then: () => void) {
   const want: Promise<void>[] = []
+  let got = false
   for (const [pid, st] of bl.states) for (const s of st.sources) {
     const k = keyOf(pid, s.id)
     if (loaded.has(k) || loading.has(k)) continue
+    // The sample's meeting is bundled, never on the server: asking for it failed, and each failure re-ran the search,
+    // which asked again, re-listing the results many times a second.
+    if (isSample(pid)) { loaded.set(k, [...SAMPLE_LINES]); got = true; continue }
     loading.add(k)
-    want.push(api.source(pid, s.id).then(src => { loaded.set(k, src.lines) }, () => {}).finally(() => loading.delete(k)))
+    want.push(api.source(pid, s.id).then(src => { loaded.set(k, src.lines); got = true }, () => {}).finally(() => loading.delete(k)))
   }
-  if (want.length) void Promise.all(want).then(then)
+  // Only what loaded runs the search again; a source that could not be read is not asked for in a loop.
+  void Promise.all(want).then(() => { if (got) then() })
 }
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
