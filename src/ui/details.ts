@@ -17,7 +17,7 @@ const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
  */
 export function planWindow(plan: HorizonPlan, date = today()) {
   return planEnded(plan, date)
-    ? h('p', { class: 'plan-ended' }, h('span', { class: 'chip warn' }, endedText(plan.to)), ` ${windowText(plan.from, plan.to)}`)
+    ? h('p', { class: 'plan-ended' }, h('span', { class: 'chip ended' }, endedText(plan.to)), ` ${windowText(plan.from, plan.to)}`)
     : h('p', { class: 'muted' }, windowText(plan.from, plan.to))
 }
 

@@ -38,13 +38,13 @@ export const SYMBOLS: { name: string; shapes: Shape[] }[] = [
   { name: 'drop', shapes: [{ t: 'poly', pts: [32, 4, ...arc(32, 40, 19, -30, 210, 14)], fill: true }] },
 ]
 
-/** The accents, in the order products take them: light enough on the night stage, none of them the amber of a blocker. */
-export const ACCENTS = [0x7dd3fc, 0xbef264, 0xf0abfc, 0x6ee7b7, 0xe2e8f0, 0xfca5a5, 0xa5b4fc] as const
+/** The accents, in the order products take them: soft, distinct hues bright enough on the midnight surfaces, none of them the saffron of a blocker. */
+export const ACCENTS = [0x8fc8e8, 0xb7d38e, 0xdcb3e6, 0x93d5c0, 0xd5dde8, 0xeba9a9, 0xaab2f0] as const
 
 /** The mark of the product created `n`th (0 the first). */
 export const markOf = (n: number) => ({ symbol: n % SYMBOLS.length, accent: ACCENTS[n % ACCENTS.length] })
 
-/** A colour as CSS: "#7dd3fc". */
+/** A colour as CSS: "#8fc8e8". */
 export const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`
 
 /** Symbol `k` as svg markup on the 64 unit grid, in `currentColor`. */

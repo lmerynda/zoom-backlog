@@ -1,68 +1,75 @@
-// Every small text the canvas draws on a card or band reads at WCAG AA (4.5:1) against each fill it can sit on,
-// in every state: normal, hovered, selected (keeps its fill), dimmed (a thinner body over the dark), lit by a change.
+// The palette's promises: every text and mark the canvas and the page draw reads at WCAG AA in every state
+// (scripts/contrast.ts lists the pairs), surfaces are told apart by depth, and saffron means an obstacle and nothing else.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bandFill, cardFill, COLORS, contrast, metaColor, mix, quoteFill, quoteHotFill, trackEdge, type Tone } from '../src/palette.ts'
+import { allPairs, cssTokens, over } from '../scripts/contrast.ts'
+import { cardFill, COLORS, contrast } from '../src/palette.ts'
 
-const TONES: Tone[] = ['week', 'month', 'quarter', 'later', 'done', 'product']
-const steps = [0, 0.25, 0.5, 0.75, 1]
+const root = join(import.meta.dirname, '..')
+const css = readFileSync(join(root, 'src', 'style.css'), 'utf8')
 
-/** Every fill a card of this tone can show, opaque and as a dimmed body (half strength over the stage). */
-function fills(tone: number, container: boolean): [string, number][] {
-  const out: [string, number][] = []
-  for (const hot of [false, true]) for (const flash of steps) for (const open of container ? steps : [0]) {
-    const f = cardFill(tone, { container, open, hot, flash })
-    out.push([`hot=${hot} flash=${flash} open=${open}`, f], [`dimmed hot=${hot} flash=${flash} open=${open}`, mix(f, COLORS.stage, 0.5)])
+describe('every text and mark reads at AA', () => {
+  const pairs = allPairs()
+  it('covers the canvas and the page', () => {
+    expect(pairs.length).toBeGreaterThan(500)
+    expect(pairs.some(p => p.name.startsWith('--text'))).toBe(true)
+    expect(pairs.some(p => p.name.includes('change marker'))).toBe(true)
+  })
+  for (const p of pairs) {
+    it(p.name, () => {
+      const r = contrast(p.fg, p.bg)
+      expect(r, `${r.toFixed(2)}:1, needs ${p.need}`).toBeGreaterThanOrEqual(p.need)
+    })
   }
-  out.push(['band', bandFill(tone)], ['dimmed band', mix(bandFill(tone), COLORS.stage, 0.5)])
-  return out
-}
+})
 
-function worst(text: number, on: [string, number][]) {
-  return on.reduce((w, [name, f]) => { const c = contrast(text, f); return c < w.c ? { c, name } : w }, { c: Infinity, name: '' })
-}
-
-describe('small text on the canvas meets AA', () => {
-  for (const t of TONES) {
-    const tone = COLORS[t]
-    for (const container of [false, true]) {
-      const on = fills(tone, container)
-      const texts: [string, number][] = [['title', COLORS.title], ['dimmed title and goal', COLORS.body], ['foot, window, count', metaColor(tone)], ['blocked, new material', COLORS.warn]]
-      for (const [role, color] of texts) {
-        it(`${t} ${container ? 'container' : 'leaf'}: ${role}`, () => {
-          const w = worst(color, on)
-          expect(w.c, `${w.c.toFixed(2)}:1 on ${w.name}`).toBeGreaterThanOrEqual(4.5)
-        })
-      }
+describe('surfaces are told apart by depth', () => {
+  it('a closed card stands lighter than the tray of an open one, which is lighter than the stage', () => {
+    for (const tone of [COLORS.week, COLORS.month, COLORS.later, COLORS.product]) {
+      const leaf = cardFill(tone, { container: false, open: 0, hot: false }), tray = cardFill(tone, { container: true, open: 1, hot: false })
+      expect(contrast(leaf, COLORS.stage)).toBeGreaterThan(contrast(tray, COLORS.stage))
+      expect(contrast(tray, COLORS.stage)).toBeGreaterThan(1)
     }
-  }
-
-  it('a quote card\'s quote and citation read on its violet body', () => {
-    expect(contrast(COLORS.body, quoteFill)).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(metaColor(COLORS.quote), quoteFill)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('a quote card under the pointer is lighter and still reads at AA', () => {
-    expect(contrast(quoteHotFill, COLORS.base)).toBeGreaterThan(contrast(quoteFill, COLORS.base))
-    expect(contrast(COLORS.body, quoteHotFill)).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(metaColor(COLORS.quote), quoteHotFill)).toBeGreaterThanOrEqual(4.5)
+  it('a surface carries only a breath of its colour: never a fill as bright as twice the raised surface', () => {
+    for (const tone of [COLORS.week, COLORS.month, COLORS.quarter, COLORS.later, COLORS.done, COLORS.product]) {
+      expect(contrast(cardFill(tone, { container: false, open: 0, hot: true }), COLORS.raised)).toBeLessThan(1.35)
+    }
+  })
+
+  it('a hovered card steps up from a resting one', () => {
+    expect(contrast(cardFill(COLORS.week, { container: false, open: 0, hot: true }), COLORS.stage)).toBeGreaterThan(contrast(cardFill(COLORS.week, { container: false, open: 0, hot: false }), COLORS.stage))
   })
 })
 
-describe('a progress bar\'s empty track is visible (WCAG 1.4.11, 3:1)', () => {
-  for (const t of TONES) {
-    it(`${t}`, () => {
-      const tone = COLORS[t]
-      for (const container of [false, true]) {
-        const w = worst(trackEdge(tone), fills(tone, container).filter(([n]) => !n.startsWith('dimmed')))
-        expect(w.c, `${w.c.toFixed(2)}:1 on ${w.name}`).toBeGreaterThanOrEqual(3)
-      }
-    })
-  }
+describe('saffron is reserved for obstacles', () => {
+  it('only blocked work and the routes to and from a blocker are saffron on the canvas', () => {
+    const saffron = Object.entries(COLORS).filter(([, c]) => c === COLORS.warn).map(([k]) => k)
+    expect(saffron.sort()).toEqual(['in', 'warn'])
+    expect(COLORS.source).not.toBe(COLORS.warn)
+  })
+
+  it('the page uses it only through --warn and --in, and no amber is left anywhere', () => {
+    const v = cssTokens(css)
+    expect(over(v.warn, 0)).toBe(COLORS.warn)
+    expect(Object.entries(v).filter(([, c]) => c === v.warn).map(([k]) => k).sort()).toEqual(['in', 'warn'])
+    const files = ['src/style.css', 'index.html', ...readdirSync(join(root, 'src')).filter(f => f.endsWith('.ts')).map(f => `src/${f}`), ...readdirSync(join(root, 'src', 'ui')).map(f => `src/ui/${f}`)]
+    const amber = files.filter(f => /#fbbf24|251,\s*191,\s*36|#ffbd59|255,\s*189,\s*89/i.test(readFileSync(join(root, f), 'utf8').replace(/--(warn|in): #ffbd59;/g, '')))
+    expect(amber).toEqual([])
+  })
 })
 
 describe('contrast', () => {
   it('is 21:1 for black on white and 1:1 for a colour on itself', () => {
     expect(contrast(0x000000, 0xffffff)).toBeCloseTo(21, 5)
     expect(contrast(0x123456, 0x123456)).toBe(1)
+  })
+
+  it('composites a translucent colour over its ground', () => {
+    expect(over('rgba(255, 255, 255, 0.5)', 0x000000)).toBe(0x808080)
+    expect(over('#123456', 0xffffff)).toBe(0x123456)
+    expect(() => over('tomato', 0)).toThrow()
   })
 })

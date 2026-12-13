@@ -244,7 +244,7 @@ function changeRow(ctx: Ctx, { productId, productName, root: c, chain, state }: 
   return h('li', { class: `change${undone ? ' undone' : ''}`, 'data-seq': c.seq, 'data-chain': [c, ...chain].map(x => x.seq).join(' '), 'data-product': productId, tabindex: -1 },
     h('div', { class: 'change-head' },
       h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'),
-      h('span', { class: 'muted' }, `#${c.seq}, ${when(c.at)}`),
+      h('span', { class: 'muted stamp' }, `#${c.seq}, ${when(c.at)}`),
       chain.length ? h('span', { class: 'muted chain' }, `${chainWords(c, chain)}, ${when(tip.at)}`) : null,
       showProduct && !inPass && h('span', { class: 'chip' }, productName)),
     h('p', { class: 'reason' }, chain.length ? (([head, last]) => h('span', null, head, h('span', { class: 'end' }, last, h('span', { class: 'state' }, undone ? 'undone' : 'redone'))))(titleEnd(headline(c, state))) : h('span', null, headline(c, state))),

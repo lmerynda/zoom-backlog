@@ -109,13 +109,13 @@ standing automation and waits for the user's go.
 ## Zoom levels
 A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: its
 column's band reads "Plan ended 6 Dec: Start passkeys first.", its product's face says "Ended 6 Dec" at the right of its
-foot (where new material is otherwise counted), each in a warm warning colour (`staleColor`, quieter than a blocker's
-amber), and Details shows a "Plan ended 6 Dec" chip before its window. On its last
+foot (where new material is otherwise counted), each in the names' bright ink (`staleColor`: saffron is kept for what blocks, and the words say
+why), and Details shows a "Plan ended 6 Dec" chip before its window. On its last
 day it is still current. It stays until the groomer sets the next plan (Astra 6.3 review, flaw 10).
 
 1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
    symbol n mod 16 and accent n mod 7, so neither changes on a move or a rename), its week goal, its This week items
-   waiting on open work ("2 blocked", amber), and, quietly in its meta colour, how much material is not yet groomed
+   waiting on open work ("2 blocked", saffron), and, quietly in lilac, how much material is not yet groomed
    ("1 new source") or that its week plan has ended. Each product keeps its **slot** (`products.json`): slot s sits in
    column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
    keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
@@ -177,8 +177,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
-   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that
-   fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
+   and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
+   drawn at the size that fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
    units: everything with quotes at 13 px or more, else one row of quotes at that size (a phone's short face drops the
    summary and the quotes' heading before a whole quote, so at 390 a quote reads at 14.5 px and its citation at 13),
    else everything smaller, else the line counting the quotes. Where everything fits with room over, the room is
@@ -243,7 +243,7 @@ While a pass arrives (`src/ui/passlive.ts`) a chip over the map says "Groomer is
 counted from the live stream: changes with a run id and no `source.groomed` yet. The pass ends at `source.groomed` or
 after 8 quiet seconds, and the chip turns into "<product> updated, N changes" with Review on map, until dismissed. The
 camera stays where it is. On the map (`src/ui/livemark.ts`) a rename marks the words it added on the card's name (and
-on its copies in other horizons) for four seconds instead of the glow, and a move between horizons sends a ghost of the
+on its copies in other horizons) for four seconds instead of lighting its edge, and a move between horizons sends a ghost of the
 card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under reduced motion the ghost appears at its
 end and holds.
 
@@ -349,17 +349,33 @@ back to that exact view and selection. Tab cycles inside the search. A window un
 the whole window, results beside the preview; a phone the whole screen, results over one expanded preview, where a
 first tap previews a result and a second goes.
 
-## Look (the user, 2026-11-29)
-The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
-- A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.
-- Cards tinted from their colour into the dark with a lighter edge, a soft shadow, and an icon for what they are
+## Look (the user, 2026-11-29; precision cartography, 2026-12-13)
+The interface is zoom-in-architecture's night map, drawn as precision cartography (Astra 6.3, 2026-12-12): an expertly
+drawn transport map seen in a dark observatory, calm on an ordinary day, colour spent only where attention is needed.
+- A midnight stage (#090E18) with an almost imperceptible coordinate grid anchored to the map, hairlines with a small
+  cross where the coarse lines meet, so a zoom or a pan reads as moving over ground.
+- Surfaces told apart by depth, not by fills: a closed card is a raised blue-black surface (#182438) with a breath of
+  its colour, an open one sinks to the darker tray (#111B2A) its cards stand on. No shadows. A card carries its colour in
+  a fine tinted edge (a hairline, 3:1 against its tray) and in its small icon for what it is
   (bolt for this week, calendar for this month, hourglass for later, a check for done, layers for an epic, a quest
   marker for an item, a lock for a blocked one). An open container has a header band; its children arrive as a wave
   outward from where the zoom is aimed. A band's name is never drawn over 40 px (its other words in step), a name that
   does not fit shrinks to four fifths, then takes a second line where the band has room, before it is cut short; band
   words cut by the map's edge are not drawn, and once a card inside is the place, the bands around it lose their words.
-- One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
-  quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
+- One meaning per colour (`src/palette.ts` COLORS, the same values as custom properties in `src/style.css`): turquoise
+  #55DFCB this week, periwinkle #A6ACFF this month, cool blue-grey a roadmap quarter, slate later, restrained mint
+  finished (ticks and the done part of a progress bar), steel a product. Saffron #FFBD59 is an obstacle and nothing
+  else: blocked work, and the route from the selection to what blocks it (a paler saffron to what it holds up), each
+  route cased in the night ground so it stays crisp over cards. Lilac #C9B5FF is the human voice: a quote, the lines it
+  cites, and material the groomer has not read yet. White is focus and the selection. The brightest ink is kept for
+  names and quotes. Selecting a card dims what is not tied to it.
+- Type (`src/fonts.ts`, bundled from npm, no font fetched at run time): IBM Plex Sans for the interface and the map's
+  names (semibold) and words, IBM Plex Mono for dates, change numbers and transcript line numbers, Source Serif 4 for
+  what a person said: quotes on an open item and in Details, and the whole transcript in the reader, at a reading
+  measure of about 70 characters, so the deepest zoom reads as a person speaking. The map waits for the faces before it
+  lays out its first frame, so every measurement is of the face it draws.
+- Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
+  (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
   (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
   drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units, and a column band's dates, goal
@@ -368,14 +384,18 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   the goals and "blocked by 1". A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
-- The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
-  watched landing on the map; products and epics carry a progress bar of their finished work.
+- A live change lights only the edge of the card it touched, where it is drawn (itself, or the card holding it): the edge
+  brightens to the ink of names and thickens a little, then eases back over three seconds, never a glow round the card.
+  An empty column a change created arrives quietly. A change made elsewhere (the groomer's, another tab's) then leaves a
+  small bright dot on the card's corner until you select the card or go into it, in this tab. Its row in Changes lights
+  with a bright edge at its left and a faint wash for three seconds. Products and epics carry a progress bar of their
+  finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
 - The dock gives Details the height its card needs, up to two thirds, and Changes the rest (240 px or more); a panel
   cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
-  dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
+  dot is a hollow ring while offline and a filled mint dot while live, so the state reads by shape too.
 - Phones (below 700 px wide; Astra 6.3, proposal H, ranks 9 and 17, flaw 6): the map takes the whole width. Under
   it a bottom bar, under the thumb: Back at its left end, then Map, Plan and Changes, and Add material as a filled +
   at its right (its name stays "Add material"); the top bar is one row of Search, ? and More (Forward, New product)

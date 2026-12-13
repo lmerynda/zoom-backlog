@@ -41,8 +41,8 @@ export function axisYears(slots: Slot[]): { year: number; from: number; to: numb
 
 /** The width (units) of a row card in a Now column, and in a quarter's or the shelf's: the Now group has the most room. */
 export const NOW_CARD_W = 240, AXIS_CARD_W = 190
-/** A gap quarter's width (units): a narrow labelled column, never a card's room; its body under its band (units). */
-export const GAP_W = 170, GAP_ROOM = 70
+/** A gap quarter's width (units): a narrow labelled column, never a card's room, wide enough for "Q2 2027" whole in Plex SemiBold; its body under its band (units). */
+export const GAP_W = 190, GAP_ROOM = 70
 /** How many lanes a shelf column (Later, Done) lays its cards in, side by side: a shelf reads across, not down. */
 export const SHELF_LANES = 4
 

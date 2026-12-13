@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zoom Backlog</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%230b1220%27%2F%3E%3Crect%20x%3D%275.5%27%20y%3D%275.5%27%20width%3D%2721%27%20height%3D%2721%27%20rx%3D%274%27%20fill%3D%27none%27%20stroke%3D%27%2360a5fa%27%20stroke-width%3D%272%27%2F%3E%3Crect%20x%3D%2710.5%27%20y%3D%2710.5%27%20width%3D%2711%27%20height%3D%2711%27%20rx%3D%272.5%27%20fill%3D%27%232dd4bf%27%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%23111b2a%27%2F%3E%3Crect%20x%3D%275.5%27%20y%3D%275.5%27%20width%3D%2721%27%20height%3D%2721%27%20rx%3D%274%27%20fill%3D%27none%27%20stroke%3D%27%239fb4d3%27%20stroke-width%3D%272%27%2F%3E%3Crect%20x%3D%2710.5%27%20y%3D%2710.5%27%20width%3D%2711%27%20height%3D%2711%27%20rx%3D%272.5%27%20fill%3D%27%2355dfcb%27%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/ui/search.css">
   <link rel="stylesheet" href="/src/ui/replay.css">
@@ -15,7 +15,7 @@
 </head>
 <body>
   <header id="bar">
-    <div class="brand"><svg aria-hidden="true" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#0b1220'/><rect x='5.5' y='5.5' width='21' height='21' rx='4' fill='none' stroke='#60a5fa' stroke-width='2'/><rect x='10.5' y='10.5' width='11' height='11' rx='2.5' fill='#2dd4bf'/></svg><span>Zoom Backlog</span></div>
+    <div class="brand"><svg aria-hidden="true" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#111b2a'/><rect x='5.5' y='5.5' width='21' height='21' rx='4' fill='none' stroke='#9fb4d3' stroke-width='2'/><rect x='10.5' y='10.5' width='11' height='11' rx='2.5' fill='#55dfcb'/></svg><span>Zoom Backlog</span></div>
     <!-- the place, from the first paint: the row it takes on a narrow screen is there before the map loads -->
     <nav id="crumbs" aria-label="Where you are in the backlog"><button class="crumb" type="button">Portfolio</button></nav>
     <div class="tools">
@@ -122,18 +122,19 @@
       </defs>
     </svg>
     <ul class="legend">
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--week)" aria-hidden="true"><use href="#g-week"/></svg><span><b>Teal, a lightning bolt</b>: this week</span></li>
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--month)" aria-hidden="true"><use href="#g-month"/></svg><span><b>Indigo, a calendar</b>: this month</span></li>
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--quarter)" aria-hidden="true"><use href="#g-quarter"/></svg><span><b>Pink, a flag</b>: a roadmap quarter, such as Q3 2027</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--week)" aria-hidden="true"><use href="#g-week"/></svg><span><b>Turquoise, a lightning bolt</b>: this week</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--month)" aria-hidden="true"><use href="#g-month"/></svg><span><b>Periwinkle, a calendar</b>: this month</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--quarter)" aria-hidden="true"><use href="#g-quarter"/></svg><span><b>Blue-grey, a flag</b>: a roadmap quarter, such as Q3 2027</span></li>
       <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--later)" aria-hidden="true"><use href="#g-later"/></svg><span><b>Slate, an hourglass</b>: later, wanted but not scheduled</span></li>
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--done)" aria-hidden="true"><use href="#g-done"/></svg><span><b>Green, a tick in a circle</b>: finished</span></li>
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: #7dd3fc" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke-width="6"/></svg><span><b>A symbol of its own, in its own colour</b> (a ring, a peak, a hexagon…): a product, which keeps its mark and its place on the portfolio</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--done)" aria-hidden="true"><use href="#g-done"/></svg><span><b>Mint, a tick in a circle</b>: finished</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: #8fc8e8" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke-width="6"/></svg><span><b>A symbol of its own, in its own colour</b> (a ring, a peak, a hexagon…): a product, which keeps its mark and its place on the portfolio</span></li>
       <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--text)" aria-hidden="true"><use href="#g-epic"/></svg><span><b>Stacked layers</b>: an epic, which holds items</span></li>
       <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--text)" aria-hidden="true"><use href="#g-item"/></svg><span><b>A diamond</b>: an item</span></li>
       <li><span class="sw dash" style="--c: var(--link)"></span><span><b>A dashed line</b>: an epic that continues in another horizon, from its home card to its part there</span></li>
-      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--warn)" aria-hidden="true"><use href="#g-blocked"/></svg><span><b>Amber, a padlock</b>: blocked (on a product, "2 blocked": its This week items waiting on open work). Amber also marks the arrows to what the selection blocks (goes out). A warm, quieter amber says a plan has ended ("Ended 6 Dec"); new material is counted quietly ("1 new source")</span></li>
-      <li><span class="sw" style="--c: var(--in)"></span><span><b>Cyan</b>: the arrows from what blocks the selection (comes in)</span></li>
-      <li><span class="sw" style="--c: var(--quote)"></span><span><b>Violet</b>: a quote and the transcript lines it cites</span></li>
+      <li><svg class="gl" viewBox="0 0 64 64" style="--c: var(--warn)" aria-hidden="true"><use href="#g-blocked"/></svg><span><b>Saffron, a padlock</b>: blocked (on a product, "2 blocked": its This week items waiting); its line runs to what blocks the selection</span></li>
+      <li><span class="sw" style="--c: var(--out)"></span><span><b>Pale saffron</b>: the line to what the selection holds up</span></li>
+      <li><span class="sw" style="--c: var(--quote)"></span><span><b>Lilac</b>: what people said: quotes, the lines they cite, material not read yet ("1 new source")</span></li>
+      <li><span class="sw dot" style="--c: var(--fresh)"></span><span><b>A bright dot</b> on a corner: a change you have not looked at yet; a plan that has ended says so in bright words</span></li>
       <li><span class="sw" style="--c: var(--focus)"></span><span><b>White</b>: focus, the selection, the action to take</span></li>
     </ul>
   </dialog>

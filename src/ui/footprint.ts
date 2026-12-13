@@ -54,7 +54,7 @@ export function footprintList(ctx: Ctx, st: ProductState) {
     return h('li', { class: `source-row${pinned ? ' pinned' : ''}`, onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse') peek() }, onpointerleave: leave, onfocusin: peek, onfocusout: leave },
       h('span', { class: 'source-main' },
         h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pid, s.id) }, s.title),
-        h('span', { class: 'muted' }, ` ${s.kind}, ${dayMonth(s.occurredOn)}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')),
+        h('span', { class: 'muted' }, ` ${s.kind}, ${dayMonth(s.occurredOn)}`), s.groomed ? null : h('span', { class: 'chip unread' }, 'not groomed')),
       refs.length ? h('button', { class: 'fp-pin quiet small', type: 'button', 'data-act': 'footprint', 'data-source': s.id, 'data-key': key, 'aria-pressed': pinned,
         'aria-label': `Footprint of ${s.title}: light the ${footprintWords(refs)} citing it on the map`,
         onclick: () => ctx.light(lit?.pinned && lit.key === key ? null : footprintLit(st, s.id, true)) }, h('span', { class: 'fp-dot', 'aria-hidden': 'true' }), `${refs.length}`) : null)
