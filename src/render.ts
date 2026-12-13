@@ -2979,10 +2979,18 @@ export class Renderer {
       const color = COLORS[this.data[this.tree.byId.get(`i:${d.itemId}`) ?? i].tone]
       for (let k = 1; k < ends.length; k++) {
         const [ax, ay, aw, ah] = drawn.get(ends[k - 1])!, [bx, by, bw, bh] = drawn.get(ends[k])!, below = bx < ax + aw && bx + bw > ax
-        const pts: [number, number][] = below ? [[ax + aw / 2, ay + ah], [bx + bw / 2, by]] : [[ax + aw, ay + ah / 2], [bx, by + bh / 2]]
+        // Down the stacked Now group a straight drop would cross the cards between (This week's others, This month's above
+        // the epic's): there it runs down the columns' left gutter, out of one card's side and into the other's.
+        const xm = ax + aw / 2, between = below && [...drawn].some(([n, r]) => n !== ends[k - 1] && n !== ends[k] && r[0] < xm && r[0] + r[2] > xm && r[1] < by && r[1] + r[3] > ay + ah)
+        const pts: [number, number][] = below && !between ? [[xm, ay + ah], [bx + bw / 2, by]] : below ? [[ax, ay + ah / 2], [bx, by + bh / 2]] : [[ax + aw, ay + ah / 2], [bx, by + bh / 2]]
         g.moveTo(...pts[0])
-        if (below) g.lineTo(...pts[1])
-        else {
+        if (below && !between) g.lineTo(...pts[1])
+        else if (below) {
+          const edge = Math.min(this.screenRect(this.tree.parent[ends[k - 1]])[0], this.screenRect(this.tree.parent[ends[k]])[0])
+          const [[x0, y0], [x1, y1]] = pts, xg = Math.min(x0, x1) - Math.max(2, Math.min(8, (Math.min(x0, x1) - edge) / 2))
+          const r = Math.min(8, (y1 - y0) / 2, Math.min(x0, x1) - xg)
+          g.lineTo(xg + r, y0).quadraticCurveTo(xg, y0, xg, y0 + r).lineTo(xg, y1 - r).quadraticCurveTo(xg, y1, xg + r, y1).lineTo(x1, y1)
+        } else {
           // Out of its card's side into the gutter past its column, along the gutter to the next card's height, and in:
           // round the cards between, never over them.
           const [cx, , cw] = this.screenRect(this.tree.parent[ends[k - 1]]), [[x0, y0], [x1, y1]] = pts

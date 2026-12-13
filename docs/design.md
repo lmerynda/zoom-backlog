@@ -179,7 +179,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
    elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
    the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
-   next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
+   next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
+   between, never over them): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
