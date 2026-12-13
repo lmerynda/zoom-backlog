@@ -141,7 +141,12 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    and the year at each year's first, and a rule in the gutter after This month is the Now group's boundary (read by
    width, "Now" stands over This week in the same strip; `drawTimeline`). Later, wanted but not scheduled, and Done, the history, are a shelf under the
    axis, apart from it: Done's band counts what it holds by kind ("3 items and 1 epic finished", while the product
-   says "3 of 51 items done": it counts items, not epics). On a desktop the Now group stacks as a block at the
+   says "3 of 51 items done": it counts items, not epics). Done is a history layer (Astra 6.3 proposal B), folded by
+   default: one card's width, its band's line its count, its body "Folded. Go in to unfold it", no cards. Going into it
+   (a double-click, Enter) or Unfold the history in its Details lays its finished cards out on the shelf in place and the
+   view goes to it; Fold the history folds it again. It stays unfolded for the visit. Anything that asks for a finished
+   card unfolds its product's Done first: a search pick (search reads every Done unfolded), a link, Back, a notice's Show,
+   a quote's Open on map, and your own Mark done, so the card is seen arriving; a groomer's does not. On a desktop the Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
    right with the shelf hung under it; the product's card is shaped to that timeline once it is gone into (the
    `inside` build: the portfolio keeps its 240 x 150 cards). On a map read by width (a phone, 200%) every column is in
@@ -359,6 +364,56 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   map is ever under it.
 - Short or narrow screens (200% zoom, below 600 px tall): Details and Changes are tabs so Details gets the dock,
   no minimap, and the breadcrumbs keep the last two names on one line, a long one ending in "…", and fold the rest into "…".
-- First visit: one line over the stage says how to zoom, dive and find the keys, gone for good on the first
-  scroll, click or key. `?` (the key or the bar's button) opens Help: the keys, and each colour and icon in words
-  (`src/ui/help.ts`).
+- First visit: one line over the stage says how to zoom, dive and find the keys. It stays until the map is zoomed (a
+  wheel or a pinch over it, a double-click or double tap, + or -, Enter) or its own close is used, never going on an
+  unrelated click or key (Astra 6.3 proposal J). The gestures after it are taught when each becomes useful, once each,
+  in the same place (`src/ui/teach.ts`, localStorage `zb.taught`): the first card selected that can be gone into ("Double-click
+  "Passkeys first", or press Enter, to go into it"), the first time the view is an epic or an item deep ("Esc steps back
+  out a level; Fit shows the whole product"), the first open item with quotes ("Click a quote to read it where it was
+  said"); touch screens say tap, double-tap and pinch. A lesson goes when its gesture is made, by its close, or after
+  9 s; none shows over a dialog, the reader or a first-run panel. On a map under 600 px tall the first-visit line is not
+  shown, and a lesson docks over the map's top as a phone's line does. `?` (the key or the bar's button) opens Help:
+  the keys, and each colour and icon in words (`src/ui/help.ts`).
+
+## First run (Astra 6.3 proposal J, rank 13)
+A product with nothing planned in it (no item and no goal, ever) opens on one focused panel over its map, which recedes
+under a veil (`src/ui/firstrun.ts`): "Start with a conversation", a paste and drop area for a meeting's notes or
+transcript (a file dropped or chosen goes up as it is; a paste whose lines mostly open with a speaker is a transcript,
+else notes; with no title its first words are one), its title and date, Add material, "Explore a sample meeting →",
+and the three promises: your original words are preserved; the groomer uses them to create goals and commitments;
+every planning edit can be reviewed and reversed. Once material is in, the panel shows its real state, read from the
+product: "✓ Shuttle planning saved · 4 lines" per source, "○ Waiting for the next grooming pass" while any is unread,
+and that the groomer is a Claude Code skill run with /groom-backlog, not this page; View original transcript opens
+the reader, Add another the form again. When the first pass lands on a product that was new and the view is in it,
+the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
+cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each one a button to its meeting at its line, under a line saying "Your
+conversation became a plan: 2 goals and 3 cards, each citing the line it came from".
+
+The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of
+time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival
+board", its Details say it is a sample made ahead of time and that nothing in it is saved, every change to it is
+refused with that notice, the brief leaves it out, and Remove sample takes it off the map (localStorage `zb.sample`).
+Explore a sample meeting puts it in the next free place, goes into it and lays its sentences beside its cards, saying
+it was made ahead of time, not by a live pass.
+
+## Motion (Astra 6.3 proposal K)
+A go-to's landing is decided by the rules above; how the camera gets there is the motion vocabulary
+(`src/zoom/motion.ts`). Going in or out (the destination's centre in sight, the zoom changing) is a zoom about the one
+point both views put at the same spot on screen, 260-360 ms for a level (up to 620 ms from the portfolio to an item),
+so the card gone into grows from where it is and its name stays an anchor. Across, at about the same zoom (another
+horizon), the view moves straight, 300-420 ms, so time reads as left and right. Far away (another product, further
+than twice the wider view), it rises to a view that holds both ends, holds there a moment, and descends, about a
+second. Anything else keeps the van Wijk-Nuij glide. A selection is emphasised for 120 ms, its outer ring settling onto
+the card. Undo reverses what moved: the view goes back to the card it changed, and a horizon change sends the card's
+ghost back the way it came (`livemark.ts`). With reduced motion every go-to is immediate: the map fades in over 180 ms
+and "Now in Atlas Identity / This week" names where it went for 1.8 s (`src/ui/jump.ts`); the selection is not
+emphasised.
+
+## Compare (Astra 6.3 proposal B)
+Compare with another product, in a product's Details, pins a second product's roadmap beneath it under the same
+calendar, over the map (`src/compare.ts`, `src/ui/compare.ts`): the Now group, every quarter from the first to the last
+that either uses (a quarter neither uses between them is a gap, "Nothing planned"), and Later, the years over their
+quarters; a row per product, its week and month goals and its cards in each column, an epic in every column its open
+items are in, with how many there. Done is left out: history is each product's own. The second product is chosen in
+the header. A card goes to it on the map; Exit compare or Escape puts the comparison away with the map exactly where it
+was under it.

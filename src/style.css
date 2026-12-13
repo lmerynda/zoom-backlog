@@ -337,6 +337,21 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
    (a pill 4 px down sat 4 px over them) */
 @media (max-width: 699px) { #welcome { top: 0; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 #welcome kbd { color: var(--text); }
+/* reduced motion: where a go-to jumped to, named over the map's top for a moment (src/ui/jump.ts) */
+#jump-label { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 24px); padding: 7px 14px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.35); color: var(--title); pointer-events: none; z-index: 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jump-label[hidden] { display: none; }
+/* the line is put away by its own close (src/ui/teach.ts), never by a click on something else: the only part that takes the pointer */
+#welcome .teach-close { pointer-events: auto; position: relative; margin-left: 10px; padding: 0 6px; background: none; border: 0; color: var(--dim); font-size: 17px; line-height: 1; vertical-align: -1px; }
+#welcome .teach-close:hover { color: var(--title); }
+/* docked in one line (a phone, a short map), the words end in "…" and the close keeps its reach */
+@media (max-width: 699px) { #welcome { display: flex; align-items: center; overflow: visible; } #welcome > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+/* its touch target reaches past the line's own height (44 px on a phone), over nothing a tap needs */
+#welcome .teach-close::after { content: ""; position: absolute; inset: -14px -8px; }
+/* a lesson after the first-visit line (.hint) shows on a short map too, docked over its top as a phone's line is */
+@container (max-height: 599px) {
+  #welcome.hint:not([hidden]) { display: flex; align-items: center; top: 0; left: 0; transform: none; width: 100%; max-width: none; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  #welcome.hint > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* help */
 /* Help fits a 1440x900 screen whole: the colour key in two columns above 640 px; a shorter screen scrolls the dialog */
