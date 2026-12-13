@@ -91,6 +91,15 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* right dock: two floating panels beside the map, not over it */
 #dock { width: 390px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; min-height: 0; }
+/* the desktop's inspector is optional (src/ui/inspector.ts): at the portfolio and a product the map takes the whole width */
+@media (min-width: 700px) and (min-height: 600px) {
+  :root[data-inspector-off] #dock { display: none; }
+  #zoomctl #btn-panel { display: grid; place-items: center; }
+  #zoomctl #btn-panel[aria-pressed="true"] { color: var(--title); border-color: rgba(150, 170, 200, 0.45); }
+}
+@media (max-width: 699px), (max-height: 599px) {
+  #btn-panel { display: none; }
+}
 .panel { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 /* Details takes the height its card needs, up to about two thirds of the dock; Changes keeps the rest, never under 240 px */
 #panel-details { flex: 0 1 auto; max-height: 65%; }

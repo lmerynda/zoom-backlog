@@ -30,6 +30,7 @@
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Plan view** ("Plan" in a phone's bottom bar): the place the map shows, read as a page that scrolls down, in step
   with the map both ways. Not a plan in the sense above, though a product's Plan view leads with its This week plan.
+  A phone's **front door**: a first visit opens on it.
 - **Pane**: what a phone or a 200% window shows at a time, from its bottom bar: the map, a phone's Plan view, or at
   200% Details, Evidence, Edit or Changes laid over the map. A phone's **sheet** (Details and Changes under the map)
   is folded, half or full.
@@ -45,7 +46,9 @@
   waiting on them, upstream first; within a product, or **across products** on request.
 - **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
   and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
-  material not yet groomed.
+  material not yet groomed. On a desktop it is the **brief band** across the top of the portfolio's map.
+- **Inspector**: a desktop's Details beside the map, shown by itself only for a card deeper than a product; the panel
+  button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

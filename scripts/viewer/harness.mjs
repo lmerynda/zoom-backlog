@@ -49,9 +49,13 @@ export async function harness() {
     async post(product, change) {
       return t.api(`/api/products/${product}/changes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) })
     },
-    /** A fresh page at a size from SIZES, at a hash, ready and settled. */
+    /**
+     * A fresh page at a size from SIZES, at a hash, ready and settled. A phone's opens on the map, as a returning visitor's
+     * who left it there does (ui/front.ts): a first visit's Plan is compose.mjs's to check, in a context of its own.
+     */
     async open(size = 'd1440', hash = '') {
       const ctx = await browser.newContext(SIZES[size])
+      await ctx.addInitScript(() => { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') })
       const page = await ctx.newPage()
       page.on('pageerror', e => errors.push(`${size}: ${e.message}`))
       page.on('console', m => { if (m.type() === 'error') errors.push(`${size}: ${m.text()}`) })

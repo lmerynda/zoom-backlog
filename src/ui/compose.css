@@ -1,0 +1,51 @@
+/*
+ * The roadmap's composition (Astra 6.3 review 2, proposals A and B): the portfolio's brief as the head of the map
+ * (ui/briefband.ts). No box round it: whitespace, one rule and type carry it, and the map's ground runs under it.
+ */
+#brief-band {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 48px; align-items: start;
+  padding: 18px 36px 24px;
+  background: linear-gradient(to bottom, var(--stage) 0, var(--stage) calc(100% - 18px), rgba(9, 14, 24, 0));
+  transition: opacity 0.22s ease;
+}
+#brief-band[hidden] { display: none; }
+#brief-band.away { opacity: 0; pointer-events: none; }
+#brief-band::after { content: ""; position: absolute; left: 36px; right: 36px; bottom: 14px; border-top: 1px solid var(--line); }
+.bb-day { margin: 0 0 8px; font: 500 12.5px/1.2 var(--mono); color: var(--dim); }
+.bb-head { margin: 0 0 14px; max-width: 32em; font-size: 23px; line-height: 1.28; font-weight: 600; letter-spacing: -0.01em; color: var(--title); text-wrap: pretty; }
+.bb-head.calm { font-weight: 500; color: var(--text); }
+.bb-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 14px; font-weight: 600; }
+.bb-follow:hover { background: var(--focus); }
+.bb-rows { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.bb-row { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); column-gap: 14px; width: 100%; padding: 3px 10px; margin: 0 -10px; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--text); line-height: 1.4; }
+.bb-row:hover { background: rgba(150, 170, 200, 0.08); color: var(--title); }
+.bb-kind { font-size: 12.5px; font-weight: 600; color: var(--dim); padding-top: 1px; }
+.bb-row.k-chain .bb-kind, .bb-row.k-blocked .bb-kind { color: var(--warn); }
+.bb-row.k-material .bb-kind { color: var(--quote); }
+.bb-text { font-size: 14px; }
+@media (max-width: 1099px) {
+  #brief-band { grid-template-columns: minmax(0, 1fr); padding: 16px 24px 18px; }
+  .bb-rows { margin-top: 10px; }
+  .bb-head { font-size: 20px; }
+}
+
+/*
+ * A phone's Plan names where it is in its own title, and Back and Map in the bottom bar step out: the crumbs row over it
+ * said the same name a second time ("Portfolio / Atlas Identity" over "Atlas Identity"), a layer of navigation the Plan
+ * does not need (Astra 6.3 review 2, proposal H). The map keeps it.
+ */
+@media (max-width: 699px) {
+  :root[data-pane="plan"] #crumbs { display: none; }
+}
+
+/* An epic as one body of work in Details (ui/details.ts epicWork): its items by where they are, the card's own group marked. */
+.work-group { margin: 6px 0 10px; }
+.work-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--c, var(--dim)); }
+.work-n { font: 500 12px var(--mono); color: var(--dim); }
+.work-group.tone-week { --c: var(--week); }
+.work-group.tone-month { --c: var(--month); }
+.work-group.tone-quarter { --c: var(--quarter); }
+.work-group.tone-later { --c: var(--later); }
+.work-group.tone-done { --c: var(--done); }
+.work-group.here ul.inside { border-left: 2px solid var(--c); padding-left: 6px; margin-left: -8px; }

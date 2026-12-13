@@ -126,7 +126,10 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
    new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
    a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
-   With nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
+   On a desktop the brief is the head of the map, not a panel: the **brief band** (`ui/briefband.ts`) runs across the
+   top of the portfolio, the headline and Follow the dependency on its left, its rows on its right, and the portfolio's
+   fit leaves its room, so no product lies under it; it steps aside when the view goes into a product. Details then lists
+   the products. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
    derived only from the backlogs. Its headline is the dependency chain most commitments wait on: "Warehouse Ops has two
    commitments waiting on "Design slotting"". A commitment is an open This week or This month item, and the chain
    ends at the first open item that waits on nothing open. "Follow the dependency →" goes to that item on the map.
@@ -147,11 +150,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    width, "Now" stands over This week in the same strip; `drawTimeline`). Later, wanted but not scheduled, and Done, the history, are a shelf under the
    axis, apart from it: Done's band counts what it holds by kind ("3 items and 1 epic finished", while the product
    says "3 of 51 items done": it counts items, not epics). Done is a history layer (Astra 6.3 proposal B), folded by
-   default: one card's width, its band's line its count, its body "Folded. Go in to unfold it", no cards. Going into it
+   default: one card's width, its band's line its count, its body the names of what was finished, newest first, as many as it holds and "and N more", no cards. Going into it
    (a double-click, Enter) or Unfold the history in its Details lays its finished cards out on the shelf in place and the
    view goes to it; Fold the history folds it again. It stays unfolded for the visit. Anything that asks for a finished
    card unfolds its product's Done first: a search pick (search reads every Done unfolded), a link, Back, a notice's Show,
-   a quote's Open on map, and your own Mark done, so the card is seen arriving; a groomer's does not. On a desktop the Now group stacks as a block at the
+   a quote's Open on map, and your own Mark done, so the card is seen arriving; a groomer's does not. On a desktop the product's band states the product over its timeline (`leadBand`, Astra 6.3 review 2 proposal B):
+   its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
+   ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
    right with the shelf hung under it; the product's card is shaped to that timeline once it is gone into (the
    `inside` build: the portfolio keeps its 240 x 150 cards). On a map read by width (a phone, 200%) every column is in
@@ -431,6 +436,13 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
+- On a desktop the dock is an **inspector** (`ui/inspector.ts`, Astra 6.3 review 2 proposal B): it stands beside the map
+  only while Details reads a card deeper than a product (a column, an epic, an item). At the portfolio and at a product
+  the map has the whole width; the panel button over the map's zoom controls, or I, opens it there on request and closes it, until the view
+  goes deeper and back. The map keeps its picture's left edge as the inspector comes and goes, and the selection is
+  brought into sight beside it.
+- An epic's Details lists it as one body of work on every card of it, home or copy (`epicWork`, proposal C): its items
+  grouped by where they are, in time order ("This week, here", "This month"), then Finished, each once.
 - The dock gives Details the height its card needs, up to two thirds, and Changes the rest (240 px or more); a panel
   cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
@@ -452,7 +464,10 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   1.6 line height, and keeps "‹ Back to <the card it was opened from>" at its foot. No minimap; touch targets 44 px.
   `src/ui/layout.ts` moves the buttons, ids kept.
 - Plan (`src/ui/plan.ts`, a phone's bottom bar): the place read as a page that scrolls down, laid over the map and the
-  sheet, which stay as they were behind it. It reads the card Details reads (the selection, else the place), so it and
+  sheet, which stay as they were behind it. It is a phone's front door (`ui/front.ts`, Astra 6.3 review 2 proposal H): a
+  first visit opens on Plan, a returning one on the pane last left, Plan or Map (localStorage `zb.pane`; one who has
+  learned the map, `zb.taught`, counts as having left it on Map); a citation or a link to a place opens where it points.
+  Plan has no crumbs row: its title names the place, and Back and Map in the bottom bar step out. It reads the card Details reads (the selection, else the place), so it and
   the map never disagree: a tap on a row selects that card on the map and flies there behind the page (a step Back
   returns from), Map then shows it, and Back on the map (or a move there) changes what Plan reads. The portfolio's page
   is its weekly brief and its products (each its symbol, week goal, blocked count, an ended plan). A product's page is
