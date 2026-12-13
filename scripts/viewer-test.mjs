@@ -30,10 +30,17 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 
 let failures = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
-/** One part of the suite: a step that throws is one FAIL naming where, and the parts after it still run. */
-/** A foot's tally as read on its line: after the card's blocked count it opens with that count's separator. */
-const tallyOf = (words, t) => (words.some(b => b.id === t.id && b.role === 'block') ? t.text.replace(/^·\s+/, '') : t.text)
-const section = async run => { try { await run() } catch (e) { check(`section crashed: ${String(e.message ?? e).split(String.fromCharCode(10))[0]}`, false, (e.stack ?? '').split(String.fromCharCode(10)).find(l => l.includes('viewer-test.mjs'))?.trim() ?? '') } }
+/**
+ * One part of the suite, named by its heading: a step that throws is one FAIL naming where, and the parts after it still
+ * run. LEGACY_ONLY (a regular expression over the names, as the "== <name>" lines print them) runs only the parts it
+ * matches, each after the opening walk, so a failing part reruns alone in minutes.
+ */
+const only = process.env.LEGACY_ONLY ? new RegExp(process.env.LEGACY_ONLY, 'i') : null
+const section = async (name, run) => {
+  if (only && !only.test(name)) return
+  console.log(`== ${name}`)
+  try { await run() } catch (e) { check(`section crashed: ${String(e.message ?? e).split(String.fromCharCode(10))[0]}`, false, (e.stack ?? '').split(String.fromCharCode(10)).find(l => l.includes('viewer-test.mjs'))?.trim() ?? '') }
+}
 
 await holdChromeLock()
 let browser
@@ -123,7 +130,7 @@ try {
 
   // ======== Round four camera: landings on phones, the product as a place, the sheet, keys, chips
   // (Before the checks below change the seeded backlog: these read its first state.)
-  await section(async () => {
+  await section("Round four camera", async () => {
     const open4 = async (viewport, q = '', touch = false) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -551,7 +558,7 @@ try {
   const undoLabels = await page.locator('#log [data-act="undo"]').evaluateAll(bs => bs.map(b => `${b.textContent}|${b.getAttribute('aria-label')}`))
   check('B9 every Undo is named by its change', undoLabels.length > 3 && undoLabels.every(l => /^(Undo|Redo)\|(Undo|Redo) #\d+: ./.test(l)) && new Set(undoLabels).size === undoLabels.length, undoLabels.slice(0, 3).join(' ; '))
   check('B9 undoing an undo is labelled Redo', undoLabels.some(l => l.startsWith('Redo|Redo #')), undoLabels.filter(l => l.startsWith('Redo')).join(' ; '))
-  await section(async () => {
+  await section("interaction stream", async () => {
     const cold = await page.context().newPage()
     await cold.goto(BASE)
     await cold.waitForFunction(() => window.__zb?.ready())
@@ -648,7 +655,7 @@ try {
   await page.waitForTimeout(300)
 
   // ---- E21: with reduced motion, instant flights are still steps Back returns from (search, Fit, Up)
-  await section(async () => {
+  await section("interaction stream", async () => {
     const rm = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage()
     rm.on('pageerror', e => errors.push(e.message))
     await rm.goto(BASE)
@@ -684,7 +691,7 @@ try {
   })
 
   // ---- E23: no Undo on a change that only adds material; the fake server refuses it as the real one does
-  await section(async () => {
+  await section("interaction stream", async () => {
     const st = await api('/api/products/harbor')
     const srcOnly = st.changes.find(c => c.ops.length && c.ops.every(o => o.op === 'source.add' || o.op === 'source.groomed'))
     await searchTo('harbor notes')
@@ -728,7 +735,7 @@ try {
   await settle()
 
   // ---- E25: the address follows the view; the browser's Back goes there; a link opens there
-  await section(async () => {
+  await section("interaction stream", async () => {
     const ad = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
     ad.on('pageerror', e => errors.push(e.message))
     await ad.goto(BASE)
@@ -772,7 +779,7 @@ try {
   })
 
   // ---- A3: two fingers pinch about their midpoint and select nothing; a double tap dives
-  await section(async () => {
+  await section("interaction stream", async () => {
     const tp = await (await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, deviceScaleFactor: 2 })).newPage()
     tp.on('pageerror', e => errors.push(e.message))
     await tp.goto(BASE)
@@ -813,7 +820,7 @@ try {
   })
 
   // ---- A4: the map follows a device-pixel-ratio change (browser zoom, another screen) and stays sharp
-  await section(async () => {
+  await section("interaction stream", async () => {
     const dp = await (await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 })).newPage()
     dp.on('pageerror', e => errors.push(e.message))
     await dp.goto(BASE)
@@ -846,7 +853,7 @@ try {
   check('E22 Forward returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
 
   // ==== canvas: horizons per item, product columns, the item's open face (council C10-D18) ====
-  await section(async () => {
+  await section("interaction stream", async () => {
     const inside = (a, b) => !!a && !!b && a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[0] + a[2] <= b[0] + b[2] + 1 && a[1] + a[3] <= b[1] + b[3] + 1
     const rect = id => page.evaluate(i => window.__zb.cardRect(i), id)
     /** Pixels of the map canvas (not the DOM panels) within a few steps of a colour, read from a screenshot. */
@@ -895,7 +902,7 @@ try {
   // ==== end canvas block ====
 
   // ==== round two canvas: the item's open face, here, tiny text, half-open names, epic links, the product view (council R1, R2, R5, R7, R11, R12) ====
-  await section(async () => {
+  await section("interaction stream", async () => {
     const at = async (viewport, q, extra = {}) => {
       const p = await (await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })).newPage()
       p.on('pageerror', e => errors.push(e.message))
@@ -1021,7 +1028,7 @@ try {
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 
   // ======== Page layout: phones, short screens, first visit and Help (style.css, src/ui/layout.ts, src/ui/help.ts)
-  await section(async () => {
+  await section("Page layout", async () => {
     check('desktop: the dock shows Details and Changes together, no tabs, the minimap is up', await page.evaluate(() =>
       getComputedStyle(document.getElementById('dock-tabs')).display === 'none' && !!document.getElementById('panel-log').offsetHeight && !!document.getElementById('minimap').offsetHeight))
     await page.keyboard.press('?')
@@ -1169,7 +1176,7 @@ try {
   })
 
   // ======== Round two page: Help at 320, touch zoom controls, deep-link welcome, focused title, Rename column
-  await section(async () => {
+  await section("Round two page", async () => {
     const mk = async (viewport, touch, path = '/') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
       const p = await ctx.newPage()
@@ -1266,7 +1273,7 @@ try {
   // ======== end round two page
 
   // ======== Round three page (council P1-P9): focus rings, the dock's split, crumbs, legend, search, reader, dialog, live dot, Forward
-  await section(async () => {
+  await section("Round three page", async () => {
     const mk = async (viewport, touch, path = '/') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -1423,7 +1430,7 @@ try {
   // ======== end round three page
 
   // ======== Round four page (council P1-P9): Help at 1440x900, short screens, crumbs, Elsewhere, search in the viewport, Add material at 320
-  await section(async () => {
+  await section("Round four page", async () => {
     const mk = async (viewport, touch, path = '/', welcomed = true) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -1562,7 +1569,7 @@ try {
 
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
-  await section(async () => {
+  await section("Round two interaction", async () => {
     const mk = async (viewport, { touch = false, reduce = false, path = '/' } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch, reducedMotion: reduce ? 'reduce' : 'no-preference' })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -1841,7 +1848,7 @@ try {
   // ======== end round two interaction
 
   // ======== Stress program findings: Escape pressed faster than the flights still climbs a level per press
-  await section(async () => {
+  await section("Stress program findings", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
@@ -1854,7 +1861,7 @@ try {
   })
 
   // ======== Roadmap quarters: a quarter is a column between This month and Later, and an item can move into one
-  await section(async () => {
+  await section("Roadmap quarters", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
@@ -1879,7 +1886,7 @@ try {
   })
 
   // ======== Round three canvas: the product's layout, text floors, open faces, band text and arrows at depth
-  await section(async () => {
+  await section("Round three canvas", async () => {
     const open3 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -1963,7 +1970,7 @@ try {
   })
 
   // ======== Round four camera K4: Mark done takes the card to Done and the view goes with it, as a move does; Reopen brings both back
-  await section(async () => {
+  await section("Round four camera K4", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
@@ -1988,7 +1995,7 @@ try {
   })
 
   // ======== Round four canvas: link chips, card words, the portfolio on small screens
-  await section(async () => {
+  await section("Round four canvas", async () => {
     const open4 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...extra })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -2445,7 +2452,7 @@ try {
   // ======== end round four canvas
 
   // ======== Round five camera (council K1-K9): the place holds, moves keep the overview, the first visit, phones, links, keys, chips
-  await section(async () => {
+  await section("Round five camera", async () => {
     const open5 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -2650,7 +2657,7 @@ try {
   // ======== end round five camera
 
   // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
-  await section(async () => {
+  await section("Round six page", async () => {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(w => {
@@ -2737,7 +2744,7 @@ try {
   // ======== Round seven page (council P1-P6): word diffs that never run together, the notice after Drop and Mark done,
   // the undone row in sight, focus back to More, the folded sheet's grip, and nits. Holds for whatever state the suite's
   // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
-  await section(async () => {
+  await section("Round seven page", async () => {
     const errors7 = errors.length
     const open7 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -2971,7 +2978,7 @@ try {
 
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
-  await section(async () => {
+  await section("Round six camera", async () => {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -3191,7 +3198,7 @@ try {
   // ======== Round seven camera (council K1-K10): a zoom ceiling everywhere, the item at its limit is the place, a
   // product link reopens the product, Enter on the current item, one wheel step, arrows across columns, undo framing,
   // a pinch on the grip, Fit's words. (The program is seeded above.)
-  await section(async () => {
+  await section("Round seven camera", async () => {
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -3417,7 +3424,7 @@ try {
 
   // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
   // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
-  await section(async () => {
+  await section("Round six canvas", async () => {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -3706,7 +3713,7 @@ try {
   // ======== Round seven canvas (council C1-C8): the place outshines its neighbours, closed names capped, open faces scaled
   // by one factor, chips never a bare dot, no stray rules at item landings, one count form, the portfolio grid, band rows
   // (Reads the samples and the program as round six canvas left them.)
-  await section(async () => {
+  await section("Round seven canvas", async () => {
     const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -3996,7 +4003,7 @@ try {
 
   // ======== Round eight shape: a product read by width on a phone and at 200%, the opening rule, epic links, whole rows
   // (The samples and the program, as round seven canvas left them.)
-  await section(async () => {
+  await section("Round eight shape", async () => {
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -4110,7 +4117,7 @@ try {
 
   // ======== Round eight interaction (council K4-K9, P1-P3): a spreading pinch never zooms out, undo and edits keep the
   // place, arrows stay in the product, a crumb only moves the map, ceilings and wheel-out ease, undo focus, the notice
-  await section(async () => {
+  await section("Round eight interaction", async () => {
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -4321,7 +4328,7 @@ try {
   // ======== Round eight canvas (council L3-L9): no card laid out round Fit, names sized by their cards and never by where
   // the map's edge is, chips for the place's own links, one card layout per portfolio grid, band dates and sticky names,
   // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
-  await section(async () => {
+  await section("Round eight canvas", async () => {
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -4629,7 +4636,7 @@ try {
   // ======== Round nine camera (council K1-K6): on a narrow map (a phone, 200%) a pan never changes the zoom, the place or
   // the layout; a zoom gesture rests on the nearest landing; every landing inside a product is in its read-by-width layout,
   // fitted by width, top first, never smaller than the one above it; edits rest framed; a keyboard selection survives reload.
-  await section(async () => {
+  await section("Round nine camera", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
@@ -4853,7 +4860,7 @@ try {
   // at rest goes on to the next landing the way it moved (past 8%), else eases back, so + / - and a lone notch step one
   // landing; the address and Undo reopen the place they recorded; an arrow pans only the axis it needs; desktop's wheel
   // goes into a product by how large its card has grown.
-  await section(async () => {
+  await section("Round ten camera", async () => {
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async ([viewport, opt], q = '') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
@@ -5080,7 +5087,7 @@ try {
   // ======== Round nine canvas (council C1-C9): a band's name over what it says and over its columns, counts that keep
   // "of N", goals inside their bands, windows, chips sized to the place, quote footers, phone epics.
   // (Reads the samples and the program as round eight canvas left them.)
-  await section(async () => {
+  await section("Round nine canvas", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
@@ -5275,7 +5282,7 @@ try {
 
   // ======== Round nine page (council P1-P4): Fit off a narrow map, the Undo notice ends with the undo, the log's pill
   // ends its title, chips clear of the notice
-  await section(async () => {
+  await section("Round nine page", async () => {
     const rest9 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5295,7 +5302,7 @@ try {
       const home = ctl.closest('#stage') ? 'map' : ctl.closest('#dock') ? 'sheet' : ctl.closest('#bar') ? 'bar' : 'none'
       const text = window.__zbText(), W = s[2], H = s[3]
       const noCount = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
-        .filter(c => !text.some(t => /^\d+ of \d+ (items )?done/.test(t.text) && t.box[0] >= c.box[0] - 1 && t.box[0] + t.box[2] <= c.box[0] + c.box[2] + 1 && t.box[1] >= c.box[1] - 1 && t.box[1] + t.box[3] <= c.box[1] + c.box[3] + 1)).map(c => c.id)
+        .filter(c => !text.some(t => /^(·\s+)?\d+ of \d+ (items )?done/.test(t.text) && t.box[0] >= c.box[0] - 1 && t.box[0] + t.box[2] <= c.box[0] + c.box[2] + 1 && t.box[1] >= c.box[1] - 1 && t.box[1] + t.box[3] <= c.box[1] + c.box[3] + 1)).map(c => c.id)
       return { home, words: f.textContent, name: f.getAttribute('aria-label'), onMap: hit(fb, s), h: Math.round(fb[3]), gripRow: Math.abs(fb[1] + fb[3] / 2 - (g[1] + g[3] / 2)) <= 4 && fb[0] >= g[0] + g[2], inBar: hit(fb, box(document.getElementById('bar'))) && fb[1] + fb[3] <= s[1], plusMinus: ['zoom-in', 'zoom-out'].map(i => document.getElementById(i).offsetWidth > 0), noCount, x: window.scrollX + document.documentElement.scrollWidth - innerWidth }
     })
 
@@ -5409,7 +5416,7 @@ try {
   // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map; Redo has its notice; the
   // notice sits in an open phone sheet; the 320 grip says the whole portfolio. (The server holds the samples and the
   // 12-team program from round nine page.)
-  await section(async () => {
+  await section("Round ten links", async () => {
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5567,7 +5574,7 @@ try {
   // leaves, their lines and leaders in the middle of its 12 px gutter and never along a card; a stub in its own card has no
   // leader and a tap on it opens the link in Details; a chip naming an item says how they are tied, "continues" names the
   // epic's horizon; a groomer's change is said on a phone; Details says a quarter once and its links are 24 px targets.
-  await section(async () => {
+  await section("Round eleven links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -5728,7 +5735,7 @@ try {
   // 20 px of it, off every face (its own too), band and edge, 8 px off the selected card's ring and 12 px inside the map,
   // or that card says "+1 link" itself with no line; desktop chips keep 8 px off the ring; a stub's first tap shows the
   // link in Details on the card that really leaves it, its heading in view, and the second goes on.
-  await section(async () => {
+  await section("Round twelve links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest12 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -5849,7 +5856,7 @@ try {
   // ======== Round ten faces (council F1-F7): every visible card named and sized as its siblings, closed epics and
   // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items
   // as its column landing does, counts that never read like progress, no blank card at a map's edge.
-  await section(async () => {
+  await section("Round ten faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
@@ -6000,7 +6007,7 @@ try {
   // column's landing and opened at its own, the items beside it sized to their faces, 12 px text on phones and feet on
   // desktops, one name size per product, a named part on every visible card, a wide program's columns in rows on a small
   // desktop, a continuation that drops "here" first, and a desktop column's neighbours dimmed.
-  await section(async () => {
+  await section("Round eleven faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
@@ -6136,7 +6143,7 @@ try {
   // link frames it; every Undo and Redo of a change (after a reload too) returns to where it was made; reduced motion
   // repaints at once; a lone notch steps at once; the desktop place follows the picture; + goes into the card pointed at;
   // - returns to the frame left; close landings count a pinch as one.
-  await section(async () => {
+  await section("Round eleven camera", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
@@ -6371,7 +6378,7 @@ try {
   // sizes: a card or band with 40 x 22 px or more of it clear on the map (the minimap and map buttons hide what they span)
   // shows its name, cut at its top, a side or its foot; an item's or epic's foot keeps pace with its name (11 px under 13, 12 under
   // 14); a product's and a column's card keep their 10 px feet, which leave room for new material and a goal.
-  await section(async () => {
+  await section("Round twelve faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes12 = { 'phone 320': [{ width: 320, height: 568 }, { touch: true }], 'phone 390': [{ width: 390, height: 844 }, { touch: true }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
@@ -6449,7 +6456,7 @@ try {
   // sheet keeps the selection in the strip it leaves and closes onto the link's frame; reduced motion zooms in one frame;
   // a groomer's change keeps the view where the place stays; + at the portfolio enters its first product; Redo of a Drop
   // rests where the Drop did.
-  await section(async () => {
+  await section("Round twelve page", async () => {
     const rest12 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V12 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open12 = async (size, q = '', extra = {}) => {
@@ -6615,7 +6622,7 @@ try {
   // chip or a card. A stub's first tap lights its link in Details as one sentence ("Design fraud rules blocks Automate
   // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
   // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
-  await section(async () => {
+  await section("Round thirteen links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -6766,7 +6773,7 @@ try {
   // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
   // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
   // selection says so.
-  await section(async () => {
+  await section("Round thirteen page", async () => {
     const rest13 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V13 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open13 = async (size, q = '', extra = {}) => {
@@ -6996,7 +7003,7 @@ try {
 
   // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
   // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
-  await section(async () => {
+  await section("Round thirteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
@@ -7116,7 +7123,7 @@ try {
 
   // ======== Round fourteen camera (council C1-C6): wherever a gesture or a change leaves the view, it shows a name you can
   // read, the place it names is the one you see, and it is the frame a fresh load of the address gives.
-  await section(async () => {
+  await section("Round fourteen camera", async () => {
     const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '', extra = {}) => {
@@ -7280,7 +7287,7 @@ try {
 
   // ======== Round fifteen camera (council C1-C5): a request to go somewhere never goes backwards, and ends with the thing
   // asked for drawn on the map.
-  await section(async () => {
+  await section("Round fifteen camera", async () => {
     const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open15 = async (size, q = '') => {
@@ -7482,7 +7489,7 @@ try {
   // line up with their card 8 px inside its container, their ticks a few px into flat edges; a stub sits off the ring as
   // far as its card's words allow; a lit relation is one sentence, every other relation a sentence too, one row lit at a
   // time, and no field is left cut under the sheet's tabs.
-  await section(async () => {
+  await section("Round fourteen links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest14 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -7635,7 +7642,7 @@ try {
 
   // ======== Round fourteen faces (council F1-F3): a long name never shrinks its siblings or the product's shared size,
   // the program's names read, and a card the map's edge cuts keeps what it says.
-  await section(async () => {
+  await section("Round fourteen faces", async () => {
     const sizes14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
@@ -7780,7 +7787,7 @@ try {
 
   // ======== Round fourteen notices (council N1-N7): a notice says which product it is about and its Show goes there,
   // to the very change, with focus on it; a batch names the selected card; the words fit; forms answer the user.
-  await section(async () => {
+  await section("Round fourteen notices", async () => {
     const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '') => {
@@ -7976,7 +7983,7 @@ try {
 
   // ======== Round fifteen notices (council N1-N5): a request to go somewhere ends with the thing asked for in sight and in
   // focus: Show's heading, a log Undo's Redo, a searched quote, whole in the visible panel; a rename's names tell apart.
-  await section(async () => {
+  await section("Round fifteen notices", async () => {
     const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
@@ -8186,7 +8193,7 @@ try {
 
   // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
   // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.
-  await section(async () => {
+  await section("Round fifteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -8261,7 +8268,7 @@ try {
 
   // ======== Round sixteen camera (council C1-C5): every way of moving (the minimap, the wheel, a drag) ends somewhere
   // true: a place with something readable on it, a selection that belongs to it, and a hint that tells the truth.
-  await section(async () => {
+  await section("Round sixteen camera", async () => {
     const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go16 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p) }
@@ -8465,7 +8472,7 @@ try {
 
   // ======== Round sixteen faces (council F1-F4): nothing on the map is an empty outline, a cut band names itself at a
   // size its slab warrants, only what is painted keeps chips off, and lines and the first-visit line keep clear.
-  await section(async () => {
+  await section("Round sixteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -8595,7 +8602,7 @@ try {
   // ======== Round sixteen notices (council N1-N4): a name cut for its room is cut at whole words, "…" standing for three
   // words or more, the new name of a rename whole where it fits; every route that focuses a row of Details keeps the card's
   // heading pinned over it; a phone's crumbs keep the place's name whole before any parent's.
-  await section(async () => {
+  await section("Round sixteen notices", async () => {
     const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open16 = async (size, q = '') => {
@@ -8762,7 +8769,7 @@ try {
   // ======== Round seventeen notices (council N1-N4): a notice never shows a form of its words that does not fit, a rename
   // reads 'renamed "…" to "…"' everywhere, using the room the stage has; the second citation keeps the card's heading on two
   // lines; a phone's map notices sit under the crumbs, off the map's cards, and the grip cuts a name at a word.
-  await section(async () => {
+  await section("Round seventeen notices", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open17 = async (size, q = '') => {
@@ -8945,7 +8952,7 @@ try {
   // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage); a phone
   // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free); under 360 px
   // the grip names the card on two lines ("Persist the…").
-  await section(async () => {
+  await section("Round eighteen notices", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open18 = async (size, q = '') => {
@@ -9068,7 +9075,7 @@ try {
 
   // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
   // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
-  await section(async () => {
+  await section("Round seventeen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -9190,7 +9197,7 @@ try {
   // size: a card inside the place, or nothing, where it holds at its zoom and says so. A notch never pages to a
   // neighbour at the same zoom, a gap or band at 200% holds as at 1440, a pinch says only what is true where it rests,
   // and the ceiling's notice goes at the next key.
-  await section(async () => {
+  await section("Round seventeen wheel", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
@@ -9334,7 +9341,7 @@ try {
   // ======== Round seventeen drag (council D1-D5): every move ends in one settle step. Wherever the view comes to rest, by
   // whatever moved it (a drag, a flick, the minimap clicked or dragged, the wheel, a pinch, a key), the place is read off
   // the stage, the crumb names it, the address carries it, and a selection outside it is let go.
-  await section(async () => {
+  await section("Round seventeen drag", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
@@ -9539,7 +9546,7 @@ try {
   // ======== Round eighteen FACES (council F1-F4): a cut card names itself in its first whole words before it is an icon
   // alone; a link ends at a card that says its name, else at a chip naming it; one link's chip names its card, cut on a
   // word, never on a card's foot row; an epic whose items would be named small stays folded at its product's landing.
-  await section(async () => {
+  await section("Round eighteen FACES", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -9668,7 +9675,7 @@ try {
   // ======== Round eighteen GESTURE (council G1-G5): a phone swipe rests like a carousel on one whole column; a pinch
   // holds and speaks as the wheel does; a held notice stays while the wheel holds; a minimap drag follows the pointer 1:1
   // and lands the same at any speed; a desktop drag rests on cards, not on bare ground.
-  await section(async () => {
+  await section("Round eighteen GESTURE", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go18 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p) }
@@ -9886,7 +9893,7 @@ try {
 
   // ======== Round eighteen NAV (council N1-N4): Back climbs and is spent at the portfolio, whatever moved the view; every
   // address the app writes after a click or an arrow reopens the same place and selection; an empty link word is no word.
-  await section(async () => {
+  await section("Round eighteen NAV", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }] }
     const open18 = async (size, q = '') => {
@@ -10082,7 +10089,7 @@ try {
   // every column, item and portfolio landing at 390 and 320 keeps the place and rests at the landing's x; a swipe that
   // rests on one item makes it the place; a desktop drag rests with a card whole in the clear map; a second pinch over the
   // same band says its notice again.
-  await section(async () => {
+  await section("Round nineteen MOVE", async () => {
     const rest19 = async p => { for (const ms of [450, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V19 = { d1440: [{ width: 1440, height: 900 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go19 = async (p, q) => { await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest19(p) }
@@ -10235,7 +10242,7 @@ try {
   // ======== Round nineteen PAINT (council P1-P6): a notice never leaves the map's foot unpainted; chips keep 6 px off every
   // card's edge; a lone folded epic names its items; a narrow map's peeking neighbour band is a tint, not a slab; an empty
   // column says "Nothing here yet"; an epic selected round the whole map is ringed where it shows.
-  await section(async () => {
+  await section("Round nineteen PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes19 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -10365,7 +10372,7 @@ try {
   // address. The place holds its selection at every depth; a double-click on the place you are in records nothing; Back
   // only climbs and is spent at the portfolio, Forward comes down again; the view a click or an arrow leaves is the view
   // its address reopens; a portfolio address reveals its product.
-  await section(async () => {
+  await section("Round nineteen NAV", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
@@ -10595,7 +10602,7 @@ try {
   // ======== Round twenty PAINT (council P1-P6): a notice never covers the place's name; a desktop "+1 link" keeps 6 px off
   // every card; a folded epic's link chip is off its foot row; a phone names the epic selected behind its open item under
   // the crumbs, or draws nothing; an empty Later says so once; a column keeps one text size from rest to rest.
-  await section(async () => {
+  await section("Round twenty PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], w1000: [{ width: 1000, height: 640 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -10760,7 +10767,7 @@ try {
   // the visits at or below where it lands; a jump across (a double-click into the next column, a chip) is never undone
   // sideways; Forward after a step up restores how far the entry had climbed; an arrow at a place's own zoom rests where
   // its address reopens.
-  await section(async () => {
+  await section("Round twenty NAV", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest20 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
@@ -10964,7 +10971,7 @@ try {
   // place and its landing x, upward swipes go down a product to its foot and never throw it back up, and random drags from
   // wherever the last one rested never rest further back than where they began nor past their page's top or foot. A flick
   // needs 48 px; a desktop drag from an open item rests on an item's face or the epic's landing; a spread over a band holds.
-  await section(async () => {
+  await section("Round twenty MOVE", async () => {
     const rest20 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V20 = { d1440: [{ width: 1440, height: 900 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 1, true], p320: [{ width: 320, height: 568 }, 1, true] }
     const open20 = async size => {
@@ -11198,7 +11205,7 @@ try {
   // ======== Round twenty-one MOVE (council M1-M6): a desktop or 200% drag that leaves the place it began in, or its zoom,
   // rests on a landing, a card whole and the address reopening what is seen; a phone flick from a product's foot goes on;
   // a sideways phone swipe never glides down; a live change under a finger moves nothing.
-  await section(async () => {
+  await section("Round twenty-one MOVE", async () => {
     const rest21 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V21 = { d1440: [{ width: 1440, height: 900 }, 1, false], d1920: [{ width: 1920, height: 1080 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 2, true] }
     const open21 = async (size, q) => {
@@ -11406,7 +11413,7 @@ try {
   // on one line, its band shrunk to that line; a card the map's foot cuts keeps its whole card's name size, icon and lines; a
   // long name steps down to four fifths before it leaves a line blank under "…"; a column's names keep one size at every rest
   // of a scroll down it.
-  await section(async () => {
+  await section("Round twenty-one PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes21 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -11512,7 +11519,7 @@ try {
   // ======== Round twenty-one PAINT P4 guard (passes on the round-twenty tree too: the seeded columns never showed the change):
   // a phone column scrolled by a finger 20 px at a time keeps every name of its cards, open faces and closed, at one size at
   // every rest (render.ts closedNames and columnName read items that open by size as open wherever the map's edge is).
-  await section(async () => {
+  await section("Round twenty-one PAINT P4 guard", async () => {
     const sizesP4 = { p390: { width: 390, height: 844 }, p320: { width: 320, height: 568 } }
     const restP4 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const runs = []
@@ -11548,7 +11555,7 @@ try {
   // every path: a wheel held at the ceiling, a pinch, a zoom held back by a flight; a tap that dismisses it gives the room
   // back. No word lies under it. The ceiling's notice says how a finger steps out truly, lasts 4 s and goes at the next
   // touch anywhere. A groomer's notice goes when its change is undone; an undo's notice never covers the card it restored.
-  await section(async () => {
+  await section("Round twenty-one NOTICE", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes21 = { z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -11713,7 +11720,7 @@ try {
   // ======== end Round twenty-one NOTICE
 
   // ======== Round twenty-two PAINT (council P1-P8): what the map paints keeps clear of itself at every size.
-  await section(async () => {
+  await section("Round twenty-two PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -11932,7 +11939,7 @@ try {
   // map, each card saying in one line what its columns hold; the program keeps its grid. An item no quote cites says so
   // in its open face, not 180 px of blank. A phone column shows its neighbours as dots in the grip row; the column a
   // desktop landing's side cuts recedes as a neighbour.
-  await section(async () => {
+  await section("Round twenty-two LAYOUT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -12026,7 +12033,7 @@ try {
   // drag, a swipe, a held scroll). A live change keeps that place; a docked notice makes its room there; the room an Undo
   // notice took is given back as it goes; your own notice lasts 8 s where the change log is out of sight, and a groomer's
   // waits behind it.
-  await section(async () => {
+  await section("Round twenty-two PLACE", async () => {
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }] }
     const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open22 = async (size, q) => {
@@ -12179,7 +12186,7 @@ try {
   // room a notice takes is given back after a live change under it; a live change laid out never stops the frame loop; your
   // own change's Undo notice makes its room on every path; a groomer's notice keeps an item landing clear; an Undo notice
   // whose change was undone elsewhere says so.
-  await section(async () => {
+  await section("Round twenty-three NAV", async () => {
     const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const touch23 = size => !!sizes23[size][1].touch
     const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
@@ -12550,7 +12557,7 @@ try {
   // ======== Round twenty-three PAINT (council N2/A3, N5, A5, O3-O8, F5-F9): the program's grip names beside their dots, the
   // minimap faded only under a drawn name, the no-quotes line on narrow faces, portfolio cards that use their room, quiet
   // neighbours of a column or epic that is the place, and the map buttons counted in a landing's inset.
-  await section(async () => {
+  await section("Round twenty-three PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
