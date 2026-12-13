@@ -1,0 +1,104 @@
+/*
+ * Search, a navigator (src/ui/search.ts): the query, a scope and filter tabs over grouped results beside a live preview.
+ * A desktop keeps the map in sight under it (the arrow keys preview there); a short window (200%) gives it the whole
+ * window; a phone the whole screen, the results over one expanded preview.
+ */
+/* centred by its margins, not a transform: a transform left the sticky section heads painted white below the list */
+#search { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: min(940px, calc(100vw - 32px)); display: flex; flex-direction: column; max-height: calc(100vh - 80px); background: var(--solid); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 12px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); z-index: 40; overflow: hidden; }
+#search[hidden] { display: none; }
+.search-head { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); flex: none; }
+.search-head .glass { color: var(--dim); font-size: 18px; line-height: 1; }
+#search input { flex: 1; min-width: 0; border: 0; padding: 14px 8px; font-size: 16px; outline: none; background: none; color: var(--title); }
+.search-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.search-bar .scope { flex: none; background: none; border: 1px solid var(--edge); border-radius: 7px; padding: 4px 6px; color: var(--title); font-size: 13px; max-width: 220px; }
+.search-bar .scope[hidden] { display: none; }
+.search-bar .scope option { background: var(--solid); }
+.s-tabs { display: flex; gap: 2px; }
+.s-tabs [role=tab] { background: none; border: 0; border-radius: 7px; padding: 5px 10px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+.s-tabs [role=tab]:hover { color: var(--text); background: var(--sel); }
+.s-tabs [role=tab][aria-selected=true] { color: var(--title); background: var(--sel); box-shadow: inset 0 -2px 0 var(--focus); }
+.s-tabs [role=tab].none { opacity: 0.55; }
+.s-tabs .n { margin-left: 6px; font: 11px var(--mono); color: var(--dim); }
+.search-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 0; height: 400px; flex: 1 1 auto; }
+#search.blank .search-body, #search.blank .search-foot { display: none; }
+.results { margin: 0; padding: 4px; overflow: auto; overscroll-behavior: contain; border-right: 1px solid var(--line); min-height: 0; }
+.results .empty { margin: 12px; }
+.r-group { list-style: none; margin: 0 0 4px; padding: 0; }
+/* not sticky: Chromium painted sticky heads scrolled out of the list as white bars over the map */
+.r-head { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); background: var(--solid); }
+.sec-other .r-head { border-top: 1px dashed var(--line); margin-top: 4px; }
+.results li[role=option] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+/* the row Enter opens wears a white leading bar; the row under the pointer only a softer fill, so the two never look alike */
+.results li[role=option]:hover { background: rgba(148, 163, 184, 0.07); color: var(--title); }
+.results li.on { background: var(--sel); color: var(--title); box-shadow: inset 3px 0 0 var(--focus); }
+.results .r-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.results .r-where { grid-column: 2 / 4; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.results .r-snip { grid-column: 2 / 4; font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.results .r-snip mark, #search .preview mark { background: rgba(148, 163, 184, 0.22); color: var(--title); border-radius: 3px; padding: 0 1px; }
+.results .r-snip.in-quote, .results .r-snip.in-line { padding-left: 8px; border-left: 2px solid var(--quote); }
+.results .r-snip.in-quote mark, .results .r-snip.in-line mark, #search .preview .pv-lines mark, #search .preview .pv-quote mark { background: rgba(196, 181, 253, 0.26); }
+.quote.found, .sources button.found { box-shadow: 0 0 0 2px var(--quote); }
+.sources button.found { border-radius: 3px; background: rgba(196, 181, 253, 0.13); }
+/* why a result is here: exact matches say so brightest, the possible ones quietest */
+.r-why { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.r-why.t0 { color: var(--title); border-color: var(--edge); }
+.r-why.t1 { color: var(--text); }
+.r-why.t3 { border-style: dashed; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dot.tone-week { background: var(--week); } .dot.tone-month { background: var(--month); }
+.dot.tone-quarter { background: var(--quarter); } .dot.tone-later { background: var(--later); } .dot.tone-done { background: var(--done); }
+.dot.tone-product, .dot.tone-root { background: var(--product); }
+.dot.tone-quote { background: none; border: 2px solid var(--quote); }
+.dot.tone-change { background: none; border: 2px solid var(--dim); border-radius: 2px; }
+
+/* the preview: what the active result is and where it leads */
+#search .preview { padding: 12px 16px 14px; overflow: auto; overscroll-behavior: contain; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#search .preview[hidden] { display: none; }
+.preview p { margin: 0; }
+.pv-why { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+.pv-why.t0 { color: var(--title); border-color: var(--edge); }
+.pv-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pv-kicker .pill { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--warn); border: 1px solid currentColor; border-radius: 99px; padding: 1px 7px; }
+.pv-title { color: var(--title); font-weight: 600; font-size: 15px; }
+.pv-body { color: var(--text); }
+.pv-body.goal { color: var(--title); font-size: 15px; }
+.pv-label { font-size: 12px; color: var(--dim); margin-top: 4px !important; }
+.pv-lines { margin: 0; padding: 6px 0; list-style: none; counter-reset: none; border-radius: 8px; background: rgba(148, 163, 184, 0.05); }
+.pv-lines li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 10px; padding: 2px 10px 2px 0; color: var(--dim); font-size: 13px; }
+.pv-lines li::before { content: attr(value); text-align: right; font: 11px/1.9 var(--mono); color: var(--dim); opacity: 0.8; }
+.pv-lines li.hit { color: var(--title); background: rgba(196, 181, 253, 0.1); box-shadow: inset 2px 0 0 var(--quote); font-size: 14px; }
+.pv-quote { margin: 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--quote); color: var(--title); font-size: 14px; }
+.pv-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 9px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pv-card .pv-name { color: var(--title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-card .pv-facts { grid-column: 2; font-size: 12px; color: var(--dim); }
+.pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+.pv-acts button { border: 1px solid var(--edge); background: none; border-radius: 8px; padding: 6px 12px; color: var(--title); }
+.pv-acts button.go { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
+.search-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding: 0 14px 0 0; flex: none; }
+.r-count { margin: 0; padding: 7px 14px; font-size: 12px; color: var(--dim); }
+.r-count[hidden] { display: none; }
+.r-keys { margin: 0; font-size: 11.5px; color: var(--dim); white-space: pre; }
+.r-keys kbd { margin-right: 2px; }
+
+/* A short or narrow window (200% zoom): the search is the window, results beside the preview, each scrolling alone */
+@media (max-width: 999px), (max-height: 599px) {
+  #search { top: 8px; bottom: 8px; left: 8px; right: 8px; margin: 0; width: auto; max-height: none; }
+  #search.blank { bottom: auto; }
+  .search-body { height: auto; }
+  .r-keys { display: none; }
+  #search .preview { padding: 10px 12px; }
+}
+/* A phone: the whole screen (above a soft keyboard), the results over one expanded preview */
+@media (max-width: 699px) {
+  #search { inset: 0 auto auto 0; margin: 0; width: 100vw; height: var(--vvh, 100dvh); border: 0; border-radius: 0; }
+  #search.blank { height: auto; bottom: auto; }
+  #search .search-head button { min-height: 44px; }
+  .search-bar .scope { min-height: 36px; }
+  .s-tabs [role=tab] { min-height: 36px; }
+  .search-body { display: flex; flex-direction: column; }
+  .results { flex: 1 1 0; border-right: 0; }
+  .results li[role=option] { white-space: normal; min-height: 52px; align-items: start; }
+  .results li[role=option] > .dot { margin-top: 6px; }
+  #search .preview { flex: 0 1 auto; max-height: 48%; border-top: 1px solid var(--edge); background: var(--panel-ground); box-shadow: 0 -12px 24px rgba(0, 0, 0, 0.35); }
+  .pv-acts button { min-height: 44px; flex: 1; }
+}

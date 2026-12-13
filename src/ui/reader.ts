@@ -7,7 +7,8 @@ import { h, nodes } from './dom.ts'
 /** The open reader's close, for a click outside it. */
 let closeReader: (() => void) | null = null
 
-export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], onClose: () => void) {
+/** `said`: how the marked lines came to be marked: cited by a card, or found by a search (nothing cites them yet). */
+export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], said: 'Cited' | 'Found', onClose: () => void) {
   const marked = new Set<number>()
   for (const ev of cited) for (let n = ev.from; n <= ev.to; n++) marked.add(n)
   const first = cited.length ? Math.min(...cited.map(e => e.from)) : 0
@@ -22,7 +23,7 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       h('div', null, h('div', { class: 'chips' }, h('span', { class: 'chip' }, src.kind)), h('h2', { class: 'title', id: 'reader-title', tabindex: -1 }, src.title),
         h('p', { class: 'muted' }, `${src.occurredOn}, ${src.lines.length} lines`)),
       h('button', { class: 'quiet', type: 'button', 'data-act': 'close-reader', onclick: onClose }, 'Close')),
-    cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `Cited: line ${cited[0].from}` : `Cited: lines ${cited[0].from} to ${cited[0].to}`) : `Cited: ${cited.length} passages`) : null,
+    cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `${said}: line ${cited[0].from}` : `${said}: lines ${cited[0].from} to ${cited[0].to}`) : `${said}: ${cited.length} passages`) : null,
     lines]))
   if (!root.dataset.trap) {
     root.dataset.trap = '1'

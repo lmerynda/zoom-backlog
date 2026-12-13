@@ -1,12 +1,15 @@
-// Search: the count line, and how a query reaches the evidence (quotes, summaries, material titles) with a snippet.
+// Search: what it finds (every source line, groomed or not; cards, goals, quotes, material, changes), the order it ranks
+// them in (exact, then the product you are in, then all words, then the rest), and the words it shows.
 import { describe, expect, it } from 'vitest'
-import type { Item, ProductState } from '../../src/core/types.ts'
+import type { Change, Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog } from '../../src/model.ts'
-import { countWords, locate, search, SHOWN, snippet } from '../../src/ui/search.ts'
+import { countWords, snippet, SHOWN } from '../../src/ui/search.ts'
+import { find, locate, sections, type Lines } from '../../src/ui/searchindex.ts'
 
 describe('countWords', () => {
   it('says one match in the singular', () => expect(countWords(1)).toBe('1 match'))
   it('counts what fits the list whole', () => {
+    expect(countWords(0)).toBe('0 matches')
     expect(countWords(2)).toBe('2 matches')
     expect(countWords(SHOWN)).toBe(`${SHOWN} matches`)
   })
@@ -16,21 +19,6 @@ describe('countWords', () => {
   })
 })
 
-const item = (id: string, f: Partial<Item> = {}): Item => ({
-  id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
-})
-
-function backlog(items: Item[], plan = false) {
-  const st: ProductState = {
-    product: { id: 'p', name: 'Pröduct', vision: 'v' },
-    items,
-    plans: { week: plan ? { horizon: 'week', goal: 'Ship it', from: '2026-11-30', to: '2026-12-06', evidence: [{ sourceId: 's1', from: 9, to: 9, quote: 'Let us ship the café menu this week' }] } as ProductState['plans']['week'] : null, month: null },
-    sources: [{ id: 's1', productId: 'p', kind: 'transcript', title: 'Planning call, 24 Nov', occurredOn: '2026-11-24', addedAt: '', lineCount: 30, groomed: true }],
-    changes: [],
-  }
-  return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded')
-}
-
 describe('locate', () => {
   it('finds the whole query, whatever its case', () => expect(locate('So a Restart drops it', 'restart DROPS')).toEqual({ at: 5, len: 13 }))
   it('finds the longest word when every word is there but not together', () => expect(locate('drops it on restart', 'restart drops')).toEqual({ at: 12, len: 7 }))
@@ -39,7 +27,11 @@ describe('locate', () => {
     expect(locate('', 'restart')).toBeNull()
     expect(locate('a restart', 'restart drops')).toBeNull()
   })
-  it('finds non-ASCII words', () => expect(locate('Le menu du café', 'CAFÉ')).toEqual({ at: 11, len: 4 }))
+  it('finds non-ASCII words, with or without their accents, at the right place', () => {
+    expect(locate('Le menu du café', 'CAFÉ')).toEqual({ at: 11, len: 4 })
+    expect(locate('Le menu du café', 'cafe')).toEqual({ at: 11, len: 4 })
+    expect(locate('Zürich: Größe', 'zurich')).toEqual({ at: 0, len: 6 })
+  })
 })
 
 describe('snippet', () => {
@@ -51,37 +43,135 @@ describe('snippet', () => {
   it('keeps a hit that is the whole text', () => expect(snippet('abc', 0, 3)).toEqual(['', 'abc', '']))
 })
 
-describe('search reaches the evidence', () => {
-  const quoted = item('queue', { title: 'Persist the queue', evidence: [{ sourceId: 's1', from: 5, to: 5, quote: 'Dev: the queue is only in memory, so a restart drops it.' }] })
-  it('finds a card by the words of a quote it cites, with where they were found', () => {
-    const [top] = search(backlog([quoted, item('other')]), 'restart drops')
-    expect(top).toMatchObject({ id: 'i:queue', found: { kind: 'quote', sourceId: 's1', from: 5, len: 13 } })
-    expect(top.found!.text.slice(top.found!.at, top.found!.at + 13)).toBe('restart drops')
+// ----- a program of two products: Shuttle (a fresh transcript) and Notify (an SMS gateway, finished) -----
+
+const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
+  id, productId: pid, parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
+})
+const LINE = 'This week show the next shuttle at Gate 4.'
+const SHUTTLE_LINES = ['Shuttle planning', '', 'Ana: riders keep asking where the bus is.', LINE, 'Ben: and Gate 42 needs a sign too.']
+const change = (seq: number, reason: string, f: Partial<Change> = {}): Change => ({ seq, at: `2026-12-1${seq}T10:00:00Z`, actor: 'groomer', runId: 'r1', reason, ops: [], undoes: null, undoneBy: null, ...f })
+
+function program(groomed: boolean) {
+  const ev = { sourceId: 's1', from: 4, to: 4, quote: LINE }
+  const shuttle: ProductState = {
+    product: { id: 'shuttle', name: 'Arrival Board', vision: 'Riders always know when the next shuttle leaves.' },
+    items: groomed ? [item('shuttle', 'next-arrival', { title: 'Display next arrival', evidence: [ev] })] : [],
+    plans: { week: groomed ? { horizon: 'week', goal: 'Show the next shuttle at Gate 4', from: '2026-12-07', to: '2026-12-13', evidence: [ev] } : null, month: null },
+    sources: [{ id: 's1', productId: 'shuttle', kind: 'transcript', title: 'Shuttle planning, 12 Dec', occurredOn: '2026-12-12', addedAt: '2026-12-12T09:00:00Z', lineCount: SHUTTLE_LINES.length, groomed }],
+    changes: groomed ? [change(2, 'Planned the Gate 4 arrival board from the shuttle call')] : [],
+  }
+  const notify: ProductState = {
+    product: { id: 'notify', name: 'Notify', vision: 'Messages that arrive.' },
+    items: [item('notify', 'sms', { title: 'SMS gateway v4 failover', status: 'done' }), item('notify', 'sms2', { title: 'SMS gateway', summary: 'Route through the provider gateway on 4G' }), item('notify', 'sms3', { title: 'Design SMS gateway', horizon: '2028-Q4' })],
+    plans: { week: null, month: null },
+    sources: [],
+    changes: [change(1, 'Moved the SMS gateway to done')],
+  }
+  const states = new Map([['shuttle', shuttle], ['notify', notify]])
+  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, 'folded')
+}
+const lines: Lines = (pid, sid) => (pid === 'shuttle' && sid === 's1' ? SHUTTLE_LINES : undefined)
+const ask = (query: string, here: string | null = null, scope: string | null = null) => ({ query, here, scope })
+
+describe('flaw 5: an exact phrase never loses to a fuzzy one', () => {
+  it('finds a line of a transcript nobody has groomed yet, first, going to the line', () => {
+    const rs = find(program(false), lines, ask('Gate 4'))
+    expect(rs[0]).toMatchObject({ group: 'quote', strength: 'exact', tier: 0, why: 'Exact phrase', dest: { to: 'line', productId: 'shuttle', sourceId: 's1', line: 4 } })
+    expect(rs[0].said).toMatchObject({ kind: 'line', text: LINE })
+    expect(LINE.slice(rs[0].said!.at, rs[0].said!.at + rs[0].said!.len)).toBe('Gate 4')
+    expect(rs[0].where).toContain('awaiting grooming')
+    // Nothing about an SMS gateway ranks as exact.
+    expect(rs.filter(r => r.tier === 0).every(r => !r.name.includes('SMS'))).toBe(true)
   })
-  it('ranks a card named by the query above a card that only quotes it', () => {
-    const hits = search(backlog([quoted, item('named', { title: 'Restart drops' })]), 'restart drops')
-    expect(hits.map(h => h.id).slice(0, 2)).toEqual(['i:named', 'i:queue'])
-    expect(hits[0].found).toBeUndefined()
+  it('after grooming, ranks the exact goal and the quote first, the quote going to the item that cites it', () => {
+    const rs = find(program(true), lines, ask('Gate 4'))
+    expect(rs.slice(0, 2).map(r => r.group)).toEqual(['goal', 'quote'])
+    expect(rs[0]).toMatchObject({ card: 'h:shuttle:week', strength: 'exact', said: { kind: 'goal' } })
+    expect(rs[1]).toMatchObject({ card: 'i:next-arrival', dest: { to: 'quote', id: 'i:next-arrival', sourceId: 's1', from: 4 } })
+    // The cited line is listed once, as its quote: no second row for the same line.
+    expect(rs.filter(r => r.passage?.sourceId === 's1' && r.passage.from === 4)).toHaveLength(1)
+    const sms = rs.filter(r => r.name.startsWith('SMS gateway'))
+    expect(sms.length).toBeGreaterThan(0)
+    expect(sms.every(r => r.tier > 0 && rs.indexOf(r) > 1)).toBe(true)
   })
-  it("finds a week's plan by its quote, on the horizon card", () => {
-    expect(search(backlog([item('a')], true), 'café menu')[0]).toMatchObject({ id: 'h:p:week', found: { kind: 'quote', from: 9 } })
+  it('tells "Gate 4" from "Gate 42": a number is a whole word', () => {
+    const rs = find(program(false), lines, ask('Gate 4'))
+    const g42 = rs.find(r => r.said?.text.includes('Gate 42'))
+    expect(g42?.strength).toBe('words')
+    expect(rs.indexOf(g42!)).toBeGreaterThan(0)
   })
-  // Round fourteen N7: a horizon found by its goal said nothing of why ("This month" for "sync").
-  it('finds a horizon by its goal, with the goal line', () => {
-    const hits = search(backlog([item('a')], true), 'ship it')
-    expect(hits.find(h => h.id === 'h:p:week')).toMatchObject({ found: { kind: 'goal', text: 'Ship it', at: 0, len: 7 } })
-    // A horizon found by its own name shows no goal line.
-    expect(search(backlog([item('a')], true), 'this week').find(h => h.id === 'h:p:week')?.found).toBeUndefined()
+  it("reads a card's place by whole words: 4 is not found in Q4 2028", () => {
+    const r = find(program(true), lines, ask('Gate 4')).find(x => x.card === 'i:sms3')
+    expect(r?.strength ?? 'none').not.toBe('words')
   })
-  it('finds an item by its summary, with the snippet', () => {
-    const hits = search(backlog([item('x', { title: 'Zzz', summary: 'Done when airplane-mode edits survive' })]), 'airplane')
-    expect(hits[0]).toMatchObject({ id: 'i:x', score: 5, found: { kind: 'summary', at: 10, len: 8 } })
+  it('ranks a finished item under an open one found as well', () => {
+    const rs = find(program(true), lines, ask('sms gateway'))
+    expect(rs.map(r => r.name).slice(0, 3)).toEqual(['SMS gateway', 'Design SMS gateway', 'SMS gateway v4 failover'])
   })
-  it('lists material by its title, on the product card', () => {
-    const hits = search(backlog([item('a')]), 'planning call')
-    expect(hits.find(h => h.found?.kind === 'source')).toMatchObject({ id: 'p:p', found: { sourceId: 's1', text: 'Planning call, 24 Nov', at: 0, len: 13 } })
+})
+
+describe('ranking: exact, then the product you are in, then all words, then the rest', () => {
+  it('lists a match in the product you are in before the same match elsewhere, and says why', () => {
+    const rs = find(program(true), lines, ask('gateway', 'notify'))
+    const top = rs[0]
+    expect(top.productId).toBe('notify')
+    expect(find(program(true), lines, ask('shuttle next', 'shuttle'))[0]).toMatchObject({ tier: 1, why: 'In Arrival Board, all words' })
   })
-  it('reads no evidence for a query under three letters', () => {
-    expect(search(backlog([quoted]), 're').some(h => h.found)).toBe(false)
+  it('never puts a match in the product you are in above an exact one elsewhere', () => {
+    const rs = find(program(true), lines, ask('Gate 4', 'notify'))
+    expect(rs[0].productId).toBe('shuttle')
+    expect(rs[0].tier).toBe(0)
+  })
+  it('says a match inside a word and a similar spelling are only possible, at the foot', () => {
+    const rs = find(program(true), lines, ask('ateway'))
+    expect(rs.length).toBeGreaterThan(0)
+    expect(rs.every(r => r.tier === 3 && r.why === 'Inside a word')).toBe(true)
+    const near = find(program(true), lines, ask('dsply nxt'))
+    expect(near[0]).toMatchObject({ name: 'Display next arrival', strength: 'near', why: 'Similar spelling' })
+    expect(sections(near).at(-1)!.word).toBe('Other possible matches')
+  })
+  it('names an exact title for what it is', () => {
+    expect(find(program(true), lines, ask('Notify'))[0]).toMatchObject({ card: 'p:notify', why: 'Exact title' })
+  })
+})
+
+describe('what search reaches', () => {
+  it('finds material by its title, going to its product', () => {
+    expect(find(program(false), lines, ask('shuttle planning'))[0]).toMatchObject({ group: 'meeting', dest: { to: 'source', id: 'p:shuttle', sourceId: 's1' } })
+  })
+  it('finds a change by its reason, going to the card it touched', () => {
+    const r = find(program(true), lines, ask('moved the sms')).find(x => x.group === 'change')
+    expect(r).toMatchObject({ dest: { to: 'change', productId: 'notify', seq: 1 }, card: 'p:notify' })
+  })
+  it('finds a product by its vision and an item by its summary', () => {
+    expect(find(program(true), lines, ask('riders always know'))[0]).toMatchObject({ group: 'goal', card: 'p:shuttle', said: { kind: 'vision' } })
+    expect(find(program(true), lines, ask('provider gateway')).find(r => r.card === 'i:sms2')).toMatchObject({ said: { kind: 'summary' } })
+  })
+  it('reads no lines, quotes, summaries or changes for a query under three letters', () => {
+    expect(find(program(true), lines, ask('ga')).some(r => r.said)).toBe(false)
+  })
+  it('finds nothing for an empty or blank query', () => {
+    expect(find(program(true), lines, ask(''))).toEqual([])
+    expect(find(program(true), lines, ask('   '))).toEqual([])
+  })
+  it('keeps to the product the scope names', () => {
+    const rs = find(program(true), lines, ask('gate', null, 'notify'))
+    expect(rs.length).toBeGreaterThan(0)
+    expect(rs.every(r => r.productId === 'notify')).toBe(true)
+  })
+  it('finds lines with accents folded, and lines not loaded yet are not guessed at', () => {
+    const café: Lines = (pid, sid) => (pid === 'shuttle' && sid === 's1' ? ['Le menu du Café'] : undefined)
+    expect(find(program(false), café, ask('cafe'))[0]).toMatchObject({ said: { at: 11, len: 4 } })
+    expect(find(program(false), () => undefined, ask('Gate 4')).some(r => r.group === 'quote')).toBe(false)
+  })
+})
+
+describe('sections', () => {
+  it('lists exact quotes first as "Exact quotes", a line with the words apart under Meetings, the possible matches last', () => {
+    const s = sections(find(program(false), lines, ask('Gate 4')))
+    expect(s[0].word).toBe('Exact quotes')
+    expect(s.find(x => x.section === 'meeting')?.results.some(r => r.said?.text.includes('Gate 42'))).toBe(true)
+    expect(s.findIndex(x => x.section === 'other')).toBe(s.some(x => x.section === 'other') ? s.length - 1 : -1)
   })
 })
