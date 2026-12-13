@@ -6,7 +6,8 @@
 // the map: a tap here goes to the card on the map (selected, its landing flown to behind the page), and Map shows it.
 // A swipe across a column's page goes to the column beside it; a strip of the place's neighbours sits under the page.
 import type { Horizon, Item, ProductState } from '../core/types.ts'
-import { endedText, horizonName, horizonOrder, planEnded, today } from '../core/horizon.ts'
+import { endedText, horizonName, horizonOrder, planEnded, sharedEnds, today } from '../core/horizon.ts'
+import { nameFrom, type Dep } from '../core/deps.ts'
 import { epicCopyId, horizonNodeId, horizonTone, itemId, productNodeId, windowText, type NodeData } from '../model.ts'
 import { saidOf } from '../trail.ts'
 import { symbolEl } from '../symbols.ts'
@@ -38,13 +39,12 @@ function byEpic(st: ProductState, items: Item[]): { epic: Item | null; items: It
   return [...epics.map(e => ({ epic: e, items: groups.get(e.id)! })), ...(groups.has(null) ? [{ epic: null, items: groups.get(null)! }] : [])]
 }
 
-const openIds = (st: ProductState) => new Set(st.items.filter(i => i.status === 'open').map(i => i.id))
+/** Where an item stands, read across every product (core/deps.ts standing): the answer the map and search give too. */
+const standing = (ctx: Ctx, st: ProductState, it: Item) => ctx.backlog.deps.standing(st.product.id, it.id)
 
 /** One item as a row: its diamond, its name, then what it waits on or blocks, and its quotes; the whole row opens it. */
 function itemRow(ctx: PlanCtx, st: ProductState, it: Item) {
-  const open = openIds(st)
-  const waits = it.status === 'open' ? it.blockedBy.filter(b => open.has(b)).length : 0
-  const blocks = it.status === 'open' ? st.items.filter(i => i.status === 'open' && i.blockedBy.includes(it.id)).length : 0
+  const s = standing(ctx, st, it), waits = s.waitsOn.length, blocks = s.holds.length
   const tone = it.status === 'done' ? 'done' : horizonTone(it.horizon)
   return h('li', null, h('button', { class: `plan-row${waits ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(it.id), onclick: () => ctx.planGo(itemId(it.id)) },
     h('span', { class: `plan-mark tone-${tone}`, 'aria-hidden': 'true' }, waits ? '🔒︎' : '◇'),
@@ -77,8 +77,8 @@ function groups(ctx: PlanCtx, st: ProductState, hz: Horizon | 'done', items: Ite
 }
 
 /** "3 items · 1 blocked": what a column holds and how much of it waits. */
-function tally(st: ProductState, items: Item[]) {
-  const open = openIds(st), blocked = items.filter(i => i.status === 'open' && i.blockedBy.some(b => open.has(b))).length
+function tally(ctx: Ctx, st: ProductState, items: Item[]) {
+  const blocked = items.filter(i => standing(ctx, st, i).waitsOn.length > 0).length
   return h('span', null, `${items.length} item${items.length === 1 ? '' : 's'}`, ' · ', h('span', { class: blocked ? 'plan-warn' : '' }, `${blocked} blocked`))
 }
 
@@ -103,7 +103,7 @@ function columnHead(ctx: PlanCtx, st: ProductState, d: NodeData, hz: Horizon | '
     h('div', { class: 'plan-kicker' }, h('span', null, product ? `${horizonName(hz as Horizon)}` : hz === 'done' ? 'Done' : horizonName(hz as Horizon)),
       plan ? h('span', { class: ended ? 'plan-stale' : 'plan-window' }, ended ? endedText(plan.to) : windowText(plan.from, plan.to)) : null),
     plan ? h('p', { class: 'plan-goal' }, plan.goal) : d.goal && hz !== 'done' ? h('p', { class: 'plan-goal quiet' }, d.goal) : null,
-    h('div', { class: 'plan-tally' }, tally(st, items),
+    h('div', { class: 'plan-tally' }, tally(ctx, st, items),
       next ? h('button', { class: 'plan-next', type: 'button', 'data-act': 'plan-next', 'data-node': next.id, onclick: () => ctx.planGo(next.id) }, `View ${next.kind === 'done' ? 'Done' : next.title.replace(/^This /, '').toLowerCase().replace(/^q/, 'Q').replace(/^later$/, 'Later')} →`) : null))
 }
 
@@ -141,18 +141,20 @@ function overview(ctx: PlanCtx, d: NodeData | null) {
 
 function portfolioPage(ctx: PlanCtx) {
   const bl = ctx.backlog, date = today()
+  // Plans that ran out on one day across products are said once, by the brief over the list (rank 20).
+  const shared = sharedEnds(bl.products.map(p => bl.states.get(p.id)?.plans.week), date)
   return [
     h('header', { class: 'plan-head' }, h('h2', { class: 'plan-title', tabindex: -1 }, 'Portfolio')),
     briefSection(asPlan(ctx), null),
     h('h3', { class: 'plan-label' }, `Products · ${bl.products.length}`),
     h('ul', { class: 'plan-rows products' }, ...bl.products.map(p => {
       const st = bl.states.get(p.id), n = bl.data[bl.tree.byId.get(productNodeId(p.id)) ?? 0]
-      const week = st?.plans.week, open = st ? openIds(st) : new Set<string>()
-      const blocked = st ? st.items.filter(i => i.status === 'open' && i.horizon === 'week' && i.blockedBy.some(b => open.has(b))).length : 0
+      const week = st?.plans.week
+      const blocked = st ? st.items.filter(i => i.horizon === 'week' && standing(ctx, st, i).waitsOn.length > 0).length : 0
       return h('li', null, h('button', { class: 'plan-row product', type: 'button', 'data-node': productNodeId(p.id), onclick: () => ctx.planGo(productNodeId(p.id)) },
         n?.mark ? symbolEl(n.mark.symbol, n.mark.accent) : h('span'),
         h('span', { class: 'plan-name' }, p.name, week ? h('span', { class: 'plan-sub' }, week.goal) : null),
-        h('span', { class: 'plan-meta' }, blocked ? h('span', { class: 'plan-warn' }, `${blocked} blocked`) : null, week && planEnded(week, date) ? h('span', { class: 'plan-stale' }, endedText(week.to).replace('Plan ended', 'Ended')) : null),
+        h('span', { class: 'plan-meta' }, blocked ? h('span', { class: 'plan-warn' }, `${blocked} blocked`) : null, week && planEnded(week, date) && !shared.has(week.to) ? h('span', { class: 'plan-stale' },endedText(week.to).replace('Plan ended', 'Ended')) : null),
         h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›')))
     })),
   ]
@@ -196,12 +198,11 @@ function epicPage(ctx: PlanCtx, st: ProductState, epic: Item) {
 }
 
 function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
-  const open = openIds(st)
-  const waits = it.blockedBy.map(b => st.items.find(i => i.id === b)).filter((b): b is Item => !!b)
-  const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
+  // Everything it names and everything it holds, in any product: another team's work is named with its product.
+  const s = standing(ctx, st, it), open = new Set(s.waitsOn)
   const epic = it.parentId ? st.items.find(e => e.id === it.parentId) : null
-  const link = (o: Item, warn: boolean) => h('li', null, h('button', { class: `plan-row${warn ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(o.id), onclick: () => ctx.planGo(itemId(o.id)) },
-    h('span', { class: 'plan-mark', 'aria-hidden': 'true' }, warn ? '🔒︎' : '◇'), h('span', { class: 'plan-name' }, o.title, o.status !== 'open' ? h('span', { class: 'plan-sub' }, o.status === 'done' ? 'Done' : 'Dropped') : null), h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›')))
+  const link = (o: Dep, warn: boolean) => h('li', null, h('button', { class: `plan-row${warn ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(o.it.id), onclick: () => ctx.planGo(itemId(o.it.id)) },
+    h('span', { class: 'plan-mark', 'aria-hidden': 'true' }, warn ? '🔒︎' : '◇'), h('span', { class: 'plan-name' }, nameFrom(st.product.id, o), o.it.status !== 'open' ? h('span', { class: 'plan-sub' }, o.it.status === 'done' ? 'Done' : 'Dropped') : null), h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›')))
   const where = it.status === 'open' ? horizonName(it.horizon) : it.status === 'done' ? 'Done' : 'Dropped'
   return [
     h('header', { class: 'plan-head' },
@@ -209,8 +210,8 @@ function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
         epic ? h('button', { class: 'link', type: 'button', 'data-node': itemId(epic.id), onclick: () => ctx.planGo(itemId(epic.id)) }, epic.title) : null),
       h('h2', { class: 'plan-title', tabindex: -1 }, it.title),
       h('p', { class: 'plan-summary' }, it.summary || 'No summary yet.')),
-    waits.length ? h('section', null, h('h3', { class: 'plan-label warn' }, `Waits on · ${waits.filter(w => open.has(w.id)).length} open`), h('ul', { class: 'plan-rows' }, ...waits.map(w => link(w, open.has(w.id))))) : null,
-    blocks.length ? h('section', null, h('h3', { class: 'plan-label' }, `Blocks · ${blocks.length}`), h('ul', { class: 'plan-rows' }, ...blocks.map(b => link(b, false)))) : null,
+    s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,
+    s.holds.length ? h('section', null, h('h3', { class: 'plan-label' }, `Blocks · ${s.holds.length}`), h('ul', { class: 'plan-rows' }, ...s.holds.map(b => link(b, false)))) : null,
     h('section', { class: 'plan-evidence' }, h('h3', { class: 'plan-label' }, `Evidence · ${it.evidence.length}`), saidTrail(ctx, st, saidOf(st.sources, it.evidence))),
     h('div', { class: 'plan-actions' },
       h('button', { type: 'button', 'data-act': 'plan-on-map', onclick: () => ctx.showMap(false) }, 'Show on map'),

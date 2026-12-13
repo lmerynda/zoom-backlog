@@ -23,13 +23,13 @@ export function visitSince(now = new Date().toISOString()): string | null {
   return since
 }
 
-const KIND_WORD = { chain: 'Waiting', blocked: 'Blocked', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
+const KIND_WORD = { risk: 'Blocked', move: 'Also frees work', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
 
 /** The brief's section, the products' list (`insideList`, a field) folded under it. */
 export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = today()): HTMLElement {
   const bl = ctx.backlog
   // The sample (sample.ts) is no product of yours: the brief never names it.
-  const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, date, visitSince())
+  const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps, date, visitSince())
   // A card the map does not draw as its own (folded inside its epic) is reached through its product.
   const go = (target: string) => ctx.fly(bl.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
   const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r =>
@@ -37,6 +37,7 @@ export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = to
       h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text))))) : null
   const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, `Products · ${bl.products.length}`), insideList) : null
   return h('section', { class: `brief${b.calm ? ' calm' : ''}`, 'aria-label': 'Weekly brief', 'data-short': b.short },
+    b.follow && h('div', { class: 'label brief-kicker' }, 'Best move today'),
     h('p', { class: 'brief-head' }, b.headline),
     // The chain on the map (ui/follow.ts): its cards lit, the rest faded, what to unblock first named; across teams too.
     b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency →'),

@@ -315,12 +315,13 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET') return send(res, 200, [...logs.values()].map(summaryOf))
       if (req.method === 'POST') {
         const b = JSON.parse((await readBody(req)).toString() || '{}')
-        if (!b.name?.trim()) throw new Refused(422, 'a product needs a name')
+        if (!b.name?.trim()) throw new Refused(422, 'Give the product a name.')
+        if (!b.vision?.trim()) throw new Refused(422, 'Say in a sentence what the product is for.')
         const id = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `p${logs.size + 1}`
         if (logs.has(id)) throw new Refused(422, `a product called ${id} exists`)
         // As server/store.ts: the slot after the last taken.
         const slot = Math.max(-1, ...[...logs.values()].map(l => l.product.slot)) + 1
-        const product = { id, name: b.name.trim(), vision: (b.vision ?? '').trim(), slot }
+        const product = { id, name: b.name.trim(), vision: b.vision.trim(), slot }
         logs.set(id, { product, changes: [] })
         for (const c of clients) c.write(`data: ${JSON.stringify({ products: true })}\n\n`)
         return send(res, 200, product)

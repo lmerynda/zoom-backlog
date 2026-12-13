@@ -57,3 +57,13 @@ export const dayText = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDate
 
 /** What a plan whose window is over says wherever it is shown: "Plan ended 6 Dec". */
 export const endedText = (to: string) => `Plan ended ${dayText(to)}`
+
+/**
+ * The days on which two or more of `plans` ended before `date` (Astra 6.3 review 2, rank 20): a programme whose plans ran
+ * out on one day is said once, by the portfolio's brief, not again on every product's face.
+ */
+export function sharedEnds(plans: readonly ({ to: string } | null | undefined)[], date: string): Set<string> {
+  const n = new Map<string, number>()
+  for (const p of plans) if (p && planEnded(p, date)) n.set(p.to, (n.get(p.to) ?? 0) + 1)
+  return new Set([...n].filter(([, k]) => k > 1).map(([d]) => d))
+}

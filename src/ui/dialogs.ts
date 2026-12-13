@@ -133,18 +133,23 @@ export function moveProductDialog(product: Product, products: readonly Product[]
 
 export function newProductDialog(done: (id: ProductId) => void) {
   const name = h('input', { name: 'name', type: 'text', required: true, placeholder: 'e.g. Harbor Notes' })
-  const vision = h('textarea', { name: 'vision', rows: 3, placeholder: 'One or two sentences on what this product is for.' })
+  const vision = h('textarea', { name: 'vision', rows: 3, required: true, placeholder: 'One or two sentences on what this product is for.' })
   const err = h('p', { class: 'form-error', role: 'alert' })
   const submit = h('button', { type: 'submit', 'data-act': 'save-product' }, 'Create product')
   const form = h('form', { method: 'dialog', class: 'form', novalidate: true },
-    h('label', null, 'Name', name), h('label', null, 'Vision', vision), err,
+    // Both are required, and say so before Create: the vision is what the product's face shows until it has a plan for the
+    // week, and what a groom pass weighs new material against (Astra 6.3 review 2, rank 18).
+    h('p', { class: 'muted form-note' }, 'Both are needed. The vision shows on the product until it has a plan for the week.'),
+    h('label', null, h('span', null, 'Name ', h('span', { class: 'req' }, 'required')), name),
+    h('label', null, h('span', null, 'Vision ', h('span', { class: 'req' }, 'required')), vision), err,
     h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Cancel')))
   const dlg = dialog('dlg-product', 'New product', form)
-  const missing = { name: () => !name.value.trim() }
+  const missing = { name: () => !name.value.trim(), vision: () => !vision.value.trim() }
   answered(form, err, missing)
   form.addEventListener('submit', async e => {
     e.preventDefault()
     if (missing.name()) { say(err, 'Give the product a name.', 'name'); name.focus(); return }
+    if (missing.vision()) { say(err, 'Say in a sentence what the product is for.', 'vision'); vision.focus(); return }
     submit.disabled = true
     try {
       const p = await api.createProduct(name.value.trim(), vision.value.trim())

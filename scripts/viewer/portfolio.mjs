@@ -2,7 +2,7 @@
 // 200%. Covers the weekly brief and its "Follow the dependency", ended plans, products keeping their slots through a
 // move and its Undo, and the header's main action. The page's clock is fixed from the fixture's week plan (it runs from
 // this Monday): on its last day it is current, the day after it has ended.
-const HEADLINE = 'Harbor Notes has two commitments waiting on "Persist the unsent edit queue to disk".'
+const HEADLINE = 'Finish "Persist the unsent edit queue to disk" in Harbor Notes: two commitments in Harbor Notes can start at once.'
 
 export default async function (t) {
   const to = (await t.api('/api/products/harbor')).plans.week.to
@@ -28,11 +28,11 @@ export default async function (t) {
     const phone = size === 'p390'
     if (phone) {
       const grip = (await page.locator('#grip-name').innerText()).trim()
-      t.check(`portfolio ${size}: the sheet's grip says what the brief counts`, /^Portfolio · (\d+ to look at|All clear)$/.test(grip), grip)
+      t.check(`portfolio ${size}: the sheet's grip says the brief's own first figure`, grip === 'Portfolio · 1 blocked this week', grip)
     }
     await t.details(page)
     const head = page.locator('.brief-head')
-    t.check(`portfolio ${size}: the brief leads with the chain most commitments wait on`, (await head.innerText()).trim() === HEADLINE, await head.innerText())
+    t.check(`portfolio ${size}: the brief leads with the best move today`, (await head.innerText()).trim() === HEADLINE, await head.innerText())
     const follow = page.locator('[data-act="follow-dependency"]')
     const fb = await follow.boundingBox()
     t.check(`portfolio ${size}: "Follow the dependency" is in view${phone ? ' and a finger wide' : ''}`, !!fb && fb.y + fb.height <= t.SIZES[size].viewport.height && (!phone || fb.height >= 44), JSON.stringify(fb))
@@ -61,7 +61,8 @@ export default async function (t) {
     const row = page.locator('.brief-row[data-kind="ended"]')
     t.check(`portfolio ${size}: ended week plans are one line of the brief`, (await row.count()) === 1 && (await row.innerText()).includes(`This week plans in three products ended ${day}`), (await row.count()) ? await row.innerText() : 'none')
     const text = (await page.evaluate(() => window.__zbText().map(x => x.text))).join(' | ')
-    t.check(`portfolio ${size}: each product's face says its plan ended`, text.split(`Ended ${day}`).length - 1 === 3, text.slice(0, 200))
+    // Every plan ran out on one day: the brief says it once, and no face repeats it (review 2, rank 20).
+    t.check(`portfolio ${size}: plans that ended on one day are said once, not again on each face`, !text.includes(`Ended ${day}`), text.slice(0, 200))
     await page.context().close()
   }
 
