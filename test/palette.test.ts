@@ -65,7 +65,7 @@ describe('every stylesheet speaks the one palette', () => {
   const sheets = [...readdirSync(join(root, 'src')).filter(f => f.endsWith('.css')).map(f => `src/${f}`), ...readdirSync(join(root, 'src', 'ui')).filter(f => f.endsWith('.css')).map(f => `src/ui/${f}`)]
 
   it('finds the panels\' own stylesheets', () => {
-    expect(sheets).toEqual(expect.arrayContaining(['src/style.css', 'src/trail.css', 'src/ui/search.css', 'src/ui/plan.css', 'src/ui/replay.css', 'src/ui/firstrun.css', 'src/ui/compare.css']))
+    expect(sheets).toEqual(expect.arrayContaining(['src/style.css', 'src/trail.css', 'src/ui/search.css', 'src/ui/plan.css', 'src/ui/replay.css', 'src/ui/firstrun.css', 'src/ui/compare.css', 'src/ui/follow.css']))
   })
 
   it('keeps none of the old palette\'s violet, slate or night', () => {
@@ -83,7 +83,7 @@ describe('every stylesheet speaks the one palette', () => {
 
   it('reads the panels the slices added', () => {
     const names = allPairs().map(p => p.name)
-    for (const where of ['the replay deck', 'search\'s results', 'Plan\'s page', 'the Why trail', 'the first-run panel', 'Compare', 'a pass card']) expect(names.some(n => n.endsWith(`on ${where}`))).toBe(true)
+    for (const where of ['the replay deck', 'search\'s results', 'Plan\'s page', 'the Why trail', 'the first-run panel', 'Compare', 'a pass card', 'the Follow panel']) expect(names.some(n => n.endsWith(`on ${where}`))).toBe(true)
   })
 })
 

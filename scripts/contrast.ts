@@ -138,13 +138,13 @@ export function colorMix(tone: number, p: number, rgba: string): { color: string
  * The panels the Astra 6.3 slices added, each in its own stylesheet: search, Plan, the pass cards and the replay deck,
  * the decision trail, first run and Compare. Their words on their own grounds, composited over what they lie on.
  */
-export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'compare', string>): Pair[] {
+export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'compare' | 'follow', string>): Pair[] {
   const v = cssTokens(page), c = (name: string) => v[name]
   const stage = over(c('stage'), 0), solid = over(c('solid'), 0), ground = over(c('panel-ground'), 0), panel = over(c('panel'), stage)
   const out: Pair[] = []
   const add = (name: string, fg: string, bg: number, need: 3 | 4.5) => out.push({ name, fg: over(fg, bg), bg, need })
   const words = (where: string, bg: number, which = ['text', 'title', 'dim']) => { for (const t of which) add(`--${t} on ${where}`, c(t), bg, 4.5) }
-  const { search, plan, replay, trail, firstrun, compare } = sheets
+  const { search, plan, replay, trail, firstrun, compare, follow } = sheets
   // Search: the panel is solid; a hovered result, a match marked in a result and a lit line in the preview
   words('search\'s results', solid)
   words('a hovered search result', over(backgroundOf(search, '.results li[role=option]:hover'), solid), ['title'])
@@ -186,13 +186,25 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   // Compare: a solid sheet; its quiet buttons
   words('Compare', solid, ['text', 'title', 'dim', 'warn'])
   words('a quiet Compare button', over(backgroundOf(compare, '#compare .quiet'), solid), ['title'])
+  // Follow blockers: its route panel and stops are solid, the first stop filled saffron; a cross-product mark hovered
+  words('the Follow panel', solid, ['text', 'title', 'dim', 'warn', 'done'])
+  add('the first stop\'s number on saffron', c('act-ink'), over(c('warn'), 0), 4.5)
+  // `color-mix(in srgb, var(--warn) p%, var(--solid))` on a rule with exactly this selector
+  const tint = (sel: string) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const m = follow.match(new RegExp(`${esc} \\{[^}]*color-mix\\(in srgb, var\\(--warn\\) (\\d+)%, var\\(--solid\\)\\)`))
+    if (!m) throw new Error(`no saffron tint for ${sel}`)
+    return mix(solid, over(c('warn'), 0), Number(m[1]) / 100)
+  }
+  add('a hovered Follow stop\'s number', c('warn'), tint('.follow-stop:hover'), 4.5)
+  add('a hovered cross-product mark', c('title'), tint('.cross-mark:hover'), 4.5)
   return out
 }
 
 export function allPairs(): Pair[] {
   const src = join(import.meta.dirname, '..', 'src'), read = (f: string) => readFileSync(join(src, f), 'utf8')
   const page = read('style.css')
-  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), compare: read('ui/compare.css') })]
+  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), compare: read('ui/compare.css'), follow: read('ui/follow.css') })]
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
