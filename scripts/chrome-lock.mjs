@@ -5,6 +5,7 @@
 import { mkdirSync, rmdirSync, statSync, utimesSync } from 'node:fs'
 
 const STALE_MS = 20 * 60_000, BEAT_MS = 5 * 60_000
+let held = false
 
 export async function holdChromeLock() {
   const lock = process.env.CHROME_LOCK
@@ -12,7 +13,7 @@ export async function holdChromeLock() {
     console.error('CHROME_LOCK is not set: name the lock folder shared by every browser run on this machine, or CHROME_LOCK=none to run without one.')
     process.exit(2)
   }
-  if (lock === 'none') return
+  if (lock === 'none' || held) return
   for (let waited = false; ; waited = true) {
     try { mkdirSync(lock); break } catch {
       try { if (Date.now() - statSync(lock).mtimeMs > STALE_MS) rmdirSync(lock) } catch { /* taken or gone meanwhile */ }
@@ -20,6 +21,7 @@ export async function holdChromeLock() {
       await new Promise(r => setTimeout(r, 3000))
     }
   }
+  held = true
   const beat = setInterval(() => { try { const t = new Date(); utimesSync(lock, t, t) } catch { /* gone */ } }, BEAT_MS)
   beat.unref()
   const free = () => { clearInterval(beat); try { rmdirSync(lock) } catch { /* already free */ } }
