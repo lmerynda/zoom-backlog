@@ -333,7 +333,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #welcome .teach-close { pointer-events: auto; position: relative; margin-left: 10px; padding: 0 6px; background: none; border: 0; color: var(--dim); font-size: 17px; line-height: 1; vertical-align: -1px; }
 #welcome .teach-close:hover { color: var(--title); }
 /* docked in one line (a phone, a short map), the words end in "…" and the close keeps its reach */
-@media (max-width: 699px) { #welcome { display: flex; align-items: center; overflow: visible; } #welcome > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 699px) { #welcome { display: flex; align-items: center; overflow: visible; } #welcome > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* its close sets no height of its own (its 17 px glyph made the line 22 px, 11 clear of the cards); its ::after keeps the target */
+  #welcome .teach-close { margin-block: -3px; } }
 /* its touch target reaches past the line's own height (44 px on a phone), over nothing a tap needs */
 #welcome .teach-close::after { content: ""; position: absolute; inset: -14px -8px; }
 /* a lesson after the first-visit line (.hint) shows on a short map too, docked over its top as a phone's line is */

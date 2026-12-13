@@ -2469,6 +2469,8 @@ try {
     }
 
     // K1: wheeling in on a card, the place only ever goes deeper (no flip out to the portfolio and back); a drag holds it.
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:sync-queue'], [{ width: 1920, height: 1080 }, 'i:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
       const p = await open5(vp)
       let t = target
@@ -2828,7 +2830,9 @@ try {
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
-      const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
+      // The phone's sheet now lies over the map (Astra 6.3 proposal K), so its notice is in the sheet wherever that lies; at
+      // 200% the Details pane is forward, and the notice stands at the pane's top, over it.
+      const where = vp.width < 700 && n.sheet ? n.home === 'dock' : vp.height < 600 ? n.inStage && n.hit.every(h => h === 'dock') : n.inStage && n.hit.length === 0
       check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" Undo' (no "·" before its button: round fifteen N5) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('" Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
@@ -2871,7 +2875,7 @@ try {
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
       const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
-      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) }
+      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } else if (vp.height < 600) await p.locator('#modebar [data-pane="details"]').click()
       const since = await lastSeq()
       await p.locator('#details [data-act="done"]').click()
       const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
