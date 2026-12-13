@@ -117,8 +117,82 @@ export function pagePairs(css: string): Pair[] {
   return out
 }
 
+/** The background a rule with exactly this selector sets in a stylesheet (the first one that sets it). */
+export function backgroundOf(sheet: string, selector: string): string {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const m = sheet.match(new RegExp(`(?:^|[}\\n,])\\s*${esc}\\s*\\{[^}]*?background: (rgba\\([^)]*\\)|#[0-9a-f]{6}|var\\(--[\\w-]+\\))`, 'i'))
+  if (!m) throw new Error(`no background for ${selector}`)
+  return m[1]
+}
+
+/** CSS `color-mix(in srgb, <tone> p, <rgba>)`: premultiplied, as browsers mix a translucent colour. */
+export function colorMix(tone: number, p: number, rgba: string): { color: string } {
+  const m = rgba.match(/^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/)
+  if (!m) throw new Error(`not an rgba(): ${rgba}`)
+  const a2 = Number(m[4]), alpha = p + (1 - p) * a2
+  const ch = (shift: number, k: number) => Math.round((p * ((tone >> shift) & 255) + (1 - p) * a2 * Number(m[k])) / alpha)
+  return { color: `rgba(${ch(16, 1)}, ${ch(8, 2)}, ${ch(0, 3)}, ${alpha})` }
+}
+
+/**
+ * The panels the Astra 6.3 slices added, each in its own stylesheet: search, Plan, the pass cards and the replay deck,
+ * the decision trail, first run and Compare. Their words on their own grounds, composited over what they lie on.
+ */
+export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'compare', string>): Pair[] {
+  const v = cssTokens(page), c = (name: string) => v[name]
+  const stage = over(c('stage'), 0), solid = over(c('solid'), 0), ground = over(c('panel-ground'), 0), panel = over(c('panel'), stage)
+  const out: Pair[] = []
+  const add = (name: string, fg: string, bg: number, need: 3 | 4.5) => out.push({ name, fg: over(fg, bg), bg, need })
+  const words = (where: string, bg: number, which = ['text', 'title', 'dim']) => { for (const t of which) add(`--${t} on ${where}`, c(t), bg, 4.5) }
+  const { search, plan, replay, trail, firstrun, compare } = sheets
+  // Search: the panel is solid; a hovered result, a match marked in a result and a lit line in the preview
+  words('search\'s results', solid)
+  words('a hovered search result', over(backgroundOf(search, '.results li[role=option]:hover'), solid), ['title'])
+  words('a matched word in a result', over(backgroundOf(search, '.results .r-snip mark, #search .preview mark'), solid), ['title'])
+  words('a matched word in a quote or line', over(backgroundOf(search, '.results .r-snip.in-quote mark, .results .r-snip.in-line mark, #search .preview .pv-lines mark, #search .preview .pv-quote mark'), solid), ['title'])
+  const pv = over(backgroundOf(search, '.pv-lines'), ground)
+  words('the preview\'s lines', pv, ['text', 'dim'])
+  words('the preview\'s matching line', over(backgroundOf(search, '.pv-lines li.hit'), pv), ['title'])
+  add('the preview\'s lilac rule', c('quote'), pv, 3)
+  words('a found source in Details', over(backgroundOf(search, '.sources button.found'), ground), ['text', 'title'])
+  // Plan: a solid page; a neighbour's tile
+  words('Plan\'s page', solid, ['text', 'title', 'dim', 'warn', 'quote'])
+  words('a neighbour\'s tile in Plan', over(backgroundOf(plan, '.plan-tile'), solid), ['title'])
+  // A groom pass: its card in the log, the changes under it, a word as it lands; the deck replaying it; its callout
+  const pass = over(backgroundOf(replay, 'li.pass'), ground)
+  words('a pass card', pass, ['text', 'title', 'dim', 'warn'])
+  words('a change in a pass card', over(backgroundOf(replay, 'ol.pass-changes .change'), pass))
+  add('a word as it lands in the log', c('title'), over(replay.match(/@keyframes word-land \{ 0%, 35% \{ background: (rgba\([^)]*\))/)![1], ground), 4.5)
+  const deck = over(backgroundOf(replay, '#replay'), stage)
+  words('the replay deck', deck, ['text', 'title', 'dim', 'month'])
+  words('the replay deck\'s summary', over(backgroundOf(replay, '.replay-sum'), deck))
+  words('a replay callout', over(backgroundOf(replay, '.replay-callout'), stage), ['text', 'title'])
+  for (const t of ['week', 'month', 'quarter', 'later', 'done']) {
+    const ghost = over(colorMix(over(c(t), 0), 0.16, replay.match(/\.ghost \{[^}]*color-mix\(in srgb, var\(--to\) 16%, (rgba\([^)]*\))\)/)![1]).color, stage)
+    add(`a moving card's name over the stage (going to ${t})`, c('title'), ghost, 4.5)
+    add(`a moving card's edge (going to ${t})`, c(t), stage, 3)
+    add(`a landed card's route (to ${t})`, c('title'), over(backgroundOf(replay, '.ghost.landed .route, .ghost.still .route'), stage), 4.5)
+  }
+  for (const t of TONES) add(`a word a pass marked on a ${t} card's name`, c('title'), over(backgroundOf(replay, '.wordmark span'), cardFill(COLORS[t], { container: false, open: 0, hot: false })), 4.5)
+  words('the pass chip', panel, ['text', 'title', 'month'])
+  // The decision trail: its card is solid, the map veiled behind it; a cited line someone refers to, hovered
+  words('the Why trail', solid, ['text', 'title', 'dim', 'quote'])
+  words('a hovered cited line', over(backgroundOf(trail, '.lines li.cited.referenced:hover'), solid), ['title'])
+  // First run: its panel is solid; the drop field and its quiet buttons
+  words('the first-run panel', solid, ['text', 'title', 'dim', 'quote'])
+  words('the first-run drop field', over(backgroundOf(firstrun, '.fr-drop'), solid), ['text', 'dim'])
+  words('a quiet first-run button', over(backgroundOf(firstrun, '#firstrun .quiet'), solid), ['text'])
+  words('the origins\' Done button', over(backgroundOf(firstrun, '.origin-head .quiet'), panel), ['title'])
+  // Compare: a solid sheet; its quiet buttons
+  words('Compare', solid, ['text', 'title', 'dim', 'warn'])
+  words('a quiet Compare button', over(backgroundOf(compare, '#compare .quiet'), solid), ['title'])
+  return out
+}
+
 export function allPairs(): Pair[] {
-  return [...canvasPairs(), ...pagePairs(readFileSync(join(import.meta.dirname, '..', 'src', 'style.css'), 'utf8'))]
+  const src = join(import.meta.dirname, '..', 'src'), read = (f: string) => readFileSync(join(src, f), 'utf8')
+  const page = read('style.css')
+  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), compare: read('ui/compare.css') })]
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {

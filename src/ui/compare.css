@@ -8,7 +8,7 @@
 .cmp-pair { margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .cmp-pair b { color: var(--title); }
 .cmp-pair select { background: var(--solid); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; color: var(--title); font-weight: 600; }
-#compare .quiet { background: rgba(148, 163, 184, 0.1); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; color: var(--title); }
+#compare .quiet { background: rgba(150, 170, 200, 0.1); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; color: var(--title); }
 .cmp-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
 .cmp-grid { display: grid; width: max-content; min-width: 100%; align-items: stretch; }
 /* the product names hold the left edge as the calendar scrolls under them */
@@ -25,7 +25,7 @@
 .cmp-product span { font-family: var(--mono); font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
 .cmp-product[data-row="pinned"], .cmp-cell[data-row="pinned"] { border-top: 1px solid var(--line); }
 .cmp-cell { display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 14px; min-width: 0; border-left: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
-.cmp-cell.k-gap { background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(148, 163, 184, 0.04) 8px 16px); }
+.cmp-cell.k-gap { background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(150, 170, 200, 0.04) 8px 16px); }
 .cmp-goal { margin: 0 0 2px; padding-left: 8px; border-left: 2px solid var(--c); color: var(--title); font-size: 13px; line-height: 1.35; }
 .cmp-none { margin: 0; color: var(--dim); font-size: 12px; }
 .cmp-card { display: grid; gap: 1px; text-align: left; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--c) 9%, var(--solid)); border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); color: var(--text); }

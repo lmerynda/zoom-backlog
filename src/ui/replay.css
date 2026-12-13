@@ -24,26 +24,26 @@ ul.plus li.more { display: block; grid-column: 1 / -1; padding-left: 18px; font-
 .pass-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; flex-wrap: wrap; }
 .pass-foot > .muted { margin-right: auto; font-family: var(--mono); font-size: 11.5px; }
 .pass-foot button[data-act="review"] { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; font-weight: 600; }
-.pass-foot button[data-act="review"]:hover { background: #fff; }
+.pass-foot button[data-act="review"]:hover { background: var(--focus); }
 ol.pass-changes { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(166, 172, 255, 0.3); }
 ol.pass-changes[hidden] { display: none; }
-ol.pass-changes .change { background: rgba(4, 6, 12, 0.35); }
+ol.pass-changes .change { background: rgba(2, 4, 8, 0.35); }
 .change-foot .effect { margin-right: auto; color: var(--dim); font-size: 12px; line-height: 1.35; }
 /* A live change's words, as they land: only the words a rename added are lit in the log, for the glow's length. */
 .change.fresh .diff ins, li.pass.fresh .diff ins { animation: word-land 3s ease-out both; }
-@keyframes word-land { 0%, 35% { background: rgba(85, 223, 203, 0.42); color: #fff; } 100% { background: rgba(150, 170, 200, 0.22); } }
-@media (prefers-reduced-motion: reduce) { .change.fresh .diff ins, li.pass.fresh .diff ins { animation: none; background: rgba(85, 223, 203, 0.32); } }
+@keyframes word-land { 0%, 35% { background: rgba(238, 243, 250, 0.3); color: var(--title); } 100% { background: rgba(150, 170, 200, 0.22); } }
+@media (prefers-reduced-motion: reduce) { .change.fresh .diff ins, li.pass.fresh .diff ins { animation: none; background: rgba(238, 243, 250, 0.26); } }
 
 /* ---- live marks over the map (ui/livemark.ts): a rename's added words, a moved card's travel ---- */
 .livemarks { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
-.wordmark span { position: absolute; border-radius: 3px; background: rgba(85, 223, 203, 0.2); box-shadow: inset 0 -2px 0 var(--week); }
-.ghost { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px; overflow: hidden; border-radius: 8px; border: 1.5px solid var(--to); background: color-mix(in srgb, var(--to) 16%, rgba(4, 6, 12, 0.7)); color: var(--title); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); line-height: 1.2; }
+.wordmark span { position: absolute; border-radius: 3px; background: rgba(238, 243, 250, 0.16); box-shadow: inset 0 -2px 0 var(--fresh); }
+.ghost { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px; overflow: hidden; border-radius: 8px; border: 1.5px solid var(--to); background: color-mix(in srgb, var(--to) 16%, rgba(2, 4, 8, 0.7)); color: var(--title); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); line-height: 1.2; }
 .ghost b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ghost .route { font: 0.8em var(--mono); color: var(--to); white-space: nowrap; }
 /* Landed, the ghost is the card's outline with where it came from hung under it, clear of the card's own words. */
 .ghost.landed, .ghost.still { background: none; box-shadow: none; overflow: visible; }
 .ghost.landed b, .ghost.still b { visibility: hidden; }
-.ghost.landed .route, .ghost.still .route { position: absolute; top: calc(100% + 4px); left: -1px; font-size: 11px; background: rgba(4, 6, 12, 0.92); border: 1px solid var(--to); padding: 1px 6px; border-radius: 5px; }
+.ghost.landed .route, .ghost.still .route { position: absolute; top: calc(100% + 4px); left: -1px; font-size: 11px; background: rgba(2, 4, 8, 0.92); border: 1px solid var(--to); padding: 1px 6px; border-radius: 5px; }
 
 /* ---- the groomer at work, then its pass ready for review (ui/passlive.ts) ---- */
 #pass-chip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 5px 6px 5px 12px; background: var(--panel); border: 1px solid rgba(166, 172, 255, 0.45); border-radius: 999px; color: var(--title); font-size: 13px; backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
@@ -59,7 +59,7 @@ ol.pass-changes .change { background: rgba(4, 6, 12, 0.35); }
 /* ---- the replay deck and the callout beside the changed card (ui/replay.ts) ---- */
 #log-title + #btn-rewind { margin: -4px 0 10px; }
 #btn-rewind[hidden] { display: none; }
-#replay { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; width: min(680px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 10px 14px 12px; background: rgba(11, 16, 25, 0.94); border: 1px solid rgba(166, 172, 255, 0.4); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); backdrop-filter: blur(12px); font-size: 13px; }
+#replay { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; width: min(680px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 10px 14px 12px; background: rgba(17, 27, 42, 0.94); border: 1px solid rgba(166, 172, 255, 0.4); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); backdrop-filter: blur(12px); font-size: 13px; }
 #replay[hidden] { display: none; }
 .replay-head { display: flex; align-items: center; gap: 8px; }
 .replay-tag { font: 700 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--month); }
@@ -92,7 +92,7 @@ ol.pass-changes .change { background: rgba(4, 6, 12, 0.35); }
 .tick.groomer { background: rgba(166, 172, 255, 0.7); }
 .tick.past { background: var(--title); }
 .tick.undone { height: 3px; top: -6px; }
-.replay-callout { position: absolute; left: 0; top: 0; z-index: 5; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: rgba(4, 6, 12, 0.92); border: 1px solid rgba(196, 181, 253, 0.45); color: var(--text); font-size: 12.5px; line-height: 1.35; pointer-events: none; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45); transition: transform 0.25s ease-out; }
+.replay-callout { position: absolute; left: 0; top: 0; z-index: 5; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: rgba(2, 4, 8, 0.92); border: 1px solid rgba(201, 181, 255, 0.45); color: var(--text); font-size: 12.5px; line-height: 1.35; pointer-events: none; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45); transition: transform 0.25s ease-out; }
 .replay-callout[hidden] { display: none; }
 .replay-callout b { display: block; margin-bottom: 1px; color: var(--quote); font: 600 11px var(--mono); }
 .replay-callout .to { display: block; margin-top: 2px; color: var(--week); font: 11px var(--mono); }

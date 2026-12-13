@@ -55,9 +55,35 @@ describe('saffron is reserved for obstacles', () => {
     const v = cssTokens(css)
     expect(over(v.warn, 0)).toBe(COLORS.warn)
     expect(Object.entries(v).filter(([, c]) => c === v.warn).map(([k]) => k).sort()).toEqual(['in', 'warn'])
-    const files = ['src/style.css', 'index.html', ...readdirSync(join(root, 'src')).filter(f => f.endsWith('.ts')).map(f => `src/${f}`), ...readdirSync(join(root, 'src', 'ui')).map(f => `src/ui/${f}`)]
+    const files = ['index.html', ...readdirSync(join(root, 'src')).filter(f => /\.(ts|css)$/.test(f)).map(f => `src/${f}`), ...readdirSync(join(root, 'src', 'ui')).map(f => `src/ui/${f}`)]
     const amber = files.filter(f => /#fbbf24|251,\s*191,\s*36|#ffbd59|255,\s*189,\s*89/i.test(readFileSync(join(root, f), 'utf8').replace(/--(warn|in): #ffbd59;/g, '')))
     expect(amber).toEqual([])
+  })
+})
+
+describe('every stylesheet speaks the one palette', () => {
+  const sheets = [...readdirSync(join(root, 'src')).filter(f => f.endsWith('.css')).map(f => `src/${f}`), ...readdirSync(join(root, 'src', 'ui')).filter(f => f.endsWith('.css')).map(f => `src/ui/${f}`)]
+
+  it('finds the panels\' own stylesheets', () => {
+    expect(sheets).toEqual(expect.arrayContaining(['src/style.css', 'src/trail.css', 'src/ui/search.css', 'src/ui/plan.css', 'src/ui/replay.css', 'src/ui/firstrun.css', 'src/ui/compare.css']))
+  })
+
+  it('keeps none of the old palette\'s violet, slate or night', () => {
+    // #c4b5fd violet, #94a3b8 slate, the old stage and bar: the cartography palette's lilac, steel and midnight replace them
+    const old = /196,\s*181,\s*253|#c4b5fd|148,\s*163,\s*184|#94a3b8|\b4,\s*6,\s*12\b|11,\s*16,\s*25|#22d3ee|#a78bfa|#fff\b|#ffffff\b/i
+    expect(sheets.filter(f => old.test(readFileSync(join(root, f), 'utf8').replace(/--focus: #ffffff;/, '')))).toEqual([])
+  })
+
+  it('marks a live change in the change colour, never in a horizon\'s', () => {
+    const replay = readFileSync(join(root, 'src', 'ui', 'replay.css'), 'utf8')
+    expect(replay).toMatch(/\.wordmark span \{[^}]*var\(--fresh\)/)
+    expect(replay).not.toMatch(/\.wordmark span \{[^}]*var\(--week\)/)
+    expect(replay.match(/@keyframes word-land \{[^}]*\}/)![0]).toContain('238, 243, 250')
+  })
+
+  it('reads the panels the slices added', () => {
+    const names = allPairs().map(p => p.name)
+    for (const where of ['the replay deck', 'search\'s results', 'Plan\'s page', 'the Why trail', 'the first-run panel', 'Compare', 'a pass card']) expect(names.some(n => n.endsWith(`on ${where}`))).toBe(true)
   })
 })
 
