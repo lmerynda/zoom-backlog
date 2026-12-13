@@ -4,7 +4,7 @@
  * restyle of blockers restyles the route. Cross-product markers (src/ui/crossmarks.ts) and the disappearing lock
  * (src/ui/unlock.ts) share it.
  */
-#follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+#follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
 /* on a phone it lies over the page from the map's top down, its sheet too, under the reader */
 #follow.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
 .follow-map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
