@@ -265,11 +265,11 @@ export class SearchBox {
     if (d.to === 'change') { this.host.go(d.id); this.host.change(d.productId, d.seq); return }
     if (d.to === 'line') { this.host.go(d.id); this.host.read(d.productId, d.sourceId, { sourceId: d.sourceId, from: d.line, to: d.line, quote: d.quote }, true); return }
     markFound(d.id, d.sourceId, d.to === 'quote' ? d.from : null)
-    // On a phone, Details is in the sheet: it opens first, so the quote or the material's button is in sight there (and
-    // when the reader closes). (The page's layout module is loaded here, not at the top: it reads the page as it loads,
-    // and search's own tests have none.)
-    const { openSheet } = await import('./layout.ts')
-    if (this.host.phone()) openSheet('details')
+    // On a phone, Details is in the sheet, and at 200% a pane behind the map: it opens first, so the quote or the
+    // material's button is in sight there (and when the reader closes). (The page's layout module is loaded here, not at
+    // the top: it reads the page as it loads, and search's own tests have none.)
+    const { openSheet, ZOOMED } = await import('./layout.ts')
+    if (this.host.phone() || matchMedia(ZOOMED).matches) openSheet('details')
     this.host.go(d.id)
     // A quote found goes to the quote: its button whole in sight in Details and focused, so Enter opens the cited line.
     if (d.to === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
