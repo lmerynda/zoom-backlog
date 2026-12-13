@@ -4,6 +4,7 @@ import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { endedText, horizonName, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
+import { briefSection } from './brief.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -410,10 +411,9 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'),
-      h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
-      ...nodes([inside(ctx, bl.data[0])]))
-    if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
+    // The weekly brief in place of a directory: what needs attention first, the products folded under it.
+    if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), briefSection(ctx, inside(ctx, bl.data[0])))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined

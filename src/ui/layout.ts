@@ -61,16 +61,16 @@ function placeNote() {
 }
 grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
 
-// The grip names what Details shows: the selected card, or the portfolio with how many products it holds, so a
-// phone that shows two of three knows more lie below.
+// The grip names what Details shows: the selected card, or the portfolio with what its weekly brief counts
+// ("Portfolio · 3 things to look at", "Portfolio · All clear"), so the sheet says whether it is worth opening.
 const details = $('details')
 const name = () => {
   const t = details.querySelector('.title')
   const input = t?.querySelector('input')
   const words = (input ? input.value : t?.textContent)?.trim() || 'Portfolio'
-  // Only the portfolio's Inside list holds products.
-  const n = details.querySelectorAll('.inside [data-node^="p:"]').length
-  const said = n ? `Portfolio · ${n} ${n === 1 ? 'product' : 'products'}` : words
+  // Only the portfolio's Details holds the brief.
+  const short = details.querySelector<HTMLElement>('.brief')?.dataset.short
+  const said = short ? `Portfolio · ${short}` : words
   if (gripName.textContent !== said) gripName.textContent = said
   // And what it is and where ("Item, Later"), as the grip's description.
   $('grip-says').textContent = details.dataset.says ?? ''
