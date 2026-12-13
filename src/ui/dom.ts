@@ -66,6 +66,8 @@ export interface Ctx {
   historyOpen(productId: ProductId): boolean
   /** Unfolds (or folds) product `productId`'s Done in place: unfolded, the view goes to it. */
   setHistory(productId: ProductId, open: boolean): void
+  /** Follow blockers (src/ui/follow.ts): the route through item card `nodeId` on the map, across products with `across`. */
+  follow(nodeId: string, across?: boolean): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

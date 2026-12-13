@@ -45,7 +45,8 @@ interface Item {
   kind: 'epic' | 'item'
   title: string; summary: string                    // summary: what done looks like, two or three sentences
   horizon: Horizon; status: Status; rank: number    // rank orders siblings within a horizon
-  blockedBy: ItemId[]                               // drawn as edges between cards
+  blockedBy: ItemRef[]                              // what it waits on: an id in this product, or another
+                                                    // product's item as "<productId>/<itemId>" (core/deps.ts)
   evidence: Evidence[]
 }
 
@@ -87,7 +88,8 @@ skips the change table breaks undo silently. The log-only shape makes that state
 ## One writer
 The server is the only process that writes the logs. The app and the groomer both go through its HTTP API, so edits
 from the page and from a groom pass cannot interleave inside a file. The API validates every change at the boundary:
-ids exist, evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
+ids exist (a blockedBy naming another product's item names one that exists there, and no cycle of blockers runs
+through any products), evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
 and statuses are known values, and `before` matches current state (so a groomer working from stale state is refused
 and re-reads instead of overwriting the user's edit).
 
@@ -101,7 +103,8 @@ reading order, unique; the server refuses to start on a file without them and na
 
 ## The groomer
 A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
-`state <product>`, `sources <product> --ungroomed`, `apply <product> <change.json>`. A pass reads new material and the
+`state <product>`, `sources <product> --ungroomed`, `apply <product> <change.json>`, and `find <words>` (items in every
+product with the ref another product's blockedBy names them by). A pass reads new material and the
 current backlog, then writes one change per decision (create, reword, merge, move between horizons, set the week and
 month goals), each with evidence and a reason, and finally marks the sources groomed. Triggering it on a schedule is
 standing automation and waits for the user's go.
@@ -224,6 +227,39 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
 - **A citation's address**: while the reader shows a citation the address carries it after the place,
   `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
   line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
+
+## Dependencies (Astra 6.3, proposal D, ranks 7 and 8)
+An item's `blockedBy` names what it waits on: an item of its product by id, or another product's item as
+`<productId>/<itemId>` (a **cross-product link**). One graph over every product (`src/core/deps.ts`) answers who waits on
+whom both ways; a card's lock and "blocked by N", the portfolio's "2 blocked" and the brief's chains count open blockers
+in any product, so the brief follows a commitment into the team it waits on ("Atlas Identity has one commitment waiting
+on "Document ledger" in Atlas Payments.").
+- **Follow blockers** (Details' button on an item in a chain, B on a selected item, the brief's "Follow the dependency →";
+  `src/ui/follow.ts`): the route through the item is the first open items to unblock (the open items it waits on, through
+  any number of links, that wait on nothing open; itself when it waits on nothing) and every open item waiting on them,
+  in order upstream first. Everything else recedes under a veil (about a fifth of its strength) with the route's cards
+  cut out of it; the camera fits the route's cards in the map's part the panel leaves clear (a card at most 320 px wide,
+  so none opens into its face); a line in the blocker colour runs through large numbered stops on each card's left edge
+  (a stop selects its item, the route staying; stops sharing a card too small for them are one, "1 · 4 · 5"), the first
+  item's filled and its card ringed; where the route spans places too far apart for its items to read at once
+  (This week and This month), the stops sit on the cards holding them. On a map narrower than 700 px beside Details (200%) the panel takes Details' place
+  and the whole map is the route's; on a phone it is the sheet under the map. The panel says FIRST
+  UNBLOCK THIS and the item, its latest quote (one click opens the reader at its line), how each stop stands ("Waiting
+  on Design slotting", "Start here") and "2 downstream commitments affected". Within a product a link to another
+  product's item is not followed but named under Other teams ("Pilot token exchange waits on Atlas Payments: Document
+  ledger ↗", a click travels there), and **Follow across products** draws the whole route at portfolio scale, the stops
+  on the products holding them. Escape, B again or Exit route restores the view it was opened over (place and selection).
+  A live change reads the route again where it is: the camera stays, and Mark done of its first item moves FIRST UNBLOCK
+  THIS on to the next. Reduced motion: nothing draws in.
+- **A cross-product link on the map** (`src/ui/crossmarks.ts`): never an arrow across the portfolio. On a card drawn as
+  itself 170 px wide or more, a named destination sits on its foot at the right: "waits on Atlas Payments: Document
+  ledger ↗" (or "blocks …"; the product alone where the item's name does not fit, "+1" for more), a click going there.
+  It hides while a route or a trail is laid out.
+- **The disappearing lock** (`src/ui/unlock.ts`): when a blocker is marked done (by you, the groomer or any client), a
+  line in the blocker colour traces forward from it to each open item that waited on it; the lock on one with no other
+  open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
+  quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
+  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what

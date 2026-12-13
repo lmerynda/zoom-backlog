@@ -1331,6 +1331,17 @@ export class Renderer {
     return l.lines
   }
 
+  /** Where card `id`'s own icon (beside its name: a lock while it is blocked) was drawn on the last frame, in stage px; null where none was (ui/unlock.ts). */
+  iconRect(id: string): [number, number, number, number] | null {
+    const i = this.tree.byId.get(id)
+    if (i == null) return null
+    for (const role of ['icon', 'oicon', 'hicon', 'sicon', 'peek']) {
+      const s = this.iconSprites.get(`${i}|${role}`)
+      if (s && this.shown.includes(s)) return [s.x, s.y, s.width, s.height]
+    }
+    return null
+  }
+
   /** Draws a glyph `size` local units square at (lx, ly) of a card. */
   private icon(i: number, role: string, glyph: Glyph, color: number, o: Box & { lx: number; ly: number; size: number }) {
     const px = o.size * o.k

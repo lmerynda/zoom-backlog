@@ -5,6 +5,7 @@
 import type { Item, Product, ProductId, ProductState } from './core/types.ts'
 import { dayText, horizonName, planEnded } from './core/horizon.ts'
 import { horizonNodeId, itemId } from './model.ts'
+import { Deps, depKey, openBlockerCount, type Dep } from './core/deps.ts'
 
 /** One open item, with its product. */
 export interface Ref { productId: ProductId; product: string; id: string; title: string; horizon: Item['horizon'] }
@@ -25,7 +26,7 @@ export interface Brief {
   /** The one sentence said first: the top chain, else the calm state. */
   headline: string
   /** The headline's action: the upstream item to go to ("Follow the dependency"); null when calm. */
-  follow: { target: string; title: string } | null
+  follow: { target: string; title: string; across: boolean } | null
   /** The other things that need attention, most pressing first, at most `MAX_ROWS`. */
   rows: Row[]
   /** Nothing is blocked and no plan has ended: an ordinary day. */
@@ -53,25 +54,25 @@ const ref = (st: ProductState, it: Item): Ref => ({ productId: st.product.id, pr
  * by the upstream's title. A cycle of blockers has no such item and is left out.
  */
 export function chains(states: Iterable<ProductState>): Chain[] {
-  const byId = new Map<string, { st: ProductState; it: Item }>()
   const all = [...states]
-  for (const st of all) for (const it of st.items) byId.set(it.id, { st, it })
-  const openOf = (it: Item) => it.blockedBy.map(b => byId.get(b)).filter((x): x is { st: ProductState; it: Item } => !!x && x.it.status === 'open')
+  // Blockers in another product are followed too (core/deps.ts): a commitment waiting on another team is in its chain.
+  const deps = new Deps(all)
   const groups = new Map<string, Chain>()
   for (const st of all) for (const it of st.items) {
-    if (it.status !== 'open' || (it.horizon !== 'week' && it.horizon !== 'month') || !openOf(it).length) continue
+    const d = deps.find(st.product.id, it.id)!
+    if (it.status !== 'open' || (it.horizon !== 'week' && it.horizon !== 'month') || !deps.openBlockers(d).length) continue
     // The roots above it: walked once each, a cycle stopped by `seen`.
-    const seen = new Set([it.id]), roots = new Map<string, { st: ProductState; it: Item }>()
-    const walk = (x: { st: ProductState; it: Item }) => {
-      const up = openOf(x.it)
-      if (!up.length) { roots.set(x.it.id, x); return }
-      for (const u of up) if (!seen.has(u.it.id)) { seen.add(u.it.id); walk(u) }
+    const seen = new Set([depKey(d)]), roots = new Map<string, Dep>()
+    const walk = (x: Dep) => {
+      const up = deps.openBlockers(x)
+      if (!up.length) { roots.set(depKey(x), x); return }
+      for (const u of up) if (!seen.has(depKey(u))) { seen.add(depKey(u)); walk(u) }
     }
-    for (const u of openOf(it)) if (!seen.has(u.it.id)) { seen.add(u.it.id); walk(u) }
-    for (const r of roots.values()) {
-      const g = groups.get(r.it.id) ?? { upstream: ref(r.st, r.it), waiting: [] }
+    for (const u of deps.openBlockers(d)) if (!seen.has(depKey(u))) { seen.add(depKey(u)); walk(u) }
+    for (const [k, r] of roots) {
+      const g = groups.get(k) ?? { upstream: ref(r.st, r.it), waiting: [] }
       g.waiting.push(ref(st, it))
-      groups.set(r.it.id, g)
+      groups.set(k, g)
     }
   }
   const week = (c: Chain) => c.waiting.filter(w => w.horizon === 'week').length
@@ -101,8 +102,8 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const shown = cs.slice(0, 1 + CHAIN_ROWS)
   for (const c of shown.slice(1)) rows.push({ kind: 'chain', text: chainText(c), target: itemId(c.upstream.id) })
   const named = new Set(shown.flatMap(c => c.waiting.map(w => w.id)))
-  const openIds = new Set(sts.flatMap(st => st.items.filter(i => i.status === 'open').map(i => i.id)))
-  const blocked = sts.map(st => ({ st, its: st.items.filter(i => i.status === 'open' && i.horizon === 'week' && !named.has(i.id) && i.blockedBy.some(b => openIds.has(b))) })).filter(x => x.its.length)
+  const deps = new Deps(sts)
+  const blocked = sts.map(st => ({ st, its: st.items.filter(i => i.status === 'open' && i.horizon === 'week' && !named.has(i.id) && openBlockerCount(deps, st, i) > 0) })).filter(x => x.its.length)
   const nBlocked = blocked.reduce((n, x) => n + x.its.length, 0)
   if (nBlocked) rows.push({ kind: 'blocked', text: blocked.length === 1 ? `${blocked[0].st.product.name}: ${count(nBlocked, 'item')} blocked this week.` : `${cap(count(nBlocked, 'item'))} blocked this week in ${names(blocked.map(x => x.st.product.name))}.`, target: itemId(blocked[0].its[0].id) })
   // Ended plans, grouped by horizon: one line however many products.
@@ -130,7 +131,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const need = cs.length + (blocked.some(x => x.its.some(i => !inChains.has(i.id))) ? 1 : 0) + rows.filter(r => r.kind === 'ended').length
   return {
     headline: top ? chainText(top) : !sts.length ? 'No products yet.' : 'Nothing needs your attention today: nothing is blocked and every plan is current.',
-    follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title } : null,
+    follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     rows: rows.slice(0, MAX_ROWS),
     calm,
     short: calm ? 'All clear' : `${need} to look at`,

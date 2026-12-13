@@ -25,6 +25,8 @@
 - **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
 - **Compare**: a second product's roadmap pinned under a product's, under one calendar, over the map.
 - **Travel**: the motion to somewhere far: up to a view that holds both ends, then down into the destination.
+- **Blocker**: an open item another item waits on (its `blockedBy`), in the same product or, named
+  `<product>/<item>`, in another: a **cross-product link**. The waiting item is **locked** while any blocker is open.
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Plan view** ("Plan" in a phone's bottom bar): the place the map shows, read as a page that scrolls down, in step
   with the map both ways. Not a plan in the sense above, though a product's Plan view leads with its This week plan.
@@ -39,6 +41,8 @@
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
   playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
   in what was completed, committed and left outstanding.
+- **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
+  waiting on them, upstream first; within a product, or **across products** on request.
 - **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
   and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
   material not yet groomed.

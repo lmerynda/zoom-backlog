@@ -12,7 +12,7 @@ describe('the sample meeting', () => {
       let state = emptyState({ id: SAMPLE_ID, name: 'Sample', vision: '', slot: 0 })
       let sources = new Map<string, Source>()
       for (const c of sampleChanges(today)) {
-        expect(checkOps({ state, sources, applyOp }, c.ops, { allowSourceAdd: true }), c.reason).toBeNull()
+        expect(checkOps({ state, sources, applyOp, others: () => undefined }, c.ops, { allowSourceAdd: true }), c.reason).toBeNull()
         for (const op of c.ops) { if (op.op === 'source.add') sources = new Map(sources).set(op.source.id, op.source); state = applyOp(state, op) }
       }
     })

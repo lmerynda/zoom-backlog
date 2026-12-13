@@ -175,6 +175,45 @@ describe('changes', () => {
     expect(self.body.error).toContain('cycle')
   })
 
+  it('links an item to another product\'s item as <product>/<item>, and undoes the link', async () => {
+    const a = await api.product('Cross Identity'), b = await api.product('Cross Payments')
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-ledger1') }])
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-token01') }])
+    const r = await api.change(a, [{ op: 'item.update', id: 'it-token01', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-ledger1`] } }])
+    expect(r.status).toBe(200)
+    expect((await api.state(a)).items[0].blockedBy).toEqual([`${b}/it-ledger1`])
+    const undo = await api.undo(a, r.body.seq)
+    expect(undo.status).toBe(200)
+    expect((await api.state(a)).items[0].blockedBy).toEqual([])
+  })
+
+  it('refuses a cross-product link to no item, to no product, a self-qualified one and a bad shape, with reasons', async () => {
+    const a = await api.product('Refuse Links A'), b = await api.product('Refuse Links B')
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00001') }])
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001') }])
+    const link = (ref: string) => api.change(a, [{ op: 'item.update', id: 'it-a00001', before: { blockedBy: [] }, after: { blockedBy: [ref] } }])
+    const none = await link(`${b}/it-nothere`)
+    expect(none).toMatchObject({ status: 422 })
+    expect(none.body.error).toContain(`blockedBy ${b}/it-nothere does not exist in ${b}`)
+    const noProduct = await link('no-such-team/it-b00001')
+    expect(noProduct.body.error).toContain('there is no product no-such-team')
+    const self = await link(`${a}/it-a00001`)
+    expect(self.body.error).toContain('name it it-a00001')
+    const shape = await link('Bad Ref/Ü')
+    expect(shape.status).toBe(422)
+    expect(shape.body.error).toContain('<product>/<item id>')
+    expect((await api.state(a)).changes).toHaveLength(1)
+  })
+
+  it('refuses a cycle of blockers across products and names it', async () => {
+    const a = await api.product('Loop A'), b = await api.product('Loop B')
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00001') }])
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001', { blockedBy: [`${a}/it-a00001`] }) }])
+    const r = await api.change(a, [{ op: 'item.update', id: 'it-a00001', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00001`] } }])
+    expect(r.status).toBe(422)
+    expect(r.body.error).toContain(`cycle it-a00001 -> ${b}/it-b00001 -> it-a00001`)
+  })
+
   it('refuses evidence whose quote differs from the source lines, and out-of-range lines', async () => {
     const id = await api.product('Evidence')
     const src = await api.source(id, 'alpha\nbeta  \ngamma')
