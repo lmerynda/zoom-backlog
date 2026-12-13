@@ -149,6 +149,40 @@ standing automation and waits for the user's go.
    reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
+## The decision trail (Astra 6.3, idea II)
+Every commitment can be traced to the conversation that made it, and every cited sentence to what it shaped. It is read
+from data the app already holds (`src/trail.ts`, pure): an item's evidence, the sources' dates and kinds, and the log.
+- **Why this exists**, in Details right under the summary (before Mark done): the item's quotes as a trail, in the order
+  they were said (by the meeting's date, then line), each stop its date, its meeting (a title ending in the meeting's
+  own date drops it: "Roadmap offsite"), its line, the words in a serif in the quote's colour, and who said them where
+  a transcript line opens with a speaker ("Dev: …"; notes and documents name none). The person's words are the quote;
+  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Under it, the commitment: "Previous commitment
+  Q1 2027" (the earliest horizon a quote names or a change set that differs from now: a quarter, "this week" or
+  "sprint", "this month") and "Current commitment This week", then the log's history of the item (created, moved,
+  marked, renamed; undone steps struck). **Compare commitments** shows every commitment side by side, said and logged,
+  when they name more than one horizon. A week or month column's Details shows its plan's quotes as the same trail.
+- **Why? on the map** (the Details button, or W on a selected item or an open item): the rest of the map recedes
+  under a veil with the item's card cut out of it and ringed in the quote's colour, and the trail (the quotes, the log's
+  steps, now against the previous commitment) stands beside the card, joined to it by a line (`src/ui/why.ts`). Beside
+  it where a panel's width is free, right first; on a wide map whose card leaves none (an open item), against the map's
+  side over the card's far part, its name in sight; on a narrow map under or over the card, else over the map's foot
+  below the card's name. On a phone it lies over the sheet too, so the map keeps its size. The camera never moves:
+  Escape, W again, letting go of a W held past a tap, a click on the veil, Done or another selection puts it away and
+  the view is exactly as it was. Reduced motion: it appears and goes at once, its stops and line not animated.
+- **Referenced by**, in the reader: each line a card cites carries a mark with how many; selecting the line (the mark,
+  or a click on its words) shows every item and goal it supports, each with **Open on map**, and lights them on the
+  map. Opened from a quote, the reader selects the cited line and opens it where the quote was on screen (inside the
+  text's area, as near as the text scrolls), the conversation fading in round it (not with reduced motion). Open on map
+  closes the reader and goes to the card, what the line shaped kept lit. Closing the reader otherwise puts the light out.
+- **The meeting footprint** (rank 18), in a product's Material: pointing at a source, or focus on its row, lights every
+  item and goal citing it on the map; its Footprint button (with how many) keeps it lit, a pill over the map naming it
+  ("Sprint planning, 30 Nov: 4 items and 2 goals cite it · Clear"). Escape, Clear or the button again puts it out. Lit
+  cards and what holds them keep their strength and the rest dims, as round a selection; each lit card is ringed in
+  the quote's colour where it is drawn, or the card holding it at this zoom (`render.ts setLit`).
+- **A citation's address**: while the reader shows a citation the address carries it after the place,
+  `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
+  line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
+
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
 they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the

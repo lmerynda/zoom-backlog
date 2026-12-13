@@ -6,6 +6,11 @@
 - **Item**: a unit of backlog work. An **epic** is an item that groups other items.
 - **Horizon**: where open work sits: **week** (the next 7 days), **month** (the next 30 days), a **quarter** of the
   roadmap (a calendar quarter such as `2027-Q3`, read "Q3 2027"), or **later** (wanted, not scheduled).
+- **Decision trail**: why a card exists: the quotes it rests on in the order they were said, with their speakers, then
+  what the change log did with it. Read backwards, a cited line's **references**: every item and goal it supports.
+- **Commitment**: where an item is planned (a horizon). The trail compares what each quote said with what each change
+  set and where the item is now.
+- **Footprint**: every item and goal citing one source, lit on the map from the product's Material.
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.

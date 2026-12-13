@@ -287,6 +287,15 @@ export class Renderer {
   /** Cards tied to the selection (it, what holds it, what it holds, what it blocks or waits on); the rest dim. */
   private related: Uint8Array | null = null
   private relatedFor = -2
+  /**
+   * Cards a meeting's footprint or a transcript line lights (src/ui/footprint.ts), by node id (an epic's id lights its
+   * copies in other horizons too): while set they, what holds them and what they hold are what the map keeps; the rest
+   * dims as it does round a selection, and each lit card is ringed in the quote's colour where it is drawn.
+   */
+  private lit: Set<string> | null = null
+  /** This frame's lit rings, by card id and screen box, for the browser test. */
+  litRings: { id: string; box: [number, number, number, number] }[] = []
+  setLit(ids: Set<string> | null) { this.lit = ids && ids.size ? ids : null; this.relatedFor = -2 }
   /** Changed cards by id, with when they changed; and this frame's glow per drawn card. */
   private flashes = new Map<string, number>()
   private glow = new Map<number, number>()
@@ -1071,6 +1080,7 @@ export class Renderer {
   private relate() {
     if (this.relatedFor === this.selected) return
     this.relatedFor = this.selected
+    if (this.lit) { this.related = this.litMark(); return }
     if (this.selected <= 0) { this.related = null; return }
     const t = this.tree, sel = this.selected
     const mark = new Uint8Array(t.size)
@@ -1086,6 +1096,23 @@ export class Renderer {
       if (inside(s) || inside(e)) { up(s); up(e) }
     }
     this.related = mark
+  }
+
+  /** Whether card i is one the footprint lights: by its own id, or as a copy of a lit epic. */
+  private isLit(i: number): boolean {
+    const d = this.data[i]
+    return !!this.lit && i > 0 && (this.lit.has(d.id) || (!!d.itemId && this.lit.has(`i:${d.itemId}`)))
+  }
+
+  /** The lit cards, every card holding one and every card inside one: the rest dims. */
+  private litMark(): Uint8Array {
+    const t = this.tree, mark = new Uint8Array(t.size)
+    for (let i = 1; i < t.size; i++) {
+      if (!this.isLit(i)) continue
+      for (let a = i; a >= 0; a = t.parent[a]) mark[a] = 1
+    }
+    for (let i = 1; i < t.size; i++) if (!mark[i]) for (let a = t.parent[i]; a > 0; a = t.parent[a]) if (this.isLit(a)) { mark[i] = 1; break }
+    return mark
   }
 
   // ----- text -----
@@ -1941,7 +1968,7 @@ export class Renderer {
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) {
       if (p.none && lines > 0) {
-        if (p.none === 'head') this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        if (p.none === 'head') this.text(i, 'oquotes', 'Why this exists', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
         this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + (p.none === 'head' ? head : -NONE_TUCK) })
       }
       return true
@@ -1958,7 +1985,7 @@ export class Renderer {
       }
       const firstRow = Array.from({ length: Math.min(n, cols) }, (_, k) => k)
       if (headOn && firstRow.some(k => clear(k, y + head))) {
-        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'oquotes', n === 1 ? 'Why this exists' : `Why this exists: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
         y += head
       }
       for (let r = 0; r * cols < n; r++) {
@@ -3331,7 +3358,7 @@ export class Renderer {
         // epic's inner line, 4 units in.
         const spotsAt = (e: number): [number, number, number][] => [[x1 - r - bw, y1 - e - bh, e], [x0 + r, y1 - e - bh, e], [x1 - r - bw, y0 + e, e]]
         // Last, anywhere up its right side clear of its words, from its foot (320 item landing, the queue's face full of quotes
-        // and no room beside it 8 px off its ring: "+2 links" beside "Where this comes from", not nothing).
+        // and no room beside it 8 px off its ring: "+2 links" beside "Why this exists", not nothing).
         const e0 = Math.max(CARD_CLEAR, ringed ? RING_CLEAR : 0, inner), side: [number, number, number][] = []
         for (let y = y1 - e0 - bh; y >= y0 + e0; y -= 4) side.push([x1 - e0 - bw, y, e0])
         // The ring's 8 px first, so a stub does not hug its border where its card has room for that (390 Sync epic: "+1 link"
@@ -3426,6 +3453,21 @@ export class Renderer {
       box = [x - 3, y - 3, w + 6, h + 6]
     }
     this.ring = box ? { id: this.data[sel].id, dashed: sel !== this.selected, under: under(sel), box } : null
+    this.litRings = []
+    if (this.lit) {
+      // Each lit card is ringed in the quote's colour where it is drawn, or the card holding it at this zoom, once.
+      const done = new Set<number>()
+      for (let i = 1; i < this.tree.size; i++) {
+        if (!this.isLit(i)) continue
+        const at = drawn(i) ? i : this.rep(i)
+        if (!drawn(at) || done.has(at) || this.aroundMap(at)) continue
+        done.add(at)
+        const [x, y, w, h] = this.screenRect(at), r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
+        g.roundRect(x - 8, y - 8, w + 16, h + 16, r + 8).stroke({ width: 6, color: COLORS.quote, alpha: 0.16 })
+        g.roundRect(x - 4, y - 4, w + 8, h + 8, r + 4).stroke({ width: 2, color: COLORS.quote, alpha: 0.95 })
+        this.litRings.push({ id: this.data[at].id, box: [x - 4, y - 4, w + 8, h + 8] })
+      }
+    }
   }
 
   /**
