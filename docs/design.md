@@ -91,7 +91,9 @@ from the page and from a groom pass cannot interleave inside a file. The API val
 ids exist (a blockedBy naming another product's item names one that exists there, and no cycle of blockers runs
 through any products), evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
 and statuses are known values, and `before` matches current state (so a groomer working from stale state is refused
-and re-reads instead of overwriting the user's edit).
+and re-reads instead of overwriting the user's edit). Each product's changes are written one after another; a change that
+sets a blockedBy also waits for every earlier one in any product (`server/store.ts` linksWrite), so two links written at
+once to two products can never close a cycle that each, checked alone, could not see.
 
 ## Storage
 The folder `BACKLOG_DATA` names, outside the repo (transcripts are private and never go to GitHub; the server does
