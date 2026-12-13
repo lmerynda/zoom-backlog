@@ -60,6 +60,12 @@ export class Backlog {
     await rm(this.distDir, { recursive: true, force: true })
   }
 
+  /** Stops and removes its own data, keeping a dist it borrowed from another server. */
+  async stopKeepingDist(): Promise<void> {
+    await this.stop()
+    await rm(this.dataDir, { recursive: true, force: true })
+  }
+
   get url(): string { return `http://127.0.0.1:${this.port}` }
 
   async call(method: string, path: string, body?: unknown): Promise<Reply> {

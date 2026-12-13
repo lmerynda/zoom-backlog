@@ -474,4 +474,18 @@ describe('events and static files', () => {
     expect(await (await fetch(`${api.url}/p/some-product/epic`)).text()).toBe('<h1>viewer</h1>')
     expect(await (await fetch(`${api.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
   })
+
+  it('serves dist named with forward slashes and a trailing one, as a deployment writes BACKLOG_DIST', async () => {
+    const other = new Backlog()
+    other.distDir = `${api.distDir.replace(/\\/g, '/')}/`
+    await other.start()
+    try {
+      const js = await fetch(`${other.url}/assets/app.js`)
+      expect(js.headers.get('content-type')).toContain('javascript')
+      expect(await js.text()).toBe('console.log(1)')
+      expect(await (await fetch(`${other.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
+    } finally {
+      await other.stopKeepingDist()
+    }
+  })
 })
