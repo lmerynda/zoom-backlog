@@ -491,8 +491,11 @@ try {
   })
   check('P6 the keyboard row has a leading bar of 3:1 against the list; the hovered row has none and a different fill', !rows6.hover.on && rows6.on.bar && rows6.on.ratio >= 3 && !rows6.hover.bar && rows6.hover.bg !== rows6.on.bg, JSON.stringify(rows6))
   await shot('p6-search-key-vs-hover')
+  // Search (Astra proposal F): Tab moves through the search's own controls (scope, tabs, the preview's buttons); Escape closes.
   await page.keyboard.press('Tab')
-  check('B8 Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
+  check('B8 Tab stays inside the search, on one of its controls', (await page.locator('#search').isVisible()) && await page.evaluate(() => !!document.activeElement?.closest('#search')), await active())
+  await page.keyboard.press('Escape')
+  check('B8 Escape after Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
   await page.locator('#btn-search').click()
   await page.keyboard.press('Escape')
   check('B8 Escape gives focus back to the opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
@@ -1281,17 +1284,17 @@ try {
     await p.keyboard.press('/')
     await p.locator('#search input').fill('e')
     const res = await p.evaluate(() => {
-      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
-      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.clientHeight === rows[0].offsetHeight * 10 + 8,
+      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li[role=option]')], w = rows.map(r => r.querySelector('.r-where'))
+      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.scrollHeight > l.clientHeight && l.getBoundingClientRect().bottom <= document.getElementById('search').getBoundingClientRect().bottom,
         clip: w.every(e => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow === 'hidden'), cut: w.some(e => e.scrollWidth > e.clientWidth) }
     })
     check('P5 search says how many matched and how many it lists', /^30 of \d+ matches shown/.test(res.count) && res.n === 30, res.count)
-    check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
-    check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
+    check('P5 the list scrolls inside the search (rows in sections, of differing heights, since Astra proposal F)', res.whole, JSON.stringify(res))
+    check('P5 a long path is set to end in an ellipsis (the wider rows since Astra proposal F seldom cut one at 1440)', res.clip, JSON.stringify(res))
     await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
     await p.locator('#search input').fill('harbor this week')
     const top = await p.locator('#search li[role=option]').first().getAttribute('aria-label')
-    check('P5 query words match where a card sits and its name together', top === 'This week, Horizon, Harbor Notes', String(top))
+    check('P5 query words match where a card sits and its name together', /^This week, Horizon, Harbor Notes, /.test(String(top)), String(top))
     await p.locator('#search [data-act="close-search"]').click()
     check('P5 Close closes the search', await p.locator('#search').isHidden())
 
@@ -1390,15 +1393,15 @@ try {
         seen.push(await p.evaluate(() => {
           const s = document.getElementById('search').getBoundingClientRect(), l = document.querySelector('#search .results'), lr = l.getBoundingClientRect()
           const on = l.querySelector('li.on').getBoundingClientRect(), c = document.querySelector('#search .r-count').getBoundingClientRect(), i = document.querySelector('#search input').getBoundingClientRect()
-          const row = l.querySelector('li').offsetHeight
+          const row = l.querySelector('li[role=option]').offsetHeight
           return { bottom: Math.round(s.bottom), vh: innerHeight, input: i.top >= 0, count: c.bottom <= innerHeight, active: on.top >= lr.top - 0.5 && on.bottom <= lr.bottom + 0.5 && on.bottom <= innerHeight, rest: (l.clientHeight - 8) % row, rows: Math.round((l.clientHeight - 8) / row) }
         }))
       }
-      // Phone rows may wrap to more than one height; the whole-row rule is for the one-line rows above 700 px.
-      const bad = seen.filter(s => !(s.bottom <= s.vh && s.input && s.count && s.active && (touch || s.rest < 1)))
-      check(`P7 ${w}x${hgt}: the search stays in the viewport, input and count pinned, whole rows, the active row always in sight`, bad.length === 0, JSON.stringify(bad[0] ?? seen.at(-1)))
+      // Rows differ in height (sections, snippets): the whole-row rule went with Astra proposal F's grouped list.
+      const bad = seen.filter(s => !(s.bottom <= s.vh && s.input && s.count && s.active))
+      check(`P7 ${w}x${hgt}: the search stays in the viewport, input and count pinned, the active row always in sight`, bad.length === 0, JSON.stringify(bad[0] ?? seen.at(-1)))
       if (w === 720) check('P7 720x450: the list gives up rows to fit, not the panel its foot', seen[0].rows >= 4 && seen[0].rows < 10, JSON.stringify(seen[0]))
-      if (w === 1440) check('P7 1440: a tall screen keeps ten rows', seen[0].rows === 10, JSON.stringify(seen[0]))
+      if (w === 1440) check('P7 1440: a tall screen shows at least six rows beside the preview, the map in sight under the search', seen[0].rows >= 6 && seen[0].bottom <= 620, JSON.stringify(seen[0]))
       await R4(p, `search-${w}`)
       const chosen = await p.locator('#search li.on .r-title').innerText()
       await p.keyboard.press('Enter')
