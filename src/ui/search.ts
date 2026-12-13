@@ -8,7 +8,8 @@ import { windowText, type Backlog, type Quote } from '../model.ts'
 import { focusFound, focusInPanel, markFound } from './details.ts'
 import { headline } from './changes.ts'
 import { clear, h, nodes, when } from './dom.ts'
-import { citing, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
+import { citing, find, lineWords, sections, TABS, withoutSample, type Result, type Tab } from './searchindex.ts'
+import { isSample } from '../sample.ts'
 
 export { locate, wherePath } from './searchindex.ts'
 
@@ -103,6 +104,9 @@ export class SearchBox {
   private count = h('p', { class: 'r-count', role: 'status', hidden: true })
   /** Every result for the query and scope; those the tab shows; the part of them listed. */
   private found: Result[] = []
+  /** Whether the sample's results are listed though the search was opened outside it (Include the sample), and how many it holds now. */
+  private withSample = false
+  private inSample = 0
   private hits: Result[] = []
   private at = 0
   /**
@@ -179,6 +183,8 @@ export class SearchBox {
     this.el.hidden = false
     document.body.classList.add('searching')
     this.input.value = ''
+    // Each search starts with the sample kept apart again.
+    this.withSample = false
     this.tab = 'all'
     this.found = this.hits = []
     this.at = 0
@@ -208,7 +214,10 @@ export class SearchBox {
 
   /** Runs the query for the scope, keeping the active option on the result named `keep` where it is still found. */
   private run(keep?: string) {
-    this.found = find(this.host.backlog(), linesOf, { query: this.input.value, here: this.product, scope: this.scope.value || null })
+    const all = find(this.host.backlog(), linesOf, { query: this.input.value, here: this.product, scope: this.scope.value || null })
+    const { shown, apart } = withoutSample(all, this.withSample || isSample(this.product))
+    this.found = shown
+    this.inSample = apart
     this.show(keep)
   }
 
@@ -322,6 +331,9 @@ export class SearchBox {
       for (const r of s.results) group.append(this.row(bl, r, k++))
       this.list.append(group)
     }
+    // The sample's matches, left out, are one choice away: never ranked among your own.
+    if (q && this.inSample) this.list.append(h('p', { class: 'muted sample-apart' }, `${this.inSample} more in the sample. `,
+      h('button', { type: 'button', class: 'link', 'data-act': 'include-sample', onclick: () => { this.withSample = true; this.run(); this.input.focus() } }, 'Include the sample')))
     this.count.textContent = countWords(this.found.filter(r => TABS.find(t => t.tab === this.tab)!.groups.includes(r.group)).length)
     this.count.hidden = !q
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))

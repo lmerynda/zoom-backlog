@@ -7,6 +7,7 @@ import { Tree, type TreeNode } from './zoom/tree.ts'
 import { bySlot } from './core/portfolio.ts'
 import { Deps } from './core/deps.ts'
 import { markOf } from './symbols.ts'
+import { isSample } from './sample.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf, sharedEnds } from './core/horizon.ts'
 import { cardWidth, deskCardHeight, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
@@ -287,8 +288,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       goal: st.plans.week?.goal ?? product.vision,
       ended: weekEnded,
       mark: markOf(products.indexOf(product)),
-      // What is at risk now: its open This week items waiting on open work (the face's amber "2 blocked").
-      blockers: open.filter(i => i.horizon === 'week' && deps.standing(pid, i.id).waitsOn.length > 0).length,
+      // What is at risk now: its open This week items waiting on open work (the face's amber "2 blocked"); the sample is a
+      // rehearsal, no delivery risk of yours (review 2, rank 13): its lock shows inside it only.
+      blockers: isSample(pid) ? 0 : open.filter(i => i.horizon === 'week' && deps.standing(pid, i.id).waitsOn.length > 0).length,
       sub: insideText(horizons.map((h, k) => [h, counts[k]])),
       // It counts items, not epics, and says so: Done beside it counts both.
       foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',

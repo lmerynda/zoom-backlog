@@ -524,6 +524,10 @@ The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom 
 time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival
 board", its Details say it is a sample made ahead of time and that nothing in it is saved, every change to it is
 refused with that notice, the brief leaves it out, and Remove sample takes it off the map (localStorage `zb.sample`).
+It stays apart from your own work (Astra 6.3 review 2, rank 13 and flaw 5): search lists its results only when opened
+inside it, else ends with "2 more in the sample. Include the sample" (`withoutSample`), so your own Gate 4 sentence is
+the first result; Recent changes at the portfolio leave its changes out (Changes inside it lists them); and its face
+counts no blocked work, its lock showing inside it only.
 Explore a sample meeting puts it in the next free place, goes into it and lays its sentences beside its cards, saying
 it was made ahead of time, not by a live pass.
 

@@ -1490,7 +1490,8 @@ class App implements Ctx {
     const bl = this.backlog
     const entries: LogEntry[] = []
     for (const p of bl.products) {
-      if (pid && p.id !== pid) continue
+      // The sample's changes are its own: listed inside it, never among your recent changes (review 2, rank 13).
+      if (pid ? p.id !== pid : isSample(p.id)) continue
       const st = this.model.states.get(p.id)
       if (st) for (const change of st.changes) entries.push({ productId: p.id, productName: p.name, change, state: st })
     }

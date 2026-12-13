@@ -20,7 +20,8 @@
   place when gone into, or when a finished card is asked for.
 - **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
   state while it waits for a groom pass, then the sentences its first plan came from beside the cards they made.
-- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, shown in this browser
+- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, kept apart from your
+  own work (search, Recent changes and the portfolio's risk leave it out unless you are in it), shown in this browser
   only and removable; never sent to the server, never groomed live.
 - **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
 - **Compare**: a second product's roadmap pinned under a product's, under one calendar, over the map.
