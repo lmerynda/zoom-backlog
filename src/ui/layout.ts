@@ -62,7 +62,7 @@ function placeNote() {
 grip.addEventListener('click', () => setSheet(grip.getAttribute('aria-expanded') !== 'true'))
 
 // The grip names what Details shows: the selected card, or the portfolio with what its weekly brief counts
-// ("Portfolio · 3 things to look at", "Portfolio · All clear"), so the sheet says whether it is worth opening.
+// ("Portfolio · 3 to look at", "Portfolio · All clear"), so the sheet says whether it is worth opening.
 const details = $('details')
 const name = () => {
   const t = details.querySelector('.title')

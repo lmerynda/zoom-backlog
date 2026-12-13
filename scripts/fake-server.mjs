@@ -67,8 +67,13 @@ const trailLines = [
 
 const T0 = Date.parse('2026-11-26T09:00:00Z')
 const at = n => new Date(T0 + n * 3600e3).toISOString()
-const W = { from: '2026-11-30', to: '2026-12-06' }
-const M = { from: '2026-11-30', to: '2026-12-30' }
+// The plans' windows run from this week's Monday (worked out from today, as NEXT_QUARTER is), so the fixture's plans
+// are current whatever day it runs; a suite that needs them ended fixes the page's clock past `W.to`.
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const MONDAY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d })()
+const plus = n => { const d = new Date(MONDAY); d.setDate(d.getDate() + n); return iso(d) }
+const W = { from: plus(0), to: plus(6) }
+const M = { from: plus(0), to: plus(30) }
 const NEXT_QUARTER = (() => { const d = new Date(), i = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3) + 1; return `${Math.floor(i / 4)}-Q${(i % 4) + 1}` })()
 
 const sources = {

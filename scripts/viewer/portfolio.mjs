@@ -1,12 +1,15 @@
 // The portfolio's opening screen (Astra 6.3 review: proposal A, flaws 1, 2, 9 and 10), at 1440, a 390 touch phone and
 // 200%. Covers the weekly brief and its "Follow the dependency", ended plans, products keeping their slots through a
-// move and its Undo, and the header's main action. The page's clock is fixed so the fixture's plans (week to 6 Dec)
-// are current on 3 Dec and ended on 10 Dec, whatever day the suite runs.
-const RUNNING = '2026-12-03T09:00:00', ENDED = '2026-12-10T09:00:00'
+// move and its Undo, and the header's main action. The page's clock is fixed from the fixture's week plan (it runs from
+// this Monday): on its last day it is current, the day after it has ended.
 const HEADLINE = 'Harbor Notes has two commitments waiting on "Persist the unsent edit queue to disk".'
 
 export default async function (t) {
-  /** A page at a size, its clock fixed at `day`, with what localStorage holds of visits cleared. */
+  const to = (await t.api('/api/products/harbor')).plans.week.to
+  const next = new Date(`${to}T12:00:00`); next.setDate(next.getDate() + 1)
+  const RUNNING = `${to}T18:00:00`, ENDED = next
+  const day = new Date(`${to}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  /** A page at a size, its clock fixed at `day` (a fresh context: no visit kept). */
   async function open(size, day) {
     const ctx = await t.browser.newContext(t.SIZES[size])
     const page = await ctx.newPage()
@@ -25,7 +28,7 @@ export default async function (t) {
     const phone = size === 'p390'
     if (phone) {
       const grip = (await page.locator('#grip-name').innerText()).trim()
-      t.check(`portfolio ${size}: the sheet's grip says what the brief counts`, /^Portfolio · (\w+ things? to look at|All clear)$/.test(grip), grip)
+      t.check(`portfolio ${size}: the sheet's grip says what the brief counts`, /^Portfolio · (\d+ to look at|All clear)$/.test(grip), grip)
       await page.click('#sheet-grip')
       await page.waitForTimeout(500)
     }
@@ -57,9 +60,9 @@ export default async function (t) {
     const page = await open(size, ENDED)
     if (size === 'p390') { await page.click('#sheet-grip'); await page.waitForTimeout(500) }
     const row = page.locator('.brief-row[data-kind="ended"]')
-    t.check(`portfolio ${size}: ended week plans are one line of the brief`, (await row.count()) === 1 && (await row.innerText()).includes('This week plans in three products ended 6 Dec'), (await row.count()) ? await row.innerText() : 'none')
+    t.check(`portfolio ${size}: ended week plans are one line of the brief`, (await row.count()) === 1 && (await row.innerText()).includes(`This week plans in three products ended ${day}`), (await row.count()) ? await row.innerText() : 'none')
     const text = (await page.evaluate(() => window.__zbText().map(x => x.text))).join(' | ')
-    t.check(`portfolio ${size}: each product's face says its plan ended`, (text.match(/Ended 6 Dec/g) ?? []).length === 3, text.slice(0, 200))
+    t.check(`portfolio ${size}: each product's face says its plan ended`, text.split(`Ended ${day}`).length - 1 === 3, text.slice(0, 200))
     await page.context().close()
   }
 

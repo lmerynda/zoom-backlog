@@ -62,7 +62,7 @@ describe('the weekly brief', () => {
     const b = run(sts)
     expect(b.rows).toEqual([{ kind: 'ended', text: 'This week plans in three products ended, the oldest 5 Dec: set the next.', target: 'h:a:week' }])
     expect(b.calm).toBe(false)
-    expect(b.short).toBe('one thing to look at')
+    expect(b.short).toBe('1 to look at')
     const one = run([st('a', 'Atlas', { plans: { week: null, month: plan('month', '2026-12-12') } })])
     expect(one.rows[0].text).toBe("Atlas's This month plan ended 12 Dec: set the next.")
     // On its last day a plan is current.
@@ -92,7 +92,7 @@ describe('the weekly brief', () => {
     expect(b.rows.map(r => r.kind)).toEqual(['chain', 'chain', 'blocked', 'ended', 'material'])
     // The chains with no line of their own are counted in one.
     expect(b.rows[2].text).toBe('Nine items blocked this week in P3, P4 and 7 more.')
-    expect(b.short).toBe('13 things to look at')
+    expect(b.short).toBe('13 to look at')
   })
   it('ranks chains by how many commitments wait, then by how many of them are This week', () => {
     const p = st('p', 'P', { items: [

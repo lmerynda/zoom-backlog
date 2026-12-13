@@ -1035,7 +1035,8 @@ try {
     check('phone 390: nothing runs off screen', await noOverflow(phone))
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
-    check('phone: the grip names the place, and at the portfolio how many products it holds (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 3 products')
+    // At the portfolio it says what the weekly brief counts (Astra 6.3 proposal A): the fixture's two dependency chains.
+    check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 2 to look at', await phone.locator('#grip-name').innerText())
     await phone.locator('#sheet-grip').tap()
     check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
@@ -5475,12 +5476,12 @@ try {
       await s.context().close()
     }
 
-    // L6: at 320 the folded grip says "Portfolio · N products" whole beside Details and Fit all, on the samples and the program.
+    // L6: at 320 the folded grip says "Portfolio · N to look at" (the weekly brief's count) whole beside Details and Fit all, on the samples and the program.
     for (const [vp, opt, name] of [p320, p390]) {
       const p = await open10(vp, '', opt)
       const g = await p.evaluate(() => { const n = document.getElementById('grip-name'); return { text: n.textContent, scroll: n.scrollWidth, client: n.clientWidth } })
       await shot10(p, `L6-${name}-grip`)
-      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · \d+ products$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
+      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · (\d+ to look at|All clear)$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
       await p.context().close()
     }
   }

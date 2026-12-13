@@ -30,7 +30,7 @@ export interface Brief {
   rows: Row[]
   /** Nothing is blocked and no plan has ended: an ordinary day. */
   calm: boolean
-  /** A few words for a narrow place (a phone's sheet grip): "2 need attention", or "All clear". */
+  /** A few words for a narrow place (a phone's sheet grip, whole at 320): "3 to look at", or "All clear". */
   short: string
 }
 
@@ -133,7 +133,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
     follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title } : null,
     rows: rows.slice(0, MAX_ROWS),
     calm,
-    short: calm ? 'All clear' : `${count(need, 'thing')} to look at`,
+    short: calm ? 'All clear' : `${need} to look at`,
   }
 }
 

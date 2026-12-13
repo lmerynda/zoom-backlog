@@ -130,7 +130,7 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
    products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's count
-   ("Portfolio · 3 things to look at", "Portfolio · All clear").
+   ("Portfolio · 3 to look at", "Portfolio · All clear").
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
    each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
    scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
