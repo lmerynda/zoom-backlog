@@ -29,7 +29,8 @@ export interface ReaderOpts {
 const KIND_MARK: Record<Ref['kind'], string> = { item: '◇', epic: '◈', goal: '◎' }
 const KIND_WORD: Record<Ref['kind'], string> = { item: 'Item', epic: 'Epic', goal: 'Goal' }
 
-export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], onClose: () => void, opts: ReaderOpts = {}) {
+/** `said`: how the marked lines came to be marked: cited by a card, or found by a search (nothing cites them yet). */
+export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], said: 'Cited' | 'Found', onClose: () => void, opts: ReaderOpts = {}) {
   const refs = opts.refs ?? new Map<number, Ref[]>()
   const marked = new Set<number>()
   for (const ev of cited) for (let n = ev.from; n <= ev.to; n++) marked.add(n)
@@ -93,7 +94,7 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       h('div', null, h('div', { class: 'chips' }, h('span', { class: 'chip' }, src.kind)), h('h2', { class: 'title', id: 'reader-title', tabindex: -1 }, src.title),
         h('p', { class: 'muted' }, `${src.occurredOn}, ${src.lines.length} lines`)),
       h('button', { class: 'quiet', type: 'button', 'data-act': 'close-reader', onclick: onClose }, 'Close')),
-    cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `Cited: line ${cited[0].from}` : `Cited: lines ${cited[0].from} to ${cited[0].to}`) : `Cited: ${cited.length} passages`) : null,
+    cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `${said}: line ${cited[0].from}` : `${said}: lines ${cited[0].from} to ${cited[0].to}`) : `${said}: ${cited.length} passages`) : null,
     anyRefs ? h('p', { class: 'muted reader-hint' }, h('span', { class: 'ref-sample', 'aria-hidden': 'true' }, '◇'), ' marks a line the backlog cites: select it to see what it shaped.') : null,
     lines,
     // On a phone, the way back to the card it was opened from stays under the thumb at the foot (Astra 6.3, proposal H).

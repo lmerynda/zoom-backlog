@@ -24,7 +24,7 @@ import { renderReader } from './ui/reader.ts'
 import { citations, citeHash, readCite } from './trail.ts'
 import { lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
-import { SearchBox } from './ui/search.ts'
+import { SearchBox, type SearchHost } from './ui/search.ts'
 import { dockOverMap, escapeFirst, fitCrumbs, focusGrip, onPane, openSheet, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers } from './ui/layout.ts'
 import { renderPlan, wirePlan } from './ui/plan.ts'
 import { Teacher } from './ui/teach.ts'
@@ -211,7 +211,7 @@ class App implements Ctx {
       go: node => this.fly(node),
     })
     this.origins = new Origins(this.stageEl, (pid, ev, el) => void this.openReader(pid, ev, el))
-    this.search = new SearchBox(() => this.findable(), id => this.fly(id))
+    this.search = new SearchBox(this.searchHost())
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
     Object.assign(canvas, { tabIndex: 0 })
     canvas.setAttribute('role', 'application')
@@ -483,6 +483,11 @@ class App implements Ctx {
       const k = (hz && t.byId.get(horizonNodeId(pid, hz))) || t.byId.get(productNodeId(pid)) || -1
       if (k > 0) this.restOn(k, -1)
     }
+    this.showChangeRow(pid, seq)
+  }
+
+  /** Change `seq` of product `pid` in Changes: its row in view, focus on its Undo. */
+  private showChangeRow(pid: ProductId, seq: number) {
     openSheet('log')
     const row = rowOf(this.log, pid, seq)
     if (!row) return
@@ -882,14 +887,54 @@ class App implements Ctx {
     if (details) { openSheet('details'); focusInPanel(this.details.querySelector<HTMLElement>('.title')) }
   }
 
+  /**
+   * Where the view was when Search first previewed a result on the map (search.ts): while it is set the view's moves
+   * write no history and no address, and the step a pick then records leaves from here; Escape flies back to it.
+   */
+  private peekFrom: View | null = null
+
+  /**
+   * A preview's flight frames the card's place, which can leave the card under the search: the view is aimed again so
+   * the card is whole in the band below the search (top, a viewport y), at the landing's zoom or less, its x kept.
+   */
+  private peekBelow(id: string, top: number) {
+    const i = this.backlog.tree.byId.get(id), a = this.aim
+    if (i == null || i <= 0 || !a?.end) return
+    const [rx, ry, rw, rh] = this.rectOf(i), [x, , z] = a.end, { w, h } = this.cam
+    const t = top - this.stageEl.getBoundingClientRect().top + 16, b = h - 16
+    if (b - t < 80) return
+    const z2 = Math.min(z, (b - t) / rh, (w - 32) / rw)
+    const sx = Math.max(16 + (rw * z2) / 2, Math.min(w - 16 - (rw * z2) / 2, (rx + rw / 2 - x) * z + w / 2))
+    const v: View3 = [rx + rw / 2 - (sx - w / 2) / z2, ry + rh / 2 - ((t + b) / 2 - h / 2) / z2, z2]
+    this.aimAt(this.where().at(-1)!, () => v)
+  }
+
+  private searchHost(): SearchHost {
+    return {
+      backlog: () => this.findable(),
+      here: () => this.contextProduct(),
+      phone: () => matchMedia(PHONE).matches,
+      go: id => { this.fly(id); this.peekFrom = null },
+      read: (pid, sid, ev, found) => void this.showSource(pid, sid, ev ? [ev] : [], found ? 'Found' : 'Cited', null),
+      change: (pid, seq) => this.showChangeRow(pid, seq),
+      peek: (id, top) => {
+        if (!this.peekFrom) { this.peekFrom = this.view(); if (this.cam.settled) this.keepFrame(this.where().at(-1)!) }
+        this.select(id, true, true, false)
+        this.peekBelow(id, top)
+      },
+      unpeek: () => { const v = this.peekFrom; this.peekFrom = null; if (v) this.goView(v) },
+    }
+  }
+
   /** `from`: the quote it opens from (a control, or a quote card's top on the page): its cited line opens there. */
   async openReader(productId: ProductId, ev: Evidence, from?: HTMLElement | number) {
     const y = typeof from === 'number' ? from : from?.getBoundingClientRect().top
-    await this.showSource(productId, ev.sourceId, [ev], y ?? null)
+    await this.showSource(productId, ev.sourceId, [ev], 'Cited', y ?? null)
   }
-  async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, []) }
+  async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, [], 'Cited', null) }
 
-  private async showSource(productId: ProductId, sourceId: string, cited: Evidence[], anchorY: number | null = null) {
+  /** `said` Found: the lines marked are a search's find, not a citation. */
+  async showSource(productId: ProductId, sourceId: string, cited: Evidence[], said: 'Cited' | 'Found', anchorY: number | null) {
     const key = `${productId}/${sourceId}`
     this.teach.read()
     let src = isSample(productId) ? sampleSource(today()) : this.sources.get(key)
@@ -899,7 +944,7 @@ class App implements Ctx {
     const opener = document.activeElement as HTMLElement | null
     if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
     const st = this.backlog.states.get(productId), title = src.title
-    renderReader(this.reader, src, cited, () => this.closeReader(), {
+    renderReader(this.reader, src, cited, said, () => this.closeReader(), {
       anchorY, refs: st ? citations(st, sourceId) : undefined,
       // A line selected lights what it influenced on the map; a line opened on the map keeps it lit there.
       onPick: (line, refs) => {
@@ -1750,7 +1795,7 @@ class App implements Ctx {
   /** Flies into a card (see landing); returns the card landed on, which the caller selects. */
   private flyToNode(i: number, record: boolean, named = false): number {
     // The place left, as it stood: a step back out returns there (leftView).
-    if (this.cam.settled) this.keepFrame(this.where().at(-1)!)
+    if (this.cam.settled && !this.peekFrom) this.keepFrame(this.where().at(-1)!)
     // Going into a folded Done unfolds it in place: its finished cards are laid out on the shelf, and the view goes on there.
     const d = this.backlog.data[i]
     if (d.kind === 'done' && !this.history.has(d.productId!)) { void this.foldHistory(d.productId!, true, true); return i }
@@ -1767,7 +1812,7 @@ class App implements Ctx {
    */
   private flyToPlace(i: number, view: () => [number, number, number], record: boolean) {
     this.upTo = null
-    const from = this.view(), here = this.where().at(-1) === i
+    const from = this.peekFrom ?? this.view(), here = this.peekFrom ? this.peekFrom.here === this.backlog.data[i].id : this.where().at(-1) === i
     // The destination comes from the flight itself, so an instant one (reduced motion) is recorded too.
     const [x, y, z] = this.aimAt(i, view)
     if (record && !here) this.places.record(from, { x, y, z, selected: this.backlog.data[i].id, here: this.backlog.data[i].id })
@@ -2386,6 +2431,8 @@ class App implements Ctx {
       }
       this.settledAt = [c.x, c.y, c.z]
     }
+    // A search's preview is no place the view has been: nothing is written till it ends.
+    if (this.peekFrom) return
     const v = this.view(), key = JSON.stringify(v)
     // A step recorded with words the view no longer has (a card gone into, then let go as the place) is written again.
     if (key === this.addressed && this.places.says(v)) return

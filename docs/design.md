@@ -325,6 +325,30 @@ tall or 600 px wide) keeps only Fit of the map buttons, as a touch phone does. W
 key acts behind it. On a phone, a search pick with the sheet folded focuses its grip; with the sheet on Changes it
 brings Details forward first.
 
+## Search (Astra 6.3, proposal F and flaw 5)
+Search finds a decision even when it is half remembered: every line of every source, groomed or not (the viewer reads
+each source's lines once, when Search first opens; sources never change), every quote the cards cite, cards by name
+(and a multi-word query by where a card sits and its name together), week and month goals, product visions, item
+summaries, material by its title and the change log's reasons (`src/ui/searchindex.ts`, pure). Text is compared with
+case and accents folded. Lines, quotes, summaries and reasons are read from three letters.
+Ranking never mixes tiers: the whole query as words of the text ("Exact phrase", "Exact title") first, then matches in
+the product the view is in, then every word starting a word anywhere ("All words"), then the possible matches: the
+query inside a word, or a name's letters in order scoring 6 or more ("Similar spelling"). Within a tier a name ranks
+above a goal, a quote, a vision, a summary and a reason; open work above done above dropped. Each row says its reason.
+A cited line is listed once, as its quote, going to the first card citing it (an item before a plan); a line nothing
+cites goes to its product with the reader open at it, marked "Found", not "Cited". Until the user moves the active
+option it is always the first result, so lines arriving after the first keystroke never leave Enter on a fuzzy name.
+The box is a navigator: sections (Places, Goals, Exact quotes, Items, Meetings, Changes, Other possible matches) in the
+order of their best result, filter tabs with counts (All, Items, Goals, Meetings, Changes), a scope (Everywhere or the
+product the view is in), and a preview of the active result: a quote in its meeting with the lines around it and the
+cards citing it with horizon and status; an item's horizon, status, summary and first quote; a plan's window, goal and
+quote; a change's actor, time and the card it touched; with Read meeting and Open on map. On a desktop with the map in
+sight (1000 x 600 or more) the arrow keys preview the result on the map, selected and whole below the search, writing
+no history and no address; Enter's step leaves from where the search opened, and Escape (or a press outside) flies
+back to that exact view and selection. Tab cycles inside the search. A window under 1000 x 600 (200%) gives the search
+the whole window, results beside the preview; a phone the whole screen, results over one expanded preview, where a
+first tap previews a result and a second goes.
+
 ## Look (the user, 2026-11-29)
 The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
 - A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.

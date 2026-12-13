@@ -1,34 +1,16 @@
-// Search: tiered fuzzy matching (the spike's `match`) over every card's name, then the evidence: the quotes a card
-// cites, item summaries and the titles of the material a product holds.
-import { match } from '../zoom/logic.ts'
-import { productNodeId, type Backlog } from '../model.ts'
-import type { Evidence } from '../core/types.ts'
-import { clear, h } from './dom.ts'
+// Search, a navigator: results grouped by kind (searchindex.ts ranks them), filter tabs, a scope, and a live preview of
+// the active result (the quote in its meeting, an item's horizon and status) with Read meeting and Open on map. The
+// arrow keys preview a result on the map without a step in history; Enter travels; Escape puts the view back.
+import { api } from '../api.ts'
+import { horizonName } from '../core/horizon.ts'
+import type { Evidence, ProductId, SourceId } from '../core/types.ts'
+import { windowText, type Backlog, type Quote } from '../model.ts'
 import { focusFound, focusInPanel, markFound } from './details.ts'
+import { headline } from './changes.ts'
+import { clear, h, nodes, when } from './dom.ts'
+import { citing, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
 
-/** Where a hit was found when it is not a card's own name: the text, the hit at [at, at + len), and what it is. */
-export interface Found { kind: 'quote' | 'summary' | 'goal' | 'source'; text: string; at: number; len: number; sourceId?: string; from?: number }
-export interface Hit { id: string; score: number; found?: Found }
-
-const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
-
-/** A quote's words beat a name that only matches letter by letter (fuzzy scores stay under 20). */
-const QUOTE_SCORE = 20
-
-/**
- * Where a query of three or more letters sits in a text: the whole query, or else, when every word of it is there,
- * its longest word. Null when the text does not hold it.
- */
-export function locate(text: string, query: string): { at: number; len: number } | null {
-  const q = query.trim().toLowerCase(), t = text.toLowerCase()
-  if (q.length < 3) return null
-  const i = t.indexOf(q)
-  if (i >= 0) return { at: i, len: q.length }
-  const ws = q.split(/\s+/)
-  if (ws.length < 2 || !ws.every(w => t.includes(w))) return null
-  const w = ws.reduce((a, b) => (b.length > a.length ? b : a))
-  return { at: t.indexOf(w), len: w.length }
-}
+export { locate, wherePath } from './searchindex.ts'
 
 /**
  * The words around a hit as [before, hit, after]: up to about `room` characters before it, cut at a word with an
@@ -43,63 +25,6 @@ export function snippet(text: string, at: number, len: number, room = 24): [stri
   return [(from > 0 ? '…' : '') + text.slice(from, at), text.slice(at, at + len), text.slice(at + len)]
 }
 
-/** Every card that matches, best first; then the material whose title matches, as rows of their own. */
-export function search(bl: Backlog, query: string): Hit[] {
-  const q = query.trim()
-  if (!q) return []
-  const out: Hit[] = []
-  const qw = q.toLowerCase().split(/\s+/)
-  /** The quotes a card stands on: an item's evidence, a week's or month's plan's. */
-  const quotesOf = (d: Backlog['data'][number]): Evidence[] => {
-    const st = d.productId ? bl.states.get(d.productId) : undefined
-    if (!st) return []
-    if (d.itemId) return st.items.find(x => x.id === d.itemId)?.evidence ?? []
-    if (d.kind === 'horizon' && (d.horizon === 'week' || d.horizon === 'month')) return st.plans[d.horizon]?.evidence ?? []
-    return []
-  }
-  bl.data.forEach((d, i) => {
-    // An epic drawn in several horizons is listed once, by its home card.
-    if (!i || (d as { copyOf?: string | null }).copyOf) return
-    const byTitle = match(q, d.title), byGoal = d.goal ? match(q, d.goal) - 30 : -1
-    let s = Math.max(byTitle, byGoal)
-    // A horizon found by its goal, not its name, shows the goal line ("This month" for "sync" said nothing of why).
-    let found: Found | undefined = byGoal > byTitle && byGoal >= 0 ? { kind: 'goal', text: d.goal!, ...(locate(d.goal!, q) ?? { at: 0, len: 0 }) } : undefined
-    // Words read against where a card sits and its name together ("Atlas Payments Q3 2027"): every word is found,
-    // and the card whose own name holds more of them ranks first (the quarter before the items inside it).
-    if (qw.length > 1) {
-      const title = d.title.toLowerCase(), hay = `${wherePath(bl, d.id).toLowerCase()} ${title}`
-      if (qw.every(w => hay.includes(w))) { const by = 50 + (10 * qw.filter(w => title.includes(w)).length) / qw.length; if (by > s) { s = by; found = undefined } }
-    }
-    if (s < QUOTE_SCORE) {
-      for (const ev of quotesOf(d)) {
-        const m = locate(ev.quote, q)
-        if (m) { s = QUOTE_SCORE; found = { kind: 'quote', text: ev.quote, ...m, sourceId: ev.sourceId, from: ev.from }; break }
-      }
-    }
-    if (s < 0 && d.itemId) {
-      const it = bl.states.get(d.productId!)?.items.find(x => x.id === d.itemId)
-      const m = it && locate(it.summary, q)
-      if (it && m) { s = 5; found = { kind: 'summary', text: it.summary, ...m } }
-    }
-    if (s >= 0) out.push(found ? { id: d.id, score: s, found } : { id: d.id, score: s })
-  })
-  // Material by its title ("Planning call"): a row for the source, which goes to its product's Material list.
-  if (q.length >= 3) for (const [pid, st] of bl.states) {
-    const card = productNodeId(pid)
-    if (!bl.tree.byId.has(card)) continue
-    for (const src of st.sources) {
-      const m = match(q, src.title)
-      if (m < 40) continue
-      const at = locate(src.title, q) ?? { at: 0, len: 0 }
-      out.push({ id: card, score: m - 40, found: { kind: 'source', text: src.title, ...at, sourceId: src.id } })
-    }
-  }
-  return out.sort((a, b) => b.score - a.score)
-}
-
-/** What a hit names: its card, and where on it the words were found (a quote's source and line, a source). */
-export const hitKey = (x: Hit) => [x.id, x.found?.kind ?? '', x.found?.sourceId ?? '', x.found?.from ?? ''].join('\n')
-
 /** How many results the list holds; the count line says how many more matched. */
 export const SHOWN = 30
 
@@ -109,50 +34,115 @@ export function countWords(total: number, shown = SHOWN): string {
   return `${shown} of ${total} matches shown. Type more to narrow.`
 }
 
-/** Where a card sits, its holders from the product down ("Harbor Notes › This week"), so same-named cards tell apart. */
-export function wherePath(bl: Backlog, id: string): string {
-  const t = bl.tree, out: string[] = []
-  const i = t.byId.get(id)
-  if (i == null) return ''
-  for (let a = t.parent[i]; a > 0; a = t.parent[a]) out.unshift(bl.data[a].title)
-  return out.join(' › ')
+/** What the box needs from the app; main.ts implements it. */
+export interface SearchHost {
+  backlog(): Backlog
+  /** The product the view is in, if any. */
+  here(): ProductId | null
+  phone(): boolean
+  /** Goes to a card as a step Back returns from (from where the view was before any preview). */
+  go(id: string): void
+  /** Opens a source in the reader, at `ev`'s lines where given: lines `found` by search (nothing cites them) or cited by a card. */
+  read(productId: ProductId, sourceId: SourceId, ev: Evidence | null, found: boolean): void
+  /** Change `seq` of a product, its row in Changes in view. */
+  change(productId: ProductId, seq: number): void
+  /** Shows a card on the map, selected, as no step in history (the arrow keys' preview), whole below viewport y `top`. */
+  peek(id: string, top: number): void
+  /** Puts the view and the selection back where they were before the first peek. */
+  unpeek(): void
+}
+
+/** Where the map is in sight beside the search, so the arrow keys preview on it; elsewhere the preview pane alone does. */
+const MAP_PREVIEW = '(min-width: 1000px) and (min-height: 600px)'
+
+// ----- source lines -----
+
+/** Every source's lines, as loaded: sources never change once added, so each is read once. */
+const loaded = new Map<string, string[]>()
+const loading = new Set<string>()
+const keyOf = (pid: ProductId, sid: SourceId) => `${pid}/${sid}`
+const linesOf = (pid: ProductId, sid: SourceId) => loaded.get(keyOf(pid, sid))
+
+/** Reads the lines of every source not read yet; `then` once some arrived. */
+function loadLines(bl: Backlog, then: () => void) {
+  const want: Promise<void>[] = []
+  for (const [pid, st] of bl.states) for (const s of st.sources) {
+    const k = keyOf(pid, s.id)
+    if (loaded.has(k) || loading.has(k)) continue
+    loading.add(k)
+    want.push(api.source(pid, s.id).then(src => { loaded.set(k, src.lines) }, () => {}).finally(() => loading.delete(k)))
+  }
+  if (want.length) void Promise.all(want).then(then)
+}
+
+const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
+
+/** The first quote a card stands on: an item's evidence, a week's or month's plan's. */
+function firstQuote(bl: Backlog, card: string): Quote | undefined {
+  const n = bl.tree.byId.get(card)
+  if (n == null) return undefined
+  const d = bl.data[n]
+  if (d.quotes[0]) return d.quotes[0]
+  const st = d.productId ? bl.states.get(d.productId) : undefined
+  const ev = d.kind === 'horizon' && (d.horizon === 'week' || d.horizon === 'month') ? st?.plans[d.horizon]?.evidence[0] : undefined
+  return ev && { evidence: ev, source: st?.sources.find(x => x.id === ev.sourceId)?.title ?? 'Source' }
 }
 
 /**
- * The overlay, a combobox: type to filter, arrows to move the active option, Enter to go, Escape or Tab to
- * close with focus back where it was; a press outside closes it too.
+ * The overlay, a dialog holding a combobox: type to find, the arrows move the active option (and preview it), Enter
+ * goes, Escape or a press outside closes it with the view and focus back where they were. Tab moves through the
+ * dialog's controls: the input, the scope, the tabs and the preview's buttons.
  */
 export class SearchBox {
   private el = h('div', { id: 'search', role: 'dialog', 'aria-label': 'Search', hidden: true })
-  private list = h('ul', { class: 'results', role: 'listbox', id: 'search-results', 'aria-label': 'Results' })
-  private input = h('input', { type: 'text', placeholder: 'Search products, horizons, epics, items', 'aria-label': 'Search', role: 'combobox', 'aria-controls': 'search-results', 'aria-expanded': false, 'aria-autocomplete': 'list' })
+  private list = h('div', { class: 'results', role: 'listbox', id: 'search-results', 'aria-label': 'Results' })
+  private input = h('input', { type: 'text', placeholder: 'Search what was said, items, goals, meetings, changes', 'aria-label': 'Search', role: 'combobox', 'aria-controls': 'search-results', 'aria-expanded': false, 'aria-autocomplete': 'list' })
+  private scope = h('select', { class: 'scope', 'aria-label': 'Search in' })
+  private tabs = h('div', { class: 's-tabs', role: 'tablist', 'aria-label': 'Show' })
+  private pane = h('section', { class: 'preview', 'aria-label': 'Preview' })
   private count = h('p', { class: 'r-count', role: 'status', hidden: true })
-  /** Every match, and the part of them the list shows. */
-  private found: Hit[] = []
-  private hits: Hit[] = []
+  /** Every result for the query and scope; those the tab shows; the part of them listed. */
+  private found: Result[] = []
+  private hits: Result[] = []
   private at = 0
+  /**
+   * The active option was chosen (an arrow, a tap): a refresh keeps it by what it names. Unchosen, the active option is
+   * always the first: lines arriving after the first keystroke put an exact quote above a fuzzy name, and Enter went to
+   * the fuzzy one it had kept (flaw 5).
+   */
+  private chosen = false
+  private tab: Tab = 'all'
+  /** The product the search was opened in: the scope's other choice. */
+  private product: ProductId | null = null
   /** What had focus before the search opened; cancelling gives it back. */
   private opener: HTMLElement | null = null
+  /** The map shows a preview: closing without going anywhere puts the view back. */
+  private peeked = false
+  private peekTimer = 0
+  private host: SearchHost
 
-  private bl: () => Backlog
-  private onPick: (id: string) => void
-
-  constructor(bl: () => Backlog, onPick: (id: string) => void) {
-    this.bl = bl; this.onPick = onPick
+  constructor(host: SearchHost) {
+    this.host = host
     // Close is for touch, where there is no Escape key; a press outside closes too.
     const close = h('button', { class: 'quiet small', type: 'button', 'data-act': 'close-search', 'aria-label': 'Close search', onclick: () => this.close() }, 'Close')
-    this.el.append(h('div', { class: 'search-head' }, this.input, close), this.list, this.count)
+    const hints = h('p', { class: 'r-keys', 'aria-hidden': 'true' }, h('kbd', null, '↑'), h('kbd', null, '↓'), ' preview  ', h('kbd', null, 'Enter'), ' go  ', h('kbd', null, 'Alt'), h('kbd', null, 'Enter'), ' read  ', h('kbd', null, 'Esc'), ' back')
+    this.el.append(
+      h('div', { class: 'search-head' }, h('span', { class: 'glass', 'aria-hidden': 'true' }, '⌕'), this.input, close),
+      h('div', { class: 'search-bar' }, this.scope, this.tabs),
+      h('div', { class: 'search-body' }, this.list, this.pane),
+      h('div', { class: 'search-foot' }, this.count, hints))
     document.body.append(this.el)
-    // The panel ends inside the viewport (a soft keyboard shrinks it): the list gives up whole rows to fit.
-    const refit = () => { if (this.isOpen) { this.fit(); this.showActive() } }
-    addEventListener('resize', refit)
-    visualViewport?.addEventListener('resize', refit)
-    this.input.addEventListener('input', () => { this.found = search(this.bl(), this.input.value); this.hits = this.found.slice(0, SHOWN); this.at = 0; this.render() })
+    this.input.addEventListener('input', () => { this.at = 0; this.chosen = false; this.run() })
+    this.scope.addEventListener('change', () => { this.at = 0; this.chosen = false; this.run(); this.input.focus() })
     this.input.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown') { this.at = Math.max(0, Math.min(this.hits.length - 1, this.at + 1)); this.render(); e.preventDefault() }
-      else if (e.key === 'ArrowUp') { this.at = Math.max(0, this.at - 1); this.render(); e.preventDefault() }
-      else if (e.key === 'Enter') { const hit = this.hits[this.at]; if (hit) void this.pick(hit); e.preventDefault() }
-      else if (e.key === 'Tab') { e.preventDefault(); this.close() }
+      if (e.key === 'ArrowDown') { this.move(1); e.preventDefault() }
+      else if (e.key === 'ArrowUp') { this.move(-1); e.preventDefault() }
+      else if (e.key === 'Enter') { const r = this.hits[this.at]; if (r) void (e.altKey ? this.readMeeting(r) : this.travel(r)); e.preventDefault() }
+    })
+    this.el.addEventListener('keydown', e => {
+      // The map's keys never act behind the search (a "/" on a tab reopened it empty); Escape is the app's, which closes it.
+      if (e.key !== 'Escape') e.stopPropagation()
+      if (e.key === 'Tab') this.cycle(e)
     })
     // A press on the map that closes the search only closes it: it does not also select a card or open a quote.
     document.addEventListener('pointerdown', e => {
@@ -160,117 +150,288 @@ export class SearchBox {
       this.close(false)
       if ((e.target as HTMLElement).id === 'canvas') e.stopPropagation()
     }, true)
+    // The phone's soft keyboard shrinks the visual viewport: the search fills what is left of it.
+    const fit = () => this.el.style.setProperty('--vvh', `${visualViewport?.height ?? innerHeight}px`)
+    visualViewport?.addEventListener('resize', fit)
+    addEventListener('resize', fit)
+    fit()
   }
 
   get isOpen() { return !this.el.hidden }
 
   /**
-   * The backlog changed under an open search (a groomer's change, another tab's): the query is run again, the active
-   * option kept by what it names where it still matches, and the list, the count and the active option change together;
-   * the last match gone, "Nothing matches." (1440: a dropped item stayed listed, Down emptied the list under "1 match").
+   * The backlog changed under an open search (a groomer's change, another tab's, new material): the query is run again,
+   * the active option kept by what it names where it still matches, and the list, the count, the tabs and the preview
+   * change together; the last match gone, "Nothing matches."
    */
   refresh() {
-    if (!this.isOpen || !this.input.value.trim()) return
-    const was = this.hits[this.at]
-    this.found = search(this.bl(), this.input.value)
-    this.hits = this.found.slice(0, SHOWN)
-    const k = was ? this.hits.findIndex(x => hitKey(x) === hitKey(was)) : -1
-    this.at = k >= 0 ? k : Math.max(0, Math.min(this.at, this.hits.length - 1))
-    this.render()
+    if (!this.isOpen) return
+    loadLines(this.host.backlog(), () => this.refresh())
+    if (this.input.value.trim()) this.run(this.chosen ? this.hits[this.at]?.key : undefined)
   }
 
   open() {
     if (!this.isOpen) { const a = document.activeElement as HTMLElement | null; this.opener = a && a !== document.body ? a : null }
+    this.product = this.host.here()
+    const name = this.product ? this.host.backlog().states.get(this.product)?.product.name : null
+    this.scope.replaceChildren(h('option', { value: '' }, 'Everywhere'), ...nodes([name && h('option', { value: this.product }, `In ${name}`)]))
+    this.scope.hidden = !name
     this.el.hidden = false
+    document.body.classList.add('searching')
     this.input.value = ''
-    this.hits = this.found = []
+    this.tab = 'all'
+    this.found = this.hits = []
+    this.at = 0
+    this.chosen = false
     this.render()
     this.input.focus()
+    loadLines(this.host.backlog(), () => this.refresh())
   }
 
-  /** Closes the search; with `restore`, focus goes back to what opened it. */
+  /** Closes the search, the view put back where it was; with `restore`, focus goes back to what opened it. */
   close(restore = true) {
-    this.el.hidden = true
-    this.input.setAttribute('aria-expanded', 'false')
-    this.input.removeAttribute('aria-activedescendant')
+    if (!this.isOpen) return
+    this.hide()
+    if (this.peeked) { this.peeked = false; this.host.unpeek() }
     const o = this.opener
     this.opener = null
     if (restore && o?.isConnected) o.focus({ preventScroll: true })
   }
 
+  private hide() {
+    clearTimeout(this.peekTimer)
+    this.el.hidden = true
+    document.body.classList.remove('searching')
+    this.input.setAttribute('aria-expanded', 'false')
+    this.input.removeAttribute('aria-activedescendant')
+  }
+
+  /** Runs the query for the scope, keeping the active option on the result named `keep` where it is still found. */
+  private run(keep?: string) {
+    this.found = find(this.host.backlog(), linesOf, { query: this.input.value, here: this.product, scope: this.scope.value || null })
+    this.show(keep)
+  }
+
+  /** The tab's results listed, in their sections' order (the order the arrows move in). */
+  private show(keep?: string) {
+    const groups = TABS.find(t => t.tab === this.tab)!.groups
+    const shown = this.found.filter(r => groups.includes(r.group)).slice(0, SHOWN)
+    this.hits = sections(shown).flatMap(s => s.results)
+    const k = keep ? this.hits.findIndex(r => r.key === keep) : -1
+    this.at = k >= 0 ? k : this.chosen ? Math.max(0, Math.min(this.at, this.hits.length - 1)) : 0
+    this.render()
+  }
+
+  private move(by: number) {
+    if (!this.hits.length) return
+    this.at = Math.max(0, Math.min(this.hits.length - 1, this.at + by))
+    this.chosen = true
+    this.render()
+    // The map previews the result once the keys rest a moment, as no step in history (Escape puts it back).
+    clearTimeout(this.peekTimer)
+    if (!matchMedia(MAP_PREVIEW).matches) return
+    const r = this.hits[this.at]
+    this.peekTimer = window.setTimeout(() => { if (this.isOpen && this.hits[this.at] === r) { this.peeked = true; this.host.peek(r.card, this.el.getBoundingClientRect().bottom) } }, 140)
+  }
+
+  private setTab(tab: Tab) {
+    this.tab = tab
+    this.at = 0
+    this.chosen = false
+    this.show()
+    this.tabs.querySelector<HTMLElement>(`[data-tab="${tab}"]`)?.focus()
+  }
+
+  /** Tab and Shift+Tab stay inside the search while it is open. */
+  private cycle(e: KeyboardEvent) {
+    const stops = [...this.el.querySelectorAll<HTMLElement>('input, select:not([hidden]), [role=tab][aria-selected=true], .preview button, [data-act="close-search"]')]
+    const k = stops.indexOf(document.activeElement as HTMLElement)
+    e.preventDefault()
+    stops[k < 0 ? 0 : (k + (e.shiftKey ? stops.length - 1 : 1)) % stops.length]?.focus()
+  }
+
   /**
-   * Goes to the hit's card; a quote or a source found there is lit in Details. Material found by its title opens in
-   * the reader at once, from its own button in Details' Material list, so Close gives focus back to that button.
+   * Goes to the result: a card, flown to and named in Details; a quote, its card with the quote lit and focused; a line
+   * nothing cites yet, its product with the reader open at the line; material, its product with the reader open; a
+   * change, the card it touched with its row in Changes.
    */
-  private async pick(hit: Hit) {
+  private async travel(r: Result, onMap = false) {
     this.opener = null
-    this.close(false)
-    const f = hit.found
-    if (f?.sourceId) markFound(hit.id, f.sourceId, f.kind === 'quote' ? f.from ?? null : null)
-    if (f?.kind !== 'source' && f?.kind !== 'quote') { this.onPick(hit.id); return }
+    this.peeked = false
+    this.hide()
+    const d = r.dest
+    if (onMap && d.to !== 'quote') { this.host.go(r.card); return }
+    if (d.to === 'card') { this.host.go(d.id); return }
+    if (d.to === 'change') { this.host.go(d.id); this.host.change(d.productId, d.seq); return }
+    if (d.to === 'line') { this.host.go(d.id); this.host.read(d.productId, d.sourceId, { sourceId: d.sourceId, from: d.line, to: d.line, quote: d.quote }, true); return }
+    markFound(d.id, d.sourceId, d.to === 'quote' ? d.from : null)
     // On a phone, Details is in the sheet: it opens first, so the quote or the material's button is in sight there (and
     // when the reader closes). (The page's layout module is loaded here, not at the top: it reads the page as it loads,
     // and search's own tests have none.)
-    const { openSheet, PHONE } = await import('./layout.ts')
-    if (matchMedia(PHONE).matches) openSheet('details')
-    this.onPick(hit.id)
-    // A quote found goes to the quote: its button whole in sight in Details and focused, so Enter opens the cited line
-    // (at 320 it was 12 Tabs away at y 1041; at 200% focus sat on the heading at y -285).
-    if (f.kind === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
-    const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(f.sourceId!)}"]`)
+    const { openSheet } = await import('./layout.ts')
+    if (this.host.phone()) openSheet('details')
+    this.host.go(d.id)
+    // A quote found goes to the quote: its button whole in sight in Details and focused, so Enter opens the cited line.
+    if (d.to === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
+    const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(d.sourceId)}"]`)
     // Its row whole in sight (kind, date, pill), as fly's focus on the heading scrolled Details back to its top.
     focusInPanel(button, button?.closest('li') ?? undefined)
     button?.click()
   }
 
-  private render() {
-    clear(this.list)
-    const bl = this.bl()
-    if (this.input.value.trim() && !this.hits.length) this.list.append(h('li', { class: 'muted empty', role: 'presentation' }, 'Nothing matches.'))
-    this.hits.forEach((hit, k) => {
-      const d = bl.data[bl.tree.byId.get(hit.id)!]
-      const f = hit.found
-      // A source is listed by its own title, in the product that holds it.
-      const name = f?.kind === 'source' ? f.text : d.title
-      const where = f?.kind === 'source' ? `Material, ${d.title}` : [KIND_WORD[d.kind], wherePath(bl, hit.id)].filter(Boolean).join(', ')
-      // A hit in a quote or a summary shows the words around it under the row's name, the hit marked.
-      const snip = f && f.kind !== 'source' ? snippet(f.text, f.at, f.len) : null
-      const open = f?.kind === 'quote' ? '“' : '', shut = f?.kind === 'quote' ? '”' : ''
-      const said = snip ? `, ${f!.kind}: ${open}${f!.text}${shut}` : ''
-      // A long name or path ends in an ellipsis; the row's tooltip and its accessible name hold both whole.
-      this.list.append(h('li', { role: 'option', id: `search-opt-${k}`, class: [k === this.at ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': k === this.at, 'aria-label': `${name}, ${where}${said}`, title: `${name}: ${where}${said}`, onclick: () => void this.pick(hit) },
-        h('span', { class: `dot tone-${d.tone}` }), h('span', { class: 'r-title' }, name), h('span', { class: 'r-where' }, where),
-        snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut)))
-    })
-    this.count.textContent = countWords(this.found.length)
-    this.count.hidden = !this.found.length
-    this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
-    this.fit()
-    if (this.hits.length) {
-      this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
-      this.showActive()
-    }
-    else this.input.removeAttribute('aria-activedescendant')
+  /** What Read meeting opens for a result: its passage, an item's or a goal's first quote, or a whole source. */
+  private readable(r: Result): { productId: ProductId; sourceId: SourceId; ev: Evidence | null; found: boolean } | null {
+    const d = r.dest
+    if (d.to === 'line') return { productId: d.productId, sourceId: d.sourceId, ev: { sourceId: d.sourceId, from: d.line, to: d.line, quote: d.quote }, found: true }
+    if (d.to === 'quote') return { productId: r.productId!, sourceId: d.sourceId, ev: { sourceId: d.sourceId, from: d.from, to: d.to2, quote: d.quote }, found: false }
+    if (d.to === 'source') return { productId: d.productId, sourceId: d.sourceId, ev: null, found: false }
+    const q = firstQuote(this.host.backlog(), r.card)
+    return q && r.productId ? { productId: r.productId, sourceId: q.evidence.sourceId, ev: q.evidence, found: false } : null
   }
 
-  /** The active option is always in sight: the list scrolls the least it can to show it. */
-  private showActive() { this.list.querySelector<HTMLElement>('li.on')?.scrollIntoView({ block: 'nearest' }) }
+  private readMeeting(r: Result) {
+    const what = this.readable(r)
+    if (!what) return
+    this.opener = null
+    this.peeked = false
+    this.hide()
+    this.host.go(r.card)
+    this.host.read(what.productId, what.sourceId, what.ev, what.found)
+  }
 
-  /**
-   * On a short screen (200% zoom, a phone with its keyboard up) the input and the count stay on screen and the
-   * list holds as many whole rows as fit between them, 12 px above the viewport's foot; only the list scrolls.
-   */
-  private fit() {
-    const l = this.list
-    l.style.maxHeight = ''
-    const rows = [...l.querySelectorAll('li')]
-    if (!rows.length) return
-    const over = Math.max(0, this.el.getBoundingClientRect().bottom + 12 - (visualViewport?.height ?? innerHeight))
-    const s = getComputedStyle(l), pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)
-    // Rows differ in height (a snippet adds a line): count the whole ones that fit, from the top.
-    const room = l.clientHeight - pad - over
-    let sum = 0
-    for (const r of rows) { if (sum + r.offsetHeight > room + 0.5) break; sum += r.offsetHeight }
-    if (over > 0 || sum + pad < l.clientHeight - 0.5) l.style.maxHeight = `${Math.max(rows[0].offsetHeight, sum) + pad}px`
+  private render() {
+    const bl = this.host.backlog()
+    const q = this.input.value.trim()
+    // The tabs, each with how many it holds.
+    clear(this.tabs)
+    for (const t of TABS) {
+      const n = this.found.filter(r => t.groups.includes(r.group)).length, on = t.tab === this.tab
+      this.tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': t.tab, 'aria-selected': on, 'aria-controls': 'search-results', tabindex: on ? 0 : -1, class: n || t.tab === 'all' ? '' : 'none',
+        onclick: () => this.setTab(t.tab),
+        onkeydown: (e: KeyboardEvent) => {
+          const k = TABS.findIndex(x => x.tab === this.tab), by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+          if (by) { e.preventDefault(); this.setTab(TABS[(k + by + TABS.length) % TABS.length].tab) }
+        } }, t.word, q ? h('span', { class: 'n' }, String(n)) : null))
+    }
+    clear(this.list)
+    if (q && !this.hits.length) this.list.append(h('p', { class: 'muted empty' }, this.found.length ? 'Nothing of this kind matches.' : loading.size ? 'Reading the meetings…' : 'Nothing matches.'))
+    let k = 0
+    for (const s of sections(this.hits)) {
+      const head = `search-sec-${s.section}`
+      const group = h('ul', { role: 'group', 'aria-labelledby': head, class: `r-group sec-${s.section}` }, h('li', { role: 'presentation', class: 'r-head', id: head }, s.word))
+      for (const r of s.results) group.append(this.row(bl, r, k++))
+      this.list.append(group)
+    }
+    this.count.textContent = countWords(this.found.filter(r => TABS.find(t => t.tab === this.tab)!.groups.includes(r.group)).length)
+    this.count.hidden = !q
+    this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
+    if (this.hits.length) this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
+    else this.input.removeAttribute('aria-activedescendant')
+    this.preview(this.hits[this.at] ?? null)
+    this.el.classList.toggle('blank', !q)
+    this.list.querySelector<HTMLElement>('li.on')?.scrollIntoView({ block: 'nearest' })
+  }
+
+  private row(bl: Backlog, r: Result, k: number): HTMLElement {
+    const n = bl.tree.byId.get(r.card), d = n != null ? bl.data[n] : null
+    const f = r.said
+    // A change's reason is its row's name: no second line repeats it.
+    const snip = f && f.kind !== 'reason' ? snippet(f.text, f.at, f.len, 36) : null
+    const quoted = f?.kind === 'quote' || f?.kind === 'line'
+    const open = quoted ? '“' : '', shut = quoted ? '”' : ''
+    const said = snip && f ? `, ${f.kind === 'line' ? 'line' : f.kind}: ${open}${f.text}${shut}` : ''
+    const tone = r.group === 'quote' || r.group === 'meeting' ? 'quote' : r.group === 'change' ? 'change' : d?.tone ?? 'root'
+    const on = k === this.at
+    return h('li', { role: 'option', id: `search-opt-${k}`, class: [on ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': on,
+      'aria-label': `${r.name}, ${r.where}${said}, ${r.why}`, title: `${r.name}: ${r.where}${said}`,
+      onclick: () => {
+        // On a phone the first tap previews the result (the map is out of sight); a tap on the previewed one goes.
+        if (this.host.phone() && k !== this.at) { this.at = k; this.chosen = true; this.render(); return }
+        void this.travel(r)
+      } },
+      h('span', { class: `dot tone-${tone}` }), h('span', { class: 'r-title' }, r.name), h('span', { class: `r-why t${r.tier}` }, r.why), h('span', { class: 'r-where' }, r.where),
+      snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut))
+  }
+
+  /** The preview of the active result: what it is and where it leads, with Read meeting and Open on map. */
+  private preview(r: Result | null) {
+    const pane = this.pane
+    clear(pane)
+    pane.hidden = !r
+    if (!r) return
+    const bl = this.host.backlog(), st = r.productId ? bl.states.get(r.productId) : undefined
+    const n = bl.tree.byId.get(r.card), d = n != null ? bl.data[n] : null
+    const parts: (HTMLElement | null)[] = []
+    const kicker = (...words: (string | null | undefined)[]) => h('p', { class: 'pv-kicker' }, why(), words.filter(Boolean).join(' · '))
+    // Why it is listed, at the head of the preview.
+    const why = () => h('span', { class: `pv-why t${r.tier}` }, r.why)
+    // A card as the preview names it: its name, then its horizon and status ("This week · Open · waits on 1").
+    const cardLine = (id: string) => {
+      const i = bl.tree.byId.get(id)
+      if (i == null) return null
+      const c = bl.data[i], it = c.itemId ? st?.items.find(x => x.id === c.itemId) : undefined
+      const facts = it ? [horizonName(it.horizon), STATUS_WORD[it.status], it.blockedBy.length ? `waits on ${it.blockedBy.length}` : ''] : [c.kind === 'horizon' && c.horizon ? 'Plan' : c.kind === 'product' ? 'Product' : '', c.sub]
+      return h('div', { class: 'pv-card' }, h('span', { class: `dot tone-${c.tone}` }), h('span', { class: 'pv-name' }, c.title), h('span', { class: 'pv-facts' }, facts.filter(Boolean).join(' · ')))
+    }
+    const mark = (text: string, at: number, len: number): (string | HTMLElement)[] => [text.slice(0, at), h('mark', null, text.slice(at, at + len)), text.slice(at + len)]
+    // Lines of a source around [from, to], the found words marked: the quote in its meeting.
+    const context = (pid: ProductId, sid: SourceId, from: number, to: number, fallback: string) => {
+      const all = linesOf(pid, sid)
+      const at = r.said && (r.said.kind === 'quote' || r.said.kind === 'line') ? r.said : null
+      if (!all) return h('blockquote', { class: 'pv-quote' }, ...(at ? mark(at.text, at.at, at.len) : [fallback]))
+      let a = Math.max(1, from - 2), b = Math.min(all.length, to + 2)
+      // Blank lines at the edges of the context say nothing (a transcript's gap after its heading).
+      while (a < from && !all[a - 1]?.trim()) a++
+      while (b > to && !all[b - 1]?.trim()) b--
+      const rows: HTMLElement[] = []
+      for (let k = a; k <= b; k++) {
+        const t = all[k - 1] ?? '', hit = k >= from && k <= to
+        // The found words marked where they are on this line.
+        const m = hit && at && t.includes(at.text) ? mark(t, t.indexOf(at.text) + at.at, at.len) : [t || ' ']
+        rows.push(h('li', { value: k, class: hit ? 'hit' : '' }, h('span', null, ...m)))
+      }
+      return h('ol', { class: 'pv-lines', start: a }, ...rows)
+    }
+    const meetingKicker = (sid: SourceId) => {
+      const s = st?.sources.find(x => x.id === sid)
+      return s ? h('p', { class: 'pv-kicker' }, why(), [s.title, s.occurredOn].join(' · '), s.groomed ? null : h('span', { class: 'pill' }, 'Awaiting grooming')) : null
+    }
+    const dst = r.dest
+    if (r.passage && (dst.to === 'quote' || dst.to === 'line')) {
+      const p = r.passage
+      parts.push(meetingKicker(p.sourceId), context(p.productId, p.sourceId, p.from, p.to, r.said?.text ?? ''))
+      const by = citing(bl, p.productId, p.sourceId, p.from)
+      parts.push(by.length ? h('p', { class: 'pv-label' }, `Cited by ${by.length === 1 ? 'one card' : `${by.length} cards`}`) : h('p', { class: 'pv-label' }, 'Not cited by any card yet'))
+      for (const id of by.slice(0, 3)) parts.push(cardLine(id))
+    } else if (dst.to === 'source') {
+      const s = st?.sources.find(x => x.id === dst.sourceId)
+      parts.push(meetingKicker(dst.sourceId), h('p', { class: 'pv-title' }, r.name), h('p', { class: 'muted' }, s ? `${s.kind[0].toUpperCase()}${s.kind.slice(1)}, ${s.lineCount} lines, added ${when(s.addedAt)}` : ''))
+      const all = linesOf(dst.productId, dst.sourceId)
+      if (all) parts.push(h('ol', { class: 'pv-lines' }, ...all.map((t, k) => ({ t, k: k + 1 })).filter(x => x.t).slice(0, 4).map(x => h('li', { value: x.k }, h('span', null, x.t)))))
+    } else if (dst.to === 'change') {
+      const c = st?.changes.find(x => x.seq === dst.seq)
+      if (c && st) {
+        parts.push(kicker(`Change ${c.seq}`, c.actor === 'groomer' ? 'Groomer' : 'You', when(c.at), c.undoneBy ? 'undone' : null))
+        parts.push(h('p', { class: 'pv-title' }, ...(r.said ? mark(r.said.text, r.said.at, r.said.len) : [headline(c, st)])))
+        parts.push(h('p', { class: 'pv-label' }, 'Touched'), cardLine(r.card))
+      }
+    } else if (d) {
+      const it = d.itemId ? st?.items.find(x => x.id === d.itemId) : undefined
+      const plan = d.kind === 'horizon' && (d.horizon === 'week' || d.horizon === 'month') ? st?.plans[d.horizon] : null
+      parts.push(kicker(d.kind === 'product' ? 'Product' : d.kind === 'horizon' || d.kind === 'done' ? `Plan, ${st?.product.name ?? ''}` : `${d.kind === 'epic' ? 'Epic' : 'Item'}, ${st?.product.name ?? ''}`, plan ? windowText(plan.from, plan.to) : null))
+      // A plan's preview is its goal: its horizon and window are in the line above.
+      if (!plan) parts.push(cardLine(d.id))
+      const words = r.said && (r.said.kind === 'goal' || r.said.kind === 'vision' || r.said.kind === 'summary') ? r.said : null
+      const body = words ? mark(words.text, words.at, words.len) : it?.summary || plan?.goal || (d.kind === 'product' ? st?.product.vision : d.goal)
+      if (body && (typeof body !== 'string' || body.trim())) parts.push(h('p', { class: `pv-body${words?.kind === 'goal' || plan ? ' goal' : ''}` }, ...(Array.isArray(body) ? body : [body])))
+      const q = firstQuote(bl, d.id)
+      if (q) parts.push(h('p', { class: 'pv-label' }, `${q.source}, ${lineWords(q.evidence.from, q.evidence.to)}`), h('blockquote', { class: 'pv-quote' }, q.evidence.quote))
+    }
+    const reads = this.readable(r)
+    parts.push(h('div', { class: 'pv-acts' },
+      reads ? h('button', { type: 'button', 'data-act': 'read-meeting', onclick: () => this.readMeeting(r) }, dst.to === 'source' ? 'Read it' : 'Read meeting') : null,
+      h('button', { type: 'button', class: 'go', 'data-act': 'open-on-map', onclick: () => void this.travel(r, true) }, dst.to === 'change' ? 'Show on map' : 'Open on map'),
+      dst.to === 'change' ? h('button', { type: 'button', 'data-act': 'show-change', onclick: () => void this.travel(r) }, 'Show in Changes') : null))
+    pane.append(...nodes(parts))
   }
 }
