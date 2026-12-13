@@ -143,7 +143,7 @@ export default async function (t) {
     const p = await fresh('d1440', '?in=i:sync-queue')
     const z0 = await p.evaluate(() => window.__zb.zoom())
     await p.evaluate(() => { window.__zs = []; const tick = () => { window.__zs.push(window.__zb.zoom()); if (window.__zs.length < 120) requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
-    await p.keyboard.press('/'); await p.locator('#search input').fill('Trailhead'); await p.keyboard.press('Enter')
+    await p.keyboard.press('/'); await p.locator('#search input').fill('Elevation profile under'); await p.keyboard.press('Enter')
     await t.settle(p)
     const zs = await p.evaluate(() => window.__zs), z1 = await p.evaluate(() => window.__zb.zoom())
     const low = Math.min(...zs)
