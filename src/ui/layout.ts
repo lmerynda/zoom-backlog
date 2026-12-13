@@ -293,18 +293,11 @@ for (const b of modeButtons) b.addEventListener('click', () => {
   }
   setPane(want, true)
 })
-/** Whether the app's own Escape has something to put away first (a footprint kept lit, a trail on the map): main.ts. */
-let appEscape: () => boolean = () => false
-export function escapeFirst(f: () => boolean) { appEscape = f }
-// At 200%, Escape in a pane over the map goes back to the map (a field's own Escape, such as Rename's, and the app's
-// lit footprint or laid-out trail come first).
-for (const el of [dock, plan]) el.addEventListener('keydown', e => {
-  const t = e.target as HTMLElement
-  if (e.key !== 'Escape' || pane() === 'map' || t.closest('input, textarea, select') || appEscape()) return
-  if (!zoomed.matches && !(phone.matches && pane() === 'plan')) return
-  e.stopPropagation(); e.preventDefault()
-  setPane('map', true)
-})
+/**
+ * Whether a pane lies over the map that Escape goes back to the map from: any pane at 200%, Plan on a phone. main.ts
+ * puts it away in its one Escape order, after a field, the search, the reader, a trail, a route and a lit footprint.
+ */
+export const paneOverMap = () => pane() !== 'map' && (zoomed.matches || (phone.matches && pane() === 'plan'))
 // Details changing what it holds (another card) may leave the pane shown nothing: Evidence or Edit falls back to Details.
 new MutationObserver(() => {
   const p = pane()

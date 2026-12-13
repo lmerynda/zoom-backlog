@@ -469,7 +469,7 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   column of at most 660 px at 15 px, scrolled down plainly: Details is the whole card as the desktop dock has it;
   Evidence its quotes, trail and material alone, to read; Edit its controls alone (Rename, Mark done, Drop, Horizon,
   Add material, Move product), each under the card's name. Evidence or Edit is off where the card has none. A pane takes focus on its
-  heading; Escape in it (a field's own Escape, and a lit footprint or a laid-out trail, first) returns to Map with
+  heading; Escape in it (a field's own Escape, and a lit footprint, a laid-out trail or a followed route, first) returns to Map with
   focus on the map, whose keys work as ever. The Undo notice of a change made in a pane shows in that pane. The top
   bar is one row, the place beside the tools (Forward and New product in More), so the portfolio's last row and every
   card's foot fit.

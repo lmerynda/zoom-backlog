@@ -26,7 +26,7 @@ import { citations, citeHash, readCite } from './trail.ts'
 import { lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
 import { SearchBox, type SearchHost } from './ui/search.ts'
-import { dockOverMap, escapeFirst, fitCrumbs, focusGrip, onPane, openSheet, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers } from './ui/layout.ts'
+import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, paneOverMap, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers } from './ui/layout.ts'
 import { renderPlan, wirePlan } from './ui/plan.ts'
 import { Teacher } from './ui/teach.ts'
 import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
@@ -239,7 +239,6 @@ class App implements Ctx {
     // A phone's Plan (ui/plan.ts): drawn as it shows, swiped between columns; the sheet opens over an open item at its
     // full height, which leaves the map as it is (flaw 6), and to half elsewhere, the selection in the strip above it.
     onPane(() => this.refreshPanels())
-    escapeFirst(() => !!litNow() || !!whyOn())
     wirePlan($('plan'), this)
     sheetOpensTo(() => {
       const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
@@ -3363,6 +3362,8 @@ class App implements Ctx {
       else if (closeFollow()) { /* exited */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
+      // A pane over the map (200%, a phone's Plan) goes back to the map, focus on it, before the selection.
+      else if (paneOverMap()) setPane('map', true)
       else if (this.renderer.selected > 0) this.select(null)
       else this.goUp()
       e.preventDefault()
