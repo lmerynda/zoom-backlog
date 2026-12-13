@@ -320,7 +320,8 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
  */
 #welcome { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
-@container (max-height: 599px) { #welcome { display: none; } }
+/* (:not(.hint): a lesson still docks over a short map, and the phone rule below cannot bring the first-visit line back) */
+@container (max-height: 599px) { #welcome:not(.hint) { display: none; } }
 /* a phone's margin holds one short line, docked under the crumb across the map's top: 12 px clear of the first row of cards
    (a pill 4 px down sat 4 px over them) */
 @media (max-width: 699px) { #welcome { top: 0; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
@@ -368,6 +369,11 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   .legend li { break-inside: avoid; margin-bottom: 7px; }
 }
 .legend b { color: var(--title); font-weight: 600; }
+/* A wide screen sets the keys two to a row in a wider Help, so it fits 1440x900 whole with the colour key under them */
+@media (min-width: 1200px) {
+  #dlg-help { width: min(1120px, 94vw); }
+  .keys { grid-template-columns: max-content 1fr max-content 1fr; }
+}
 .sw { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--c); transform: translateY(1px); }
 .sw.ring { background: none; border: 2px solid var(--c); }
 .sw.dot { width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; box-shadow: 0 0 0 2px var(--stage); }
