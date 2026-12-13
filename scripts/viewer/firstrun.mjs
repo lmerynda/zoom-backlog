@@ -7,7 +7,8 @@ const LINES = ['Maya: We keep missing the shuttle at gate four, the board shows 
 export default async function (t) {
   const { check } = t
   const tap = (p, size, loc) => (size === 'p390' ? loc.tap() : loc.click())
-  const sheet = async (p, size) => { if (size === 'p390' && (await p.locator('#sheet-grip').getAttribute('aria-expanded')) !== 'true') { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } }
+  // Details in sight: a phone's sheet open, at 200% the bottom bar's Details pane (one pane at a time).
+  const sheet = p => t.details(p)
   const fresh = async (size, q, taught = TAUGHT) => {
     const ctx = await t.browser.newContext(t.SIZES[size])
     await ctx.addInitScript(v => { try { if (v) localStorage.setItem('zb.taught', v) } catch { /* none */ } }, taught)
