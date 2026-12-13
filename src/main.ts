@@ -7,6 +7,7 @@ import { COLORS, Renderer } from './render.ts'
 import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
+import { nextSlot } from './core/portfolio.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowedPlace, heldOver, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, holdScroll, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
@@ -17,12 +18,12 @@ import { replayOf, rewindReplay } from './ui/passes.ts'
 import { ReplayDeck, rewindControl } from './ui/replay.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
-import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
+import { addMaterialDialog, moveProductDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
-import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say } from './ui/undonote.ts'
+import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
 function changedCards(before: NodeData[], after: NodeData[]): string[] {
@@ -434,7 +435,7 @@ class App implements Ctx {
   private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null } {
     const s = this.stageEl.getBoundingClientRect()
     const areas = clearAreas(s.width, s.height, this.overlays())
-    return { grid: portfolioGrid(this.model.tree.children[0].length, areas.map(a => [a[2], a[3]])), read: readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2]))) }
+    return { grid: portfolioGrid(nextSlot(this.model.products), areas.map(a => [a[2], a[3]])), read: readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2]))) }
   }
 
   /** Whether the map now wants another layout than the last (layoutShape): another grid, or another read shape. */
@@ -671,7 +672,10 @@ class App implements Ctx {
     es.onerror = () => say('off', 'Offline: reconnecting')
     es.onmessage = ev => {
       try {
-        const { productId, seq } = JSON.parse(ev.data) as { productId: string; seq: number }
+        const e = JSON.parse(ev.data) as { productId: string; seq: number } | { products: true }
+        // A product created or moved: the products and their slots are read again (the portfolio's arrangement).
+        if ('products' in e) { clearTimeout(timers.get('')); timers.set('', window.setTimeout(() => void this.loadAll().catch(() => {}), 120)); return }
+        const { productId, seq } = e
         clearTimeout(timers.get(productId))
         timers.set(productId, window.setTimeout(() => void this.refreshProduct(productId, seq).catch(() => {}), 120))
       } catch { /* not a change event */ }
@@ -997,9 +1001,23 @@ class App implements Ctx {
     if (st) void this.deck.start(replayOf(st, seqs, `${st.product.name}: groom pass`))
   }
 
-  addMaterial(productId: ProductId) {
+  addMaterial(productId: ProductId | null) {
+    addMaterialDialog(this.model.products, productId, id => void this.refreshProduct(id), t => this.notice(t))
+  }
+
+  /**
+   * Move product, then a notice whose Undo moves it back to the place it left (a swap swaps back). A move is no change
+   * of a product's log: its notice stands outside the log's undo and redo (seq -1 matches no change).
+   */
+  moveProduct(productId: ProductId) {
     const p = this.model.products.find(x => x.id === productId)
-    if (p) addMaterialDialog(p, () => void this.refreshProduct(productId), t => this.notice(t))
+    if (!p) return
+    const back = (from: number, to: number) => {
+      undoNotice({ did: 'Moved', title: p.name, tail: `to place ${to + 1}`, next: null }, productId, -1, () => {
+        api.moveProduct(productId, from).then(() => this.notice(`Moved "${p.name}" back to place ${from + 1}.`), e => this.notice(e instanceof ApiError ? e.message : 'Could not reach the server.'))
+      })
+    }
+    moveProductDialog(p, this.model.products, back)
   }
 
   /** Says `text` in the map's notice for `ms` (the ceiling's says why a zoom stopped for less: CEILING_MS). */
@@ -1156,8 +1174,11 @@ class App implements Ctx {
   }
 
   private refreshBar() {
-    const pid = this.contextProduct()
-    $<HTMLButtonElement>('btn-material').disabled = !pid && this.model.products.length !== 1
+    // Once there are products, Add material is the header's main action and New product a quiet one (Astra 6.3, flaw 9).
+    const any = this.model.products.length > 0
+    $<HTMLButtonElement>('btn-material').disabled = !any
+    $('btn-material').classList.toggle('primary', any)
+    $('btn-product').classList.toggle('primary', !any)
     // Back climbs back through the visit, or up a level when the visit has nowhere further back; Forward only after a Back.
     if (this.places) {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack(this.view().here ?? null) && this.where().length <= 1
@@ -2888,11 +2909,7 @@ class App implements Ctx {
     $('btn-back').addEventListener('click', () => this.goBack())
     $('btn-forward').addEventListener('click', () => this.places.forward())
     $('btn-product').addEventListener('click', () => newProductDialog(async id => { await this.loadAll(); this.select(`p:${id}`, true) }))
-    $('btn-material').addEventListener('click', () => {
-      const pid = this.contextProduct() ?? (this.model.products.length === 1 ? this.model.products[0].id : null)
-      if (pid) this.addMaterial(pid)
-      else this.notice('Zoom into a product first, or select one.')
-    })
+    $('btn-material').addEventListener('click', () => this.addMaterial(this.contextProduct()))
     $('zoom-in').addEventListener('click', () => this.keyZoom(1.5))
     $('zoom-out').addEventListener('click', () => this.keyZoom(1 / 1.5))
     $('zoom-fit').addEventListener('click', () => this.fit())

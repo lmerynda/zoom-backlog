@@ -1,9 +1,10 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
-import type { Change, Evidence, Horizon, Item, ProductState } from '../core/types.ts'
+import type { Change, Evidence, Horizon, HorizonPlan, Item, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
-import { horizonName, isQuarter, moveTargets, quarterMonths, today } from '../core/horizon.ts'
+import { endedText, horizonName, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
+import { briefSection } from './brief.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -15,6 +16,16 @@ function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
       h('span', { class: 'quote-text' }, ev.quote),
       h('span', { class: 'quote-where' }, `${src?.title ?? ev.sourceId}, ${ev.from === ev.to ? `line ${ev.from}` : `lines ${ev.from} to ${ev.to}`}`)))
   }))
+}
+
+/**
+ * A plan's window: "30 Nov–6 Dec"; once its last day is past, a warning before it ("Plan ended 6 Dec"), so an expired plan
+ * never reads as the current one.
+ */
+export function planWindow(plan: HorizonPlan, date = today()) {
+  return planEnded(plan, date)
+    ? h('p', { class: 'plan-ended' }, h('span', { class: 'chip warn' }, endedText(plan.to)), ` ${windowText(plan.from, plan.to)}`)
+    : h('p', { class: 'muted' }, windowText(plan.from, plan.to))
 }
 
 function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
@@ -400,10 +411,9 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'),
-      h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
-      ...nodes([inside(ctx, bl.data[0])]))
-    if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
+    // The weekly brief in place of a directory: what needs attention first, the products folded under it.
+    if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), briefSection(ctx, inside(ctx, bl.data[0])))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined
@@ -418,8 +428,8 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     root.append(
       ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
       h('h2', { class: 'title', tabindex: -1 }, d.title),
-      plan ? h('p', { class: 'muted' }, windowText(plan.from, plan.to)) : null,
-      h('p', { class: 'summary' }, d.goal),
+      plan ? planWindow(plan) : null,
+      h('p', { class: 'summary' }, plan?.goal ?? d.goal),
       inside(ctx, d),
       field('Where this comes from', plan ? quotes(ctx, st, plan.evidence) : h('p', { class: 'muted' }, 'No plan yet.'))]),
     )
@@ -436,7 +446,9 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
     h('h2', { class: 'title', tabindex: -1 }, pr.name),
     h('p', { class: 'summary' }, pr.vision),
-    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
+    ...(['week', 'month'] as const).flatMap(hz => { const plan = st.plans[hz]; return plan ? [field(horizonName(hz), h('p', { class: 'summary' }, plan.goal), planWindow(plan))] : [] }),
+    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'move-product', onclick: () => ctx.moveProduct(pr.id) }, 'Move product')),
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
       h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),

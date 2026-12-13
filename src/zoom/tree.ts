@@ -13,6 +13,8 @@ export interface TreeNode {
   size?: [number, number]
   /** An epic read by width (layout.ts epicCard): its items in this many lanes of row cards. */
   lanes?: number
+  /** A product's slot on the portfolio (core/portfolio.ts): the cell the portfolio's grid puts it in (layout.ts layoutJobs). */
+  slot?: number
 }
 
 /** Node 0 is a virtual root holding the top-level nodes, so the whole landscape is one more container. */

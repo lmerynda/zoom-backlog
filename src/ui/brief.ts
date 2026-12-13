@@ -1,0 +1,49 @@
+// The weekly brief in Details at the portfolio with nothing selected (src/brief.ts says what it holds): its headline,
+// "Follow the dependency →" to the first item the top chain waits on, the other things that need attention as rows
+// that go to their cards, and the products as a disclosure (Inside), so the map's directory stays one step away.
+import { brief, parseVisits, visit } from '../brief.ts'
+import { today } from '../core/horizon.ts'
+import { h, type Ctx } from './dom.ts'
+
+const KEY = 'zb.visit'
+let since: string | null | undefined
+
+/**
+ * When the visit before this one ended (null on a first visit): read once per page load from localStorage, which then
+ * keeps this load as the visit's latest moment. A storage that refuses (private mode) makes every visit a first one.
+ */
+export function visitSince(now = new Date().toISOString()): string | null {
+  if (since !== undefined) return since
+  let kept = null
+  try { kept = parseVisits(localStorage.getItem(KEY)) } catch { /* no storage: a first visit */ }
+  const v = visit(kept, now)
+  try { localStorage.setItem(KEY, JSON.stringify(v.keep)) } catch { /* nothing kept */ }
+  since = v.since
+  return since
+}
+
+const KIND_WORD = { chain: 'Waiting', blocked: 'Blocked', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
+
+/** The brief's section, the products' list (`insideList`, a field) folded under it. */
+export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = today()): HTMLElement {
+  const bl = ctx.backlog
+  const b = brief(bl.products, bl.states, date, visitSince())
+  // A card the map does not draw as its own (folded inside its epic) is reached through its product.
+  const go = (target: string) => ctx.fly(bl.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
+  const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r =>
+    h('li', null, h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-node': r.target, 'data-kind': r.kind, onclick: () => go(r.target) },
+      h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text))))) : null
+  const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, `Products · ${bl.products.length}`), insideList) : null
+  return h('section', { class: `brief${b.calm ? ' calm' : ''}`, 'aria-label': 'Weekly brief', 'data-short': b.short },
+    h('p', { class: 'brief-head' }, b.headline),
+    b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Go to "${b.follow.title}"`, onclick: () => go(b.follow!.target) }, 'Follow the dependency →'),
+    rows && h('div', { class: 'label' }, b.calm ? 'For when you have a minute' : 'Also needs attention'),
+    rows,
+    inside)
+}
+
+/** The product an item is in, by its id; '' for none. */
+function productOfItem(ctx: Ctx, id: string): string {
+  for (const st of ctx.backlog.states.values()) if (st.items.some(i => i.id === id)) return st.product.id
+  return ''
+}

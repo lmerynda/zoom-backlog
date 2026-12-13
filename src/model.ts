@@ -2,10 +2,12 @@
 // portfolio -> product -> its horizons (and a Done box) -> epics and loose items -> an epic's items -> an
 // item's summary and quotes (drawn by the renderer from NodeData). An item keeps its own horizon: an epic is
 // drawn in every horizon where it has open items, each copy holding only the items that sit there.
-import type { Evidence, Horizon, Item, Product, ProductId, ProductState } from './core/types.ts'
+import type { Evidence, Horizon, HorizonPlan, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
+import { bySlot } from './core/portfolio.ts'
+import { markOf } from './symbols.ts'
 import { besideHeight, CARD_H, CARD_W, contentAspect, emWidth, epicCard, PRODUCT_PAD, READ_FOOT_PX, readBand, readCard, ROW_H, rowCardHeight, STACK_MAX, stackColumns, stackScale, stackedSize, stackSize, wrapColumns, type ReadShape } from './zoom/layout.ts'
-import { horizonName, horizonOrder, isQuarter, quarterMonths, quarterOf } from './core/horizon.ts'
+import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf } from './core/horizon.ts'
 import type { Tone } from './palette.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
@@ -41,6 +43,13 @@ export interface NodeData {
   summary: string
   /** An item's or epic's evidence, drawn as quote cards inside its open face. */
   quotes: Quote[]
+  /**
+   * The last day (ISO) of the plan this card shows, once that day is before today: a week or month column's plan, and a
+   * product's week plan (its face's goal). Drawn as a warning ("Plan ended 6 Dec"), never as a current plan. Null elsewhere.
+   */
+  ended: string | null
+  /** A product's own symbol and accent (symbols.ts markOf), from the order products were created. Null elsewhere. */
+  mark: { symbol: number; accent: number } | null
 }
 
 export interface Backlog {
@@ -207,7 +216,7 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded'): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
-  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [] }
+  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, summary: '', quotes: [], ended: null, mark: null }
   const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
   const links: [string, string][] = []
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
@@ -215,7 +224,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     data.push({ id: n.id, kind: n.kind as NodeKind, ...d })
   }
 
-  for (const product of products) {
+  // The products in reading order, by slot: the portfolio's cells and the order its Inside list, its arrows and a phone's
+  // products read by width follow.
+  for (const product of bySlot(products)) {
     const st = states.get(product.id)
     if (!st) continue
     const pid = product.id
@@ -268,14 +279,23 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const { sizes, cells, rowH } = productColumns(heights, done.map(it => doneOf(it)?.size[1] ?? ROW_H), read)
     // On a desktop a stacked column's row cards are rowH tall (productColumns).
     const row = (cards: number) => (rowH !== ROW_H && cards <= STACK_MAX ? rowCard(rowH) : null)
+    const ended = (plan: HorizonPlan | null) => (plan && planEnded(plan, today) ? plan.to : null)
+    const weekEnded = ended(st.plans.week)
     const header = productHeader(Math.max(...cells.map(c => c[1])) + 1)
-    add({ id: productNodeId(pid), parent: null, kind: 'product', ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
+    add({ id: productNodeId(pid), parent: null, kind: 'product', slot: product.slot, ...(read ? readCard(sizes, cells, readBand(read, header * CARD_H)) : { header }) }, {
       ...blank, title: product.name, productId: pid, tone: 'product',
+      // An ended week plan's goal is drawn in the warning's colour, its foot saying "Plan ended 6 Dec" (`alert`): the face
+      // never shows an expired plan as the current one.
       goal: st.plans.week?.goal ?? product.vision,
+      ended: weekEnded,
+      mark: markOf(products.indexOf(product)),
+      // What is at risk now: its open This week items waiting on open work (the face's amber "2 blocked").
+      blockers: open.filter(i => i.horizon === 'week' && i.blockedBy.some(b => openById.has(b))).length,
       sub: insideText(horizons.map((h, k) => [h, counts[k]])),
       // It counts items, not epics, and says so: Done beside it counts both.
       foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',
-      alert: ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
+      // The mark on the right of its foot: a plan that has ended, else new material (routine, drawn quietly).
+      alert: weekEnded ? `Ended ${dayText(weekEnded)}` : ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
       progress: productTally,
     })
     const column = (k: number) => ({ cell: cells[k], size: sizes[k], header: COLUMN_BAND / sizes[k][1] })
@@ -289,8 +309,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         // band: the band says what the quarter holds instead ("1 epic, 4 items"), never the name twice.
         // Later is wanted work with no date: it says how much; empty, its foot alone says so ("Not planned yet." over "Nothing
         // here yet" said it twice).
-        goal: plan?.goal ?? (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
+        // An ended plan says so before its goal, as its product's face does: the band's goal is drawn wherever the band is, its window only where it fits.
+        goal: plan ? (ended(plan) ? `${endedText(plan.to)}: ${plan.goal}` : plan.goal) : (quarter ? quarterGoal(own.concat(visiting).filter(e => e.kind === 'epic').map(e => e.title), open.filter(i => i.horizon === h && i.kind === 'item').length)
           : h === 'later' ? (counts[col] ? `${counts[col]} wanted, not scheduled` : '') : 'No goal set yet.'),
+        ended: ended(plan),
         sub: plan ? windowText(plan.from, plan.to) : quarter ? `${h < thisQuarter ? 'Past, ' : h === thisQuarter ? 'Now, ' : ''}${quarterMonths(h)}` : '',
         // An empty column says so in words (Ledgerly's Later read "0 epics and items").
         foot: counts[col] ? plural(counts[col], 'epic or item', 'epics and items') : 'Nothing here yet',

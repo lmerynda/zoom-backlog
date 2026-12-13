@@ -66,7 +66,7 @@ describe('a product\'s columns stacked to the map', () => {
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
 })
-const state = (items: Item[]): ProductState => ({ product: { id: 'p', name: 'Pröduct', vision: 'v' }, items, plans: { week: null, month: null }, sources: [], changes: [] })
+const state = (items: Item[]): ProductState => ({ product: { id: 'p', name: 'Pröduct', vision: 'v', slot: 0 }, items, plans: { week: null, month: null }, sources: [], changes: [] })
 const ITEMS = [
   ...['a', 'b', 'c'].map((id, k) => item(id, { rank: k })), ...['d', 'e', 'f'].map((id, k) => item(id, { horizon: 'month', rank: k })),
   ...['g', 'h', 'i', 'j'].map((id, k) => item(id, { horizon: 'later', rank: k })), item('k', { status: 'done' }),

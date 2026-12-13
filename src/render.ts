@@ -12,11 +12,14 @@ import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, da
 import { CARD_H, CARD_W, cardSize, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
-import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
+import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
+
+/** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
+const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
-import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
+import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, staleColor, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
 
@@ -1273,7 +1276,8 @@ export class Renderer {
     s.texture = this.glyphTex.get(glyph)!
     s.position.set(o.x + o.lx * o.k, o.y + o.ly * o.k)
     s.width = s.height = px
-    s.tint = color
+    // A product's own symbol is always its accent: it says which product, never its state (its foot says blocked).
+    s.tint = isSymbol(glyph) ? this.data[i].mark?.accent ?? color : color
     s.alpha = a * (o.dim ? 0.6 : 1)
     s.visible = true
     this.shown.push(s)
@@ -1303,7 +1307,8 @@ export class Renderer {
 
   private glyph(d: NodeData): Glyph {
     switch (d.kind) {
-      case 'product': case 'root': return 'product'
+      case 'product': return d.mark ? `sym${d.mark.symbol}` : 'product'
+      case 'root': return 'product'
       case 'horizon': return d.tone === 'quarter' ? 'quarter' : (d.horizon as Glyph | null) ?? 'later'
       case 'done': return 'done'
       case 'epic': return d.sub === 'done' ? 'done' : d.blockers ? 'blocked' : 'epic'
@@ -2339,7 +2344,7 @@ export class Renderer {
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
         const lines = this.goalLines() > 0 ? Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W), f.lines) : 0
-        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
         const is = this.insideSize()
         if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
@@ -2354,7 +2359,7 @@ export class Renderer {
         const gy = p.t + (d.sub ? 50 : 34)
         // A cut column's goal takes the lines its part holds above the foot, whole or not at all.
         const lines = cut ? Math.min(d.sub ? 3 : 4, Math.floor((fh - p.b - footS * 1.2 - 4 - gy) / (16 * 1.2))) : d.sub ? 3 : 4
-        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         tail(26, false)
         break
       }
@@ -2380,7 +2385,7 @@ export class Renderer {
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part || this.footRows(c) === 2) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
-          const blocked = d.blockers ? this.width(`blocked by ${d.blockers}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
+          const blocked = d.blockers ? this.width(`${blockText(d)}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
           const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPxAt(c) / part.k) * 4) / 4, full * 0.75) : full
@@ -2424,7 +2429,7 @@ export class Renderer {
    * null where it does not (the alert then needs the line above the bar).
    */
   private footFit(i: number, d: NodeData, full: number, k: number, wrap: number, floor = this.footPxAt(i)): { note: string; size: number; above: false } | null {
-    const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
+    const blocked = d.blockers ? blockText(d) : ''
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((floor / k) * 4) / 4, full * 0.75)
@@ -2441,7 +2446,7 @@ export class Renderer {
     const two = this.footRows(i) === 2 ? this.twoRowFoot(i, d, full, base.wrap) : null
     // Its two lines set as they are given (twoRowFoot measured each), one label.
     if (two) { this.text(i, 'foot', two.lines.join('\n'), { ...base, size: full, color: metaColor(tone), ly, maxLines: two.lines.length, whole: true, breaks: true }); return }
-    const blocked = d.blockers ? `blocked by ${d.blockers}` : ''
+    const blocked = d.blockers ? blockText(d) : ''
     // A tally is never cut: where its line is short (beside new material, in a narrow card) it says "3 of 48 done" for
     // "3 of 48 items done" and "0 of 3 done" for "0 of 3 done · epic in This week" (footNotes), shrinking toward its
     // floor; where even that does not fit beside new material, the alert takes the line above the progress bar. Every card
@@ -2461,7 +2466,8 @@ export class Renderer {
     const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
     // The note is whole or not drawn: never "blocked by 1 · 2…".
     if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly, whole: true })
-    if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
+    // New material is routine, not risk: a quiet mark in the card's meta colour, never the amber of a blocker.
+    if (alert) this.text(i, 'alert', alert, { ...base, size, color: d.ended ? staleColor : metaColor(tone), ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right })
   }
 
   /**
@@ -2608,7 +2614,7 @@ export class Renderer {
         // A change inside lights the tally for as long as the changed card glows.
         const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
         this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.done, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: d.ended ? staleColor : metaColor(tone), ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2 })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
@@ -2644,7 +2650,7 @@ export class Renderer {
         // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
         // whole goal is in Details), never a line over the band's edge.
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
-        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
+        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
         break
       }
       case 'done':

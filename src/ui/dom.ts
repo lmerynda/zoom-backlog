@@ -52,5 +52,7 @@ export interface Ctx {
   /** Replays on the map a product's changes `seqs` (a groom pass) from the log folded to just before them (ui/replay.ts). */
   replay(productId: ProductId, seqs: number[]): void
   addMaterial(productId: ProductId): void
+  /** Opens Move product for a product: its place on the portfolio, with Undo. */
+  moveProduct(productId: ProductId): void
   notice(text: string): void
 }

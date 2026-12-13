@@ -5,7 +5,7 @@ import { invert } from '../../src/core/undo.ts'
 import { foldLog, type LogEntry } from '../../src/ui/changes.ts'
 import { citedLines, groupRows, keptMaterial, passReplay, plusLine, replayOf, rewindReplay, rewindSummary, summarize, undoEffect, type Pass } from '../../src/ui/passes.ts'
 
-const product = { id: 'p', name: 'Identity', vision: 'Sign in once.' }
+const product = { id: 'p', name: 'Identity', vision: 'Sign in once.', slot: 0 }
 const item = (id: string, title: string, over: Partial<Item> = {}): Item => ({ id, productId: 'p', parentId: null, kind: 'item', title, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...over })
 const ev = (from: number, to = from) => ({ sourceId: 's1', from, to, quote: 'q' })
 

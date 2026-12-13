@@ -43,7 +43,7 @@ describe('where the added words fall in a name as the map drew it', () => {
 })
 
 const item = (id: string, title: string, horizon: '2027-Q3' | 'week' = 'week') => ({ id, productId: 'p', parentId: null, kind: 'item' as const, title, summary: '', horizon, status: 'open' as const, rank: 1, blockedBy: [], evidence: [] })
-const st = fold({ id: 'p', name: 'P', vision: '' }, [{ seq: 1, at: '2026-12-01T00:00:00Z', actor: 'groomer', runId: 'r', reason: 'x', undoes: null, undoneBy: null, ops: [{ op: 'item.create', item: item('a', 'Build role model', '2027-Q3') }, { op: 'item.create', item: item('b', 'Document passkeys') }] }])
+const st = fold({ id: 'p', name: 'P', vision: '', slot: 0 }, [{ seq: 1, at: '2026-12-01T00:00:00Z', actor: 'groomer', runId: 'r', reason: 'x', undoes: null, undoneBy: null, ops: [{ op: 'item.create', item: item('a', 'Build role model', '2027-Q3') }, { op: 'item.create', item: item('b', 'Document passkeys') }] }])
 const change = (ops: Op[]): Change => ({ seq: 2, at: '2026-12-01T01:00:00Z', actor: 'groomer', runId: 'r', reason: 'y', undoes: null, undoneBy: null, ops })
 
 describe('what a live change shows on the map', () => {

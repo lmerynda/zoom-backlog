@@ -29,6 +29,8 @@ export interface LayoutJob {
   cells?: [number, number][]
   /** Each child's size in local units, in `children` order: the base card unless it has a cell and a size of its own. */
   sizes: [number, number][]
+  /** The portfolio's products in their slots' cells (slotPlace): an empty slot keeps its room, so nothing shifts into it. */
+  slots?: true
   /** Width over height the level aims for: its parent's content box. */
   aspect: number
   /** Space between cards and around them, in local units; edges run along its centre line. */
@@ -205,6 +207,15 @@ export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
  * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
  * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
  */
+/**
+ * Cards of one `size` in grid cells (column, row), `gap` apart and round them, each at its cell's own place: an empty cell
+ * keeps its room (the portfolio's free slots), unlike gridPlace, which closes a row up.
+ */
+export function slotPlace(cells: [number, number][], [w, h]: [number, number], gap: number) {
+  const cols = Math.max(0, ...cells.map(c => c[0])) + 1, rows = Math.max(0, ...cells.map(c => c[1])) + 1
+  return { pos: cells.flatMap(([c, r]) => [gap + c * (w + gap), gap + r * (h + gap)]), w: gap + cols * (w + gap), h: gap + rows * (h + gap) }
+}
+
 export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
   const rows: number[] = [], xs: number[] = [], ends: number[] = []
   cells.forEach(([, r], k) => { rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
@@ -378,50 +389,43 @@ const BY_WIDTH = 1.1
 export const ROW_MAX = 3
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
+/** The most columns the portfolio takes, on a wide map. */
+export const PORTFOLIO_COLS = 4
 
 /**
- * How the portfolio lays out its products: in `cols` columns, row by row, `gap` units apart; `byWidth` when the grid is
- * taller than the map at the width it is read at, so the view fits its width, top first, and pans down for the rest.
+ * How the portfolio lays out its products: in `cols` columns, each product in the cell of its slot (core/portfolio.ts:
+ * slot s in column s mod cols, row s div cols), `gap` units apart; `byWidth` when the grid is taller than the map at the
+ * width it is read at, so the view fits its width, top first, and pans down for the rest.
  */
 export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
 
 /**
- * The portfolio's grid for `n` products on a map whose clear areas (logic.ts clearAreas) are `areas` (width, height in
- * CSS px). Whole, in the column count that draws its cards largest, where that draws them NAME_READ_PX wide; else (a
- * dozen products on a phone or at 200%) in the most columns whose cards are PORTFOLIO_NAME_PX wide when the grid fits
- * the map's width (two on a phone), its later rows below the view, unless the whole grid already draws its cards that
- * wide and the width would draw them less than a quarter larger. A narrow map (under 640 px) keeps half a gutter
- * between products, so its cards take the width; on a portrait one three or fewer products go one across.
+ * The portfolio's grid for products whose slots run up to `extent` - 1, on a map whose clear areas (logic.ts clearAreas)
+ * are `areas` (width, height in CSS px). Its columns follow the map's width alone, never how many products there are,
+ * so a new product (the slot after the last) never moves one already there: as many columns, up to PORTFOLIO_COLS, as
+ * draw a card PORTFOLIO_NAME_PX wide when the grid spans the map's width (four at 1440, three at 200%, two on a phone),
+ * and no more than the slots fill (three products on a desktop are one row). Its gap: half a gutter on a narrow map
+ * (under 640 px) and on a desktop of three rows or more (a board that takes the stage), a third of one between three or
+ * fewer products in a row, else a gutter. It is read by width, top first, where its whole fit draws cards under
+ * NAME_READ_PX and the width draws them a tenth larger (a dozen on a phone: 146 px across, 125 whole).
  */
-export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
-  const narrow = Math.max(0, ...areas.map(a => a[0])) < 640
-  if (narrow) return gridAt(n, areas, true, GUTTER / 2)
-  // Three or fewer products on a landscape map read as one row across it, a third of a gutter apart: a 2 x 2 grid left a blank
-  // fourth slot and half the 1440 stage empty, and so close their cards draw large enough for the line of what each holds.
-  if (n > 0 && n <= ROW_MAX && areas.some(([aw, ah]) => aw > ah && aw >= 640)) return { cols: n, gap: GUTTER / 3, byWidth: false }
-  // A desktop's products in three rows or more read as one board, half a gutter apart, so the grid takes the stage (a dozen at 1440 drew
-  // 880 x 440 of 1050 x 848 a gutter apart); a few products in a row or two keep their gutters.
-  const one = gridAt(n, areas, false, GUTTER)
-  return Math.ceil(n / one.cols) >= 3 ? gridAt(n, areas, false, GUTTER / 2) : one
-}
-
-function gridAt(n: number, areas: [number, number][], narrow: boolean, gap: number): PortfolioGrid {
-  const size = (cols: number) => [cols * CARD_W + (cols + 1) * gap, Math.ceil(n / cols) * CARD_H + (Math.ceil(n / cols) + 1) * gap]
-  /** A card's width on screen when the grid fits an area whole, or across its width alone. */
-  const whole = (cols: number) => { const [gw, gh] = size(cols); return Math.max(0, ...areas.map(([aw, ah]) => Math.min(aw / gw, ah / gh))) * PORTFOLIO_FILL * CARD_W }
-  const wide = (cols: number) => Math.max(0, ...areas.map(([aw]) => aw / size(cols)[0])) * PORTFOLIO_FILL * CARD_W
-  // Three or fewer products on a portrait phone take its width, one across, read top first where that draws them a
-  // good deal larger than whole: not three small cards in the middle of the screen.
-  if (narrow && n <= 3 && areas.some(([aw, ah]) => ah > aw)) return { cols: 1, gap, byWidth: wide(1) >= whole(1) * 1.15 }
-  let best = 1
-  for (let c = 1; c <= Math.max(1, n); c++) if (whole(c) > whole(best) * 1.0001) best = c
-  if (whole(best) >= NAME_READ_PX) return { cols: best, gap, byWidth: false }
-  let cols = 1
-  for (let c = Math.max(1, n); c >= 1; c--) if (wide(c) >= PORTFOLIO_NAME_PX) { cols = c; break }
-  // Below NAME_READ_PX whole, a tenth larger by width is worth reading top first: a dozen products on a 390 phone fill its
-  // width at 153 px with their goals (137 whole), and at 200% their names reach 12 px.
-  if (whole(best) >= PORTFOLIO_NAME_PX && wide(cols) < BY_WIDTH * whole(best)) return { cols: best, gap, byWidth: false }
-  return { cols, gap, byWidth: wide(cols) >= whole(cols) * BY_WIDTH }
+export function portfolioGrid(extent: number, areas: [number, number][]): PortfolioGrid {
+  const aw = Math.max(0, ...areas.map(a => a[0]))
+  const narrow = aw < 640
+  const span = (cols: number, gap: number) => cols * CARD_W + (cols + 1) * gap
+  /** A card's width on screen when the grid spans an area's width alone, or fits it whole. */
+  const wide = (cols: number, gap: number) => Math.max(0, ...areas.map(([w]) => w / span(cols, gap))) * PORTFOLIO_FILL * CARD_W
+  const whole = (cols: number, gap: number) => {
+    const rows = Math.ceil(extent / cols), gh = rows * CARD_H + (rows + 1) * gap
+    return Math.max(0, ...areas.map(([w, h]) => Math.min(w / span(cols, gap), h / gh))) * PORTFOLIO_FILL * CARD_W
+  }
+  let most = 1
+  for (let c = PORTFOLIO_COLS; c >= 1; c--) if (wide(c, GUTTER / 2) >= PORTFOLIO_NAME_PX) { most = c; break }
+  const cols = Math.max(1, Math.min(most, extent))
+  const rows = Math.ceil(extent / cols)
+  const gap = narrow ? GUTTER / 2 : extent <= ROW_MAX && rows === 1 ? GUTTER / 3 : rows >= 3 ? GUTTER / 2 : GUTTER
+  const fit = whole(cols, gap)
+  return { cols, gap, byWidth: extent > 0 && fit < NAME_READ_PX && wide(cols, gap) >= fit * BY_WIDTH }
 }
 
 /**
@@ -448,11 +452,15 @@ export function layoutJobs(tree: Tree, portfolio: PortfolioGrid): LayoutJob[] {
     const fixed = c.every(k => tree.nodes[k].cell)
     // An epic read by width fills its lanes the same way (epicCard).
     const grid = stack ? lanes : tree.nodes[i].lanes ?? 0
-    const cells = i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
+    // The portfolio: each product in its slot's cell, holes kept (slotPlace); products read by width (each its own
+    // height, one column) stack in reading order.
+    const slotted = i === 0 && c.every(k => !tree.nodes[k].size && tree.nodes[k].slot != null)
+    const cells = slotted ? c.map((k): [number, number] => [tree.nodes[k].slot! % portfolio.cols, Math.floor(tree.nodes[k].slot! / portfolio.cols)])
+      : i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
       : fixed ? c.map(k => tree.nodes[k].cell!) : grid ? c.map((_, r): [number, number] => [r % grid, Math.floor(r / grid)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
     const aspect = contentAspect(headerShare(tree, i), own[0], own[1])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER })
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER, ...(slotted ? { slots: true as const } : {}) })
   }
   return jobs
 }

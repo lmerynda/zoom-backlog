@@ -3,6 +3,7 @@ import { mkdir, open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { apply, applyOp, fold, sourcesFrom } from '../src/core/fold.ts'
 import { slug } from '../src/core/ids.ts'
+import { bySlot, moveTo, nextSlot, parseProducts } from '../src/core/portfolio.ts'
 import type { Change, Op, Product, ProductState, Source, SourceId, Actor } from '../src/core/types.ts'
 import { checkOps, type Refusal } from '../src/core/validate.ts'
 
@@ -44,7 +45,8 @@ export class Store {
     await mkdir(this.dataDir, { recursive: true })
     let raw: string
     try { raw = await readFile(join(this.dataDir, 'products.json'), 'utf8') } catch { raw = '[]' }
-    this.bases = JSON.parse(raw) as Product[]
+    // The boundary: a products.json with a product lacking its slot, or two sharing one, stops the server with the reason.
+    this.bases = parseProducts(JSON.parse(raw))
     for (const product of this.bases) {
       let log = ''
       try { log = await readFile(this.logPath(product.id), 'utf8') } catch { /* no changes yet */ }
@@ -59,29 +61,54 @@ export class Store {
   state(id: string): ProductState | undefined { return this.records.get(id)?.state }
   source(id: string, sourceId: string): Source | undefined { return this.records.get(id)?.sources.get(sourceId) }
 
-  createProduct(name: string, vision: string): Promise<Outcome<Product>> {
-    const run = async (): Promise<Outcome<Product>> => {
-      const id = slug(name)
-      if (this.records.has(id)) return { ok: false, status: 409, reason: `product ${id} already exists` }
-      const product: Product = { id, name, vision }
-      await mkdir(join(this.dataDir, id), { recursive: true })
-      const next = [...this.bases, product]
-      const tmp = join(this.dataDir, 'products.json.tmp')
-      const handle = await open(tmp, 'w')
-      try {
-        await handle.write(JSON.stringify(next, null, 2) + '\n')
-        await handle.datasync()
-      } finally {
-        await handle.close()
-      }
-      await rename(tmp, join(this.dataDir, 'products.json'))
-      this.bases = next
-      this.records.set(id, { state: fold(product, []), sources: new Map(), tail: Promise.resolve() })
-      return { ok: true, value: product }
+  /** Writes products.json whole (a temp file renamed over it), then takes `next` as the products. */
+  private async writeProducts(next: Product[]): Promise<void> {
+    const tmp = join(this.dataDir, 'products.json.tmp')
+    const handle = await open(tmp, 'w')
+    try {
+      await handle.write(JSON.stringify(next, null, 2) + '\n')
+      await handle.datasync()
+    } finally {
+      await handle.close()
     }
+    await rename(tmp, join(this.dataDir, 'products.json'))
+    this.bases = next
+  }
+
+  /** Writes to products.json run one after another. */
+  private productsWrite<T>(run: () => Promise<T>): Promise<T> {
     const result = this.productsTail.then(run)
     this.productsTail = result.catch(() => undefined)
     return result
+  }
+
+  /** A new product, in the slot after the last taken: no product already on the map moves. */
+  createProduct(name: string, vision: string): Promise<Outcome<Product>> {
+    return this.productsWrite(async (): Promise<Outcome<Product>> => {
+      const id = slug(name)
+      if (this.records.has(id)) return { ok: false, status: 409, reason: `product ${id} already exists` }
+      const product: Product = { id, name, vision, slot: nextSlot(this.bases) }
+      await mkdir(join(this.dataDir, id), { recursive: true })
+      await this.writeProducts([...this.bases, product])
+      this.records.set(id, { state: fold(product, []), sources: new Map(), tail: Promise.resolve() })
+      this.events.emit('products')
+      return { ok: true, value: product }
+    })
+  }
+
+  /** Moves a product to `slot` (core/portfolio.ts moveTo: a product there takes its old slot). Every product, in reading order. */
+  moveProduct(id: string, slot: number): Promise<Outcome<Product[]>> {
+    return this.productsWrite(async (): Promise<Outcome<Product[]>> => {
+      if (!this.records.has(id)) return { ok: false, status: 404, reason: `unknown product ${id}` }
+      const next = moveTo(this.bases, id, slot)
+      await this.writeProducts(next)
+      for (const p of next) {
+        const rec = this.records.get(p.id)!
+        if (rec.state.product.slot !== p.slot) rec.state = { ...rec.state, product: { ...rec.state.product, slot: p.slot } }
+      }
+      this.events.emit('products')
+      return { ok: true, value: bySlot(this.states().map(s => s.product)) }
+    })
   }
 
   // `build` runs inside the product's write queue, so it sees the state every earlier write left.

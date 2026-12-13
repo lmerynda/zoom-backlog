@@ -1,6 +1,8 @@
 # Glossary
 
 - **Product**: one thing with its own backlog (a game, an app, a tool).
+- **Slot**: a product's place on the portfolio, a whole number in reading order (0 first). It keeps its slot until it is
+  moved; a new product takes the next free one. Its **mark** is its symbol and accent, fixed by the order products were created.
 - **Source**: material added to a product: a meeting transcript, notes or a document. Immutable; cited by line.
 - **Evidence**: a quote from a source, by line range, that a backlog item or plan rests on.
 - **Item**: a unit of backlog work. An **epic** is an item that groups other items.
@@ -15,6 +17,9 @@
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
   playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
   in what was completed, committed and left outstanding.
+- **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
+  and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
+  material not yet groomed.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

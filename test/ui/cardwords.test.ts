@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NodeData } from '../../src/model.ts'
 import { cardWords } from '../../src/ui/details.ts'
 
-const blank: NodeData = { id: 'x', kind: 'item', title: 'T', productId: 'p', tone: 'week', horizon: 'week', itemId: 'x', goal: '', sub: 'open', foot: '', alert: '', blockers: 0, progress: null, copyOf: null, summary: '', quotes: [] }
+const blank: NodeData = { id: 'x', kind: 'item', title: 'T', productId: 'p', tone: 'week', horizon: 'week', itemId: 'x', goal: '', sub: 'open', foot: '', alert: '', blockers: 0, progress: null, copyOf: null, summary: '', quotes: [], ended: null, mark: null }
 
 describe('a card in words, for the live line and the Inside list', () => {
   it('does not say the Done column\'s name twice', () => {
