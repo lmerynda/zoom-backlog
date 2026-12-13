@@ -63,7 +63,7 @@ export default async function (t) {
     await page.waitForFunction(id => window.__zb.lit().includes(id) && window.__zbHalos().includes(id), target, { timeout: 5000 })
     const r = await page.evaluate(id => window.__zb.cardRect(id), target)
     const lit = await page.screenshot({ clip: { x: Math.max(0, r[0] - 14), y: r[1] + r[3] / 2, width: 8, height: 1 } })
-    t.check(`visual ${size}: a live change lights the card's edge, no glow spills past it`, sameish(ground, lit), `ground ${pixels(ground).slice(0, 6)} lit ${pixels(lit).slice(0, 6)}`)
+    t.check(`visual ${size}: a live change lights the card's edge, no glow spills past it`, noBrighter(ground, lit), `ground ${pixels(ground).slice(0, 6)} lit ${pixels(lit).slice(0, 6)}`)
     const row = await page.evaluate(() => {
       const li = document.querySelector('#log li.change.fresh'); if (!li) return null
       const k = li.getAnimations()[0]?.effect.getKeyframes()[0]
@@ -106,10 +106,13 @@ export default async function (t) {
   }
 }
 
-/** Two strips of the ground beside a card agree to within a small step per channel: no halo landed on them. */
-function sameish(a, b) {
-  const x = pixels(a), y = pixels(b)
-  return x.length === y.length && x.length > 0 && x.every((v, k) => Math.abs(v - y[k]) <= 12)
+/**
+ * The strip of ground beside a card is no brighter than before the change, to within a small step per channel: no halo
+ * landed on it. (It may be darker: a groom pass's footprint dims the cards it did not touch.)
+ */
+function noBrighter(before, after) {
+  const x = pixels(before), y = pixels(after)
+  return x.length === y.length && x.length > 0 && y.every((v, k) => v - x[k] <= 12)
 }
 
 /** A screenshot PNG's channels, row by row, filters undone (8-bit RGB or RGBA, as Chromium writes them). */
