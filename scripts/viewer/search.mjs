@@ -73,7 +73,10 @@ export default async function (t) {
   {
     const p = await t.open('d1440')
     await find(p, 'Gate 4')
-    await p.keyboard.press('ArrowDown')
+    // The quote is folded into the goal's decision: its preview is one press from the goal's.
+    const rel = p.locator('#search .preview [data-act="pv-related"][data-group="quote"]')
+    t.check('search d1440: the goal\'s preview lists the quote of its decision', (await rel.count()) === 1 && /^Said in Shuttle planning, line 4 →$/.test((await rel.textContent()) ?? ''), await rel.textContent().catch(() => ''))
+    await rel.click()
     const pane = await p.evaluate(() => ({ text: document.querySelector('#search .preview').innerText, hit: document.querySelector('#search .preview .pv-lines li.hit')?.textContent, acts: [...document.querySelectorAll('#search .preview button')].map(b => b.textContent) }))
     t.check('search d1440: the quote\'s preview shows it in its meeting, the card citing it with its horizon and status, Read meeting and Open on map', pane.hit === LINE && pane.text.includes('Display next arrival') && pane.text.includes('This week · Open') && pane.acts.join() === 'Read meeting,Open on map', JSON.stringify(pane))
     await p.locator('#search [data-act=read-meeting]').click()
@@ -94,8 +97,9 @@ export default async function (t) {
     await p.waitForFunction(() => !window.__zb.flying())
     await p.waitForTimeout(250)
     const mid = await view(p)
-    t.check('search d1440: an arrow previews the result on the map, selected, with no history entry and the address unchanged', mid.selected === 'i:next-arrival' && mid.len === before.len && mid.url === before.url, JSON.stringify({ before, mid }))
-    const card = await p.evaluate(() => window.__zb.cardRect('i:next-arrival'))
+    const second = await p.evaluate(() => document.querySelector('#search li.on')?.dataset.card)
+    t.check('search d1440: an arrow previews the result on the map, selected, with no history entry and the address unchanged', !!second && mid.selected === second && mid.len === before.len && mid.url === before.url, JSON.stringify({ second, before, mid }))
+    const card = await p.evaluate(id => window.__zb.cardRect(id), second)
     const box = await p.evaluate(() => document.getElementById('search').getBoundingClientRect().bottom - document.getElementById('stage').getBoundingClientRect().top)
     t.check('search d1440: the previewed card lands in sight below the search, not under it', !!card && card[1] >= box - 1 && card[3] > 20, JSON.stringify({ card, box }))
     await t.shot(p, 'search-preview-d1440')

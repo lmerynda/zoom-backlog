@@ -9,6 +9,7 @@ import { focusFound, focusInPanel, markFound } from './details.ts'
 import { headline } from './changes.ts'
 import { clear, h, nodes, when } from './dom.ts'
 import { citing, decisions, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
+import { meetingName } from '../trail.ts'
 
 export { locate, wherePath } from './searchindex.ts'
 
@@ -350,7 +351,7 @@ export class SearchBox {
     const tally = [...rel.reduce((m, x) => m.set(relWord(x), (m.get(relWord(x)) ?? 0) + 1), new Map<string, number>())]
       .map(([w, c]) => (w === 'Said' ? `${c} ${c === 1 ? 'quote' : 'quotes'}` : `${c} ${w.toLowerCase()}${c === 1 ? '' : 's'}`)).join(' · ')
     const also = rel.length ? `, with ${tally}: ${rel.map(relText).join('; ')}` : ''
-    return h('li', { role: 'option', id: `search-opt-${k}`, class: [on ? 'on' : '', snip ? 'snip' : '', rel.length ? 'decision' : ''].filter(Boolean).join(' '), 'aria-selected': on,
+    return h('li', { role: 'option', id: `search-opt-${k}`, 'data-card': r.card, class: [on ? 'on' : '', snip ? 'snip' : '', rel.length ? 'decision' : ''].filter(Boolean).join(' '), 'aria-selected': on,
       'aria-label': `${r.name}, ${r.where}${said}, ${r.why}${also}`, title: `${r.name}: ${r.where}${said}`,
       onclick: () => {
         // On a phone the first tap previews the result (the map is out of sight); a tap on the previewed one goes.
@@ -438,6 +439,14 @@ export class SearchBox {
       const q = firstQuote(bl, d.id)
       if (q) parts.push(h('p', { class: 'pv-label' }, `${q.source}, ${lineWords(q.evidence.from, q.evidence.to)}`), h('blockquote', { class: 'pv-quote' }, q.evidence.quote))
     }
+    // The decision's other traces, each one press from its own preview (its meeting, the cards citing it, Read meeting):
+    // folding them into one row never puts them out of reach.
+    const rel = r.related ?? []
+    if (rel.length) parts.push(h('p', { class: 'pv-label' }, 'In this decision'), h('div', { class: 'pv-related' }, ...rel.map(x => {
+      const src = x.passage ? st?.sources.find(s => s.id === x.passage!.sourceId) : undefined
+      const label = x.passage ? `Said in ${src ? meetingName(src.title, src.occurredOn) : x.where}, ${lineWords(x.passage.from, x.passage.to).toLowerCase()}` : x.group === 'change' ? `Change: ${x.name}` : `${x.group === 'goal' ? 'Goal' : 'Item'}: ${x.name}`
+      return h('button', { type: 'button', class: 'pv-rel', 'data-act': 'pv-related', 'data-group': x.group, onclick: () => this.preview(x) }, label, ' →')
+    })))
     const reads = this.readable(r)
     parts.push(h('div', { class: 'pv-acts' },
       reads ? h('button', { type: 'button', 'data-act': 'read-meeting', onclick: () => this.readMeeting(r) }, dst.to === 'source' ? 'Read it' : 'Read meeting') : null,
