@@ -95,6 +95,9 @@ export function closeFollow(keep = false): boolean {
  * Lays the route through item `start` out on the map (across products with `across`); the same route again puts it
  * away. Says so, and shows nothing, when nothing waits on the item and it waits on nothing open.
  */
+/** A map narrower than this, in px, gives the panel Details' place (ui/follow.css #follow.docked). */
+export const DOCK_BELOW = 700
+
 export function openFollow(host: FollowHost, start: Dep, across: boolean) {
   if (open && open.start.it.id === start.it.id && open.across === across) { closeFollow(); return }
   const keepView = !!open
@@ -112,6 +115,13 @@ export function openFollow(host: FollowHost, start: Dep, across: boolean) {
   root.append(lines, stops, panel)
   if (host.cover) { root.classList.add('cover'); root.style.top = `${host.stage.getBoundingClientRect().top}px`; document.body.append(root) }
   else host.stage.append(root)
+  // A map too narrow to share with the panel (200%: 470 px beside Details): the panel takes Details' place, the map is the route's.
+  const dock = document.getElementById('dock')
+  if (!host.cover && host.stage.clientWidth < DOCK_BELOW && dock && dock.offsetWidth > 0) {
+    const d = dock.getBoundingClientRect()
+    root.classList.add('docked')
+    panel.style.cssText = `left:${d.left}px;top:${d.top}px;width:${d.width}px;max-height:${d.height}px`
+  }
   host.stage.classList.add('follow-open')
   if (reduced()) root.classList.add('still')
   open = { host, start: now, across, route, root, svg: lines, panel, stops, raf: 0, last: '', back: keepView ? null : document.activeElement as HTMLElement | null }
@@ -143,6 +153,7 @@ const fitNodes = (route: Route) => route.stops.map(s => itemId(s.dep.it.id))
 
 /** Where the panel stands on the stage (a phone's covers the sheet, so only its part over the map counts). */
 function panelBox(o: Open): Box {
+  if (o.root.classList.contains('docked')) return [0, 0, 0, 0]
   const s = o.host.stage.getBoundingClientRect(), p = o.panel.getBoundingClientRect()
   return [p.left - s.left, p.top - s.top, p.width, Math.min(p.height, s.bottom - p.top)]
 }

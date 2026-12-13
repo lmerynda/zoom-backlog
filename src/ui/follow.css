@@ -121,3 +121,5 @@ ol.follow-route::before { content: ""; position: absolute; left: 19px; top: 20px
 .cross-mark .cm-way { color: var(--warn); font-weight: 700; }
 .cross-mark .cm-dest { overflow: hidden; text-overflow: ellipsis; }
 .cross-mark:hover { background: color-mix(in srgb, var(--warn) 16%, var(--solid)); }
+/* the map too narrow to share (200%): the panel lies over Details, the whole map is the route's */
+#follow.docked .follow-panel { position: fixed; right: auto; z-index: 30; border-radius: 12px; }

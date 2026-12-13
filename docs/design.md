@@ -235,7 +235,10 @@ on "Document ledger" in Atlas Payments.").
   in order upstream first. Everything else recedes under a veil (about a fifth of its strength) with the route's cards
   cut out of it; the camera fits the route's cards in the map's part the panel leaves clear (a card at most 320 px wide,
   so none opens into its face); a line in the blocker colour runs through large numbered stops on each card's left edge
-  (a stop selects its item, the route staying), the first item's filled and its card ringed. The panel says FIRST
+  (a stop selects its item, the route staying; stops sharing a card too small for them are one, "1 · 4 · 5"), the first
+  item's filled and its card ringed; where the route spans places too far apart for its items to read at once
+  (This week and This month), the stops sit on the cards holding them. On a map narrower than 700 px beside Details (200%) the panel takes Details' place
+  and the whole map is the route's; on a phone it is the sheet under the map. The panel says FIRST
   UNBLOCK THIS and the item, its latest quote (one click opens the reader at its line), how each stop stands ("Waiting
   on Design slotting", "Start here") and "2 downstream commitments affected". Within a product a link to another
   product's item is not followed but named under Other teams ("Pilot token exchange waits on Atlas Payments: Document
