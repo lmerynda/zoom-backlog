@@ -40,7 +40,14 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
 
-  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, init)).json()
+  // These checks read one change's row in the log; the log draws a groom pass of two or more changes as one card
+  // (scripts/viewer/replay.mjs checks those), so each change posted here is a pass of its own.
+  let passes = 0
+  const onePass = init => {
+    const b = typeof init?.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : null
+    return b?.actor === 'groomer' && b.runId ? { ...init, body: JSON.stringify({ ...b, runId: `${b.runId}-${++passes}` }) } : init
+  }
+  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, onePass(init))).json()
   const shot = name => page.screenshot({ path: `${SHOTS}/${name}.png` })
   const settle = async () => { await page.waitForFunction(() => window.__zb.settled()); await page.waitForTimeout(250); await page.waitForFunction(() => window.__zb.settled()) }
   const here = () => page.evaluate(() => window.__zb.here())
@@ -1688,6 +1695,8 @@ try {
       const p = await mk({ width: 1440, height: 900 })
       const led = (await api('/api/products/ledgerly')).changes.length
       const undoSel = `#log li[data-product="ledgerly"][data-seq="2"] [data-act="undo"]`
+      // Change 2 is in Ledgerly's first groom pass: its card opens to show the change's own row.
+      await p.locator('#log li.pass[data-product="ledgerly"] [data-act="expand"]').click()
       await p.locator(undoSel).focus()
       const sq = await item('sync-queue')
       await groom('harbor', 'R3: a change in another product', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: sq.summary.trimEnd() } }])
