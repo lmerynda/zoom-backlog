@@ -37,10 +37,10 @@ function accounted(productId: string, refs: Ref[]): Pick<Lit, 'finished' | 'shel
   return { finished: refs.filter(r => r.status === 'done').map(r => r.node), shelf: horizonNodeId(productId, 'done') }
 }
 
-/** " · 4 finished, in Done": what of a footprint sits on the Done shelf, in words; '' for none. */
+/** " · 4 in Done": what of a footprint sits on the Done shelf, in words; '' for none. */
 export function finishedWords(refs: Ref[]): string {
   const n = refs.filter(r => r.status === 'done').length
-  return n ? ` · ${n} finished, in Done` : ''
+  return n ? ` · ${n} in Done` : ''
 }
 
 /** A footprint's lit state: the source's key, the cards citing it, and what it lights in words. */

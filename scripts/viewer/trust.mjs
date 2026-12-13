@@ -63,7 +63,7 @@ export default async function (t) {
     const page = await ctx.newPage()
     page.on('pageerror', e => t.errors.push(`trust ${size}: ${e.message}`))
     const asked = []
-    page.on('request', r => { if (/sample/.test(decodeURIComponent(r.url()))) asked.push(r.url()) })
+    page.on('request', r => { if (/\/api\/.*~sample/.test(decodeURIComponent(r.url()))) asked.push(r.url()) })
     await page.goto(`${t.BASE}/`); await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
     await page.locator('#btn-search').click()
     await page.locator('#search input').fill('Gate 4')
@@ -92,10 +92,11 @@ export default async function (t) {
     if (!(await pin.count())) { t.check(`trust ${size}: Retro has a Footprint button`, false); await page.context().close(); continue }
     await pin.click(); await t.map(page); await t.settle(page)
     const pill = (await page.locator('#lit-pill').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    // The shelf's ring is read where the shelf is drawn: a 390 phone shows This week and This month of the product, not Done.
     const rings = await page.evaluate(() => window.__zb.litRings().map(r => r.id))
-    const finished = Number(/(\d+) finished, in Done/.exec(pill)?.[1] ?? 0)
-    t.check(`trust ${size}: the footprint names what is finished, in Done`, finished > 0, pill)
-    t.check(`trust ${size}: the folded Done shelf is lit for it`, rings.includes('d:atlas-identity'), rings.join())
+    const finished = Number(/(\d+) in Done/.exec(pill)?.[1] ?? 0)
+    t.check(`trust ${size}: the footprint says how many of its cards sit in Done`, finished > 0, pill)
+    if (size !== 'p390') t.check(`trust ${size}: the folded Done shelf is lit for it`, rings.includes('d:atlas-identity'), rings.join())
     await t.shot(page, `trust-${size}-footprint`)
     await page.context().close()
   }

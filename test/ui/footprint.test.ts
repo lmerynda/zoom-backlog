@@ -18,7 +18,7 @@ const st: ProductState = {
 describe('a footprint counts what it cannot show', () => {
   it('names the finished work folded into Done, and lights the shelf for it', () => {
     const lit = footprintLit(st, 'retro', true)
-    expect(lit.label).toMatch(/^Retro, 27 Nov: \d+ items cite it · 4 finished, in Done$/)
+    expect(lit.label).toMatch(/^Retro, 27 Nov: \d+ items cite it · 4 in Done$/)
     expect(lit.finished.sort()).toEqual(['i:e', 'i:f', 'i:g', 'i:h'])
     expect(lit.shelf).toBe('d:idn')
   })
@@ -26,8 +26,8 @@ describe('a footprint counts what it cannot show', () => {
     const ref = (node: string, status: Ref['status']): Ref => ({ node, itemId: node.slice(2), kind: 'item', title: node, where: '', status })
     expect(finishedWords([])).toBe('')
     expect(finishedWords([ref('i:a', 'open')])).toBe('')
-    expect(finishedWords([ref('i:a', 'open'), ref('i:b', 'done'), ref('i:c', 'done')])).toBe(' · 2 finished, in Done')
+    expect(finishedWords([ref('i:a', 'open'), ref('i:b', 'done'), ref('i:c', 'done')])).toBe(' · 2 in Done')
     const line = lineLit('idn', 'Retro, 27 Nov', 2, [ref('i:a', 'open'), ref('i:b', 'done')], false)
-    expect([line.label, line.finished, line.shelf]).toEqual(['Retro, 27 Nov, line 2: 2 items · 1 finished, in Done', ['i:b'], 'd:idn'])
+    expect([line.label, line.finished, line.shelf]).toEqual(['Retro, 27 Nov, line 2: 2 items · 1 in Done', ['i:b'], 'd:idn'])
   })
 })
