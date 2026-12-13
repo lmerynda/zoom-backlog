@@ -122,11 +122,14 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
   requestAnimationFrame(() => {
     const li = root.querySelector<HTMLElement>(`#line-${first}`)
     if (!li) return
-    // Where the quote was, held inside the text's own area (a quote scrolled out of its panel opens at the text's top).
-    const box = lines.getBoundingClientRect()
-    if (opts.anchorY != null) lines.scrollTop += li.getBoundingClientRect().top - Math.max(box.top + 8, Math.min(opts.anchorY, box.bottom - 96))
-    else li.scrollIntoView({ block: 'center' })
+    // A cited line the backlog refers to opens picked, its references under it, before it is placed, so the placing
+    // knows how tall the line and its references stand.
     const cite = cited.find(e => refs.has(e.from))
     if (cite) pick(cite.from)
+    // Where the quote was, held inside the text's own area (a quote scrolled out of its panel opens at the text's top)
+    // and high enough that the line and its references show whole.
+    const box = lines.getBoundingClientRect()
+    if (opts.anchorY != null) lines.scrollTop += li.getBoundingClientRect().top - Math.max(box.top + 8, Math.min(opts.anchorY, box.bottom - Math.max(96, li.offsetHeight + 8)))
+    else li.scrollIntoView({ block: 'center' })
   })
 }
