@@ -33,6 +33,9 @@ export default async function (t) {
     if (size === 'd1440') t.check('timeline d1440: the axis names its years', years.includes(next.slice(0, 4)), years.join(','))
     const nameless = words.filter(w => w.role === 'title' && w.text.includes('…') && w.id.startsWith('h:'))
     t.check(`timeline ${size}: no column name cut short at the product's landing`, nameless.length === 0, nameless.map(w => w.text).join(' | '))
+    // A gap says "Nothing planned" once: in its band's goal where that is drawn, else in its body.
+    const twice = qs.slice(1, 3).filter(id => words.filter(w => w.id === id && w.text.replace(/\s+/g, ' ') === 'Nothing planned').length > 1)
+    t.check(`timeline ${size}: a gap says "Nothing planned" once at most`, twice.length === 0, twice.join(','))
     await t.shot(page, `timeline-trailhead-${size}`)
     await page.context().close()
   }

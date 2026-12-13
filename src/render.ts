@@ -2840,9 +2840,9 @@ export class Renderer {
           if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: m.label })
         }
       }
-      // A gap quarter's body says it holds nothing: the distance in time is drawn, not dropped.
+      // A gap quarter's body says it holds nothing where its band's goal does not: the distance in time is drawn, not dropped.
       for (const { c, r } of axis) {
-        if (t.children[c].length) continue
+        if (t.children[c].length || this.innerShown(c) < 0.5 || this.labels.get(`${c}|hgoal`)?.t.visible) continue
         const band = headerShare(t, c) * r[3]
         this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
       }
