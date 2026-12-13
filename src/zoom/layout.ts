@@ -297,9 +297,13 @@ export const READ_FOOT_PX = 12
 /** The name size (CSS px) a card in a product read by width is sized to hold at its landing, up to its 23 units: no larger, so one across on a 320 phone, at 0.95 px a unit, keeps its cards short. */
 export const READ_NAME_PX = 16
 
+/** Vowels, for where a word breaks (hyphenParts): between two letters that are not. */
+const VOWEL = /[aeiouyàáâäãåæèéêëìíîïòóôöõøœùúûüý]/i
+
 /**
  * A word of letters wider than its line (`fits` says whether a piece fits it) in pieces that do, each but the last
- * ending in a hyphen, every piece three letters or more ("Reconci-", "liation"). The word whole where it is not all
+ * ending in a hyphen, every piece three letters or more, broken between two consonants where the line's second half has
+ * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is not all
  * letters or no piece of three letters and a hyphen fits: the line then cuts it.
  */
 export function hyphenParts(word: string, fits: (s: string) => boolean): string[] {
@@ -310,6 +314,8 @@ export function hyphenParts(word: string, fits: (s: string) => boolean): string[
   while (!fits(rest.join('')) && rest.length >= 6) {
     let n = 3
     while (n + 1 <= rest.length - 3 && fits(`${rest.slice(0, n + 1).join('')}-`)) n++
+    // Between two consonants where one lies in the line's second half ("dash-boards", "proces-sor", not "dashboa-rds").
+    for (let m = n; m >= Math.max(3, Math.ceil(n / 2)); m--) if (!VOWEL.test(rest[m - 1]) && !VOWEL.test(rest[m])) { n = m; break }
     out.push(`${rest.slice(0, n).join('')}-`)
     rest = rest.slice(n)
   }

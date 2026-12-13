@@ -234,10 +234,14 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
 
 describe('hyphenParts', () => {
   const room = (n: number) => (s: string) => [...s].length <= n
-  it('breaks a word of letters wider than its line where the line ends, three letters a piece at least', () => {
-    expect(hyphenParts('Reconciliation', room(8))).toEqual(['Reconci-', 'liation'])
+  it('breaks a word of letters wider than its line between two consonants, else where the line ends, three letters a piece at least', () => {
+    expect(hyphenParts('Reconciliation', room(8))).toEqual(['Recon-', 'ciliat-', 'ion'])
+    expect(hyphenParts('dashboards', room(8))).toEqual(['dash-', 'boards'])
+    expect(hyphenParts('processor', room(7))).toEqual(['proces-', 'sor'])
+    expect(hyphenParts('currencies', room(8))).toEqual(['curren-', 'cies'])
+    // No pair of consonants in the line's second half: it breaks where the line ends.
     expect(hyphenParts('Reconciliation', room(5))).toEqual(['Reco-', 'ncil-', 'iat-', 'ion'])
-    expect(hyphenParts('Überprüfungen', room(7))).toEqual(['Überpr-', 'üfungen'])
+    expect(hyphenParts('Überprüfungen', room(7))).toEqual(['Überp-', 'rüfun-', 'gen'])
     // Its last piece keeps three letters: never "Reconciliati-" over "on".
     expect(hyphenParts('Reconciliation', room(13)).at(-1)!.length).toBeGreaterThanOrEqual(3)
   })
