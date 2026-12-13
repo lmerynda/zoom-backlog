@@ -601,10 +601,12 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #details .brief-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 12px; font-weight: 600; margin: 0 0 14px; }
 #details .brief-follow:hover { background: var(--focus); }
 .brief .label { margin-top: 12px; }
+/* what finishing the move makes possible is a newly actionable state: mint, never the saffron of what blocks */
+.brief .brief-kicker { margin: 0 0 4px; color: var(--done); }
 ol.brief-rows { list-style: none; margin: 0 -8px; padding: 0; }
 ol.brief-rows li { margin: 0; }
 .brief-row .i-title { font-weight: 500; }
-.brief-row.k-chain .i-meta, .brief-row.k-blocked .i-meta { color: var(--warn); }
+.brief-row.k-risk .i-meta, .brief-row.k-move .i-meta { color: var(--warn); }
 .brief-inside { margin-top: 14px; }
 .brief-inside > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--dim); padding: 6px 0; min-height: 24px; }
 .brief-inside > summary:hover { color: var(--text); }

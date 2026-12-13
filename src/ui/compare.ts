@@ -2,6 +2,7 @@
 // the map (src/compare.ts says what it holds). The map stays where it was under it: Exit, Escape or a card gone to
 // return to the map, in the same place.
 import type { ProductId, ProductState } from '../core/types.ts'
+import type { Deps } from '../core/deps.ts'
 import { horizonName, quarterMonths, isQuarter, today } from '../core/horizon.ts'
 import { compare, compareYears, type CompareCard } from '../compare.ts'
 import { horizonTone } from '../model.ts'
@@ -9,6 +10,8 @@ import { h } from './dom.ts'
 
 export interface CompareDeps {
   states(): Map<ProductId, ProductState>
+  /** Who waits on whom across every product (Backlog.deps): a card is blocked by another team's open work too. */
+  graph(): Deps
   /** The products that can be compared, in the portfolio's reading order. */
   products(): { id: ProductId; name: string }[]
   /** Goes to card `node` on the map (after the comparison is put away). */
@@ -62,7 +65,7 @@ export class CompareView {
   private render() {
     const states = this.deps.states(), sa = this.a && states.get(this.a), sb = this.b && states.get(this.b)
     if (!this.dlg || !sa || !sb) { this.close(); return }
-    const c = compare(sa, sb, today()), years = compareYears(c.slots)
+    const c = compare(sa, sb, today(), this.deps.graph()), years = compareYears(c.slots)
     const cols = c.slots.map(s => `${WIDTH[s.kind]}px`).join(' ')
     const pick = h('select', { 'aria-label': 'Compare with', 'data-act': 'compare-with', onchange: (e: Event) => this.show(this.a!, (e.target as HTMLSelectElement).value) },
       ...this.deps.products().filter(p => p.id !== this.a).map(p => h('option', { value: p.id, selected: p.id === this.b }, p.name)))

@@ -5,10 +5,10 @@
 import type { Evidence, Horizon, HorizonPlan, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { Tree, type TreeNode } from './zoom/tree.ts'
 import { bySlot } from './core/portfolio.ts'
-import { Deps, isForeign, openBlockerCount } from './core/deps.ts'
+import { Deps } from './core/deps.ts'
 import { markOf } from './symbols.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
-import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf } from './core/horizon.ts'
+import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf, sharedEnds } from './core/horizon.ts'
 import { cardWidth, deskCardHeight, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
 import type { Tone } from './palette.ts'
 
@@ -56,6 +56,9 @@ export interface NodeData {
   mark: { symbol: number; accent: number } | null
 }
 
+/** Whether a product face's alert is its own ended plan ("Ended 6 Dec"), drawn in the stale ink, not new material's lilac. */
+export const isEndedAlert = (d: NodeData) => d.ended != null && d.alert.startsWith('Ended ')
+
 /** One horizon an epic's open items sit in: how many, and the epic's card there (its home `i:<id>` or a copy). */
 export interface Spread { horizon: Horizon; open: number; node: string }
 
@@ -64,6 +67,8 @@ export interface Backlog {
   data: NodeData[]
   states: Map<ProductId, ProductState>
   products: Product[]
+  /** Who waits on whom across every product, read once per build: the only reading of blockedBy any view makes (core/deps.ts standing). */
+  deps: Deps
 }
 
 /** A horizon's colour family: every quarter shares one. */
@@ -178,6 +183,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
   const links: [string, string][] = []
   // Who waits on whom across every product: a card counts the open work it waits on wherever that is (core/deps.ts).
   const deps = new Deps(states.values())
+  // Week plans that ran out on one day in two or more products: the portfolio's brief says so once, and their faces draw
+  // the old goal receded with no "Ended 6 Dec" of their own (Astra 6.3 review 2, rank 20).
+  const saidOnce = sharedEnds(products.map(p => states.get(p.id)?.plans.week), today)
   const add = (n: TreeNode, d: Omit<NodeData, 'id' | 'kind'>) => {
     nodes.push(n)
     data.push({ id: n.id, kind: n.kind as NodeKind, ...d })
@@ -246,7 +254,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // tall in units as a row card's.
     const besideOf = (it: Item, cards: number, h: Horizon) => {
       if (cards > STACK_MAX) return null
-      const blockers = openBlockerCount(deps, st, it)
+      const blockers = deps.standing(pid, it.id).waitsOn.length
       if (!read) return deskOf(it.title, it.evidence.length + blockers > 0 ? 'quotes' : '', false, h)
       return epics === 'open' ? rowCard(besideHeight(it.title, it.summary, it.evidence.length, blockers, read), widthAt(h)) : readOf(it.title, it.evidence.length + blockers > 0 ? 1 : 0, false, h)
     }
@@ -280,12 +288,12 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       ended: weekEnded,
       mark: markOf(products.indexOf(product)),
       // What is at risk now: its open This week items waiting on open work (the face's amber "2 blocked").
-      blockers: open.filter(i => i.horizon === 'week' && openBlockerCount(deps, st, i) > 0).length,
+      blockers: open.filter(i => i.horizon === 'week' && deps.standing(pid, i.id).waitsOn.length > 0).length,
       sub: insideText(horizons.map((h, k) => [h, counts[k]])),
       // It counts items, not epics, and says so: Done beside it counts both.
       foot: productTally[1] ? `${productTally[0]} of ${productTally[1]} items done` : 'No items yet',
       // The mark on the right of its foot: a plan that has ended, else new material (routine, drawn quietly).
-      alert: weekEnded ? `Ended ${dayText(weekEnded)}` : ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
+      alert: weekEnded && !saidOnce.has(weekEnded) ? `Ended ${dayText(weekEnded)}` : ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
       progress: productTally,
     })
     const column = (k: number) => ({ cell: cells[k], size: sizes[k], header: COLUMN_BAND / sizes[k][1] })
@@ -329,7 +337,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {
-      const blockers = openBlockerCount(deps, st!, it)
+      const blockers = deps.standing(pid, it.id).waitsOn.length
       const q = it.evidence.length
       let foot = q ? plural(q, 'quote') : ''
       let progress: [number, number] | null = null, spread: Spread[] | null = null
@@ -346,8 +354,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {
       add({ id, parent, kind: it.kind, header: 0.16, ...shape }, itemData(it))
       // A link to another product's item is no arrow: Follow blockers names it (ui/follow.ts).
-      for (const b of it.blockedBy) if (!isForeign(b) && openById.has(b) && it.status === 'open') links.push([itemId(b), itemId(it.id)])
+      for (const b of deps.standing(pid, it.id).waitsOn) if (b.st.product.id === pid) links.push([itemId(b.it.id), itemId(it.id)])
     }
   }
-  return { tree: new Tree(nodes, links), data, states, products }
+  return { tree: new Tree(nodes, links), data, states, products, deps }
 }

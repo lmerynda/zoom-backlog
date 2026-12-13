@@ -114,8 +114,11 @@ standing automation and waits for the user's go.
 ## Zoom levels
 A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: its
 column's band reads "Plan ended 6 Dec: Start passkeys first.", its product's face says "Ended 6 Dec" at the right of its
-foot (where new material is otherwise counted), each in the names' bright ink (`staleColor`: saffron is kept for what blocks, and the words say
-why), and Details shows a "Plan ended 6 Dec" chip before its window. On its last
+foot (where new material is otherwise counted), each in the names' bright ink (`staleColor`: saffron is kept for what
+blocks, and the words say why), and Details shows a "Plan ended 6 Dec" chip before its window. Week plans that ended
+on one day in two or more products are said once, by the brief ("This week plans in 12 products ended 6 Dec"): those
+faces, and phone Plan's product rows, keep the old goal in the stale ink and drop their own "Ended 6 Dec"
+(`sharedEnds`; Astra 6.3 review 2, rank 20). On its last
 day it is still current. It stays until the groomer sets the next plan (Astra 6.3 review, flaw 10).
 
 1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
@@ -127,15 +130,20 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
    a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
    With nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
-   derived only from the backlogs. Its headline is the dependency chain most commitments wait on: "Warehouse Ops has two
-   commitments waiting on "Design slotting"". A commitment is an open This week or This month item, and the chain
-   ends at the first open item that waits on nothing open. "Follow the dependency →" goes to that item on the map.
-   Below it come at most five rows, most pressing first, each going to its card: up to two more chains, one line for
-   other blocked This week items, one line per horizon of ended plans, the groomer's changes since the last visit,
-   and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
+   derived only from the backlogs, every count read from the one dependency graph (Astra 6.3 review 2, flaw 10). A
+   commitment is an open This week or This month item. Its headline, under "Best move today", is the **move** that lets
+   the most commitments start at once: an open item waiting on nothing open, the commitments it alone holds, and every
+   commitment waiting on it through any number of links ("Finish "Design slotting" in Atlas Warehouse Ops: three
+   commitments in three products can start at once; four wait on it in all."). Moves rank by how many can start at
+   once, then how many of those are This week, then how many wait in all. "Follow the dependency →" goes to that item
+   on the map. Below it come at most six rows, each going to its card: the week's **risk**, whole and never a remainder
+   after the moves ("11 This week items are blocked, in six products, and 17 This month items. They trace back to 18
+   items that can start now."; the 11 is what the products' "N blocked" add up to), up to two more moves, one line per
+   horizon of ended plans, the groomer's changes since the last visit, and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
-   products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's count
-   ("Portfolio · 3 to look at", "Portfolio · All clear").
+   products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's first
+   figure in its own words: "Portfolio · 11 blocked this week", else "4 blocked this month", "12 plans ended" or "All
+   clear".
 2. Product: its roadmap as a timeline, time running left to right and never wrapping (`src/zoom/timeline.ts`; Astra 6.3
    report, flaw 3). This week and This month are the Now group: the rolling plans, their cards 240 units wide, the
    widest on the map, and their goals in their bands. Then the quarter axis: every quarter from the next one (or the
@@ -234,9 +242,11 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
 ## Dependencies (Astra 6.3, proposal D, ranks 7 and 8)
 An item's `blockedBy` names what it waits on: an item of its product by id, or another product's item as
 `<productId>/<itemId>` (a **cross-product link**). One graph over every product (`src/core/deps.ts`) answers who waits on
-whom both ways; a card's lock and "blocked by N", the portfolio's "2 blocked" and the brief's chains count open blockers
-in any product, so the brief follows a commitment into the team it waits on ("Atlas Identity has one commitment waiting
-on "Document ledger" in Atlas Payments.").
+whom both ways. It is built once per backlog (`Backlog.deps`), and every view asks it one question, `standing(product,
+item)`: what the item names, the open items it waits on and the open items it holds, in any product (Astra 6.3 review 2,
+rank 1: phone Plan counted only its own product and said "waits on 1" where the map said 2). A card's lock and
+"blocked by N", the portfolio's "2 blocked", Plan's rows and pages, search's preview, Details, Compare, the brief, the
+pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blockedBy` read outside `src/core`.
 - **Follow blockers** (Details' button on an item in a chain, B on a selected item, the brief's "Follow the dependency →";
   `src/ui/follow.ts`): the route through the item is the first open items to unblock (the open items it waits on, through
   any number of links, that wait on nothing open; itself when it waits on nothing) and every open item waiting on them,
@@ -292,9 +302,11 @@ a callout beside the changed card where one fits clear of it and in the deck at 
 play, step on, a playhead to scrub and, at each step, Undo with its effect, acting on the live log; the details panel's
 own actions are inert meanwhile. Escape or Exit returns to the live map. Reduced motion steps on a click (Play steps
 every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
-change to the product in the last 7 days and ends in what was completed, what was newly committed to This week and This
-month, and what is outstanding (committed work waiting on open work, a plan whose window has passed, unread material),
-all read from the log. Layout keeps each container's result by its job (`src/zoom/layoutPool.ts`), so a step lays out
+change to the product in the last 7 days and ends in a short sequence (Astra 6.3 review 2, rank 16): what the week
+finished, what it committed to This week and This month, what became possible (commitments that waited on open work
+when the week began, every product folded to that moment, and wait on nothing now) and what is still waiting, then
+an ended plan or unread material. Work the week first recorded as already done (an item created done, its finishing
+day unknown) is no work of the week: it is named apart, "Recorded this week as already done", under Finished. Layout keeps each container's result by its job (`src/zoom/layoutPool.ts`), so a step lays out
 only what it changed.
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the

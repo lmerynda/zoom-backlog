@@ -9,13 +9,17 @@ import { horizonName } from '../core/horizon.ts'
 import { itemId } from '../model.ts'
 import { cardsTouched, headline, undoWords } from './changes.ts'
 import { h, when } from './dom.ts'
-import { factsOf, plusLine, rewindSummary, summarize, undoEffect, type Replay } from './passes.ts'
+import { factsOf, plusLine, rewindSummary, statesBefore, summarize, undoEffect, type Replay } from './passes.ts'
+import { Deps } from '../core/deps.ts'
 
 /** What the replay needs from the page. */
 export interface ReplayHost {
   stage: HTMLElement
   /** The product as the live log has it now. */
   live(pid: ProductId): ProductState | undefined
+  /** Every product as the live logs have them, and who waits on whom across them now (Backlog.deps). */
+  states(): Iterable<ProductState>
+  graph(): Deps
   /**
    * Shows the product as `st` on the map (null: the live map again), `changes` being the step just taken from `was`, so
    * their cards are marked as they land; resolves once it is drawn.
@@ -235,17 +239,23 @@ export class ReplayDeck {
   private summary(r: Replay, live: ProductState) {
     if (!this.rewind) {
       const folds = r.steps.map(s => { const c = live.changes.find(x => x.seq === s.change.seq) ?? s.change; return { productId: r.productId, productName: live.product.name, root: c, chain: c.undoneBy != null ? [c] : [], state: live } })
-      const s = summarize(folds, live, live.product.name, pid => this.host.live(pid))
+      const s = summarize(folds, live, live.product.name, this.host.graph())
       return h('div', { class: 'replay-sum' }, h('b', null, s.heading), h('p', null, [...s.lines, ...s.attention].join(' · ')))
     }
-    const s = rewindSummary(r, live, this.host.today(), pid => this.host.live(pid))
-    const list = (title: string, xs: string[], none: string) => h('div', null, h('h4', null, title), xs.length ? h('ul', null, ...xs.slice(0, 5).map(x => h('li', null, x)), xs.length > 5 ? h('li', { class: 'muted' }, `and ${xs.length - 5} more`) : null) : h('p', { class: 'muted' }, none))
+    const s = rewindSummary(r, live, this.host.today(), this.host.graph(), new Deps(statesBefore(r, this.host.states())))
+    const more = (xs: string[], n: number) => (xs.length > n ? ` and ${xs.length - n} more` : '')
+    const list = (title: string, xs: string[], none: string, foot: HTMLElement | null = null) => h('div', null, h('h4', null, title),
+      xs.length ? h('ul', null, ...xs.slice(0, 5).map(x => h('li', null, x)), xs.length > 5 ? h('li', { class: 'muted' }, more(xs, 5).trim()) : null) : h('p', { class: 'muted' }, none), foot)
+    // Work first recorded as already done is no work of this week (its finishing day is unknown): said apart, under Finished.
+    const recorded = s.recorded.length ? h('p', { class: 'muted rewind-recorded' }, `Recorded this week as already done: ${s.recorded.slice(0, 3).join(', ')}${more(s.recorded, 3)}`) : null
     return h('div', { class: 'replay-sum rewind' },
       h('b', null, `${live.product.name}, the last 7 days: ${s.changes} ${s.changes === 1 ? 'change' : 'changes'} (${s.byGroomer} by the groomer, ${s.byYou} by you)`),
       h('div', { class: 'cols' },
-        list('Completed', s.completed, 'Nothing finished'),
-        list('New commitments', s.committed, 'No new commitments'),
-        list('Still to decide', s.outstanding, 'Nothing outstanding')))
+        list('Finished', s.finished, 'Nothing finished this week', recorded),
+        list('Committed', s.committed, 'No new commitments'),
+        list('Now possible', s.possible, 'Nothing newly unblocked'),
+        list('Still waiting', s.waiting, 'Nothing waits on open work')),
+      s.also.length ? h('p', { class: 'muted rewind-also' }, `Also: ${s.also.join('; ')}.`) : null)
   }
 }
 

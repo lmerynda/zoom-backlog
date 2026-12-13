@@ -1,10 +1,10 @@
 // A groom pass read as one story: its changes grouped by run id, summed up in a few plain lines, each change with what
 // undoing it would affect; and the log folded back to before a pass, or a week, to replay it step by step.
 // Pure: no DOM. The change log (ui/changes.ts), the live run watch (ui/passlive.ts) and the replay (ui/replay.ts) read it.
-import type { Change, Evidence, Horizon, Item, ItemRef, Op, ProductId, ProductState, Status } from '../core/types.ts'
-import { targetOf } from '../core/deps.ts'
+import type { Change, Evidence, Horizon, Item, Op, ProductState, Status } from '../core/types.ts'
+import type { Deps } from '../core/deps.ts'
 import { apply, emptyState } from '../core/fold.ts'
-import { horizonName } from '../core/horizon.ts'
+import { dayText, horizonName } from '../core/horizon.ts'
 import { invert, undoRoot } from '../core/undo.ts'
 import type { Fold } from './changes.ts'
 
@@ -85,19 +85,6 @@ export function groupRows(folds: Fold[]): Row[] {
 /** Whether a row's change stands undone now: an odd number of undos and redos followed it. */
 export const isUndone = (f: Pick<Fold, 'chain'>) => f.chain.length % 2 === 1
 
-/** Another product's state by its id, for a blocker that names one of its items (as core/validate.ts Others). */
-export type Others = (productId: ProductId) => ProductState | undefined
-
-/** The item a blocker ref names, read from `now` and, for another product's, from `others`; with that product's name. */
-function blockerOf(now: ProductState, others: Others, ref: ItemRef): { it: Item; product: string | null } | null {
-  const t = targetOf(now.product.id, ref), st = t.productId === now.product.id ? now : others(t.productId)
-  const it = st?.items.find(i => i.id === t.id)
-  return it && st ? { it, product: st === now ? null : st.product.name } : null
-}
-
-/** Whether `ref` names open work, in this product or another. */
-const waitsOn = (now: ProductState, others: Others, ref: ItemRef) => blockerOf(now, others, ref)?.it.status === 'open'
-
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const into = (h: Horizon) => (h === 'week' || h === 'month' ? `into ${horizonName(h)}` : `to ${horizonName(h)}`)
 
@@ -107,9 +94,9 @@ export interface Summary { heading: string; lines: string[]; attention: string[]
 /**
  * Sums up changes (each with its facts) in a few lines: "3 commitments moved into This week", "1 dependency resolved",
  * "This week's goal set"; what was undone since is counted on its own line. `attention`: the cards it touched that are
- * open and still wait on open work in `now` or in another product (`others`).
+ * open and still wait on open work in any product, as `deps` (Backlog.deps, the live graph) reads it.
  */
-export function summarize(folds: Fold[], now: ProductState, productName: string, others: Others, arriving = false): Summary {
+export function summarize(folds: Fold[], now: ProductState, productName: string, deps: Deps, arriving = false): Summary {
   const live = folds.filter(f => !isUndone(f)), undone = folds.length - live.length
   const facts = live.flatMap(f => f.root.ops.flatMap(op => factsOf(op, f.state)))
   const lines: string[] = []
@@ -136,7 +123,7 @@ export function summarize(folds: Fold[], now: ProductState, productName: string,
   for (const p of count('plan') as Extract<Fact, { k: 'plan' }>[]) lines.push(`${horizonName(p.horizon)}'s goal ${p.goal == null ? 'removed' : p.first ? 'set' : 'changed'}`)
   if (undone) lines.push(`${plural(undone, 'change')} since undone`)
   const touched = new Set(facts.flatMap(f => ('id' in f ? [f.id] : [])))
-  const waiting = now.items.filter(i => touched.has(i.id) && i.status === 'open' && i.blockedBy.some(b => waitsOn(now, others, b)))
+  const waiting = now.items.filter(i => touched.has(i.id) && deps.standing(now.product.id, i.id).waitsOn.length > 0)
   const attention = waiting.length ? [`${plural(waiting.length, 'card')} it touched still ${waiting.length === 1 ? 'waits' : 'wait'} on open work`] : []
   return { heading: `${productName} ${arriving ? 'is being' : 'has been'} updated`, lines, attention }
 }
@@ -270,41 +257,78 @@ export function rewindReplay(st: ProductState, now: number, days = 7): Replay {
   return replayOf(st, seqs, `${st.product.name}: the last ${days} days`)
 }
 
-/** What a rewind ends on: work finished, new commitments, and what is still open to decide, all read from the log. */
-export interface Rewind { completed: string[]; committed: string[]; outstanding: string[]; changes: number; byGroomer: number; byYou: number }
+/**
+ * Every product as it stood when replay `r` begins: its own product as the replay folds it (`r.before`), every other one
+ * folded to its changes made before the replay's first. The graph a rewind reads "what waited then" from.
+ */
+export function statesBefore(r: Replay, states: Iterable<ProductState>): ProductState[] {
+  const first = r.steps[0]?.change.at
+  return [...states].map(st => {
+    if (st.product.id === r.productId) return r.before
+    if (first == null) return st
+    let s = emptyState(st.product)
+    for (const c of [...st.changes].sort((a, b) => a.seq - b.seq)) if (c.at < first) s = apply(s, { ...c, undoneBy: null })
+    return s
+  })
+}
 
 /**
- * The rewind's closing summary, from the replay's changes and the product as it is now (`now`, `today` an ISO date):
- * items marked done in the window and still done; items added to or moved into This week or This month in the window and
- * still there and open; and what is outstanding now: open commitments that wait on open work, a plan whose window has
- * ended, material the groomer has not read. A blocker in another product (`others`) is named with its product.
+ * What a rewind ends on, as a short editorial sequence (Astra 6.3 review 2, rank 16): what the team finished, what it
+ * committed to, what became possible, and what is still waiting; then what else is outstanding. Work first recorded as
+ * already done (an item created done: its finishing day is unknown) is kept apart from work finished in the week.
  */
-export function rewindSummary(r: Replay, now: ProductState, today: string, others: Others): Rewind {
+export interface Rewind {
+  /** Items marked done in the window and still done. */
+  finished: string[]
+  /** Items the window first recorded as already done, still done: finished at some unknown time, not this week's work. */
+  recorded: string[]
+  /** Items added to or moved into This week or This month in the window, still there and open. */
+  committed: string[]
+  /** Open commitments that waited on open work when the window began and wait on nothing open now. */
+  possible: string[]
+  /** Open commitments waiting on open work now, each with what it waits on. */
+  waiting: string[]
+  /** Anything else to decide: a plan whose window has ended, material the groomer has not read. */
+  also: string[]
+  changes: number; byGroomer: number; byYou: number
+}
+
+/**
+ * The rewind's closing summary, from the replay's changes and the product as it is now (`now`, `today` an ISO date).
+ * `deps` is the live graph (Backlog.deps), `before` the graph as the window began (statesBefore): a blocker in another
+ * product is named with its product, and counts in both.
+ */
+export function rewindSummary(r: Replay, now: ProductState, today: string, deps: Deps, before: Deps): Rewind {
   const live = r.steps.map(s => s.change).filter(c => c.undoneBy == null && c.undoes == null)
-  const item = (id: string) => now.items.find(i => i.id === id)
-  const done = new Set<string>(), committed = new Set<string>()
+  const pid = now.product.id, item = (id: string) => now.items.find(i => i.id === id)
+  const finished = new Set<string>(), recorded = new Set<string>(), committed = new Set<string>()
   for (const c of live) for (const op of c.ops) {
-    if (op.op === 'item.update' && op.after.status === 'done' && item(op.id)?.status === 'done') done.add(op.id)
+    if (op.op === 'item.update' && op.after.status === 'done' && item(op.id)?.status === 'done') finished.add(op.id)
+    if (op.op === 'item.create' && op.item.status === 'done' && item(op.item.id)?.status === 'done') recorded.add(op.item.id)
     const id = op.op === 'item.create' ? op.item.id : op.op === 'item.update' && op.after.horizon ? op.id : null
     const it = id ? item(id) : undefined
     if (it && it.kind === 'item' && it.status === 'open' && (it.horizon === 'week' || it.horizon === 'month')) committed.add(it.id)
   }
-  const outstanding: string[] = []
+  // Created done and then reopened and finished again in the week is this week's work.
+  for (const id of finished) recorded.delete(id)
+  const possible: string[] = [], waiting: string[] = []
   for (const it of now.items) {
-    if (it.status !== 'open' || (it.horizon !== 'week' && it.horizon !== 'month')) continue
-    const waits = it.blockedBy.filter(b => waitsOn(now, others, b)).map(b => blockerOf(now, others, b)!)
-    if (waits.length) outstanding.push(`"${it.title}" waits on ${waits.map(w => `"${w.it.title}"${w.product ? ` in ${w.product}` : ''}`).join(' and ')}`)
+    if (it.status !== 'open' || it.kind !== 'item' || (it.horizon !== 'week' && it.horizon !== 'month')) continue
+    const waits = deps.standing(pid, it.id).waitsOn
+    if (waits.length) waiting.push(`"${it.title}" waits on ${waits.map(w => `"${w.it.title}"${w.st.product.id === pid ? '' : ` in ${w.st.product.name}`}`).join(' and ')}`)
+    else if (before.standing(pid, it.id).waitsOn.length) possible.push(it.title)
   }
-  for (const p of [now.plans.week, now.plans.month]) if (p && p.to < today) outstanding.push(`${horizonName(p.horizon)}'s plan ended ${p.to}: no newer goal yet`)
+  const also: string[] = []
+  for (const p of [now.plans.week, now.plans.month]) if (p && p.to < today) also.push(`${horizonName(p.horizon)}'s plan ended ${dayText(p.to)}, with no newer goal yet`)
   const unread = now.sources.filter(s => !s.groomed)
-  if (unread.length) outstanding.push(`${plural(unread.length, 'source')} not yet read by the groomer`)
+  if (unread.length) also.push(`${plural(unread.length, 'source')} not yet read by the groomer`)
   const steps = r.steps.map(s => s.change)
+  const titles = (ids: Set<string>) => [...ids].map(id => item(id)!.title)
   return {
-    completed: [...done].map(id => item(id)!.title),
-    committed: [...committed].map(id => item(id)!.title),
-    outstanding,
+    finished: titles(finished), recorded: titles(recorded), committed: titles(committed), possible, waiting, also,
     changes: steps.length,
     byGroomer: steps.filter(c => c.actor === 'groomer').length,
     byYou: steps.filter(c => c.actor === 'user').length,
   }
 }
+

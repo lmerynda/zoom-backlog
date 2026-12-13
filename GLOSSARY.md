@@ -40,12 +40,17 @@
 - **Review chip**: the chip over the map that says a groom pass is arriving, then that it has landed, with Review on map.
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
   playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
-  in what was completed, committed and left outstanding.
+  in what it finished, committed to, made possible and left waiting; work first recorded as already done is named apart.
 - **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
   waiting on them, upstream first; within a product, or **across products** on request.
-- **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
-  and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
-  material not yet groomed.
+- **Brief**: what the portfolio says first with nothing selected: the best move today, then the week's risk, the next
+  moves, ended plans, the groomer's changes since the last visit and material not yet groomed. Its commitments are the
+  open This week and This month items; one is **blocked** while it waits on open work in any product.
+- **Move**: an open item that waits on nothing open, read as the work to start: the commitments that **can start at
+  once** when it is done (it is the only open thing they wait on) and those that **wait on it in all**, through any
+  number of links.
+- **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
+  "N blocked" add up to its This week count.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

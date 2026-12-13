@@ -1,8 +1,8 @@
 // Dependencies within and across products: refs, the route Follow blockers draws, and what finishing a blocker unlocks.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { Deps, hasRoute, isForeign, nameFrom, openBlockerCount, refTo, routeOf, targetOf, unlocks } from '../src/core/deps.ts'
-import { brief, chains } from '../src/brief.ts'
+import { Deps, hasRoute, isForeign, nameFrom, refTo, routeOf, targetOf, unlocks } from '../src/core/deps.ts'
+import { brief, moves } from '../src/brief.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
   id, productId: pid, parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -67,7 +67,7 @@ describe('the route Follow blockers draws', () => {
     const across = routeOf(deps, deps.find('idn', 'sso')!, true)
     expect(across.stops.map(s => s.dep.it.id)).toEqual(['ledger', 'token', 'sso'])
     expect(across.beyond).toEqual([])
-    expect(openBlockerCount(deps, idn, idn.items[0])).toBe(1)
+    expect(deps.standing('idn', 'token').waitsOn.map(d => d.it.id)).toEqual(['ledger'])
     // From Payments' side, the item it blocks is a link leaving the product.
     expect(routeOf(deps, deps.find('pay', 'ledger')!, false).beyond.map(b => [b.way, b.other.it.id])).toEqual([['blocks', 'token']])
   })
@@ -106,8 +106,9 @@ describe('the brief across products', () => {
   it('follows a commitment to the team it waits on', () => {
     const pay = st('pay', 'Atlas Payments', [item('pay', 'ledger', { title: 'Document ledger', horizon: 'later' })])
     const idn = st('idn', 'Atlas Identity', [item('idn', 'token', { title: 'Pilot token exchange', horizon: 'month', blockedBy: ['pay/ledger'] })])
-    expect(chains([pay, idn]).map(c => [c.upstream.id, c.waiting.map(w => w.id)])).toEqual([['ledger', ['token']]])
-    const b = brief([pay.product, idn.product], new Map([[pay.product.id, pay], [idn.product.id, idn]]), '2026-12-13', null)
-    expect(b.headline).toBe('Atlas Identity has one commitment waiting on "Document ledger" in Atlas Payments.')
+    const deps = new Deps([pay, idn])
+    expect(moves([pay, idn], deps).map(c => [c.upstream.id, c.opens.map(w => w.id), c.waiting.map(w => w.id)])).toEqual([['ledger', ['token'], ['token']]])
+    const b = brief([pay.product, idn.product], new Map([[pay.product.id, pay], [idn.product.id, idn]]), deps, '2026-12-13', null)
+    expect(b.headline).toBe('Finish "Document ledger" in Atlas Payments: one commitment in Atlas Identity can start at once.')
   })
 })

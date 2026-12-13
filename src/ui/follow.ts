@@ -6,7 +6,7 @@
 // team's item is a named destination ("Waits on Atlas Payments: Document ledger"), one click to travel there; Follow
 // across products draws the whole route at portfolio scale. Escape or Exit route restores the view it was opened over.
 // A DOM layer over the canvas, placed each frame from the renderer's boxes, as ui/why.ts is. Reduced motion: no drawing in.
-import { Deps, hasRoute, nameFrom, routeOf, type Dep, type Route } from '../core/deps.ts'
+import { hasRoute, nameFrom, routeOf, type Dep, type Route } from '../core/deps.ts'
 import { horizonName } from '../core/horizon.ts'
 import { itemId } from '../model.ts'
 import { saidOf } from '../trail.ts'
@@ -102,7 +102,7 @@ export function openFollow(host: FollowHost, start: Dep, across: boolean) {
   if (open && open.start.it.id === start.it.id && open.across === across) { closeFollow(); return }
   const keepView = !!open
   if (open) closeFollow(true)
-  const deps = new Deps(host.ctx.backlog.states.values())
+  const deps = host.ctx.backlog.deps
   const now = deps.find(start.st.product.id, start.it.id)
   if (!now || !hasRoute(deps, now)) { host.ctx.notice(`"${start.it.title}" waits on nothing open, and nothing open waits on it.`); return }
   const route = routeOf(deps, now, across)
@@ -138,7 +138,7 @@ export function openFollow(host: FollowHost, start: Dep, across: boolean) {
 export function refreshFollow() {
   if (!open) return
   const o = open
-  const deps = new Deps(o.host.ctx.backlog.states.values())
+  const deps = o.host.ctx.backlog.deps
   // The start finished (its route's first item marked done): the route goes on from the stop that waited on it.
   const from = [o.start, ...o.route.stops.map(s => s.dep)].map(d => deps.find(d.st.product.id, d.it.id)).find(d => d && d.it.status === 'open' && hasRoute(deps, d) && routeOf(deps, d, o.across).first.length)
   if (!from) { closeFollow(true); o.host.ctx.notice('Nothing on that route waits any more.'); return }

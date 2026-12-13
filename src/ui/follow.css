@@ -97,11 +97,14 @@ ol.follow-route::before { content: ""; position: absolute; left: 19px; top: 20px
 .unlock-lock.stays.on { animation: unlock-shake 420ms ease-in-out 1; opacity: calc(1 - clamp(0, (var(--u) - 0.8) * 5, 1)); }
 @keyframes unlock-shake { 20% { transform: translate(calc(-50% - 3px), -50%) rotate(-8deg); } 50% { transform: translate(calc(-50% + 3px), -50%) rotate(7deg); } 80% { transform: translate(calc(-50% - 1px), -50%); } }
 .unlock-note { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
-  padding: 5px 6px 5px 12px; background: var(--solid); color: var(--title); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 999px;
+  padding: 5px 6px 5px 12px; background: var(--solid); color: var(--title); border: 1px solid color-mix(in srgb, var(--done) 45%, transparent); border-radius: 999px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); font-size: 13.5px; animation: follow-in 260ms ease-out both; }
 .unlock-icon { width: 18px; height: 18px; flex: none; display: grid; }
 .unlock-icon svg { width: 18px; height: 18px; overflow: visible; }
 .unlock-icon .lock-shackle.open { transform: translateY(-3px) rotate(-38deg); }
+/* what the note says is newly actionable work: mint, the colour of a resolved state; the lock lifting off a card stays saffron */
+.unlock-icon .lock-body { fill: var(--done); }
+.unlock-icon .lock-shackle { stroke: var(--done); }
 .unlock-note-words { min-width: 0; }
 .unlock-note button { border-radius: 999px; flex: none; }
 .unlock.still .unlock-note { animation: none; }

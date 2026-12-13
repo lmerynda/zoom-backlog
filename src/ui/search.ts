@@ -365,12 +365,14 @@ export class SearchBox {
     const kicker = (...words: (string | null | undefined)[]) => h('p', { class: 'pv-kicker' }, why(), words.filter(Boolean).join(' · '))
     // Why it is listed, at the head of the preview.
     const why = () => h('span', { class: `pv-why t${r.tier}` }, r.why)
-    // A card as the preview names it: its name, then its horizon and status ("This week · Open · waits on 1").
+    // A card as the preview names it: its name, then its horizon and status ("This week · Open · waits on 1"), the open
+    // work it waits on counted across products as Plan and the map count it (core/deps.ts standing).
     const cardLine = (id: string) => {
       const i = bl.tree.byId.get(id)
       if (i == null) return null
       const c = bl.data[i], it = c.itemId ? st?.items.find(x => x.id === c.itemId) : undefined
-      const facts = it ? [horizonName(it.horizon), STATUS_WORD[it.status], it.blockedBy.length ? `waits on ${it.blockedBy.length}` : ''] : [c.kind === 'horizon' && c.horizon ? 'Plan' : c.kind === 'product' ? 'Product' : '', c.sub]
+      const waits = it && st ? bl.deps.standing(st.product.id, it.id).waitsOn.length : 0
+      const facts = it ? [horizonName(it.horizon), STATUS_WORD[it.status], waits ? `waits on ${waits}` : ''] : [c.kind === 'horizon' && c.horizon ? 'Plan' : c.kind === 'product' ? 'Product' : '', c.sub]
       return h('div', { class: 'pv-card' }, h('span', { class: `dot tone-${c.tone}` }), h('span', { class: 'pv-name' }, c.title), h('span', { class: 'pv-facts' }, facts.filter(Boolean).join(' · ')))
     }
     const mark = (text: string, at: number, len: number): (string | HTMLElement)[] => [text.slice(0, at), h('mark', null, text.slice(at, at + len)), text.slice(at + len)]

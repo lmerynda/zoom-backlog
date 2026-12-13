@@ -191,6 +191,8 @@ class App implements Ctx {
     this.deck = new ReplayDeck({
       stage: this.stageEl,
       live: pid => this.model.states.get(pid),
+      states: () => this.model.states.values(),
+      graph: () => this.model.deps,
       show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
       goProduct: pid => this.fly(productNodeId(pid)),
       rectOf: node => this.marks.rectOf(node),
@@ -223,6 +225,7 @@ class App implements Ctx {
     this.teach = new Teacher($('welcome'), !!(link.at || link.in))
     this.comparing = new CompareView(this.stageEl, {
       states: () => this.model.states,
+      graph: () => this.model.deps,
       products: () => bySlot(this.model.products).map(p => ({ id: p.id, name: p.name })),
       go: node => this.fly(node),
     })
