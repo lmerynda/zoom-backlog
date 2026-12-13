@@ -14,6 +14,7 @@ import { undoRoot } from '../core/undo.ts'
 import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
 import { cutsOf, renameCuts } from './cut.ts'
+import { quiet } from './stage.ts'
 
 /**
  * How long your own change's notice shows, in ms: five seconds on a desktop; eight where the change log is out of sight
@@ -50,6 +51,7 @@ let queued: { say: () => void; of: { product: string; change: number } } | null 
 function hide() {
   clearTimeout(timer)
   note().hidden = true
+  quiet('notice')
   const q = queued
   queued = null
   q?.say()
@@ -225,6 +227,14 @@ export function liveUndone(product: string, fresh: readonly Change[]) {
   const o = offered, u = o && o.productId === product && !el.hidden && el.querySelector('[data-act="undo-note"]') ? fresh.find(c => c.undoes === o.seq) : undefined
   if (o && u) { show({ ...o, seq: u.seq, step: o.step === 'undone' ? 'redone' : 'undone' }); return }
   if (el.hidden || !el.querySelector('[data-act="live-show"]') || !undoesSaid(live, product, fresh)) return
+  live = null
+  hide()
+}
+
+/** A groomer's change said now goes, and none waiting is said after: a louder live voice or history took the screen. */
+export function hushLive() {
+  queued = null
+  if (note().hidden || !note().querySelector('[data-act="live-show"]')) return
   live = null
   hide()
 }

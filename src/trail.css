@@ -1,5 +1,5 @@
 /*
- * The decision trail (src/ui/trail.ts, why.ts, footprint.ts, reader.ts): a person's words in a serif, in the quote's
+ * The decision trail (src/ui/trail.ts, footprint.ts, reader.ts): a person's words in a serif, in the quote's
  * colour, joined by a fine line in the order they were said; the groomer's and your own reasoning in the interface's
  * sans, labelled as such. Colours come from the palette's custom properties (style.css): --quote is the human voice.
  */
@@ -8,8 +8,10 @@
 /* ---- Why this exists, in Details ---- */
 .why-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .why-head .label { margin: 0; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11.5px; }
-.why-btn { white-space: nowrap; border-color: color-mix(in srgb, var(--quote) 45%, transparent) !important; color: var(--title) !important; }
-.why-btn::before { content: "◇"; color: var(--quote); margin-right: 6px; }
+.why-head .label:focus { outline: none; }
+/* Why (W) brought the trail forward: it is marked a moment in the lilac of what people said, then rests. */
+.field.why.asked { animation: why-asked 1600ms ease-out; border-radius: 10px; }
+@keyframes why-asked { 0%, 30% { box-shadow: 0 0 0 2px var(--quote), 0 0 24px 2px color-mix(in srgb, var(--quote) 30%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 
 /* a trail: a fine line down the left, a dot per stop */
 ol.quotes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -53,14 +55,14 @@ table.compare tr.by-said .by { color: var(--quote); border-color: color-mix(in s
 table.compare tr.by-now td { border-bottom: 0; }
 .hist-label { margin-top: 12px; }
 ol.history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ol.history li, .why-stop.step, .why-stop.now { margin: 0; font-size: 12.5px; }
+ol.history li { margin: 0; font-size: 12.5px; }
 .step-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .step-head .actor { font-size: 11px; }
 .step-what { color: var(--title); font-weight: 600; }
 .step-why { display: block; margin-top: 2px; color: var(--text); }
 .step-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
-ol.history li.undone .step-what, .why-stop.undone .step-what { text-decoration: line-through; color: var(--dim); }
-ol.history .state, .why-stop .state { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; color: var(--dim); }
+ol.history li.undone .step-what { text-decoration: line-through; color: var(--dim); }
+ol.history .state { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; color: var(--dim); }
 
 /* ---- the meeting footprint, in a product's Material ---- */
 ul.sources li.source-row { display: flex; align-items: center; gap: 8px; margin: 2px -6px; padding: 3px 6px; border-radius: 7px; }
@@ -76,31 +78,6 @@ ul.sources li.source-row.pinned { background: color-mix(in srgb, var(--quote) 13
 #lit-pill .fp-dot { background: var(--quote); flex: none; }
 #lit-pill .fp-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lit-pill button { border-radius: 999px; flex: none; }
-
-/* ---- Why? on the map ---- */
-#why { position: absolute; inset: 0; z-index: 6; }
-/* on a phone it lies over the page from the map's top down, its sheet too, under the reader */
-#why.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
-.why-veil { position: absolute; border-radius: 10px; box-shadow: 0 0 0 200vmax rgba(2, 4, 8, 0.74), 0 0 0 2px var(--quote), 0 0 28px 4px color-mix(in srgb, var(--quote) 35%, transparent); pointer-events: none; animation: why-veil 260ms ease-out both; }
-.why-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.why-line path { fill: none; stroke: var(--quote); stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: var(--len, 400); stroke-dashoffset: 0; animation: why-draw 420ms ease-out both; }
-.why-line circle { fill: var(--quote); }
-.why-trail { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--solid); border: 1px solid color-mix(in srgb, var(--quote) 35%, transparent); border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); color: var(--text); }
-.why-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
-.why-top .label { margin: 0 0 2px; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--quote); }
-.why-title { margin: 0; font-size: 16px; line-height: 1.3; color: var(--title); }
-.why-title:focus { outline: none; }
-.why-top kbd { margin-left: 6px; font-size: 10.5px; color: var(--dim); }
-ol.why-stops { list-style: none; margin: 0; padding: 12px 14px 14px 34px; overflow: auto; display: grid; gap: 12px; position: relative; }
-ol.why-stops::before { content: ""; position: absolute; left: 19px; top: 24px; bottom: 24px; width: 1.5px; background: color-mix(in srgb, var(--quote) 55%, transparent); }
-.why-stop { position: relative; animation: why-stop 320ms ease-out both; animation-delay: calc(120ms + var(--i, 0) * 55ms); }
-.why-stop::before { content: ""; position: absolute; left: -20px; top: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--solid); border: 2px solid var(--quote); box-sizing: border-box; }
-.why-stop.step::before { border-color: var(--month); top: 5px; }
-.why-stop.now::before { border-color: var(--title); background: var(--title); top: 5px; }
-.why-stop.now .step-what b { font-size: 14px; }
-@keyframes why-veil { from { opacity: 0; } }
-@keyframes why-stop { from { opacity: 0; transform: translateY(6px); } }
-@keyframes why-draw { from { stroke-dashoffset: var(--len, 400); } }
 
 /* ---- the reader: what each line shaped ---- */
 .reader-hint { margin: 2px 0 0; font-size: 12px; }
@@ -130,12 +107,10 @@ ol.why-stops::before { content: ""; position: absolute; left: 19px; top: 24px; b
 /* a short screen (200%) keeps the reader's height for the text, and the pill off the product's name at the map's top */
 @media (max-height: 560px) { .reader-hint { display: none; } #lit-pill { top: auto; bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) {
-  .why-veil, .why-line path, .why-stop, .lines.expand li { animation: none !important; }
+  .lines.expand li, .field.why.asked { animation: none !important; }
 }
 @media (max-width: 699px) {
-  .why-trail { border-radius: 12px; }
-  ol.why-stops { padding-left: 30px; }
-  .why-top button, .refs button, .fp-pin { min-height: 44px; }
+  .refs button, .fp-pin { min-height: 44px; }
   .ref-mark { min-height: 32px !important; line-height: 30px; padding: 0 10px; }
   .lines li.referenced { padding-right: 64px; min-height: 32px; }
   .refs { margin-right: -58px; }

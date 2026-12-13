@@ -5,13 +5,15 @@
 // stands ("Waiting on Design slotting") and how many commitments wait downstream. Within a product a link to another
 // team's item is a named destination ("Waits on Atlas Payments: Document ledger"), one click to travel there; Follow
 // across products draws the whole route at portfolio scale. Escape or Exit route restores the view it was opened over.
-// A DOM layer over the canvas, placed each frame from the renderer's boxes, as ui/why.ts is. Reduced motion: no drawing in.
+// A DOM layer over the canvas, placed each frame from the renderer's boxes. It is a scene (ui/stage.ts): a phone's sheet folds
+// before it is drawn, so the route takes the map and nothing lies under it. Reduced motion: no drawing in.
 import { Deps, hasRoute, nameFrom, routeOf, type Dep, type Route } from '../core/deps.ts'
 import { horizonName } from '../core/horizon.ts'
 import { itemId } from '../model.ts'
 import { saidOf } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
 import { saidStop } from './trail.ts'
+import { leaveScene } from './stage.ts'
 
 /** A rectangle on the stage, in CSS px: x, y, width, height. */
 export type Box = [number, number, number, number]
@@ -26,8 +28,6 @@ export interface FollowHost {
   rect(node: string): Box | null
   /** Fits the cards `nodes` in the part of the map `panel` (stage px) leaves clear: the products holding them, `across`. */
   fit(nodes: string[], across: boolean, panel: Box): void
-  /** The view the route was opened over, as it was: selection and place. */
-  restore(): void
   /** It went or changed: the map is drawn again. */
   changed(): void
 }
@@ -77,15 +77,23 @@ export function affectedWords(route: Route): string | null {
   return `${plural(c, 'downstream commitment')} affected, and ${plural(o, 'later item')}`
 }
 
-/** Puts the route away and, unless `keep`, restores the view it was opened over; false when none was shown. */
+/** Takes route `o` off the stage. */
+function teardown(o: Open) {
+  cancelAnimationFrame(o.raf)
+  o.root.remove()
+  o.host.stage.classList.remove('follow-open')
+}
+
+/**
+ * Puts the route away and ends its scene (ui/stage.ts): unless `keep` (a go-to elsewhere decides the view), back to the
+ * view, sheet and pane it was opened over; false when none was shown.
+ */
 export function closeFollow(keep = false): boolean {
   if (!open) return false
   const o = open
   open = null
-  cancelAnimationFrame(o.raf)
-  o.root.remove()
-  o.host.stage.classList.remove('follow-open')
-  if (!keep) o.host.restore()
+  teardown(o)
+  leaveScene('route', !keep)
   o.host.changed()
   if (!keep && o.back?.isConnected) o.back.focus({ preventScroll: true })
   return true
@@ -98,16 +106,16 @@ export function closeFollow(keep = false): boolean {
 /** A map narrower than this, in px, gives the panel Details' place (ui/follow.css #follow.docked). */
 export const DOCK_BELOW = 700
 
-export function openFollow(host: FollowHost, start: Dep, across: boolean) {
-  if (open && open.start.it.id === start.it.id && open.across === across) { closeFollow(); return }
+export function openFollow(host: FollowHost, start: Dep, across: boolean): boolean {
+  if (open && open.start.it.id === start.it.id && open.across === across) { closeFollow(); return false }
   const keepView = !!open
-  if (open) closeFollow(true)
+  if (open) { teardown(open); open = null }
   const deps = new Deps(host.ctx.backlog.states.values())
   const now = deps.find(start.st.product.id, start.it.id)
-  if (!now || !hasRoute(deps, now)) { host.ctx.notice(`"${start.it.title}" waits on nothing open, and nothing open waits on it.`); return }
+  if (!now || !hasRoute(deps, now)) { host.ctx.notice(`"${start.it.title}" waits on nothing open, and nothing open waits on it.`); return false }
   const route = routeOf(deps, now, across)
   // A cycle has no first item to unblock (the server refuses one; a race between two products could still leave one).
-  if (!route.first.length) { host.ctx.notice(`"${start.it.title}" waits on work that waits on it: there is no first item to unblock.`); return }
+  if (!route.first.length) { host.ctx.notice(`"${start.it.title}" waits on work that waits on it: there is no first item to unblock.`); return false }
   const root =h('div', { id: 'follow', class: across ? 'across' : '', 'data-node': itemId(now.it.id) })
   const lines = svg('svg', { class: 'follow-map', 'aria-hidden': 'true' })
   const stops = h('div', { class: 'follow-stops' })
@@ -132,6 +140,7 @@ export function openFollow(host: FollowHost, start: Dep, across: boolean) {
   host.fit(fitNodes(route), across, panelBox(o))
   panel.querySelector<HTMLElement>('#follow-first')?.focus({ preventScroll: true })
   host.changed()
+  return true
 }
 
 /** The data changed (a live change, Mark done): the route is read again from the same start, the camera left where it is. */

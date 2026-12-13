@@ -18,10 +18,12 @@ async function pass(t, page, size, run) {
   const c1 = await g('The notes name tablets', [{ op: 'item.update', id: 'e-sync', before: { title: ex.title }, after: { title: renamed } }])
   await page.waitForTimeout(500)
   await page.waitForSelector('.wordmark span', { timeout: 8000 }).catch(() => {})
-  const live = { rename: await page.locator('.wordmark span').count(), chip: await page.locator('#pass-chip.working').innerText().catch(() => '') }
+  // A pass's first change is its own notice; the chip speaks for the pass from its second (one voice at a time).
+  const live = { rename: await page.locator('.wordmark span').count(), early: await page.locator('#pass-chip').isVisible() }
   const c2 = await g('Shortcuts move with the desktop build', [{ op: 'item.update', id: 'shortcuts', before: { horizon: sh.horizon }, after: { horizon: to } }])
   await page.waitForTimeout(500)
   await page.waitForSelector('.livemarks .ghost', { timeout: 8000 }).catch(() => {})
+  live.chip = await page.waitForSelector('#pass-chip.working', { timeout: 5000 }).then(e => e.innerText()).catch(() => '')
   live.ghost = await page.locator('.livemarks .ghost').count()
   live.route = await page.locator('.livemarks .ghost').first().innerText().catch(() => '')
   const item = { id: `rp-${size}`, productId: P, parentId: null, kind: 'item', title: `Ship the export for ${size}`, summary: '', horizon: 'week', status: 'open', rank: 9, blockedBy: [], evidence: [{ sourceId: sid, from: 1, to: 1, quote: `Ship the export for ${size}` }] }
@@ -34,7 +36,7 @@ export default async function (t) {
   for (const size of Object.keys(t.SIZES)) {
     const page = await t.open(size, `?in=p:${P}`)
     const run = `replay-${size}`, p = await pass(t, page, size, run)
-    t.check(`replay ${size}: the chip counts the pass as it arrives`, /Groomer is updating Harbor Notes, 1 change so far/.test(p.live.chip), p.live.chip)
+    t.check(`replay ${size}: the chip counts the pass from its second change, the first its own notice`, !p.live.early && /Groomer is updating Harbor Notes, 2 changes so far/.test(p.live.chip), JSON.stringify(p.live))
     t.check(`replay ${size}: a rename marks the words it added on the map`, p.live.rename > 0, `${p.live.rename} marks`)
     t.check(`replay ${size}: a move sends a ghost from the old column to the new one`, p.live.ghost === 1 && p.live.route.includes('→'), `${p.live.ghost} ghost: ${p.live.route.split(String.fromCharCode(10)).join(' / ')}`)
     await page.waitForFunction(() => document.querySelector('#pass-chip.ready'), null, { timeout: 15000 }).catch(() => {})
@@ -66,6 +68,8 @@ export default async function (t) {
     t.check(`replay ${size}: the map folds back to before the pass`, !(await kids()).includes(`i:${p.item.id}`), (await kids()).join())
     await page.locator('#replay [data-act="step"]').click()
     await page.waitForFunction(() => document.querySelector('.replay-count')?.textContent === 'Change 1 of 4')
+    // A phone and 200% show the step's line and the transport; Why unfolds what it did, its reasoning, words and Undo.
+    if (await page.locator('#replay .replay-more[hidden]').count()) await page.locator('#replay [data-act="replay-why"]').click()
     const deck = await page.locator('#replay').innerText()
     t.check(`replay ${size}: a step shows its change, its reason and its Undo effect`, deck.includes('The notes name tablets') && deck.includes('is renamed back to'), deck.split('\n').slice(0, 4).join(' | '))
     await t.shot(page, `replay-${size}-step1`)
@@ -90,7 +94,7 @@ export default async function (t) {
       const end = await page.locator('#replay .replay-sum').innerText().catch(() => '')
       t.check(`replay ${size}: Friday's rewind ends in completed, new commitments and what is still to decide`, /the last 7 days/i.test(end) && /completed/i.test(end) && /new commitments/i.test(end) && /still to decide/i.test(end) && end.includes(`Ship the export for`) === false, end.replace(/\n/g, ' | ').slice(0, 200))
       await t.shot(page, `replay-${size}-rewind`)
-      await page.locator('#replay [data-act="exit"]').click()
+      await page.locator('#replay-bar [data-act="exit"]').click()
     }
     await page.context().close()
   }
