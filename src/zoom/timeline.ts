@@ -4,7 +4,7 @@
 // then the shelf under the axis: Later, wanted but not scheduled, and Done, the history.
 import { addQuarters, horizonOrder, isQuarter, quarterOf } from '../core/horizon.ts'
 import type { Horizon, Quarter } from '../core/types.ts'
-import { boldLines, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, PRODUCT_FILL, STACK_GAP, STACK_IN } from './layout.ts'
+import { boldLines, CARD_NAME_PX, emWidth, CARD_NAME_UNITS, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, PRODUCT_FILL, STACK_GAP, STACK_IN } from './layout.ts'
 
 /** Where a column sits on the timeline: the Now group, a quarter of the axis (an empty one a gap), or the shelf. */
 export type SlotKind = 'now' | 'quarter' | 'gap' | 'later' | 'done'
@@ -87,12 +87,28 @@ export function leadSpan(widths: number[], width: number, most: number): { n: nu
 }
 
 /**
- * A desktop row card's height (units) at `cardW` units wide: its name at 23 units on the lines it takes (four at most),
- * over a foot of `footLines` lines at 15.5 units and an epic's bar between. A narrow card is taller, never cut.
+ * How a desktop draws a product's cards at its landing (deskCardHeight): `scale` CSS px a unit, and the least a name and a
+ * foot are drawn at there, CSS px (render.ts nameFit, footSize: 11 and 10, 12 on a map DESK_WIDE_W or wider). Where 23
+ * units is under `namePx` the name is drawn at `namePx`, so it takes more units and more lines.
  */
-export function deskCardHeight(title: string, footLines: number, bar: boolean, cardW: number): number {
-  const lines = Math.min(4, boldLines(title, 23, (cardW - 32 - 23 * 1.45) * 0.96))
-  return Math.max(84, 14 + 8 + lines * 23 * 1.2 + (footLines ? 6 + 15.5 * 1.25 * footLines : 2) + (bar ? 10 : 0) + 6)
+export interface DeskType { scale: number; namePx: number; footPx: number }
+/** Names at their 23 units, feet at 15.5: a layout drawn at no known scale (the portfolio's). */
+export const AT_UNITS: DeskType = { scale: Infinity, namePx: 0, footPx: 0 }
+/** A map this wide (CSS px) or wider draws names and feet at 12 px at least (render.ts WIDE_FOOT_W). */
+export const DESK_WIDE_W = 1200
+/** The desktop's type on a map `stageW` px wide at `scale` px a unit. */
+export const deskType = (stageW: number, scale: number): DeskType => ({ scale, namePx: stageW >= DESK_WIDE_W ? 12 : 11, footPx: stageW >= DESK_WIDE_W ? 12 : 10 })
+
+/**
+ * A desktop row card's height (units) at `cardW` units wide, drawn as `type` says: its name at 23 units, or the units its
+ * least size takes there, on the lines it takes (five at most: a narrow shelf card's "Keyboard / shortcuts / in the /
+ * desktop / build"), over its foot (`foot`, one line or two where it does not
+ * fit one) at 15.5 units or its least size, and an epic's bar between. A narrow card is taller, never cut.
+ */
+export function deskCardHeight(title: string, foot: string, bar: boolean, cardW: number, type: DeskType): number {
+  const n = Math.max(23, type.namePx / type.scale), fs = Math.max(15.5, type.footPx / type.scale)
+  const lines = Math.min(5, boldLines(title, n, (cardW - 32 - n * 1.45) * 0.96)), footLines = foot ? (emWidth(foot) * fs > cardW - 32 ? 2 : 1) : 0
+  return Math.max(84, 14 + 8 + lines * n * 1.2 + (footLines ? 6 + fs * 1.25 * footLines : 2) + (bar ? 10 : 0) + 6)
 }
 
 /** A mark over a timeline's axis at screen x `x`: a year where its first quarter on the axis starts, else a quarter tick. */

@@ -9,13 +9,13 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId, Quarter } from './core/types.ts'
 import { horizonName, isQuarter } from './core/horizon.ts'
-import { axisMarks } from './zoom/timeline.ts'
+import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
 
 /** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
@@ -185,7 +185,7 @@ const FOLD_PX = 14
  * On a map this wide (CSS px: a 1600 px window beside its Details) or wider, or narrower than NARROW_W (a phone), feet and
  * column dates read at READ_FLOOR_PX at least (footPx).
  */
-const WIDE_FOOT_W = 1200, NARROW_W = 500, READ_FLOOR_PX = 12
+const WIDE_FOOT_W = DESK_WIDE_W, NARROW_W = 500, READ_FLOOR_PX = 12
 /** The floor of a text by its role: a card's or open face's name, a band's words (roles 'h…'), or a secondary line. */
 const floorOf = (role: string) => (role === 'title' || role === 'otitle' ? TITLE_PX : role[0] === 'h' ? BAND_PX : META_PX)
 /** Which cards say their tally in one form (footLevel): an epic's copies ("0 of 3 done · epic in This week") apart from home epics. */
@@ -563,7 +563,9 @@ export class Renderer {
     const i = was > 0 && this.tree.isAncestor(this.place, was) ? was : this.place
     // An item with no quotes is drawn tall too: in its own shape it left 155 px of the cards holding it under it, a stray
     // band and the next card's top (council R23 O4, 390 "Retry sends with backoff"). Its face reads from its top.
-    if (i <= 0 || this.tree.children[i].length || this.cam.h < this.cam.w * 1.25) return null
+    // On a portrait map, and on every phone: a 320 phone's map under its bottom bar is 320 x 366, its item's foot 97 px
+    // above the map's.
+    if (i <= 0 || this.tree.children[i].length || (this.cam.h < this.cam.w * 1.25 && this.cam.w >= NARROW_W)) return null
     const [x, y, w, h] = this.screenRect(i)
     // Dragged so its top has left the map, it is its own card again and the cards below it are drawn (a phone's item
     // dragged up left a blank stage).
@@ -1187,11 +1189,13 @@ export class Renderer {
       else if (n && w === 'of' && /^\d+$/.test(words[n - 1])) words[n - 1] += ' of'
       else words.push(w)
     }
-    // A word longer than the line breaks after its hyphens ("Internationalization-/and-localization-/pipeline"): its
-    // pieces join with no space. Only then is a word cut.
+    // A word longer than the line breaks after its hyphens ("Internationalization-/and-localization-/pipeline"), and a
+    // piece still longer breaks where the line ends, with a hyphen (layout.ts hyphenParts; 1440 Atlas Payments' 79 px
+    // cards cut "Reconci…" and "currenc…"): its pieces join with no space. Only a line too narrow for three letters cuts.
     const parts: [string, string][] = []
+    const fits = (s: string) => this.width(s, bold) <= limit
     for (const w of words) {
-      const bits = w.includes('-') && this.width(w, bold) > limit ? w.split(/(?<=-)(?=.)/) : [w]
+      const bits = (w.includes('-') && !fits(w) ? w.split(/(?<=-)(?=.)/) : [w]).flatMap(b => (fits(b) ? [b] : hyphenParts(b, fits)))
       bits.forEach((b, n) => parts.push([n ? '' : ' ', b]))
     }
     const lines: string[] = []

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Horizon } from '../../src/core/types.ts'
 import { AXIS_STRIP, blockPlace, placeCells, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace } from '../../src/zoom/layout.ts'
-import { axisYears, deskCardHeight, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from '../../src/zoom/timeline.ts'
+import { AT_UNITS, axisYears, deskCardHeight, deskType, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from '../../src/zoom/timeline.ts'
 
 const TODAY = '2026-12-13'
 const kinds = (used: Horizon[], done = false) => timelineSlots(used, done, TODAY).map(s => `${s.horizon}:${s.kind}`)
@@ -99,13 +99,25 @@ describe('leadSpan', () => {
 })
 
 describe('deskCardHeight', () => {
-  it('grows with the name\'s lines and the foot, never under 84, and caps at four name lines', () => {
-    expect(deskCardHeight('Sync', 0, false, 190)).toBe(84)
+  it("grows with the name's lines and the foot, never under 84, and caps at four name lines", () => {
+    expect(deskCardHeight('Sync', '', false, 190, AT_UNITS)).toBe(84)
     const long = 'Stop the white flash of the dark theme at launch on every platform we ship today'
-    expect(deskCardHeight(long, 1, false, 190)).toBeGreaterThan(deskCardHeight('Sync', 1, false, 190))
-    expect(deskCardHeight(long + ' and more words still', 1, false, 190)).toBe(deskCardHeight(long, 1, false, 190))
-    expect(deskCardHeight(long, 1, true, 190) - deskCardHeight(long, 1, false, 190)).toBe(10)
-    expect(Number.isFinite(deskCardHeight('Überprüfung — 日本語の名前', 2, true, 190))).toBe(true)
-    expect(deskCardHeight('', 0, false, 0)).toBe(84)
+    expect(deskCardHeight(long, 'quotes', false, 190, AT_UNITS)).toBeGreaterThan(deskCardHeight('Sync', 'quotes', false, 190, AT_UNITS))
+    expect(deskCardHeight(long + ' and more words still', 'quotes', false, 190, AT_UNITS)).toBe(deskCardHeight(long, 'quotes', false, 190, AT_UNITS))
+    expect(deskCardHeight(long, 'quotes', true, 190, AT_UNITS) - deskCardHeight(long, 'quotes', false, 190, AT_UNITS)).toBe(10)
+    expect(Number.isFinite(deskCardHeight('Überprüfung — 日本語の名前', 'quotes', true, 190, AT_UNITS))).toBe(true)
+    expect(deskCardHeight('', '', false, 0, AT_UNITS)).toBe(84)
+  })
+  it('sizes a name for the least size it is drawn at where the landing draws 23 units smaller (1440 Atlas Payments)', () => {
+    const at = (scale: number) => deskCardHeight('Fix ledger docs', 'quotes', false, 190, deskType(1050, scale))
+    // At 0.7 px a unit 23 units is 16.1 px and 15.5 is 10.9: name and foot keep their units; at 0.416 (1440 Atlas Payments) 11 px is 26.4 units.
+    expect(at(0.7)).toBe(deskCardHeight('Fix ledger docs', 'quotes', false, 190, AT_UNITS))
+    expect(at(0.416)).toBeGreaterThan(at(0.7))
+    expect(at(0.3)).toBeGreaterThan(at(0.416))
+    // A wider map draws names and feet at 12 px at least.
+    expect(deskCardHeight('Fix ledger docs', 'quotes', false, 190, deskType(1530, 0.416))).toBeGreaterThan(at(0.416))
+    expect(deskType(1199, 1).namePx).toBe(11)
+    expect(deskType(1200, 1).namePx).toBe(12)
+    expect(Number.isFinite(deskCardHeight('Fix ledger docs', 'quotes', true, 190, deskType(1050, 1e-6)))).toBe(true)
   })
 })

@@ -69,7 +69,7 @@ function program(groomed: boolean) {
     changes: [change(1, 'Moved the SMS gateway to done')],
   }
   const states = new Map([['shuttle', shuttle], ['notify', notify]])
-  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, 'folded', false, { has: () => true })
+  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, null, 'folded', false, { has: () => true })
 }
 const lines: Lines = (pid, sid) => (pid === 'shuttle' && sid === 's1' ? SHUTTLE_LINES : undefined)
 const ask = (query: string, here: string | null = null, scope: string | null = null) => ({ query, here, scope })

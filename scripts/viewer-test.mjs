@@ -30,6 +30,8 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 
 let failures = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
+/** A foot's tally as read on its line: after the card's blocked count it opens with that count's separator. */
+const tallyOf = (words, t) => (words.some(b => b.id === t.id && b.role === 'block') ? t.text.replace(/^·\s+/, '') : t.text)
 /**
  * One part of the suite, named by its heading: a step that throws is one FAIL naming where, and the parts after it still
  * run. LEGACY_ONLY (a regular expression over the names, as the "== <name>" lines print them) runs only the parts it
@@ -2498,16 +2500,19 @@ try {
       await p.context().close()
     }
 
-    // K3: a move, Mark done or Reopen from the product's overview keeps the overview: the card glows where it went, at this zoom.
+    // K3: a move, Mark done or Reopen from the product's overview keeps the overview: the card glows where it went. The
+    // product's card is shaped to its timeline (a card moved from This week to Later reshapes it), so the overview is the
+    // product's landing on the new layout: the zoom its address reopens at, never a free pan.
     {
       const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
       const card = 'i:dark-flash'
-      const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
-      const z0 = (await state()).z
+      const state = q => q.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
       const act = async (name, run) => {
         await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
-        const s = await state(), whole = await wholeInClear(p, card)
-        check(`K3 1440 Harbor overview, ${name}: the zoom is kept, the card selected and whole in the clear area, Harbor still the place`, Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here === 'p:harbor', `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+        const s = await state(p), whole = await wholeInClear(p, card)
+        const q = await open5({ width: 1440, height: 900 }, await p.evaluate(() => location.search)), z1 = (await state(q)).z
+        await q.context().close()
+        check(`K3 1440 Harbor overview, ${name}: the view rests on Harbor's landing as its address reopens it, the card selected and whole in the clear area, Harbor still the place`, Math.abs(Math.log(s.z / z1)) < 0.01 && s.sel === card && whole && s.here === 'p:harbor', `${JSON.stringify(s)}, reopened at zoom ${z1.toFixed(3)}, whole ${whole}`)
       }
       await act('moved to Later', () => p.locator('#details [data-act="move"]').selectOption('later'))
       await act('marked done', () => p.locator('#details [data-act="done"]').click())
@@ -2547,15 +2552,17 @@ try {
       const ends = []
       for (const where of ['left', 'middle', 'right']) {
         const p = await open5(vp, '?in=i:sync-queue', { touch })
-        const chip = (await p.evaluate(() => window.__zb.chipRects())).find(c => c.id === 'i:sync-retry')
+        // The queue's chips: "blocks: Retry sends…" where Retry is off the map (390); at 1440 Retry's edge is on the map,
+        // named there, so its link ends at it and the chip drawn is "blocks: Merge edits…".
+        const chips = await p.evaluate(() => window.__zb.chipRects()), chip = chips.find(c => c.id === 'i:sync-retry') ?? chips[0]
         const box = await p.locator('#canvas').boundingBox(), [x, y, w, h] = chip.box
         const at = { x: box.x + (where === 'left' ? x + 4 : where === 'middle' ? x + w / 2 : x + w - 4), y: box.y + y + h / 2 }
         if (touch) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y)
         await rest5(p)
-        ends.push(`${where}: ${await p.evaluate(() => window.__zb.selected())}, reader ${await p.evaluate(() => !document.getElementById('reader').hidden)}`)
+        ends.push(`${where} of ${chip.id}: ${await p.evaluate(() => window.__zb.selected())}, reader ${await p.evaluate(() => !document.getElementById('reader').hidden)}`)
         await p.context().close()
       }
-      check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => e.endsWith('i:sync-retry, reader false')), ends.join(' | '))
+      check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => { const [, id] = e.match(/ of (\S+):/); return e.endsWith(`${id}, reader false`) }), ends.join(' | '))
     }
 
     // K5: an epic or item lands with no more than 48 px of the band of the card holding it above it (1440: a 150 px slab).
@@ -2632,10 +2639,15 @@ try {
       await rest5(p)
       const w1 = (await p.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]
       check(`K4 ${vp.width}: a wheel over the tall item's lower part stops at the item's ceiling`, w1 <= Math.max(w0, 520) * 1.05, `${Math.round(w0)} then ${Math.round(w1)} px wide`)
+      // Astra 6.3 flaw 6: over an open item the grip opens the sheet full, laid over the map at its size, nothing under it
+      // fitted again; folded, the item is exactly as it was.
       await p.goto(`${BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest5(p)
+      const shut = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
       await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
-      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
-      check(`K4 ${vp.width}: with the sheet open the item is fitted whole to the map left above it`, await wholeInClear(p, 'i:sync-queue') && open.r[1] + open.r[3] <= open.h, JSON.stringify(open))
+      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight, full: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true' }))
+      await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
+      const folded = await p.evaluate(() => window.__zb.cardRect('i:sync-queue').map(Math.round))
+      check(`K4 ${vp.width}: the grip opens the sheet full over the open item, which keeps its frame, and folding it shows the item as it was`, open.full && open.r.join() === shut.r.join() && open.h === shut.h && folded.join() === shut.r.join(), `${JSON.stringify(shut)} then ${JSON.stringify(open)} then ${folded}`)
       await p.context().close()
     }
 
@@ -3007,8 +3019,10 @@ try {
     })
 
     // K1: a first visit is fitted exactly as a return visit (the line is no part of the fit); at 200% (fifteen products, three
-    // rows whole under the reserved crumbs row) every product drawn whole is named, every name 12 px or more.
-    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 9], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 12], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 8], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
+    // rows whole under the reserved crumbs row) every product drawn whole is named, every name 12 px or more. A phone's map
+    // ends over the sheet's bar and the tab bar (Astra's bottom bar, about 190 px), so five rows of two show whole at 390
+    // and three at 320 (a 320 x 366 map).
+    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 9], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 10], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 6], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
       const back = await open6(vp, '', opts), again = await portfolio6(back)
       await back.context().close()
       const p = await open6(vp, '', { ...opts, welcomed: false }), first = await portfolio6(p)
@@ -3018,13 +3032,18 @@ try {
       await p.context().close()
     }
 
-    // K1: the first tap of a first visit selects the product under the finger (the line going at touch-down moves nothing).
+    // K1: the first tap of a first visit selects the product under the finger. The line stays as it was (Astra 6.3 J: only
+    // a zoom or its own close takes it away), shown where the map is 600 px tall or more; under that the line's place
+    // teaches the tap's next step instead ("Double-tap Harbor Notes to go into it.", src/ui/teach.ts).
     for (const [vp, id] of [[{ width: 390, height: 844 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:harbor']]) {
       const p = await open6(vp, '', { touch: true, dpr: 2, welcomed: false })
       const c = await at6(p, id)
+      const said = () => p.evaluate(() => { const w = document.getElementById('welcome'); return w.getClientRects().length > 0 ? w.textContent.trim() : '' })
+      const line = await said()
       await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(400); await rest6(p)
-      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), welcome: document.getElementById('welcome').getClientRects().length > 0 }))
-      check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it`, s.sel === id && !s.welcome, JSON.stringify(s))
+      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), mapH: document.getElementById('stage').clientHeight })), now = await said()
+      const ok = s.mapH >= 600 ? !!line && now === line : !line && /^Double-tap .+ to go into it\.$/.test(now)
+      check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it, the line as it was (or, on a short map, the next step taught)`, s.sel === id && ok, `${JSON.stringify(s)}, before "${line}", after "${now}"`)
       await p.context().close()
     }
 
@@ -3151,7 +3170,9 @@ try {
     }
 
     // K6: an undo or redo of Mark done (Ctrl+Z, Ctrl+Shift+Z) follows the card as the Mark done itself did: from Harbor's
-    // overview it stays there, and from This week it pans at that zoom; it never dives into the item.
+    // overview it stays there, and from This week it goes to the card; it never dives into the item. Your own Mark done
+    // unfolds Done and the timeline reshapes Harbor's card, so the view rests on its place's landing as the address
+    // reopens it (round five K3), not on the zoom it had.
     for (const [q, from] of [['?in=p:harbor&at=i:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:dark-flash', 'This week']]) {
       const p = await open6({ width: 1440, height: 900 }, q)
       const card = 'i:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
@@ -3159,7 +3180,9 @@ try {
       const step = async (name, run, done) => {
         await run(); await p.waitForFunction(([id, d]) => window.__zb.children('d:harbor').some(c => c.id === id) === d, [card, done], { timeout: 5000 }).catch(() => {}); await rest6(p)
         const s = await state(), whole = await wholeInClear(p, card)
-        check(`R6 K6 1440 ${from}, ${name}: the zoom is kept, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+        const again = await open6({ width: 1440, height: 900 }, await p.evaluate(() => location.search)), z1 = await again.evaluate(() => window.__zb.zoom())
+        await again.context().close()
+        check(`R6 K6 1440 ${from}, ${name}: the view rests on its place's landing as the address reopens it, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z1)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, reopened at ${z1.toFixed(2)}, whole ${whole}`)
       }
       await step('Mark done', () => p.locator('#details [data-act="done"]').click(), true)
       await step('Ctrl+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
@@ -3493,12 +3516,13 @@ try {
       await p.context().close()
     }
     {
-      // This week's landing on a desktop cuts This month at the dock: its middle card names itself in the part that shows.
+      // This week's landing on a desktop: the Now group stacks This month under This week (timeline slice), so This month's
+      // cards lie past the map's foot and draw nothing there, never a name cut by the edge.
       // (At 200% This week now lands across the map, This month below it: round nine K2.)
       const p = await open6({ width: 1440, height: 900 }, '?in=h:harbor:week', { dpr: 1 })
-      const v = await look6(p)
-      const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
-      check('R6 C1 1440 This week: the cut card "Cap the image cache on older tablets" shows its whole name',!!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      const v = await look6(p), r = await p.evaluate(() => window.__zb.cardRect('i:tablet-crash'))
+      const t = v.words.filter(w => w.id === 'i:tablet-crash')
+      check('R6 C1 1440 This week: This month lies under it, its card "Cap the image cache on older tablets" past the map\'s foot drawing no words', !!r && r[1] >= v.H && t.length === 0, `${r?.map(Math.round)} in a map ${v.H} px tall; ${t.map(w => w.text).join(' | ')}`)
       await p.context().close()
     }
 
@@ -3563,7 +3587,7 @@ try {
       const p = await open6(vp, '?in=p:harbor')
       const v = await look6(p), band = await p.evaluate(() => window.__zbBand('h:harbor:week'))
       const t = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'htitle'), s = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'hsub')
-      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 6.5
+      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= Math.min(16, t.box[0] - band[0]) - 1
       check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") where 0.6 of its name is 11 px or more, clear of its name, 16 px from its edge where the band has room, else as far in as its name`, !!t && (0.6 * t.px < 11 - 0.05 ? !s : shown), s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name ${t.px.toFixed(1)} to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : `no window beside a ${t?.px.toFixed(1)} px name`)
       await p.context().close()
     }
@@ -3578,6 +3602,8 @@ try {
     }
 
     // C9: an epic or item landing never opens under a wordless band: the strip of a parent's band on the map names it.
+    // An epic landed whole with room round it (1920, 200%) shows no strip of This week's band: none to name there.
+    let strips9 = 0
     for (const [vp, q, opt, name] of [
       [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'],
       [{ width: 1920, height: 1080 }, '?in=i:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
@@ -3587,15 +3613,19 @@ try {
       const strips = await p.evaluate(ids => ids.map(id => [id, window.__zbBand(id)]), v.here.slice(1, -1))
       const shown = strips.filter(([, b]) => Math.min(b[1] + b[3], v.H) - Math.max(b[1], 0) >= 22)
       const bare = shown.filter(([id]) => !v.words.some(t => t.id === id && t.role === 'hparent' && t.px >= 12)).map(([id]) => id)
-      check(`R6 C9 ${name}: every parent band strip on the map names its card`, shown.length >= 1 && bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
+      strips9 += shown.length
+      check(`R6 C9 ${name}: every parent band strip on the map names its card`, bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C9-${name.replace(/\W+/g, '-')}.png` })
       await p.context().close()
     }
+    check('R6 C9: the landings above drew parent band strips to check', strips9 >= 1, String(strips9))
 
     // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
     // a phone's quotes read near 19 px, and a face with no quotes, drawn to the map's height (R23 O4), never stands two thirds empty.
+    // Quotes are set in Source Serif 4 since the visual slice, wider than the sans they were sized in: 1440's fill its
+    // face to 92% at 20 px.
     for (const [vp, q, opt, name, id, least] of [
-      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
+      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 20],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
     ]) {
       const p = await open6(vp, q, opt)
@@ -4031,12 +4061,15 @@ try {
       return { W, H, here: window.__zb.here().at(-1), r, inside: window.__zbInside(i), week: band(week), month: band(month), weekCards: cards(week), monthCards: cards(month), others: others.map(o => ({ id: o.id, inside: o.inside, above: o.r[1] < r[1] + r[3] - 1 })) }
     }, id)
     /**
-     * A product landed as the place, open, fitted by its width, top first; This week's (and This month's, where it shows)
-     * name 14 px or more, its cards' names 10.5 px or more (round ten F3: the product's columns share one name size, the
-     * least of theirs, 11 px at 390, and a card keeps its foot a step under it); no other product beside or above it.
+     * A product landed as the place, open, top first, read by width: fitted by its width where its timeline fits the map
+     * (Harbor at 390), else on its leading window (timeline slice, leadWidth): its left edge in the map's margin, This
+     * week and the columns after it that read there, the rest past the right edge. This week's (and This month's, where
+     * it shows) name 14 px or more, its cards' names 10.5 px or more (round ten F3: the product's columns share one name
+     * size, the least of theirs, 11 px at 390, and a card keeps its foot a step under it); no other product beside or above it.
      */
     const byWidth8 = (s, id) => {
-      const ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && s.r[0] + s.r[2] <= s.W + 0.5 && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
+      const fitted = s.r[0] + s.r[2] <= s.W + 0.5, lead = s.r[0] + s.r[2] > s.W + 0.5 && s.r[0] <= 0.1 * s.W
+      const ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && (fitted || lead) && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
         && s.week.length > 0 && [...s.week, ...s.month].every(px => px >= 14 - 0.05) && s.weekCards.length >= 1 && [...s.weekCards, ...s.monthCards].every(px => px >= 10.5 - 0.05)
         && s.others.every(o => !o.above)
       return { ok, detail: `${s.here} ${s.r.map(Math.round)} in ${s.W}x${s.H}, inside ${s.inside}; This week ${s.week.map(v => v.toFixed(1))}, This month ${s.month.map(v => v.toFixed(1))}; week cards least ${Math.min(...s.weekCards).toFixed(1)}, month cards least ${Math.min(...s.monthCards).toFixed(1)}; others ${s.others.map(o => `${o.id}${o.above ? ' above' : ''}`).join(',')}` }
@@ -4044,30 +4077,30 @@ try {
     const sizes8 = [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]
 
     // S1 (L1, K1): a product link, its address reloaded, a search pick, its crumb and Fit product all land on the product
-    // open and fitted by width, top first, This week and This month readable, nothing of another product above or beside.
+    // open and read by width (fitted, or on its leading window), top first, This week and This month readable, nothing of another product above or beside.
     for (const [vp, opt, name] of sizes8) {
       for (const [id, title] of [['p:harbor', 'Harbor Notes'], ['p:atlas-payments', 'Atlas Payments']]) {
         const p = await open8(vp, `?in=${id}`, opt)
         let s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ?in=${id}: the product lands open, fitted by width, top first, its first columns readable`, s.ok, s.detail)
+        check(`R8 S1 ${name} ?in=${id}: the product lands open, read by width, top first, its first columns readable`, s.ok, s.detail)
         await shot8(p, `S1-${name}-${id}-in`)
         await p.goto(`${BASE}/?at=${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.reload(); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ?at=${id} reloaded: the product lands open, fitted by width`, s.ok && (await p.evaluate(() => window.__zb.selected())) === id, s.detail)
+        check(`R8 S1 ${name} ?at=${id} reloaded: the product lands open, read by width`, s.ok && (await p.evaluate(() => window.__zb.selected())) === id, s.detail)
         await p.goto(BASE); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator('#btn-search').click(); await p.locator('#search input').fill(title); await p.keyboard.press('Enter'); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} search to ${title}: the product lands open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} search to ${title}: the product lands open, read by width`, s.ok, s.detail)
         const week = (await p.evaluate(i => window.__zb.children(i), id))[0].id, item = (await p.evaluate(w => window.__zb.children(w), week))[0].id
         await p.goto(`${BASE}/?in=${week}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator(`#crumbs .crumb[data-node="${id}"]`).click(); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ${title}'s crumb: the product lands open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} ${title}'s crumb: the product lands open, read by width`, s.ok, s.detail)
         await p.goto(`${BASE}/?in=${item}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator('#zoom-fit').click(); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} Fit from a card in ${title}: Fit product lands on it open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} Fit from a card in ${title}: Fit product lands on it open, read by width`, s.ok, s.detail)
         await p.context().close()
       }
     }

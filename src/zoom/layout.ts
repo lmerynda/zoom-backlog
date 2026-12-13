@@ -298,13 +298,34 @@ export const READ_FOOT_PX = 12
 export const READ_NAME_PX = 16
 
 /**
+ * A word of letters wider than its line (`fits` says whether a piece fits it) in pieces that do, each but the last
+ * ending in a hyphen, every piece three letters or more ("Reconci-", "liation"). The word whole where it is not all
+ * letters or no piece of three letters and a hyphen fits: the line then cuts it.
+ */
+export function hyphenParts(word: string, fits: (s: string) => boolean): string[] {
+  const ch = [...word]
+  if (!/^\p{L}+$/u.test(word) || ch.length < 6 || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
+  const out: string[] = []
+  let rest = ch
+  while (!fits(rest.join('')) && rest.length >= 6) {
+    let n = 3
+    while (n + 1 <= rest.length - 3 && fits(`${rest.slice(0, n + 1).join('')}-`)) n++
+    out.push(`${rest.slice(0, n).join('')}-`)
+    rest = rest.slice(n)
+  }
+  return [...out, rest.join('')]
+}
+
+/**
  * How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line,
- * save a word longer than the line: that one breaks after its hyphens, as render.ts wrap breaks it.
+ * save a word longer than the line: that one breaks after its hyphens, then where the line ends (hyphenParts), as
+ * render.ts wrap breaks it.
  */
 export function boldLines(text: string, size: number, room: number): number {
   let lines = 1, at = 0
+  const fits = (s: string) => emWidth(s) * size <= room
   for (const w of text.split(/\s+/).filter(Boolean)) {
-    const bits = w.includes('-') && emWidth(w) * size > room ? w.split(/(?<=-)(?=.)/) : [w]
+    const bits = (w.includes('-') && !fits(w) ? w.split(/(?<=-)(?=.)/) : [w]).flatMap(b => (fits(b) ? [b] : hyphenParts(b, fits)))
     bits.forEach((b, n) => {
       const ww = emWidth(b) * size, sp = at && !n ? emWidth(' ') * size : 0
       if (at > 0 && at + sp + ww > room) { lines++; at = ww } else at += sp + ww

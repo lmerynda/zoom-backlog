@@ -9,7 +9,7 @@ import { Deps, isForeign, openBlockerCount } from './core/deps.ts'
 import { markOf } from './symbols.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf } from './core/horizon.ts'
-import { cardWidth, deskCardHeight, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
+import { AT_UNITS, cardWidth, deskCardHeight, deskType, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
 import type { Tone } from './palette.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
@@ -91,6 +91,16 @@ function bandFor(sizes: [number, number][], cells: [number, number][], shape: Ti
   return (units * CARD_W * (1 - 2 * PRODUCT_PAD)) / Math.max(1, w)
 }
 
+/** A desktop's clear map, CSS px, that a product's landing fits it whole in at 0.9 (main.ts landing), and the stage's width. */
+export interface DeskArea { w: number; h: number; stageW: number }
+
+/** CSS px a timeline unit draws at where a product of columns `sizes` in `cells` (a desktop's block) lands whole in `desk`. */
+export function deskScale(sizes: [number, number][], cells: [number, number][], desk: DeskArea): number {
+  const band = bandFor(sizes, cells, 'block', DESK_BAND_UNITS), [cw, ch] = readCard(sizes, cells, band, 'block').size
+  const w = placeCells(cells, sizes, COLUMN_GAP, 'block').w - COLUMN_GAP
+  return Math.min((0.9 * desk.w) / cw, (0.9 * desk.h) / ch) * ((CARD_W * (1 - 2 * PRODUCT_PAD)) / Math.max(1, w))
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /**
@@ -167,10 +177,12 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
  * for that width need. `epics`, read by width: 'open', each epic as tall as its items wrapped to the map's width
  * (epicCard), the layout an epic's landing and the cards inside it are read in; 'folded', each a row card (its name,
  * bar and count), the layout a product's and a column's landings are read in (main.ts ensureFor). A desktop folds its
- * epics into row cards either way. `history`: the products whose Done is unfolded; every other product's Done is folded
+ * epics into row cards either way. `desk`: on a desktop, the clear map a product's landing fits (main.ts layoutShape),
+ * so its cards are as tall as their names need at the size that landing draws them (deskCardHeight); null for names at
+ * their 23 units. `history`: the products whose Done is unfolded; every other product's Done is folded
  * (Astra 6.3 proposal B: a collapsible history layer), a column with no cards whose band says what it holds.
  */
-export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, epics: 'open' | 'folded', fitted: boolean, history: Pick<ReadonlySet<ProductId>, 'has'>): Backlog {
+export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, desk: DeskArea | null, epics: 'open' | 'folded', fitted: boolean, history: Pick<ReadonlySet<ProductId>, 'has'>): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
   const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [], ended: null, mark: null }
@@ -227,7 +239,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const scale = read ? leadSpan(widths.filter((_, k) => slots[k].kind !== 'later' && slots[k].kind !== 'done'), read.width, read.across).scale : 0
     const rowCard = (h: number, w: number) => ({ size: [w, h] as [number, number], header: (0.16 * CARD_H) / h })
     const widthAt = (h: Horizon | 'done') => cardWidth(slots.find(s => s.horizon === h)!.kind)
-    const deskOf = (title: string, foot: string, bar: boolean, h: Horizon | 'done') => rowCard(deskCardHeight(title, foot ? (emWidth(foot) * 15.5 > widthAt(h) - 32 ? 2 : 1) : 0, bar, widthAt(h)), widthAt(h))
+    // How the desktop's landing draws this product's cards: names at their units until its scale is known (below).
+    let type = AT_UNITS
+    const deskOf = (title: string, foot: string, bar: boolean, h: Horizon | 'done') => rowCard(deskCardHeight(title, foot, bar, widthAt(h), type), widthAt(h))
     const readOf = (title: string, footLines: 0 | 1 | 2, bar: boolean, h: Horizon | 'done') => rowCard(rowCardHeight(title, footLines, bar, scale, widthAt(h)), widthAt(h))
     // With them open (an epic's landing), an epic in a stacked column is as tall as its items wrapped to the map's width
     // (layout.ts epicCard).
@@ -256,18 +270,25 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const foot = it.evidence.length > 0 || it.kind === 'epic'
       return !read ? deskOf(it.title, foot ? 'quotes' : '', it.kind === 'epic', 'done') : epics === 'folded' ? readOf(it.title, foot ? 1 : 0, it.kind === 'epic', 'done') : null
     }
-    const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k], h))?.size[1] ?? ROW_H))
-    const doneHeights = shelved.map(it => doneOf(it)?.size[1] ?? ROW_H)
-    const sizes = slots.map((s, k): [number, number] => {
-      if (s.kind === 'gap') return [GAP_W, COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
-      if (s.kind === 'done' && !unfolded) return [slotWidth('done', 1, !read), COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
-      const hs = s.kind === 'done' ? doneHeights : heights[k]
-      return stackedSize(slotLanes(s.kind, hs.length, !read), hs, COLUMN_BAND, cardWidth(s.kind))
-    })
+    const columnSizes = () => {
+      const heights = horizons.map((h, k) => [...work[k].own, ...work[k].visiting].map(e => (e.kind === 'epic' ? shapeOf(e.id, h, counts[k]) : besideOf(e, counts[k], h))?.size[1] ?? ROW_H))
+      const doneHeights = shelved.map(it => doneOf(it)?.size[1] ?? ROW_H)
+      return slots.map((s, k): [number, number] => {
+        if (s.kind === 'gap') return [GAP_W, COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
+        if (s.kind === 'done' && !unfolded) return [slotWidth('done', 1, !read), COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
+        const hs = s.kind === 'done' ? doneHeights : heights[k]
+        return stackedSize(slotLanes(s.kind, hs.length, !read), hs, COLUMN_BAND, cardWidth(s.kind))
+      })
+    }
     // A desktop stacks its Now group as a block left of the axis; a map read by width keeps every column in the row, so a
     // swipe pages through them in time order.
     const block = !read, shape: TimelineShape = block ? 'block' : 'row'
     const cells = timelineCells(slots, block)
+    let sizes = columnSizes()
+    // On a desktop the product gone into lands whole (main.ts landing): its cards are sized for the scale it draws them at,
+    // which their heights change in turn, so that is worked out a few times over (1440 Atlas Payments drew its names at
+    // 11 px, over their 23 units, in cards sized for 23: "Fix ledger docs" was cut to "Fix ledger…").
+    if (desk && fitted && block) for (let k = 0; k < 3; k++) { type = deskType(desk.stageW, deskScale(sizes, cells, desk)); sizes = columnSizes() }
     // A product's band reads at READ_BAND_PX at its landing on a map read by width, at DESK_BAND_UNITS on a desktop.
     const band = bandFor(sizes, cells, shape, read ? READ_BAND_PX / Math.max(scale, 1e-6) : DESK_BAND_UNITS)
     const ended = (plan: HorizonPlan | null) => (plan && planEnded(plan, today) ? plan.to : null)

@@ -1,12 +1,13 @@
 import { Application } from 'pixi.js'
 import type { Change, Evidence, ProductId, ProductState, Source } from './core/types.ts'
 import { api, ApiError } from './api.ts'
-import { buildBacklog, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
+import { buildBacklog, type DeskArea, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { fontsReady } from './fonts.ts'
 import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from './zoom/camera.ts'
 import { CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_NAME_PX, COLUMN_NAME_UNITS, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
+import { DESK_WIDE_W } from './zoom/timeline.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { nextSlot } from './core/portfolio.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
@@ -105,7 +106,7 @@ const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
 class App implements Ctx {
   /** The backlog the map shows: the model laid out as the portfolio or as products read by width (useBuild). */
-  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded', false, new Set())
+  backlog: Backlog = buildBacklog([], new Map(), today(), null, null, 'folded', false, new Set())
   /** The latest model, its products as landscape cards: what the next layout lays out (relayout). */
   private model: Backlog = this.backlog
   /**
@@ -391,7 +392,7 @@ class App implements Ctx {
     if (first) { const w = placeWords(location.search); for (const id of [w.at, w.in]) { const pid = id ? doneOwner(map, id) : null; if (pid) this.history.add(pid) } }
     // The sample (sample.ts) is laid out after the products, in the next free place, while it is shown in this browser.
     if (sampleShown() && !map.has(SAMPLE_ID)) { const st = sampleState(nextSlot(products), today()); map.set(SAMPLE_ID, st); products.push(st.product) }
-    this.model = buildBacklog(products, map, today(), null, 'folded', false, this.history)
+    this.model = buildBacklog(products, map, today(), null, null, 'folded', false, this.history)
     await this.relayout(first)
     this.$empty()
   }
@@ -417,7 +418,7 @@ class App implements Ctx {
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
     if (fresh.some(c => c.actor === 'user' && c.ops.some(o => o.op === 'item.update' && o.after.status === 'done'))) this.history.add(id)
-    this.model = buildBacklog(products, states, today(), null, 'folded', false, this.history)
+    this.model = buildBacklog(products, states, today(), null, null, 'folded', false, this.history)
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
@@ -523,22 +524,29 @@ class App implements Ctx {
   private grid: PortfolioGrid = { cols: 1, gap: 0, byWidth: false }
   /** How the last layout reads a product (layout.ts readShape): by the map's width, or (null) as a landscape card. */
   private read: ReadShape | null = null
+  /** The desktop's clear map a product lands whole in, that the inside build sizes its cards for (model.ts buildBacklog). */
+  private desk: DeskArea | null = null
 
   /**
    * The grid the portfolio wants on this map, for its clear areas (the same the portfolio is fitted in), and how it
    * reads a product. It is asked when the map's width changes, never its height alone: a phone's sheet opening lays
    * nothing out again.
    */
-  private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null } {
+  private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null; desk: DeskArea | null } {
     const s = this.stageEl.getBoundingClientRect()
     const areas = clearAreas(s.width, s.height, this.overlays())
-    return { grid: portfolioGrid(nextSlot(this.model.products), areas.map(a => [a[2], a[3]])), read: readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2]))) }
+    const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
+    // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
+    const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)
+    return { grid: portfolioGrid(nextSlot(this.model.products), areas.map(a => [a[2], a[3]])), read, desk: read || !big ? null : { w: big[2], h: big[3], stageW: s.width } }
   }
 
   /** Whether the map now wants another layout than the last (layoutShape): another grid, or another read shape. */
   private reshaped(): boolean {
-    const { grid: g, read: r } = this.layoutShape(), was = this.read
-    return g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth || !r !== !was || (!!r && !!was && (r.width !== was.width || r.across !== was.across))
+    const { grid: g, read: r, desk: d } = this.layoutShape(), was = this.read, dw = this.desk
+    // The desktop's clear map moved by more than a twentieth across or down: its cards are sized again for it.
+    const moved = !d !== !dw || (!!d && !!dw && (Math.abs(Math.log(d.w / dw.w)) > 0.05 || Math.abs(Math.log(d.h / dw.h)) > 0.05 || (d.stageW >= DESK_WIDE_W) !== (dw.stageW >= DESK_WIDE_W)))
+    return moved || g.cols !== this.grid.cols || g.gap !== this.grid.gap || g.byWidth !== this.grid.byWidth || !r !== !was || (!!r && !!was && (r.width !== was.width || r.across !== was.across))
   }
 
   /** The place the view is in and the selection, by id, to refit after the layout changes. */
@@ -574,12 +582,12 @@ class App implements Ctx {
         const bl = this.shownModel()
         // The portfolio's grid follows the map (layoutShape): a phone lays a dozen products two across; and a map that
         // reads products by width lays them out a second time, each tall, its columns stacked to that width.
-        const { grid, read } = this.layoutShape()
-        this.grid = grid; this.read = read
+        const { grid, read, desk } = this.layoutShape()
+        this.grid = grid; this.read = read; this.desk = desk
         // A desktop lays its products out a second time too, each shaped to its timeline (model.ts buildBacklog, fitted): the
         // portfolio keeps its landscape cards, and the product gone into is as tall as its columns, no taller.
-        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded', true, this.history) : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open', true, this.history) : null
-        const inside = read ? null : buildBacklog(bl.products, bl.states, today(), null, 'folded', true, this.history)
+        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, null, 'folded', true, this.history) : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, null, 'open', true, this.history) : null
+        const inside = read ? null : buildBacklog(bl.products, bl.states, today(), null, desk, 'folded', true, this.history)
         const [local, tallLocal, openLocal, insideLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null, inside ? runLayout(layoutJobs(inside.tree, grid)) : null])
         if (bl !== this.shownModel()) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
@@ -808,7 +816,7 @@ class App implements Ctx {
   private findable(): Backlog {
     const f = this.found
     if (f?.of === this.backlog) return f.bl
-    const bl = buildBacklog(this.backlog.products, this.backlog.states, today(), null, 'folded', false, { has: () => true })
+    const bl = buildBacklog(this.backlog.products, this.backlog.states, today(), null, null, 'folded', false, { has: () => true })
     this.found = { of: this.backlog, bl }
     return bl
   }
@@ -824,7 +832,7 @@ class App implements Ctx {
     if (this.history.has(pid) === open) return
     if (open) this.history.add(pid)
     else this.history.delete(pid)
-    this.model = buildBacklog(this.model.products, this.model.states, today(), null, 'folded', false, this.history)
+    this.model = buildBacklog(this.model.products, this.model.states, today(), null, null, 'folded', false, this.history)
     await this.relayout(false)
     const done = this.backlog.tree.byId.get(horizonNodeId(pid, 'done')) ?? -1
     if (go && done > 0) { this.renderer.selected = done; this.restOn(done, done) }
@@ -1233,7 +1241,7 @@ class App implements Ctx {
   private shownModel(): Backlog {
     const r = this.replayed
     if (!r) return this.model
-    if (r.of !== this.model || !r.bl) { r.bl = buildBacklog(this.model.products, new Map(this.model.states).set(r.pid, r.st), today(), null, 'folded', false, this.history); r.of = this.model }
+    if (r.of !== this.model || !r.bl) { r.bl = buildBacklog(this.model.products, new Map(this.model.states).set(r.pid, r.st), today(), null, null, 'folded', false, this.history); r.of = this.model }
     return r.bl
   }
 
@@ -2608,9 +2616,12 @@ class App implements Ctx {
       // all: what is empty there is its ground and the black between products (1920 program, z 29: a rest 70% black and
       // 30% bare Atlas Data Pipeline ground counted as covered). At the portfolio the products are the cards, counted whole
       // (390: a drag rested 70% black, its cards counted as none). The cards list holds the epics and items among them.
+      // A rest held over its place (deskRest's scroll) brings in only that place's cards: 1440, Harbor dragged 283 px and
+      // held back over itself was eased on into Ledgerly's This week, whose cards cover more of the map than Harbor's timeline.
+      const kept = this.held ? this.pannedHere().at(-1)! : 0
       const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = [], cards: Rect[] = []
       for (let i = 1; i < t.nodes.length; i++) {
-        if (r.innerShown(t.parent[i]) < 0.5 || (!portfolio && t.nodes[i].kind === 'product')) continue
+        if (r.innerShown(t.parent[i]) < 0.5 || (!portfolio && t.nodes[i].kind === 'product') || (kept > 0 && !t.isAncestor(kept, i))) continue
         const [x, y, w, hh] = r.screenRect(i)
         if (x > 2 * s.w || y > 2 * s.h || x + w < -s.w || y + hh < -s.h) continue
         // An open card on the stage whose band is not drawn (a phone's Done column cut above its band: one card over an
