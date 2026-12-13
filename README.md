@@ -26,6 +26,8 @@ shaped.
 - Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
   the fake server in `scripts/fake-server.mjs`). Per-feature browser suites live in `scripts/viewer/`, one file each on
   a shared harness: `node scripts/viewer/run.mjs [suite ...]` (ports from `VIEWER_TEST_PORTS`, as above).
+  Both browser runners need `CHROME_LOCK`: a folder every browser run on the machine waits for, so only one headless
+  Chromium runs at a time, or `CHROME_LOCK=none` to run without one (`scripts/chrome-lock.mjs`).
 - Stress: a two-year program of 12 teams (about 670 items) through the real API, into an empty data folder of its
   own: `PORT=5290 BACKLOG_DATA=<empty folder> node server/main.ts`, then
   `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs`. What it found:

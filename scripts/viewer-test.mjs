@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { holdChromeLock } from './chrome-lock.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
@@ -30,6 +31,7 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 let failures = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
 
+await holdChromeLock()
 let browser
 try {
   await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
