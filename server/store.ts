@@ -120,7 +120,7 @@ export class Store {
       if (!built.ok) return built
       const pending = built.value
       const refusal: Refusal | null = checkOps(
-        { state: rec.state, sources: rec.sources, applyOp }, pending.ops, { allowSourceAdd: pending.allowSourceAdd },
+        { state: rec.state, sources: rec.sources, others: pid => (pid === productId ? undefined : this.records.get(pid)?.state), applyOp }, pending.ops, { allowSourceAdd: pending.allowSourceAdd },
       )
       if (refusal) return { ok: false, ...refusal }
       const last = rec.state.changes[rec.state.changes.length - 1]

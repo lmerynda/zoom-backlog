@@ -226,7 +226,17 @@ class Refused extends Error { constructor(status, message) { super(message); thi
 function validate(log, req) {
   if (!req || !['user', 'groomer'].includes(req.actor) || typeof req.reason !== 'string' || !Array.isArray(req.ops) || !req.ops.length) throw new Refused(422, 'a change needs an actor, a reason and ops')
   const f = fold(log)
+  // A blockedBy entry names an item of this product, or another product's as "<product>/<item>" (src/core/deps.ts).
+  const refs = list => {
+    for (const ref of list ?? []) {
+      const k = ref.indexOf('/'), pid = k < 0 ? log.product.id : ref.slice(0, k), id = ref.slice(k + 1)
+      const other = pid === log.product.id ? f : logs.get(pid) && fold(logs.get(pid))
+      const made = pid === log.product.id && req.ops.some(o => o.op === 'item.create' && o.item.id === id)
+      if (!made && (!other || !other.items.some(i => i.id === id))) throw new Refused(422, `blockedBy ${ref} does not exist`)
+    }
+  }
   for (const op of req.ops) {
+    if (op.op === 'item.update' || op.op === 'item.create') refs(op.op === 'item.update' ? op.after.blockedBy : op.item.blockedBy)
     if (op.op === 'item.update') {
       const cur = f.items.find(i => i.id === op.id)
       if (!cur) throw new Refused(422, `no item ${op.id}`)

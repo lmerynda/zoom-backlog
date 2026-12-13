@@ -45,7 +45,8 @@ interface Item {
   kind: 'epic' | 'item'
   title: string; summary: string                    // summary: what done looks like, two or three sentences
   horizon: Horizon; status: Status; rank: number    // rank orders siblings within a horizon
-  blockedBy: ItemId[]                               // drawn as edges between cards
+  blockedBy: ItemRef[]                              // what it waits on: an id in this product, or another
+                                                    // product's item as "<productId>/<itemId>" (core/deps.ts)
   evidence: Evidence[]
 }
 
@@ -87,7 +88,8 @@ skips the change table breaks undo silently. The log-only shape makes that state
 ## One writer
 The server is the only process that writes the logs. The app and the groomer both go through its HTTP API, so edits
 from the page and from a groom pass cannot interleave inside a file. The API validates every change at the boundary:
-ids exist, evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
+ids exist (a blockedBy naming another product's item names one that exists there, and no cycle of blockers runs
+through any products), evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
 and statuses are known values, and `before` matches current state (so a groomer working from stale state is refused
 and re-reads instead of overwriting the user's edit).
 
@@ -101,7 +103,8 @@ reading order, unique; the server refuses to start on a file without them and na
 
 ## The groomer
 A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
-`state <product>`, `sources <product> --ungroomed`, `apply <product> <change.json>`. A pass reads new material and the
+`state <product>`, `sources <product> --ungroomed`, `apply <product> <change.json>`, and `find <words>` (items in every
+product with the ref another product's blockedBy names them by). A pass reads new material and the
 current backlog, then writes one change per decision (create, reword, merge, move between horizons, set the week and
 month goals), each with evidence and a reason, and finally marks the sources groomed. Triggering it on a schedule is
 standing automation and waits for the user's go.

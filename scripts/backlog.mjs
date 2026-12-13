@@ -16,7 +16,9 @@ const USAGE = `backlog.mjs <command>
   add-product <name> <vision>              takes the next free slot
   move <product> <slot>                    its place on the portfolio (0 first, in reading order); a taken slot swaps
   add-source <product> <file> [--kind transcript|notes|document] [--title T] [--on YYYY-MM-DD]
-  new-id item|source                       a fresh id for an item.create op`
+  new-id item|source                       a fresh id for an item.create op
+  find <words>                             items in every product whose title has the words, each with the ref
+                                           another product's blockedBy names it by (<product>/<item id>)`
 
 function fail(message) {
   console.error(message)
@@ -135,6 +137,21 @@ switch (command) {
     const done = await call('POST', `/api/products/${rest[0]}/sources`, { form })
     const id = done.ops[0].source.id
     console.log(`added source ${id} (${done.ops[0].source.lines.length} lines) as change ${done.seq}`)
+    break
+  }
+  case 'find': {
+    need(1, 'find <words>')
+    const words = rest.join(' ').toLowerCase().split(/\s+/).filter(Boolean)
+    let found = 0
+    for (const s of await call('GET', '/api/products')) {
+      const st = await call('GET', `/api/products/${s.product.id}`)
+      for (const it of st.items) {
+        if (!words.every(w => it.title.toLowerCase().includes(w))) continue
+        console.log(`${s.product.id}/${it.id}  ${it.status}  ${it.horizon}  ${it.title}`)
+        found++
+      }
+    }
+    if (!found) fail(`no item's title has "${rest.join(' ')}"`)
     break
   }
   case 'new-id': {

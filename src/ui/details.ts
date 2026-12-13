@@ -7,6 +7,7 @@ import { undoNotice } from './undonote.ts'
 import { briefSection } from './brief.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
+import { Deps, refTo, targetOf } from '../core/deps.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -85,11 +86,15 @@ function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
       h('span', { class: 'i-meta' }, cardWords(k)))))))
 }
 
-function itemLink(ctx: Ctx, st: ProductState, id: string) {
-  const it = st.items.find(i => i.id === id)
-  if (!it) return h('span', { class: 'muted' }, id)
-  const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', 'data-node': `i:${id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+/** A link to the item `ref` names from `st` (core/deps.ts): one in another product says whose it is first. */
+function itemLink(ctx: Ctx, st: ProductState, ref: string) {
+  const t = targetOf(st.product.id, ref), other = ctx.backlog.states.get(t.productId)
+  const it = other?.items.find(i => i.id === t.id)
+  if (!other || !it) return h('span', { class: 'muted' }, ref)
+  const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
+  const foreign = other.product.id !== st.product.id
+  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${t.id}`) },
+    foreign ? h('span', { class: 'link-product' }, `${other.product.name}: `) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -167,7 +172,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
-  const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
+  // What waits on it, in this product and in others (core/deps.ts).
+  const deps = new Deps(ctx.backlog.states.values()), self = deps.find(st.product.id, it.id)
+  const blocks = self ? deps.openDependents(self) : []
   return [
     h('div', { class: 'chips' },
       copy ? h('span', { class: `chip tone-${horizonTone(copy.here)}` }, horizonName(copy.here)) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : horizonTone(it.horizon)}` }, it.status === 'open' ? horizonName(it.horizon) : STATUS_WORD[it.status]),
@@ -189,7 +196,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     // Each row knows its sentence ("Design fraud rules blocks"), which it says when a stub lights it (focusLink).
     it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, b))))),
-    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, b.id))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, refTo(st.product.id, { productId: b.st.product.id, id: b.it.id })))))),
   ]
 }
 
