@@ -222,14 +222,11 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   "sprint", "this month") and "Current commitment This week", then the log's history of the item (created, moved,
   marked, renamed; undone steps struck). **Compare commitments** shows every commitment side by side, said and logged,
   when they name more than one horizon. A week or month column's Details shows its plan's quotes as the same trail.
-- **Why? on the map** (the Details button, or W on a selected item or an open item): the rest of the map recedes
-  under a veil with the item's card cut out of it and ringed in the quote's colour, and the trail (the quotes, the log's
-  steps, now against the previous commitment) stands beside the card, joined to it by a line (`src/ui/why.ts`). Beside
-  it where a panel's width is free, right first; on a wide map whose card leaves none (an open item), against the map's
-  side over the card's far part, its name in sight; on a narrow map under or over the card, else over the map's foot
-  below the card's name. On a phone it lies over the sheet too, so the map keeps its size. The camera never moves:
-  Escape, W again, letting go of a W held past a tap, a click on the veil, Done or another selection puts it away and
-  the view is exactly as it was. Reduced motion: it appears and goes at once, its stops and line not animated.
+- **Why** (W on a selected item or an open item): the item's one trail, brought forward where it lives. The item is
+  selected, the inspector shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), "Why this exists"
+  is scrolled to the top of its panel and marked a moment in lilac, and the map is left exactly as it was. Nothing lays
+  a third copy of the quotes over the card they explain (Astra 6.3 review 2, rank 5 and flaw 7: the former overlay hid
+  the item while repeating the quotes the card and Details already showed).
 - **Referenced by**, in the reader: each line a card cites carries a mark with how many; selecting the line (the mark,
   or a click on its words) shows every item and goal it supports, each with **Open on map**, and lights them on the
   map. Opened from a quote, the reader selects the cited line and opens it where the quote was on screen (inside the
@@ -305,9 +302,15 @@ end and holds.
 
 Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
 order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
-a callout beside the changed card where one fits clear of it and in the deck at the map's foot. The deck has step back,
-play, step on, a playhead to scrub and, at each step, Undo with its effect, acting on the live log; the details panel's
-own actions are inert meanwhile. Escape or Exit returns to the live map. Reduced motion steps on a click (Play steps
+a callout beside the changed card where one fits clear of it, between the bar and the deck. History is a scene of its
+own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
+bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
+what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
+what, when) and, unfolded (Why; folded at first on a phone and at 200%, so the map keeps its room), what it did, the
+groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
+"in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
+play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The map's fits and a step's pan
+leave the bar and the deck clear. Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
 every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
 change to the product in the last 7 days and ends in a short sequence (Astra 6.3 review 2, rank 16): what the week
 finished, what it committed to This week and This month, what became possible (commitments that waited on open work
@@ -522,10 +525,17 @@ and the three promises: your original words are preserved; the groomer uses them
 every planning edit can be reviewed and reversed. Once material is in, the panel shows its real state, read from the
 product: "✓ Shuttle planning saved · 4 lines" per source, "○ Waiting for the next grooming pass" while any is unread,
 and that the groomer is a Claude Code skill run with /groom-backlog, not this page; View original transcript opens
-the reader, Add another the form again. When the first pass lands on a product that was new and the view is in it,
+the reader, Add another the form again. The first plan is told as a story once the whole pass has landed (Astra 6.3
+review 2, rank 7 and flaw 4): a pass still arriving (changes with its run id and no `source.groomed` yet) is counted by the
+pass chip alone, and the story waits for its end; a plan made in one change is told at once. Told only on the map it
+describes (the view in that product, no route or history up; else the chip offers the pass's review as for any pass),
 the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
-cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each one a button to its meeting at its line, under a line saying "Your
-conversation became a plan: 2 goals and 3 cards, each citing the line it came from".
+cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each
+one a button to its meeting at its line, under a line over the map's foot counted from the product as the pass left it:
+"Your first plan is ready · 2 goals, 1 open item and 1 recorded done, each citing the line it came from", with Review on
+map (the pass replayed) and Got it. The line is a heading, its words as running text and its two actions beside them
+(under them on a narrow map), never a column one word wide. It is the loudest live voice (see One stage): the pass chip
+and a live notice give way to it, and a route or history ends it.
 
 The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of
 time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival
@@ -537,6 +547,24 @@ the first result; Recent changes at the portfolio leave its changes out (Changes
 counts no blocked work, its lock showing inside it only.
 Explore a sample meeting puts it in the next free place, goes into it and lays its sentences beside its cards, saying
 it was made ahead of time, not by a live pass.
+
+## One stage (Astra 6.3 review 2, rank 2, barriers 2, 4 and 9)
+Which surface owns the screen is one state (`src/ui/stage.ts`), not independent layers. The map is the ground state, with
+the inspector beside it (a desktop) or as a sheet or pane over it (a phone, 200%). A **route** (Follow blockers) and
+**history** (Review on map, Rewind the week) are scenes: one at a time, entering one ends the one before, and each takes
+the whole map. Entering notes the view, the phone sheet's height and the pane, folds the sheet and brings the map
+forward; leaving by its own hand (Exit route, Return to live, Escape) returns to all three; a scene ended by another, or
+by a go-to elsewhere (a route's named destination), leaves the view to it. The reader opens over any of them and closes
+back into it. Three live voices speak over the map, loudest first: a first plan's story, the pass chip, a groomer's
+single change; a louder one puts the quieter away and a quieter one waits while it speaks. A pass's first change is
+its own notice, with Show; from its second the chip speaks for the pass and its changes say nothing more. None speaks
+over history. Back and Forward land on the card they name: a view is
+saved in the layout its place is read in (an epic read by width is laid out open round its items), and a go-to shows
+that layout before the view is applied (390: Forward to an open item had left it 930 px down an 844 px screen).
+Checked as a model before it was built (TLA+, rules: the route owns the map, history is read only and quiet, the story
+is whole and on its map, one voice); the model of the build Astra reviewed broke each rule along the path the review
+found. Deep in the work (a column, an epic, an item) or with a scene up, Add material recedes to a quiet button, so the
+work's own action (Mark done) is the brightest (rank 19).
 
 ## Motion (Astra 6.3 proposal K)
 A go-to's landing is decided by the rules above; how the camera gets there is the motion vocabulary

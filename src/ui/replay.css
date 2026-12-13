@@ -56,32 +56,61 @@ ol.pass-changes .change { background: rgba(2, 4, 8, 0.35); }
 #pass-chip button.x { background: none; border-color: transparent; color: var(--dim); padding: 0 8px; font-size: 16px; }
 #pass-chip button.x:hover { color: var(--title); }
 
-/* ---- the replay deck and the callout beside the changed card (ui/replay.ts) ---- */
+/* ---- history: a scene of its own (ui/replay.ts, ui/stage.ts) ---- */
 #log-title + #btn-rewind { margin: -4px 0 10px; }
 #btn-rewind[hidden] { display: none; }
-#replay { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; width: min(680px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 10px 14px 12px; background: rgba(17, 27, 42, 0.94); border: 1px solid rgba(166, 172, 255, 0.4); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); backdrop-filter: blur(12px); font-size: 13px; }
-#replay[hidden] { display: none; }
-.replay-head { display: flex; align-items: center; gap: 8px; }
-.replay-tag { font: 700 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--month); }
+/*
+ * While history shows, the live surfaces are gone, not dimmed: the inspector and the change log, the toolbar's actions,
+ * the bottom bar, Plan and the minimap. The map is the past's, between the history bar and the deck, in a violet frame.
+ */
+:root[data-scene="review"] #dock, :root[data-scene="review"] #modebar, :root[data-scene="review"] #bar .tools,
+:root[data-scene="review"] #plan, :root[data-scene="review"] #minimap, :root[data-scene="review"] #pass-chip,
+:root[data-scene="review"] .cross-marks { display: none !important; }
+:root[data-scene="review"] #stage::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 2px rgba(166, 172, 255, 0.6), inset 0 0 90px rgba(166, 172, 255, 0.14); }
+:root[data-scene="review"] #crumbs { opacity: 0.6; }
+
+#replay-bar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 20px);
+  padding: 5px 6px 5px 14px; border-radius: 999px; background: rgba(26, 24, 52, 0.94); border: 1px solid rgba(166, 172, 255, 0.55); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); backdrop-filter: blur(12px); font-size: 13px; }
+#replay-bar[hidden] { display: none; }
+.replay-tag { display: inline-flex; align-items: center; gap: 6px; font: 700 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--month); white-space: nowrap; }
+.replay-clock { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--month); position: relative; flex: none; }
+.replay-clock::before { content: ""; position: absolute; left: 4.25px; top: 1.5px; width: 1.5px; height: 4px; background: var(--month); }
+.replay-clock::after { content: ""; position: absolute; left: 4.25px; top: 4.25px; width: 3.5px; height: 1.5px; background: var(--month); }
 .replay-title { color: var(--title); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.replay-count { margin-left: auto; font: 11.5px var(--mono); white-space: nowrap; }
-.replay-step { margin: 8px 0 0; }
-.replay-reason { margin: 0; color: var(--title); font-weight: 600; }
+.replay-count { font: 11.5px var(--mono); color: var(--text); white-space: nowrap; }
+.live-return { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 30px; padding: 0 14px; border-radius: 999px; background: var(--act); color: var(--act-ink); border: 1px solid var(--act); font-weight: 650; white-space: nowrap; }
+.live-return:hover { background: var(--focus); }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 2px rgba(127, 207, 164, 0.3); }
+
+#replay { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; width: min(680px, calc(100% - 24px)); max-height: calc(100% - 84px); overflow: auto; padding: 9px 14px 10px; background: rgba(20, 22, 44, 0.95); border: 1px solid rgba(166, 172, 255, 0.45); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); backdrop-filter: blur(12px); font-size: 13px; }
+#replay[hidden] { display: none; }
+.replay-step { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+p.replay-step { display: block; }
+.replay-reason { flex: 1; min-width: 0; margin: 0; color: var(--title); font-weight: 600; }
 .replay-reason .muted { font-weight: 400; font-size: 12px; }
-.replay-what { margin: 3px 0 0; color: var(--text); }
+.replay-why { flex: none; }
+.replay-more { margin-top: 6px; display: grid; gap: 6px; }
+.replay-more[hidden] { display: none; }
+.replay-what { margin: 0; color: var(--text); }
 .replay-what .lbl { font: 11.5px var(--mono); color: var(--dim); }
 .replay-what .state { margin-left: 8px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; color: var(--dim); }
-.replay-undo { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.replay-reasoning { margin: 0; color: var(--text); font-size: 12.5px; }
+.replay-reasoning .step-label { font: 600 10.5px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--month); }
+.replay-said .quote.said { width: 100%; }
+.replay-said .quote.said .quote-text { font-size: 14.5px; }
+.replay-undo { display: flex; align-items: center; gap: 10px; }
 .replay-undo .effect { flex: 1; color: var(--dim); font-size: 12px; }
 .replay-undo .effect.kept { color: var(--quote); }
-.replay-undo button { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; font-weight: 600; }
-.replay-sum { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(166, 172, 255, 0.08); border: 1px solid rgba(166, 172, 255, 0.25); }
+/* The one live act left in history says so: outlined, not the scene's main action. */
+.replay-undo button { background: none; color: var(--title); border: 1px solid rgba(238, 243, 250, 0.45); border-radius: 8px; font-weight: 600; white-space: nowrap; }
+.replay-undo button:hover { border-color: var(--focus); }
+.replay-sum { padding: 8px 10px; border-radius: 8px; background: rgba(166, 172, 255, 0.08); border: 1px solid rgba(166, 172, 255, 0.25); }
 .replay-sum p { margin: 3px 0 0; }
 .replay-sum .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
 .replay-sum h4 { margin: 0 0 3px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 .replay-sum ul { margin: 0; padding-left: 16px; }
 .replay-sum li, .replay-sum .cols p { font-size: 12.5px; margin: 0 0 2px; }
-.transport { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.transport { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .transport button { min-width: 36px; font-family: var(--mono); }
 .transport button[data-act="play"] { min-width: 70px; font-family: inherit; font-weight: 600; background: var(--act); color: var(--act-ink); border-color: var(--act); }
 .transport button:disabled { opacity: 0.4; cursor: default; }
@@ -96,23 +125,35 @@ ol.pass-changes .change { background: rgba(2, 4, 8, 0.35); }
 .replay-callout[hidden] { display: none; }
 .replay-callout b { display: block; margin-bottom: 1px; color: var(--quote); font: 600 11px var(--mono); }
 .replay-callout .to { display: block; margin-top: 2px; color: var(--week); font: 11px var(--mono); }
-/* While a replay shows the past, the panels' edits stand aside: the replay's own Undo acts on the live log. */
-body.replaying #details .actions, body.replaying #details [data-act="rename"] { opacity: 0.45; pointer-events: none; }
+/* A phone: the bar a single row across the map's top, the deck one line and the transport, the reasoning on request. */
 @media (max-width: 699px) {
-  #replay { bottom: 8px; padding: 8px 10px 10px; font-size: 12.5px; }
+  #replay-bar { top: 8px; width: calc(100% - 16px); padding: 4px 4px 4px 12px; gap: 8px; }
+  #replay-bar .replay-title { display: none; }
+  #replay-bar .replay-count { margin-left: auto; }
+  .live-return { min-height: 40px; padding: 0 12px; }
+  #replay { bottom: 8px; width: calc(100% - 16px); padding: 8px 10px 8px; font-size: 12.5px; max-height: calc(100% - 72px); }
+  .replay-reason { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .replay-reason .muted { display: none; }
+  .replay-why { min-height: 40px; }
   .replay-sum .cols { grid-template-columns: 1fr; gap: 4px; }
-  .transport { flex-wrap: wrap; }
-  .transport button { flex: 1; min-width: 44px; min-height: 44px; white-space: nowrap; }
-  .scrub { flex: 1 0 100%; margin: 4px 0 0; }
+  .transport { gap: 4px; margin-top: 6px; }
+  .transport button { min-width: 40px; min-height: 44px; padding: 0 6px; }
+  .transport button[data-act="first"], .transport button[data-act="last"] { display: none; }
+  .transport button[data-act="play"] { min-width: 64px; }
+  .scrub { min-width: 60px; margin-left: 4px; }
   #pass-chip { width: calc(100% - 24px); font-size: 12.5px; border-radius: 18px; }
   #pass-chip .what { flex: 1 1 auto; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #pass-chip button { min-height: 44px; }
   .replay-callout { max-width: 200px; font-size: 12px; }
 }
+/* 200% (a short window): height is the scarce thing; the deck keeps to a line and the transport. */
 @media (max-height: 599px) {
-  #replay { bottom: 6px; padding: 6px 10px 8px; }
-  .replay-undo { margin-top: 3px; }
-  .transport { margin-top: 6px; }
+  #replay-bar { top: 6px; padding: 3px 4px 3px 12px; }
+  .live-return { min-height: 28px; }
+  #replay { bottom: 6px; padding: 6px 10px 6px; max-height: calc(100% - 56px); }
+  .replay-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .transport { margin-top: 5px; }
+  .transport button { min-height: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #pass-chip .pulse { animation: none; }

@@ -116,7 +116,7 @@ ol.follow-route::before { content: ""; position: absolute; left: 19px; top: 20px
 
 /* ---- a link to another product's item, named on the card where it is drawn (src/ui/crossmarks.ts) ---- */
 .cross-marks { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
-.follow-open .cross-marks, .why-open .cross-marks { display: none; }
+.follow-open .cross-marks { display: none; }
 .cross-mark { position: absolute; transform: translate(-100%, -25%); pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; max-width: var(--w);
   padding: 2px 9px 2px 7px; font: 600 12px/18px var(--font); white-space: nowrap; color: var(--title); background: var(--solid);
   border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); border-radius: 999px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); }

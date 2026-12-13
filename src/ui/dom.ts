@@ -56,7 +56,7 @@ export interface Ctx {
   /** Opens Move product for a product: its place on the portfolio, with Undo. */
   moveProduct(productId: ProductId): void
   notice(text: string): void
-  /** Lays item card `nodeId`'s decision trail out on the map beside it (src/ui/why.ts); again, puts it away. */
+  /** Brings item card `nodeId`'s decision trail forward: Details' "Why this exists", scrolled to and marked (W). */
   why(nodeId: string): void
   /** Pins a second product beneath product `productId` under the same calendar, over the map (ui/compare.ts). */
   compare(productId: ProductId): void
