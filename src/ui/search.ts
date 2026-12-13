@@ -8,7 +8,7 @@ import { windowText, type Backlog, type Quote } from '../model.ts'
 import { focusFound, focusInPanel, markFound } from './details.ts'
 import { headline } from './changes.ts'
 import { clear, h, nodes, when } from './dom.ts'
-import { citing, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
+import { citing, decisions, find, lineWords, sections, TABS, type Result, type Tab } from './searchindex.ts'
 
 export { locate, wherePath } from './searchindex.ts'
 
@@ -215,7 +215,8 @@ export class SearchBox {
   /** The tab's results listed, in their sections' order (the order the arrows move in). */
   private show(keep?: string) {
     const groups = TABS.find(t => t.tab === this.tab)!.groups
-    const shown = this.found.filter(r => groups.includes(r.group)).slice(0, SHOWN)
+    // One row per decision: a goal, its quote and the change that set it together (searchindex.ts decisions).
+    const shown = decisions(this.found.filter(r => groups.includes(r.group))).slice(0, SHOWN)
     this.hits = sections(shown).flatMap(s => s.results)
     const k = keep ? this.hits.findIndex(r => r.key === keep) : -1
     this.at = k >= 0 ? k : this.chosen ? Math.max(0, Math.min(this.at, this.hits.length - 1)) : 0
@@ -322,7 +323,7 @@ export class SearchBox {
       for (const r of s.results) group.append(this.row(bl, r, k++))
       this.list.append(group)
     }
-    this.count.textContent = countWords(this.found.filter(r => TABS.find(t => t.tab === this.tab)!.groups.includes(r.group)).length)
+    this.count.textContent = countWords(decisions(this.found.filter(r => TABS.find(t => t.tab === this.tab)!.groups.includes(r.group))).length)
     this.count.hidden = !q
     this.input.setAttribute('aria-expanded', String(this.hits.length > 0))
     if (this.hits.length) this.input.setAttribute('aria-activedescendant', `search-opt-${this.at}`)
@@ -342,15 +343,25 @@ export class SearchBox {
     const said = snip && f ? `, ${f.kind === 'line' ? 'line' : f.kind}: ${open}${f.text}${shut}` : ''
     const tone = r.group === 'quote' || r.group === 'meeting' ? 'quote' : r.group === 'change' ? 'change' : d?.tone ?? 'root'
     const on = k === this.at
-    return h('li', { role: 'option', id: `search-opt-${k}`, class: [on ? 'on' : '', snip ? 'snip' : ''].filter(Boolean).join(' '), 'aria-selected': on,
-      'aria-label': `${r.name}, ${r.where}${said}, ${r.why}`, title: `${r.name}: ${r.where}${said}`,
+    // The same decision's other traces, under it: what was said, the change that made it ("Said “…” · Change …").
+    const rel = r.related ?? []
+    const relWord = (x: Result) => (x.said?.kind === 'quote' || x.said?.kind === 'line' ? 'Said' : x.group === 'change' ? 'Change' : x.group === 'goal' ? 'Goal' : x.group === 'item' ? 'Item' : 'Meeting')
+    const relText = (x: Result) => (x.said && x.said.kind !== 'reason' ? (x.said.kind === 'quote' || x.said.kind === 'line' ? `“${x.said.text}”` : x.said.text) : x.name)
+    const tally = [...rel.reduce((m, x) => m.set(relWord(x), (m.get(relWord(x)) ?? 0) + 1), new Map<string, number>())]
+      .map(([w, c]) => (w === 'Said' ? `${c} ${c === 1 ? 'quote' : 'quotes'}` : `${c} ${w.toLowerCase()}${c === 1 ? '' : 's'}`)).join(' · ')
+    const also = rel.length ? `, with ${tally}: ${rel.map(relText).join('; ')}` : ''
+    return h('li', { role: 'option', id: `search-opt-${k}`, class: [on ? 'on' : '', snip ? 'snip' : '', rel.length ? 'decision' : ''].filter(Boolean).join(' '), 'aria-selected': on,
+      'aria-label': `${r.name}, ${r.where}${said}, ${r.why}${also}`, title: `${r.name}: ${r.where}${said}`,
       onclick: () => {
         // On a phone the first tap previews the result (the map is out of sight); a tap on the previewed one goes.
         if (this.host.phone() && k !== this.at) { this.at = k; this.chosen = true; this.render(); return }
         void this.travel(r)
       } },
       h('span', { class: `dot tone-${tone}` }), h('span', { class: 'r-title' }, r.name), h('span', { class: `r-why t${r.tier}` }, r.why), h('span', { class: 'r-where' }, r.where),
-      snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut))
+      snip && h('span', { class: `r-snip in-${f!.kind}` }, open + snip[0], h('mark', null, snip[1]), snip[2] + shut),
+      rel.length ? h('span', { class: 'r-rel' },
+        ...rel.slice(0, 2).map(x => h('span', { class: `r-rel-line rel-${relWord(x).toLowerCase()}` }, h('span', { class: 'r-rel-kind' }, relWord(x)), h('span', { class: 'r-rel-text' }, relText(x)))),
+        h('span', { class: 'r-rel-tally' }, `One decision · ${tally}`)) : null)
   }
 
   /** The preview of the active result: what it is and where it leads, with Read meeting and Open on map. */

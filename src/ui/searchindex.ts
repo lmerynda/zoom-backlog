@@ -53,6 +53,10 @@ export interface Result {
   dest: Dest
   /** A quote's or a line's place in its source: for the preview's context and Read meeting. */
   passage?: { productId: ProductId; sourceId: SourceId; from: number; to: number }
+  /** The cards this result belongs to as one decision: its own card, the cards citing its line, the cards a change touched. */
+  ties?: string[]
+  /** Weaker results about the same decision (decisions): its quote, the goal citing it, the change that made it. */
+  related?: Result[]
 }
 
 /** Source lines by `${productId}/${sourceId}`, as far as they are loaded. */
@@ -219,7 +223,7 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
     const item = d.itemId ? st?.items.find(x => x.id === d.itemId) : undefined
     // Done and dropped work ranks under open work of the same strength: a finished "SMS gateway" is rarely the goal.
     const status = item ? (item.status === 'open' ? 6 : item.status === 'done' ? -6 : -12) : 0
-    const base = { group, name: d.title, where, productId: d.productId, card: d.id, dest: { to: 'card', id: d.id } as Dest }
+    const base = { group, name: d.title, where, productId: d.productId, card: d.id, ties: [d.id], dest: { to: 'card', id: d.id } as Dest }
     let m = locateIn(d.title, q, true)
     let bonus = status + (m?.near ?? 0) / 10
     if ((!m || m.strength === 'near') && q.words.length > 1) {
@@ -237,7 +241,7 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
     const g = goal ? locateIn(goal, q, d.kind === 'horizon') : null
     if (g && (deep || g.strength === 'exact')) {
       const kind = d.kind === 'product' ? 'vision' : 'goal'
-      push({ group: 'goal', key: `goal\n${d.id}`, strength: g.strength, name: d.title, where, said: g.strength === 'near' ? undefined : { kind, text: goal, at: g.at, len: g.len }, productId: d.productId, card: d.id, dest: { to: 'card', id: d.id } }, kind === 'vision' ? WEIGHT.vision : WEIGHT.goal, (g.near ?? 0) / 10)
+      push({ group: 'goal', key: `goal\n${d.id}`, strength: g.strength, name: d.title, where, said: g.strength === 'near' ? undefined : { kind, text: goal, at: g.at, len: g.len }, productId: d.productId, card: d.id, ties: [d.id], dest: { to: 'card', id: d.id } }, kind === 'vision' ? WEIGHT.vision : WEIGHT.goal, (g.near ?? 0) / 10)
     }
   })
 
@@ -259,7 +263,7 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
       if (!m) continue
       lit.add(`${p.sourceId}/${p.from}/${p.to}`)
       const card = p.cards[0], src = titleOf.get(p.sourceId)
-      push({ group: m.strength === 'exact' ? 'quote' : 'meeting', key: `quote\n${pid}\n${p.sourceId}\n${p.from}`, strength: m.strength, name: bl.data[bl.tree.byId.get(card)!].title, where: `${src?.title ?? 'Quote'}, ${lineWords(p.from, p.to)}`, said: { kind: 'quote', text: p.quote, at: m.at, len: m.len }, productId: pid, card, dest: { to: 'quote', id: card, sourceId: p.sourceId, from: p.from, to2: p.to, quote: p.quote }, passage: p }, WEIGHT.quote)
+      push({ group: m.strength === 'exact' ? 'quote' : 'meeting', key: `quote\n${pid}\n${p.sourceId}\n${p.from}`, strength: m.strength, name: bl.data[bl.tree.byId.get(card)!].title, where: `${src?.title ?? 'Quote'}, ${lineWords(p.from, p.to)}`, said: { kind: 'quote', text: p.quote, at: m.at, len: m.len }, productId: pid, card, ties: p.cards, dest: { to: 'quote', id: card, sourceId: p.sourceId, from: p.from, to2: p.to, quote: p.quote }, passage: p }, WEIGHT.quote)
     }
     // Every line of every source, groomed or not, that no quote found above already stands for.
     for (const src of st.sources) {
@@ -272,7 +276,7 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
         if (over.some(p => lit.has(`${p.sourceId}/${p.from}/${p.to}`))) return
         const p = over[0]
         const dest: Dest = p ? { to: 'quote', id: p.cards[0], sourceId: src.id, from: p.from, to2: p.to, quote: p.quote } : { to: 'line', id: productCard, productId: pid, sourceId: src.id, line: n, quote: text }
-        push({ group: m.strength === 'exact' ? 'quote' : 'meeting', key: `line\n${pid}\n${src.id}\n${n}`, strength: m.strength, name: src.title, where: `${lineWords(n, n)}, ${src.groomed ? (p ? 'cited' : 'not cited') : 'awaiting grooming'}, ${st.product.name}`, said: { kind: 'line', text, at: m.at, len: m.len }, productId: pid, card: dest.id, dest, passage: { productId: pid, sourceId: src.id, from: n, to: n } }, WEIGHT.quote)
+        push({ group: m.strength === 'exact' ? 'quote' : 'meeting', key: `line\n${pid}\n${src.id}\n${n}`, strength: m.strength, name: src.title, where: `${lineWords(n, n)}, ${src.groomed ? (p ? 'cited' : 'not cited') : 'awaiting grooming'}, ${st.product.name}`, said: { kind: 'line', text, at: m.at, len: m.len }, productId: pid, card: dest.id, ties: over.flatMap(o => o.cards), dest, passage: { productId: pid, sourceId: src.id, from: n, to: n } }, WEIGHT.quote)
       })
     }
     // The change log, by each change's reason.
@@ -280,7 +284,7 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
       const m = locateIn(c.reason, q)
       if (!m) continue
       const card = cardsTouched(pid, [c]).find(id => bl.tree.byId.has(id)) ?? productCard
-      push({ group: 'change', key: `change\n${pid}\n${c.seq}`, strength: m.strength, name: c.reason, where: `Change ${c.seq}, ${c.actor === 'groomer' ? 'groomer' : 'you'}, ${st.product.name}${c.undoneBy ? ', undone' : ''}`, said: { kind: 'reason', text: c.reason, at: m.at, len: m.len }, productId: pid, card, dest: { to: 'change', id: card, productId: pid, seq: c.seq } }, WEIGHT.reason, c.seq / 1e4)
+      push({ group: 'change', key: `change\n${pid}\n${c.seq}`, strength: m.strength, name: c.reason, where: `Change ${c.seq}, ${c.actor === 'groomer' ? 'groomer' : 'you'}, ${st.product.name}${c.undoneBy ? ', undone' : ''}`, said: { kind: 'reason', text: c.reason, at: m.at, len: m.len }, productId: pid, card, ties: cardsTouched(pid, [c]).filter(id => bl.tree.byId.has(id)), dest: { to: 'change', id: card, productId: pid, seq: c.seq } }, WEIGHT.reason, c.seq / 1e4)
     }
   }
   return out.sort((a, b) => b.score - a.score)
@@ -291,11 +295,32 @@ export const lineWords = (from: number, to: number) => (from === to ? `line ${fr
 
 // ----- the list -----
 
-/** The section a result is listed under: its group while it is a confident match, else the possible matches at the foot. */
-export type Section = Group | 'other'
-export const sectionOf = (r: Result): Section => (r.tier === 3 ? 'other' : r.group)
+/**
+ * Results about one decision as one (Astra 6.3 review 2, proposal F and rank 15): a goal, the quote it rests on and the
+ * change that set it, or an item and its quotes, are listed under the best of them, which keeps its place; the rest
+ * ride along as `related`. Two results are one decision when they share a card (a product's own card ties nothing: every
+ * change touches it).
+ */
+export function decisions(results: Result[]): Result[] {
+  const heads: { r: Result; ties: Set<string> }[] = []
+  for (const r of results) {
+    const ties = (r.ties ?? []).filter(t => !t.startsWith('p:'))
+    const at = ties.length ? heads.find(x => ties.some(t => x.ties.has(t))) : undefined
+    if (!at) { heads.push({ r, ties: new Set(ties) }); continue }
+    at.r = { ...at.r, related: [...(at.r.related ?? []), r] }
+    for (const t of ties) at.ties.add(t)
+  }
+  return heads.map(x => x.r)
+}
 
-export const SECTION_WORD: Record<Section, string> = { place: 'Places', quote: 'Exact quotes', item: 'Items', goal: 'Goals', meeting: 'Meetings', change: 'Changes', other: 'Other possible matches' }
+/**
+ * The section a result is listed under: every exact match first, whatever it is, so a category never pulls its weaker
+ * members ahead of an exact quote; then each group while it is a confident match; the possible matches at the foot.
+ */
+export type Section = 'exact' | Group | 'other'
+export const sectionOf = (r: Result): Section => (r.tier === 0 ? 'exact' : r.tier === 3 ? 'other' : r.group)
+
+export const SECTION_WORD: Record<Section, string> = { exact: 'Exact matches', place: 'Places', quote: 'Quotes', item: 'Items', goal: 'Goals', meeting: 'Meetings', change: 'Changes', other: 'Other possible matches' }
 
 /** The filter tabs and the groups each shows. */
 export type Tab = 'all' | 'item' | 'goal' | 'meeting' | 'change'
@@ -311,6 +336,6 @@ export const TABS: { tab: Tab; word: string; groups: Group[] }[] = [
 export function sections(results: Result[]): { section: Section; word: string; results: Result[] }[] {
   const by = new Map<Section, Result[]>()
   for (const r of results) { const s = sectionOf(r); by.set(s, [...(by.get(s) ?? []), r]) }
-  return [...by].sort(([a], [b]) => (a === 'other' ? 1 : b === 'other' ? -1 : 0))
+  return [...by].sort(([a], [b]) => (a === 'exact' ? -1 : b === 'exact' ? 1 : a === 'other' ? 1 : b === 'other' ? -1 : 0))
     .map(([section, rs]) => ({ section, results: rs, word: SECTION_WORD[section] }))
 }

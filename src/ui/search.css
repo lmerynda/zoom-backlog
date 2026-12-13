@@ -37,6 +37,14 @@
 .results .r-snip mark, #search .preview mark { white-space: nowrap; background: rgba(150, 170, 200, 0.22); color: var(--title); border-radius: 3px; padding: 0 1px; }
 .results .r-snip.in-quote, .results .r-snip.in-line { padding-left: 8px; border-left: 2px solid var(--quote); font-family: var(--serif); font-size: 13.5px; }
 .results .r-snip.in-quote mark, .results .r-snip.in-line mark, #search .preview .pv-lines mark, #search .preview .pv-quote mark { background: rgba(201, 181, 255, 0.26); }
+/* One decision's other traces under its row (searchindex.ts decisions): what was said in the serif, a change in plain words. */
+.results .r-rel { grid-column: 2 / 4; display: grid; gap: 3px; margin-top: 2px; min-width: 0; }
+.results .r-rel-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--text); }
+.results .r-rel-kind { flex: none; width: 4.6em; font: 600 10.5px/1.5 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+.results .rel-said .r-rel-kind { color: var(--quote); }
+.results .r-rel-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.results .rel-said .r-rel-text { font-family: var(--serif); font-size: 13px; }
+.results .r-rel-tally { font-size: 11.5px; color: var(--dim); }
 .quote.found, .sources button.found { box-shadow: 0 0 0 2px var(--quote); }
 .sources button.found { border-radius: 3px; background: rgba(201, 181, 255, 0.13); }
 /* why a result is here: exact matches say so brightest, the possible ones quietest */
