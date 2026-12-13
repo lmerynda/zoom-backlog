@@ -2174,7 +2174,7 @@ try {
       const faces = [...new Set(v.words.filter(t => t.role === 'otitle').map(t => t.id))]
       const info = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), quotes: window.__zb.quoteRects(id) })), faces)
       const bare = v.words.filter(t => t.role === 'oquotes' && !info.find(f => f.id === t.id).quotes.some(q => q[1] >= t.box[1] + t.box[3] - 1)).map(t => t.id)
-      check(`R5 C2 ${name}: every "Where this comes from" heading has a quote under it`, bare.length === 0, bare.join(' | '))
+      check(`R5 C2 ${name}: every "Why this exists" heading has a quote under it`, bare.length === 0, bare.join(' | '))
       const loose = v.words.filter(t => t.role === 'omore' && t.box[1] + t.box[3] > (() => { const r = info.find(f => f.id === t.id).r; return Math.min(r[1] + r[3], v.H) })() - 4).map(t => `${t.id}: ${t.text}`)
       check(`R5 C2 ${name}: the quotes-in-the-details-panel line sits inside its card`, loose.length === 0, loose.join(' | '))
       /** The share of a card on the map, of as much of it as the map could hold. */
@@ -12563,7 +12563,7 @@ try {
         await p.context().close()
       }
       check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
-      check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+      check('R23 A5 1440: there it keeps its heading "Why this exists" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
     }
 
     // O4: on a phone an item no quote cites, gone into, takes the map's height as one with quotes does: no 155 px strip of

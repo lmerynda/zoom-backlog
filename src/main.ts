@@ -19,8 +19,11 @@ import { ReplayDeck, rewindControl } from './ui/replay.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, moveProductDialog, newProductDialog } from './ui/dialogs.ts'
-import { h, type Ctx } from './ui/dom.ts'
+import { h, type Ctx, type Lit } from './ui/dom.ts'
 import { renderReader } from './ui/reader.ts'
+import { citations, citeHash, readCite } from './trail.ts'
+import { lineLit, litNow, setLitState } from './ui/footprint.ts'
+import { closeWhy, toggleWhy, whyAge, whyOn } from './ui/why.ts'
 import { SearchBox } from './ui/search.ts'
 import { fitCrumbs, focusGrip, openSheet, PHONE, placeZoom, sheetState, showPeers } from './ui/layout.ts'
 import { dropNote, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
@@ -249,6 +252,9 @@ class App implements Ctx {
     // The ceiling's notice goes at the next touch or click anywhere, as at the next gesture (quietCeiling).
     document.addEventListener('pointerdown', () => this.quietCeiling(), true)
     await this.loadAll(true)
+    // A citation's link (#cite=…): the place and item its ?in and ?at name, and the reader open at its line.
+    const cite = readCite(location.hash)
+    if (cite && this.backlog.states.has(cite.productId)) void this.openReader(cite.productId, { sourceId: cite.sourceId, from: cite.from, to: cite.to, quote: '' })
     this.live()
     let last = performance.now(), drawn = ''
     const frame = (now: number) => {
@@ -279,7 +285,7 @@ class App implements Ctx {
       const glow = this.renderer.glowDue(now)
       if (moving || this.dirty || glow || !this.cam.settled) {
         this.renderer.avoid = this.noticeDocked() ? this.overlays([$('minimap'), $('zoomctl'), this.dock, $('notice')]) : this.overlays()
-        this.renderer.over = this.overlays([$('undo-note'), $('pass-chip'), $('replay')])
+        this.renderer.over = this.overlays([$('undo-note'), $('pass-chip'), $('replay'), this.litPill])
         this.renderer.fade = this.overlays([$('minimap')])[0] ?? null
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
@@ -749,10 +755,14 @@ class App implements Ctx {
     focusInPanel(this.details.querySelector<HTMLElement>('.title'))
   }
 
-  async openReader(productId: ProductId, ev: Evidence) { await this.showSource(productId, ev.sourceId, [ev]) }
+  /** `from`: the quote it opens from (a control, or a quote card's top on the page): its cited line opens there. */
+  async openReader(productId: ProductId, ev: Evidence, from?: HTMLElement | number) {
+    const y = typeof from === 'number' ? from : from?.getBoundingClientRect().top
+    await this.showSource(productId, ev.sourceId, [ev], y ?? null)
+  }
   async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, []) }
 
-  private async showSource(productId: ProductId, sourceId: string, cited: Evidence[]) {
+  private async showSource(productId: ProductId, sourceId: string, cited: Evidence[], anchorY: number | null = null) {
     const key = `${productId}/${sourceId}`
     let src = this.sources.get(key)
     try {
@@ -760,7 +770,24 @@ class App implements Ctx {
     } catch { this.notice('Could not load that source.'); return }
     const opener = document.activeElement as HTMLElement | null
     if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
-    renderReader(this.reader, src, cited, () => this.closeReader())
+    const st = this.backlog.states.get(productId), title = src.title
+    renderReader(this.reader, src, cited, () => this.closeReader(), {
+      anchorY, refs: st ? citations(st, sourceId) : undefined,
+      // A line selected lights what it influenced on the map; a line opened on the map keeps it lit there.
+      onPick: (line, refs) => {
+        if (line == null || !refs.length) { if (!litNow()?.pinned) this.light(null) }
+        else if (!litNow()?.pinned || litNow()!.key.startsWith('ln:')) this.light(lineLit(productId, title, line, refs, false))
+        this.citeAddress(productId, sourceId, line)
+      },
+      openOnMap: (ref, line) => {
+        const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
+        this.closeReader()
+        this.light(lineLit(productId, title, line, refs, true))
+        this.fly(ref.node)
+      },
+      linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
+    })
+    this.citeAddress(productId, sourceId, cited[0]?.from ?? null, cited[0]?.to)
     this.reader.hidden = false
     document.body.classList.add('reading')
     // On a desktop the selected card (else the place) eases out from under the reader, whole left of it, smaller where
@@ -778,7 +805,19 @@ class App implements Ctx {
   /** The control that opened the reader, to give focus back to; it may have been rebuilt meanwhile, so the key that finds its successor too. */
   private readerOpener: { el: HTMLElement | null; key: string | null } | null = null
 
+  /**
+   * The address names the citation the reader shows (#cite=<product>/<source>/<from>-<to>, after the place's ?in and
+   * ?at): copied, it opens the same product, item and reader at that line. No line, no citation in the address.
+   */
+  private citeAddress(productId: ProductId, sourceId: string, from: number | null, to = from) {
+    const hash = from != null ? citeHash(productId, { sourceId, from, to: to ?? from }) : ''
+    if (location.hash !== hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
+  }
+
   closeReader() {
+    if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+    // What a line lit while it was read goes with the reader, unless it was opened on the map.
+    if (litNow() && !litNow()!.pinned) this.light(null)
     this.reader.hidden = true
     document.body.classList.remove('reading')
     const o = this.readerOpener
@@ -1028,6 +1067,41 @@ class App implements Ctx {
     clearTimeout(this.noticeTimer)
     this.noticeTimer = window.setTimeout(() => { el.hidden = true }, ms)
   }
+  /** The pill on the map naming what is kept lit (a pinned footprint, a line opened on the map), with its Clear. */
+  private readonly litPill = h('div', { id: 'lit-pill', class: 'float', role: 'status', hidden: true })
+
+  light(lit: Lit | null) {
+    if (!this.litPill.isConnected) this.stageEl.append(this.litPill)
+    setLitState(lit, this.litPill, () => this.light(null))
+    this.renderer.setLit(lit ? new Set(lit.ids) : null)
+    this.dirty = true
+  }
+
+  why(nodeId: string) {
+    const t = this.backlog.tree, i = t.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
+    const st = d?.productId ? this.backlog.states.get(d.productId) : undefined, it = st?.items.find(x => x.id === d?.itemId)
+    if (i == null || !st || !it) return
+    toggleWhy({
+      stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
+      // The card where it is drawn: itself, or the card holding it at this zoom (an item inside a closed epic).
+      rect: () => { const r = this.renderer, at = r.inner(t.parent[i]) > 0.5 ? i : r.rep(i); return at > 0 ? r.screenRect(at) : null },
+      closed: () => { this.dirty = true },
+    }, st, it, nodeId)
+  }
+
+  /** The page y of card `node`'s quote card at stage y `sy` (its first with null): where the reader opens that line. */
+  private quoteTop(node: string, sy: number | null): number | undefined {
+    const qs = this.renderer.quoteRects(node), q = sy == null ? qs[0] : qs.find(r => sy >= r[1] && sy <= r[1] + r[3])
+    return q ? this.stageEl.getBoundingClientRect().top + q[1] : undefined
+  }
+
+  /** The item card W lays the trail out for: the selection, else an open item the view is in. */
+  private whyTarget(): string | null {
+    const r = this.renderer, i = r.selected > 0 ? r.selected : this.where().at(-1)!
+    const d = i > 0 ? r.data[i] : null
+    return d && (d.kind === 'item' || d.kind === 'epic') && d.itemId ? d.id : null
+  }
+
   /** How long the ceiling's notice shows, in ms: it read as sticky after one mis-pinch at 8 s (390, round twenty-one). */
   private static readonly CEILING_MS = 4000
 
@@ -1101,6 +1175,8 @@ class App implements Ctx {
 
   refreshPanels() {
     const r = this.renderer
+    // The trail on the map belongs to the card it was laid out for: another selection puts it away.
+    if (whyOn() && whyOn() !== this.whyTarget()) closeWhy()
     const kept = this.focusKey()
     renderDetails(this.details, this, r.selected > 0 ? r.data[r.selected] : this.where().length > 1 ? r.data[this.where().at(-1)!] : null)
     this.refreshLog()
@@ -1294,7 +1370,7 @@ class App implements Ctx {
    */
   private enter() {
     const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!, d = this.renderer.data[s]
-    if (!this.backlog.tree.children[s].length && d.productId && d.quotes.length && this.renderer.quoteRects(d.id).length) void this.openReader(d.productId, d.quotes[0].evidence)
+    if (!this.backlog.tree.children[s].length && d.productId && d.quotes.length && this.renderer.quoteRects(d.id).length) void this.openReader(d.productId, d.quotes[0].evidence, this.quoteTop(d.id, null))
     else if (s === this.where().at(-1) && this.backlog.tree.children[s].length) this.arrow('right')
     else this.select(this.renderer.data[s].id, true)
   }
@@ -2740,7 +2816,7 @@ class App implements Ctx {
     const chip = this.renderer.pickChip(sx, sy)
     if (chip) { this.toChip(chip); return }
     const q = this.renderer.pickQuote(sx, sy)
-    if (q) { void this.openReader(q.productId, q.evidence); return }
+    if (q) { void this.openReader(q.productId, q.evidence, this.quoteTop(q.node, sy)); return }
     const i = this.pickAt(sx, sy)
     if (i <= 0) return
     this.select(this.backlog.data[i].id, true)
@@ -2759,7 +2835,7 @@ class App implements Ctx {
     const more = this.renderer.pickMore(sx, sy)
     if (more) { this.toQuotes(more); return }
     const q = this.renderer.pickQuote(sx, sy)
-    if (q) { void this.openReader(q.productId, q.evidence); return }
+    if (q) { void this.openReader(q.productId, q.evidence, this.quoteTop(q.node, sy)); return }
     const i = this.pickAt(sx, sy)
     this.lastPick = { x: sx, y: sy, t: performance.now(), i }
     this.selectHere(i > 0 ? this.backlog.data[i].id : null)
@@ -2914,6 +2990,8 @@ class App implements Ctx {
     $('zoom-out').addEventListener('click', () => this.keyZoom(1 / 1.5))
     $('zoom-fit').addEventListener('click', () => this.fit())
     addEventListener('keydown', e => this.onKey(e))
+    // A W held past a tap's time was a peek: letting go puts the trail away.
+    addEventListener('keyup', e => { if ((e.key === 'w' || e.key === 'W') && whyOn() && whyAge() > 450) closeWhy() })
   }
 
   private onKey(e: KeyboardEvent) {
@@ -2929,6 +3007,9 @@ class App implements Ctx {
       this.quietCeiling()
       if (this.search.isOpen) this.search.close()
       else if (!this.reader.hidden) this.closeReader()
+      // The trail laid out on the map goes, then what is kept lit, each before the selection or the place.
+      else if (closeWhy()) { /* put away */ }
+      else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
       else if (this.renderer.selected > 0) this.select(null)
       else this.goUp()
@@ -2941,6 +3022,15 @@ class App implements Ctx {
     // has none: with focus still on the Horizon control just used to move a card, they undo and redo that move.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && (!typing || t?.tagName === 'SELECT')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (typing) return
+    // W lays the selected item's trail out on the map: a tap leaves it out (W again or Escape puts it away), a hold
+    // peeks at it until W is let go. On a control too, as long as it is not a text field.
+    if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      if (e.repeat) return
+      const id = this.whyTarget() ?? whyOn()
+      if (id) this.why(id)
+      return
+    }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
@@ -2978,6 +3068,10 @@ Object.assign(window, {
     /** Whether the map shows its products read by width (a phone, 200%: layout.ts readShape) rather than the portfolio's layout. */
     read: () => app.readLayout(),
     quoteRects: (id: string) => app.renderer.quoteRects(id),
+    /** The cards a footprint or a line lights, ringed where they are drawn: their ids and screen boxes. */
+    litRings: () => app.renderer.litRings,
+    /** The card whose decision trail is laid out on the map, or null. */
+    why: () => whyOn(),
     moreRects: () => app.renderer.moreRects(),
     chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },

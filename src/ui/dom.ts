@@ -44,7 +44,8 @@ export interface Ctx {
   fly(nodeId: string): void
   /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
   leave(nodeId: string): () => void
-  openReader(productId: ProductId, ev: Evidence): void
+  /** Opens the reader at a quote's lines; `from`, the quote it was opened from: the cited line opens where that quote was. */
+  openReader(productId: ProductId, ev: Evidence, from?: HTMLElement): void
   openSource(productId: ProductId, sourceId: string): void
   /** Sends a user change; resolves to the change once applied, or null when it was not (a 409 or 422 shows a one-line notice). */
   send(productId: ProductId, req: ChangeRequest): Promise<Change | null>
@@ -55,4 +56,11 @@ export interface Ctx {
   /** Opens Move product for a product: its place on the portfolio, with Undo. */
   moveProduct(productId: ProductId): void
   notice(text: string): void
+  /** Lays item card `nodeId`'s decision trail out on the map beside it (src/ui/why.ts); again, puts it away. */
+  why(nodeId: string): void
+  /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
+  light(lit: Lit | null): void
 }
+
+/** Cards lit on the map and why: a meeting's footprint or a line's references; `pinned` keeps them lit until Escape or Clear. */
+export interface Lit { key: string; ids: string[]; label: string; pinned: boolean }
