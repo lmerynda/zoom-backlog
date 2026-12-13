@@ -235,10 +235,10 @@ export class ReplayDeck {
   private summary(r: Replay, live: ProductState) {
     if (!this.rewind) {
       const folds = r.steps.map(s => { const c = live.changes.find(x => x.seq === s.change.seq) ?? s.change; return { productId: r.productId, productName: live.product.name, root: c, chain: c.undoneBy != null ? [c] : [], state: live } })
-      const s = summarize(folds, live, live.product.name)
+      const s = summarize(folds, live, live.product.name, pid => this.host.live(pid))
       return h('div', { class: 'replay-sum' }, h('b', null, s.heading), h('p', null, [...s.lines, ...s.attention].join(' · ')))
     }
-    const s = rewindSummary(r, live, this.host.today())
+    const s = rewindSummary(r, live, this.host.today(), pid => this.host.live(pid))
     const list = (title: string, xs: string[], none: string) => h('div', null, h('h4', null, title), xs.length ? h('ul', null, ...xs.slice(0, 5).map(x => h('li', null, x)), xs.length > 5 ? h('li', { class: 'muted' }, `and ${xs.length - 5} more`) : null) : h('p', { class: 'muted' }, none))
     return h('div', { class: 'replay-sum rewind' },
       h('b', null, `${live.product.name}, the last 7 days: ${s.changes} ${s.changes === 1 ? 'change' : 'changes'} (${s.byGroomer} by the groomer, ${s.byYou} by you)`),

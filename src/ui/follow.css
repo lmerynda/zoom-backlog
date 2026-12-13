@@ -4,11 +4,11 @@
  * restyle of blockers restyles the route. Cross-product markers (src/ui/crossmarks.ts) and the disappearing lock
  * (src/ui/unlock.ts) share it.
  */
-#follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+#follow { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
 /* on a phone it lies over the page from the map's top down, its sheet too, under the reader */
 #follow.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
 .follow-map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.follow-veil { fill: rgba(4, 6, 12, 0.76); animation: follow-fade 260ms ease-out both; }
+.follow-veil { fill: rgba(2, 4, 8, 0.76); animation: follow-fade 260ms ease-out both; }
 .follow-hole { fill: none; stroke: color-mix(in srgb, var(--warn) 45%, transparent); stroke-width: 1.25; }
 .follow-start { fill: none; stroke: var(--warn); stroke-width: 2.5; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--warn) 55%, transparent)); animation: follow-fade 420ms ease-out both; }
 .follow-line { fill: none; stroke: var(--warn); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: follow-draw 520ms ease-out both; }
@@ -17,7 +17,7 @@
 .follow-stops { position: absolute; inset: 0; }
 .follow-stop { position: absolute; transform: translate(-50%, -50%); width: calc(var(--r) * 2); height: calc(var(--r) * 2); padding: 0; border-radius: 50%;
   background: var(--solid); border: 2px solid var(--warn); color: var(--warn); font: 700 13px/1 var(--font); pointer-events: auto;
-  box-shadow: 0 0 0 4px rgba(4, 6, 12, 0.85), 0 6px 18px rgba(0, 0, 0, 0.5); animation: follow-pop 300ms cubic-bezier(.2, 1.4, .5, 1) both; }
+  box-shadow: 0 0 0 4px rgba(2, 4, 8, 0.85), 0 6px 18px rgba(0, 0, 0, 0.5); animation: follow-pop 300ms cubic-bezier(.2, 1.4, .5, 1) both; }
 .follow-stop::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 .follow-stop:hover { background: color-mix(in srgb, var(--warn) 22%, var(--solid)); }
 .follow-stop.first { background: var(--warn); color: var(--act-ink); font-size: 14px; }

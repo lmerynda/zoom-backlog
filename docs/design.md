@@ -91,7 +91,9 @@ from the page and from a groom pass cannot interleave inside a file. The API val
 ids exist (a blockedBy naming another product's item names one that exists there, and no cycle of blockers runs
 through any products), evidence quotes match their source lines (as zoom-in-architecture's `check` does for `file:line`), horizons
 and statuses are known values, and `before` matches current state (so a groomer working from stale state is refused
-and re-reads instead of overwriting the user's edit).
+and re-reads instead of overwriting the user's edit). Each product's changes are written one after another; a change that
+sets a blockedBy also waits for every earlier one in any product (`server/store.ts` linksWrite), so two links written at
+once to two products can never close a cycle that each, checked alone, could not see.
 
 ## Storage
 The folder `BACKLOG_DATA` names, outside the repo (transcripts are private and never go to GitHub; the server does
@@ -177,7 +179,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
    elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
    the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
-   next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
+   next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
+   between, never over them): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
@@ -443,7 +446,8 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   an open item and half elsewhere: full is laid over the map at the map's size as it was, so nothing under it is
   fitted again, the item keeps every quote it drew (no "1 quote is in Details" swap), and folding it shows the item
   exactly as it was; half resizes the map to the strip above it, the selection fitted there. On a phone Details puts
-  an item's evidence ("Why this exists") before Rename, the sheet reading as the card's continuation. Changes in the
+  an item's evidence ("Why this exists") before Rename, the sheet reading as the card's continuation; pressing Rename brings
+  the field up under the card's name with its Save and Cancel beside it, in sight, and Cancel puts Rename back under the evidence. Changes in the
   bar is the sheet on its Changes tab (pressed again, it folds). The reader fills the screen, its text at 17 px with
   1.6 line height, and keeps "‹ Back to <the card it was opened from>" at its foot. No minimap; touch targets 44 px.
   `src/ui/layout.ts` moves the buttons, ids kept.
@@ -467,7 +471,7 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   column of at most 660 px at 15 px, scrolled down plainly: Details is the whole card as the desktop dock has it;
   Evidence its quotes, trail and material alone, to read; Edit its controls alone (Rename, Mark done, Drop, Horizon,
   Add material, Move product), each under the card's name. Evidence or Edit is off where the card has none. A pane takes focus on its
-  heading; Escape in it (a field's own Escape, and a lit footprint or a laid-out trail, first) returns to Map with
+  heading; Escape in it (a field's own Escape, and a lit footprint, a laid-out trail or a followed route, first) returns to Map with
   focus on the map, whose keys work as ever. The Undo notice of a change made in a pane shows in that pane. The top
   bar is one row, the place beside the tools (Forward and New product in More), so the portfolio's last row and every
   card's foot fit.

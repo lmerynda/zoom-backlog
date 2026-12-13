@@ -211,11 +211,13 @@ function place(o: Open) {
   const at: ([number, number] | null)[] = rects.map((r, k) => {
     if (!r) return null
     const g = groups.get(r.map(Math.round).join(','))!, n = g.length, j = g.indexOf(k)
+    // On the part of the card the map shows: a card cut by the map's top or left keeps its stop on the map, whole.
+    const x = Math.max(r[0], R + 2), top = Math.max(r[1], R + 2), h = Math.max(0, Math.min(r[1] + r[3], H) - top)
     // Where they fit down the left edge with room between them, one under another; else one stop names them all
     // ("1 · 4 · 5": a product holding four stops at portfolio scale), so no stop covers another.
-    if (n === 1) return [r[0], r[1] + Math.min(r[3] / 2, 26)]
-    if (r[3] < n * (2 * R + 6)) return [r[0], r[1]]
-    return [r[0], r[1] + ((j + 1) * r[3]) / (n + 1)]
+    if (n === 1) return [x, top + Math.min(h / 2, 26)]
+    if (h < n * (2 * R + 6)) return [x, top]
+    return [x, top + ((j + 1) * h) / (n + 1)]
   })
   // The stops merged into their card's first: k -> the stops it names (one, or several sharing a card that has no room).
   const merged = new Map<number, number[]>()

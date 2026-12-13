@@ -1,7 +1,8 @@
 // A groom pass read as one story: its changes grouped by run id, summed up in a few plain lines, each change with what
 // undoing it would affect; and the log folded back to before a pass, or a week, to replay it step by step.
 // Pure: no DOM. The change log (ui/changes.ts), the live run watch (ui/passlive.ts) and the replay (ui/replay.ts) read it.
-import type { Change, Evidence, Horizon, Item, Op, ProductState, Status } from '../core/types.ts'
+import type { Change, Evidence, Horizon, Item, ItemRef, Op, ProductId, ProductState, Status } from '../core/types.ts'
+import { targetOf } from '../core/deps.ts'
 import { apply, emptyState } from '../core/fold.ts'
 import { horizonName } from '../core/horizon.ts'
 import { invert, undoRoot } from '../core/undo.ts'
@@ -84,6 +85,19 @@ export function groupRows(folds: Fold[]): Row[] {
 /** Whether a row's change stands undone now: an odd number of undos and redos followed it. */
 export const isUndone = (f: Pick<Fold, 'chain'>) => f.chain.length % 2 === 1
 
+/** Another product's state by its id, for a blocker that names one of its items (as core/validate.ts Others). */
+export type Others = (productId: ProductId) => ProductState | undefined
+
+/** The item a blocker ref names, read from `now` and, for another product's, from `others`; with that product's name. */
+function blockerOf(now: ProductState, others: Others, ref: ItemRef): { it: Item; product: string | null } | null {
+  const t = targetOf(now.product.id, ref), st = t.productId === now.product.id ? now : others(t.productId)
+  const it = st?.items.find(i => i.id === t.id)
+  return it && st ? { it, product: st === now ? null : st.product.name } : null
+}
+
+/** Whether `ref` names open work, in this product or another. */
+const waitsOn = (now: ProductState, others: Others, ref: ItemRef) => blockerOf(now, others, ref)?.it.status === 'open'
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const into = (h: Horizon) => (h === 'week' || h === 'month' ? `into ${horizonName(h)}` : `to ${horizonName(h)}`)
 
@@ -93,9 +107,9 @@ export interface Summary { heading: string; lines: string[]; attention: string[]
 /**
  * Sums up changes (each with its facts) in a few lines: "3 commitments moved into This week", "1 dependency resolved",
  * "This week's goal set"; what was undone since is counted on its own line. `attention`: the cards it touched that are
- * open and still wait on open work in `now`.
+ * open and still wait on open work in `now` or in another product (`others`).
  */
-export function summarize(folds: Fold[], now: ProductState, productName: string, arriving = false): Summary {
+export function summarize(folds: Fold[], now: ProductState, productName: string, others: Others, arriving = false): Summary {
   const live = folds.filter(f => !isUndone(f)), undone = folds.length - live.length
   const facts = live.flatMap(f => f.root.ops.flatMap(op => factsOf(op, f.state)))
   const lines: string[] = []
@@ -122,8 +136,7 @@ export function summarize(folds: Fold[], now: ProductState, productName: string,
   for (const p of count('plan') as Extract<Fact, { k: 'plan' }>[]) lines.push(`${horizonName(p.horizon)}'s goal ${p.goal == null ? 'removed' : p.first ? 'set' : 'changed'}`)
   if (undone) lines.push(`${plural(undone, 'change')} since undone`)
   const touched = new Set(facts.flatMap(f => ('id' in f ? [f.id] : [])))
-  const open = new Set(now.items.filter(i => i.status === 'open').map(i => i.id))
-  const waiting = now.items.filter(i => touched.has(i.id) && i.status === 'open' && i.blockedBy.some(b => open.has(b)))
+  const waiting = now.items.filter(i => touched.has(i.id) && i.status === 'open' && i.blockedBy.some(b => waitsOn(now, others, b)))
   const attention = waiting.length ? [`${plural(waiting.length, 'card')} it touched still ${waiting.length === 1 ? 'waits' : 'wait'} on open work`] : []
   return { heading: `${productName} ${arriving ? 'is being' : 'has been'} updated`, lines, attention }
 }
@@ -264,9 +277,9 @@ export interface Rewind { completed: string[]; committed: string[]; outstanding:
  * The rewind's closing summary, from the replay's changes and the product as it is now (`now`, `today` an ISO date):
  * items marked done in the window and still done; items added to or moved into This week or This month in the window and
  * still there and open; and what is outstanding now: open commitments that wait on open work, a plan whose window has
- * ended, material the groomer has not read.
+ * ended, material the groomer has not read. A blocker in another product (`others`) is named with its product.
  */
-export function rewindSummary(r: Replay, now: ProductState, today: string): Rewind {
+export function rewindSummary(r: Replay, now: ProductState, today: string, others: Others): Rewind {
   const live = r.steps.map(s => s.change).filter(c => c.undoneBy == null && c.undoes == null)
   const item = (id: string) => now.items.find(i => i.id === id)
   const done = new Set<string>(), committed = new Set<string>()
@@ -276,12 +289,11 @@ export function rewindSummary(r: Replay, now: ProductState, today: string): Rewi
     const it = id ? item(id) : undefined
     if (it && it.kind === 'item' && it.status === 'open' && (it.horizon === 'week' || it.horizon === 'month')) committed.add(it.id)
   }
-  const open = new Set(now.items.filter(i => i.status === 'open').map(i => i.id))
   const outstanding: string[] = []
   for (const it of now.items) {
     if (it.status !== 'open' || (it.horizon !== 'week' && it.horizon !== 'month')) continue
-    const waits = it.blockedBy.filter(b => open.has(b))
-    if (waits.length) outstanding.push(`"${it.title}" waits on ${waits.map(b => `"${item(b)?.title ?? b}"`).join(' and ')}`)
+    const waits = it.blockedBy.filter(b => waitsOn(now, others, b)).map(b => blockerOf(now, others, b)!)
+    if (waits.length) outstanding.push(`"${it.title}" waits on ${waits.map(w => `"${w.it.title}"${w.product ? ` in ${w.product}` : ''}`).join(' and ')}`)
   }
   for (const p of [now.plans.week, now.plans.month]) if (p && p.to < today) outstanding.push(`${horizonName(p.horizon)}'s plan ended ${p.to}: no newer goal yet`)
   const unread = now.sources.filter(s => !s.groomed)

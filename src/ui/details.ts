@@ -122,6 +122,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const note = h('p', { class: 'muted', role: 'status' })
   // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
   const controls = h('div', { class: 'row', 'data-part': 'edit' })
+  // Where a phone's Rename waits under the evidence, kept while its Save and Cancel stand under the field.
+  const home = document.createComment('rename')
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -140,9 +142,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       offerUndo({ did: 'Renamed', tail: 'to', next })(c)
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); home.replaceWith(controls); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
+    // On a phone Rename waits under the evidence; while renaming, Save and Cancel stand under the field, in sight with it.
+    if (phone() && controls.isConnected && !home.isConnected) { controls.replaceWith(home); note.after(controls) }
     controls.replaceChildren(h('div', { class: 'actions' },
       h('button', { type: 'button', 'data-act': 'save-title', onclick: () => void save() }, 'Save'),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'cancel-title', onclick: cancel }, 'Cancel')))
@@ -194,7 +198,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     title,
     note,
     // On a phone Rename waits under the evidence: the sheet extends the card, words first (Astra 6.3, flaw 6).
-    !phone() && controls,
+    (!phone() || editing) && controls,
     // "Epic in This month, 3 of 5 here in This week": where the epic lives (a link there), then this part of it.
     copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
@@ -202,7 +206,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
     tag(whyThisExists(ctx, st, it, () => ctx.why(d.id)), 'evidence'),
-    phone() && controls,
+    phone() && (editing ? home : controls),
     inside(ctx, d),
     !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
     actions,

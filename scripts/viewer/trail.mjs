@@ -65,10 +65,11 @@ export default async function (t) {
     await p.waitForTimeout(500)
     const r = await p.evaluate(qTop => {
       const li = document.querySelector('#line-5'), lines = document.querySelector('#reader .lines').getBoundingClientRect(), picked = document.querySelector('#reader li.picked')
-      const want = Math.max(lines.top + 8, Math.min(qTop, lines.bottom - 96))
-      return { top: Math.round(li.getBoundingClientRect().top), want: Math.round(want), atTop: document.querySelector('#reader .lines').scrollTop === 0, picked: picked?.dataset.line, refs: [...document.querySelectorAll('#reader .refs [data-act="open-on-map"]')].map(b => b.dataset.node), hash: location.hash, lit: window.__zb.litRings().map(x => x.id), items: document.querySelectorAll('#reader .lines li').length }
+      // Where the quote was, or high enough that the line and the references it opens with show whole.
+      const want = Math.max(lines.top + 8, Math.min(qTop, lines.bottom - Math.max(96, li.offsetHeight + 8)))
+      return { top: Math.round(li.getBoundingClientRect().top), want: Math.round(want), whole: li.getBoundingClientRect().bottom <= lines.bottom + 0.5, atTop: document.querySelector('#reader .lines').scrollTop === 0, picked: picked?.dataset.line, refs: [...document.querySelectorAll('#reader .refs [data-act="open-on-map"]')].map(b => b.dataset.node), hash: location.hash, lit: window.__zb.litRings().map(x => x.id), items: document.querySelectorAll('#reader .lines li').length }
     }, qTop)
-    check(`trail ${size}: the cited line opens where the quote was, or as near as the text scrolls`, Math.abs(r.top - r.want) <= 2 || (r.atTop && r.top < r.want), JSON.stringify(r))
+    check(`trail ${size}: the cited line opens where the quote was, or as near as the text scrolls, its references whole`, (Math.abs(r.top - r.want) <= 2 || (r.atTop && r.top < r.want)) && r.whole, JSON.stringify(r))
     check(`trail ${size}: the cited line shows what it is referenced by, with Open on map, and the address names the citation`, r.picked === '5' && r.refs.join() === 'i:sync-queue' && r.hash === '#cite=harbor/s1/5-5' && r.items === 24, JSON.stringify(r))
     await t.shot(p, `trail-${size}-reader`)
     await p.keyboard.press('Escape'); await p.waitForTimeout(300)

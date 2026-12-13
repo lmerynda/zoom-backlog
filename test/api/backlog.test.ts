@@ -214,6 +214,33 @@ describe('changes', () => {
     expect(r.body.error).toContain(`cycle it-a00001 -> ${b}/it-b00001 -> it-a00001`)
   })
 
+  it('lets only one of two links written at once to different products close a cycle', async () => {
+    // Each product has its own write queue: both links were once checked against the other product as it stood before
+    // the other's write landed, and both were kept, a cycle nobody could see coming.
+    for (let round = 0; round < 5; round++) {
+      const a = await api.product(`Race A ${round}`), b = await api.product(`Race B ${round}`)
+      // a3 -> b3 and b3 -> a3, written at the same moment to the two products
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00003') }])
+      await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00003') }])
+      const both = await Promise.all([
+        api.change(a, [{ op: 'item.update', id: 'it-a00003', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00003`] } }]),
+        api.change(b, [{ op: 'item.update', id: 'it-b00003', before: { blockedBy: [] }, after: { blockedBy: [`${a}/it-a00003`] } }]),
+      ])
+      expect(both.map(r => r.status).sort()).toEqual([200, 422])
+      expect(both.find(r => r.status === 422)!.body.error).toContain('cycle')
+      // With b2 -> a4 standing, a link inside b (b1 -> b2) and one across (a4 -> b1) at once close a4 -> b1 -> b2 -> a4:
+      // a link that names no other product races too.
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001') }])
+      await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00004') }])
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00002', { blockedBy: [`${a}/it-a00004`] }) }])
+      const mixed = await Promise.all([
+        api.change(a, [{ op: 'item.update', id: 'it-a00004', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00001`] } }]),
+        api.change(b, [{ op: 'item.update', id: 'it-b00001', before: { blockedBy: [] }, after: { blockedBy: ['it-b00002'] } }]),
+      ])
+      expect(mixed.map(r => r.status).sort()).toEqual([200, 422])
+    }
+  })
+
   it('refuses evidence whose quote differs from the source lines, and out-of-range lines', async () => {
     const id = await api.product('Evidence')
     const src = await api.source(id, 'alpha\nbeta  \ngamma')
@@ -446,5 +473,19 @@ describe('events and static files', () => {
     expect(await js.text()).toBe('console.log(1)')
     expect(await (await fetch(`${api.url}/p/some-product/epic`)).text()).toBe('<h1>viewer</h1>')
     expect(await (await fetch(`${api.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
+  })
+
+  it('serves dist named with forward slashes and a trailing one, as a deployment writes BACKLOG_DIST', async () => {
+    const other = new Backlog()
+    other.distDir = `${api.distDir.replace(/\\/g, '/')}/`
+    await other.start()
+    try {
+      const js = await fetch(`${other.url}/assets/app.js`)
+      expect(js.headers.get('content-type')).toContain('javascript')
+      expect(await js.text()).toBe('console.log(1)')
+      expect(await (await fetch(`${other.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
+    } finally {
+      await other.stopKeepingDist()
+    }
   })
 })

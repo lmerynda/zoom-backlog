@@ -19,7 +19,7 @@ body.firstrun-on #welcome { display: none; }
 .fr-title { margin: 0 0 8px; font-family: var(--said-font); font-weight: 600; font-size: 30px; line-height: 1.15; color: var(--title); letter-spacing: -0.01em; }
 .fr-lead { margin: 0 0 16px; color: var(--text); max-width: 52ch; text-wrap: pretty; }
 .fr-form { display: grid; gap: 10px; }
-.fr-drop { position: relative; border-radius: 12px; border: 1.5px dashed var(--edge); background: rgba(148, 163, 184, 0.05); transition: border-color 140ms, background 140ms; }
+.fr-drop { position: relative; border-radius: 12px; border: 1.5px dashed var(--edge); background: rgba(150, 170, 200, 0.05); transition: border-color 140ms, background 140ms; }
 .fr-drop.over { border-color: var(--quote); background: color-mix(in srgb, var(--quote) 10%, transparent); }
 .fr-drop.has-file { border-style: solid; border-color: var(--quote); }
 .fr-drop textarea { display: block; width: 100%; min-height: 128px; resize: vertical; border: 0; background: none; padding: 14px 16px; font-family: var(--said-font); font-size: 15.5px; line-height: 1.5; color: var(--title); }
@@ -30,9 +30,9 @@ body.firstrun-on #welcome { display: none; }
 .fr-row input { background: var(--solid); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; min-width: 0; }
 .fr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
 .fr-add { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 9px; padding: 8px 16px; font-weight: 700; }
-.fr-add:hover:not(:disabled) { background: #fff; }
+.fr-add:hover:not(:disabled) { background: var(--focus); }
 .fr-add:disabled { opacity: 0.7; cursor: progress; }
-#firstrun .quiet { background: rgba(148, 163, 184, 0.08); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; color: var(--text); }
+#firstrun .quiet { background: rgba(150, 170, 200, 0.08); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; color: var(--text); }
 .fr-choose { position: relative; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 8px 2px; }
 .fr-choose:hover { color: var(--text); }
 .fr-choose:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
@@ -77,7 +77,7 @@ body.firstrun-on #welcome { display: none; }
 .origin-head { position: absolute; z-index: 4; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
   padding: 8px 10px 8px 16px; border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--quote) 45%, transparent); backdrop-filter: blur(10px); color: var(--text); animation: origin-in 280ms ease-out; }
 .origin-head b { color: var(--title); white-space: nowrap; }
-.origin-head .quiet { background: rgba(148, 163, 184, 0.1); border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; color: var(--title); white-space: nowrap; }
+.origin-head .quiet { background: rgba(150, 170, 200, 0.1); border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; color: var(--title); white-space: nowrap; }
 .origin { position: absolute; z-index: 4; left: 0; top: 0; width: 260px; display: grid; gap: 4px; text-align: left; padding: 9px 12px 8px 14px; border-radius: 10px;
   background: color-mix(in srgb, var(--panel-ground) 92%, transparent); border: 1px solid color-mix(in srgb, var(--quote) 40%, transparent); border-left: 3px solid var(--quote);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); color: var(--text); animation: origin-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }

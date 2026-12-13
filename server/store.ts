@@ -31,12 +31,19 @@ async function appendLine(file: string, line: string): Promise<void> {
   }
 }
 
+/** Whether a change adds or changes a blockedBy: the only ops that can close a cycle of blockers. */
+const setsLinks = (ops: readonly Op[]): boolean =>
+  ops.some(op => (op.op === 'item.create' && op.item.blockedBy.length > 0) || (op.op === 'item.update' && 'blockedBy' in op.after))
+
 // The only writer of the data directory: products.json and <product>/log.jsonl.
 export class Store {
   readonly events = new EventEmitter()
   private records = new Map<string, Rec>()
   private bases: Product[] = []
   private productsTail: Promise<unknown> = Promise.resolve()
+  // Changes that set a blockedBy run one after another across every product: a cycle can run through several
+  // products, so a link is checked against the others only once every earlier link anywhere has landed.
+  private linksTail: Promise<unknown> = Promise.resolve()
 
   private dataDir: string
   constructor(dataDir: string) { this.dataDir = dataDir }
@@ -73,6 +80,13 @@ export class Store {
     }
     await rename(tmp, join(this.dataDir, 'products.json'))
     this.bases = next
+  }
+
+  /** Changes that set a blockedBy, in any product, run one after another (each still inside its product's queue). */
+  private linksWrite<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.linksTail.then(run)
+    this.linksTail = result.catch(() => undefined)
+    return result
   }
 
   /** Writes to products.json run one after another. */
@@ -119,6 +133,9 @@ export class Store {
       const built = build(rec.state)
       if (!built.ok) return built
       const pending = built.value
+      return setsLinks(pending.ops) ? this.linksWrite(() => land(pending)) : land(pending)
+    }
+    const land = async (pending: Pending): Promise<Outcome<Change>> => {
       const refusal: Refusal | null = checkOps(
         { state: rec.state, sources: rec.sources, others: pid => (pid === productId ? undefined : this.records.get(pid)?.state), applyOp }, pending.ops, { allowSourceAdd: pending.allowSourceAdd },
       )

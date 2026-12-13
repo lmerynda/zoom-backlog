@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, join, normalize, resolve, sep } from 'node:path'
 import { summarize } from '../src/core/fold.ts'
 import { newId } from '../src/core/ids.ts'
 import { MAX_SLOT, slotFrom } from '../src/core/portfolio.ts'
@@ -91,7 +91,9 @@ function sourceFrom(productId: string, form: SourceForm): Source {
   return { id: newId('src'), productId, kind: kind as SourceKind, title, occurredOn, addedAt: new Date().toISOString(), lines }
 }
 
-async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<boolean> {
+async function serveStatic(dist: string, pathname: string, res: ServerResponse): Promise<boolean> {
+  // The folder as the platform writes it (BACKLOG_DIST may use forward slashes or end in one), so a file in it is seen inside.
+  const root = resolve(dist)
   const rel = normalize(decodeURIComponent(pathname)).replace(/^[/\\]+/, '')
   const target = join(root, rel)
   const inside = target.startsWith(root + sep)
