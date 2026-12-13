@@ -204,11 +204,14 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   they were said (by the meeting's date, then line), each stop its date, its meeting (a title ending in the meeting's
   own date drops it: "Roadmap offsite"), its line, the words in a serif in the quote's colour, and who said them where
   a transcript line opens with a speaker ("Dev: …"; notes and documents name none). The person's words are the quote;
-  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Under it, the commitment: "Previous commitment
-  Q1 2027" (the earliest horizon a quote names or a change set that differs from now: a quarter, "this week" or
-  "sprint", "this month") and "Current commitment This week", then the log's history of the item (created, moved,
-  marked, renamed; undone steps struck). **Compare commitments** shows every commitment side by side, said and logged,
-  when they name more than one horizon. A week or month column's Details shows its plan's quotes as the same trail.
+  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Three voices are never blurred (Astra 6.3
+  review 2, proposal E and barrier 7): what was **Said** (a quote that names its quarter outright, "In Q1 2027"), what
+  was **Interpreted** from it (a horizon read out of relative words: under the quote, "Interpreted as This week, from
+  “this sprint”", in a dashed tag) and what the log **Recorded** ("Recorded in the change log": created, moved, marked,
+  renamed; undone steps struck). Where they name more than one horizon, "They disagree" lists every commitment in time
+  order, each tagged Said, Interpreted, Recorded or Now with who gave it and where, and says nothing settles it; where
+  they agree, nothing is shown. Why? on the map names the earliest differing one by its voice the same way. A week or
+  month column's Details shows its plan's quotes as the same trail.
 - **Why? on the map** (the Details button, or W on a selected item or an open item): the rest of the map recedes
   under a veil with the item's card cut out of it and ringed in the quote's colour, and the trail (the quotes, the log's
   steps, now against the previous commitment) stands beside the card, joined to it by a line (`src/ui/why.ts`). Beside
@@ -250,8 +253,10 @@ on "Document ledger" in Atlas Payments.").
   UNBLOCK THIS and the item, its latest quote (one click opens the reader at its line), how each stop stands ("Waiting
   on Design slotting", "Start here") and "2 downstream commitments affected". Within a product a link to another
   product's item is not followed but named under Other teams ("Pilot token exchange waits on Atlas Payments: Document
-  ledger ↗", a click travels there), and **Follow across products** draws the whole route at portfolio scale, the stops
-  on the products holding them. Escape, B again or Exit route restores the view it was opened over (place and selection).
+  ledger ↗", a click travels there), and **What opens up across teams →** opens What opens up? on the item: across
+  products a route is never numbered stops on product cards ("1 · 4 · 5 · 6", Astra 6.3 review 2, rank 12), and the
+  brief's "Follow the dependency →" for a chain that crosses teams opens it too. Escape, B again or Exit route restores
+  the view it was opened over (place and selection).
   A live change reads the route again where it is: the camera stays, and Mark done of its first item moves FIRST UNBLOCK
   THIS on to the next. Reduced motion: nothing draws in.
 - **A cross-product link on the map** (`src/ui/crossmarks.ts`): never an arrow across the portfolio. On a card drawn as
@@ -263,6 +268,24 @@ on "Document ledger" in Atlas Payments.").
   open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
   quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
   for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
+- **What opens up?** (Astra 6.3 review 2, big idea I and proposal D, rank 4; `src/core/opens.ts`, `src/ui/opens.ts`):
+  before acting, what finishing an item releases at once and what stays blocked, and why. Details gives an item that
+  open work waits on one line under its summary ("Finishing it makes three ready at once · 8 downstream", What opens
+  up? →); O on a selected item does the same. The map recedes under a veil and never moves; the items concerned stand
+  out of it as one composition, each a card with its team's mark and name, its own name and horizon: what the item still
+  waits on above it (all of it required), the item with the sentence that justified it (one click opens the reader at
+  its line), then by tier what waits on it, joined by thin routes (none on a phone, where the cards stand in one
+  column). Its **immediate release**, the open items that wait on nothing else open once it is finished, says "Ready if
+  finished" with a hollow tick in the done colour; the rest of its downstream keeps a lock in the blocker colour and
+  names what it still waits on. A tally counts them as the brief does ("3 ready at once · 5 still waiting · 8 items
+  downstream, 4 commitments"), and the foot says it in one sentence by team, with Mark done where the item waits on
+  nothing. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
+  wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
+  slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
+  here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
+  ("Ready now"), the locks stay, the map does not fly to Done and the disappearing lock does not play over it; Undo in
+  the foot turns it back into a forecast. Any live change reads it again where it is. Escape, O again or Exit puts it
+  away; a reader's Open on map does too. Reduced motion: nothing animates.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
@@ -377,8 +400,11 @@ above a goal, a quote, a vision, a summary and a reason; open work above done ab
 A cited line is listed once, as its quote, going to the first card citing it (an item before a plan); a line nothing
 cites goes to its product with the reader open at it, marked "Found", not "Cited". Until the user moves the active
 option it is always the first result, so lines arriving after the first keystroke never leave Enter on a fuzzy name.
-The box is a navigator: sections (Places, Goals, Exact quotes, Items, Meetings, Changes, Other possible matches) in the
-order of their best result, filter tabs with counts (All, Items, Goals, Meetings, Changes), a scope (Everywhere or the
+The box is a navigator: every exact match first under "Exact matches", whatever it is, then sections (Places, Goals,
+Quotes, Items, Meetings, Changes, Other possible matches) in the order of their best result. Results about one decision
+are one row (Astra 6.3 review 2, proposal F): a goal or item, the quote it rests on and the change that set it share a
+card, so the best of them keeps its place and the rest sit under it as "Said “…”" and "Change …" lines with "One
+decision · 1 quote · 1 change" (a product's own card joins nothing, since every change touches it). Filter tabs with counts (All, Items, Goals, Meetings, Changes), a scope (Everywhere or the
 product the view is in), and a preview of the active result: a quote in its meeting with the lines around it and the
 cards citing it with horizon and status; an item's horizon, status, summary and first quote; a plan's window, goal and
 quote; a change's actor, time and the card it touched; with Read meeting and Open on map. On a desktop with the map in

@@ -1,0 +1,141 @@
+/*
+ * What opens up? (src/ui/opens.ts): the map recedes and the items concerned stand out of it as one composition. Ready is
+ * the done colour (mint): a hollow tick while it is a forecast, filled once it is real. What still waits keeps the
+ * blocker colour (saffron), its lock never more than a quiet mark. Routes are thin; the item and its words lead.
+ */
+#opens { position: absolute; inset: 0; z-index: 6; display: flex; color: var(--text); }
+#opens.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
+.opens-veil { position: absolute; inset: 0; background: rgba(6, 9, 15, 0.93); backdrop-filter: blur(6px); animation: opens-fade 240ms ease-out both; }
+.opens-sheet { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.opens-scroll { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 28px; scrollbar-width: thin; }
+.opens-canvas { position: relative; max-width: 1040px; margin: 0 auto; }
+.opens-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.opens-content { position: relative; display: grid; justify-items: center; gap: 26px; }
+
+.opens-head { display: grid; justify-items: center; gap: 4px; text-align: center; animation: opens-rise 320ms ease-out both; }
+.opens-kicker { font: 600 11px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--done); }
+.opens-head h2 { margin: 0; color: var(--title); font-size: 24px; line-height: 1.2; font-weight: 650; max-width: 32ch; text-wrap: balance; }
+.opens-head h2:focus { outline: none; }
+.opens-tally { margin: 4px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 13px; color: var(--dim); }
+.opens-tally > span { display: inline-flex; align-items: center; gap: 6px; }
+.opens-tally-ready { color: var(--done); font-weight: 600; }
+.opens-tally-wait { color: color-mix(in srgb, var(--warn) 80%, var(--text)); }
+.opens-tally svg { width: 15px; height: 15px; }
+
+.opens-tier { display: grid; justify-items: center; gap: 10px; width: 100%; animation: opens-rise 360ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 80ms); }
+.opens-tier-label { position: relative; z-index: 1; padding: 4px 10px; border-radius: 999px; background: #0a0f18; font: 600 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.opens-tier.t1 .opens-tier-label { color: var(--done); }
+.opens-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; width: 100%; }
+
+.opens-card { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 236px; display: grid; gap: 5px; align-content: start; padding: 11px 13px 12px;
+  background: var(--solid); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4); transition: border-color 160ms, box-shadow 160ms, opacity 200ms, transform 160ms; }
+.opens-card:hover { transform: translateY(-1px); border-color: rgba(150, 170, 200, 0.45); }
+.opens-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.opens-card.ready { border-color: color-mix(in srgb, var(--done) 52%, transparent); }
+.opens-card.waiting { border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
+.opens-card.far { width: 212px; padding: 9px 12px 10px; }
+.opens-card.picked { border-color: var(--title); box-shadow: 0 0 0 1px var(--title), 0 14px 34px rgba(0, 0, 0, 0.5); }
+#opens.picking .opens-card:not(.on-path), #opens.picking .opens-focal:not(.on-path) { opacity: 0.38; }
+.opens-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.opens-team { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--dim); }
+.opens-team .sym-mark { flex: none; width: 15px; height: 15px; display: grid; }
+.opens-team .sym-mark svg { width: 15px; height: 15px; }
+.opens-team-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opens-hz { flex: none; font-size: 11px; padding: 0 7px; border: 1px solid; border-radius: 999px; line-height: 18px; }
+.opens-card-title { color: var(--title); font-size: 15px; line-height: 1.3; font-weight: 600; text-wrap: pretty; }
+.opens-card.far .opens-card-title { font-size: 14px; }
+.opens-fate { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.35; }
+.opens-fate-mark { flex: none; display: grid; margin-top: 0.5px; }
+.opens-fate-mark svg { width: 16px; height: 16px; }
+.opens-card.ready .opens-fate, .opens-card.up.ready .opens-fate { color: var(--done); font-weight: 600; }
+.opens-card.waiting .opens-fate { color: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+
+.opens-tick circle { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.opens-tick path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.opens-tick.filled circle { fill: currentColor; }
+.opens-tick.filled path { stroke: var(--act-ink); }
+.opens-lock rect { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.opens-lock path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+
+.opens-focal { position: relative; box-sizing: border-box; width: min(500px, 100%); display: grid; gap: 7px; padding: 14px 16px 15px; background: var(--raised);
+  border: 1.5px solid rgba(238, 243, 250, 0.55); border-radius: 15px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); animation: opens-rise 340ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 40ms); transition: opacity 200ms, border-color 300ms; }
+.opens-focal-title { color: var(--title); font-size: 21px; line-height: 1.22; font-weight: 650; }
+.opens-focal .opens-fate { color: var(--text); font-size: 13px; }
+.opens-focal .quote.said { margin-top: 2px; }
+.opens-focal.finished { border-color: color-mix(in srgb, var(--done) 75%, transparent); }
+.opens-focal.finished .opens-fate { color: var(--done); font-weight: 600; }
+
+.opens-route { fill: none; stroke-width: 1.5; stroke-linecap: round; transition: opacity 200ms; }
+.opens-route.ready { stroke: color-mix(in srgb, var(--done) 75%, transparent); }
+.opens-route.waiting { stroke: color-mix(in srgb, var(--warn) 45%, transparent); stroke-dasharray: 4 5; }
+.opens-route.lit { stroke-width: 2.5; opacity: 1; }
+.opens-route.faint { opacity: 0.2; }
+#opens:not(.still) .opens-route { animation: opens-fade 500ms ease-out both; animation-delay: 300ms; }
+
+.opens-foot { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px 22px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+  background: var(--solid); border-top: 1px solid rgba(150, 170, 200, 0.24); box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.35); }
+.opens-verdict { margin: 0; color: var(--title); font-size: 14.5px; line-height: 1.45; max-width: 74ch; text-wrap: pretty; }
+.opens-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
+.opens-actions button { white-space: nowrap; }
+.opens-actions kbd { margin-left: 6px; }
+.opens-actions .primary { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
+.opens-why { display: grid; gap: 4px; min-width: 0; max-width: 78ch; }
+.opens-why-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.opens-why h3 { margin: 0; color: var(--title); font-size: 16px; }
+.opens-why h3:focus { outline: none; }
+.opens-why-words { margin: 0; color: var(--title); font-size: 14px; line-height: 1.45; }
+.opens-record { margin: 0; font-size: 12.5px; color: var(--dim); }
+
+/* The forecast becoming what is: the ticks fill and settle, the finished item is stamped, once. */
+#opens.landing .opens-card.ready .opens-tick { animation: opens-fill 700ms cubic-bezier(.2, 1.5, .5, 1) both; animation-delay: calc(var(--k, 0) * 80ms + 120ms); }
+#opens.landing .opens-card.ready { animation: opens-glow 1400ms ease-out both; }
+#opens.landing .opens-focal.finished { animation: opens-glow 1400ms ease-out both; }
+#opens.still *, #opens.still { animation: none !important; transition: none !important; }
+
+/* Details' line: what finishing the item releases, the way into the composition. */
+.opens-line { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; width: 100%; margin: 4px 0 2px; padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--done) 38%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--done) 6%, transparent); font-size: 13px; line-height: 1.35; }
+.opens-line:hover { background: color-mix(in srgb, var(--done) 12%, transparent); }
+.opens-line:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.opens-line-mark { display: grid; color: var(--done); }
+.opens-line-mark svg { width: 16px; height: 16px; }
+.opens-line-words { flex: 1 1 12em; min-width: 0; }
+.opens-line-words b { color: var(--title); font-weight: 600; }
+.opens-line-go { color: var(--done); font-weight: 600; white-space: nowrap; }
+
+@keyframes opens-fade { from { opacity: 0; } }
+@keyframes opens-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes opens-fill { 0% { transform: scale(1); } 45% { transform: scale(1.45); } 100% { transform: scale(1); } }
+@keyframes opens-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 60%, transparent), 0 10px 28px rgba(0, 0, 0, 0.4); } 100% { box-shadow: 0 0 0 14px transparent, 0 10px 28px rgba(0, 0, 0, 0.4); } }
+
+/* A phone: one column, words over routes; the foot stacks its verdict over its actions. */
+@media (max-width: 699px) {
+  .opens-scroll { padding: 16px 14px 20px; }
+  .opens-content { gap: 18px; justify-items: stretch; }
+  .opens-head h2 { font-size: 20px; }
+  .opens-lines { display: none; }
+  .opens-row { flex-direction: column; gap: 10px; }
+  .opens-card, .opens-card.far { width: 100%; }
+  .opens-tier { justify-items: stretch; }
+  .opens-tier-label { padding-left: 2px; }
+  .opens-focal { width: 100%; }
+  .opens-focal-title { font-size: 19px; }
+  .opens-foot { flex-direction: column; align-items: stretch; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); max-height: 48%; overflow: auto; }
+  .opens-actions { justify-content: stretch; }
+  .opens-actions button { flex: 1; min-height: 44px; }
+  .opens-actions kbd { display: none; }
+}
+/* 200%: height is the scarce thing. A compact head, smaller cards, one line of foot where it fits. */
+@media (min-width: 700px) and (max-height: 599px) {
+  .opens-scroll { padding: 12px 16px 16px; }
+  .opens-content { gap: 14px; }
+  .opens-head h2 { font-size: 18px; }
+  .opens-tally { font-size: 12px; margin: 0; }
+  .opens-card { width: 206px; padding: 8px 10px 9px; gap: 3px; }
+  .opens-card.far { width: 190px; }
+  .opens-card-title { font-size: 13.5px; }
+  .opens-focal { padding: 10px 12px; gap: 5px; }
+  .opens-focal-title { font-size: 17px; }
+  .opens-foot { padding: 8px 14px; }
+  .opens-verdict { font-size: 13px; }
+}

@@ -9,6 +9,7 @@ import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
 import { isSample } from '../sample.ts'
 import { Deps, hasRoute, refTo, targetOf } from '../core/deps.ts'
+import { opensLine } from './opens.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -204,6 +205,8 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
       `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
+    // What finishing it releases, before anything is done (ui/opens.ts): the way into What opens up?.
+    self && opensLine(ctx, deps, self, d.copyOf ?? d.id),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
     tag(whyThisExists(ctx, st, it, () => ctx.why(d.id)), 'evidence'),
     phone() && (editing ? home : controls),

@@ -68,6 +68,8 @@ export interface Ctx {
   setHistory(productId: ProductId, open: boolean): void
   /** Follow blockers (src/ui/follow.ts): the route through item card `nodeId` on the map, across products with `across`. */
   follow(nodeId: string, across?: boolean): void
+  /** What opens up? (src/ui/opens.ts): what finishing item card `nodeId` releases and what stays blocked; again, puts it away. */
+  opens(nodeId: string): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

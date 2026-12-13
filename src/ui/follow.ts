@@ -4,7 +4,8 @@
 // selectable stops, upstream first. A panel says what to unblock first, with its evidence one click away, how each stop
 // stands ("Waiting on Design slotting") and how many commitments wait downstream. Within a product a link to another
 // team's item is a named destination ("Waits on Atlas Payments: Document ledger"), one click to travel there; Follow
-// across products draws the whole route at portfolio scale. Escape or Exit route restores the view it was opened over.
+// across products opens What opens up? (ui/opens.ts), item by item, never numbered stops on product cards (Astra 6.3
+// review 2, rank 12). Escape or Exit route restores the view it was opened over.
 // A DOM layer over the canvas, placed each frame from the renderer's boxes, as ui/why.ts is. Reduced motion: no drawing in.
 import { Deps, hasRoute, nameFrom, routeOf, type Dep, type Route } from '../core/deps.ts'
 import { horizonName } from '../core/horizon.ts'
@@ -24,8 +25,8 @@ export interface FollowHost {
   cover: boolean
   /** Card `node` where it is drawn now (itself, or the card holding it at this zoom), in stage px; null when off the map. */
   rect(node: string): Box | null
-  /** Fits the cards `nodes` in the part of the map `panel` (stage px) leaves clear: the products holding them, `across`. */
-  fit(nodes: string[], across: boolean, panel: Box): void
+  /** Fits the cards `nodes` in the part of the map `panel` (stage px) leaves clear. */
+  fit(nodes: string[], panel: Box): void
   /** The view the route was opened over, as it was: selection and place. */
   restore(): void
   /** It went or changed: the map is drawn again. */
@@ -35,7 +36,6 @@ export interface FollowHost {
 interface Open {
   host: FollowHost
   start: Dep
-  across: boolean
   route: Route
   root: HTMLElement
   svg: SVGSVGElement
@@ -47,8 +47,8 @@ interface Open {
 }
 let open: Open | null = null
 
-/** The item the route was followed from (its node id), and whether across products; null when no route is shown. */
-export const followOn = () => (open ? { node: itemId(open.start.it.id), across: open.across } : null)
+/** The item the route was followed from (its node id); null when no route is shown. */
+export const followOn = () => (open ? { node: itemId(open.start.it.id) } : null)
 
 const SVG = 'http://www.w3.org/2000/svg'
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
@@ -92,23 +92,23 @@ export function closeFollow(keep = false): boolean {
 }
 
 /**
- * Lays the route through item `start` out on the map (across products with `across`); the same route again puts it
+ * Lays the route through item `start` out on the map, within its product; the same route again puts it
  * away. Says so, and shows nothing, when nothing waits on the item and it waits on nothing open.
  */
 /** A map narrower than this, in px, gives the panel Details' place (ui/follow.css #follow.docked). */
 export const DOCK_BELOW = 700
 
-export function openFollow(host: FollowHost, start: Dep, across: boolean) {
-  if (open && open.start.it.id === start.it.id && open.across === across) { closeFollow(); return }
+export function openFollow(host: FollowHost, start: Dep) {
+  if (open && open.start.it.id === start.it.id) { closeFollow(); return }
   const keepView = !!open
   if (open) closeFollow(true)
   const deps = new Deps(host.ctx.backlog.states.values())
   const now = deps.find(start.st.product.id, start.it.id)
   if (!now || !hasRoute(deps, now)) { host.ctx.notice(`"${start.it.title}" waits on nothing open, and nothing open waits on it.`); return }
-  const route = routeOf(deps, now, across)
+  const route = routeOf(deps, now, false)
   // A cycle has no first item to unblock (the server refuses one; a race between two products could still leave one).
   if (!route.first.length) { host.ctx.notice(`"${start.it.title}" waits on work that waits on it: there is no first item to unblock.`); return }
-  const root =h('div', { id: 'follow', class: across ? 'across' : '', 'data-node': itemId(now.it.id) })
+  const root = h('div', { id: 'follow', 'data-node': itemId(now.it.id) })
   const lines = svg('svg', { class: 'follow-map', 'aria-hidden': 'true' })
   const stops = h('div', { class: 'follow-stops' })
   const panel = h('section', { class: 'follow-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'follow-first' })
@@ -124,12 +124,12 @@ export function openFollow(host: FollowHost, start: Dep, across: boolean) {
   }
   host.stage.classList.add('follow-open')
   if (reduced()) root.classList.add('still')
-  open = { host, start: now, across, route, root, svg: lines, panel, stops, raf: 0, last: '', back: keepView ? null : document.activeElement as HTMLElement | null }
+  open = { host, start: now, route, root, svg: lines, panel, stops, raf: 0, last: '', back: keepView ? null : document.activeElement as HTMLElement | null }
   fill(open)
   const o = open
   const frame = () => { if (open !== o) return; place(o); o.raf = requestAnimationFrame(frame) }
   frame()
-  host.fit(fitNodes(route), across, panelBox(o))
+  host.fit(fitNodes(route), panelBox(o))
   panel.querySelector<HTMLElement>('#follow-first')?.focus({ preventScroll: true })
   host.changed()
 }
@@ -140,10 +140,10 @@ export function refreshFollow() {
   const o = open
   const deps = new Deps(o.host.ctx.backlog.states.values())
   // The start finished (its route's first item marked done): the route goes on from the stop that waited on it.
-  const from = [o.start, ...o.route.stops.map(s => s.dep)].map(d => deps.find(d.st.product.id, d.it.id)).find(d => d && d.it.status === 'open' && hasRoute(deps, d) && routeOf(deps, d, o.across).first.length)
+  const from = [o.start, ...o.route.stops.map(s => s.dep)].map(d => deps.find(d.st.product.id, d.it.id)).find(d => d && d.it.status === 'open' && hasRoute(deps, d) && routeOf(deps, d, false).first.length)
   if (!from) { closeFollow(true); o.host.ctx.notice('Nothing on that route waits any more.'); return }
   o.start = from
-  o.route = routeOf(deps, from, o.across)
+  o.route = routeOf(deps, from, false)
   o.last = ''
   fill(o)
 }
@@ -166,7 +166,7 @@ function fill(o: Open) {
   const first = route.first[0]
   const said = saidOf(first.st.sources, first.it.evidence)
   const latest = said.at(-1)
-  const product = home ? first.st.product.name : 'across products'
+  const product = first.st.product.name
   const affected = affectedWords(route)
   const rows = route.stops.map((s, k) => h('li', { class: `follow-row s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}`, style: `--i: ${k}` },
     h('button', { type: 'button', class: 'follow-go', 'data-node': itemId(s.dep.it.id), 'data-stop': k + 1, onclick: () => select(s.dep) },
@@ -174,7 +174,7 @@ function fill(o: Open) {
       h('span', { class: 'follow-what' },
         h('span', { class: 'follow-name' }, home && s.dep.st.product.id === home ? s.dep.it.title : `${s.dep.st.product.name}: ${s.dep.it.title}`),
         h('span', { class: 'follow-state' }, stopWords(route, k), ` · ${horizonName(s.dep.it.horizon)}`)))))
-  // A link leaving the product: a named destination, one click to travel there; and the whole route across, on request.
+  // A link leaving the product: a named destination, one click to travel there; and what opens up across teams, item by item.
   const beyond = route.beyond.map(b => h('li', null, h('button', { type: 'button', class: 'follow-beyond', 'data-node': itemId(b.other.it.id), 'data-way': b.way,
     onclick: () => { closeFollow(true); ctx.fly(itemId(b.other.it.id)) } },
     h('span', { class: 'follow-way' }, `${b.stop.it.title} ${b.way === 'waits' ? 'waits on' : 'blocks'}`), h('span', { class: 'follow-dest' }, `${b.other.st.product.name}: ${b.other.it.title}`), h('span', { 'aria-hidden': 'true' }, ' ↗'))))
@@ -193,7 +193,7 @@ function fill(o: Open) {
       beyond.length ? h('div', { class: 'follow-out' },
         h('div', { class: 'label' }, 'Other teams'),
         h('ul', { class: 'plain' }, ...beyond),
-        h('button', { type: 'button', class: 'quiet', 'data-act': 'follow-across', onclick: () => openFollow(host, o.start, true) }, 'Follow across products')) : null))
+        h('button', { type: 'button', class: 'quiet', 'data-act': 'follow-across', onclick: () => ctx.opens(itemId(o.start.it.id)) }, 'What opens up across teams →')) : null))
 }
 
 /** Lays the veil, its holes, the route and its stops over the cards where they are drawn now. */

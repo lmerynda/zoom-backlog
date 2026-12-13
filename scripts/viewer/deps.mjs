@@ -20,7 +20,7 @@ export default async function (t) {
     await press(page, phone, '#details [data-act="follow"]')
     await wait(page)
     const on = await follow(page)
-    t.check(`deps ${size}: Follow blockers lays the route out from the item`, on?.node === 'i:sync-retry' && on.across === false, JSON.stringify(on))
+    t.check(`deps ${size}: Follow blockers lays the route out from the item`, on?.node === 'i:sync-retry', JSON.stringify(on))
     const pane = await page.evaluate(() => document.documentElement.dataset.pane ?? 'map')
     t.check(`deps ${size}: the route shows on the map, a 200% Details pane giving way to it`, pane === 'map', pane)
     const panel = (await page.locator('.follow-panel').innerText()).replace(/\s+/g, ' ')
@@ -97,7 +97,8 @@ export default async function (t) {
     await wait(page, 1200)
     t.check(`deps ${size}: the marker travels to the item it names`, (await sel(page)) === 'i:sync-queue', await sel(page))
     await page.context().close()
-    // Followed from Ledgerly: the link leaving the product is a named destination; across products the whole route.
+    // Followed from Ledgerly: the link leaving the product is a named destination; across teams What opens up? names
+    // every item (ui/opens.ts), never numbered stops on product cards (Astra 6.3 review 2, rank 12).
     const p2 = await t.open(size, '?in=h:ledgerly:week&at=i:tpl')
     await press(p2, phone, '#details [data-act="follow"]')
     await wait(p2)
@@ -105,8 +106,9 @@ export default async function (t) {
     t.check(`deps ${size}: within Ledgerly the route names where it leaves the product`, out.includes('Email templates for invoices waits on') && out.includes(`Harbor Notes: ${FIRST}`), out)
     await press(p2, phone, '[data-act="follow-across"]')
     await wait(p2, 1200)
-    const across = await follow(p2), text = (await p2.locator('.follow-panel').innerText()).replace(/\s+/g, ' ')
-    t.check(`deps ${size}: Follow across products draws the whole route at portfolio scale`, across?.across === true && text.includes(`Harbor Notes: ${FIRST}`) && (await t.here(p2)).join() === '', JSON.stringify([across, await t.here(p2)]))
+    const across = await p2.evaluate(() => window.__zb.opens()), text = (await p2.locator('#opens').innerText()).replace(/\s+/g, ' ')
+    t.check(`deps ${size}: across teams the chain is What opens up?, each item by its name, the route put away`, across?.node === 'i:tpl' && (await follow(p2)) === null
+      && text.includes(FIRST) && text.includes('Harbor Notes') && (await p2.locator('.follow-stop').count()) === 0, JSON.stringify([across, text.slice(0, 200)]))
     await t.shot(p2, `deps-${size}-across`)
     await p2.context().close()
   }

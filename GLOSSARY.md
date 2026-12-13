@@ -11,7 +11,8 @@
 - **Decision trail**: why a card exists: the quotes it rests on in the order they were said, with their speakers, then
   what the change log did with it. Read backwards, a cited line's **references**: every item and goal it supports.
 - **Commitment**: where an item is planned (a horizon). The trail compares what each quote said with what each change
-  set and where the item is now.
+  set and where the item is now, each in its own voice: **said** (a quote naming its quarter outright), **interpreted**
+  (a horizon read out of a quote's relative words, "this sprint" as This week) and **recorded** (set by a change).
 - **Footprint**: every item and goal citing one source, lit on the map from the product's Material.
 - **Timeline**: a product's columns as the map draws them, time left to right: the **Now group** (This week and This
   month), the **quarter axis** (every quarter from the next to the last scheduled; an empty one between is a **gap**,
@@ -42,7 +43,11 @@
   playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
   in what was completed, committed and left outstanding.
 - **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
-  waiting on them, upstream first; within a product, or **across products** on request.
+  waiting on them, upstream first, within the item's product. Across products the chain is What opens up?.
+- **What opens up?**: the consequence of finishing one item, shown before anything changes: the map recedes and the
+  items concerned stand out of it by name, each with its team's mark. Its **immediate release** is the open items that
+  wait on nothing else open once it is finished ("Ready if finished", then "Ready now" once it is done); the rest of
+  its **downstream** still waits, each naming on what.
 - **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week
   and This month items) wait on, then other blocked work, ended plans, the groomer's changes since the last visit and
   material not yet groomed.
