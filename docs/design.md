@@ -445,7 +445,8 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   an open item and half elsewhere: full is laid over the map at the map's size as it was, so nothing under it is
   fitted again, the item keeps every quote it drew (no "1 quote is in Details" swap), and folding it shows the item
   exactly as it was; half resizes the map to the strip above it, the selection fitted there. On a phone Details puts
-  an item's evidence ("Why this exists") before Rename, the sheet reading as the card's continuation. Changes in the
+  an item's evidence ("Why this exists") before Rename, the sheet reading as the card's continuation; pressing Rename brings
+  the field up under the card's name with its Save and Cancel beside it, in sight, and Cancel puts Rename back under the evidence. Changes in the
   bar is the sheet on its Changes tab (pressed again, it folds). The reader fills the screen, its text at 17 px with
   1.6 line height, and keeps "‹ Back to <the card it was opened from>" at its foot. No minimap; touch targets 44 px.
   `src/ui/layout.ts` moves the buttons, ids kept.

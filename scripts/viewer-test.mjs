@@ -167,11 +167,13 @@ try {
 
     // K2: a double-click on an open container's header band goes into that container (an epic open in its column).
     {
-      const p = await open4({ width: 1920, height: 1080 }, '?in=h:harbor:week')
-      const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
-      const open = await p.evaluate(() => window.__zb.open('i:e-sync'))
+      // Every card of a product is one size across its timeline (Astra 6.3 flaw 3), so a column landed on no longer opens
+      // its epics; the open container here is This week, open in its product.
+      const p = await open4({ width: 1920, height: 1080 }, '?in=p:harbor')
+      const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      const open = await p.evaluate(() => window.__zb.open('h:harbor:week'))
       await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest(p)
-      check('K2 a double-click on an open epic\'s header band goes into the epic', open > 0.9 && (await p.evaluate(() => window.__zb.here())).at(-1) === 'i:e-sync', `open ${open.toFixed(2)}, here ${(await p.evaluate(() => window.__zb.here())).join(' > ')}`)
+      check('K2 a double-click on an open column\'s header band goes into the column', open > 0.9 && (await p.evaluate(() => window.__zb.here())).at(-1) === 'h:harbor:week', `open ${open.toFixed(2)}, here ${(await p.evaluate(() => window.__zb.here())).join(' > ')}`)
       await p.context().close()
     }
 
@@ -231,7 +233,10 @@ try {
       await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter')
       const landed = await p.waitForFunction(() => window.__zb.settled() && window.__zb.here().at(-1) === 'p:harbor', null, { timeout: 4000 }).then(() => true, () => false)
       const n = await p.evaluate(() => window.__resizes)
-      check('K7 320: a product picked in Search lands read by width, the stage resized a few times, not on every frame', landed && n <= 6 && (await atProduct(p, 'p:harbor')).wide, `${landed} after ${n} resizes`)
+      // Read by width, a product lands on its leading window (Astra 6.3 flaw 3, design.md "leadWidth"): its left edge
+      // and top on the map, This week whole across it, the rest of the timeline past the right edge (at 320, This week alone).
+      const lead = await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), w = window.__zb.cardRect('h:harbor:week'), s = document.getElementById('stage'); return { ok: r[0] >= -0.5 && r[1] >= -0.5 && r[1] <= 40 && w[0] >= 0 && w[0] + w[2] <= s.clientWidth + 0.5 && w[2] >= 0.7 * s.clientWidth, r: r.map(Math.round), w: w.map(Math.round) } })
+      check('K7 320: a product picked in Search lands on its leading window, the stage resized a few times, not on every frame', landed && n <= 6 && lead.ok, `${landed} after ${n} resizes ${JSON.stringify(lead)}`)
       await p.context().close()
     }
     {
@@ -731,7 +736,9 @@ try {
     await ad.mouse.move(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
     for (let k = 0; k < 40 && !(await ad.evaluate(() => window.__zb.here())).includes('p:harbor'); k++) { await ad.mouse.wheel(0, -200); await ad.waitForTimeout(100) }
     await ad.waitForFunction(() => window.__zb.settled()); await ad.waitForTimeout(600)
-    check('E25 a wheel zoom alone updates the address once it settles', (await search()).includes('in=p:harbor'), await search())
+    // The wheel may carry on past the product into the column under the pointer: the address names wherever it settled.
+    const wheeled = await ad.evaluate(() => window.__zb.here())
+    check('E25 a wheel zoom alone updates the address once it settles', wheeled.includes('p:harbor') && (await search()).includes(`in=${wheeled.at(-1)}`), `${await search()} at ${wheeled.join(' > ')}`)
     // Fit inside a product shows the product, then everything (K1).
     await ad.locator('#zoom-fit').click()
     await still()
@@ -856,7 +863,9 @@ try {
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
     // Round three (C1): the columns sit side by side, tops aligned, each as tall as its own cards.
-    check('product level: horizons are columns side by side with their tops aligned', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every((c, k) => Math.abs(c[1] - r[0][1]) < 0.5 && (k === 0 || c[0] > r[k - 1][0] + r[k - 1][2])) }))
+    // Astra 6.3 flaw 3: the product is a timeline. This week and This month are the Now group, stacked as a block at its
+    // left; Later is on the shelf, right of that block.
+    check('product level: the Now group stacks This week over This month at the left, Later to their right', await page.evaluate(() => { const [w, m, l] = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return Math.abs(w[0] - m[0]) < 0.5 && m[1] > w[1] + w[3] && l[0] > Math.max(w[0] + w[2], m[0] + m[2]) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -935,8 +944,10 @@ try {
     const prod = await at({ width: 1440, height: 900 }, 'in=p:harbor')
     // R12: at 1440 with the dock every column, Later's four cards and Done included, is open at the product's fit,
     // its cards' titles read at 11 px or more (round one's were about 9), and Done says how many items it holds.
-    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].map(id => window.__zb.open(id)))
-    check('R12 1440: every column of the product is open at its fit, Later and Done included', opens.every(v => v > 0.99), opens.map(v => v.toFixed(2)).join())
+    // Done is a history layer folded to its count (Astra 6.3 proposal B): no cards to open until it is gone into.
+    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later'].map(id => window.__zb.open(id)))
+    const doneKids = await prod.evaluate(() => window.__zb.children('d:harbor').length)
+    check('R12 1440: every column of the product is open at its fit, Later included, and Done is folded', opens.every(v => v > 0.99) && doneKids === 0, `${opens.map(v => v.toFixed(2)).join()} / Done holds ${doneKids} cards`)
     // Each card's title by the size its column draws it; a column of five (the stack's most) draws them at about 8.8 px.
     const titles = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].flatMap(col => {
       const kids = window.__zb.children(col), shown = window.__zbText()
@@ -1058,7 +1069,10 @@ try {
     const zoom = await box(phone, '#zoomctl')
     // Round nine P1: Fit lives in the sheet's top row, beside its Map button, never on the map.
     const dockBox = await box(phone, '#dock')
-    check('the zoom buttons sit in the open sheet\'s top row, off the map', zoom.y >= dockBox.y && zoom.y + zoom.h <= dockBox.y + 60, JSON.stringify(zoom))
+    // The open sheet's top 22 px are its drag handle (Astra 6.3 proposal H); its top row is under it.
+    check('the zoom buttons sit in the open sheet\'s top row, off the map', zoom.y >= dockBox.y && zoom.y + zoom.h <= dockBox.y + 22 + 60, JSON.stringify({ zoom, sheet: dockBox.y }))
+    // The portfolio's products are folded under its weekly brief (Astra 6.3 proposal A): unfolded, they are its Inside.
+    await phone.locator('#details .brief-inside summary').tap()
     await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     // A product named outright is the place (round four K7): on a phone it lands read by width (round eight), and the
     // sheet lists its horizons; This week from there lands on that column.
@@ -1094,7 +1108,9 @@ try {
     await phone.locator('[data-act="close-reader"]').tap()
     await phone.reload()
     await phone.waitForFunction(() => window.__zb?.ready())
-    check('the welcome does not come back', await phone.locator('#welcome').isHidden())
+    // The same line may now teach a gesture once, when it is useful (Astra 6.3 proposal J): a lesson, never the welcome.
+    const back = await phone.evaluate(() => { const w = document.getElementById('welcome'); return { on: !!w && w.getClientRects().length > 0, hint: !!w?.classList.contains('hint'), text: w?.textContent ?? '' } })
+    check('the welcome does not come back', !back.on || back.hint, JSON.stringify(back))
     await phone.context().close()
 
     const small = await sized({ width: 320, height: 568 }, true)
@@ -1111,10 +1127,14 @@ try {
     await short.waitForFunction(() => window.__zb.settled())
     check('K2 200% zoom: the item lands whole, its open face clear of the stage\'s edge and the Fit button', await wholeInClear(short, 'i:sync-queue') && (await short.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length >= 1, JSON.stringify(await short.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
     check('K6 200% zoom: only Fit stays on the map', await short.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].map(i => document.getElementById(i).offsetWidth > 0).join()) === 'false,false,true')
-    const crumbs =await short.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => [b.textContent, b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth]))
-    check('200% zoom: the last two crumbs are whole, the rest fold', crumbs.length === 2 && crumbs.every(c => c[1]), JSON.stringify(crumbs))
-    check('200% zoom: no minimap; Details gets the dock, Changes behind its tab', await short.evaluate(() =>
-      !document.getElementById('minimap').offsetHeight && !document.getElementById('panel-log').offsetHeight && document.getElementById('panel-details').offsetHeight > 250))
+    // The 200% top bar is one row, the place beside the tools (Astra 6.3 proposal I): the parent folds into "…" and a place
+    // too long for the strip ends in an ellipsis inside it, never clipped mid-letter at its edge.
+    const crumbs = await short.evaluate(() => { const strip = document.getElementById('crumbs').getBoundingClientRect(); return [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => [b.textContent, b.classList.contains('folded') || b.scrollWidth <= b.clientWidth || getComputedStyle(b).textOverflow === 'ellipsis', b.getBoundingClientRect().right <= strip.right + 0.5]) })
+    check('200% zoom: the last two crumbs show, the parent folded where the place needs the room, the place ending inside the strip', crumbs.length === 2 && crumbs.every(c => c[1] && c[2]), JSON.stringify(crumbs))
+    // Astra 6.3 proposal I: one pane at a time. The map has the whole width; Details and Changes are panes of the bottom bar.
+    check('200% zoom: no minimap; the map the whole width, Details and Changes panes of the bottom bar', await short.evaluate(() =>
+      !document.getElementById('minimap').offsetHeight && Math.abs(document.getElementById('stage').getBoundingClientRect().width - innerWidth) < 1 && (document.documentElement.dataset.pane ?? 'map') === 'map'
+      && !!document.querySelector('#modebar [data-pane="details"]')?.offsetWidth && !!document.querySelector('#modebar [data-pane="log"]')?.offsetWidth))
     check('200% zoom: nothing runs off screen', await noOverflow(short))
     // A link's chip at the map's edge keeps out from under the Fit button and off the open item's words
     // (test/zoom/chips.test.ts slides one along the bottom edge out from under Fit).
@@ -1134,6 +1154,9 @@ try {
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
+    // At 200% Details is a pane of its own (Astra 6.3 proposal I), and the portfolio's products are folded under its brief.
+    await short.locator('#modebar [data-pane="details"]').click()
+    await short.locator('#details .brief-inside summary').click()
     await short.locator('#details .inside button', { hasText: 'Harbor Notes' }).click()
     await short.waitForFunction(() => window.__zb.settled()); await short.waitForTimeout(300)
     const k7 = await short.evaluate(() => ({ crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.textContent, details: document.querySelector('#details .title')?.textContent, here: window.__zb.here().at(-1), sel: window.__zb.selected() }))
@@ -1176,7 +1199,9 @@ try {
       return [tr.getBoundingClientRect().left, rr.getBoundingClientRect().left, r.getBoundingClientRect().height]
     })
     check('Rename starts on the text column of the title and is 44 px tall', Math.abs(col[0] - col[1]) <= 1 && col[2] >= 44, col.join())
-    const renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
+    // On a phone the item's evidence comes before Rename (Astra 6.3 proposal H): it is scrolled to before it is measured.
+    await small.locator('#details [data-act="edit-title"]').scrollIntoViewIfNeeded()
+    let renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
     const titleWas = await small.locator('#details .title').innerText()
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill('A draft a second tap keeps')
@@ -1184,12 +1209,23 @@ try {
     check('P5 320: while editing, Save and Cancel stand in for Rename, each a 44 px target', sc.every(r => r && r[0] >= 44 && r[1] >= 44) && (await small.locator('#details [data-act="edit-title"]').count()) === 0, JSON.stringify(sc))
     await small.locator('#details [data-act="cancel-title"]').tap()
     check('P5 320: Cancel brings Rename back with the title unchanged', (await small.locator('#details [data-act="edit-title"]').count()) === 1 && (await small.locator('#details .title').innerText()) === titleWas, await small.locator('#details .title').innerText())
+    await small.locator('#details [data-act="edit-title"]').scrollIntoViewIfNeeded()
+    renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill('A draft a second tap keeps')
-    // The old bug: a second tap on the spot Rename held threw the draft away. Now Save sits there and keeps it.
+    // The old bug: a second tap on the spot Rename held threw the draft away. On a phone Rename waits under the evidence
+    // (Astra 6.3 proposal H), so the field and its Save and Cancel come up together under the card's name, in sight: a
+    // second tap where Rename was keeps the draft, and Save beside the field saves it.
+    const saveBox = await small.locator('#details [data-act="save-title"]').boundingBox(), fieldBox = await small.locator('#details .title-input').boundingBox()
+    check('P5 320: while renaming, Save stands in sight under the field', saveBox.y >= fieldBox.y + fieldBox.height - 1 && saveBox.y + saveBox.height <= 568 && saveBox.y - (fieldBox.y + fieldBox.height) < 80, JSON.stringify({ saveBox, fieldBox }))
     await small.touchscreen.tap(renameAt.x + renameAt.width / 2, renameAt.y + renameAt.height / 2)
+    await small.waitForTimeout(600)
+    // Where Rename was is Save's edge or the card's words: the draft is saved or still in the field, never dropped.
+    const kept = await small.evaluate(() => document.querySelector('#details .title-input')?.value ?? document.querySelector('#details .title')?.textContent)
+    check('P5 320: a second tap where Rename was never drops the draft', kept === 'A draft a second tap keeps', String(kept))
+    if (await small.locator('#details [data-act="save-title"]').count()) await small.locator('#details [data-act="save-title"]').tap()
     await small.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'A draft a second tap keeps', null, { timeout: 5000 }).catch(() => {})
-    check('P5 320: a second tap where Rename was saves the draft, never drops it', (await small.locator('#details .title').innerText()) === 'A draft a second tap keeps', await small.locator('#details .title').innerText())
+    check('P5 320: Save keeps the draft', (await small.locator('#details .title').innerText()) === 'A draft a second tap keeps', await small.locator('#details .title').innerText())
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill(titleWas)
     await small.locator('#details [data-act="save-title"]').tap()
