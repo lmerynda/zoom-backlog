@@ -5,7 +5,7 @@ import { buildBacklog, horizonNodeId, itemId, productNodeId, type Backlog, type 
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from './zoom/camera.ts'
-import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
+import { CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_NAME_PX, COLUMN_NAME_UNITS, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowedPlace, heldOver, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, holdScroll, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
@@ -44,7 +44,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 /** A laid-out backlog: the model's tree with its cards placed. */
 type Build = { backlog: Backlog; world: World }
-type Builds = { flat: Build; read: Build | null; open: Build | null }
+type Builds = { flat: Build; inside: Build | null; read: Build | null; open: Build | null }
 /** A view as its centre in world units and its zoom. */
 type View3 = [number, number, number]
 
@@ -76,7 +76,7 @@ const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
 class App implements Ctx {
   /** The backlog the map shows: the model laid out as the portfolio or as products read by width (useBuild). */
-  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded')
+  backlog: Backlog = buildBacklog([], new Map(), today(), null, 'folded', false)
   /** The latest model, its products as landscape cards: what the next layout lays out (relayout). */
   private model: Backlog = this.backlog
   /**
@@ -286,7 +286,7 @@ class App implements Ctx {
     const states = await Promise.all(list.map(s => api.product(s.product.id)))
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
-    this.model = buildBacklog(list.map(s => s.product), map, today(), null, 'folded')
+    this.model = buildBacklog(list.map(s => s.product), map, today(), null, 'folded', false)
     await this.relayout(first)
     this.$empty()
   }
@@ -304,7 +304,7 @@ class App implements Ctx {
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.model.states).set(id, st)
     const products = this.model.products.map(p => (p.id === id ? st.product : p))
-    this.model = buildBacklog(products, states, today(), null, 'folded')
+    this.model = buildBacklog(products, states, today(), null, 'folded', false)
     // The selection and the place holding it, by id, before the change is laid out: a change made elsewhere may move it out.
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
@@ -445,11 +445,14 @@ class App implements Ctx {
         // reads products by width lays them out a second time, each tall, its columns stacked to that width.
         const { grid, read } = this.layoutShape()
         this.grid = grid; this.read = read
-        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded') : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open') : null
-        const [local, tallLocal, openLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null])
+        // A desktop lays its products out a second time too, each shaped to its timeline (model.ts buildBacklog, fitted): the
+        // portfolio keeps its landscape cards, and the product gone into is as tall as its columns, no taller.
+        const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded', true) : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open', true) : null
+        const inside = read ? null : buildBacklog(bl.products, bl.states, today(), null, 'folded', true)
+        const [local, tallLocal, openLocal, insideLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null, inside ? runLayout(layoutJobs(inside.tree, grid)) : null])
         if (bl !== this.model) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
-        this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, read: build(tall, tallLocal), open: build(open, openLocal) }, first)
+        this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, inside: build(inside, insideLocal), read: build(tall, tallLocal), open: build(open, openLocal) }, first)
         first = false
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
@@ -458,7 +461,7 @@ class App implements Ctx {
 
   /** Swaps new layouts in, the view staying in the one it was in (the portfolio's, or products read by width) where it can. */
   private swap(builds: Builds, first: boolean) {
-    const was = this.builds?.open?.backlog === this.backlog ? builds.open : this.builds?.read?.backlog === this.backlog ? builds.read : null
+    const was = this.builds?.open?.backlog === this.backlog ? builds.open : this.builds?.read?.backlog === this.backlog ? builds.read : this.builds?.inside?.backlog === this.backlog ? builds.inside : null
     this.builds = builds
     const { backlog: bl, world } = was ?? builds.flat
     const old = this.renderer.tree ? { tree: this.renderer.tree, world: this.world, here: this.where(), data: this.renderer.data, selected: this.renderer.selected } : null
@@ -582,7 +585,8 @@ class App implements Ctx {
 
   /** The layout card `target` is read in (ensureFor), or null on a map that reads no product by width. */
   private buildFor(target: number): Build | null {
-    const { flat, read, open } = this.builds ?? {}
+    const { flat, inside, read, open } = this.builds ?? {}
+    if (flat && inside) return target <= 0 ? flat : inside
     if (!flat || !read || !open) return null
     return target <= 0 ? flat : this.openEpic(target) > 0 ? open : read
   }
@@ -1316,7 +1320,10 @@ class App implements Ctx {
     // epicCard): by width each is never smaller than the landing one level up (it is narrower), never wider than the
     // map, and its cards read larger than on the product (not a whole column's fit: a 181 px strip with 11 px names at 320).
     const product = this.chain(i)[1] ?? 0
-    if (product > 0 && t.nodes[product].size && t.children[i].length) {
+    if (product > 0 && t.nodes[product].size && t.children[i].length && this.builds?.read) {
+      // A product's timeline lands on its leading window (zoom/timeline.ts leadSpan): its first columns from the Now group
+      // on, as many as read across the map, the rest past its right edge to page to.
+      if (i === product) card[2] = this.leadWidth(i, stage)
       const z = fitZoom(card[2], 0, stage, PRODUCT_FILL), across = stage.clear.filter(a => a[2] * PRODUCT_FILL >= card[2] * z - 1e-6), v = diveView(card, { ...stage, clear: across }, PRODUCT_FILL, z, z)
       // A column on a short map that is no phone (200%) whose first two cards would not show under its head lands smaller,
       // from the clear area's top left corner, until they do, its names about 22 px (logic.ts shortColumnZoom); the column
@@ -1349,6 +1356,24 @@ class App implements Ctx {
     }
     const across = stage.clear.filter(a => a[2] - 12 >= card[2] * z - 1e-6)
     return { node: i, view: band(diveView(card, { ...stage, clear: across }, 1, z, z)) }
+  }
+
+  /**
+   * The world width of product i's leading window on a map read by width (zoom/timeline.ts leadSpan): from its left edge
+   * to the end of as many of its first row's columns, up to the read shape's `across`, as draw their names at
+   * COLUMN_NAME_PX and their cards' names at CARD_NAME_PX across PRODUCT_FILL of the clear width; one at least.
+   */
+  private leadWidth(i: number, stage: Stage): number {
+    const t = this.backlog.tree, [x, , w] = this.rectOf(i), clearW = Math.max(0, ...stage.clear.map(a => a[2]))
+    const row = t.children[i].filter(c => t.nodes[c].cell?.[1] === 0).sort((a, b) => this.rectOf(a)[0] - this.rectOf(b)[0])
+    const gap = row.length > 1 ? this.rectOf(row[1])[0] - this.rectOf(row[0])[0] - this.rectOf(row[0])[2] : 0
+    const end = (n: number) => Math.min(w, this.rectOf(row[n - 1])[0] + this.rectOf(row[n - 1])[2] + gap - x)
+    const most = Math.min(row.length, this.read?.across ?? Infinity)
+    for (let n = most; n > 1; n--) {
+      const z = (clearW * PRODUCT_FILL) / end(n), u = Math.min(...row.slice(0, n).map(c => (this.rectOf(c)[2] * z) / t.nodes[c].size![0]))
+      if (u * COLUMN_NAME_UNITS >= COLUMN_NAME_PX && u * CARD_NAME_UNITS >= CARD_NAME_PX) return end(n)
+    }
+    return row.length ? end(1) : w
   }
 
   /**

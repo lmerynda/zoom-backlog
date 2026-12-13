@@ -2,7 +2,7 @@
 // in a worker, then gutter routes for the level's edges. Dropped: aspect tries, lanes, coupling.
 // Added: fixed cells (a product's horizons in one row).
 import ElkModule, { type ELK as ElkInstance, type ElkNode } from 'elkjs/lib/elk.bundled.js'
-import { CARD_H, CARD_W, GUTTER, gridPlace, type LayoutJob, type LocalLayout } from './layout.ts'
+import { CARD_H, CARD_W, GUTTER, placeCells, type LayoutJob, type LocalLayout } from './layout.ts'
 import { ChannelGrid } from './route.ts'
 
 const elk = new (ElkModule as unknown as new () => ElkInstance)()
@@ -33,7 +33,7 @@ async function layoutAll(jobs: LayoutJob[]): Promise<LocalLayout[]> {
   packed.forEach((job, n) => elkOf.set(job.id, g.children![n]))
   return jobs.map(job => {
     let pos: number[], w: number, h: number
-    if (job.cells) ({ pos, w, h } = gridPlace(job.cells, job.sizes, job.gap))
+    if (job.cells) ({ pos, w, h } = placeCells(job.cells, job.sizes, job.gap, job.block))
     else {
       const c = elkOf.get(job.id)!
       const at = new Map(c.children!.map(k => [k.id, k]))
