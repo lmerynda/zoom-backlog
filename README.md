@@ -6,7 +6,8 @@ This week / This month / Later, into epics and items, and down to the transcript
 change, the groomer's or yours, is in the change log with one-click Undo; a groom pass reads as one card you can replay
 on the map. Every commitment shows why it exists: the quotes it rests on in the order they were said, and what the log
 did with it since; W lays that trail out on the map, and in a transcript each cited line shows the items and goals it
-shaped.
+shaped. On a phone a bottom bar under the thumb holds Back, Map, Plan (the place as a page to scroll, in step with the
+map) and Changes; at 200% zoom one pane at a time (Map, Details, Evidence, Edit, Changes) gives reading the room.
 
 - Run: `npm install`, `npx vite build`, then `BACKLOG_DATA=<data folder> node server/main.ts` (port 5190, or `PORT`).
   The data folder lives outside the repo: transcripts are private. This repo holds source only; how and where it is

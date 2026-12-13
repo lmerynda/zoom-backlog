@@ -352,18 +352,53 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
   dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
-- Phones (below 700 px wide): the map takes the whole width; the dock is a sheet at the foot, folded to a grip that
-  names what Details shows and opening to half the screen with Details and Changes as two tabs (the grip folds to
-  a Map button beside them, so the card is named once, in Details); the bar is one row
-  of Search, ? and More (Back, Forward, Add material, New product) and, below 900 px, a second row for the place;
-  the reader fills the screen; no minimap; touch targets 44 px. `src/ui/layout.ts` moves the buttons, ids kept.
+- Phones (below 700 px wide; Astra 6.3, proposal H, ranks 9 and 17, flaw 6): the map takes the whole width. Under
+  it a bottom bar, under the thumb: Back at its left end, then Map, Plan and Changes, and Add material as a filled +
+  at its right (its name stays "Add material"); the top bar is one row of Search, ? and More (Forward, New product)
+  and, below 900 px, a second row for the place. Above the bottom bar the dock is a sheet with three heights: folded to
+  a grip that names what Details shows, half (`min(50dvh, 100dvh - 330px)`, so a 320 x 568 map keeps about 180 px),
+  and full. It is dragged by its handle, its folded grip or its tab row (a tap stays a tap under 8 px; let go, it rests
+  at the nearest height, a flick going on the way it was thrown); the handle is also a button (Enter, arrows). Open,
+  Details and Changes are two tabs and the grip folds to a Map button beside them. The grip opens the sheet full over
+  an open item and half elsewhere: full is laid over the map at the map's size as it was, so nothing under it is
+  fitted again, the item keeps every quote it drew (no "1 quote is in Details" swap), and folding it shows the item
+  exactly as it was; half resizes the map to the strip above it, the selection fitted there. On a phone Details puts
+  an item's evidence ("Why this exists") before Rename, the sheet reading as the card's continuation. Changes in the
+  bar is the sheet on its Changes tab (pressed again, it folds). The reader fills the screen, its text at 17 px with
+  1.6 line height, and keeps "‹ Back to <the card it was opened from>" at its foot. No minimap; touch targets 44 px.
+  `src/ui/layout.ts` moves the buttons, ids kept.
+- Plan (`src/ui/plan.ts`, a phone's bottom bar): the place read as a page that scrolls down, laid over the map and the
+  sheet, which stay as they were behind it. It reads the card Details reads (the selection, else the place), so it and
+  the map never disagree: a tap on a row selects that card on the map and flies there behind the page (a step Back
+  returns from), Map then shows it, and Back on the map (or a move there) changes what Plan reads. The portfolio's page
+  is its weekly brief and its products (each its symbol, week goal, blocked count, an ended plan). A product's page is
+  its This week: the window (or "Plan ended 6 Dec"), the goal large, "3 items · 0 blocked" and "View month →", its
+  items grouped under their epics (each epic's done of all, a way to its card in this column), each row its name, what
+  it waits on (amber) or blocks, and its quotes counted ("❝ 2"); then "Also in This month": the same epics' items
+  there. A column's page is the same for its horizon; an epic's, its items by horizon in time order, then Done and its
+  evidence; an item's, its summary, Waits on and Blocks, its evidence as the trail's quote cards (a tap opens the
+  reader), Show on map and Edit in Details. A swipe across a page (60 px, mostly sideways) goes to the column beside it
+  in time order (the product's page counts as This week). Under the page a strip of the place's neighbours, each a tap:
+  the portfolio's products by symbol, a product's columns in time order sized by what they hold, the page's lit.
+- 200% zoom (a window 700 px wide or more and under 600 px tall, 720 x 450 CSS px; Astra 6.3, proposal I, rank 12,
+  flaw 7): one pane at a time, switched from a bottom bar of Map, Details, Evidence, Edit and Changes. Map has the
+  whole width: no inspector beside it repeating the card's name and summary. Details, Evidence, Edit and Changes each
+  lie over the map at its full width (never resizing it, so going back shows the map as it was), their text in one
+  column of at most 660 px at 15 px, scrolled down plainly: Details is the whole card as the desktop dock has it;
+  Evidence its quotes, trail and material alone, to read; Edit its controls alone (Rename, Mark done, Drop, Horizon,
+  Add material, Move product), each under the card's name. Evidence or Edit is off where the card has none. A pane takes focus on its
+  heading; Escape in it (a field's own Escape, and a lit footprint or a laid-out trail, first) returns to Map with
+  focus on the map, whose keys work as ever. The Undo notice of a change made in a pane shows in that pane. The top
+  bar is one row, the place beside the tools (Forward and New product in More), so the portfolio's last row and every
+  card's foot fit.
 - The map buttons (+, − and Fit) sit on the map's foot only on a map 800 px wide or more. On a narrower map every
   corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
   grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
   toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
   map is ever under it.
-- Short or narrow screens (200% zoom, below 600 px tall): Details and Changes are tabs so Details gets the dock,
-  no minimap, and the breadcrumbs keep the last two names on one line, a long one ending in "…", and fold the rest into "…".
+- Short or narrow screens (phones, 200% zoom, below 600 px tall): no minimap, and the breadcrumbs keep the last two
+  names on one line, a long one ending in "…", and fold the rest into "…". The map's fits leave out a dock laid over
+  the whole map (a phone's full or dragged sheet, a 200% pane: `dockOverMap`).
 - First visit: one line over the stage says how to zoom, dive and find the keys. It stays until the map is zoomed (a
   wheel or a pinch over it, a double-click or double tap, + or -, Enter) or its own close is used, never going on an
   unrelated click or key (Astra 6.3 proposal J). The gestures after it are taught when each becomes useful, once each,

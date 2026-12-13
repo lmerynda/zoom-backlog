@@ -22,6 +22,8 @@ export interface ReaderOpts {
   openOnMap?: (ref: Ref, line: number) => void
   /** The address of a line's citation, for its Copy link. */
   linkOf?: (from: number, to: number) => string
+  /** The card the reader was opened from, by its name: a phone's reader keeps a way back to it at its foot. */
+  returnTo?: string | null
 }
 
 const KIND_MARK: Record<Ref['kind'], string> = { item: '◇', epic: '◈', goal: '◎' }
@@ -93,7 +95,9 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       h('button', { class: 'quiet', type: 'button', 'data-act': 'close-reader', onclick: onClose }, 'Close')),
     cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `Cited: line ${cited[0].from}` : `Cited: lines ${cited[0].from} to ${cited[0].to}`) : `Cited: ${cited.length} passages`) : null,
     anyRefs ? h('p', { class: 'muted reader-hint' }, h('span', { class: 'ref-sample', 'aria-hidden': 'true' }, '◇'), ' marks a line the backlog cites: select it to see what it shaped.') : null,
-    lines]))
+    lines,
+    // On a phone, the way back to the card it was opened from stays under the thumb at the foot (Astra 6.3, proposal H).
+    opts.returnTo ? h('div', { class: 'reader-return' }, h('button', { type: 'button', 'data-act': 'return-to-item', onclick: onClose }, `‹  Back to ${opts.returnTo}`)) : null]))
   if (!root.dataset.trap) {
     root.dataset.trap = '1'
     // Tab and Shift+Tab cycle through the reader's own stops (Close and the text) while it is open.

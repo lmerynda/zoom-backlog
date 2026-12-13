@@ -395,8 +395,6 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #dock { width: 300px; }
   .brand span { display: none; }
 }
-/* 200% zoom and other short, narrow windows: the map keeps more of the width */
-@media (max-width: 820px) and (max-height: 500px) { #dock { width: 256px; } }
 @media (max-height: 599px) {
   /* the search covers the bar: the list gets the height */
   #search { top: 8px; }
@@ -538,6 +536,72 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 /* A touch screen pinches: only Fit stays */
 @media (max-width: 699px) and (pointer: coarse) {
   #zoom-in, #zoom-out { display: none; }
+}
+
+/*
+ * The bottom bar and the panes (src/ui/layout.ts setPane). Off a phone and a 200% window there is neither: the map, the
+ * dock beside it. A pane lies over the map and never resizes it, so going back to Map shows it exactly as it was.
+ */
+#modebar, #sheet-handle { display: none; }
+#plan[hidden] { display: none; }
+#modebar > button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: 0; border-radius: 10px; color: var(--dim); font-weight: 600; }
+#modebar > button:hover:not(:disabled) { color: var(--title); }
+#modebar > button[aria-pressed="true"] { color: var(--title); background: var(--sel); box-shadow: inset 0 -2px 0 var(--focus); }
+#modebar > button:disabled { opacity: 0.4; cursor: default; }
+#modebar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/*
+ * A phone: the bottom bar under the thumb, Back at its left end and Add material (+) at its right, Map, Plan and Changes
+ * between (Astra 6.3, proposal H, rank 17); Plan lies over the map and the sheet. The sheet has three heights (folded,
+ * half, full) and is dragged by its top: full lies over the map without resizing it (flaw 6).
+ */
+@media (max-width: 699px) {
+  main { position: relative; }
+  #modebar { display: flex; flex: none; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--bar); border-top: 1px solid var(--line); z-index: 9; }
+  #modebar > button { min-height: 48px; font-size: 11.5px; }
+  #modebar > [data-pane="details"], #modebar > [data-pane="evidence"], #modebar > [data-pane="edit"] { display: none; }
+  #modebar > #btn-back::before { content: '‹'; font-size: 26px; line-height: 18px; font-weight: 400; }
+  #modebar > #btn-back:disabled { opacity: 0.4; }
+  /* Add material, the main action: a filled + (its name stays "Add material") */
+  #modebar > #btn-material { flex: 0 0 52px; margin-left: 4px; font-size: 0; background: var(--act); color: var(--act-ink); border-radius: 14px; }
+  #modebar > #btn-material::before { content: '+'; font-size: 28px; line-height: 1; font-weight: 500; }
+  #modebar > #btn-material:disabled { opacity: 0.4; }
+  #plan { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--solid); }
+  #dock.open { height: min(50dvh, calc(100dvh - 330px)); padding-top: 14px; }
+  #dock[data-snap="full"], #dock.dragging { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; }
+  #dock[data-snap="full"] { top: 0; height: auto; border-radius: 0; }
+  #dock.open > #sheet-handle { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 24px; min-height: 0; padding: 0; background: none; border: 0; touch-action: none; z-index: 2; }
+  #dock.open > #sheet-handle::before { content: ''; display: block; width: 40px; height: 4px; margin: 6px auto 0; border-radius: 2px; background: rgba(148, 163, 184, 0.55); }
+  #dock.open > #sheet-handle:focus-visible { outline-offset: -2px; }
+  #dock-tabs { touch-action: none; }
+  #dock.open .grip { top: 22px; }
+  #dock.open > #zoomctl { top: 22px; }
+}
+
+/*
+ * A 200% window (720 x 450 CSS px; Astra 6.3, proposal I, rank 12, flaw 7): one pane at a time, switched from the bottom
+ * bar. Map has the whole width (no inspector beside it repeating the card's name and summary); Details, Evidence, Edit
+ * and Changes each lie over the map, full width, read with plain vertical scrolling.
+ */
+@media (min-width: 700px) and (max-height: 599px) {
+  main { position: relative; }
+  /* the top bar is one row, the place beside the tools (Forward and New product in More), so the map keeps the height */
+  #bar { flex-wrap: nowrap; }
+  #crumbs { order: 1; flex: 1 1 auto; padding-bottom: 0; }
+  .tools { order: 2; flex: none; }
+  .more { display: block; }
+  #modebar { display: flex; flex: none; gap: 4px; padding: 3px 8px; background: var(--bar); border-top: 1px solid var(--line); }
+  #modebar > button { flex-direction: row; gap: 7px; min-height: 36px; font-size: 13px; }
+  #modebar > [data-pane="plan"] { display: none; }
+  #dock { position: absolute; inset: 0; width: auto; padding: 0; gap: 0; z-index: 6; background: var(--solid); }
+  :root:not([data-pane]) #dock, :root[data-pane="map"] #dock { display: none; }
+  #dock .tabs { display: none; }
+  #dock .panel { border: 0; border-radius: 0; background: none; padding: 14px max(18px, calc((100% - 660px) / 2)) 24px; font-size: 15px; }
+  #dock { --panel-ground: var(--solid); }
+  /* Details is the whole card; Evidence its quotes and trail alone, to read; Edit its controls alone. Each keeps its name. */
+  #dock[data-part="evidence"] #details > :not([data-part="evidence"], h2.title) { display: none; }
+  #dock[data-part="edit"] #details > :not([data-part="edit"], h2.title, p[role="status"]) { display: none; }
+  #dock > #undo-note { position: static; flex: none; width: auto; max-width: none; margin: 8px max(18px, calc((100% - 660px) / 2)) 0; box-shadow: none; background: var(--solid); backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
