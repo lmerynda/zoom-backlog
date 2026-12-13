@@ -154,6 +154,34 @@ change keeps its row, its title struck and ended by an "undone" pill held to its
 they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
 log) the notice says "Undone: … · Redo" for the seconds left, and a redo closes it. The map's link chips keep clear of it.
 
+A groom pass reads as one story (`src/ui/passes.ts`, `src/ui/changes.ts`): the log groups the groomer's changes that
+share a product and a run id into one pass card at its newest change's place, while your own changes stay one row each
+(a "pass" of one change stays a row). The card says what the pass did as a whole ("Atlas Identity has been updated", a
+line per kind of fact: commitments moved into This week, items added, marked done, dependencies, renames, the week's
+goal), what still waits on open work, one "+" line per change, how many source lines it cites and which material it
+read and kept. Expand changes lists its changes, each with its own Undo and the exact effect of that Undo ('"Roles you
+can read" goes back to Q3 2027', 'loses the 1 quote it gained', "its material stays", later changes to the card that
+stay). Undo never removes material.
+
+While a pass arrives (`src/ui/passlive.ts`) a chip over the map says "Groomer is updating <product>, N changes so far",
+counted from the live stream: changes with a run id and no `source.groomed` yet. The pass ends at `source.groomed` or
+after 8 quiet seconds, and the chip turns into "<product> updated, N changes" with Review on map, until dismissed. The
+camera stays where it is. On the map (`src/ui/livemark.ts`) a rename marks the words it added on the card's name (and
+on its copies in other horizons) for four seconds instead of the glow, and a move between horizons sends a ghost of the
+card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under reduced motion the ghost appears at its
+end and holds.
+
+Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
+order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
+a callout beside the changed card where one fits clear of it and in the deck at the map's foot. The deck has step back,
+play, step on, a playhead to scrub and, at each step, Undo with its effect, acting on the live log; the details panel's
+own actions are inert meanwhile. Escape or Exit returns to the live map. Reduced motion steps on a click (Play steps
+every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
+change to the product in the last 7 days and ends in what was completed, what was newly committed to This week and This
+month, and what is outstanding (committed work waiting on open work, a plan whose window has passed, unread material),
+all read from the log. Layout keeps each container's result by its job (`src/zoom/layoutPool.ts`), so a step lays out
+only what it changed.
+
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
 line says where you are and what is selected. The first arrow in a place selects its first card in reading order (rows

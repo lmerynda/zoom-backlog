@@ -10,7 +10,11 @@ import { runLayout } from './zoom/layoutPool.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowedPlace, heldOver, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, holdScroll, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
-import { cardsTouched, renderLog, type LogEntry } from './ui/changes.ts'
+import { cardsTouched, renderLog, rowOf, type LogEntry } from './ui/changes.ts'
+import { LiveMarks, quietCards } from './ui/livemark.ts'
+import { PassWatch } from './ui/passlive.ts'
+import { replayOf, rewindReplay } from './ui/passes.ts'
+import { ReplayDeck, rewindControl } from './ui/replay.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, newProductDialog } from './ui/dialogs.ts'
@@ -108,6 +112,14 @@ class App implements Ctx {
   private pendingFlash: string[] = []
   /** Log rows of live changes ("product/seq") and when they arrived: each lights up for a moment. */
   private freshRows = new Map<string, number>()
+  /** Live changes shown by what they changed (ui/livemark.ts), passes watched arriving (ui/passlive.ts), and the replay. */
+  private marks!: LiveMarks
+  private passWatch!: PassWatch
+  private deck!: ReplayDeck
+  /** A product shown as the log stood at a replay's step, in place of its live state; and its model, built once per step. */
+  private replayed: { pid: ProductId; st: ProductState; bl?: Backlog; of?: Backlog } | null = null
+  /** Cards a live change only renamed: their words are marked (livemark), and they do not glow whole. */
+  private quiet = new Set<string>()
   private moved = 0
   /** Each layout's cards that hold no cards, as world rects: the bounds a pan keeps in view (camera.ts past). */
   private boundsOf = new WeakMap<World, Rect[]>()
@@ -129,6 +141,22 @@ class App implements Ctx {
     this.app.ticker.stop()
     this.renderer = new Renderer(this.app, this.cam)
     this.renderer.placeOf = () => this.where().at(-1)!
+    this.marks = new LiveMarks(this.stageEl, () => this.renderer, () => this.backlog.tree)
+    this.passWatch = new PassWatch(this.stageEl, pid => this.model.products.find(p => p.id === pid)?.name ?? pid, (pid, seqs) => this.replay(pid, seqs))
+    this.deck = new ReplayDeck({
+      stage: this.stageEl,
+      live: pid => this.model.states.get(pid),
+      show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
+      goProduct: pid => this.fly(productNodeId(pid)),
+      rectOf: node => this.marks.rectOf(node),
+      reveal: (r, foot) => {
+        // The least pan, at this zoom, that brings the step's card whole onto the map above the deck.
+        const [dx, dy] = coverPan(r, this.cam.w, foot), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
+        if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([cx - dx / z, cy - dy / z, z])
+      },
+      undo: (pid, seq) => this.undo(pid, seq),
+      today: () => today(),
+    })
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
@@ -250,7 +278,7 @@ class App implements Ctx {
       const glow = this.renderer.glowDue(now)
       if (moving || this.dirty || glow || !this.cam.settled) {
         this.renderer.avoid = this.noticeDocked() ? this.overlays([$('minimap'), $('zoomctl'), this.dock, $('notice')]) : this.overlays()
-        this.renderer.over = this.overlays([$('undo-note')])
+        this.renderer.over = this.overlays([$('undo-note'), $('pass-chip'), $('replay')])
         this.renderer.fade = this.overlays([$('minimap')])[0] ?? null
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null
@@ -299,7 +327,11 @@ class App implements Ctx {
     const seen = this.lastSeq.get(id) ?? 0
     this.lastSeq.set(id, st.changes.at(-1)?.seq ?? 0)
     // What the new changes touched glows on the map, and their rows in the log light up.
-    const fresh = st.changes.filter(c => c.seq > seen)
+    const fresh = st.changes.filter(c => c.seq > seen), prior = this.model.states.get(id)
+    this.passWatch.see(id, fresh)
+    // Shown by what they changed: a rename's words, a move's travel; unless the map shows this product replayed.
+    const marked = prior && this.replayed?.pid !== id ? this.marks.capture(fresh, prior) : null
+    if (marked) for (const q of quietCards(fresh)) this.quiet.add(q)
     for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const states = new Map(this.model.states).set(id, st)
@@ -309,6 +341,7 @@ class App implements Ctx {
     const was = this.view(), t0 = this.backlog.tree, from = this.contextProduct()
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     await this.relayout(false)
+    marked?.()
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -383,7 +416,7 @@ class App implements Ctx {
       if (k > 0) this.restOn(k, -1)
     }
     openSheet('log')
-    const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(pid)}"][data-chain~="${seq}"]`)
+    const row = rowOf(this.log, pid, seq)
     if (!row) return
     focusInPanel(row.querySelector<HTMLElement>('[data-act="undo"]') ?? row, row)
   }
@@ -440,14 +473,14 @@ class App implements Ctx {
     this.building = (async () => {
       do {
         this.rebuildAgain = false
-        const bl = this.model
+        const bl = this.shownModel()
         // The portfolio's grid follows the map (layoutShape): a phone lays a dozen products two across; and a map that
         // reads products by width lays them out a second time, each tall, its columns stacked to that width.
         const { grid, read } = this.layoutShape()
         this.grid = grid; this.read = read
         const tall = read ? buildBacklog(bl.products, bl.states, today(), read, 'folded') : null, open = read ? buildBacklog(bl.products, bl.states, today(), read, 'open') : null
         const [local, tallLocal, openLocal] = await Promise.all([runLayout(layoutJobs(bl.tree, grid)), tall ? runLayout(layoutJobs(tall.tree, READ_GRID)) : null, open ? runLayout(layoutJobs(open.tree, READ_GRID)) : null])
-        if (bl !== this.model) continue
+        if (bl !== this.shownModel()) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
         this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, read: build(tall, tallLocal), open: build(open, openLocal) }, first)
         first = false
@@ -480,8 +513,9 @@ class App implements Ctx {
     this.renderer.setWorld(bl.tree, bl.data, world)
     // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
     this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
-    if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash], performance.now())
+    if (old) this.renderer.flash([...changedCards(old.data, bl.data), ...this.pendingFlash].filter(id => !this.quiet.has(id.split('@')[0])), performance.now())
     this.pendingFlash = []
+    this.quiet.clear()
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
     this.minimap.onPick = (x, y) => this.miniPick(x, y)
@@ -816,10 +850,11 @@ class App implements Ctx {
       await this.refreshProduct(productId, c.seq)
       // The card it changed: the selection then where the change touched it, else the first card it touched.
       const now = this.backlog.tree, touched = cardsTouched(productId, [c]).filter(id => (now.byId.get(id) ?? 0) > 0)
-      this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null, holders)
+      // A replay keeps the map on its step: the undo is seen on the live map once it ends.
+      if (!this.deck.active) this.restAfterChange(from, from.selected && touched.includes(from.selected) ? from.selected : touched[0] ?? null, holders)
       // Focus moves to the row now holding the change (an undo folds into the row of the change it undoes), on its own
       // Undo (which redoes), so the change just made is where the keyboard is.
-      const row = this.log.querySelector<HTMLElement>(`li[data-product="${CSS.escape(productId)}"][data-chain~="${c.seq}"]`)
+      const row = rowOf(this.log, productId, c.seq)
       // Where the log is out of sight (a phone's sheet or a short screen on Details), focus goes to the restored card's
       // heading in Details, or on a phone with the sheet folded to the grip that names it: never to the page.
       // An undo or redo made from the notice keeps focus on the notice's button, which now takes the step back.
@@ -934,6 +969,32 @@ class App implements Ctx {
     const t = keyUndoTarget(logs, redo)
     if (t) void this.undo(t.productId, t.seq)
     else this.notice(redo ? 'Nothing to redo.' : 'Nothing of yours to undo here.')
+  }
+
+/** The model the map lays out: the live one, with a replayed product as the log stood at the replay's step. */
+  private shownModel(): Backlog {
+    const r = this.replayed
+    if (!r) return this.model
+    if (r.of !== this.model || !r.bl) { r.bl = buildBacklog(this.model.products, new Map(this.model.states).set(r.pid, r.st), today(), null, 'folded'); r.of = this.model }
+    return r.bl
+  }
+
+  /**
+   * Shows product `pid` on the map as `st` (a replay's step; null: live again), the view kept where it is as for any live
+   * change; `changes` (taken from `was`) are marked as they land.
+   */
+  private async showFold(pid: ProductId, st: ProductState | null, changes: Change[], was: ProductState | null) {
+    const marked = was && changes.length ? this.marks.capture(changes, was) : null
+    if (marked) for (const q of quietCards(changes)) this.quiet.add(q)
+    this.replayed = st ? { pid, st } : null
+    await this.relayout(false)
+    marked?.()
+  }
+
+  /** Replays a product's changes `seqs` (a groom pass) on the map, from the log folded to just before them. */
+  replay(productId: ProductId, seqs: number[]) {
+    const st = this.model.states.get(productId)
+    if (st) void this.deck.start(replayOf(st, seqs, `${st.product.name}: groom pass`))
   }
 
   addMaterial(productId: ProductId) {
@@ -1062,13 +1123,14 @@ class App implements Ctx {
     const entries: LogEntry[] = []
     for (const p of bl.products) {
       if (pid && p.id !== pid) continue
-      const st = bl.states.get(p.id)
+      const st = this.model.states.get(p.id)
       if (st) for (const change of st.changes) entries.push({ productId: p.id, productName: p.name, change, state: st })
     }
     entries.sort((a, b) => b.change.at.localeCompare(a.change.at) || b.change.seq - a.change.seq)
     $('log-title').textContent = pid ? `Changes in ${bl.products.find(p => p.id === pid)?.name ?? ''}` : 'Recent changes'
     const kept = this.focusKey()
     renderLog(this.log, this, entries.slice(0, 60), !pid)
+    rewindControl($('log-title'), pid ? this.model.states.get(pid) ?? null : null, Date.now(), st => void this.deck.start(rewindReplay(st, Date.now()), true))
     this.restoreFocus(kept)
     this.lightRows()
   }
