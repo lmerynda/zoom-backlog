@@ -18,7 +18,8 @@ change, the groomer's or yours, is in the change log with one-click Undo.
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.
 - Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
-  the fake server in `scripts/fake-server.mjs`).
+  the fake server in `scripts/fake-server.mjs`). Per-feature browser suites live in `scripts/viewer/`, one file each on
+  a shared harness: `node scripts/viewer/run.mjs [suite ...]` (ports from `VIEWER_TEST_PORTS`, as above).
 - Stress: a two-year program of 12 teams (about 670 items) through the real API, into an empty data folder of its
   own: `PORT=5290 BACKLOG_DATA=<empty folder> node server/main.ts`, then
   `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs`. What it found:
