@@ -525,3 +525,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #zoom-in, #zoom-out { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* A plan whose window is over (details.ts planWindow): the warning first, then the window it covered. */
+.plan-ended { color: var(--dim); margin: 4px 0 10px; }
+.plan-ended .chip.warn { margin-left: 0; font-weight: 600; }

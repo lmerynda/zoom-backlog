@@ -104,6 +104,11 @@ month goals), each with evidence and a reason, and finally marks the sources gro
 standing automation and waits for the user's go.
 
 ## Zoom levels
+A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: "Plan
+ended 6 Dec: Start passkeys first." on its product's face and its column's band, its goal in a warm warning colour
+(`staleColor`, quieter than a blocker's amber), and a "Plan ended 6 Dec" chip before its window in Details. On its last
+day it is still current. It stays until the groomer sets the next plan (Astra 6.3 review, flaw 10).
+
 1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed. The products are
    packed toward the map's shape (`layoutJobs`'s stage aspect), so a portrait phone shows two columns of them, names
    about 14 px, instead of a wide grid in a strip of its screen.

@@ -57,3 +57,6 @@ export const quoteHotFill = mix(quoteFill, 0xffffff, 0.07)
 
 /** A progress bar's track: dark inside, its outline the card's meta colour, so the empty bar reads as a bar. */
 export const trackEdge = (tone: number) => mix(tone, 0xffffff, 0.35)
+
+/** A plan whose window is over ("Plan ended 6 Dec: …"): amber toward the body text, a warning quieter than a blocker's. */
+export const staleColor = mix(COLORS.warn, COLORS.body, 0.35)

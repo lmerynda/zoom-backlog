@@ -16,7 +16,7 @@ import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
-import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
+import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, staleColor, trackEdge } from './palette.ts'
 
 export { COLORS, mix } from './palette.ts'
 
@@ -2339,7 +2339,7 @@ export class Renderer {
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
         const lines = this.goalLines() > 0 ? Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W), f.lines) : 0
-        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
         const is = this.insideSize()
         if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
@@ -2354,7 +2354,7 @@ export class Renderer {
         const gy = p.t + (d.sub ? 50 : 34)
         // A cut column's goal takes the lines its part holds above the foot, whole or not at all.
         const lines = cut ? Math.min(d.sub ? 3 : 4, Math.floor((fh - p.b - footS * 1.2 - 4 - gy) / (16 * 1.2))) : d.sub ? 3 : 4
-        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         tail(26, false)
         break
       }
@@ -2644,7 +2644,7 @@ export class Renderer {
         // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
         // whole goal is in Details), never a line over the band's edge.
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
-        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
+        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
         break
       }
       case 'done':
