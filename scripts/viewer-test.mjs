@@ -4075,6 +4075,8 @@ try {
       return { ok, detail: `${s.here} ${s.r.map(Math.round)} in ${s.W}x${s.H}, inside ${s.inside}; This week ${s.week.map(v => v.toFixed(1))}, This month ${s.month.map(v => v.toFixed(1))}; week cards least ${Math.min(...s.weekCards).toFixed(1)}, month cards least ${Math.min(...s.monthCards).toFixed(1)}; others ${s.others.map(o => `${o.id}${o.above ? ' above' : ''}`).join(',')}` }
     }
     const sizes8 = [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
 
     // S1 (L1, K1): a product link, its address reloaded, a search pick, its crumb and Fit product all land on the product
     // open and read by width (fitted, or on its leading window), top first, This week and This month readable, nothing of another product above or beside.
@@ -4366,6 +4368,8 @@ try {
   // the map's edge is, chips for the place's own links, one card layout per portfolio grid, band dates and sticky names,
   // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
   await section("Round eight canvas", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -4898,6 +4902,8 @@ try {
   // landing; the address and Undo reopen the place they recorded; an arrow pans only the axis it needs; desktop's wheel
   // goes into a product by how large its card has grown.
   await section("Round ten camera", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async ([viewport, opt], q = '') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
@@ -4981,7 +4987,6 @@ try {
       }
       // + from the portfolio lands the product under the map's centre in one press; - takes it back to the fit in one.
       for (const [base, name] of [['', 'samples'], ['', 'program']]) {
-        if (name === 'program' && !(await api('/api/products')).some(s => s.product.id === 'atlas-payments')) continue
         const p = await open10(vp, base)
         const fit = await look10(p)
         await key10(p, '+')
@@ -5454,6 +5459,8 @@ try {
   // notice sits in an open phone sheet; the 320 grip says the whole portfolio. (The server holds the samples and the
   // 12-team program from round nine page.)
   await section("Round ten links", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
