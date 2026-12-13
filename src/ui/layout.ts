@@ -73,6 +73,8 @@ function setSnap(snap: Snap) {
   markBar()
 }
 const setSheet = (open: boolean) => setSnap(open ? opensTo() : 'peek')
+/** Sets the phone sheet's height: a scene that takes the map folds it (ui/stage.ts) and puts it back after. */
+export const snapSheet = (snap: Snap) => { if (phone.matches) setSnap(snap) }
 
 /**
  * Where the Undo notice shows: over the map's foot; on a phone with the sheet open, in the sheet under its tabs, since

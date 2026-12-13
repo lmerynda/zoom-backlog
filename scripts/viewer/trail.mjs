@@ -24,36 +24,14 @@ export default async function (t) {
     check(`trail ${size}: the evidence comes before Mark done`, d.before)
     await t.shot(p, `trail-${size}-details`)
 
-    // ---- Why? on the map: laid out beside the card, the rest receding; Escape returns exactly
+    // ---- Why (W): the trail above is the one trail; W brings it forward and leaves the map exactly as it was
     const view0 = await p.evaluate(() => window.__zb.view())
-    await tap(p, size, p.locator('#details [data-act="why"]'))
-    await p.waitForTimeout(700)
-    const w = await p.evaluate(() => {
-      const root = document.getElementById('why'), veil = root?.querySelector('.why-veil')?.getBoundingClientRect(), panel = root?.querySelector('.why-trail')?.getBoundingClientRect()
-      const card = window.__zb.cardRect('i:sync-queue'), stage = document.getElementById('canvas').getBoundingClientRect()
-      return { on: window.__zb.why(), side: root?.dataset.side, stops: root?.querySelectorAll('.why-stop').length, said: root?.querySelectorAll('.why-stop.said').length, now: root?.querySelector('.why-stop.now')?.textContent,
-        veil: veil && [veil.left - stage.left, veil.top - stage.top, veil.width, veil.height].map(Math.round), card: card?.map(Math.round), panel: panel && [panel.left, panel.top, panel.right, panel.bottom].map(Math.round), vw: innerWidth, vh: innerHeight,
-        path: !!root?.querySelector('.why-line path')?.getAttribute('d') }
-    })
-    const cardOnVeil = !!w.veil && !!w.card && w.veil[0] >= Math.max(0, w.card[0]) - 1 && w.veil[1] >= Math.max(0, w.card[1]) - 1 && w.veil[2] > 40 && w.veil[3] > 40
-    check(`trail ${size}: Why? lays the trail out on the map, the card cut out of the veil, joined to it by a line, every stop there (2 said, the log, now)`, w.on === 'i:sync-queue' && cardOnVeil && w.path && w.said === 2 && w.stops >= 4 && /This week/.test(w.now ?? ''), JSON.stringify(w))
-    check(`trail ${size}: the trail is whole on the screen`, !!w.panel && w.panel[0] >= 0 && w.panel[1] >= 0 && w.panel[2] <= w.vw && w.panel[3] <= w.vh, JSON.stringify(w.panel))
-    await t.shot(p, `trail-${size}-why`)
-    await p.keyboard.press('Escape'); await p.waitForTimeout(300)
+    await p.locator('#canvas').focus()
+    await p.keyboard.press('w'); await p.waitForTimeout(700)
+    const w = await p.evaluate(() => ({ asked: !!document.querySelector('#details .field.why.asked'), overlay: !!document.getElementById('why'), focus: document.activeElement?.closest('.why-head') != null }))
     const view1 = await p.evaluate(() => window.__zb.view())
-    check(`trail ${size}: Escape puts it away and the view is exactly as it was`, !(await p.evaluate(() => window.__zb.why())) && !(await p.locator('#why').count()) && JSON.stringify(view0) === JSON.stringify(view1), `${JSON.stringify(view0)} ${JSON.stringify(view1)}`)
-    if (size !== 'p390') {
-      await p.locator('#canvas').focus()
-      await p.keyboard.press('w'); await p.waitForTimeout(300)
-      const on = await p.evaluate(() => window.__zb.why())
-      await p.keyboard.press('w'); await p.waitForTimeout(200)
-      const off = await p.evaluate(() => window.__zb.why())
-      await p.keyboard.down('w'); await p.waitForTimeout(700)
-      const held = await p.evaluate(() => window.__zb.why())
-      await p.keyboard.up('w'); await p.waitForTimeout(200)
-      const free = await p.evaluate(() => window.__zb.why())
-      check(`trail ${size}: W taps the trail out and back; held, it peeks until let go`, on === 'i:sync-queue' && off === null && held === 'i:sync-queue' && free === null, JSON.stringify({ on, off, held, free }))
-    }
+    check(`trail ${size}: W brings the trail forward in Details, marked, with nothing laid over the map and the camera as it was, the item it explains selected`, w.asked && !w.overlay && w.focus && view1.selected === 'i:sync-queue' && ['x', 'y', 'z', 'here'].every(k => view0[k] === view1[k]), JSON.stringify({ w, view0, view1 }))
+    await t.shot(p, `trail-${size}-why`)
 
     // ---- the reader: the cited line where the quote was, what it is referenced by, the map lit, the address naming it
     await openDetails(p, size)
@@ -117,12 +95,13 @@ export default async function (t) {
     await p.context().close()
   }
 
-  // ---- reduced motion: the trail appears at once
+  // ---- reduced motion: the trail is marked without motion
   const ctx = await t.browser.newContext({ ...t.SIZES.d1440, reducedMotion: 'reduce' })
   const p = await ctx.newPage()
   await p.goto(`${t.BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await t.settle(p)
-  await p.locator('#details [data-act="why"]').click(); await p.waitForTimeout(100)
-  const anim = await p.evaluate(() => [...document.querySelectorAll('#why .why-stop, #why .why-veil, #why .why-line path')].map(e => getComputedStyle(e).animationName))
-  check('trail reduced motion: Why? appears at once, nothing animates', anim.length > 2 && anim.every(a => a === 'none'), JSON.stringify(anim))
+  await p.locator('#canvas').focus()
+  await p.keyboard.press('w'); await p.waitForTimeout(100)
+  const anim = await p.evaluate(() => [...document.querySelectorAll('#details .field.why.asked')].map(e => getComputedStyle(e).animationName))
+  check('trail reduced motion: Why marks the trail without motion', anim.length === 1 && anim.every(a => a === 'none'), JSON.stringify(anim))
   await ctx.close()
 }

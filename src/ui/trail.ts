@@ -78,10 +78,10 @@ function compareTable(cs: Commitment[]) {
 const comparing = new Set<string>()
 
 /**
- * The item's "Why this exists" section: its Why? control (the trail laid out on the map), the trail of quotes, its
- * commitments and the log's history of it.
+ * The item's "Why this exists" section, its one decision trail: the trail of quotes, its commitments and the log's history
+ * of it. W brings it forward (main.ts why); nothing lays a copy of it over the map.
  */
-export function whyThisExists(ctx: Ctx, st: ProductState, it: Item, onWhy: (() => void) | null) {
+export function whyThisExists(ctx: Ctx, st: ProductState, it: Item) {
   const t = trailOf(st, it)
   const table = h('div', { class: 'compare-wrap', id: `compare-${it.id}`, hidden: !comparing.has(it.id) }, compareTable(t.commitments))
   const compare = t.differs ? h('button', { class: 'quiet small', type: 'button', 'data-act': 'compare', 'aria-expanded': comparing.has(it.id), 'aria-controls': `compare-${it.id}`,
@@ -92,8 +92,7 @@ export function whyThisExists(ctx: Ctx, st: ProductState, it: Item, onWhy: (() =
     } }, 'Compare commitments') : null
   return h('section', { class: 'field why', 'aria-labelledby': `why-${it.id}` },
     h('div', { class: 'why-head' },
-      h('div', { class: 'label', id: `why-${it.id}` }, 'Why this exists'),
-      onWhy && t.said.length + t.steps.length > 0 ? h('button', { class: 'quiet small why-btn', type: 'button', 'data-act': 'why', title: 'Lay the trail out on the map (W; hold to peek)', 'aria-keyshortcuts': 'W', onclick: onWhy }, 'Why? on the map') : null),
+      h('div', { class: 'label', id: `why-${it.id}`, tabindex: -1 }, 'Why this exists')),
     saidTrail(ctx, st, t.said),
     t.steps.length || t.differs ? h('div', { class: 'commitments' },
       commitmentRows(t.commitments),

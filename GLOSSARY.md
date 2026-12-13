@@ -19,7 +19,8 @@
 - **History layer**: a product's Done, folded by default to its count ("3 items and 1 epic finished") and unfolded in
   place when gone into, or when a finished card is asked for.
 - **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
-  state while it waits for a groom pass, then the sentences its first plan came from beside the cards they made.
+  state while it waits for a groom pass, then, once the whole first pass has landed, its **story**: what the plan holds
+  and the sentences it came from beside the cards they made.
 - **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, shown in this browser
   only and removable; never sent to the server, never groomed live.
 - **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
@@ -40,8 +41,9 @@
   **pass card**: a summary of the pass, a "+" line per change and its changes, each with its own Undo, on Expand.
 - **Review chip**: the chip over the map that says a groom pass is arriving, then that it has landed, with Review on map.
 - **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
-  playhead and an Undo per step. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
+  playhead and an Undo per step, as **history**: a scene of its own, read only, left by Return to live. Review on map replays a pass; **Rewind** replays the last 7 days of a product and ends
   in what was completed, committed and left outstanding.
+- **Scene**: what owns the map besides the map itself: a route or history, one at a time (`src/ui/stage.ts`).
 - **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
   waiting on them, upstream first; within a product, or **across products** on request.
 - **Brief**: what the portfolio says first with nothing selected: the dependency chain most commitments (open This week

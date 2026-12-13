@@ -5,6 +5,7 @@ import type { Evidence, Horizon, ProductId, ProductState, SourceKind, SourceMeta
 import { horizonOrder, today } from '../core/horizon.ts'
 import type { NewSource } from '../api.ts'
 import { isSample } from '../sample.ts'
+import { quiet, speak, voice } from './stage.ts'
 import { h } from './dom.ts'
 
 /** What a product with no plan yet shows: nothing added ("empty"), or its material waiting for a groom pass. */
@@ -202,10 +203,24 @@ export function originsOf(st: ProductState, most = 3): Origin[] {
 /** How long the sentences stay beside their cards, in ms: long enough to read three, then the map is the map again. */
 export const ORIGIN_MS = 14000
 
+/** The first plan in words, counted from the product as the whole pass left it: "2 goals, 1 open item and 1 recorded done". */
+export function planWords(st: ProductState): string {
+  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
+  const goals = (st.plans.week ? 1 : 0) + (st.plans.month ? 1 : 0)
+  const open = st.items.filter(i => i.status === 'open' && i.kind !== 'epic').length, epics = st.items.filter(i => i.status === 'open' && i.kind === 'epic').length
+  const done = st.items.filter(i => i.status === 'done').length
+  const parts = [goals && n(goals, 'goal'), epics && n(epics, 'epic'), open && n(open, 'open item'), done && `${done} recorded done`].filter((x): x is string => !!x)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'Nothing yet'
+}
+
 /**
- * The sentences a first pass came from, laid beside the cards they made for ORIGIN_MS (Astra 6.3 proposal J): each one
- * a button that opens the meeting at its line. Placed on every frame (place) beside its card where that card is drawn
- * large enough to point at, right of it where there is room, else left, else under it; hidden while it is not.
+ * The story of a first plan (Astra 6.3 proposal J; review 2, rank 7 and flaw 4): told once the whole pass has landed,
+ * never on its first change, and only on the map it describes. A line over the map's foot says what the conversation
+ * became, counted from the product as the pass left it, with Review on map (the pass replayed) and Got it; the sentences
+ * it came from stand beside the cards they made for ORIGIN_MS, each a button that opens the meeting at its line. It is
+ * the loudest live voice (ui/stage.ts): the pass chip and a live notice give way to it, and history or a route ends it.
+ * Each sentence is placed on every frame (place) beside its card where that card is drawn large enough to point at,
+ * right of it where there is room, else left, else under it; hidden while it is not.
  */
 export class Origins {
   private items: { o: Origin; el: HTMLButtonElement }[] = []
@@ -216,24 +231,30 @@ export class Origins {
   private stage: HTMLElement
   private open: (pid: ProductId, ev: Evidence, from: HTMLElement) => void
 
-  constructor(stage: HTMLElement, open: (pid: ProductId, ev: Evidence, from: HTMLElement) => void) { this.stage = stage; this.open = open }
+  constructor(stage: HTMLElement, open: (pid: ProductId, ev: Evidence, from: HTMLElement) => void) {
+    this.stage = stage; this.open = open
+    voice('story', () => this.stop())
+  }
 
   get on() { return this.items.length > 0 }
 
-  /** Lays the sentences of product `st`'s first plan out beside their cards; `sample` says the plan is the sample's. */
-  start(st: ProductState, sample: boolean) {
+  /**
+   * Tells product `st`'s first plan, as the whole pass left it; `sample` says the plan is the sample's, `review` replays
+   * the pass. Refused while a louder voice speaks or history shows (ui/stage.ts).
+   */
+  start(st: ProductState, sample: boolean, review: (() => void) | null = null) {
     this.stop()
     // A phone's map has room beside its cards for two sentences, not three.
     const origins = originsOf(st, this.stage.clientWidth < 560 ? 2 : 3)
-    if (!origins.length) return
+    if (!origins.length || !speak('story')) return
     this.pid = st.product.id
     this.until = performance.now() + ORIGIN_MS
-    const goals = (st.plans.week ? 1 : 0) + (st.plans.month ? 1 : 0), items = st.items.filter(i => i.status === 'open').length
-    const what = [goals && `${goals} ${goals === 1 ? 'goal' : 'goals'}`, items && `${items} ${items === 1 ? 'card' : 'cards'}`].filter(Boolean).join(' and ')
     this.head = h('div', { class: 'origin-head', role: 'status' },
-      h('b', null, sample ? 'The sample meeting became a plan' : 'Your conversation became a plan'),
-      h('span', null, `${what}, each citing the line it came from${sample ? '. Made ahead of time, not a live pass.' : '.'}`),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'origins-done', onclick: () => this.stop() }, 'Got it'))
+      h('b', null, sample ? 'The sample meeting became a plan' : 'Your first plan is ready'),
+      h('span', { class: 'origin-what' }, `${planWords(st)}, each citing the line it came from${sample ? '. Made ahead of time, not a live pass.' : '.'}`),
+      h('span', { class: 'origin-acts' },
+        review ? h('button', { type: 'button', class: 'act', 'data-act': 'origins-review', onclick: () => { this.stop(); review() } }, 'Review on map') : null,
+        h('button', { type: 'button', class: 'quiet', 'data-act': 'origins-done', onclick: () => this.stop() }, 'Got it')))
     this.stage.append(this.head)
     this.items = origins.map(o => {
       const el = h('button', { type: 'button', class: 'origin', 'data-node': o.node, title: `Read it in ${o.source}`, onclick: () => { if (this.pid) this.open(this.pid, o.ev, el) } },
@@ -248,6 +269,7 @@ export class Origins {
   stop() {
     for (const { el } of this.items) el.remove()
     this.head?.remove()
+    if (this.head) quiet('story')
     this.items = []; this.head = null; this.pid = null
   }
 

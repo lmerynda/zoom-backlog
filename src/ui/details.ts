@@ -214,7 +214,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
-    tag(whyThisExists(ctx, st, it, () => ctx.why(d.id)), 'evidence'),
+    tag(whyThisExists(ctx, st, it), 'evidence'),
     phone() && (editing ? home : controls),
     it.kind === 'epic' ? epicWork(ctx, st, it, copy?.here ?? it.horizon) : inside(ctx, d),
     actions,
