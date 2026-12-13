@@ -35,7 +35,14 @@ dl.commit { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px
 dl.commit dt { color: var(--dim); }
 dl.commit dd { margin: 0; color: var(--title); }
 dl.commit dd .muted { font-size: 12px; }
-.compare-wrap { margin: 8px 0 4px; overflow-x: auto; }
+.compare-wrap { margin: 8px 0 4px; overflow-x: auto; container-type: inline-size; }
+/* a narrow panel (200%, a phone) reads each commitment as two lines: when and what, then where it is from */
+@container (max-width: 380px) {
+  table.compare thead { display: none; }
+  table.compare tr { display: grid; grid-template-columns: 4.2em 1fr; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+  table.compare td { border: 0; padding: 0 8px 0 0; }
+  table.compare td:last-child { grid-column: 2; margin-top: 2px; color: var(--text); }
+}
 table.compare { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 table.compare th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
 table.compare td { padding: 6px 8px 6px 0; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
@@ -45,7 +52,7 @@ table.compare .by { display: inline-block; font-size: 11px; padding: 0 6px; bord
 table.compare tr.by-said .by { color: var(--quote); border-color: color-mix(in srgb, var(--quote) 45%, transparent); }
 table.compare tr.by-now td { border-bottom: 0; }
 .hist-label { margin-top: 12px; }
-ol.history { display: grid; gap: 8px; }
+ol.history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 ol.history li, .why-stop.step, .why-stop.now { margin: 0; font-size: 12.5px; }
 .step-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .step-head .actor { font-size: 11px; }
@@ -120,8 +127,8 @@ ol.why-stops::before { content: ""; position: absolute; left: 19px; top: 24px; b
 .lines.expand li:not(.cited) { animation: line-in 420ms ease-out both; animation-delay: calc(var(--d, 0) * 16ms); }
 @keyframes line-in { from { opacity: 0; } }
 
-/* a short screen (200%) keeps the reader's height for the text */
-@media (max-height: 560px) { .reader-hint { display: none; } }
+/* a short screen (200%) keeps the reader's height for the text, and the pill off the product's name at the map's top */
+@media (max-height: 560px) { .reader-hint { display: none; } #lit-pill { top: auto; bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) {
   .why-veil, .why-line path, .why-stop, .lines.expand li { animation: none !important; }
 }
@@ -132,5 +139,5 @@ ol.why-stops::before { content: ""; position: absolute; left: 19px; top: 24px; b
   .ref-mark { min-height: 32px !important; line-height: 30px; padding: 0 10px; }
   .lines li.referenced { padding-right: 64px; min-height: 32px; }
   .refs { margin-right: -58px; }
-  #lit-pill { top: 8px; font-size: 12.5px; }
+  #lit-pill { top: auto; bottom: 12px; font-size: 12.5px; }
 }

@@ -17,7 +17,6 @@ export function saidStop(ctx: Ctx, productId: string, s: Said, extra: Record<str
   const ev = s.evidence
   const title = s.source?.title ?? ev.sourceId, name = s.source ? meetingName(s.source.title, s.source.occurredOn) : title
   return h('button', { class: 'quote said', type: 'button', 'data-product': productId, 'data-source': ev.sourceId, 'data-lines': `${ev.from}-${ev.to}`, ...extra,
-    'aria-label': `${s.speaker ? `${s.speaker} said` : 'Written'} in ${title}${s.source ? ` on ${dayMonth(s.source.occurredOn)}` : ''}, ${lineWords(ev.from, ev.to).toLowerCase()}: ${s.words}`,
     onclick: (e: Event) => ctx.openReader(productId, ev, e.currentTarget as HTMLElement) },
     h('span', { class: 'said-head' },
       h('time', { class: 'said-date', datetime: s.source?.occurredOn ?? '' }, s.source ? dayMonth(s.source.occurredOn) : ''),

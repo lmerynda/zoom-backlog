@@ -256,7 +256,7 @@ class App implements Ctx {
       const glow = this.renderer.glowDue(now)
       if (moving || this.dirty || glow || !this.cam.settled) {
         this.renderer.avoid = this.noticeDocked() ? this.overlays([$('minimap'), $('zoomctl'), this.dock, $('notice')]) : this.overlays()
-        this.renderer.over = this.overlays([$('undo-note')])
+        this.renderer.over = this.overlays([$('undo-note'), this.litPill])
         this.renderer.fade = this.overlays([$('minimap')])[0] ?? null
         // A flight is a go-to: the place it passes and lands on is followed about the view's centre, not a pointer.
         if (this.cam.flying) this.renderer.anchor = null

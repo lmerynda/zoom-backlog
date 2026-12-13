@@ -65,7 +65,7 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       h('div', { role: 'list' }, ...list.map(r => h('div', { role: 'listitem', class: `ref kind-${r.kind}` },
         h('span', { class: 'ref-mark-kind', 'aria-hidden': 'true' }, KIND_MARK[r.kind]),
         h('span', { class: 'ref-name' }, h('span', { class: 'ref-title' }, r.title), h('span', { class: 'ref-where' }, `${KIND_WORD[r.kind]} · ${r.where}`)),
-        opts.openOnMap ? h('button', { class: 'quiet small', type: 'button', 'data-act': 'open-on-map', 'data-node': r.node, 'aria-label': `Open ${r.title} on the map`, onclick: () => opts.openOnMap!(r, n) }, 'Open on map →') : null))))
+        opts.openOnMap ? h('button', { class: 'quiet small', type: 'button', 'data-act': 'open-on-map', 'data-node': r.node, 'aria-label': `Open on map → ${r.title}`, onclick: () => opts.openOnMap!(r, n) }, 'Open on map →') : null))))
   }
   const lines = h('ol', { class: 'lines', tabindex: 0, 'aria-label': `${src.title}, full text` },
     ...src.lines.map((text, k) => {
