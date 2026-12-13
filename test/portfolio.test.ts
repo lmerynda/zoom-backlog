@@ -14,7 +14,7 @@ const plan = (horizon: 'week' | 'month', from: string, to: string, goal = `${hor
 function state(f: Partial<ProductState> = {}): ProductState {
   return { product: { id: 'p', name: 'Pröduct', vision: 'v', slot: 0 }, items: [item('a')], plans: { week: null, month: null }, sources: [], changes: [], ...f }
 }
-const backlog = (st: ProductState, today: string) => buildBacklog([st.product], new Map([[st.product.id, st]]), today, null, 'folded')
+const backlog = (st: ProductState, today: string) => buildBacklog([st.product], new Map([[st.product.id, st]]), today, null, 'folded', false)
 const card = (st: ProductState, today: string, id: string) => { const bl = backlog(st, today); return bl.data[bl.tree.byId.get(id)!] }
 
 describe('a plan whose window is over', () => {
@@ -71,7 +71,7 @@ describe("a product's face", () => {
     const states = new Map<string, ProductState>()
     const products = Array.from({ length: 17 }, (_, n) => ({ id: `p${n}`, name: `Prödukt ${n}`, vision: '', slot: 16 - n }))
     for (const p of products) states.set(p.id, { product: p, items: [], plans: { week: null, month: null }, sources: [], changes: [] })
-    const bl = buildBacklog(products, states, '2026-12-12', null, 'folded')
+    const bl = buildBacklog(products, states, '2026-12-12', null, 'folded', false)
     const mark = (id: string) => bl.data[bl.tree.byId.get(`p:${id}`)!].mark!
     // Drawn in slot order (p16 first), marked in creation order.
     expect(mark('p0')).toEqual(markOf(0))

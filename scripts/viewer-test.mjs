@@ -3495,7 +3495,7 @@ try {
       const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const v = await look6(p)
       const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
-      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere count them as "N of M done", "· K elsewhere" where it fits', feet.every(t => /^\d+ of \d+ done( · \d+ elsewhere)?$/.test(t)), feet.join(' | '))
+      check('R6 C4 1440 Atlas Payments: the epics with items in other horizons count them as "N of M done", then where they are where it fits (timeline slice: spreadFoot)', feet.every(t => /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(t.replace(/\n/g, ' · '))), feet.join(' | '))
       await p.context().close()
     }
 
@@ -4332,7 +4332,7 @@ try {
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
         // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(text.replace(/\n/g, ' · '))) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -5094,7 +5094,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5846,7 +5846,7 @@ try {
         if (id === 'i:sync-retry' && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
       }
       const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
-      if (!count || !/^0 of 3 done( · 1 elsewhere)?$/.test(count.text) || (epic === 'i:e-sync' && count.text !== '0 of 3 done · 1 elsewhere')) bad.push(`band count "${count?.text}"`)
+      if (!count || !/^0 of 3 done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(count.text.replace(/\n/g, ' · '))) bad.push(`band count "${count?.text}"`)
       const names = v.cards.filter(c => c.title && items.includes(c.id)).map(c => c.title.px)
       if (title && names.some(px => title.px < 1.15 * px - 0.05)) bad.push(`band name ${title.px.toFixed(1)} not over its items' ${Math.max(...names).toFixed(1)}`)
       const sides = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && !items.includes(c.id) && c.box[2] > 0.8 * v.W && c.box[3] > 120 && c.title && !c.otitle)
@@ -5875,7 +5875,7 @@ try {
       for (const c of copies) {
         // (Round thirteen F2: a phone's count may break onto a second line where its dot was; round twenty-two P8 drops the dot.)
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -6044,7 +6044,7 @@ try {
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
@@ -11768,10 +11768,10 @@ try {
       const seen = []
       for (const [size, q] of [['d1920', '?in=p:atlas-payments'], ['d1440', '?in=p:atlas-payments'], ['z200', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-payments'], ['d1920', '?in=p:harbor'], ['d1440', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments']]) {
         const p = await open22(size, q)
-        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done · epic in \S/.test(t.text) })
+        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)+$/.test(t.text) })
         await p.context().close()
       }
-      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
+      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot names the horizons its items are in (timeline slice), never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text)), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
 
     // P6: on the 390 program a link from Payments Q3's epic to Q4's ran 24 px down each column's border, 1.8 px inside it

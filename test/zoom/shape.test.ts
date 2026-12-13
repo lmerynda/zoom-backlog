@@ -2,17 +2,13 @@
 // keep their names readable when the product is fitted by width; a wide desktop keeps its landscape rows.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
-import { buildBacklog, columnSize, productColumns, productHeader } from '../../src/model.ts'
-import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readBand, readShape, ROW_H, stackColumns, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
+import { buildBacklog, PORTFOLIO_HEADER } from '../../src/model.ts'
+import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
 const readable = (s: number) => s * COLUMN_NAME_UNITS >= COLUMN_NAME_PX - 1e-9 && s * CARD_NAME_UNITS >= CARD_NAME_PX - 1e-9
 const across = (cells: [number, number][]) => Math.max(...cells.map(c => c[0])) + 1
-
-// Harbor: This week 3, This month 3, Later 4, Done 1. The program's teams: eleven columns.
-const HARBOR = [...[3, 3, 4].map(columnSize), columnSize(1)]
-const PROGRAM = [5, 3, 1, 1, 1, 1, 1, 1, 1, 4, 3].map(columnSize)
 
 describe('the map\'s shape', () => {
   it('a wide landscape desktop keeps the landscape rows; a phone, 200% and a narrow window read products by width', () => {
@@ -30,39 +26,6 @@ describe('the map\'s shape', () => {
   })
 })
 
-describe('a product\'s columns stacked to the map', () => {
-  it('two across on a 390 phone, one on a 320 phone, where two would put names under 14 px', () => {
-    const at390 = stackColumns(HARBOR, 390, 2), at320 = stackColumns(HARBOR, 320, 2)
-    expect(across(at390)).toBe(2)
-    expect(readable(scaleAt(HARBOR, at390, 390))).toBe(true)
-    expect(across(at320)).toBe(1)
-    expect(readable(scaleAt(HARBOR, stackColumns(HARBOR, 320, 1), 320))).toBe(true)
-    expect(readable(scaleAt(HARBOR, HARBOR.map((_, k) => [k % 2, Math.floor(k / 2)]), 320))).toBe(false)
-  })
-  it('rows run top-down in time order: This week and This month first, Done last', () => {
-    expect(stackColumns(HARBOR, 390, 2)).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
-    expect(stackColumns(PROGRAM, 390, 2).slice(0, 3)).toEqual([[0, 0], [1, 0], [0, 1]])
-  })
-  it('the program\'s eleven columns read on a phone and at 200%, as many across as stay readable', () => {
-    for (const [w, most] of [[390, 2], [320, 2], [720, Infinity], [999, Infinity]] as const) {
-      const cells = stackColumns(PROGRAM, w, most)
-      expect(readable(scaleAt(PROGRAM, cells, w)), `${w}`).toBe(true)
-      // One more across would not be readable (or there is none to add).
-      const n = across(cells)
-      if (n < Math.min(most, PROGRAM.length)) expect(readable(scaleAt(PROGRAM, PROGRAM.map((_, k) => [k % (n + 1), Math.floor(k / (n + 1))]), w)), `${w} +1`).toBe(false)
-    }
-    expect(across(stackColumns(PROGRAM, 720, Infinity))).toBeGreaterThanOrEqual(3)
-  })
-  it('a map too narrow for even one column readable still lays them one across', () => {
-    expect(stackColumns(HARBOR, 100, 2)).toEqual(HARBOR.map((_, k) => [0, k]))
-    expect(stackColumns([], 390, 2)).toEqual([])
-  })
-  it('productColumns stacks on a narrow map and wraps on a wide one', () => {
-    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), [ROW_H], { width: 390, across: 2 }).cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
-    expect(productColumns([3, 3, 4].map(n => Array<number>(n).fill(ROW_H)), [ROW_H], null).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
-  })
-})
-
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
 })
@@ -74,7 +37,7 @@ const ITEMS = [
 
 /** Lays a backlog out as the worker would (fixed cells only: gridPlace), to read where its cards go. */
 function lay(read: Parameters<typeof buildBacklog>[3]) {
-  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open')
+  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open', !!read)
   const local = new Map<number, LocalLayout>()
   for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
     const g = gridPlace(j.cells!, j.sizes, j.gap)
@@ -84,22 +47,22 @@ function lay(read: Parameters<typeof buildBacklog>[3]) {
 }
 
 describe('a product read by width', () => {
-  it('is as tall as its stacked columns need, its band as tall in units as a landscape product\'s', () => {
+  it('keeps its timeline in one row in time order, its shelf under it, and lands on a leading window that reads', () => {
     const { bl, world } = lay({ width: 390, across: 2 })
-    const p = bl.tree.byId.get('p:p')!, n = bl.tree.nodes[p]
+    const p = bl.tree.byId.get('p:p')!, n = bl.tree.nodes[p], r = (c: number) => [0, 1, 2, 3].map(k => world.rect[c * 4 + k])
     expect(n.size![0]).toBe(CARD_W)
-    expect(n.size![1]).toBeGreaterThan(CARD_W)
-    // Its band as tall as a landscape product's, or as draws it READ_BAND_PX tall at the read width (a phone's).
-    expect(headerShare(bl.tree, p) * n.size![1]).toBeCloseTo(readBand({ width: 390, across: 2 }, productHeader(2) * 150), 6)
-    expect((headerShare(bl.tree, p) * n.size![1] * 390 * PRODUCT_FILL) / CARD_W).toBeGreaterThanOrEqual(READ_BAND_PX - 1e-9)
-    expect(readBand({ width: 1000, across: 2 }, 15)).toBe(15)
-    // Its columns fill its width (less its inset), so fitted by width they draw at the scale stackColumns read them at.
-    const cols = bl.tree.children[p].map(c => [world.rect[c * 4], world.rect[c * 4 + 2]])
-    const left = Math.min(...cols.map(c => c[0])), right = Math.max(...cols.map(c => c[0] + c[1]))
-    expect((right - left) / world.rect[p * 4 + 2]).toBeGreaterThan(0.9)
-    // Fitted by width to 390 px, the columns' names and their cards' names read at their floors or more.
-    const s = (390 * PRODUCT_FILL * openScale(world, p)) / world.rect[p * 4 + 2]
-    expect(readable(s)).toBe(true)
+    expect(n.timeline).toBe('row')
+    const kids = bl.tree.children[p], ids = kids.map(c => bl.tree.nodes[c].id)
+    expect(ids).toEqual(['h:p:week', 'h:p:month', 'h:p:later', 'd:p'])
+    expect(kids.map(c => bl.tree.nodes[c].cell)).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
+    // Left to right in time: This week, then This month beside it, on one line.
+    expect(r(kids[1])[0]).toBeGreaterThan(r(kids[0])[0] + r(kids[0])[2])
+    expect(r(kids[1])[1]).toBe(r(kids[0])[1])
+    // Landed on its first two columns across PRODUCT_FILL of 390 px (main.ts leadWidth), their names and their cards'
+    // names read at their floors or more, and the product's band at READ_BAND_PX or more.
+    const gap = r(kids[1])[0] - r(kids[0])[0] - r(kids[0])[2], end = r(kids[1])[0] + r(kids[1])[2] + gap - r(p)[0], z = (390 * PRODUCT_FILL) / end
+    expect(readable(Math.min(...kids.slice(0, 2).map(c => (r(c)[2] * z) / bl.tree.nodes[c].size![0])))).toBe(true)
+    expect(headerShare(bl.tree, p) * r(p)[3] * z).toBeGreaterThanOrEqual(READ_BAND_PX * 0.95)
   })
   it('a column of a product read by width is still a stacked column; the product is not', () => {
     const { bl } = lay({ width: 390, across: 2 })
@@ -112,13 +75,13 @@ describe('a product read by width', () => {
     const { bl } = lay(null)
     const p = bl.tree.byId.get('p:p')!
     expect(bl.tree.nodes[p].size).toBeUndefined()
-    expect(bl.tree.nodes[p].header).toBe(productHeader(1))
+    expect(bl.tree.nodes[p].header).toBe(PORTFOLIO_HEADER)
   })
 })
 
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
-  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open') }
+  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open', !!read) }
   it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
     for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
@@ -150,8 +113,8 @@ describe('an epic in a product read by width (council round nine K3)', () => {
     expect(epicCard(1, { width: 390, across: 2 }).size[1]).toBeLessThan(140)
     expect(epicCard(5, { width: 390, across: 2 }).size[1]).toBeLessThan(275)
     expect(epicCard(2, { width: 320, across: 2 }).size[1]).toBeLessThan(340)
-    expect(stackedSize(1, [], 80)).toEqual(stackSize(1, 1, 80))
-    expect(stackedSize(2, [ROW_H, 300, ROW_H], 80)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
+    expect(stackedSize(1, [], 80, CARD_W)).toEqual(stackSize(1, 1, 80))
+    expect(stackedSize(2, [ROW_H, 300, ROW_H], 80, CARD_W)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
   })
   it('its items fill its lanes, as wide as its inner width allows, a lone one as large as one of two', () => {
     const place = (bl: ReturnType<typeof build>) => {
@@ -176,19 +139,19 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       }
     }
     // One item at 390: as wide as each of two, centred across the epic.
-    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open') })()
+    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open', true) })()
     const w1 = place(one), e1 = one.tree.byId.get('i:e')!, x1 = one.tree.byId.get('i:x')!, two = build({ width: 390, across: 2 }), w2 = place(two)
     expect(w1.rect[x1 * 4 + 2]).toBeCloseTo(w2.rect[two.tree.byId.get('i:x')! * 4 + 2], 6)
     expect(w1.rect[x1 * 4] + w1.rect[x1 * 4 + 2] / 2).toBeCloseTo(w1.rect[e1 * 4] + w1.rect[e1 * 4 + 2] / 2, 6)
   })
   it('a desktop\'s epic, and one in a column too full to stack, keep the row card', () => {
-    // A desktop's epic is a row card like the item beside it, never in lanes (its rows as tall as the product's card leaves
-    // room for: model.ts productColumns).
-    const desk = build(null), de = desk.tree.byId.get('i:e')!
+    // A desktop's epic is a row card like the item beside it, never in lanes: as wide, as tall as its name, bar and foot.
+    const desk = build(null), de = desk.tree.byId.get('i:e')!, dw = cardSize(desk.tree, desk.tree.byId.get('i:w')!)
     expect(desk.tree.nodes[de].lanes).toBeUndefined()
-    expect(cardSize(desk.tree, de)).toEqual(cardSize(desk.tree, desk.tree.byId.get('i:w')!))
+    expect(cardSize(desk.tree, de)[0]).toBe(dw[0])
+    expect(cardSize(desk.tree, de)[1]).toBeGreaterThanOrEqual(dw[1])
     const many = [item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 }), ...Array.from({ length: 15 }, (_, k) => item(`l${k}`, { rank: k + 2 }))]
-    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open')
+    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open', true)
     expect(bl.tree.nodes[bl.tree.byId.get('i:e')!].size).toBeUndefined()
   })
 })
@@ -197,7 +160,7 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9, summary: 'One short line.' })]
   const build = (epics: 'open' | 'folded', title = 'Sync you can trust') => {
     const st = state(EPIC.map(i => (i.id === 'e' ? { ...i, title } : i)))
-    return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics)
+    return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics, true)
   }
   it('folded, an epic is as tall as its name, bar and count: taller for a name of more lines, never in lanes', () => {
     // A name is measured in the face's glyphs (round twelve F4) at 23 units: "Reconciliation by noon" (narrow letters) takes
@@ -215,29 +178,29 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
   })
   it('folded, an epic with no items here yet folds as one with items does; open, it keeps a row card (council round thirteen F4)', () => {
     const st = state([item('e', { kind: 'epic', rank: 0, title: 'Share a note by link' }), item('d', { kind: 'epic', rank: 1, title: 'Share a note by link' }), item('x', { parentId: 'd', rank: 2 })])
-    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics).tree.nodes.find(n => n.id === id)!
+    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics, true).tree.nodes.find(n => n.id === id)!
     expect(at('folded', 'i:e').size).toEqual(at('folded', 'i:d').size)
     expect(at('open', 'i:e').size).toBeUndefined()
     // A desktop lays it out as a row card either way: as tall as the epic beside it, never in lanes.
-    const desk = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded').tree, de = desk.byId.get('i:e')!
+    const desk = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false).tree, de = desk.byId.get('i:e')!
     expect(desk.nodes[de].lanes).toBeUndefined()
     expect(cardSize(desk, de)).toEqual(cardSize(desk, desk.byId.get('i:d')!))
   })
   it('folded, an item or Done\'s card is as tall as its closed face at the product\'s landing: its name at 23 units over a 12 px foot (council round thirteen F2)', () => {
-    const scale = 0.6, long = 'Stop the white flash of the dark theme at launch', four = rowCardHeight(long, 1, false, scale)
+    const scale = 0.6, long = 'Stop the white flash of the dark theme at launch', four = rowCardHeight(long, 1, false, scale, CARD_W)
     // Each line of name 23 units and a fifth ("Stop the white flash of the dark" takes three, the whole name four); a foot at
     // 12 px on screen (20 units at 0.6 px a unit); an epic's bar 8 more.
-    expect(four - rowCardHeight('Stop the white flash of the dark', 1, false, scale)).toBeCloseTo(23 * 1.2, 6)
-    expect(rowCardHeight(long, 1, true, scale) - four).toBe(8)
+    expect(four - rowCardHeight('Stop the white flash of the dark', 1, false, scale, CARD_W)).toBeCloseTo(23 * 1.2, 6)
+    expect(rowCardHeight(long, 1, true, scale, CARD_W) - four).toBe(8)
     // A tally that says where else its epic is ("0 of 3 done ·" over "in This week") keeps a second foot line.
-    expect(rowCardHeight(long, 2, true, scale) - rowCardHeight(long, 1, true, scale)).toBeCloseTo(20 * 1.2, 6)
-    expect(four - rowCardHeight(long, 0, false, scale)).toBeGreaterThanOrEqual(20 * 1.2)
+    expect(rowCardHeight(long, 2, true, scale, CARD_W) - rowCardHeight(long, 1, true, scale, CARD_W)).toBeCloseTo(20 * 1.2, 6)
+    expect(four - rowCardHeight(long, 0, false, scale, CARD_W)).toBeGreaterThanOrEqual(20 * 1.2)
     // Never shorter than before: a short name keeps a row card's ROW_H, a folded epic its foldedHeight.
-    expect(rowCardHeight('Fix ledger docs', 1, false, scale)).toBe(ROW_H)
-    expect(rowCardHeight('Sync', 1, true, 2)).toBe(FOLDED_ONE)
+    expect(rowCardHeight('Fix ledger docs', 1, false, scale, CARD_W)).toBe(ROW_H)
+    expect(rowCardHeight('Sync', 1, true, 2, CARD_W)).toBe(FOLDED_ONE)
     // A larger scale (a 320 phone's one across) sizes for 16 px names and the face's own 15.5-unit foot; no scale stays finite.
-    expect(rowCardHeight(long, 1, false, 2)).toBeLessThan(four)
-    expect(Number.isFinite(rowCardHeight('', 2, true, 0))).toBe(true)
+    expect(rowCardHeight(long, 1, false, 2, CARD_W)).toBeLessThan(four)
+    expect(Number.isFinite(rowCardHeight('', 2, true, 0, CARD_W))).toBe(true)
     expect(boldLines('', 23, 100)).toBe(1)
     expect(boldLines('Ünïcödé '.repeat(9), 23, 100)).toBeGreaterThan(1)
     expect(boldLines('x'.repeat(40), 23, 100)).toBe(1)
@@ -250,7 +213,7 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(boldLines('-', 23, 1)).toBe(1)
     expect(boldLines('a-', 23, 1)).toBe(1)
     const st = state([item('a', { title: 'Fix ledger docs', evidence: [{ sourceId: 's', from: 1, to: 1, quote: 'q' }] }), item('d', { status: 'done', title: 'Stop the white flash of the dark theme at launch' })])
-    const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'folded'), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
+    const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'folded', true), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
     expect(at('i:a').size![1]).toBeLessThan(at('i:d').size![1])
     expect(at('i:d').size![1]).toBeGreaterThan(ROW_H)
     expect(at('i:a').header * at('i:a').size![1]).toBeCloseTo(0.16 * CARD_H, 6)

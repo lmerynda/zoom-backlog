@@ -131,24 +131,31 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
    products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's count
    ("Portfolio · 3 to look at", "Portfolio · All clear").
-2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
-   each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
-   scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
-   51 items done": it counts items, not epics) (council
-   round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
-   whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
-   three up to fifteen), and more than fifteen are packed as base cards. Each column is as tall as its own cards need
-   (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
-   wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
-   product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
-   2.2 times a column's name, and its tally sits over its new material on the right. A column's band is 72 of its units:
-   its name at 26, its goal at 22 (shrinking toward its floor before it is cut short), its window beside the name
-   where it fits whole (else only on the closed face and in Details). Every column opens by its cards' width on screen,
-   so all of a product's columns open together, and a product that spans half the view opens at the same widths:
-   80..105 px of row card, smaller than other containers, as a roadmap is read by its bands and its cards' names (9 px
-   and up by then). So the twelve-team program's product of eleven columns opens whole at 1440 x 900 with the dock
-   (column names near 11 px, goals at 10.5, card names near 10), and Fit and Escape step through it; the portfolio's
-   products stay closed faces until one fills half the view (council round three). The product's sources are in the details panel.
+2. Product: its roadmap as a timeline, time running left to right and never wrapping (`src/zoom/timeline.ts`; Astra 6.3
+   report, flaw 3). This week and This month are the Now group: the rolling plans, their cards 240 units wide, the
+   widest on the map, and their goals in their bands. Then the quarter axis: every quarter from the next one (or the
+   first scheduled, where that is earlier) to the last that holds open work, in time order, its cards 190 units wide;
+   a quarter with nothing in it between two that have work stays on the axis as a narrow labelled gap (its band
+   "Q1 2027", its body "Nothing planned"), so the distance in time reads as distance on the map, and a year starts
+   with a marker over its first quarter: over the axis a strip (`AXIS_STRIP`) holds a rule with a tick at every quarter
+   and the year at each year's first, and a rule in the gutter after This month is the Now group's boundary (read by
+   width, "Now" stands over This week in the same strip; `drawTimeline`). Later, wanted but not scheduled, and Done, the history, are a shelf under the
+   axis, apart from it: Done's band counts what it holds by kind ("3 items and 1 epic finished", while the product
+   says "3 of 51 items done": it counts items, not epics). On a desktop the Now group stacks as a block at the
+   timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
+   right with the shelf hung under it; the product's card is shaped to that timeline once it is gone into (the
+   `inside` build: the portfolio keeps its 240 x 150 cards). On a map read by width (a phone, 200%) every column is in
+   one row in time order, the shelf in the row under it, so a swipe pages through time. Every column stacks its cards
+   22 units apart at one size across the whole product, so a fourth or fifth card never shrinks a column; more than
+   five widen it into lanes (two up to ten, three up to fifteen), more than fifteen are packed as base cards, and the
+   desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines),
+   its bar and its foot need, never cut. Each column is as tall as its own cards (an empty one a card's room). A
+   column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
+   80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
+   opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
+   at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,
+   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
+   sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
@@ -156,7 +163,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
-   items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
+   items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
+   foot: its progress, then where its open items are in time order ("0 of 4 done · This week 3 · This month 1":
+   `spreadFoot`), the horizon this card is in drawn bright, the others muted and underlined, each a click or tap to that
+   horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
+   elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
+   the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
+   next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that
@@ -264,8 +277,10 @@ product on a phone, a program's roadmap on a small window) on its first column, 
 crumbs and Details name it; a card whose first card has none of its own (an epic on a small window) lands across the clear
 width less 6 px a side where its inside is drawn about three quarters there, else on its first card,
 never wider than the map. On a map that reads products by width (a phone, 200%: `readShape`) every landing inside a
-product, the product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
-landing above it; an epic there wraps its items to the map's width, two across on every phone and at 200%
+product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
+landing above it; the product itself lands on its leading window, This week and as many columns after it as read
+there (two on a phone, more at 200%: `leadWidth` in `src/main.ts`, `leadSpan` in `src/zoom/timeline.ts`), the rest of
+the timeline past the right edge, one swipe a column on; an epic there wraps its items to the map's width, two across on every phone and at 200%
 (`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
 there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
 or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
@@ -284,7 +299,7 @@ to the page, so a tap selects the card that was under the finger at touch-down a
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
 Touch on a phone is one model, a row per kind of place (`TOUCH` and `touchRest` in `src/zoom/camera.ts`, council round
 twenty): a drag rests on a page, the place it began at or a card beside it that lands at its zoom across the map (the
-portfolio alone; the products one under another; a product's columns; a column's epics; an epic's items). Across, a
+portfolio alone; the products one under another; a product's columns, its timeline in time order and then its shelf; a column's epics; an epic's items). Across, a
 carousel goes on to the next page past a quarter of the width or on a flick (48 px or more, let go faster than 0.3 px/ms
 between the finger's last two moments), else springs back; the portfolio and a product, one page wide, always spring
 back to their landing x. Down and up every page scrolls freely between its top and its foot and rests where let go, never

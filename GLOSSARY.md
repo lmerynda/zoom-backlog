@@ -13,6 +13,9 @@
 - **Commitment**: where an item is planned (a horizon). The trail compares what each quote said with what each change
   set and where the item is now.
 - **Footprint**: every item and goal citing one source, lit on the map from the product's Material.
+- **Timeline**: a product's columns as the map draws them, time left to right: the **Now group** (This week and This
+  month), the **quarter axis** (every quarter from the next to the last scheduled; an empty one between is a **gap**,
+  drawn narrow and labelled "Nothing planned"), and the **shelf** under it (Later and Done).
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.
