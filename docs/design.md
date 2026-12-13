@@ -94,7 +94,10 @@ and re-reads instead of overwriting the user's edit).
 ## Storage
 The folder `BACKLOG_DATA` names, outside the repo (transcripts are private and never go to GitHub; the server does
 not start without it):
-`products.json`, and per product `<id>/log.jsonl` (one Change per line, appended with fsync).
+`products.json` (each product's id, name, vision and slot: a whole number from 0 to 255, its place in the portfolio in
+reading order, unique; the server refuses to start on a file without them and names the product), and per product
+`<id>/log.jsonl` (one Change per line, appended with fsync). A new product takes the slot after the highest; a move
+(`POST /api/products/:id/slot`) rewrites `products.json` and says `{"products":true}` on the event stream.
 
 ## The groomer
 A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
@@ -104,27 +107,55 @@ month goals), each with evidence and a reason, and finally marks the sources gro
 standing automation and waits for the user's go.
 
 ## Zoom levels
-1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed. The products are
-   packed toward the map's shape (`layoutJobs`'s stage aspect), so a portrait phone shows two columns of them, names
-   about 14 px, instead of a wide grid in a strip of its screen.
-2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
-   each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
-   scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of
-   51 items done": it counts items, not epics) (council
-   round three). Every column stacks its cards as row cards (240 x 110 units) 22 units apart, at one size across the
-   whole product, so a fourth or fifth card never shrinks a column; more than five widen it into lanes (two up to ten,
-   three up to fifteen), and more than fifteen are packed as base cards. Each column is as tall as its own cards need
-   (an empty one a card's room), so a quarter with one card is short and Done is a summary, not a tray. Many columns
-   wrap into rows read like text, left to right then the next row, as many per row as draws them largest in the
-   product. The product's band is a tenth of its card over one row of columns and less over more; its name is at most
-   2.2 times a column's name, and its tally sits over its new material on the right. A column's band is 72 of its units:
-   its name at 26, its goal at 22 (shrinking toward its floor before it is cut short), its window beside the name
-   where it fits whole (else only on the closed face and in Details). Every column opens by its cards' width on screen,
-   so all of a product's columns open together, and a product that spans half the view opens at the same widths:
-   80..105 px of row card, smaller than other containers, as a roadmap is read by its bands and its cards' names (9 px
-   and up by then). So the twelve-team program's product of eleven columns opens whole at 1440 x 900 with the dock
-   (column names near 11 px, goals at 10.5, card names near 10), and Fit and Escape step through it; the portfolio's
-   products stay closed faces until one fills half the view (council round three). The product's sources are in the details panel.
+A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: its
+column's band reads "Plan ended 6 Dec: Start passkeys first.", its product's face says "Ended 6 Dec" at the right of its
+foot (where new material is otherwise counted), each in the names' bright ink (`staleColor`: saffron is kept for what blocks, and the words say
+why), and Details shows a "Plan ended 6 Dec" chip before its window. On its last
+day it is still current. It stays until the groomer sets the next plan (Astra 6.3 review, flaw 10).
+
+1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
+   symbol n mod 16 and accent n mod 7, so neither changes on a move or a rename), its week goal, its This week items
+   waiting on open work ("2 blocked", saffron), and, quietly in lilac, how much material is not yet groomed
+   ("1 new source") or that its week plan has ended. Each product keeps its **slot** (`products.json`): slot s sits in
+   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
+   keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
+   new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
+   a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
+   With nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
+   derived only from the backlogs. Its headline is the dependency chain most commitments wait on: "Warehouse Ops has two
+   commitments waiting on "Design slotting"". A commitment is an open This week or This month item, and the chain
+   ends at the first open item that waits on nothing open. "Follow the dependency →" goes to that item on the map.
+   Below it come at most five rows, most pressing first, each going to its card: up to two more chains, one line for
+   other blocked This week items, one line per horizon of ended plans, the groomer's changes since the last visit,
+   and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
+   ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
+   products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's count
+   ("Portfolio · 3 to look at", "Portfolio · All clear").
+2. Product: its roadmap as a timeline, time running left to right and never wrapping (`src/zoom/timeline.ts`; Astra 6.3
+   report, flaw 3). This week and This month are the Now group: the rolling plans, their cards 240 units wide, the
+   widest on the map, and their goals in their bands. Then the quarter axis: every quarter from the next one (or the
+   first scheduled, where that is earlier) to the last that holds open work, in time order, its cards 190 units wide;
+   a quarter with nothing in it between two that have work stays on the axis as a narrow labelled gap (its band
+   "Q1 2027", its body "Nothing planned"), so the distance in time reads as distance on the map, and a year starts
+   with a marker over its first quarter: over the axis a strip (`AXIS_STRIP`) holds a rule with a tick at every quarter
+   and the year at each year's first, and a rule in the gutter after This month is the Now group's boundary (read by
+   width, "Now" stands over This week in the same strip; `drawTimeline`). Later, wanted but not scheduled, and Done, the history, are a shelf under the
+   axis, apart from it: Done's band counts what it holds by kind ("3 items and 1 epic finished", while the product
+   says "3 of 51 items done": it counts items, not epics). On a desktop the Now group stacks as a block at the
+   timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
+   right with the shelf hung under it; the product's card is shaped to that timeline once it is gone into (the
+   `inside` build: the portfolio keeps its 240 x 150 cards). On a map read by width (a phone, 200%) every column is in
+   one row in time order, the shelf in the row under it, so a swipe pages through time. Every column stacks its cards
+   22 units apart at one size across the whole product, so a fourth or fifth card never shrinks a column; more than
+   five widen it into lanes (two up to ten, three up to fifteen), more than fifteen are packed as base cards, and the
+   desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines),
+   its bar and its foot need, never cut. Each column is as tall as its own cards (an empty one a card's room). A
+   column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
+   80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
+   opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
+   at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,
+   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
+   sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
@@ -132,7 +163,13 @@ standing automation and waits for the user's go.
    that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
-   items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
+   items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
+   foot: its progress, then where its open items are in time order ("0 of 4 done · This week 3 · This month 1":
+   `spreadFoot`), the horizon this card is in drawn bright, the others muted and underlined, each a click or tap to that
+   horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
+   elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
+   the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
+   next (straight down from This week to This month where they stack): Astra 6.3 proposal C.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
@@ -149,10 +186,72 @@ standing automation and waits for the user's go.
    reader at its lines (`Renderer.pickQuote`); the pointer over one is a hand.
 6. Source: the transcript with the cited lines highlighted, reached from any evidence quote.
 
+## The decision trail (Astra 6.3, idea II)
+Every commitment can be traced to the conversation that made it, and every cited sentence to what it shaped. It is read
+from data the app already holds (`src/trail.ts`, pure): an item's evidence, the sources' dates and kinds, and the log.
+- **Why this exists**, in Details right under the summary (before Mark done): the item's quotes as a trail, in the order
+  they were said (by the meeting's date, then line), each stop its date, its meeting (a title ending in the meeting's
+  own date drops it: "Roadmap offsite"), its line, the words in a serif in the quote's colour, and who said them where
+  a transcript line opens with a speaker ("Dev: …"; notes and documents name none). The person's words are the quote;
+  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Under it, the commitment: "Previous commitment
+  Q1 2027" (the earliest horizon a quote names or a change set that differs from now: a quarter, "this week" or
+  "sprint", "this month") and "Current commitment This week", then the log's history of the item (created, moved,
+  marked, renamed; undone steps struck). **Compare commitments** shows every commitment side by side, said and logged,
+  when they name more than one horizon. A week or month column's Details shows its plan's quotes as the same trail.
+- **Why? on the map** (the Details button, or W on a selected item or an open item): the rest of the map recedes
+  under a veil with the item's card cut out of it and ringed in the quote's colour, and the trail (the quotes, the log's
+  steps, now against the previous commitment) stands beside the card, joined to it by a line (`src/ui/why.ts`). Beside
+  it where a panel's width is free, right first; on a wide map whose card leaves none (an open item), against the map's
+  side over the card's far part, its name in sight; on a narrow map under or over the card, else over the map's foot
+  below the card's name. On a phone it lies over the sheet too, so the map keeps its size. The camera never moves:
+  Escape, W again, letting go of a W held past a tap, a click on the veil, Done or another selection puts it away and
+  the view is exactly as it was. Reduced motion: it appears and goes at once, its stops and line not animated.
+- **Referenced by**, in the reader: each line a card cites carries a mark with how many; selecting the line (the mark,
+  or a click on its words) shows every item and goal it supports, each with **Open on map**, and lights them on the
+  map. Opened from a quote, the reader selects the cited line and opens it where the quote was on screen (inside the
+  text's area, as near as the text scrolls), the conversation fading in round it (not with reduced motion). Open on map
+  closes the reader and goes to the card, what the line shaped kept lit. Closing the reader otherwise puts the light out.
+- **The meeting footprint** (rank 18), in a product's Material: pointing at a source, or focus on its row, lights every
+  item and goal citing it on the map; its Footprint button (with how many) keeps it lit, a pill over the map naming it
+  ("Sprint planning, 30 Nov: 4 items and 2 goals cite it · Clear"). Escape, Clear or the button again puts it out. Lit
+  cards and what holds them keep their strength and the rest dims, as round a selection; each lit card is ringed in
+  the quote's colour where it is drawn, or the card holding it at this zoom (`render.ts setLit`).
+- **A citation's address**: while the reader shows a citation the address carries it after the place,
+  `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
+  line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
+
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
 they did over the map's foot for five seconds with an Undo; once that change is undone (there, by Ctrl+Z or from the
 log) the notice says "Undone: … · Redo" for the seconds left, and a redo closes it. The map's link chips keep clear of it.
+
+A groom pass reads as one story (`src/ui/passes.ts`, `src/ui/changes.ts`): the log groups the groomer's changes that
+share a product and a run id into one pass card at its newest change's place, while your own changes stay one row each
+(a "pass" of one change stays a row). The card says what the pass did as a whole ("Atlas Identity has been updated", a
+line per kind of fact: commitments moved into This week, items added, marked done, dependencies, renames, the week's
+goal), what still waits on open work, one "+" line per change, how many source lines it cites and which material it
+read and kept. Expand changes lists its changes, each with its own Undo and the exact effect of that Undo ('"Roles you
+can read" goes back to Q3 2027', 'loses the 1 quote it gained', "its material stays", later changes to the card that
+stay). Undo never removes material.
+
+While a pass arrives (`src/ui/passlive.ts`) a chip over the map says "Groomer is updating <product>, N changes so far",
+counted from the live stream: changes with a run id and no `source.groomed` yet. The pass ends at `source.groomed` or
+after 8 quiet seconds, and the chip turns into "<product> updated, N changes" with Review on map, until dismissed. The
+camera stays where it is. On the map (`src/ui/livemark.ts`) a rename marks the words it added on the card's name (and
+on its copies in other horizons) for four seconds instead of lighting its edge, and a move between horizons sends a ghost of the
+card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under reduced motion the ghost appears at its
+end and holds.
+
+Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
+order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
+a callout beside the changed card where one fits clear of it and in the deck at the map's foot. The deck has step back,
+play, step on, a playhead to scrub and, at each step, Undo with its effect, acting on the live log; the details panel's
+own actions are inert meanwhile. Escape or Exit returns to the live map. Reduced motion steps on a click (Play steps
+every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
+change to the product in the last 7 days and ends in what was completed, what was newly committed to This week and This
+month, and what is outstanding (committed work waiting on open work, a plan whose window has passed, unread material),
+all read from the log. Layout keeps each container's result by its job (`src/zoom/layoutPool.ts`), so a step lays out
+only what it changed.
 
 Every level works from the keyboard: Details lists what is Inside the card in view, one button per card in the
 map's order; the map itself takes focus, arrows move between sibling cards, Enter goes in, Escape out, and a live
@@ -178,8 +277,10 @@ product on a phone, a program's roadmap on a small window) on its first column, 
 crumbs and Details name it; a card whose first card has none of its own (an epic on a small window) lands across the clear
 width less 6 px a side where its inside is drawn about three quarters there, else on its first card,
 never wider than the map. On a map that reads products by width (a phone, 200%: `readShape`) every landing inside a
-product, the product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
-landing above it; an epic there wraps its items to the map's width, two across on every phone and at 200%
+product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
+landing above it; the product itself lands on its leading window, This week and as many columns after it as read
+there (two on a phone, more at 200%: `leadWidth` in `src/main.ts`, `leadSpan` in `src/zoom/timeline.ts`), the rest of
+the timeline past the right edge, one swipe a column on; an epic there wraps its items to the map's width, two across on every phone and at 200%
 (`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
 there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
 or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
@@ -198,7 +299,7 @@ to the page, so a tap selects the card that was under the finger at touch-down a
 When only the map's height changes (a phone's sheet opening or folding), the place is fitted again to what is left.
 Touch on a phone is one model, a row per kind of place (`TOUCH` and `touchRest` in `src/zoom/camera.ts`, council round
 twenty): a drag rests on a page, the place it began at or a card beside it that lands at its zoom across the map (the
-portfolio alone; the products one under another; a product's columns; a column's epics; an epic's items). Across, a
+portfolio alone; the products one under another; a product's columns, its timeline in time order and then its shelf; a column's epics; an epic's items). Across, a
 carousel goes on to the next page past a quarter of the width or on a flick (48 px or more, let go faster than 0.3 px/ms
 between the finger's last two moments), else springs back; the portfolio and a product, one page wide, always spring
 back to their landing x. Down and up every page scrolls freely between its top and its foot and rests where let go, never

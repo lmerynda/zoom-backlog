@@ -13,7 +13,8 @@ const USAGE = `backlog.mjs <command>
   source <product> <sourceId>              numbered lines, to quote evidence from
   apply <product> <change.json|->          refusals print their reason and exit 1
   undo <product> <seq>
-  add-product <name> <vision>
+  add-product <name> <vision>              takes the next free slot
+  move <product> <slot>                    its place on the portfolio (0 first, in reading order); a taken slot swaps
   add-source <product> <file> [--kind transcript|notes|document] [--title T] [--on YYYY-MM-DD]
   new-id item|source                       a fresh id for an item.create op`
 
@@ -68,7 +69,7 @@ const need = (n, what) => { if (rest.length < n) fail(`usage: ${what}\n\n${USAGE
 switch (command) {
   case 'products': {
     for (const s of await call('GET', '/api/products')) {
-      console.log(`${s.product.id}  open ${s.openItems}  ungroomed ${s.ungroomedSources}  week: ${s.weekGoal ?? '-'}  month: ${s.monthGoal ?? '-'}`)
+      console.log(`slot ${s.product.slot}  ${s.product.id}  open ${s.openItems}  ungroomed ${s.ungroomedSources}  week: ${s.weekGoal ?? '-'}  month: ${s.monthGoal ?? '-'}`)
     }
     break
   }
@@ -116,6 +117,11 @@ switch (command) {
   case 'add-product': {
     need(2, 'add-product <name> <vision>')
     print(await call('POST', '/api/products', { json: { name: rest[0], vision: rest[1] } }))
+    break
+  }
+  case 'move': {
+    need(2, 'move <product> <slot>')
+    for (const p of await call('POST', `/api/products/${rest[0]}/slot`, { json: { slot: Number(rest[1]) } })) console.log(`slot ${p.slot}  ${p.id}  ${p.name}`)
     break
   }
   case 'add-source': {

@@ -58,7 +58,8 @@ export default async function (t) {
     const target = 'i:sync-retry'
     const before = await page.evaluate(id => window.__zb.cardRect(id), target)
     const ground = await page.screenshot({ clip: { x: Math.max(0, before[0] - 14), y: before[1] + before[3] / 2, width: 8, height: 1 } })
-    await t.post('harbor', { actor: 'groomer', runId: `visual-${size}`, reason: 'Visual: a groomer rename', ops: [{ op: 'item.update', id: 'sync-retry', before: { title: it.title }, after: { title: `${it.title} soon` } }] })
+    // A summary edit lights the card (a rename only marks its new words, ui/livemark.ts).
+    await t.post('harbor', { actor: 'groomer', runId: `visual-${size}`, reason: 'Visual: a groomer edit', ops: [{ op: 'item.update', id: 'sync-retry', before: { summary: it.summary }, after: { summary: `${it.summary} Soon.` } }] })
     await page.waitForFunction(id => window.__zb.lit().includes(id) && window.__zbHalos().includes(id), target, { timeout: 5000 })
     const r = await page.evaluate(id => window.__zb.cardRect(id), target)
     const lit = await page.screenshot({ clip: { x: Math.max(0, r[0] - 14), y: r[1] + r[3] / 2, width: 8, height: 1 } })

@@ -1,14 +1,12 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, quarterGoal, windowText, type NodeData } from '../src/model.ts'
-import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, stackedSize, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
+import { buildBacklog, citeText, footNotes, spreadFoot, quarterGoal, windowText, type NodeData } from '../src/model.ts'
+import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, slotPlace, stackedSize, stackSize, stacked } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
 /** A desktop's portfolio grid, for the jobs of the containers inside it. */
 const DESK = { cols: 3, gap: 56, byWidth: false }
-/** Columns of row cards, `counts` of them each, as productColumns takes them (each card's height in units). */
-const rowCards = (counts: number[]) => counts.map(n => Array<number>(n).fill(ROW_H))
 
 const item = (id: string, f: Partial<Item> = {}): Item => ({
   id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -16,7 +14,7 @@ const item = (id: string, f: Partial<Item> = {}): Item => ({
 
 function state(items: Item[]): ProductState {
   return {
-    product: { id: 'p', name: 'Pröduct', vision: 'v' },
+    product: { id: 'p', name: 'Pröduct', vision: 'v', slot: 0 },
     items,
     plans: { week: null, month: null },
     sources: [{ id: 's1', productId: 'p', kind: 'transcript', title: 'Planning call, 24 Nov', occurredOn: '2026-11-24', addedAt: '', lineCount: 30, groomed: true }],
@@ -26,7 +24,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded')
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false)
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)
@@ -57,7 +55,12 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    expect(copy.d.foot).toBe('0 of 3 done · epic in This week')
+    // Every card of the epic says the whole epic: its progress, then where its open items are, in time order, each a
+    // way to that horizon's card of it (Astra 6.3 proposal C).
+    expect(copy.d.foot).toBe('0 of 3 done · This week 2 · This month 1')
+    expect(home.d.foot).toBe(copy.d.foot)
+    expect(copy.d.spread).toEqual([{ horizon: 'week', open: 2, node: 'i:e-sync' }, { horizon: 'month', open: 1, node: 'i:e-sync@month' }])
+    expect(home.d.spread).toEqual(copy.d.spread)
     // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
     expect(copy.d.progress).toEqual(home.d.progress)
     expect(copy.kids).toEqual(['i:merge'])
@@ -72,9 +75,10 @@ describe('an item keeps its own horizon', () => {
     ])
     expect(node('i:e').parent).toBe('h:p:week')
     expect(node('i:e').kids).toEqual([])
-    expect(node('i:e').d.foot).toBe('0 of 2 done · 2 elsewhere')
+    // Its home is named with none there, so its card is still one of the places the foot goes.
+    expect(node('i:e').d.foot).toBe('0 of 2 done · This week 0 · Later 2')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · epic in This week'])
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · This week 0 · Later 2'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -140,8 +144,13 @@ describe('progress and foot count the same population', () => {
   it('an epic writes its bar as a count, and says when it has none', () => {
     const { node } = build([...sync, item('e2', { kind: 'epic' })])
     expect(node('i:e-sync').d.progress).toEqual([0, 3])
-    expect(node('i:e-sync').d.foot).toBe('0 of 3 done · 1 elsewhere')
+    expect(node('i:e-sync').d.foot).toBe('0 of 3 done · This week 2 · This month 1')
     expect(node('i:e2').d.foot).toBe('No items yet')
+    // An epic all of whose open items are at home has no spread: its count alone.
+    expect(node('i:e2').d.spread).toBeNull()
+    // Multi-digit counts and quarters keep their order in time, not as text.
+    expect(spreadFoot([12, 120], [{ horizon: '2027-Q4', open: 10, node: 'a' }, { horizon: '2028-Q1', open: 2, node: 'b' }])).toBe('12 of 120 done · Q4 2027 10 · Q1 2028 2')
+    expect(footNotes([0, 4], '0 of 4 done · This week 3 · This month 1')).toEqual(['0 of 4 done · This week 3 · This month 1', '0 of 4 done · This week 3', '0 of 4 done'])
     expect(node('i:e2').d.progress).toEqual([0, 0])
   })
 
@@ -181,147 +190,132 @@ describe('progress and foot count the same population', () => {
 
 describe('a product\'s columns (council R12)', () => {
   const many = (n: number, h: 'week' | 'month' | 'later' = 'week') => Array.from({ length: n }, (_, k) => item(`${h}${k}`, { horizon: h, rank: k }))
+  /** A column's size from its own layout job: its stacked cards, STACK_IN round them, under its 80-unit band. */
+  const fromJob = (bl: ReturnType<typeof build>['bl'], i: number): [number, number] => {
+    const job = layoutJobs(bl.tree, DESK).find(j => j.id === i)!, g = gridPlace(job.cells!, job.sizes, job.gap)
+    return [g.w - 2 * job.gap + 28, 80 + g.h - 2 * job.gap + 28]
+  }
 
   it('are each as tall as their own cards need, Done included, and an empty one a card\'s room', () => {
     const { bl, node } = build([...many(2), ...many(4, 'later'), item('d', { status: 'done' })])
-    const sizes = ['h:p:week', 'h:p:month', 'h:p:later', 'd:p'].map(id => bl.tree.nodes[node(id).i].size)
-    // 14 around the cards, 110 per row card, 22 between, under an 80-unit band (two goal lines).
-    expect(sizes).toEqual([[268, 350], [268, 218], [268, 614], [268, 218]])
-    expect(sizes.map(s => s![1])).toEqual([0, 1, 2, 3].map(k => columnSize([2, 0, 4, 1][k])[1]))
-    expect(columnSize(0)).toEqual(columnSize(1))
+    const ids = ['h:p:week', 'h:p:month', 'h:p:later', 'd:p'], sizes = ids.map(id => bl.tree.nodes[node(id).i].size!)
+    // The Now group's cards are 240 wide, the shelf's 190 and side by side: Later's four in one row, Done's one.
+    expect(sizes.map(s => s[0])).toEqual([268, 268, 28 + 4 * 190 + 3 * 22, 218])
+    for (const id of ['h:p:week', 'h:p:later', 'd:p']) expect(bl.tree.nodes[node(id).i].size).toEqual(fromJob(bl, node(id).i))
+    expect(sizes[1]).toEqual([268, 80 + 28 + ROW_H])
     // The band is the same 80 units in every column, whatever its height.
     expect(['h:p:week', 'h:p:later'].map(id => bl.tree.nodes[node(id).i].header * bl.tree.nodes[node(id).i].size![1])).toEqual([80, 80])
   })
 
   it('draw every stacked card at one size, the column\'s own scale, so a fourth card shrinks nothing', () => {
     const { bl, node } = build([...many(1), ...many(4, 'later'), ...many(7, 'month')])
-    const sizes = new Map(bl.tree.nodes.map(n => [n.id, n.size]))
     const jobs = layoutJobs(bl.tree, DESK)
-    // Each stack lays its row cards out unscaled, 22 apart: the column's size holds exactly that.
-    for (const id of ['h:p:week', 'h:p:later', 'h:p:month']) {
+    // Each stack lays its row cards out unscaled, 22 apart, at its kind's width: the column's size holds exactly that.
+    for (const [id, w] of [['h:p:week', 240], ['h:p:later', 190], ['h:p:month', 240]] as const) {
       const job = jobs.find(j => j.id === node(id).i)!
       expect(job.gap).toBe(22)
-      expect(job.sizes.every(([w, h]) => w === 240 && h === ROW_H)).toBe(true)
-      const lanes = Math.max(...job.cells!.map(c => c[0])) + 1, rows = Math.max(...job.cells!.map(c => c[1])) + 1
-      expect(sizes.get(id)).toEqual([28 + lanes * 240 + (lanes - 1) * 22, 80 + 28 + rows * ROW_H + (rows - 1) * 22])
+      expect(job.sizes.every(([cw, h]) => cw === w && h >= 84)).toBe(true)
+      expect(bl.tree.nodes[node(id).i].size).toEqual(fromJob(bl, node(id).i))
     }
     expect(jobs.find(j => j.id === node('p:p').i)!.gap).toBe(24)
   })
 
   it('stacks up to five cards one lane wide, widens into lanes up to fifteen, and packs more as base cards', () => {
-    const { bl, node } = build([...many(5), ...many(6, 'later'), ...many(16, 'month')])
+    const { bl, node } = build([...many(5), ...many(6, 'month'), ...many(16, 'later')])
     expect(stacked(bl.tree, node('h:p:week').i)).toBe(true)
-    // A row card: a base card's width, ROW_H tall or taller where the product's card leaves room (productColumns).
     const row = cardSize(bl.tree, node('i:week0').i)
     expect(row[0]).toBe(240)
-    expect(row[1]).toBeGreaterThanOrEqual(ROW_H)
-    expect(row[1]).toBeLessThanOrEqual(CARD_H)
     expect(bl.tree.nodes[node('h:p:week').i].size![0]).toBe(268)
     // Six cards: two lanes, filled row by row in rank order, each card still a row card.
-    const later = node('h:p:later').i
-    expect(stacked(bl.tree, later)).toBe(true)
-    expect(bl.tree.nodes[later].size![0]).toBe(530)
-    expect(cardSize(bl.tree, node('i:later0').i)).toEqual(row)
-    const job = layoutJobs(bl.tree, DESK).find(j => j.id === later)!
-    expect(job.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
-    // Sixteen: past three lanes, packed as base cards.
-    expect(stacked(bl.tree, node('h:p:month').i)).toBe(false)
-    expect(cardSize(bl.tree, node('i:month0').i)).toEqual([240, 150])
-    expect(columnLanes(5)).toBe(1); expect(columnLanes(6)).toBe(2); expect(columnLanes(10)).toBe(2); expect(columnLanes(11)).toBe(3)
+    const month = node('h:p:month').i
+    expect(stacked(bl.tree, month)).toBe(true)
+    expect(bl.tree.nodes[month].size![0]).toBe(28 + 2 * 240 + 22)
+    expect(cardSize(bl.tree, node('i:month0').i)).toEqual(row)
+    expect(layoutJobs(bl.tree, DESK).find(j => j.id === month)!.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
+    // Sixteen: past STACK_MAX, packed as base cards.
+    expect(stacked(bl.tree, node('h:p:later').i)).toBe(false)
+    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, 150])
   })
 })
 
-describe('the portfolio grid (council round four C8, C11)', () => {
-  /** A card's width on screen when a grid of n products fits an area w wide by its width. */
+describe('the portfolio grid: columns from the map\'s width alone, each product in its slot (Astra 6.3 rank 10)', () => {
+  /** A card's width on screen when the grid spans the width w (CSS px). */
   const byWidth = (g: { cols: number; gap: number }, w: number) => (0.92 * w * 240) / (g.cols * 240 + (g.cols + 1) * g.gap)
-  /** And when it fits the area whole. */
+  /** And when it fits the area whole, `n` slots in it. */
   const whole = (g: { cols: number; gap: number }, n: number, [w, h]: [number, number]) => {
     const rows = Math.ceil(n / g.cols)
     return 0.92 * 240 * Math.min(w / (g.cols * 240 + (g.cols + 1) * g.gap), h / (rows * 150 + (rows + 1) * g.gap))
   }
 
-  it('lays a dozen products two across on a 320 phone, names at 14 px, its later rows below the view, read by width', () => {
-    const g = portfolioGrid(12, [[304, 400], [320, 380]])
-    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
-    expect(byWidth(g, 304)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
-    expect(byWidth({ cols: 3, gap: 28 }, 304)).toBeLessThan(PORTFOLIO_NAME_PX)
+  it('takes four columns at 1440, three at 200%, two on a 390 and a 320 phone, whatever the count past that', () => {
+    for (const n of [12, 13, 20, 40]) {
+      expect(portfolioGrid(n, [[1050, 760]]).cols, `1440, ${n}`).toBe(4)
+      expect(portfolioGrid(n, [[464, 375]]).cols, `200%, ${n}`).toBe(3)
+      expect(portfolioGrid(n, [[374, 620]]).cols, `390, ${n}`).toBe(2)
+      expect(portfolioGrid(n, [[304, 400], [320, 380]]).cols, `320, ${n}`).toBe(2)
+    }
+    // A portrait tablet is wide enough for four.
+    expect(portfolioGrid(12, [[768, 900]]).cols).toBe(4)
   })
-  it('lays a dozen products two across on a 390 phone and as many across as keep names readable on a wider small map', () => {
-    expect(portfolioGrid(12, [[374, 620]]).cols).toBe(2)
-    // Fifteen fit whole only in the band beside the Fit button at about 113 px; by the map's width they are 152 px.
-    expect(portfolioGrid(15, [[390, 672], [328, 743]])).toEqual({ cols: 2, gap: 28, byWidth: true })
-    const g = portfolioGrid(12, [[464, 398]])
-    expect(g.cols).toBe(3)
-    expect(byWidth(g, 464)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
-  })
-  // Round six C8: a tenth larger by width is worth reading top first below NAME_READ_PX whole.
-  it('fills a 390 phone\'s width with a dozen products, two across at 153 px rather than 137 px whole', () => {
-    const g = portfolioGrid(12, [[390, 678]])
-    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
-    expect(byWidth(g, 390)).toBeGreaterThan(152)
-    expect(whole(g, 12, [390, 678])).toBeLessThan(137)
-  })
-  it('reads a dozen products by width at 200%, so a two-line name at 24 of 240 units is 12 px or more', () => {
-    // A 720 x 450 window at 200%: a 464 x 375 map beside the dock.
-    const g = portfolioGrid(12, [[464, 375]])
-    expect(g).toEqual({ cols: 3, gap: 28, byWidth: true })
-    expect((byWidth(g, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
-    expect((whole(g, 12, [464, 375]) * 24) / 240).toBeLessThan(12)
-  })
-  it('keeps the whole grid where the width draws its cards less than a tenth larger', () => {
-    // A tall 640 px map: a dozen whole in two columns, by width hardly larger.
-    const g = portfolioGrid(12, [[640, 900]])
-    expect(g.byWidth).toBe(false)
-  })
-  it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
-    const area: [number, number] = [1050, 760]
-    const g = portfolioGrid(12, [area])
-    // In rows, a board: half a gutter apart (council round ten F7: 880 x 440 of a 1050 x 848 stage a gutter apart).
-    expect(g.gap).toBe(28)
-    expect(g.byWidth).toBe(false)
-    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 28 }, 12, area) - 1e-9)
-    // Its cards a tenth larger or more than the best a gutter apart.
-    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(Math.max(...[1, 2, 3, 4, 5, 6, 12].map(cols => whole({ cols, gap: 56 }, 12, area))) * 1.1)
-    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(NAME_READ_PX)
-    // A wider, lower map takes four across rather than three.
-    expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
-  })
-  it('lays three or fewer products on a landscape desktop in one row, a third of a gutter apart', () => {
-    // 1440 and 1920: no 2 x 2 grid with a blank fourth slot.
+  it('never takes more columns than the slots fill: three products on a desktop are one row, a third of a gutter apart', () => {
     expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
-    expect(portfolioGrid(3, [[1530, 940]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
     expect(portfolioGrid(2, [[1050, 760]]).cols).toBe(2)
     expect(portfolioGrid(1, [[1050, 760]]).cols).toBe(1)
-    // The row spans the map's width at 1440: its cards near 290 px, every one of them in it.
     expect(whole(portfolioGrid(3, [[1050, 760]]), 3, [1050, 760])).toBeGreaterThan(285)
+    // Three on a phone: two across, the third under the first, where a fourth will go beside it.
+    expect(portfolioGrid(3, [[374, 650]]).cols).toBe(2)
   })
-  it('keeps a gutter between a desktop\'s four to six products in two rows, and the grid on a portrait tablet', () => {
-    expect(portfolioGrid(4, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
-    expect(portfolioGrid(6, [[1500, 760]]).gap).toBe(56)
-    expect(portfolioGrid(3, [[768, 900]]).cols).not.toBe(3)
+  it('keeps its names readable: a dozen read by width on a phone and at 200%, whole at 1440', () => {
+    const phone = portfolioGrid(12, [[390, 678]])
+    expect(phone).toEqual({ cols: 2, gap: 28, byWidth: true })
+    expect(byWidth(phone, 390)).toBeGreaterThan(152)
+    const zoom = portfolioGrid(12, [[464, 375]])
+    expect(zoom).toEqual({ cols: 3, gap: 28, byWidth: true })
+    expect((byWidth(zoom, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
+    const desk = portfolioGrid(12, [[1050, 760]])
+    expect(desk).toEqual({ cols: 4, gap: 28, byWidth: false })
+    expect(whole(desk, 12, [1050, 760])).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
+    expect(whole(desk, 12, [1050, 760])).toBeGreaterThanOrEqual(NAME_READ_PX)
   })
-  it('shows three products one across on a portrait phone, close together, taking its width', () => {
-    const g = portfolioGrid(3, [[374, 650]])
-    expect(g).toEqual({ cols: 1, gap: 28, byWidth: false })
-    expect(whole(g, 3, [374, 650]) / 374).toBeGreaterThan(0.6)
-    // A 320 phone: one across at the map's width (cards near 240 px, not 159 px whole), the third below to pan to.
-    const small = portfolioGrid(3, [[320, 405]])
-    expect(small).toEqual({ cols: 1, gap: 28, byWidth: true })
-    expect(byWidth(small, 320)).toBeGreaterThan(0.7 * 320)
-    // Two or one product too; a short, wide map (a phone turned) keeps the whole grid's choice.
-    expect(portfolioGrid(1, [[320, 405]]).cols).toBe(1)
-    expect(portfolioGrid(3, [[560, 300]]).cols).toBeGreaterThan(1)
+  it('keeps a gutter between a desktop\'s four to eight products in two rows, half a gutter from three rows', () => {
+    expect(portfolioGrid(5, [[1050, 760]])).toEqual({ cols: 4, gap: 56, byWidth: false })
+    expect(portfolioGrid(8, [[1050, 760]]).gap).toBe(56)
+    expect(portfolioGrid(9, [[1050, 760]]).gap).toBe(28)
   })
   it('handles no products and a zero-sized map with one column', () => {
     expect(portfolioGrid(0, [[1050, 760]]).cols).toBe(1)
+    expect(portfolioGrid(0, [[1050, 760]]).byWidth).toBe(false)
     expect(portfolioGrid(12, [[0, 0]]).cols).toBe(1)
     expect(portfolioGrid(12, []).cols).toBe(1)
   })
-  it('lays the portfolio\'s job out in the grid\'s cells, row by row, the grid\'s gap apart', () => {
-    const { bl } = build([item('w')])
-    const job = layoutJobs(bl.tree, { cols: 2, gap: 28, byWidth: true }).find(j => j.id === 0)!
-    expect(job.cells).toEqual([[0, 0]])
-    expect(job.gap).toBe(28)
+  it('puts each product in its slot\'s cell, holes kept, so a thirteenth product moves none of the twelve', () => {
+    const states = new Map<string, ProductState>()
+    const add = (k: number, slot: number) => { const id = `p${k}`; states.set(id, { ...state([]), product: { id, name: `Pröduct ${k}`, vision: 'v', slot } }) }
+    for (let k = 0; k < 12; k++) add(k, k)
+    const place = () => {
+      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, 'folded', false)
+      const g = portfolioGrid(Math.max(...[...states.values()].map(s => s.product.slot)) + 1, [[1050, 760]])
+      const job = layoutJobs(bl.tree, g).find(j => j.id === 0)!
+      expect(job.slots).toBe(true)
+      const { pos } = slotPlace(job.cells!, job.sizes[0], job.gap)
+      return new Map(job.children.map((c, k) => [bl.data[c].id, `${pos[k * 2]},${pos[k * 2 + 1]}`]))
+    }
+    const before = place()
+    add(12, 12)
+    const after = place()
+    expect(after.size).toBe(13)
+    for (const [id, at] of before) expect(after.get(id), id).toBe(at)
+    // The thirteenth starts a fourth row, under the first product.
+    expect(after.get('p:p12')!.split(',')[0]).toBe(before.get('p:p0')!.split(',')[0])
+    // A product moved into slot 15 leaves its old cell empty: nothing closes up behind it.
+    states.get('p5')!.product.slot = 15
+    const moved = place()
+    for (const [id, at] of before) if (id !== 'p:p5') expect(moved.get(id), id).toBe(at)
+  })
+  it('places cards of one size at their own cells, empty cells keeping their room', () => {
+    const { pos, w, h } = slotPlace([[0, 0], [2, 0], [1, 2]], [240, 150], 28)
+    expect(pos).toEqual([28, 28, 28 + 2 * 268, 28, 28 + 268, 28 + 2 * 178])
+    expect([w, h]).toEqual([28 + 3 * 268, 28 + 3 * 178])
   })
 })
 
@@ -346,9 +340,9 @@ describe('roadmap quarters', () => {
     ])
     const cols = node('p:p').kids
     expect(cols).toEqual(['h:p:week', 'h:p:month', 'h:p:2026-Q3', 'h:p:2026-Q4', 'h:p:2027-Q1', 'h:p:2027-Q2', 'h:p:later', 'd:p'])
-    // Eight short columns wrap into two rows of four, read like text: in a 1.8-wide product that draws them largest.
-    expect(cols.map(id => bl.tree.nodes[node(id).i].cell)).toEqual([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]])
-    expect(bl.tree.nodes[node('p:p').i].header).toBe(productHeader(2))
+    // On a desktop the Now group stacks at the left, the axis runs in one row beside it, the shelf under the axis.
+    expect(cols.map(id => bl.tree.nodes[node(id).i].cell)).toEqual([[0, 0], [0, 1], [1, 0], [2, 0], [3, 0], [4, 0], [1, 1], [2, 1]])
+    expect(bl.tree.nodes[node('p:p').i].timeline).toBe('block')
     // A quarter with only finished work draws no column.
     expect(has('h:p:2028-Q1')).toBe(false)
     const q2 = node('h:p:2027-Q2').d
@@ -359,7 +353,7 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · epic in Q2 2027')
+    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · Q1 2027 1 · Q2 2027 1')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 
@@ -369,51 +363,15 @@ describe('roadmap quarters', () => {
     expect([g.w, g.h]).toEqual([430, 140])
   })
 
-  it('give a roadmap\'s Done of four or more cards two lanes where that draws the product larger (council round four C5)', () => {
-    // The 12-team program's Atlas Payments: ten horizons, then Done with four cards, in two rows.
-    const { sizes, cells, rowH } = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([4])[0], null)
-    expect(Math.max(...cells.map(c => c[1]))).toBe(1)
-    expect(sizes.at(-1)).toEqual(stackedSize(2, [rowH, rowH, rowH, rowH], 80))
-    // Three cards stay one lane.
-    expect(productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([3])[0], null).sizes.at(-1)![0]).toBe(columnSize(3)[0])
-    expect(productColumns([], [], null)).toEqual({ sizes: [], cells: [], rowH: ROW_H })
-  })
-
-  it('on a desktop, grow row cards into the room the product\'s card leaves under its rows, never drawing it smaller (council round fourteen F2)', () => {
-    const aspect = (rows: number) => contentAspect(productHeader(rows), undefined, undefined, PRODUCT_PAD)
-    const counts = [2, 3, 1, 1, 1, 1, 1, 1, 1, 2]
-    // The columns' and Done's (four cards, two lanes) sizes for row cards h tall, and the scale they draw at.
-    const scaleAt = (h: number) => wrapColumns([...counts.map(n => stackedSize(columnLanes(n), Array<number>(n).fill(h), 80)), stackedSize(2, [h, h, h, h], 80)], aspect).scale
-    // Atlas Payments: eleven short columns in two rows, its card wide for them: taller row cards at the same scale.
-    const pay = productColumns(rowCards(counts), rowCards([4])[0], null)
-    expect(pay.rowH).toBeGreaterThan(ROW_H)
-    expect(pay.rowH).toBeLessThanOrEqual(CARD_H)
-    expect(scaleAt(pay.rowH)).toBeGreaterThanOrEqual(scaleAt(ROW_H) * (1 - 1e-9))
-    // A column of five already as tall as the card holds: row cards stay ROW_H.
-    expect(productColumns(rowCards([5, 1]), [], null).rowH).toBe(ROW_H)
-    // A column past STACK_MAX packs base cards: its size never takes the taller row.
-    const full = productColumns(rowCards([16, 1]), [], null)
-    expect(full.sizes[0]).toEqual(columnSize(16))
-    // Read by width (a phone), rows are as tall as their own cards.
-    expect(productColumns(rowCards([1, 1]), [], { width: 390, across: 2 }).rowH).toBe(ROW_H)
-  })
-
-  it('wrap by the product\'s shape: a few columns in one row, a two-year roadmap in rows read like text', () => {
-    const aspect = (rows: number) => contentAspect(productHeader(rows))
-    const rowsOf = (cells: [number, number][]) => Math.max(...cells.map(c => c[1])) + 1
-    // A product of week, month, Later and Done (two to four cards each) keeps one row.
-    expect(wrapColumns([3, 3, 4, 1].map(columnSize), aspect).cells).toEqual([[0, 0], [1, 0], [2, 0], [3, 0]])
-    // The 12-team stress program's product: eleven columns, most with one or two cards, wraps into two rows, six and five.
-    const program = productColumns(rowCards([2, 3, 1, 1, 1, 1, 1, 1, 1, 2]), rowCards([4])[0], null).cells
-    expect(rowsOf(program)).toBe(2)
-    expect(program.slice(5, 7)).toEqual([[5, 0], [0, 1]])
-    // Every wrap reads like text: the k-th column is at (k mod n, k div n).
-    for (const n of [1, 2, 5, 9, 14, 30]) {
-      const cells = wrapColumns(Array.from({ length: n }, (_, k) => columnSize(k % 6)), aspect).cells
-      const per = Math.max(...cells.map(c => c[0])) + 1
-      expect(cells).toEqual(cells.map((_, k) => [k % per, Math.floor(k / per)]))
-    }
-    expect(wrapColumns([], aspect).cells).toEqual([])
+  it('keep a roadmap on one timeline: an empty quarter between two scheduled ones is a narrow gap, not dropped', () => {
+    const { bl, node } = build([item('a', { horizon: '2027-Q1' }), item('b', { horizon: '2027-Q4' }), item('l', { horizon: 'later' })])
+    expect(node('p:p').kids).toEqual(['h:p:week', 'h:p:month', 'h:p:2027-Q1', 'h:p:2027-Q2', 'h:p:2027-Q3', 'h:p:2027-Q4', 'h:p:later'])
+    const gap = node('h:p:2027-Q2')
+    expect(gap.kids).toEqual([])
+    expect([gap.d.title, gap.d.goal]).toEqual(['Q2 2027', 'Nothing planned'])
+    expect(bl.tree.nodes[gap.i].size![0]).toBeLessThan(bl.tree.nodes[node('h:p:2027-Q1').i].size![0])
+    // The quarters between today's and the first scheduled one are not drawn: the axis starts at the next quarter.
+    expect(build([item('far', { horizon: '2028-Q2' })]).node('p:p').kids.filter(k => k.includes('Q'))).toEqual(['h:p:2027-Q1', 'h:p:2027-Q2', 'h:p:2027-Q3', 'h:p:2027-Q4', 'h:p:2028-Q1', 'h:p:2028-Q2'])
   })
 
   it('say how much Later holds; empty, only its foot says so, once (round twenty P5)', () => {

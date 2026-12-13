@@ -1,13 +1,26 @@
 // The icon that says what a card is, drawn white on a 64 x 64 canvas and baked into a texture each card tints.
 // The product's frame-and-blocks glyph is zoom-in-architecture's "system"; the rest are the backlog's own.
+// A product's own symbol (symbols.ts) is `sym<k>`.
 import { Graphics } from 'pixi.js'
+import { SYMBOLS, symbolShapes } from './symbols.ts'
 
-export const GLYPHS = ['product', 'week', 'month', 'quarter', 'later', 'done', 'epic', 'item', 'blocked'] as const
-export type Glyph = (typeof GLYPHS)[number]
+const KINDS = ['product', 'week', 'month', 'quarter', 'later', 'done', 'epic', 'item', 'blocked'] as const
+export type Glyph = (typeof KINDS)[number] | `sym${number}`
+export const GLYPHS: Glyph[] = [...KINDS, ...SYMBOLS.map((_, k) => `sym${k}` as const)]
+/** Whether a glyph is a product's own symbol, drawn in its accent. */
+export const isSymbol = (g: Glyph) => g.startsWith('sym')
 
 export function drawGlyph(name: Glyph): Graphics {
   const g = new Graphics()
   const line = { width: 5, color: 0xffffff, join: 'round' as const, cap: 'round' as const }
+  if (name.startsWith('sym')) {
+    for (const s of symbolShapes(Number(name.slice(3)))) {
+      if (s.t === 'circle') { g.circle(s.cx, s.cy, s.r); if (s.fill) g.fill(0xffffff); else g.stroke(line) }
+      else if (s.t === 'poly') { g.poly(s.pts, true); if (s.fill) g.fill(0xffffff); else g.stroke(line) }
+      else { g.moveTo(s.pts[0], s.pts[1]); for (let k = 2; k < s.pts.length; k += 2) g.lineTo(s.pts[k], s.pts[k + 1]); g.stroke(line) }
+    }
+    return g
+  }
   switch (name) {
     case 'product':
       g.roundRect(5, 5, 54, 54, 9).stroke(line)

@@ -132,7 +132,8 @@ export class Places {
       if (this.dropAtRest) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d - 1)
       this.dropAtRest = false
     } else if (d < this.arrive) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d)
-    history.replaceState(this.entry(v, k, this.downs, this.arrive), '', placeUrl(location.search, this.words(v)))
+    // A citation the reader shows (#cite=…) stays in the address while the view under it settles.
+    history.replaceState(this.entry(v, k, this.downs, this.arrive), '', placeUrl(location.search, this.words(v)) + location.hash)
   }
 
   /** Whether the address says view v's words, as update writes them. */

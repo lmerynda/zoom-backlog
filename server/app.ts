@@ -5,6 +5,7 @@ import { isIP } from 'node:net'
 import { extname, join, normalize, sep } from 'node:path'
 import { summarize } from '../src/core/fold.ts'
 import { newId } from '../src/core/ids.ts'
+import { MAX_SLOT, slotFrom } from '../src/core/portfolio.ts'
 import { textToLines } from '../src/core/sources.ts'
 import type { Actor, Source, SourceKind } from '../src/core/types.ts'
 import { invert, undoReason } from '../src/core/undo.ts'
@@ -166,9 +167,11 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
       res.write(': connected\n\n')
       const onChange = (e: { productId: string; seq: number }) => res.write(`data: ${JSON.stringify(e)}\n\n`)
+      const onProducts = () => res.write(`data: ${JSON.stringify({ products: true })}\n\n`)
       const beat = setInterval(() => res.write(': ping\n\n'), 25000)
       store.events.on('change', onChange)
-      req.on('close', () => { clearInterval(beat); store.events.off('change', onChange) })
+      store.events.on('products', onProducts)
+      req.on('close', () => { clearInterval(beat); store.events.off('change', onChange); store.events.off('products', onProducts) })
       return
     }
 
@@ -189,6 +192,12 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
     if (!state) throw new HttpError(404, `unknown product ${id}`)
 
     if (parts.length === 3 && method === 'GET') return send(res, 200, state)
+
+    if (parts[3] === 'slot' && parts.length === 4 && method === 'POST') {
+      const slot = slotFrom((await readJson(req) as Record<string, unknown> | null)?.slot)
+      if (slot === null) throw new HttpError(422, `slot must be a whole number from 0 to ${MAX_SLOT}`)
+      return respond(res, await store.moveProduct(id, slot))
+    }
 
     if (parts[3] === 'sources') {
       if (parts.length === 5 && method === 'GET') {

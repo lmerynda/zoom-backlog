@@ -4,6 +4,7 @@
 // the same list. Text needs 4.5:1 (1.4.3), an edge, a mark or a line 3:1 (1.4.11).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ACCENTS, css } from '../src/symbols.ts'
 import { bandFill, cardFill, COLORS, contrast, edgeColor, iconColor, metaColor, mix, quoteEdge, quoteFill, quoteHotFill, trackEdge, type Tone } from '../src/palette.ts'
 
 export interface Pair { name: string; fg: number; bg: number; need: 3 | 4.5 }
@@ -30,6 +31,8 @@ export function over(color: string, ground: number): number {
 export function canvasPairs(): Pair[] {
   const out: Pair[] = []
   const add = (name: string, fg: number, bg: number, need: 3 | 4.5) => out.push({ name, fg, bg, need })
+  // A product's own symbol, in its accent, on its closed card and on the tray it opens to.
+  for (const a of ACCENTS) for (const open of [0, 1]) add(`product symbol ${css(a)} on ${open ? 'open' : 'closed'} product`, a, cardFill(COLORS.product, { container: true, open, hot: false }), 3)
   for (const t of TONES) {
     const tone = COLORS[t]
     const grounds: [string, number][] = []

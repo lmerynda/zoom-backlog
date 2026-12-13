@@ -89,3 +89,9 @@ export const quoteEdge = mix(COLORS.quote, COLORS.raised, 0.35)
 
 /** A progress bar's track: dark inside, outlined in the card's colour, so the empty bar reads as a bar. */
 export const trackEdge = (tone: number) => mix(tone, COLORS.raised, 0.18)
+
+/**
+ * A plan whose window is over ("Plan ended 6 Dec: …"): the names' bright ink, not a colour. Saffron is kept for what
+ * blocks; an ended plan asks to be looked at, and its words say why.
+ */
+export const staleColor = COLORS.title
