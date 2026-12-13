@@ -61,6 +61,8 @@ export default async function (t) {
     t.check(`search ${size}: the cited line is listed once`, o.filter(x => x.label.includes('“This week show the next shuttle')).length === 1, o.map(x => x.label).join(' | '))
     const sections = await p.evaluate(() => [...document.querySelectorAll('#search .r-head')].map(e => e.textContent))
     t.check(`search ${size}: every exact match is listed first, whatever it is`, sections[0] === 'Exact matches', sections.join(', '))
+    const all = await p.evaluate(() => document.querySelector('#search [role=tab][data-tab=all]')?.textContent)
+    t.check(`search ${size}: the All tab counts the rows listed, one per decision`, all === `All${o.length}`, `${all} | ${o.length} rows`)
     await t.shot(p, `search-after-${size}`)
     if (size === 'p390') await p.locator('#search [role=option]').first().tap()
     else await p.keyboard.press('Enter')

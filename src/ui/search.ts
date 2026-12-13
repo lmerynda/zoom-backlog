@@ -307,7 +307,7 @@ export class SearchBox {
     // The tabs, each with how many it holds.
     clear(this.tabs)
     for (const t of TABS) {
-      const n = this.found.filter(r => t.groups.includes(r.group)).length, on = t.tab === this.tab
+      const n = decisions(this.found.filter(r => t.groups.includes(r.group))).length, on = t.tab === this.tab
       this.tabs.append(h('button', { type: 'button', role: 'tab', 'data-tab': t.tab, 'aria-selected': on, 'aria-controls': 'search-results', tabindex: on ? 0 : -1, class: n || t.tab === 'all' ? '' : 'none',
         onclick: () => this.setTab(t.tab),
         onkeydown: (e: KeyboardEvent) => {
