@@ -168,15 +168,15 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
   return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
 
-/** Bold glyph widths in ems of the map's face (Bahnschrift, render.ts FAMILY), measured in Chromium; any other glyph EM_OTHER. */
+/** Bold glyph widths in ems of the map's face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
 const EM: Record<string, number> = {
-  a: 0.53, b: 0.54, c: 0.5, d: 0.54, e: 0.54, f: 0.32, g: 0.54, h: 0.56, i: 0.25, j: 0.27, k: 0.53, l: 0.29, m: 0.86, n: 0.56, o: 0.54, p: 0.54, q: 0.54, r: 0.43, s: 0.52, t: 0.33, u: 0.56, v: 0.5, w: 0.77, x: 0.52, y: 0.48, z: 0.49,
-  A: 0.65, B: 0.65, C: 0.62, D: 0.66, E: 0.6, F: 0.56, G: 0.65, H: 0.68, I: 0.28, J: 0.51, K: 0.64, L: 0.57, M: 0.78, N: 0.7, O: 0.65, P: 0.62, Q: 0.66, R: 0.65, S: 0.62, T: 0.48, U: 0.66, V: 0.59, W: 0.85, X: 0.57, Y: 0.5, Z: 0.54,
-  '0': 0.55, '1': 0.33, '2': 0.52, '3': 0.53, '4': 0.57, '5': 0.54, '6': 0.51, '7': 0.5, '8': 0.56, '9': 0.51, ' ': 0.27, '.': 0.23, ',': 0.23, ':': 0.23, '-': 0.48, '/': 0.38, '(': 0.34, ')': 0.34, '&': 0.65, "'": 0.18, '’': 0.18,
+  a: 0.56, b: 0.6, c: 0.51, d: 0.6, e: 0.56, f: 0.35, g: 0.55, h: 0.59, i: 0.28, j: 0.28, k: 0.56, l: 0.29, m: 0.89, n: 0.59, o: 0.56, p: 0.6, q: 0.6, r: 0.39, s: 0.5, t: 0.37, u: 0.59, v: 0.52, w: 0.82, x: 0.54, y: 0.52, z: 0.5,
+  A: 0.67, B: 0.66, C: 0.64, D: 0.69, E: 0.6, F: 0.58, G: 0.71, H: 0.72, I: 0.42, J: 0.55, K: 0.68, L: 0.52, M: 0.82, N: 0.72, O: 0.71, P: 0.64, Q: 0.71, R: 0.66, S: 0.61, T: 0.58, U: 0.69, V: 0.64, W: 0.95, X: 0.66, Y: 0.63, Z: 0.6,
+  '0': 0.6, '1': 0.6, '2': 0.6, '3': 0.6, '4': 0.6, '5': 0.6, '6': 0.6, '7': 0.6, '8': 0.6, '9': 0.6, ' ': 0.24, '.': 0.3, ',': 0.3, ':': 0.32, '-': 0.4, '/': 0.44, '(': 0.34, ')': 0.34, '&': 0.71, "'": 0.26, '’': 0.29,
 }
-const EM_OTHER = 0.7
-/** A text's width in ems, set in the map's bold face. */
-export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM_OTHER), 0)
+const EM_OTHER = 0.87
+/** A text's width in ems, set in the map's bold face; an accented letter (Ü, ë) as wide as its base letter. */
+export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM[ch.normalize('NFD')[0]] ?? EM_OTHER), 0)
 
 /** The name size (CSS px) an epic's landing read by width draws the items beside the epic at (render.ts columnName). */
 export const BESIDE_NAME_PX = 16
@@ -186,11 +186,11 @@ export const BESIDE_NAME_PX = 16
  * is read in (model.ts buildBacklog, epics 'open'): as tall as its open face there needs (render.ts facePlan: its name,
  * its status, its summary and the line counting its quotes, at a name of BESIDE_NAME_PX on a card PRODUCT_FILL of the
  * map wide), so it ends a pad under its last line, never a row card of 110 units with half of it empty (170 px at 390).
- * Glyphs are taken at half an em (Bahnschrift's); never taller than a row card.
+ * Glyphs are taken at 0.55 em (IBM Plex Sans's mean); never taller than a row card.
  */
 export function besideHeight(title: string, summary: string, quotes: number, blockers: number, read: ReadShape): number {
   const s = (PRODUCT_FILL * read.width) / CARD_W, kk = BESIDE_NAME_PX / 24, wrap = (CARD_W * s) / kk - 2 * 22
-  const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.5 * size) / room)))
+  const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.55 * size) / room)))
   // Its small words at 12 px (render.ts faceSizes).
   const small = (u: number) => Math.max(u, 12 / kk)
   const face = 18 + lines(title, 24, wrap - 24 * 1.45, 3) * 24 * 1.2 + 8 + (blockers ? small(14.5) * 1.2 + 8 : 0) + lines(summary || 'No summary yet.', small(16), wrap, 6) * small(16) * 1.2 + 16 + (quotes ? small(13.5) * 1.2 + 6 + 16 : 0) + 22

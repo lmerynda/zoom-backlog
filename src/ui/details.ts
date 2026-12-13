@@ -440,6 +440,6 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     ...nodes([inside(ctx, d)]),
     field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
       h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
-        h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
+        h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip unread' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
   )
 }

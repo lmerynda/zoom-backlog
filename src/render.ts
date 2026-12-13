@@ -1,10 +1,10 @@
 // The canvas: a lean PixiJS renderer for the backlog tree, drawn as zoom-in-architecture's spike draws its map
-// (render.ts there): a night stage, cards tinted from their kind's colour into the dark with a lighter edge, a
-// soft shadow under each, a header band on an open container, and routed arrows that light up for the
-// selection. A container opens as its child cards grow legible (a smooth step between two on-screen sizes),
+// (render.ts there), restyled as precision cartography (palette.ts): a midnight ground with faint coordinate lines,
+// blue-black cards told apart by depth with a fine edge in their kind's colour, a header band on an open container, and
+// routed arrows that light up for the selection. A container opens as its child cards grow legible (a smooth step between two on-screen sizes),
 // its children arriving as a wave outward from where the zoom is aimed; recursion goes only into open
 // containers, cards under a few pixels are dots, and an edge ends at the deepest ancestor that is drawn.
-// The backlog's own game moments: a card the log just changed glows for a few seconds, and products and
+// The backlog's own moments: a card a change touched lights its edge, then keeps a small marker till you look at it; products and
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
@@ -16,11 +16,18 @@ import { drawGlyph, GLYPHS, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId } from './core/types.ts'
 import { citeText, footNotes, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
-import { bandFill, cardFill, COLORS, metaColor, mix, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
+import { bandFill, cardFill, COLORS, edgeColor, iconColor, metaColor, mix, quoteEdge, quoteFill, quoteHotFill, trackEdge } from './palette.ts'
+import { FACES, faceFont, type FaceName } from './fonts.ts'
 
 export { COLORS, mix } from './palette.ts'
 
-export const FAMILY = 'Bahnschrift, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif'
+/**
+ * A voice for the map's words: false the regular sans, true its semibold for names, 'serif' a person's words (a quote),
+ * 'mono' a date. Each is a bitmap font baked from its face (fonts.ts FACES).
+ */
+type Face = boolean | 'serif' | 'mono'
+const faceOf = (f: Face): FaceName => (f === true ? 'bold' : f === false ? 'regular' : f)
+const BITMAP: Record<FaceName, string> = { regular: 'BL-Regular', bold: 'BL-Bold', serif: 'BL-Serif', mono: 'BL-Mono' }
 
 const OPEN_A = 105, OPEN_B = 165
 /** A closed face's name in its card's units, by kind (face): the size the name caps (nameCap) scale the face by. */
@@ -52,8 +59,13 @@ const BAND_TITLE_PX = 40
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
-/** How long a changed card glows, in ms. */
+/** How long a changed card's edge highlight lasts, in ms; a change you have not looked at leaves a marker after it (unseen). */
 const FLASH_MS = 3200
+/** A card's corner radius: drawn, not moulded; this many CSS px per card unit, never over CORNER_MAX. */
+const CORNER = 0.7, CORNER_MAX = 14
+const corner = (k: number) => Math.min(10 * CORNER * k, CORNER_MAX)
+/** A change marker's radius on screen (CSS px): a small bright dot on the card's corner. */
+const MARK_PX = 3.5
 /** A resting frame that took this many ms or more to reach the screen marks a slow renderer: its glow is spaced out (glowDue). */
 const SLOW_FRAME_MS = 40
 /** On a slow renderer, a glow's next frame waits this many times what the last frame took: the page is free three quarters of the time. */
@@ -360,11 +372,13 @@ export class Renderer {
 
   constructor(app: Application, cam: Camera) {
     this.app = app; this.cam = cam
-    for (const [name, weight] of [['BL-Regular', '500'], ['BL-Bold', '700']] as const) {
+    // Baked once the faces have loaded (main.ts awaits fonts.ts fontsReady first). Latin-1 and Latin Extended-A too, so a
+    // name such as Zoë or Łukasz is drawn whole.
+    for (const face of Object.keys(BITMAP) as FaceName[]) {
       BitmapFont.install({
-        name,
-        style: { fontFamily: FAMILY, fontSize: FONT_PX, fill: '#ffffff', fontWeight: weight },
-        chars: [['a', 'z'], ['A', 'Z'], ['0', '9'], ' .,:;!?-_/\\()[]{}&+#@\'"…·×|<>=*%$~`^’“”–—›'],
+        name: BITMAP[face],
+        style: { fontFamily: FACES[face].family, fontSize: FONT_PX, fill: '#ffffff', fontWeight: String(FACES[face].weight) as '500' },
+        chars: [['a', 'z'], ['A', 'Z'], ['0', '9'], ['¡', 'ÿ'], ['Ā', 'ž'], ' .,:;!?-_/\\()[]{}&+#@\'"…·×|<>=*%$~`^‘’“”–—›'],
         resolution: 2,
         padding: 4,
       })
@@ -374,6 +388,8 @@ export class Renderer {
     app.stage.addChild(this.grid, this.bodies, this.icons, this.lines, this.marks, this.texts)
     // Read-only, for the browser test: a card's corner radius on screen (a link's tick meets it past its curve).
     Object.assign(window, { __zbCorner: (id: string) => { const i = this.tree.byId.get(id); return i == null ? null : this.cornerOf(i).r } })
+    // Read-only, for the browser test: the cards the last frame drew a change marker on, and the cards still unseen.
+    Object.assign(window, { __zbMarks: () => ({ drawn: [...this.markDrawn], unseen: [...this.unseen] }) })
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
     Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbStrips: () => this.strips, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r, fill: b.fill })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
@@ -403,8 +419,24 @@ export class Renderer {
   /** Cards glowing now, with when their change landed. */
   flashing(): [string, number][] { return [...this.flashes] }
 
-  /** Cards whose content changed: each glows for a moment, or the drawn card holding it does. */
-  flash(ids: string[], now: number) { for (const id of ids) this.flashes.set(id, now); this.glowNext = 0 }
+  /** Cards whose content changed: each one's edge lights for a moment, or the drawn card holding it does. */
+  flash(ids: string[], now: number) {
+    for (const id of ids) {
+      // An empty column is no news: a new product's horizons arrive quietly, never as a row of lit signs.
+      const i = this.tree?.byId.get(id)
+      if (i != null && (this.data[i].kind === 'horizon' || this.data[i].kind === 'done') && this.tree.children[i].length === 0) continue
+      this.flashes.set(id, now)
+    }
+    this.glowNext = 0
+  }
+
+  /** Changes made elsewhere (the groomer's, another tab's): each card keeps a small marker once its light fades, till looked at. */
+  markUnseen(ids: string[]) { for (const id of ids) this.unseen.add(id) }
+  /** Cards with a change not looked at yet, by id. */
+  private unseen = new Set<string>()
+  /** This frame's drawn cards carrying a marker (theirs, or for a card inside them), and those cards' ids, for tests. */
+  private markAt = new Set<number>()
+  private markDrawn = new Set<string>()
 
   /**
    * Whether a glow wants a frame drawn at `now`, asked on every animation frame. A frame of a resting map costs what its
@@ -1090,11 +1122,11 @@ export class Renderer {
 
   // ----- text -----
 
-  private width(text: string, bold: boolean): number {
-    const key = `${bold ? 'b' : 'r'}|${text}`
+  private width(text: string, bold: Face): number {
+    const key = `${faceOf(bold)}|${text}`
     let w = this.widths.get(key)
     if (w == null) {
-      this.measureCtx.font = `${bold ? 700 : 500} ${FONT_PX}px ${FAMILY}`
+      this.measureCtx.font = faceFont(faceOf(bold), FONT_PX)
       w = this.measureCtx.measureText(text).width
       this.widths.set(key, w)
     }
@@ -1102,7 +1134,7 @@ export class Renderer {
   }
 
   /** Greedy wrap to `maxLines`, the last line ending in an ellipsis when the text runs over. `wrap` and `size` in local units. */
-  private wrap(text: string, size: number, bold: boolean, wrap: number, maxLines: number): string[] {
+  private wrap(text: string, size: number, bold: Face, wrap: number, maxLines: number): string[] {
     const limit = (wrap * FONT_PX) / size
     // A separator dot stays with the word before it and a count ("1 of 3") is one word, and where the line breaks after
     // the dot the dot goes: "can trust" then "1 of 3", never a line opening or ending on "·" ("Planning call, 24 Nov ·"
@@ -1191,10 +1223,10 @@ export class Renderer {
    * Draws a text at local offset (lx, ly) of a card, sized in the card's local units (a card is 240 x 150).
    * Returns the lines it used. A label under its role's floor (floorOf) is not drawn; at rest one is drawn whole or not at all.
    */
-  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; right?: boolean; upTo?: number; lead?: number; whole?: boolean; breaks?: boolean; slot?: string }): number {
+  private text(i: number, role: string, str: string, o: Box & { size: number; color: number; lx: number; ly: number; wrap: number; maxLines?: number; bold?: boolean; face?: 'serif' | 'mono'; right?: boolean; upTo?: number; lead?: number; whole?: boolean; breaks?: boolean; slot?: string }): number {
     if (!str) return 0
     const key = `${i}|${role}${o.slot ?? ''}`
-    const bold = !!o.bold, maxLines = o.maxLines ?? 1
+    const bold: Face = o.face ?? !!o.bold, maxLines = o.maxLines ?? 1
     // A secondary line with room to spare (up to `upTo` local units) grows to its floor rather than vanish under it.
     const size = o.upTo && o.size * o.k < floorOf(role) ? Math.min(o.upTo, Math.ceil((floorOf(role) / o.k) * 4) / 4) : o.size
     const sig = `${str}|${size}|${Math.round(o.wrap)}|${maxLines}|${bold}`
@@ -1203,7 +1235,7 @@ export class Renderer {
       // `breaks`: lines given, split at each newline, not wrapped.
       const lines = o.breaks ? str.split('\n') : this.wrap(str, size, bold, o.wrap, maxLines)
       if (!l) {
-        const t = new BitmapText({ text: '', style: { fontFamily: bold ? 'BL-Bold' : 'BL-Regular', fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
+        const t = new BitmapText({ text: '', style: { fontFamily: BITMAP[faceOf(bold)], fontSize: FONT_PX, fill: 0xffffff, lineHeight: FONT_PX * 1.2, align: o.right ? 'right' : 'left' } })
         t.visible = false
         this.texts.addChild(t)
         t.label = role
@@ -1383,6 +1415,14 @@ export class Renderer {
       const at = this.rep(i)
       if (at > 0) this.glow.set(at, Math.max(this.glow.get(at) ?? 0, f))
     }
+    // Each change not yet looked at marks where it is drawn; selecting the card or going into it is looking at it.
+    this.markAt.clear(); this.markDrawn.clear()
+    for (const id of this.unseen) {
+      const i = this.tree.byId.get(id)
+      if (i == null || i === this.selected || i === this.place || this.here.includes(i)) { this.unseen.delete(id); continue }
+      const at = this.rep(i)
+      if (at > 0) this.markAt.add(at)
+    }
     this.drawChildren(0, 1)
     // The caps are read from the place's names before they are drawn (findPlaceCap); where the names it drew are smaller
     // (a name shrunk to fit its card, an epic opening to its band, a face handing over to another), the cards are drawn
@@ -1415,9 +1455,9 @@ export class Renderer {
   }
 
   /**
-   * The world grid: dots anchored to the map, so a pan or a zoom reads as moving over ground. Two grids a
-   * factor of four apart; the finer fades in as it grows into the coarser, so the ground never jumps. The
-   * dots keep one size on screen at every zoom.
+   * The world grid: a chart's coordinate lines anchored to the map, so a pan or a zoom reads as moving over ground. Two
+   * grids a factor of four apart; the finer fades in as it grows into the coarser, so the ground never jumps. Hairlines at
+   * the edge of seeing, a small cross where the coarse lines meet; one width on screen at every zoom.
    */
   private drawGrid() {
     const g = this.grid
@@ -1425,11 +1465,16 @@ export class Renderer {
     const z = this.cam.z, lv = Math.log(z) / Math.log(4), f = lv - Math.floor(lv)
     const s = 40 * Math.pow(4, f)
     const ox = this.cam.w / 2 - this.cam.x * z, oy = this.cam.h / 2 - this.cam.y * z
-    for (const [sp, a, d] of [[s, 0.22 * f, 1.5], [s * 4, 0.42, 2.2]] as const) {
-      if (a < 0.02) continue
+    const W = this.cam.w, H = this.cam.h
+    for (const [sp, a, cross] of [[s, 0.035 * f, 0], [s * 4, 0.06, 3]] as const) {
+      if (a < 0.006) continue
       const x0 = ((ox % sp) + sp) % sp, y0 = ((oy % sp) + sp) % sp
-      for (let y = y0; y < this.cam.h; y += sp) for (let x = x0; x < this.cam.w; x += sp) g.rect(x - d / 2, y - d / 2, d, d)
+      for (let x = x0; x < W; x += sp) g.rect(Math.round(x), 0, 1, H)
+      for (let y = y0; y < H; y += sp) g.rect(0, Math.round(y), W, 1)
       g.fill({ color: COLORS.grid, alpha: a })
+      if (!cross) continue
+      for (let y = y0; y < H; y += sp) for (let x = x0; x < W; x += sp) g.rect(Math.round(x) - cross, Math.round(y), 2 * cross + 1, 1).rect(Math.round(x), Math.round(y) - cross, 1, 2 * cross + 1)
+      g.fill({ color: COLORS.grid, alpha: 0.2 })
     }
   }
 
@@ -1483,44 +1528,27 @@ export class Renderer {
     const a = alpha * dim
     const kids = this.tree.children[i].length > 0
     if (w < DOT) {
-      g.roundRect(x, y, Math.max(w, 2), Math.max(h, 2), Math.min(4, w / 4)).fill({ color: mix(tone, COLORS.base, kids ? 0.45 : 0.25), alpha: a })
+      g.roundRect(x, y, Math.max(w, 2), Math.max(h, 2), Math.min(4, w / 4)).fill({ color: mix(tone, COLORS.raised, kids ? 0.72 : 0.5), alpha: a })
       return
     }
     // Local units: a base card is 240 x 150, a stacked column's row card 240 x 110, a column its own size.
     const [lw, lh] = cardSize(this.tree, i)
-    const k = Math.min(w / lw, h / lh), r = Math.min(10 * k, 22)
+    const k = Math.min(w / lw, h / lh), r = corner(k)
     const open = kids ? this.open(i) : 0
     const container = d.kind === 'product' || d.kind === 'horizon' || d.kind === 'done' || kids
     const hot = i === this.hover, sel = i === this.selected
-    // A live change: the card lands lit (a halo in its own colour, its edge flared to white and its body
-    // brightened) and holds most of that for the first second before it fades.
-    if (w > 60 && !tint) {
-      // The soft shadow that lifts a card off the stage.
-      const sp = Math.min(18, w * 0.06)
-      for (let s = 3; s >= 1; s--) g.roundRect(x - sp * s / 3, y - sp * s / 6, w + sp * s * 2 / 3, h + sp * s * 2 / 3, r + sp * s / 3).fill({ color: 0x000000, alpha: 0.12 * a })
-    }
-    // A card drawn open does not glow whole (Mark done would light the product round its column): its tally lights
-    // instead (header), and the changed card inside glows on its own.
+    // No shadow: on the night ground a card is lifted by its surface and its fine edge, not by a smudge under it.
+    // A live change lights only the card's edge: it brightens to the ink of names and thickens a little, then eases back
+    // over FLASH_MS, never a glow round the card. A card drawn open does not light whole (Mark done would light the
+    // product round its column): its tally lights instead (header), and the changed card inside lights on its own.
     const f0 = this.innerShown(i) > 0.02 ? 0 : this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
     if (flash > 0.02) this.halos.push(d.id)
-    if (flash > 0.02) {
-      // One soft halo outside the card, over its shadow and under its body, 18 to 28 px wide by the card's size: filled
-      // layers under 2 px apart, each faint, stacked so it is near full strength at the card's edge and eases to nothing
-      // with no step between layers. It breathes twice in the first 1.6 s and then fades with the glow.
-      const t = (1 - f0) * FLASH_MS, breath = t < 1600 ? 1 - 0.25 * Math.sin((Math.PI * t) / 800) ** 2 : 1
-      const color = mix(tone, 0xffffff, 0.6), a = 0.16 * flash * breath * alpha
-      const E = Math.min(28, Math.max(18, Math.min(w, h) * 0.14)), n = 16
-      for (let j = 0; j < n; j++) {
-        const e = (E * (n - j)) / n
-        g.roundRect(x - e, y - e, w + 2 * e, h + 2 * e, r + e).fill({ color, alpha: a * Math.min(1, (j + 1) / (n * 0.45)) })
-      }
-    }
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
-    g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot, flash }), alpha: alpha * (dimmed ? 0.5 : 1) })
+    g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot }), alpha: alpha * (dimmed ? 0.5 : 1) })
     if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
-    const edge = hot ? 0xe2e8f0 : mix(mix(tone, 0xffffff, 0.5), 0xffffff, 0.85 * flash)
+    const edge = mix(hot ? mix(edgeColor(tone), COLORS.title, 0.55) : edgeColor(tone), COLORS.fresh, flash)
     // A frame round the place as wide as the map draws no edge: its hairlines would cross the whole view; a narrower one a
     // muted 1 px edge, so no bright rule of the epic holding an item runs beside the item.
     const framed = this.frame(i)
@@ -1528,8 +1556,16 @@ export class Renderer {
     // its four strips would wall off a 320 item's empty gutter ("blocks: Merge edits…" fell back to "+1 link").
     const edged = !(framed && x <= 0 && x + w >= this.cam.w)
     if (edged && this.innerShown(i) > 0.02) this.frames.push([x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
-    if (edged) g.roundRect(x, y, w, h, r).stroke({ width: framed ? 1 : Math.max(1, Math.min(2.5, (container ? 1.6 : 1.3) * k)), color: edge, alpha: Math.min(1, alpha * 1.6) * (sel || container ? 1 : 0.85) * dim * (framed ? 0.45 : 1) })
-    if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: Math.max(1, k), color: edge, alpha: 0.4 * a })
+    // Drawn lines, not borders: a hairline at any zoom, a little firmer on a container, plus up to 1 px while lit.
+    if (edged) g.roundRect(x, y, w, h, r).stroke({ width: (framed ? 1 : Math.max(1, Math.min(container ? 1.4 : 1.2, 0.8 * k))) + flash, color: edge, alpha: Math.min(1, alpha * 1.6) * dim * (framed ? 0.45 : 1) })
+    if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: 1, color: edge, alpha: 0.35 * a })
+    // A change you have not looked at yet: a small bright dot on the card's top right corner, as the edge's light fades,
+    // until you select the card or go into it (unseen). On the card that holds it where it is not drawn itself.
+    if (edged && this.markAt.has(i) && flash < 0.98) {
+      const m = r * (1 - Math.SQRT1_2), cx = x + w - m, cy = y + m
+      g.circle(cx, cy, MARK_PX + 1.5).fill({ color: COLORS.stage, alpha: alpha * (1 - flash) }).circle(cx, cy, MARK_PX).fill({ color: COLORS.fresh, alpha: alpha * (1 - flash) })
+      if (flash < 0.5) this.markDrawn.add(d.id)
+    }
     const o = { k, x, y, alpha, dim: dimmed || cutAside }
     // A container's face hands its name to the header band; past itemOpenAt on screen an item's face hands over to
     // its open face (summary and quotes). Each handoff passes through nothing: the one side fades out before the other
@@ -1557,7 +1593,7 @@ export class Renderer {
       if (!['title', 'tsticky', 'otitle'].some(r => this.shows(i, r))) this.pinName(i, 'tsticky', [x, y, w, h], { alpha: alpha * faceA, dim: dimmed || cutAside })
     }
     // At the strength the card would have unfaded: a faint icon would settle to nothing at rest.
-    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed || cutAside })
+    if (mark) this.icon(i, 'peek', this.glyph(d), d.blockers ? COLORS.warn : iconColor(tone), { k: 1, x: mark[0], y: mark[1], lx: 0, ly: 0, size: PEEK_ICON_PX, alpha: alpha / PEEK, dim: dimmed || cutAside })
     const inner = this.innerShown(i)
     if (inner > 0.02) {
       // An open card's rings go under its children: no ring line runs across a card inside it.
@@ -1628,7 +1664,7 @@ export class Renderer {
     const cueRoom = qw - 24 - (this.width(READ_CUE, false) * CS) / FONT_PX - 8
     const citeRoom = d.quotes.map(q => ((this.width(citeText(q), true) * CS) / FONT_PX <= cueRoom ? cueRoom : qw - 24))
     const cites = d.quotes.map((q, k) => this.wrap(citeText(q), CS, true, citeRoom[k], 2).length + (citeRoom[k] === cueRoom ? 0 : 1))
-    const qh = qtext.map((t, k) => 10 + this.wrap(t, QS, false, qw - 24, 4).length * QS * 1.2 + 6 + cites[k] * CS * 1.2 + 10)
+    const qh = qtext.map((t, k) => 10 + this.wrap(t, QS, 'serif', qw - 24, 4).length * QS * 1.2 + 6 + cites[k] * CS * 1.2 + 10)
     const rowH = (r: number) => Math.max(...qh.slice(r * cols, (r + 1) * cols))
     const legible = CS * kk >= META_PX
     let rows = -gap
@@ -1692,6 +1728,9 @@ export class Renderer {
     const fits = (s: number) => (this.width(this.data[i].title, true) * s) / FONT_PX <= W - s * (ICON + ICON_GAP)
     let size = 30
     while (size > 24 && !fits(size)) size -= 1
+    // On two lines, whole: a name whose second line would end in "…" ("Atlas Warehouse…") steps down until it fits.
+    const whole = (s: number) => !this.wrap(this.data[i].title, s, true, W - s * (ICON + ICON_GAP), 2).at(-1)!.endsWith('…')
+    while (size > 18 && !fits(size) && !whole(size)) size -= 1
     return size
   }
 
@@ -1817,7 +1856,7 @@ export class Renderer {
     for (const { tone, n: m } of groups) {
       const color = COLORS[tone as keyof typeof COLORS] as number, x0 = x
       for (let k = 0; k < m; k++) {
-        g.roundRect(x, y, w * o.k, h * o.k, r).fill({ color, alpha: 0.28 * o.alpha }).stroke({ width: 1, color, alpha: 0.85 * o.alpha, alignment: 1 })
+        g.roundRect(x, y, w * o.k, h * o.k, r).fill({ color, alpha: 0.18 * o.alpha }).stroke({ width: 1, color, alpha: 0.8 * o.alpha, alignment: 1 })
         x += (w + gap) * o.k
       }
       rec.push({ tone, n: m, box: [x0, y, x - gap * o.k - x0, h * o.k] })
@@ -1929,7 +1968,7 @@ export class Renderer {
     const lead = size * (ICON + ICON_GAP)
     const iconY = y + (size * 1.2 - size * ICON) / 2
     y += this.text(i, 'otitle', d.title, { ...b, lx: pad + lead, wrap: wrap - lead, size, color: this.titleColor(o), ly: y, maxLines: OPEN_TITLE_LINES, bold: true, lead }) * size * 1.2 + 8 + p.air
-    if (this.shows(i, 'otitle')) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : mix(tone, 0xffffff, 0.45), { ...b, lx: pad, ly: iconY, size: size * ICON })
+    if (this.shows(i, 'otitle')) this.icon(i, 'oicon', this.glyph(d), d.blockers ? COLORS.warn : iconColor(tone), { ...b, lx: pad, ly: iconY, size: size * ICON })
     const { QS, CS, S, ST, H, gap, head, moreH, line } = p.f
     if (p.status) { this.text(i, 'ostatus', p.status, { ...b, lx: pad, wrap, size: ST, color: d.blockers ? COLORS.warn : metaColor(tone), ly: y, bold: !!d.blockers }); y += ST * 1.2 + 8 }
     // Quotes are drawn where a row of them fits (level 2 or more); the heading where it fits with them; the summary in
@@ -1941,7 +1980,7 @@ export class Renderer {
     if (lines > 0) y += this.text(i, 'osummary', d.summary || 'No summary yet.', { ...b, lx: pad, wrap, size: S, color: COLORS.body, ly: y, maxLines: lines }) * line + 16 + p.air
     if (!n) {
       if (p.none && lines > 0) {
-        if (p.none === 'head') this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        if (p.none === 'head') this.text(i, 'oquotes', 'Where this comes from', { ...b, lx: pad, wrap, size: H, color: metaColor(COLORS.quote), ly: y, bold: true })
         this.text(i, 'onone', 'No quotes cite this yet.', { ...b, lx: pad, wrap, size: H, color: COLORS.body, ly: y + (p.none === 'head' ? head : -NONE_TUCK) })
       }
       return true
@@ -1958,7 +1997,7 @@ export class Renderer {
       }
       const firstRow = Array.from({ length: Math.min(n, cols) }, (_, k) => k)
       if (headOn && firstRow.some(k => clear(k, y + head))) {
-        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(tone), ly: y, bold: true })
+        this.text(i, 'oquotes', n === 1 ? 'Where this comes from' : `Where this comes from: ${n} quotes`, { ...b, lx: pad, wrap, size: H, color: metaColor(COLORS.quote), ly: y, bold: true })
         y += head
       }
       for (let r = 0; r * cols < n; r++) {
@@ -1971,9 +2010,10 @@ export class Renderer {
           if (!clear(k, y)) continue
           // The quote under the pointer brightens: a click opens it.
           const hot = !!this.pointer && this.pointer[0] >= sx && this.pointer[1] >= sy && this.pointer[0] <= sx + sw && this.pointer[1] <= sy + sh
-          g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 3 : 1.5, color: COLORS.quote, alpha: o.alpha })
-          g.rect(sx, sy + rr, 3 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
-          this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.body, maxLines: 4 })
+          g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 2 : 1, color: hot ? COLORS.quote : quoteEdge, alpha: o.alpha })
+          // A person's words: a lilac rule down the card's left, as a margin note's.
+          g.rect(sx, sy + rr, 2.5 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
+          this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.title, maxLines: 4, face: 'serif' })
           this.text(i, `qc${k}`, citeText(q), { ...b, lx: lx + 14, ly: y + rh - 10 - cites[k] * CS * 1.2, wrap: citeRoom[k], maxLines: 2, size: CS, color: metaColor(COLORS.quote), bold: true })
           // A quiet cue that the card opens its source, at the end of the citation's last line (facePlan keeps it room) or on
           // its own row under it: a touch screen has no hover.
@@ -2003,7 +2043,7 @@ export class Renderer {
     const x = o.x + o.lx * o.k, y = o.y + o.ly * o.k, w = o.len * o.k, h = Math.max(3, o.th * o.k)
     if (w < 24) return
     const g = this.bodies
-    g.roundRect(x, y, w, h, h / 2).fill({ color: 0x000000, alpha: 0.5 * o.alpha }).stroke({ width: 1, color: trackEdge(tone), alpha: o.alpha, alignment: 1 })
+    g.roundRect(x, y, w, h, h / 2).fill({ color: COLORS.stage, alpha: 0.6 * o.alpha }).stroke({ width: 1, color: trackEdge(tone), alpha: o.alpha, alignment: 1 })
     if (done > 0) g.roundRect(x, y, Math.max(h, (w * done) / total), h, h / 2).fill({ color: COLORS.done, alpha: o.alpha })
     if (o.face && o.alpha > 0.5) this.bars.push({ id: d.id, box: [x, y, w, h] })
   }
@@ -2198,7 +2238,7 @@ export class Renderer {
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
     const footS = this.footSize(i, o.k)
     const base = { ...o, lx: p.l, wrap: W, whole: cut }
-    const light = mix(tone, 0xffffff, 0.45)
+    const light = iconColor(tone)
     /** The bottom of the words drawn so far, in units. */
     let low = 0
     const below = (role: string, ly: number, size: number, lines: number) => { if (this.shows(i, role)) low = Math.max(low, ly + lines * size * 1.2) }
@@ -2350,7 +2390,7 @@ export class Renderer {
       case 'horizon': {
         titled(26, p.t - 4, 1, light)
         if (!this.shows(i, 'title')) break
-        if (d.sub) below('sub', p.t + 29, 15.5, this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: p.t + 29 }))
+        if (d.sub) below('sub', p.t + 29, 15.5, this.text(i, 'sub', d.sub, { ...base, size: 15.5, color: metaColor(tone), ly: p.t + 29, face: 'mono' }))
         const gy = p.t + (d.sub ? 50 : 34)
         // A cut column's goal takes the lines its part holds above the foot, whole or not at all.
         const lines = cut ? Math.min(d.sub ? 3 : 4, Math.floor((fh - p.b - footS * 1.2 - 4 - gy) / (16 * 1.2))) : d.sub ? 3 : 4
@@ -2461,7 +2501,7 @@ export class Renderer {
     const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
     // The note is whole or not drawn: never "blocked by 1 · 2…".
     if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: metaColor(tone), ly, whole: true })
-    if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.warn, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
+    if (alert) this.text(i, 'alert', alert, { ...base, size, color: COLORS.source, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right, bold: true })
   }
 
   /**
@@ -2489,13 +2529,13 @@ export class Renderer {
     let o = side ? { ...frame, x: cx } : frame
     const LW = (side ? cw : w) / frame.k
     const g = this.bodies
-    const r = Math.min(10 * o.k, 22)
+    const r = corner(o.k)
     // The band: a strip with the card's rounded top corners, filled once so a tint does not double up.
     const bh = hh * o.k, { x: fx, y: fy } = frame
     // Only a band painted keeps chips off it (this.frames): a strip too thin for its name is not drawn, nor walls off a gutter.
     const fill = (fh = bh) => { this.frames.push([fx, fy, w, bh]); g.moveTo(fx, fy + fh).lineTo(fx, fy + r).arcTo(fx, fy, fx + r, fy, r).lineTo(fx + w - r, fy).arcTo(fx + w, fy, fx + w, fy + r, r).lineTo(fx + w, fy + fh).closePath()
       .fill({ color: bandFill(tone), alpha: band }) }
-    const light = mix(tone, 0xffffff, 0.45), meta = metaColor(tone)
+    const light = iconColor(tone), meta = metaColor(tone)
     // Once a card inside is the place, this band is only the frame around it: its words go, so a parent's goal is
     // not drawn huge and cut by the map's top behind the place's own band; the strip of it on the map names it small and
     // muted, so no landing opens under a wordless band. A strip too thin for its name is not drawn at all: its edge
@@ -2605,10 +2645,10 @@ export class Renderer {
         const rtop = Math.max(0.5, (hh - 1.6 - small * 1.2 * (d.alert && stacked ? 2 : 1)) / 2)
         const alertW = d.alert ? this.width(d.alert, true) : 0, dotW = this.width('  ·  ', false)
         const noteRight = stacked ? LW - 9 : LW - 9 - ((alertW + dotW) * small) / FONT_PX
-        // A change inside lights the tally for as long as the changed card glows.
+        // A change inside lights the tally to the names' ink for as long as the changed card's edge is lit.
         const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
-        this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.done, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.warn, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
+        this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: COLORS.source, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2, bold: true })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
@@ -2636,11 +2676,11 @@ export class Renderer {
         // floor where that is at most SUB_K_FLOOR of the name: a phone's 15.8 px column names keep their dates.
         const gap = Math.min(9, 6 / o.k), dfl = Math.max(fl, Math.max(11, this.footPx) / o.k), most = Math.max(name * SUB_K, dfl <= name * (fl * o.k >= READ_FLOOR_PX - 1e-6 ? SUB_K_READ : SUB_K_FLOOR) + 1e-9 ? dfl : 0)
         const at = (pad: number) => {
-          const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, false))) : 0
+          const fit = d.sub ? Math.min(subS, most, ((LW - pad - (9 + used + gap)) * FONT_PX) / Math.max(1, this.width(d.sub, 'mono'))) : 0
           return { pad, size: fit >= dfl - 1e-9 ? Math.max(dfl, Math.floor(fit * 4) / 4) : 0 }
         }
         const wide = at(Math.max(9, SUB_PAD_PX / o.k)), { pad, size: subAt } = wide.size >= dfl - 1e-9 ? wide : at(9)
-        if (subAt >= dfl - 1e-9) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, false) * subAt) / FONT_PX + 4 })
+        if (subAt >= dfl - 1e-9) this.text(i, 'hsub', d.sub, { ...base, size: subAt, color: meta, ly: 4 + (name - subAt) * 0.9, right: true, lx: LW - pad, wrap: (this.width(d.sub, 'mono') * subAt) / FONT_PX + 4, face: 'mono' })
         // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
         // whole goal is in Details), never a line over the band's edge.
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
@@ -2747,7 +2787,7 @@ export class Renderer {
       for (const s of this.labelSpots(i, r, px, cut, lead)) {
         this.text(i, role, d.title, { k: 1, x: s.a + lead, y: s.top, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px, wrap: s.room - lead, maxLines: s.lines, color: this.titleColor(o), bold: true, whole: s.whole, clip })
         if (!this.shows(i, role)) continue
-        if (lead) this.icon(i, 'sicon', this.glyph(d), d.blockers ? COLORS.warn : mix(this.tone(d), 0xffffff, 0.45), { k: 1, x: s.a, y: s.top + (px * 1.2 - px * ICON) / 2, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px * ICON })
+        if (lead) this.icon(i, 'sicon', this.glyph(d), d.blockers ? COLORS.warn : iconColor(this.tone(d)), { k: 1, x: s.a, y: s.top + (px * 1.2 - px * ICON) / 2, alpha: o.alpha, dim: o.dim, lx: 0, ly: 0, size: px * ICON })
         return
       }
     }
@@ -2895,8 +2935,8 @@ export class Renderer {
         const ux = dx / len, uy = dy / len
         const bx = tip ? sp[n - 2] - ux * head : sp[n - 2], by = tip ? sp[n - 1] - uy * head : sp[n - 1]
         const path = () => { g.moveTo(sp[0], sp[1]); for (let k = 2; k < n - 2; k += 2) g.lineTo(sp[k], sp[k + 1]); g.lineTo(bx, by) }
-        // A lit arrow carries a faint glow under its line.
-        if (lit) { path(); g.stroke({ width: width + 4, color, alpha: 0.14 * a, cap: 'round', join: 'round' }) }
+        // A lit route is cased, as a transport map's lines are: a band of the night ground under it keeps it crisp over cards.
+        if (lit) { path(); g.stroke({ width: width + 3, color: COLORS.stage, alpha: 0.85 * a, cap: 'round', join: 'round' }) }
         path()
         g.stroke({ width, color, alpha: (lit ? 1 : 0.8) * a, cap: 'round', join: 'round' })
         if (tip) g.poly([sp[n - 2], sp[n - 1], bx - uy * head * 0.45, by + ux * head * 0.45, bx + uy * head * 0.45, by - ux * head * 0.45]).fill({ color, alpha: a })
@@ -3242,7 +3282,7 @@ export class Renderer {
   /** Card i's scale on screen (CSS px per local unit) and its corner radius, as drawCard draws them. */
   private cornerOf(i: number): { k: number; r: number } {
     const [lw, lh] = cardSize(this.tree, i), [, , w, h] = this.screenRect(i), k = Math.min(w / lw, h / lh)
-    return { k, r: Math.min(10 * k, 22) }
+    return { k, r: corner(k) }
   }
 
   /**
@@ -3366,7 +3406,7 @@ export class Renderer {
 
   /** Where a one-line text's ink starts and ends at `size` px, from its origin: the letters' bounds, not its advance. */
   private inkOf(text: string, size: number): [number, number] {
-    this.measureCtx.font = `500 ${FONT_PX}px ${FAMILY}`
+    this.measureCtx.font = faceFont('regular', FONT_PX)
     const m = this.measureCtx.measureText(text)
     return [(-m.actualBoundingBoxLeft * size) / FONT_PX, (m.actualBoundingBoxRight * size) / FONT_PX]
   }
@@ -3446,14 +3486,14 @@ export class Renderer {
     // Round the whole map, none of it would show (drawMarks rings its band's strip instead).
     if (this.aroundMap(i)) return
     const [x, y, w, h] = this.screenRect(i)
-    const r = Math.min(10 * Math.min(w / CARD_W, h / CARD_H), 22)
+    const r = corner(Math.min(w / CARD_W, h / CARD_H))
     if (kind === 'held') {
       dashes(g, roundRectPath(x - 3, y - 3, w + 6, h + 6, r + 3), 7, 5)
       g.stroke({ width: 1.5, color: COLORS.focus, alpha: 0.9, cap: 'round' })
       return
     }
-    g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width: kind === 'sel' ? 2.5 : 1.5, color: COLORS.focus, alpha: kind === 'sel' ? 1 : 0.7 })
-    if (kind === 'sel') g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.12 })
+    g.roundRect(x - 3, y - 3, w + 6, h + 6, r + 3).stroke({ width: kind === 'sel' ? 2 : 1.5, color: COLORS.focus, alpha: kind === 'sel' ? 1 : 0.7 })
+    if (kind === 'sel') g.roundRect(x - 7, y - 7, w + 14, h + 14, r + 7).stroke({ width: 4, color: COLORS.focus, alpha: 0.07 })
   }
 }
 

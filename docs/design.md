@@ -135,8 +135,8 @@ standing automation and waits for the user's go.
    items sits here; its foot names the epic's own horizon). Each card holds only the items in its horizon.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
-   and its evidence quotes as violet-edged cards (the quote, its source and line). Its text is drawn at the size that
-   fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
+   and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
+   drawn at the size that fits the most of it (`faceScale`), up to 1.45 times a card's base size and never wider than leaves a face 460
    units: everything with quotes at 13 px or more, else one row of quotes at that size (a phone's short face drops the
    summary and the quotes' heading before a whole quote, so at 390 a quote reads at 14.5 px and its citation at 13),
    else everything smaller, else the line counting the quotes. Where everything fits with room over, the room is
@@ -219,17 +219,33 @@ tall or 600 px wide) keeps only Fit of the map buttons, as a touch phone does. W
 key acts behind it. On a phone, a search pick with the sheet folded focuses its grip; with the sheet on Changes it
 brings Details forward first.
 
-## Look (the user, 2026-11-29)
-The interface is zoom-in-architecture's, a bit game-like: it should make you want to use it. A static version comes later.
-- A night stage with a faint dot grid anchored to the map, so a zoom or a pan reads as moving over ground.
-- Cards tinted from their colour into the dark with a lighter edge, a soft shadow, and an icon for what they are
+## Look (the user, 2026-11-29; precision cartography, 2026-12-13)
+The interface is zoom-in-architecture's night map, drawn as precision cartography (Astra 6.3, 2026-12-12): an expertly
+drawn transport map seen in a dark observatory, calm on an ordinary day, colour spent only where attention is needed.
+- A midnight stage (#090E18) with an almost imperceptible coordinate grid anchored to the map, hairlines with a small
+  cross where the coarse lines meet, so a zoom or a pan reads as moving over ground.
+- Surfaces told apart by depth, not by fills: a closed card is a raised blue-black surface (#182438) with a breath of
+  its colour, an open one sinks to the darker tray (#111B2A) its cards stand on. No shadows. A card carries its colour in
+  a fine tinted edge (a hairline, 3:1 against its tray) and in its small icon for what it is
   (bolt for this week, calendar for this month, hourglass for later, a check for done, layers for an epic, a quest
   marker for an item, a lock for a blocked one). An open container has a header band; its children arrive as a wave
   outward from where the zoom is aimed. A band's name is never drawn over 40 px (its other words in step), a name that
   does not fit shrinks to four fifths, then takes a second line where the band has room, before it is cut short; band
   words cut by the map's edge are not drawn, and once a card inside is the place, the bands around it lose their words.
-- One colour per place work sits, and one meaning per accent: amber waits or goes out, cyan comes in, violet is a
-  quote and its lines, green is finished, white is focus. Selecting a card dims what is not tied to it.
+- One meaning per colour (`src/palette.ts` COLORS, the same values as custom properties in `src/style.css`): turquoise
+  #55DFCB this week, periwinkle #A6ACFF this month, cool blue-grey a roadmap quarter, slate later, restrained mint
+  finished (ticks and the done part of a progress bar), steel a product. Saffron #FFBD59 is an obstacle and nothing
+  else: blocked work, and the route from the selection to what blocks it (a paler saffron to what it holds up), each
+  route cased in the night ground so it stays crisp over cards. Lilac #C9B5FF is the human voice: a quote, the lines it
+  cites, and material the groomer has not read yet. White is focus and the selection. The brightest ink is kept for
+  names and quotes. Selecting a card dims what is not tied to it.
+- Type (`src/fonts.ts`, bundled from npm, no font fetched at run time): IBM Plex Sans for the interface and the map's
+  names (semibold) and words, IBM Plex Mono for dates, change numbers and transcript line numbers, Source Serif 4 for
+  what a person said: quotes on an open item and in Details, and the whole transcript in the reader, at a reading
+  measure of about 70 characters, so the deepest zoom reads as a person speaking. The map waits for the faces before it
+  lays out its first frame, so every measurement is of the face it draws.
+- Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
+  (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
   (counts, dates, goals, summaries, quotes) under 10 px and an open container's band words under 10.5 px are not
   drawn, never shown at 8 (council round three); a card's foot is 15.5 of its units, and a column band's dates, goal
@@ -238,14 +254,18 @@ The interface is zoom-in-architecture's, a bit game-like: it should make you wan
   the goals and "blocked by 1". A fade
   is only seen in motion. A container hands its name from its face to its header band (and an item from its face to
   its open face) in one short cross-fade that snaps to one side at rest, so every card rests with exactly one name.
-- The game moments: a card the log just changed glows for three seconds where it is drawn, so a groom pass is
-  watched landing on the map; products and epics carry a progress bar of their finished work.
+- A live change lights only the edge of the card it touched, where it is drawn (itself, or the card holding it): the edge
+  brightens to the ink of names and thickens a little, then eases back over three seconds, never a glow round the card.
+  An empty column a change created arrives quietly. A change made elsewhere (the groomer's, another tab's) then leaves a
+  small bright dot on the card's corner until you select the card or go into it, in this tab. Its row in Changes lights
+  with a bright edge at its left and a faint wash for three seconds. Products and epics carry a progress bar of their
+  finished work.
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
 - The dock gives Details the height its card needs, up to two thirds, and Changes the rest (240 px or more); a panel
   cut at its fold fades out at its foot, and the Changes heading stays put as the log scrolls.
 - Page text meets WCAG AA on its background (4.5:1), and form field edges, the live dot and focus marks 3:1. The live
-  dot is a hollow ring while offline and a filled green dot while live, so the state reads by shape too.
+  dot is a hollow ring while offline and a filled mint dot while live, so the state reads by shape too.
 - Phones (below 700 px wide): the map takes the whole width; the dock is a sheet at the foot, folded to a grip that
   names what Details shows and opening to half the screen with Details and Changes as two tabs (the grip folds to
   a Map button beside them, so the card is named once, in Details); the bar is one row

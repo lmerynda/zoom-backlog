@@ -4,6 +4,7 @@ import { api, ApiError } from './api.ts'
 import { buildBacklog, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
+import { fontsReady } from './fonts.ts'
 import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from './zoom/camera.ts'
 import { CARD_W, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
 import { runLayout } from './zoom/layoutPool.ts'
@@ -26,7 +27,7 @@ function changedCards(before: NodeData[], after: NodeData[]): string[] {
   return after.filter(d => d.id && was.get(d.id) !== JSON.stringify(d)).map(d => d.id)
 }
 
-/** How long a live change's log row glows, in ms. */
+/** How long a live change's log row stays lit, in ms. */
 const ROW_GLOW_MS = 3000
 
 /** Where a change was made: the place the view was in (by id; null the portfolio) and the selection then. */
@@ -127,6 +128,8 @@ class App implements Ctx {
     this.app = new Application()
     await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.stage })
     this.app.ticker.stop()
+    // The map bakes its faces into bitmap fonts and measures every word with them: only once they have loaded.
+    await fontsReady()
     this.renderer = new Renderer(this.app, this.cam)
     this.renderer.placeOf = () => this.where().at(-1)!
     this.cam.resize(this.stageEl.clientWidth, this.stageEl.clientHeight)
@@ -313,6 +316,8 @@ class App implements Ctx {
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
     const others = fresh.filter(c => c.actor === 'groomer' || (!this.own.has(`${id}/${c.seq}`) && !this.sending))
+    // What they touched keeps a small marker on the map once its light fades, till you look at it (render.ts unseen).
+    this.renderer.markUnseen(cardsTouched(id, others))
     const t = this.backlog.tree, s = t.byId.get(was.selected ?? '') ?? -1, place = t.byId.get(was.here ?? '') ?? -1
     // A change made elsewhere took the selected card out of the place the view is in (an undo by the API sent it back to
     // This week under This month's frame, the grip still naming it): it is said wherever you are, the selection goes so
@@ -1074,7 +1079,7 @@ class App implements Ctx {
   }
 
   /**
-   * A row a live change just added is marked `fresh` and glows amber, fading over three seconds; a rebuilt
+   * A row a live change just added is marked `fresh`: a bright edge at its left and a faint wash, fading over three seconds; a rebuilt
    * log picks the fade up where it was. Under reduced motion the row is only marked, for the fade's length.
    */
   private lightRows() {
@@ -1087,8 +1092,8 @@ class App implements Ctx {
       row.classList.add('fresh')
       window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))
       if (!motion) continue
-      const lit = { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0.9)', backgroundColor: 'rgba(251,191,36,0.22)' }
-      const glow = row.animate([lit, { ...lit, offset: 0.5 }, { boxShadow: 'inset 0 0 0 2px rgba(251,191,36,0)', backgroundColor: 'rgba(251,191,36,0)' }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
+      const lit = { boxShadow: 'inset 2px 0 0 rgba(238,243,250,0.9)', backgroundColor: 'rgba(238,243,250,0.07)' }
+      const glow = row.animate([lit, { ...lit, offset: 0.4 }, { boxShadow: 'inset 2px 0 0 rgba(238,243,250,0)', backgroundColor: 'rgba(238,243,250,0)' }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
       glow.currentTime = now - t
     }
   }
