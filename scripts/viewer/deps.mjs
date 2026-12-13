@@ -8,7 +8,8 @@ export default async function (t) {
   const sel = page => page.evaluate(() => window.__zb.selected())
   const follow = page => page.evaluate(() => window.__zb.follow())
   const wait = (page, ms = 900) => page.waitForTimeout(ms).then(() => t.settle(page))
-  const press = async (page, phone, css) => { if (phone) await page.evaluate(s => document.querySelector(s).click(), css); else await page.click(css) }
+  // At 200% Details is a pane of its own (Astra 6.3 proposal I): its buttons are pressed from there.
+  const press = async (page, phone, css) => { if (phone) await page.evaluate(s => document.querySelector(s).click(), css); else { if (css.startsWith('#details')) await t.details(page); await page.click(css) } }
 
   for (const size of Object.keys(t.SIZES)) {
     const phone = size === 'p390'
@@ -20,6 +21,8 @@ export default async function (t) {
     await wait(page)
     const on = await follow(page)
     t.check(`deps ${size}: Follow blockers lays the route out from the item`, on?.node === 'i:sync-retry' && on.across === false, JSON.stringify(on))
+    const pane = await page.evaluate(() => document.documentElement.dataset.pane ?? 'map')
+    t.check(`deps ${size}: the route shows on the map, a 200% Details pane giving way to it`, pane === 'map', pane)
     const panel = (await page.locator('.follow-panel').innerText()).replace(/\s+/g, ' ')
     t.check(`deps ${size}: the panel says what to unblock first, how each stop stands and what waits`,
       /first unblock this/i.test(panel) && panel.includes(FIRST) && panel.includes(`Waiting on ${FIRST}`) && panel.includes('2 downstream commitments affected') && /Exit route/.test(panel), panel.slice(0, 300))

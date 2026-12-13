@@ -1316,6 +1316,8 @@ class App implements Ctx {
     const t = this.backlog.tree, i = t.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
     const st = d?.productId ? this.backlog.states.get(d.productId) : undefined, it = st?.items.find(x => x.id === d?.itemId)
     if (i == null || !st || !it) return
+    // The route is drawn on the map: from a pane over it (a phone's Plan, a 200% pane), the map comes forward, as for Why.
+    setPane('map')
     closeWhy()
     if (!followOn()) this.followFrom = this.view()
     // The item followed from is the selection, so Details shows it beside the route.
