@@ -23,7 +23,10 @@ describe('products and sources', () => {
 
   it('refuses a duplicate product and a blank vision', async () => {
     expect((await api.call('POST', '/api/products', { name: 'Łódź Racer', vision: 'again' })).status).toBe(409)
-    expect((await api.call('POST', '/api/products', { name: 'Nameless', vision: '  ' })).status).toBe(422)
+    // Refused in the words the form uses, never "name and vision must be non-empty strings" (review 2, rank 18).
+    expect(await api.call('POST', '/api/products', { name: 'Nameless', vision: '  ' })).toMatchObject({ status: 422, body: { error: 'Say in a sentence what the product is for.' } })
+    expect(await api.call('POST', '/api/products', { name: ' ', vision: 'Fast cars.' })).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
+    expect(await api.call('POST', '/api/products', {})).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
   })
 
   it('adds pasted text, keeping non-ASCII intact', async () => {

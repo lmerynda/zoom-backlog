@@ -245,6 +245,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 /* one track that may be narrower than a field's own width (a date or file field), so a phone never scrolls sideways */
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.form .req { font-weight: 400; color: var(--dim); text-transform: none; }
+.form .req::before { content: '· '; }
+.form .form-note { margin: 0; font-size: 12px; }
 .form input, .form textarea, .form select { min-width: 0; width: 100%; font-size: 14px; font-weight: 400; color: var(--title); padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(2, 4, 8, 0.5); }
 ::placeholder { color: var(--dim); opacity: 1; }
 .form input:focus, .form textarea:focus, .form select:focus { border-color: var(--focus); }

@@ -184,7 +184,7 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
       if (method === 'POST') {
         const o = await readJson(req) as Record<string, unknown> | null
         const name = field(o?.name), vision = field(o?.vision)
-        if (!name || !vision) throw new HttpError(422, 'name and vision must be non-empty strings')
+        if (!name || !vision) throw new HttpError(422, !name ? 'Give the product a name.' : 'Say in a sentence what the product is for.')
         return respond(res, await store.createProduct(name.trim(), vision.trim()))
       }
     }

@@ -102,6 +102,11 @@ not start without it):
 reading order, unique; the server refuses to start on a file without them and names the product), and per product
 `<id>/log.jsonl` (one Change per line, appended with fsync). A new product takes the slot after the highest; a move
 (`POST /api/products/:id/slot`) rewrites `products.json` and says `{"products":true}` on the event stream.
+A product needs both a name and a vision (Astra 6.3 review 2, rank 18, decided): the vision is what its face shows
+until it has a plan for the week, and what a groom pass weighs new material against, so a product without one would
+show a blank and groom blind. New product marks both "required", says why above them, and checks them before Create
+in plain words ("Give the product a name.", "Say in a sentence what the product is for."); the server refuses in the
+same words.
 
 ## The groomer
 A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
