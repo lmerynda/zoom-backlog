@@ -1077,6 +1077,21 @@ class App implements Ctx {
   /** The undo in flight, till its product is refreshed: Ctrl+Z and Ctrl+Shift+Z pick their change after it (undoKey). */
   private undoing: Promise<void> = Promise.resolve()
 
+  /**
+   * Undoes change `seq` where it is shown, for a view that keeps attention in place (What opens up?'s Undo): no notice, no
+   * move of the map, no focus taken; the backlog is read again and the view redraws itself.
+   */
+  async undoInPlace(productId: ProductId, seq: number): Promise<void> {
+    if (this.sampleRefused(productId)) return
+    try {
+      const c = await this.mine(productId, api.undo(productId, seq))
+      await this.refreshProduct(productId, c.seq)
+    } catch (e) {
+      this.notice(e instanceof ApiError && e.status === 409 ? `Change #${seq} is already undone.` : e instanceof ApiError ? `Not undone: ${e.message}` : 'Could not reach the server.')
+      await this.refreshProduct(productId).catch(() => {})
+    }
+  }
+
   undo(productId: ProductId, seq: number): Promise<void> {
     if (this.sampleRefused(productId)) return Promise.resolve()
     this.undoing = this.undoNow(productId, seq)

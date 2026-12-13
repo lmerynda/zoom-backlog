@@ -60,7 +60,8 @@ export default async function (t) {
     await locked.scrollIntoViewIfNeeded()
     await locked.click()
     await page.waitForTimeout(400)
-    const why = await text(page, '[data-act="opens-why"]')
+    // Its words as written (innerText would give the label in the capitals CSS draws it in).
+    const why = (await page.locator('[data-act="opens-why"]').textContent()).replace(/\s+/g, ' ').trim()
     t.check(`opens ${size} step 3: selecting it says why it must still wait`, why.includes(`${LOCKED} still waits on Automate pick lists, which is ready the moment Design slotting is finished.`) && /Linked by the groomer \d+ \w+ · “Q1 2027 from the roadmap offsite”/.test(why), why)
     const path = await page.evaluate(() => [...document.querySelectorAll('#opens .on-path .opens-card-title, #opens .opens-focal.on-path .opens-focal-title')].map(e => e.textContent))
     t.check(`opens ${size} step 3: its path back to Design slotting stands out, the rest recedes`, path.join() === ['Design slotting', 'Automate pick lists', LOCKED].join() || path.sort().join() === ['Automate pick lists', 'Design slotting', LOCKED].sort().join(), path.join())
@@ -76,7 +77,7 @@ export default async function (t) {
     await quote.click()
     await page.waitForTimeout(900)
     const cited = await page.evaluate(() => { const li = document.querySelector('#reader li.picked'); return li ? li.querySelector('.line-text').textContent : null })
-    t.check(`opens ${size} step 4: the reader opens at that sentence, in Sprint planning`, (await page.locator('#reader').isVisible()) && /^\w+: This sprint I take design slotting\.$/.test(cited ?? '') && (await text(page, '#reader-title')).startsWith('Sprint planning'), cited)
+    t.check(`opens ${size} step 4: the reader opens at that sentence, in Sprint planning`, (await page.locator('#reader').isVisible()) && /^\p{L}+: This sprint I take design slotting\.$/u.test(cited ?? '') && (await text(page, '#reader-title')).startsWith('Sprint planning'), cited)
     t.check(`opens ${size} step 4: the cited line is in sight`, (await seen(page, '#reader li.picked .line-text')).every(Boolean))
     await shot(page, size, '4-meeting')
 
@@ -112,8 +113,8 @@ export default async function (t) {
     t.check(`opens ${size} barrier 7: the sprint's words are marked as interpreted, under the quote`, v.reads.length === 1 && v.reads[0] === 'Interpreted as This week, from “this sprint”', JSON.stringify(v.reads))
     t.check(`opens ${size} barrier 7: the commitments disagree, each in its voice (said Q1 2027, interpreted This week, recorded, now)`,
       v.rows.includes('said:Q1 2027') && v.rows.includes('interpreted:This week') && v.rows.some(r => r.startsWith('recorded:')) && v.rows.at(-1) === 'now:This week' && v.head.startsWith('They disagree') && v.hist === 'Recorded in the change log', JSON.stringify(v))
-    const why = page.locator('#details .voices')
-    await why.scrollIntoViewIfNeeded()
+    const ledger = page.locator('#details .voices')
+    await ledger.scrollIntoViewIfNeeded()
     await shot(page, size, 'b7-voices')
     await page.context().close()
 
@@ -140,16 +141,19 @@ export default async function (t) {
     t.check(`opens ${size} step 7: the locked commitment keeps its lock and its reason`, real.locked.join() === 'Still waits on Automate pick lists', JSON.stringify(real.locked))
     const v7 = await text(p7, '[data-act="opens-verdict"]')
     t.check(`opens ${size} step 7: the verdict says what is now, with the same numbers`, v7.startsWith('Design slotting is done. Three commitments can start now, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API.'), v7)
-    t.check(`opens ${size} step 7: attention stays on the released work: the map did not fly to Done, no second notice over it`, (await t.here(p7)).join() === here7.join() && !real.unlockNote && (await seen(p7, '.opens-card[data-fate="ready"]')).every(Boolean), (await t.here(p7)).join())
+    const here7b = await t.here(p7), seen7 = await seen(p7, '.opens-card[data-fate="ready"]')
+    t.check(`opens ${size} step 7: attention stays on the released work: the map did not fly to Done, no second notice over it`, here7b.join() === here7.join() && !real.unlockNote && seen7.length === 3 && seen7.every(Boolean), JSON.stringify({ was: here7, now: here7b, note: real.unlockNote, seen7 }))
     await shot(p7, size, '7-real')
     await p7.locator('[data-act="opens-undo"]').click()
     await p7.waitForFunction(() => !document.querySelector('#opens.finished'), null, { timeout: 5000 }).catch(() => null)
     await p7.waitForTimeout(400)
     const back = await t.api(`/api/products/${WH}`)
-    t.check(`opens ${size} step 7: Undo turns it back into a forecast`, back.items.find(i => i.id === 'it-ware-1-1').status === 'open' && (await text(p7, '.opens-kicker')) === 'What opens up?' && (await p7.locator('.opens-tick.filled').count()) === 0)
+    const undone = { status: back.items.find(i => i.id === 'it-ware-1-1').status, kicker: await p7.locator('.opens-kicker').textContent().catch(() => null), filled: await p7.locator('.opens-tick.filled').count(), here: await t.here(p7) }
+    t.check(`opens ${size} step 7: Undo turns it back into a forecast, in place`, undone.status === 'open' && undone.kicker === 'What opens up?' && undone.filled === 0 && undone.here.join() === here7.join(), JSON.stringify(undone))
     await p7.keyboard.press('Escape')
     await p7.waitForTimeout(300)
-    t.check(`opens ${size}: Escape puts it away, the map as it was`, (await opens(p7)) === null && (await t.here(p7)).join() === here7.join())
+    const gone = { opens: await opens(p7), here: await t.here(p7) }
+    t.check(`opens ${size}: Escape puts it away, the map as it was`, gone.opens === null && gone.here.join() === here7.join(), JSON.stringify(gone))
     await p7.context().close()
   }
 

@@ -244,6 +244,8 @@ function pick(o: Open, key: string | null) {
     const node = itemId(key.slice(key.indexOf('/') + 1))
     o.host.ctx.select(node, false)
     o.foot.querySelector<HTMLElement>('.opens-why h3')?.focus({ preventScroll: true })
+    // The picked card stays in sight above the foot that now explains it (a short window, a phone).
+    o.content.querySelector<HTMLElement>('.opens-card.picked')?.scrollIntoView({ block: 'nearest' })
   } else o.host.ctx.select(itemId(o.id), false)
 }
 
@@ -328,7 +330,7 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
     h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x)),
     h('div', { class: 'opens-actions' },
       canFinish ? h('button', { type: 'button', class: 'primary', 'data-act': 'opens-done', onclick: () => void markDone(o, focal) }, 'Mark done') : null,
-      x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undo(d.pid, d.seq) } }, 'Undo') : null,
+      x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
       exit))
 }
 

@@ -126,6 +126,18 @@
   .opens-actions kbd { display: none; }
 }
 /* 200%: height is the scarce thing. A compact head, smaller cards, one line of foot where it fits. */
+/*
+ * Where the window cannot hold the item and its release together (a phone, a short window at 200%), the answer comes
+ * first: what finishing it releases right under the tally, then the item itself with its quote, then what it waits on.
+ * The routes would run upwards in that order, so they are not drawn; each card says its fate in words.
+ */
+@media (max-width: 699px), (max-height: 599px) {
+  .opens-content > .opens-head { order: 0; }
+  .opens-content > .opens-tier { order: 1; }
+  .opens-content > .opens-focal { order: 2; }
+  .opens-content > .opens-tier[data-tier^="-"] { order: 3; }
+  .opens-lines { display: none; }
+}
 @media (min-width: 700px) and (max-height: 599px) {
   .opens-scroll { padding: 12px 16px 16px; }
   .opens-content { gap: 14px; }
@@ -136,6 +148,11 @@
   .opens-card-title { font-size: 13.5px; }
   .opens-focal { padding: 10px 12px; gap: 5px; }
   .opens-focal-title { font-size: 17px; }
-  .opens-foot { padding: 8px 14px; }
+  .opens-foot { padding: 8px 14px; align-items: flex-end; }
+  .opens-why { flex: 1 1 0; }
+  .opens-why h3 { font-size: 14px; }
+  .opens-why-words { font-size: 13px; line-height: 1.35; }
+  .opens-actions { flex: 0 1 auto; max-width: 52%; }
+  .opens-actions button { padding: 5px 10px; }
   .opens-verdict { font-size: 13px; }
 }
