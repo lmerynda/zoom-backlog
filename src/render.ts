@@ -35,6 +35,11 @@ const faceOf = (f: Face): FaceName => (f === true ? 'bold' : f === false ? 'regu
 const BITMAP: Record<FaceName, string> = { regular: 'BL-Regular', bold: 'BL-Bold', serif: 'BL-Serif', mono: 'BL-Mono' }
 
 const OPEN_A = 105, OPEN_B = 165
+/**
+ * A desktop product's open band (leadBand), in its timeline's units: its padding, name, tally, the gap under a line, its
+ * vision, the air before its plans, a plan's label and its goal. model.ts DESK_BAND_UNITS is the height they need.
+ */
+const LEAD = { pad: 16, name: 44, tally: 24, gap: 5, vision: 25, air: 14, label: 24, goal: 31 }
 /** A closed face's name in its card's units, by kind (face): the size the name caps (nameCap) scale the face by. */
 const NAME_UNITS: Record<string, number> = { root: 30, product: 30, horizon: 26, done: 26, epic: 23, item: 23 }
 /**
@@ -739,6 +744,41 @@ export class Renderer {
       nameW: per(d.title, true), notes: notes.map(n => per(n, false)), alertW: d.alert ? per(d.alert, true) : 0, dotW: per('  ·  ', false),
     })
     return { hh, t, notes, band }
+  }
+
+  /**
+   * A desktop product's open band (model.ts NodeData.lead, Astra 6.3 review 2 proposal B): its name and tally on the top
+   * line, its vision under them, then its week and month plans side by side, each its horizon, its window (or "Plan ended 6
+   * Dec") and its goal whole, on up to two lines. Sizes are in its timeline's units (`u` band units each), so they keep their
+   * proportions to the columns' names at every zoom; each is drawn whole or not at all (text). False where the product has
+   * no such band (a map read by width, the portfolio's faces), which header then draws as before.
+   */
+  private leadBand(i: number, d: NodeData, o: Box, base: Box & { wrap: number; lx: number }, LW: number, W: number, hh: number, titled: (size: number, ly: number, wrap: number, room?: number, fixed?: boolean) => number, frame: Box, band: number, tone: number): boolean {
+    const n = this.tree.nodes[i]
+    if (n.timeline !== 'block' || !n.size || !d.lead) return false
+    const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
+    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = LEAD.tally * u
+    const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
+    titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
+    this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
+    if (!this.shows(i, 'htitle')) return true
+    const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
+    this.text(i, 'hfoot', tallyNote, { ...base, size: tally, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: top + (name - tally) * 0.8, right: true, lx: LW - 9, wrap: LW / 2 })
+    let y = top + name * 1.2 + LEAD.gap * u
+    this.text(i, 'hvision', d.lead.vision, { ...base, size: LEAD.vision * u, color: COLORS.body, ly: y, lx: 9, wrap: LW - 18, maxLines: 1, whole: true })
+    y += LEAD.vision * 1.3 * u + LEAD.air * u
+    const plans = d.lead.plans, gutter = 40 * u, colW = (LW - 18 - gutter * (plans.length - 1)) / Math.max(1, plans.length)
+    plans.forEach((p, k) => {
+      const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = LEAD.label * u
+      this.text(i, `hplan${k}`, label, { ...base, size: ls, bold: true, color: COLORS[p.horizon], ly: y, lx, wrap: colW, maxLines: 1, whole: true })
+      const lw = (this.width(label, true) * ls) / FONT_PX + 12 * u
+      this.text(i, `hwhen${k}`, p.when, { ...base, size: ls, face: 'mono', color: p.ended ? staleColor : COLORS.dim, ly: y + ls * 0.06, lx: lx + lw, wrap: colW - lw, maxLines: 1, whole: true })
+      // The goal whole: one line at its size, else two, else smaller until it fits its two lines.
+      let gs = LEAD.goal * u
+      while (gs > LEAD.goal * u * 0.72 && this.fitsLines(p.goal, gs, colW) > 2) gs -= LEAD.goal * u * 0.04
+      this.text(i, `hgoal${k}`, p.goal, { ...base, size: gs, color: p.ended ? COLORS.body : COLORS.title, ly: y + ls * 1.2 + LEAD.gap * u, lx, wrap: colW, maxLines: 2, whole: true })
+    })
+    return true
   }
 
   /**
@@ -2692,6 +2732,8 @@ export class Renderer {
         // than the name (productWords): new material under the tally where the band holds both lines, else on the tally's
         // line after it ("0 of 4 done · 1 new source"), never across the band's bottom rule. A band with no room for the
         // tally beside the name names the product alone.
+        // A desktop's product states its vision and its plans in its band, over its timeline (leadBand).
+        if (d.lead && this.leadBand(i, d, o, base, LW, LW0, hh, titled, frame, band, tone)) break
         // Sized on the whole band (LW0), never the part the map's side leaves: a pan never resizes the name.
         const { t, notes, band: words } = this.productWords(i, LW0, o.k, capPx)
         const name = words ? words.name : t, top = Math.max(1, (hh - 1.6 - name * 1.2) / 2)
@@ -2742,7 +2784,9 @@ export class Renderer {
         // Measured first: two lines where the band holds them clear of its foot (twoLineGoal), else one ending in "…" (its
         // whole goal is in Details), never a line over the band's edge.
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
-        if (top != null) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
+        // A plan its product's band states whole this frame (leadBand) is not said again, cut, under its column's name.
+        const stated = (d.horizon === 'week' || d.horizon === 'month') && this.shows(this.tree.parent[i], 'hgoal0')
+        if (top != null && !stated) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
         break
       }
       case 'done':
@@ -2936,15 +2980,27 @@ export class Renderer {
       }
       // A gap quarter's body says it holds nothing where its band's goal does not: the distance in time is drawn, not dropped.
       for (const { c, r } of axis) {
-        if (t.children[c].length || this.innerShown(c) < 0.5 || this.labels.get(`${c}|hgoal`)?.t.visible) continue
+        if (t.children[c].length || this.labels.get(`${c}|hgoal`)?.t.visible) continue
         const band = headerShare(t, c) * r[3]
         this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
       }
-      // A folded Done (model.ts buildBacklog, history) says under its band how to unfold it.
+      // A folded Done (model.ts buildBacklog, history) names under its band what was finished, newest first, one a line, as
+      // many as its body holds and how many more; going in unfolds it (Astra 6.3 review 2: Done was a blank card).
       for (const c of t.children[p]) {
-        if (this.data[c].kind !== 'done' || t.children[c].length || this.innerShown(c) < 0.5) continue
-        const r = this.screenRect(c), kc = r[2] / t.nodes[c].size![0], band = headerShare(t, c) * r[3]
-        this.text(c, 'donenote', 'Folded. Go in to unfold it', { k: kc, x: r[0] + 12 * kc, y: r[1] + band + 14 * kc, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
+        const dd = this.data[c]
+        if (dd.kind !== 'done' || t.children[c].length) continue
+        const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch, size = 20
+        // Each name whole, on up to two lines, while they fit with a line left for how many more.
+        const names = dd.summary.split('\n').filter(Boolean), room = Math.floor((ch - band - 24) / (size * 1.2))
+        const lines: string[] = []
+        let n = 0
+        for (const s of names) {
+          const w = this.wrap(`· ${s}`, size, false, cw - 24, 2)
+          if (w.at(-1)!.endsWith('…') || lines.length + w.length + (n + 1 < names.length ? 1 : 0) > room) break
+          lines.push(...w); n++
+        }
+        if (n < names.length) lines.push(n ? `and ${names.length - n} more` : `${names.length} finished`)
+        this.text(c, 'donenote', lines.join('\n'), { k: kc, x: r[0] + 12 * kc, y: r[1] + band * kc + 12 * kc, alpha: a, lx: 0, ly: 0, size, wrap: cw - 24, maxLines: lines.length, breaks: true, color: COLORS.dim })
       }
       if (!now.length) continue
       const nowRight = Math.max(...now.map(c => c.r[0] + c.r[2])), next = axis.length ? Math.min(...axis.map(c => c.r[0])) : nowRight + COLUMN_GAP * k
