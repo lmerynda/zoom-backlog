@@ -73,7 +73,7 @@ body.firstrun-on #welcome { display: none; }
 @keyframes fr-in-top { from { opacity: 0; transform: translate(-50%, 10px); } }
 
 /* the sentences a first plan came from, beside the cards they made */
-/* the line under the sentences sits at the map's foot: its top is where a live change's notice says the same pass arrived */
+/* the line under the sentences sits at the map's foot (on a phone above the change notice there): its top is where a live change's notice says the same pass arrived */
 .origin-head { position: absolute; z-index: 4; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px);
   padding: 8px 10px 8px 16px; border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--quote) 45%, transparent); backdrop-filter: blur(10px); color: var(--text); animation: origin-in 280ms ease-out; }
 .origin-head b { color: var(--title); white-space: nowrap; }
@@ -91,7 +91,7 @@ body.firstrun-on #welcome { display: none; }
 .origin[data-side="left"]::before { right: -11px; }
 .origin:nth-of-type(2) { animation-delay: 120ms; } .origin:nth-of-type(3) { animation-delay: 240ms; }
 @keyframes origin-in { from { opacity: 0; translate: 0 6px; } }
-@container (max-width: 560px) { .origin { width: min(240px, calc(100cqw - 24px)); } .origin-head { flex-wrap: wrap; bottom: 6px; } }
+@container (max-width: 560px) { .origin { width: min(240px, calc(100cqw - 24px)); } .origin-head { flex-wrap: wrap; bottom: 80px; } }
 @media (prefers-reduced-motion: reduce) {
   #firstrun, .origin, .origin-head { animation: none; }
   .fr-ring { animation: none; }

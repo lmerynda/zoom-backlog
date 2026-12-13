@@ -386,7 +386,7 @@ product: "✓ Shuttle planning saved · 4 lines" per source, "○ Waiting for th
 and that the groomer is a Claude Code skill run with /groom-backlog, not this page; View original transcript opens
 the reader, Add another the form again. When the first pass lands on a product that was new and the view is in it,
 the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
-cards in time order, at most three), each one a button to its meeting at its line, under a line saying "Your
+cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each one a button to its meeting at its line, under a line saying "Your
 conversation became a plan: 2 goals and 3 cards, each citing the line it came from".
 
 The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of

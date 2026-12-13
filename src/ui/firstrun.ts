@@ -223,7 +223,8 @@ export class Origins {
   /** Lays the sentences of product `st`'s first plan out beside their cards; `sample` says the plan is the sample's. */
   start(st: ProductState, sample: boolean) {
     this.stop()
-    const origins = originsOf(st)
+    // A phone's map has room beside its cards for two sentences, not three.
+    const origins = originsOf(st, this.stage.clientWidth < 560 ? 2 : 3)
     if (!origins.length) return
     this.pid = st.product.id
     this.until = performance.now() + ORIGIN_MS
@@ -266,7 +267,9 @@ export class Origins {
       const spots: [number, number, string][] = [
         [r[0] + r[2] + gap, r[1] + 6, 'right'],
         [r[0] - bw - gap, r[1] + 6, 'left'],
-        [r[0] + 12, r[1] + Math.min(r[3], 64) + gap, 'below'],
+        // under or over the whole card, never on it (a narrow map has no room at its sides)
+        [r[0] + 12, r[1] + r[3] + gap, 'below'],
+        [r[0] + 12, r[1] - bh - gap, 'above'],
       ]
       const free = (x: number, y: number) => x >= 4 && y >= 4 && x + bw <= w - 4 && y + bh <= hgt - 4 && !taken.some(t => x < t[0] + t[2] && x + bw > t[0] && y < t[1] + t[3] && y + bh > t[1])
       const at = spots.find(([x, y]) => free(x, y)) ?? spots.map(([x, y, s]): [number, number, string] => [Math.min(Math.max(4, x), w - bw - 4), Math.min(Math.max(4, y), hgt - bh - 4), s]).find(([x, y]) => free(x, y))
