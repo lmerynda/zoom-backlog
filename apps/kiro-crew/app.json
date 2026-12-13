@@ -1,0 +1,33 @@
+{
+  "name": "zoom-backlog",
+  "version": "0.1.0",
+  "displayName": "Zoom Backlog",
+  "description": "See every product's week and month plans, epics and items from a Zoom Backlog server, and groom the backlog from meeting material with a backlog agent.",
+  "author": "zoom-backlog",
+  "iconPath": "assets/icon.png",
+  "tags": ["backlog", "planning", "product", "meetings"],
+  "agents": ["agents/zoom-backlog-groomer.json"],
+  "skills": ["skills/zoom-backlog"],
+  "backend": {
+    "entryPoint": "backend/server.py",
+    "type": "python",
+    "port": "auto",
+    "healthCheck": "/health"
+  },
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      {
+        "route": "/apps/zoom-backlog",
+        "label": "Zoom Backlog",
+        "icon": "ListTodo"
+      }
+    ]
+  },
+  "permissions": {
+    "api": ["/apps/zoom-backlog/api", "/apps/zoom-backlog/api/*"]
+  },
+  "platform": {
+    "os": ["macos", "linux", "windows"]
+  }
+}

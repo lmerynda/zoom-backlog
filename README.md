@@ -25,5 +25,7 @@ change, the groomer's or yours, is in the change log with one-click Undo.
   [docs/research/2026-11-29-stress-12-teams.md](docs/research/2026-11-29-stress-12-teams.md).
 - Private-details check: `npx vitest run test/private.test.ts` refuses machine paths, private hostnames and email
   addresses in tracked files.
+- Kiro Crew: `apps/kiro-crew` is a Kiro Crew app with a Zoom Backlog page in the Crew dashboard and a backlog agent
+  for Crew chat, both through this server's API. Install and tests: [apps/kiro-crew/README.md](apps/kiro-crew/README.md).
 
 Design and the reasons behind it: [docs/design.md](docs/design.md). Terms: [GLOSSARY.md](GLOSSARY.md).
