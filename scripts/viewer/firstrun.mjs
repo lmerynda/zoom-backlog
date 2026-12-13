@@ -28,7 +28,7 @@ export default async function (t) {
       return { kind: fr?.dataset.kind, title: fr?.querySelector('.fr-title')?.textContent, promises: fr?.querySelectorAll('.fr-promises li').length, paste: !!fr?.querySelector('[data-act="paste"]'), sample: fr?.querySelector('[data-act="sample"]')?.textContent,
         whole: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, scrolls: !!fr && fr.scrollHeight > fr.clientHeight + 1 }
     })
-    check(`firstrun ${size}: a new product opens on "Start with a conversation": paste area, Add material, the sample link, three promises`, e.kind === 'empty' && e.title === 'Start with a conversation' && e.promises === 3 && e.paste && e.sample === 'Explore a sample meeting →', JSON.stringify(e))
+    check(`firstrun ${size}: a new product opens on "Start with a conversation": paste area, Add material, the sample link, three promises`, e.kind === 'empty' && e.title === 'Start with a conversation.' && e.promises === 3 && e.paste && e.sample === 'Explore a sample meeting →', JSON.stringify(e))
     check(`firstrun ${size}: the panel is on screen (scrolling inside itself where it is taller)`, e.whole, JSON.stringify(e))
     await t.shot(p, `firstrun-${size}-1-empty`)
 
@@ -49,12 +49,13 @@ export default async function (t) {
     const st = await t.api(`/api/products/${pid}`), src = st.sources[0].id
     const ev = (n, quote) => [{ productId: pid, sourceId: src, from: n, to: n, quote }]
     const today = new Date().toISOString().slice(0, 10), plus = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10)
-    await t.post(pid, { actor: 'groomer', runId: `firstrun-${size}`, reason: 'First pass over Shuttle planning', ops: [
+    const pass = await t.post(pid, { actor: 'groomer', runId: `firstrun-${size}`, reason: 'First pass over Shuttle planning', ops: [
       { op: 'plan.set', before: null, after: { horizon: 'week', goal: 'The live feed is on the board', from: today, to: plus(6), evidence: ev(3, LINES[2]) } },
       { op: 'plan.set', before: null, after: { horizon: 'month', goal: 'Every gate shows its next shuttle', from: today, to: plus(30), evidence: ev(4, LINES[3]) } },
       { op: 'item.create', item: { id: `feed-${size}`, productId: pid, parentId: null, kind: 'item', title: 'Put the operator feed on the board', summary: 'The feed lags two minutes.', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: ev(2, LINES[1]) } },
-      { op: 'source.groomed', sourceId: src, runId: `firstrun-${size}` },
+      { op: 'source.groomed', sourceIds: [src] },
     ] })
+    check(`firstrun ${size}: the simulated groom pass is accepted with its runId`, pass.runId === `firstrun-${size}`, JSON.stringify(pass).slice(0, 200))
     await p.waitForSelector('.origin', { timeout: 8000 }).catch(() => {})
     await t.settle(p)
     const o = await p.evaluate(() => ({ panel: !document.getElementById('firstrun') || document.getElementById('firstrun').hidden, head: document.querySelector('.origin-head')?.textContent, n: document.querySelectorAll('.origin').length,
@@ -90,13 +91,15 @@ export default async function (t) {
 
     // ---- Done is folded to its count; going in unfolds it in place
     p = await fresh(size, '?in=p:harbor')
-    const f0 = await p.evaluate(() => ({ kids: window.__zb.children('d:harbor').length, said: window.__zbText().some(x => x.text === '1 item finished' || x.text.includes('1 item finished')) }))
-    check(`done ${size}: Done is folded, its band says "1 item finished", no cards in it`, f0.kids === 0 && f0.said, JSON.stringify(f0))
-    await t.dive(p, 'd:harbor')
+    const f0 = await p.evaluate(() => ({ kids: window.__zb.children('d:harbor').length }))
+    check(`done ${size}: Done is folded, no cards in it`, f0.kids === 0, JSON.stringify(f0))
+    // Going in by Details' Inside list, which every size has (at 200% Done is below the map's fold).
+    await sheet(p, size)
+    await tap(p, size, p.locator('#details .inside button', { hasText: /^Done/ }))
     await p.waitForFunction(() => window.__zb.children('d:harbor').length > 0, null, { timeout: 5000 }).catch(() => {})
     await t.settle(p)
-    const f1 = await p.evaluate(() => ({ kids: window.__zb.children('d:harbor').map(c => c.id), here: window.__zb.here().at(-1) }))
-    check(`done ${size}: going into Done unfolds its finished cards in place`, f1.kids.includes('i:release-tues') && f1.here === 'd:harbor', JSON.stringify(f1))
+    const f1 = await p.evaluate(() => ({ kids: window.__zb.children('d:harbor').map(c => c.id), here: window.__zb.here().at(-1), said: window.__zbText().some(x => x.text.includes('1 item finished')) }))
+    check(`done ${size}: going into Done unfolds its finished cards in place, its band still counting them`, f1.kids.includes('i:release-tues') && f1.here === 'd:harbor' && f1.said, JSON.stringify(f1))
     await t.shot(p, `done-${size}-unfolded`)
     await p.context().close()
 
@@ -105,7 +108,7 @@ export default async function (t) {
     await sheet(p, size)
     const before = await p.evaluate(() => window.__zb.view())
     await tap(p, size, p.locator('#details [data-act="compare"]'))
-    await p.waitForSelector('#compare', { timeout: 5000 }).catch(() => {})
+    await p.waitForSelector('#compare', { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(400)
     const c = await p.evaluate(() => ({ rows: [...document.querySelectorAll('#compare .cmp-product b')].map(b => b.textContent), cols: [...document.querySelectorAll('#compare .cmp-col')].map(x => x.textContent), cards: document.querySelectorAll('#compare .cmp-card').length,
       fits: (() => { const r = document.getElementById('compare')?.getBoundingClientRect(); return !!r && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 })() }))
     check(`compare ${size}: Compare pins a second product beneath, both under one calendar of columns`, c.rows.length === 2 && c.rows[0] === 'Harbor Notes' && c.cols[0] === 'This week' && c.cols.at(-1) === 'Later' && c.cards >= 4 && c.fits, JSON.stringify(c))

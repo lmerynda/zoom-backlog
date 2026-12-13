@@ -75,7 +75,7 @@ export class CompareView {
       return h('div', { class: `cmp-col c-${horizonTone(hz)} k-${s.kind}`, title: isQuarter(String(hz)) ? quarterMonths(hz as never) : '' }, s.kind === 'quarter' || s.kind === 'gap' ? horizonName(hz).slice(0, 2) : horizonName(hz))
     })]
     const card = (k: CompareCard) => h('button', { type: 'button', class: `cmp-card ${k.kind}${k.blocked ? ' blocked' : ''}`, 'data-node': k.node, onclick: () => { this.close(); this.deps.go(k.node) } },
-      h('span', { class: 'cmp-name' }, k.title), k.kind === 'epic' ? h('span', { class: 'cmp-meta' }, `${k.here} ${k.here === 1 ? 'item' : 'items'} here`) : k.blocked ? h('span', { class: 'cmp-meta warn' }, 'blocked') : null)
+      h('span', { class: 'cmp-name' }, k.title), k.kind === 'epic' ? h('span', { class: 'cmp-meta' }, k.here ? `${k.here} ${k.here === 1 ? 'item' : 'items'} here` : 'Epic, no open items here') : k.blocked ? h('span', { class: 'cmp-meta warn' }, 'blocked') : null)
     const rows = c.rows.flatMap((r, n) => [
       h('div', { class: 'cmp-product', 'data-row': n ? 'pinned' : 'first' }, h('b', null, r.name), h('span', null, n ? 'pinned beneath' : 'this product')),
       ...c.slots.map(s => {
