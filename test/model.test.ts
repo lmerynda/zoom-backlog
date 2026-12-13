@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
 import { buildBacklog, citeText, columnLanes, footNotes, columnSize, productColumns, productHeader, quarterGoal, windowText, type NodeData } from '../src/model.ts'
-import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, stackedSize, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
+import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, slotPlace, stackedSize, stackSize, stacked, wrapColumns } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
 /** A desktop's portfolio grid, for the jobs of the containers inside it. */
@@ -16,7 +16,7 @@ const item = (id: string, f: Partial<Item> = {}): Item => ({
 
 function state(items: Item[]): ProductState {
   return {
-    product: { id: 'p', name: 'Pröduct', vision: 'v' },
+    product: { id: 'p', name: 'Pröduct', vision: 'v', slot: 0 },
     items,
     plans: { week: null, month: null },
     sources: [{ id: 's1', productId: 'p', kind: 'transcript', title: 'Planning call, 24 Nov', occurredOn: '2026-11-24', addedAt: '', lineCount: 30, groomed: true }],
@@ -231,97 +231,84 @@ describe('a product\'s columns (council R12)', () => {
   })
 })
 
-describe('the portfolio grid (council round four C8, C11)', () => {
-  /** A card's width on screen when a grid of n products fits an area w wide by its width. */
+describe('the portfolio grid: columns from the map\'s width alone, each product in its slot (Astra 6.3 rank 10)', () => {
+  /** A card's width on screen when the grid spans the width w (CSS px). */
   const byWidth = (g: { cols: number; gap: number }, w: number) => (0.92 * w * 240) / (g.cols * 240 + (g.cols + 1) * g.gap)
-  /** And when it fits the area whole. */
+  /** And when it fits the area whole, `n` slots in it. */
   const whole = (g: { cols: number; gap: number }, n: number, [w, h]: [number, number]) => {
     const rows = Math.ceil(n / g.cols)
     return 0.92 * 240 * Math.min(w / (g.cols * 240 + (g.cols + 1) * g.gap), h / (rows * 150 + (rows + 1) * g.gap))
   }
 
-  it('lays a dozen products two across on a 320 phone, names at 14 px, its later rows below the view, read by width', () => {
-    const g = portfolioGrid(12, [[304, 400], [320, 380]])
-    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
-    expect(byWidth(g, 304)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
-    expect(byWidth({ cols: 3, gap: 28 }, 304)).toBeLessThan(PORTFOLIO_NAME_PX)
+  it('takes four columns at 1440, three at 200%, two on a 390 and a 320 phone, whatever the count past that', () => {
+    for (const n of [12, 13, 20, 40]) {
+      expect(portfolioGrid(n, [[1050, 760]]).cols, `1440, ${n}`).toBe(4)
+      expect(portfolioGrid(n, [[464, 375]]).cols, `200%, ${n}`).toBe(3)
+      expect(portfolioGrid(n, [[374, 620]]).cols, `390, ${n}`).toBe(2)
+      expect(portfolioGrid(n, [[304, 400], [320, 380]]).cols, `320, ${n}`).toBe(2)
+    }
+    // A portrait tablet is wide enough for four.
+    expect(portfolioGrid(12, [[768, 900]]).cols).toBe(4)
   })
-  it('lays a dozen products two across on a 390 phone and as many across as keep names readable on a wider small map', () => {
-    expect(portfolioGrid(12, [[374, 620]]).cols).toBe(2)
-    // Fifteen fit whole only in the band beside the Fit button at about 113 px; by the map's width they are 152 px.
-    expect(portfolioGrid(15, [[390, 672], [328, 743]])).toEqual({ cols: 2, gap: 28, byWidth: true })
-    const g = portfolioGrid(12, [[464, 398]])
-    expect(g.cols).toBe(3)
-    expect(byWidth(g, 464)).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
-  })
-  // Round six C8: a tenth larger by width is worth reading top first below NAME_READ_PX whole.
-  it('fills a 390 phone\'s width with a dozen products, two across at 153 px rather than 137 px whole', () => {
-    const g = portfolioGrid(12, [[390, 678]])
-    expect(g).toEqual({ cols: 2, gap: 28, byWidth: true })
-    expect(byWidth(g, 390)).toBeGreaterThan(152)
-    expect(whole(g, 12, [390, 678])).toBeLessThan(137)
-  })
-  it('reads a dozen products by width at 200%, so a two-line name at 24 of 240 units is 12 px or more', () => {
-    // A 720 x 450 window at 200%: a 464 x 375 map beside the dock.
-    const g = portfolioGrid(12, [[464, 375]])
-    expect(g).toEqual({ cols: 3, gap: 28, byWidth: true })
-    expect((byWidth(g, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
-    expect((whole(g, 12, [464, 375]) * 24) / 240).toBeLessThan(12)
-  })
-  it('keeps the whole grid where the width draws its cards less than a tenth larger', () => {
-    // A tall 640 px map: a dozen whole in two columns, by width hardly larger.
-    const g = portfolioGrid(12, [[640, 900]])
-    expect(g.byWidth).toBe(false)
-  })
-  it('shows a dozen products whole at 1440 in the column count that draws them largest', () => {
-    const area: [number, number] = [1050, 760]
-    const g = portfolioGrid(12, [area])
-    // In rows, a board: half a gutter apart (council round ten F7: 880 x 440 of a 1050 x 848 stage a gutter apart).
-    expect(g.gap).toBe(28)
-    expect(g.byWidth).toBe(false)
-    for (const cols of [1, 2, 3, 4, 5, 6, 12]) expect(whole(g, 12, area)).toBeGreaterThanOrEqual(whole({ cols, gap: 28 }, 12, area) - 1e-9)
-    // Its cards a tenth larger or more than the best a gutter apart.
-    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(Math.max(...[1, 2, 3, 4, 5, 6, 12].map(cols => whole({ cols, gap: 56 }, 12, area))) * 1.1)
-    expect(whole(g, 12, area)).toBeGreaterThanOrEqual(NAME_READ_PX)
-    // A wider, lower map takes four across rather than three.
-    expect(portfolioGrid(12, [[1500, 760]]).cols).toBe(4)
-  })
-  it('lays three or fewer products on a landscape desktop in one row, a third of a gutter apart', () => {
-    // 1440 and 1920: no 2 x 2 grid with a blank fourth slot.
+  it('never takes more columns than the slots fill: three products on a desktop are one row, a third of a gutter apart', () => {
     expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
-    expect(portfolioGrid(3, [[1530, 940]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
     expect(portfolioGrid(2, [[1050, 760]]).cols).toBe(2)
     expect(portfolioGrid(1, [[1050, 760]]).cols).toBe(1)
-    // The row spans the map's width at 1440: its cards near 290 px, every one of them in it.
     expect(whole(portfolioGrid(3, [[1050, 760]]), 3, [1050, 760])).toBeGreaterThan(285)
+    // Three on a phone: two across, the third under the first, where a fourth will go beside it.
+    expect(portfolioGrid(3, [[374, 650]]).cols).toBe(2)
   })
-  it('keeps a gutter between a desktop\'s four to six products in two rows, and the grid on a portrait tablet', () => {
-    expect(portfolioGrid(4, [[1050, 760]])).toEqual({ cols: 2, gap: 56, byWidth: false })
-    expect(portfolioGrid(6, [[1500, 760]]).gap).toBe(56)
-    expect(portfolioGrid(3, [[768, 900]]).cols).not.toBe(3)
+  it('keeps its names readable: a dozen read by width on a phone and at 200%, whole at 1440', () => {
+    const phone = portfolioGrid(12, [[390, 678]])
+    expect(phone).toEqual({ cols: 2, gap: 28, byWidth: true })
+    expect(byWidth(phone, 390)).toBeGreaterThan(152)
+    const zoom = portfolioGrid(12, [[464, 375]])
+    expect(zoom).toEqual({ cols: 3, gap: 28, byWidth: true })
+    expect((byWidth(zoom, 464) * 24) / 240).toBeGreaterThanOrEqual(12)
+    const desk = portfolioGrid(12, [[1050, 760]])
+    expect(desk).toEqual({ cols: 4, gap: 28, byWidth: false })
+    expect(whole(desk, 12, [1050, 760])).toBeGreaterThanOrEqual(PORTFOLIO_NAME_PX)
+    expect(whole(desk, 12, [1050, 760])).toBeGreaterThanOrEqual(NAME_READ_PX)
   })
-  it('shows three products one across on a portrait phone, close together, taking its width', () => {
-    const g = portfolioGrid(3, [[374, 650]])
-    expect(g).toEqual({ cols: 1, gap: 28, byWidth: false })
-    expect(whole(g, 3, [374, 650]) / 374).toBeGreaterThan(0.6)
-    // A 320 phone: one across at the map's width (cards near 240 px, not 159 px whole), the third below to pan to.
-    const small = portfolioGrid(3, [[320, 405]])
-    expect(small).toEqual({ cols: 1, gap: 28, byWidth: true })
-    expect(byWidth(small, 320)).toBeGreaterThan(0.7 * 320)
-    // Two or one product too; a short, wide map (a phone turned) keeps the whole grid's choice.
-    expect(portfolioGrid(1, [[320, 405]]).cols).toBe(1)
-    expect(portfolioGrid(3, [[560, 300]]).cols).toBeGreaterThan(1)
+  it('keeps a gutter between a desktop\'s four to eight products in two rows, half a gutter from three rows', () => {
+    expect(portfolioGrid(5, [[1050, 760]])).toEqual({ cols: 4, gap: 56, byWidth: false })
+    expect(portfolioGrid(8, [[1050, 760]]).gap).toBe(56)
+    expect(portfolioGrid(9, [[1050, 760]]).gap).toBe(28)
   })
   it('handles no products and a zero-sized map with one column', () => {
     expect(portfolioGrid(0, [[1050, 760]]).cols).toBe(1)
+    expect(portfolioGrid(0, [[1050, 760]]).byWidth).toBe(false)
     expect(portfolioGrid(12, [[0, 0]]).cols).toBe(1)
     expect(portfolioGrid(12, []).cols).toBe(1)
   })
-  it('lays the portfolio\'s job out in the grid\'s cells, row by row, the grid\'s gap apart', () => {
-    const { bl } = build([item('w')])
-    const job = layoutJobs(bl.tree, { cols: 2, gap: 28, byWidth: true }).find(j => j.id === 0)!
-    expect(job.cells).toEqual([[0, 0]])
-    expect(job.gap).toBe(28)
+  it('puts each product in its slot\'s cell, holes kept, so a thirteenth product moves none of the twelve', () => {
+    const states = new Map<string, ProductState>()
+    const add = (k: number, slot: number) => { const id = `p${k}`; states.set(id, { ...state([]), product: { id, name: `Pröduct ${k}`, vision: 'v', slot } }) }
+    for (let k = 0; k < 12; k++) add(k, k)
+    const place = () => {
+      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, 'folded')
+      const g = portfolioGrid(Math.max(...[...states.values()].map(s => s.product.slot)) + 1, [[1050, 760]])
+      const job = layoutJobs(bl.tree, g).find(j => j.id === 0)!
+      expect(job.slots).toBe(true)
+      const { pos } = slotPlace(job.cells!, job.sizes[0], job.gap)
+      return new Map(job.children.map((c, k) => [bl.data[c].id, `${pos[k * 2]},${pos[k * 2 + 1]}`]))
+    }
+    const before = place()
+    add(12, 12)
+    const after = place()
+    expect(after.size).toBe(13)
+    for (const [id, at] of before) expect(after.get(id), id).toBe(at)
+    // The thirteenth starts a fourth row, under the first product.
+    expect(after.get('p:p12')!.split(',')[0]).toBe(before.get('p:p0')!.split(',')[0])
+    // A product moved into slot 15 leaves its old cell empty: nothing closes up behind it.
+    states.get('p5')!.product.slot = 15
+    const moved = place()
+    for (const [id, at] of before) if (id !== 'p:p5') expect(moved.get(id), id).toBe(at)
+  })
+  it('places cards of one size at their own cells, empty cells keeping their room', () => {
+    const { pos, w, h } = slotPlace([[0, 0], [2, 0], [1, 2]], [240, 150], 28)
+    expect(pos).toEqual([28, 28, 28 + 2 * 268, 28, 28 + 268, 28 + 2 * 178])
+    expect([w, h]).toEqual([28 + 3 * 268, 28 + 3 * 178])
   })
 })
 

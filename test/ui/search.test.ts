@@ -22,7 +22,7 @@ const item = (id: string, f: Partial<Item> = {}): Item => ({
 
 function backlog(items: Item[], plan = false) {
   const st: ProductState = {
-    product: { id: 'p', name: 'Pröduct', vision: 'v' },
+    product: { id: 'p', name: 'Pröduct', vision: 'v', slot: 0 },
     items,
     plans: { week: plan ? { horizon: 'week', goal: 'Ship it', from: '2026-11-30', to: '2026-12-06', evidence: [{ sourceId: 's1', from: 9, to: 9, quote: 'Let us ship the café menu this week' }] } as ProductState['plans']['week'] : null, month: null },
     sources: [{ id: 's1', productId: 'p', kind: 'transcript', title: 'Planning call, 24 Nov', occurredOn: '2026-11-24', addedAt: '', lineCount: 30, groomed: true }],

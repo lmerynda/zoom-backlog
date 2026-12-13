@@ -94,7 +94,10 @@ and re-reads instead of overwriting the user's edit).
 ## Storage
 The folder `BACKLOG_DATA` names, outside the repo (transcripts are private and never go to GitHub; the server does
 not start without it):
-`products.json`, and per product `<id>/log.jsonl` (one Change per line, appended with fsync).
+`products.json` (each product's id, name, vision and slot: a whole number from 0 to 255, its place in the portfolio in
+reading order, unique; the server refuses to start on a file without them and names the product), and per product
+`<id>/log.jsonl` (one Change per line, appended with fsync). A new product takes the slot after the highest; a move
+(`POST /api/products/:id/slot`) rewrites `products.json` and says `{"products":true}` on the event stream.
 
 ## The groomer
 A Claude Code skill (`.claude/skills/groom-backlog/SKILL.md`) plus a CLI (`scripts/backlog.mjs`) that talks to the server:
@@ -104,14 +107,20 @@ month goals), each with evidence and a reason, and finally marks the sources gro
 standing automation and waits for the user's go.
 
 ## Zoom levels
-A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: "Plan
-ended 6 Dec: Start passkeys first." on its product's face and its column's band, its goal in a warm warning colour
-(`staleColor`, quieter than a blocker's amber), and a "Plan ended 6 Dec" chip before its window in Details. On its last
+A plan whose last day (`to`) is before today (the browser's date) has ended and says so wherever it is shown: its
+column's band reads "Plan ended 6 Dec: Start passkeys first.", its product's face says "Ended 6 Dec" at the right of its
+foot (where new material is otherwise counted), each in a warm warning colour (`staleColor`, quieter than a blocker's
+amber), and Details shows a "Plan ended 6 Dec" chip before its window. On its last
 day it is still current. It stays until the groomer sets the next plan (Astra 6.3 review, flaw 10).
 
-1. Portfolio: one card per product, showing its week goal and how much material is not yet groomed. The products are
-   packed toward the map's shape (`layoutJobs`'s stage aspect), so a portrait phone shows two columns of them, names
-   about 14 px, instead of a wide grid in a strip of its screen.
+1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
+   symbol n mod 16 and accent n mod 7, so neither changes on a move or a rename), its week goal, its This week items
+   waiting on open work ("2 blocked", amber), and, quietly in its meta colour, how much material is not yet groomed
+   ("1 new source") or that its week plan has ended. Each product keeps its **slot** (`products.json`): slot s sits in
+   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
+   keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
+   new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
+   a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
 2. Product: its horizons as columns across it in time order (week, month, each quarter that holds open work, Later),
    each with its goal in its band (a quarter's band names its epics; Later says how many it holds, "4 wanted, not
    scheduled"; empty, only its foot says "Nothing here yet"), then Done, whose band counts what it holds by kind ("3 items and 1 epic finished", while the product says "3 of

@@ -127,7 +127,7 @@ function seedHarbor() {
   push('groomer', 'run-1', 'Read both sources', [{ op: 'source.groomed', sourceIds: ['s1', 's2'] }], 5)
   push('user', null, 'Moved "Cap the image cache on older tablets" to This month', [{ op: 'item.update', id: 'tablet-crash', before: { horizon: 'later' }, after: { horizon: 'month' } }], 20)
   void groom
-  return { product: { id: 'harbor', name: 'Harbor Notes', vision: 'A calm note app for people who write on the move: fast, offline, and never loses a thought.' }, changes }
+  return { product: { id: 'harbor', name: 'Harbor Notes', vision: 'A calm note app for people who write on the move: fast, offline, and never loses a thought.', slot: 0 }, changes }
 }
 
 function seedLedgerly() {
@@ -145,7 +145,7 @@ function seedLedgerly() {
     { actor: 'groomer', runId: 'run-1', reason: 'One customer, one goal: get paid faster', ops: items.map(item => ({ op: 'item.create', item })), at: at(7) },
     { actor: 'groomer', runId: 'run-1', reason: 'The customer named the goal', ops: [{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'Invoices look right and can be emailed.', ...W, evidence: [cite(p, 's1', 'Goal for me')] } }, { op: 'plan.set', before: null, after: { horizon: 'month', goal: 'Get paid faster with automatic reminders.', ...M, evidence: [cite(p, 's1', 'Goal for me')] } }, { op: 'source.groomed', sourceIds: ['s1'] }], at: at(7) },
   ]
-  return { product: { id: 'ledgerly', name: 'Ledgerly', vision: 'Invoicing for one-person businesses that want to send a bill and get paid without a spreadsheet.' }, changes }
+  return { product: { id: 'ledgerly', name: 'Ledgerly', vision: 'Invoicing for one-person businesses that want to send a bill and get paid without a spreadsheet.', slot: 1 }, changes }
 }
 
 function seedTrailhead() {
@@ -161,7 +161,7 @@ function seedTrailhead() {
     { actor: 'user', runId: null, reason: 'Added the founders sync notes', ops: [{ op: 'source.add', source: { id: 's1', productId: p, kind: 'notes', title: sources.trailhead[0].title, occurredOn: '2026-11-26', addedAt: at(8), lines: trailLines } }], at: at(8) },
     { actor: 'groomer', runId: 'run-1', reason: 'First pass over the early notes', ops: items.map(item => ({ op: 'item.create', item })).concat([{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'A route you draw is still there tomorrow.', ...W, evidence: [cite(p, 's1', 'saving a route')] } }]), at: at(9) },
   ]
-  return { product: { id: 'trailhead', name: 'Trailhead', vision: 'A hiking planner that starts from the trail, not the map.' }, changes }
+  return { product: { id: 'trailhead', name: 'Trailhead', vision: 'A hiking planner that starts from the trail, not the map.', slot: 2 }, changes }
 }
 
 // ---------------------------------------------------------------- state
@@ -303,15 +303,27 @@ const server = createServer(async (req, res) => {
         if (!b.name?.trim()) throw new Refused(422, 'a product needs a name')
         const id = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `p${logs.size + 1}`
         if (logs.has(id)) throw new Refused(422, `a product called ${id} exists`)
-        const product = { id, name: b.name.trim(), vision: (b.vision ?? '').trim() }
+        // As server/store.ts: the slot after the last taken.
+        const slot = Math.max(-1, ...[...logs.values()].map(l => l.product.slot)) + 1
+        const product = { id, name: b.name.trim(), vision: (b.vision ?? '').trim(), slot }
         logs.set(id, { product, changes: [] })
-        for (const c of clients) c.write(`data: ${JSON.stringify({ productId: id, seq: 0 })}\n\n`)
+        for (const c of clients) c.write(`data: ${JSON.stringify({ products: true })}\n\n`)
         return send(res, 200, product)
       }
     }
     const log = logs.get(path[2])
     if (!log) return send(res, 404, { error: `no product ${path[2]}` })
     if (path.length === 3 && req.method === 'GET') return send(res, 200, stateOf(log))
+    // As server/app.ts: a move to a slot another product holds swaps the two.
+    if (path[3] === 'slot' && path.length === 4 && req.method === 'POST') {
+      const { slot } = JSON.parse((await readBody(req)).toString() || '{}')
+      if (!Number.isInteger(slot) || slot < 0 || slot > 255) throw new Refused(422, 'slot must be a whole number from 0 to 255')
+      const was = log.product.slot
+      for (const l of logs.values()) if (l !== log && l.product.slot === slot) l.product.slot = was
+      log.product.slot = slot
+      for (const c of clients) c.write(`data: ${JSON.stringify({ products: true })}\n\n`)
+      return send(res, 200, [...logs.values()].map(l => clone(l.product)).sort((a, b) => a.slot - b.slot))
+    }
     if (path[3] === 'sources' && path.length === 5 && req.method === 'GET') {
       const src = fold(log).srcs.get(path[4])
       return src ? send(res, 200, src) : send(res, 404, { error: `no source ${path[4]}` })

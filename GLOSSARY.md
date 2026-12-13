@@ -1,6 +1,8 @@
 # Glossary
 
 - **Product**: one thing with its own backlog (a game, an app, a tool).
+- **Slot**: a product's place on the portfolio, a whole number in reading order (0 first). It keeps its slot until it is
+  moved; a new product takes the next free one. Its **mark** is its symbol and accent, fixed by the order products were created.
 - **Source**: material added to a product: a meeting transcript, notes or a document. Immutable; cited by line.
 - **Evidence**: a quote from a source, by line range, that a backlog item or plan rests on.
 - **Item**: a unit of backlog work. An **epic** is an item that groups other items.

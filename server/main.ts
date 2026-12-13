@@ -21,7 +21,12 @@ try {
 }
 
 const store = new Store(dataDir)
-await store.load()
+try {
+  await store.load()
+} catch (e) {
+  console.error(`Cannot read the data in ${dataDir}: ${(e as Error).message}`)
+  process.exit(2)
+}
 // There is no sign-in and the transcripts are private: only this PC by default. HOST opts in to another address.
 const host = process.env.HOST || '127.0.0.1'
 const server = createApp(store, process.env.BACKLOG_DIST ?? join(import.meta.dirname, '..', 'dist'), host, publicOrigins)
