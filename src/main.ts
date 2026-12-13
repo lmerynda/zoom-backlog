@@ -193,6 +193,8 @@ class App implements Ctx {
     this.deck = new ReplayDeck({
       stage: this.stageEl,
       live: pid => this.model.states.get(pid),
+      states: () => this.model.states.values(),
+      graph: () => this.model.deps,
       show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
       goProduct: pid => this.fly(productNodeId(pid)),
       rectOf: node => this.marks.rectOf(node),
@@ -253,6 +255,7 @@ class App implements Ctx {
     this.teach = new Teacher($('welcome'), !!(link.at || link.in))
     this.comparing = new CompareView(this.stageEl, {
       states: () => this.model.states,
+      graph: () => this.model.deps,
       products: () => bySlot(this.model.products).map(p => ({ id: p.id, name: p.name })),
       go: node => this.fly(node),
     })
@@ -465,6 +468,8 @@ class App implements Ctx {
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
     // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product.
+    // A line already up that this change made false (an Undo of the Mark done) goes first (review 2, flaw 9).
+    this.unlocker.revise(this.model.deps)
     this.unlocker.play(opened, blockersWere)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
@@ -1341,7 +1346,9 @@ class App implements Ctx {
   light(lit: Lit | null) {
     if (!this.litPill.isConnected) this.stageEl.append(this.litPill)
     setLitState(lit, this.litPill, () => this.light(null))
-    this.renderer.setLit(lit ? new Set(lit.ids) : null)
+    // Finished work folded into Done is not drawn: its shelf is lit for it, so the lit cards add up to the count (rank 14).
+    const t = this.backlog.tree, folded = !!lit?.finished.some(id => !t.byId.has(id))
+    this.renderer.setLit(lit ? new Set([...lit.ids, ...(folded ? [lit.shelf] : [])]) : null)
     this.dirty = true
   }
 
@@ -1542,7 +1549,8 @@ class App implements Ctx {
     const bl = this.backlog
     const entries: LogEntry[] = []
     for (const p of bl.products) {
-      if (pid && p.id !== pid) continue
+      // The sample's changes are its own: listed inside it, never among your recent changes (review 2, rank 13).
+      if (pid ? p.id !== pid : isSample(p.id)) continue
       const st = this.model.states.get(p.id)
       if (st) for (const change of st.changes) entries.push({ productId: p.id, productName: p.name, change, state: st })
     }

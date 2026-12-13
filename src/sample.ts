@@ -14,7 +14,8 @@ export const SAMPLE_KEY = 'zb.sample'
 const RUN = 'sample-precomputed'
 const SOURCE = 's-sample-1'
 
-const LINES = [
+/** The sample meeting's lines, as its transcript reads. */
+export const SAMPLE_LINES: readonly string[] = [
   'Mia: Thanks for coming. This is about the arrival board at the terminal.',
   'Mia: Riders keep asking which gate the next shuttle leaves from.',
   'Tom: This week we show the next shuttle at Gate 4, that is where the complaints come from.',
@@ -33,11 +34,11 @@ const addDays = (iso: string, n: number) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-const cite = (from: number, to = from): Evidence => ({ sourceId: SOURCE, from, to, quote: LINES.slice(from - 1, to).join('\n') })
+const cite = (from: number, to = from): Evidence => ({ sourceId: SOURCE, from, to, quote: SAMPLE_LINES.slice(from - 1, to).join('\n') })
 
 /** The bundled transcript, dated `today`: the meeting the sample's plan was made from. */
 export function sampleSource(today: string): Source {
-  return { id: SOURCE, productId: SAMPLE_ID, kind: 'transcript', title: 'Shuttle planning (sample)', occurredOn: today, addedAt: `${today}T09:00:00.000Z`, lines: LINES }
+  return { id: SOURCE, productId: SAMPLE_ID, kind: 'transcript', title: 'Shuttle planning (sample)', occurredOn: today, addedAt: `${today}T09:00:00.000Z`, lines: [...SAMPLE_LINES] }
 }
 
 /** The changes that make the sample: its meeting added, then the precomputed pass, one change per decision. */

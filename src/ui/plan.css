@@ -23,7 +23,7 @@
 .plan-col-head.tone-later .plan-kicker > :first-child { color: var(--later); }
 .plan-col-head.tone-done .plan-kicker > :first-child { color: var(--done); }
 .plan-window { color: var(--dim); font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 13px; }
-.plan-stale { color: var(--warn); font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 13px; }
+.plan-stale { color: var(--title); font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 13px; }
 .plan-goal { margin: 8px 0 0; font-size: 19px; line-height: 1.35; font-weight: 600; color: var(--title); }
 .plan-goal.quiet { font-size: 15px; font-weight: 500; color: var(--text); }
 .plan-tally { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; font-size: 14px; color: var(--dim); }

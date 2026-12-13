@@ -59,6 +59,16 @@ describe('saffron is reserved for obstacles', () => {
     const amber = files.filter(f => /#fbbf24|251,\s*191,\s*36|#ffbd59|255,\s*189,\s*89/i.test(readFileSync(join(root, f), 'utf8').replace(/--(warn|in): #ffbd59;/g, '')))
     expect(amber).toEqual([])
   })
+
+  it('every rule that paints saffron is about something blocked: never a stale plan or material awaiting grooming', () => {
+    // Astra 6.3 review 2, rank 20: saffron on phone Plan's ended plans and on search's "Awaiting grooming" pill.
+    const sheets = ['src/style.css', 'src/trail.css', ...readdirSync(join(root, 'src', 'ui')).filter(f => f.endsWith('.css')).map(f => `src/ui/${f}`)]
+    const obstacle = /block|warn|follow|lock|cross-mark|k-risk|k-move|route/
+    const off = sheets.flatMap(f => [...readFileSync(join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(m => /var\(--(warn|in)\)/.test(m[2]) && !m[1].split(',').every(sel => obstacle.test(sel)))
+      .map(m => `${f}: ${m[1].trim()}`))
+    expect(off, 'saffron means an obstacle: give a stale plan the names\' ink (--title) and new material lilac (--source)').toEqual([])
+  })
 })
 
 describe('every stylesheet speaks the one palette', () => {

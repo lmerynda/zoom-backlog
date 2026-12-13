@@ -1070,7 +1070,7 @@ try {
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
     // At the portfolio it says what the weekly brief counts (Astra 6.3 proposal A): the fixture's two dependency chains.
-    check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 2 to look at', await phone.locator('#grip-name').innerText())
+    check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 1 blocked this week', await phone.locator('#grip-name').innerText())
     await phone.locator('#sheet-grip').tap()
     // Astra 6.3 proposal J: an unrelated tap no longer puts the line away; only a zoom or its own close does.
     check('J: a tap on the grip leaves the welcome untaught', !(await phone.evaluate(() => localStorage.getItem('zb.taught') ?? '')).includes('welcome'))
@@ -5563,12 +5563,12 @@ try {
       await s.context().close()
     }
 
-    // L6: at 320 the folded grip says "Portfolio · N to look at" (the weekly brief's count) whole beside Details and Fit all, on the samples and the program.
+    // L6: at 320 the folded grip says "Portfolio · 11 blocked this week" (the weekly brief's first figure) whole beside Details and Fit all, on the samples and the program.
     for (const [vp, opt, name] of [p320, p390]) {
       const p = await open10(vp, '', opt)
       const g = await p.evaluate(() => { const n = document.getElementById('grip-name'); return { text: n.textContent, scroll: n.scrollWidth, client: n.clientWidth } })
       await shot10(p, `L6-${name}-grip`)
-      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · (\d+ to look at|All clear)$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
+      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · (\d+ blocked this (week|month)|\d+ plans? ended|All clear)$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
       await p.context().close()
     }
   })

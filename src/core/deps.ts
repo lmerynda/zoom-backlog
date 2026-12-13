@@ -55,12 +55,26 @@ export class Deps {
   dependents(d: Dep): Dep[] { return this.waiters.get(depKey(d)) ?? [] }
   /** The open items `d` keeps locked while it is open. */
   openDependents(d: Dep): Dep[] { return d.it.status === 'open' ? this.dependents(d).filter(w => w.it.status === 'open') : [] }
+
+  /**
+   * The one answer every view gives about an item's dependencies (Astra 6.3 review 2, rank 1): Plan, the map's cards,
+   * Details, search, the brief, routes, Compare and the change log all read it, so none counts only its own product's
+   * work. An item no product holds stands alone.
+   */
+  standing(productId: ProductId, id: ItemId): Standing {
+    const d = this.find(productId, id)
+    return d ? { named: this.blockers(d), waitsOn: this.openBlockers(d), holds: this.openDependents(d) } : { named: [], waitsOn: [], holds: [] }
+  }
 }
 
-/** How many open items an open item waits on, in any product: what its card's lock counts. */
-export const openBlockerCount = (deps: Deps, st: ProductState, it: Item) => {
-  const d = deps.find(st.product.id, it.id)
-  return d ? deps.openBlockers(d).length : 0
+/** Where an item stands in the graph, read across every product. */
+export interface Standing {
+  /** What its blockedBy names, in any product and any status, in its order. */
+  named: Dep[]
+  /** The open items it waits on, in any product: what its lock counts. None for a finished or dropped item. */
+  waitsOn: Dep[]
+  /** The open items waiting on it, in any product: what finishing it moves. None unless it is open. */
+  holds: Dep[]
 }
 
 /** Where a stop of a route stands: ready to start (waits on nothing open), waiting on open work, or finished. */
