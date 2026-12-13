@@ -21,8 +21,8 @@
 .bb-row { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); column-gap: 14px; width: 100%; padding: 3px 10px; margin: 0 -10px; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--text); line-height: 1.4; }
 .bb-row:hover { background: rgba(150, 170, 200, 0.08); color: var(--title); }
 .bb-kind { font-size: 12.5px; font-weight: 600; color: var(--dim); padding-top: 1px; }
-.bb-row.k-chain .bb-kind, .bb-row.k-blocked .bb-kind { color: var(--warn); }
-.bb-row.k-material .bb-kind { color: var(--quote); }
+.bb-row.k-risk .bb-kind, .bb-row.k-move .bb-kind { color: var(--warn); }
+.bb-row.k-material .bb-kind { color: var(--source); }
 .bb-text { font-size: 14px; }
 @media (max-width: 1099px) {
   #brief-band { grid-template-columns: minmax(0, 1fr); padding: 16px 24px 18px; }

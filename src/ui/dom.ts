@@ -73,4 +73,8 @@ export interface Ctx {
 }
 
 /** Cards lit on the map and why: a meeting's footprint or a line's references; `pinned` keeps them lit until Escape or Clear. */
-export interface Lit { key: string; ids: string[]; label: string; pinned: boolean }
+/**
+ * What the map lights and why. `finished`: the lit cards that are finished work, and `shelf` the Done column holding them,
+ * lit in their place where Done is folded and they are not drawn.
+ */
+export interface Lit { key: string; ids: string[]; label: string; pinned: boolean; finished: string[]; shelf: string }

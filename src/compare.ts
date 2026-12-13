@@ -5,6 +5,7 @@ import type { Horizon, Item, ProductState } from './core/types.ts'
 import { horizonOrder, isQuarter } from './core/horizon.ts'
 import { timelineSlots, type Slot } from './zoom/timeline.ts'
 import { epicCopyId, itemId } from './model.ts'
+import type { Deps } from './core/deps.ts'
 
 /** A card in a compared column: an epic (with how many of its open items sit in this column) or a loose item. */
 export interface CompareCard { node: string; title: string; kind: 'epic' | 'item'; here: number; blocked: boolean }
@@ -15,11 +16,12 @@ export interface Comparison { slots: Slot[]; rows: CompareRow[] }
 const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 
 /** One product's cards by horizon, as its timeline draws them: its loose items, its epics at home and where they visit. */
-function rowOf(st: ProductState): CompareRow {
+function rowOf(st: ProductState, deps: Deps): CompareRow {
   const open = st.items.filter(i => i.status === 'open'), epics = new Map(open.filter(i => i.kind === 'epic').map(e => [e.id, e]))
   const cells = new Map<Horizon, CompareCard[]>()
   const put = (h: Horizon, c: CompareCard) => { const l = cells.get(h); if (l) l.push(c); else cells.set(h, [c]) }
-  const waits = (i: Item) => i.blockedBy.some(b => open.some(o => o.id === b))
+  // Blocked by open work anywhere, as the map and Plan say it (core/deps.ts standing).
+  const waits = (i: Item) => deps.standing(st.product.id, i.id).waitsOn.length > 0
   for (const it of [...open].sort(byRank)) {
     if (it.parentId && epics.has(it.parentId)) continue
     if (it.kind === 'item') { put(it.horizon, { node: itemId(it.id), title: it.title, kind: 'item', here: 1, blocked: waits(it) }); continue }
@@ -34,8 +36,8 @@ function rowOf(st: ProductState): CompareRow {
 }
 
 /** Products `a` and `b` under one calendar on `today`: the shared columns, then a row each, `a` first. */
-export function compare(a: ProductState, b: ProductState, today: string): Comparison {
-  const rows = [rowOf(a), rowOf(b)]
+export function compare(a: ProductState, b: ProductState, today: string, deps: Deps): Comparison {
+  const rows = [rowOf(a, deps), rowOf(b, deps)]
   const used = rows.flatMap(r => [...r.cells.keys()])
   // The shared axis drops Done: what is finished is each product's history, not a plan to compare.
   return { slots: timelineSlots(used, false, today), rows }

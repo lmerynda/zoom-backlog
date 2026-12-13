@@ -2,14 +2,12 @@
 // map, not a sidebar. One arresting sentence and its invitation on the left, what else needs attention on the right, the
 // products in their slots under it at the whole width. What it says is src/brief.ts's, unchanged: this is its layout.
 // A phone and a 200% window keep the brief in Plan and in Details, where their height goes further.
-import { brief, type RowKind } from '../brief.ts'
+import { brief } from '../brief.ts'
 import { today } from '../core/horizon.ts'
 import { isSample } from '../sample.ts'
-import { visitSince } from './brief.ts'
+import { goToRow, KIND_WORD, visitSince } from './brief.ts'
 import { DESK } from './desk.ts'
 import { h, type Ctx } from './dom.ts'
-
-const KIND_WORD: Record<RowKind, string> = { chain: 'Waiting', blocked: 'Blocked', ended: 'Plan ended', changes: 'Changed', material: 'New material' }
 
 export class BriefBand {
   readonly el = h('section', { id: 'brief-band', 'aria-label': 'Weekly brief', hidden: true })
@@ -45,15 +43,15 @@ export class BriefBand {
   private fill() {
     const bl = this.ctx.backlog
     const date = today(), mine = bl.products.filter(p => !isSample(p.id))
-    const b = brief(mine, bl.states, date, visitSince())
+    const b = brief(mine, bl.states, bl.deps, date, visitSince())
     const key = JSON.stringify([b, date])
     if (key !== this.shownKey) {
       this.shownKey = key
-      const go = (target: string) => this.ctx.fly(target)
+      const go = (target: string) => goToRow(this.ctx, target)
       const day = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
       this.el.replaceChildren(
         h('div', { class: 'bb-lead' },
-          h('p', { class: 'bb-day' }, day),
+          h('p', { class: 'bb-day' }, b.follow ? `${day} · Best move today` : day),
           h('p', { class: `bb-head${b.calm ? ' calm' : ''}` }, b.headline),
           b.follow && h('button', { type: 'button', class: 'bb-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => this.ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency')),
         b.rows.length ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r =>

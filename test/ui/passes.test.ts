@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, Item, Op, ProductState } from '../../src/core/types.ts'
 import { fold } from '../../src/core/fold.ts'
+import { Deps } from '../../src/core/deps.ts'
 import { invert } from '../../src/core/undo.ts'
 import { foldLog, type LogEntry } from '../../src/ui/changes.ts'
-import { citedLines, groupRows, keptMaterial, passReplay, plusLine, replayOf, rewindReplay, rewindSummary, summarize, undoEffect, type Pass } from '../../src/ui/passes.ts'
+import { citedLines, groupRows, keptMaterial, passReplay, plusLine, replayOf, rewindReplay, rewindSummary, statesBefore, summarize, undoEffect, type Pass } from '../../src/ui/passes.ts'
 
 const product = { id: 'p', name: 'Identity', vision: 'Sign in once.', slot: 0 }
 const item = (id: string, title: string, over: Partial<Item> = {}): Item => ({ id, productId: 'p', parentId: null, kind: 'item', title, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...over })
-const none = () => undefined
 const ev = (from: number, to = from) => ({ sourceId: 's1', from, to, quote: 'q' })
 
 /** A log built change by change; `at` counts hours from a fixed day. */
@@ -57,14 +57,14 @@ describe('grouping the log by groom pass', () => {
 
 describe("a pass's editorial summary", () => {
   it('counts what is still in effect, names the undone apart, and flags what still waits', () => {
-    const s = summarize(pass().folds, st, 'Identity', none)
+    const s = summarize(pass().folds, st, 'Identity', new Deps([st]))
     expect(s.heading).toBe('Identity has been updated')
     expect(s.lines).toEqual(['1 commitment moved into This week', '1 item renamed', "This week's goal set", '1 change since undone'])
     expect(s.attention).toEqual([])
   })
   it('says a pass still arriving is being updated, and flags a touched card waiting on open work', () => {
     const p = rows().find(r => r.kind === 'one' && r.fold.root.seq === 2)!
-    const s = summarize([(p as { fold: Pass['folds'][0] }).fold, (p as { fold: Pass['folds'][0] }).fold], st, 'Identity', none, true)
+    const s = summarize([(p as { fold: Pass['folds'][0] }).fold, (p as { fold: Pass['folds'][0] }).fold], st, 'Identity', new Deps([st]), true)
     expect(s.heading).toBe('Identity is being updated')
     expect(s.lines[0]).toBe('4 items added')
   })
@@ -126,29 +126,67 @@ describe('replaying a pass from the log folded to before it', () => {
 
 describe("Friday's rewind", () => {
   const end = Date.UTC(2026, 11, 1, 9)
-  it('replays every change of the last seven days, and ends on what was finished, committed and is still open', () => {
+  const sum = (s: ProductState, others: ProductState[] = [], days = 7) => {
+    const r = rewindReplay(s, end, days)
+    return rewindSummary(r, s, '2026-12-08', new Deps([s, ...others]), new Deps(statesBefore(r, [s, ...others])))
+  }
+  it('replays every change of the last seven days, and ends on what was finished, committed, became possible and still waits', () => {
     const r = rewindReplay(st, end)
     expect(r.steps.length).toBe(9)
-    const s = rewindSummary(r, st, '2026-12-08', none)
-    expect(s.completed).toEqual(['Recovery codes for support'])
+    const s = sum(st)
+    expect(s.finished).toEqual(['Recovery codes for support'])
+    expect(s.recorded).toEqual([])
     expect(s.committed).toEqual(['Instrument login flow'])
-    expect(s.outstanding).toEqual(["This week's plan ended 2026-12-06: no newer goal yet"])
+    expect([s.possible, s.waiting]).toEqual([[], []])
+    expect(s.also).toEqual(["This week's plan ended 6 Dec, with no newer goal yet"])
     expect([s.changes, s.byGroomer, s.byYou]).toEqual([9, 6, 3])
   })
   it('keeps only the window: four hours back hold the last four changes', () => {
     expect(rewindReplay(st, end, 4 / 24).steps.map(s => s.change.seq)).toEqual([6, 7, 8, 9])
   })
-  it('names an open commitment waiting on open work as outstanding', () => {
+  it('keeps work first recorded as already done apart from work finished in the week', () => {
+    const s = log([{ ops: [{ op: 'item.create', item: item('v', 'Survey the platform', { status: 'done', horizon: 'later' }) }, { op: 'item.create', item: item('w', 'Älter Bericht 10', { status: 'done' }) }] }])
+    const r = sum(s)
+    expect(r.finished).toEqual([])
+    expect(r.recorded).toEqual(['Survey the platform', 'Älter Bericht 10'])
+    // Recorded done, reopened and finished again within the week: this week's work.
+    const again = log([
+      { ops: [{ op: 'item.create', item: item('v', 'Survey the platform', { status: 'done' }) }] },
+      { actor: 'user', runId: null, ops: [{ op: 'item.update', id: 'v', before: { status: 'done' }, after: { status: 'open' } }] },
+      { actor: 'user', runId: null, ops: [{ op: 'item.update', id: 'v', before: { status: 'open' }, after: { status: 'done' } }] },
+    ])
+    expect([sum(again).finished, sum(again).recorded]).toEqual([['Survey the platform'], []])
+  })
+  it('names what became possible: a commitment that waited when the week began and waits on nothing open now', () => {
+    const s = log([
+      { ops: [{ op: 'item.create', item: item('x', 'Design slotting', { horizon: 'month' }) }, { op: 'item.create', item: item('y', 'Automate pick lists', { blockedBy: ['x'] }) }], hours: 0 },
+      { actor: 'user', runId: null, ops: [{ op: 'item.update', id: 'x', before: { status: 'open' }, after: { status: 'done' } }], hours: 6 },
+    ])
+    const r = sum(s, [], 4 / 24)
+    expect([r.finished, r.possible, r.waiting]).toEqual([['Design slotting'], ['Automate pick lists'], []])
+    // Over the whole week both were created in it: nothing waited when it began.
+    expect(sum(s).possible).toEqual([])
+  })
+  it('names an open commitment waiting on open work as still waiting', () => {
     const waits = log([{ ops: [{ op: 'item.create', item: item('x', 'Design slotting', { horizon: 'month' }) }, { op: 'item.create', item: item('y', 'Automate pick lists', { blockedBy: ['x'] }) }] }])
-    expect(rewindSummary(rewindReplay(waits, end), waits, '2026-12-01', none).outstanding).toEqual(['"Automate pick lists" waits on "Design slotting"'])
+    expect(sum(waits).waiting).toEqual(['"Automate pick lists" waits on "Design slotting"'])
   })
   it('names a commitment waiting on open work in another product with that product, and not on finished work there', () => {
-    const pay = fold({ id: 'pay', name: 'Payments Ü', vision: 'v', slot: 1 }, [{ seq: 1, at: '2026-12-01T00:00:00Z', actor: 'groomer', runId: 'r', reason: 'r', undoes: null, undoneBy: null, ops: [{ op: 'item.create', item: { ...item('tok', 'Token vault'), productId: 'pay' } }, { op: 'item.create', item: { ...item('old', 'Old ledger', { status: 'done' }), productId: 'pay' } }] }])
-    const others = (pid: string) => (pid === 'pay' ? pay : undefined)
-    const waits = log([{ ops: [{ op: 'item.create', item: item('y', 'Card checkout', { blockedBy: ['pay/tok'] }) }, { op: 'item.create', item: item('z', 'Refunds', { blockedBy: ['pay/old', 'pay/gone'] }) }] }])
-    expect(rewindSummary(rewindReplay(waits, end), waits, '2026-12-01', others).outstanding).toEqual(['"Card checkout" waits on "Token vault" in Payments Ü'])
+    const pay = fold({ id: 'pay', name: 'Payments Ü', vision: 'v', slot: 1 }, [{ seq: 1, at: '2026-11-20T00:00:00Z', actor: 'groomer', runId: 'r', reason: 'r', undoes: null, undoneBy: null, ops: [{ op: 'item.create', item: { ...item('tok', 'Token vault'), productId: 'pay' } }, { op: 'item.create', item: { ...item('old', 'Old ledger', { status: 'done' }), productId: 'pay' } }] }])
+    const waits = log([{ ops: [{ op: 'item.create', item: item('y', 'Card checkout', { blockedBy: ['pay/tok'] }) }, { op: 'item.create', item: item('z', 'Refunds', { blockedBy: ['pay/old'] }) }] }])
+    expect(sum(waits, [pay]).waiting).toEqual(['"Card checkout" waits on "Token vault" in Payments Ü'])
     const folds = foldLog(waits.changes.map(change => ({ productId: 'p', productName: 'Identity', change, state: waits })))
-    expect(summarize(folds, waits, 'Identity', others).attention).toEqual(['1 card it touched still waits on open work'])
-    expect(summarize(folds, waits, 'Identity', none).attention).toEqual([])
+    expect(summarize(folds, waits, 'Identity', new Deps([waits, pay])).attention).toEqual(['1 card it touched still waits on open work'])
+    expect(summarize(folds, waits, 'Identity', new Deps([waits])).attention).toEqual([])
+  })
+  it('folds every other product to the moment the window began', () => {
+    const pay = fold({ id: 'pay', name: 'Payments', vision: 'v', slot: 1 }, [
+      { seq: 1, at: '2026-11-20T00:00:00Z', actor: 'groomer', runId: 'r', reason: 'r', undoes: null, undoneBy: null, ops: [{ op: 'item.create', item: { ...item('tok', 'Token vault'), productId: 'pay' } }] },
+      { seq: 2, at: '2026-12-01T07:00:00Z', actor: 'user', runId: null, reason: 'r', undoes: null, undoneBy: null, ops: [{ op: 'item.update', id: 'tok', before: { status: 'open' }, after: { status: 'done' } }] },
+    ])
+    const s = log([{ ops: [{ op: 'item.create', item: item('y', 'Card checkout', { blockedBy: ['pay/tok'] }) }], hours: 0 }, { ops: [{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'g', from: '2026-12-01', to: '2026-12-31', evidence: [] } }], hours: 6 }])
+    const r = rewindReplay(s, end, 4 / 24), before = statesBefore(r, [s, pay])
+    expect(before.find(b => b.product.id === 'pay')!.items[0].status).toBe('open')
+    expect(sum(s, [pay], 4 / 24).possible).toEqual(['Card checkout'])
   })
 })

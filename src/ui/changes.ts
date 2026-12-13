@@ -266,7 +266,7 @@ const PLUS = 6
  * (kept: Undo never removes it), Review on map and Expand changes; expanded, each change as its own row with its Undo.
  */
 function passCard(ctx: Ctx, p: Pass, showProduct: boolean) {
-  const changes = p.folds.map(f => f.root), s = summarize(p.folds, p.state, p.productName, pid => ctx.backlog.states.get(pid))
+  const changes = p.folds.map(f => f.root), s = summarize(p.folds, p.state, p.productName, ctx.backlog.deps)
   const cited = citedLines(changes), kept = keptMaterial(changes, p.state), key = passKey(p), open = expanded.has(key)
   const seqs = p.folds.flatMap(f => [f.root, ...f.chain].map(x => x.seq))
   const plus = p.folds.map(plusLine), newest = p.folds.at(-1)!.root

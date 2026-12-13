@@ -4,7 +4,7 @@
 // shake. A quiet line says what became actionable ("Automate pick lists can start now"). Reduced motion: no tracing and
 // no lock, only the line (the map already shows the new state). A DOM layer over the canvas, placed each frame from the
 // renderer's boxes, as ui/livemark.ts is.
-import { nameFrom, type Dep, type Unlock } from '../core/deps.ts'
+import { nameFrom, type Dep, type Deps, type Unlock } from '../core/deps.ts'
 import { itemId } from '../model.ts'
 import { h } from './dom.ts'
 
@@ -46,12 +46,25 @@ export function unlockWords(us: Unlock[]): string | null {
   return said.length ? said.join(' ') : null
 }
 
+/**
+ * Whether what a line said of `us` still holds in `deps`: each blocker is still done, each item it said can start is
+ * open and waits on nothing open, and each it said still waits waits on open work yet.
+ */
+export function stillTrue(us: Unlock[], deps: Deps): boolean {
+  const now = (d: Dep) => deps.find(d.st.product.id, d.it.id)
+  return us.every(u => now(u.blocker)?.it.status === 'done'
+    && u.opened.every(d => { const n = now(d); return !!n && n.it.status === 'open' && !deps.openBlockers(n).length })
+    && u.still.every(s => { const n = now(s.dep); return !!n && deps.openBlockers(n).length > 0 }))
+}
+
 const SVG = 'http://www.w3.org/2000/svg'
 const LOCK_PATH = 'M5 11h14v10H5z'
 
 /** Plays the moment for `us` over the stage; a new moment replaces one still playing. */
 export class UnlockMoment {
   private root: HTMLElement | null = null
+  /** What the line on screen says, to check against each new reading of the portfolio (revise). */
+  private said: Unlock[] = []
   private raf = 0
   private timer = 0
   private host: UnlockHost
@@ -68,6 +81,7 @@ export class UnlockMoment {
     const words = unlockWords(us)
     if (!words) return
     this.stop()
+    this.said = us
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const first = us.flatMap(u => u.opened)[0] ?? us[0].still[0]?.dep
     const note = h('div', { class: 'unlock-note', role: 'status' },
@@ -128,6 +142,14 @@ export class UnlockMoment {
     const u = (t - TRACE_MS - lag) / LOCK_MS
     lock.style.setProperty('--u', String(Math.max(0, Math.min(1, u))))
     lock.classList.toggle('on', u > -0.25)
+  }
+
+  /**
+   * The portfolio changed under the line (an Undo of the Mark done, a reopen by the groomer, a new blocker): the line goes
+   * as soon as what it says is no longer true, so it never says locked work can start (Astra 6.3 review 2, flaw 9).
+   */
+  revise(deps: Deps) {
+    if (this.root && !stillTrue(this.said, deps)) this.stop()
   }
 
   stop() {
