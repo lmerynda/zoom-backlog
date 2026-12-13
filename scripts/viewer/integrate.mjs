@@ -1,5 +1,5 @@
-// The seams between the Astra 6.3 slices, checked on the merged whole: one Escape order across search, the reader, the
-// Why trail, Follow blockers, a lit footprint, the panes and the selection; the phone's bottom bar against the replay
+// The seams between the Astra 6.3 slices, checked on the merged whole: one Escape order across search, the reader,
+// Follow blockers, a lit footprint, the panes and the selection; the phone's bottom bar against the replay
 // deck and the pass chip; the type on every panel a slice added. At 1440, 390 touch and 200%.
 const ITEM = 'i:sync-queue'
 
@@ -8,11 +8,11 @@ export default async function (t) {
   const layers = p => p.evaluate(() => ({
     search: !!document.querySelector('#search:not([hidden])') && document.getElementById('search').getClientRects().length > 0,
     reader: !document.getElementById('reader').hidden,
-    why: window.__zb.why(), follow: window.__zb.follow()?.node ?? null, sel: window.__zb.selected(), pane: document.documentElement.dataset.pane ?? 'map',
+    follow: window.__zb.follow()?.node ?? null, sel: window.__zb.selected(), pane: document.documentElement.dataset.pane ?? 'map',
   }))
   const esc = async p => { await p.keyboard.press('Escape'); await p.waitForTimeout(450) }
 
-  // ---- 1440: each Escape puts away the one layer on top, in one order: search, reader, trail, route, selection
+  // ---- 1440: each Escape puts away the one layer on top, in one order: search, reader, route, selection
   {
     const p = await t.open('d1440', `?at=${ITEM}`)
     await p.locator('#canvas').focus()
@@ -22,7 +22,8 @@ export default async function (t) {
     const s0 = await layers(p)
     await esc(p); const s1 = await layers(p)
     await esc(p); const s2 = await layers(p)
-    check('seams d1440: with the trail out and the reader open, Escape closes the reader, then the trail, the item still selected', s0.reader && s0.why === ITEM && !s1.reader && s1.why === ITEM && !s2.why && s2.sel === ITEM, JSON.stringify([s0, s1, s2]))
+    check('seams d1440: with the trail brought forward (W) and the reader open from it, Escape closes the reader, the item still selected, then the selection', s0.reader && !s1.reader && s1.sel === ITEM && s2.sel === null, JSON.stringify([s0, s1, s2]))
+    await p.goto(t.BASE + '/?at=' + ITEM); await p.waitForFunction(() => window.__zb?.ready()); await t.settle(p)
     await p.locator('#canvas').focus()
     await p.keyboard.press('b'); await p.waitForTimeout(700)
     await p.keyboard.press('/'); await p.waitForTimeout(300)
@@ -32,7 +33,7 @@ export default async function (t) {
     await esc(p); const f3 = await layers(p)
     check('seams d1440: over a followed route, Escape closes the search, then the route, then the selection', f0.search && f0.follow === ITEM && !f1.search && f1.follow === ITEM && !f2.follow && f2.sel === ITEM && f3.sel === null, JSON.stringify([f0, f1, f2, f3]))
     // The type on every panel the slices added: Plex for the interface, the serif for what people said
-    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #pass-chip, .why-trail')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
+    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #replay-bar, #pass-chip, .origin-head')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
     check('seams d1440: every panel is set in IBM Plex Sans', fonts.length >= 3 && fonts.every(([, f]) => f.startsWith('"IBM Plex Sans"')), JSON.stringify(fonts))
     await p.keyboard.press('/'); await p.waitForTimeout(200)
     await p.locator('#search input').fill('persist'); await p.waitForTimeout(500)
@@ -74,7 +75,7 @@ export default async function (t) {
     const hit = await p.evaluate(() => { const r = document.querySelector('#replay [data-act="step"]')?.getBoundingClientRect(); if (!r) return null; const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!at?.closest('#replay') })
     check('seams p390: the replay deck stands above the bottom bar, whole on screen, its Step under the thumb', !!deck && deck.bottom <= mb.top + 0.5 && deck.top >= stage.top - 0.5 && hit === true, JSON.stringify({ deck, modebar: mb.top, stage: stage.top, hit }))
     await t.shot(p, 'seams-p390-replay')
-    await p.locator('#replay [data-act="exit"]').tap().catch(() => {})
+    await p.locator('#replay-bar [data-act="exit"]').tap().catch(() => {})
     await p.context().close()
   }
 }

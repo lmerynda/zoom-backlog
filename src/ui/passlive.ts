@@ -1,10 +1,14 @@
 // A groom pass as it arrives, read honestly from the live event stream: while changes carrying a run id come in and that
 // run has not yet marked its sources groomed, a small indicator over the map says the groomer is working ("Groomer is
 // updating Identity, 3 changes so far"); the run ends at its source.groomed, or after QUIET_MS with no change of it. Then
-// a review chip stays until you review the pass on the map or dismiss it.
+// a review chip stays until you review the pass on the map or dismiss it. A first plan's pass is told as a story instead
+// (ui/firstrun.ts Origins), once whole: `ended` hands each finished run to the app, which takes it or leaves it to the chip.
+// The chip is a live voice (ui/stage.ts): it gives way to that story, takes over from a live notice, and is hidden while
+// history shows, coming back after.
 import type { Change, ProductId } from '../core/types.ts'
 import { h } from './dom.ts'
 import { passOf } from './passes.ts'
+import { quiet, speak, voice } from './stage.ts'
 
 /** How long a run may go without a change before it is taken as ended, in ms. */
 export const QUIET_MS = 8000
@@ -43,12 +47,25 @@ export class PassWatch {
 
   private nameOf: (pid: ProductId) => string
   private review: (pid: ProductId, seqs: number[]) => void
+  private ended: (r: Run) => boolean
 
-  constructor(stage: HTMLElement, nameOf: (pid: ProductId) => string, review: (pid: ProductId, seqs: number[]) => void) {
-    this.nameOf = nameOf; this.review = review
+  /** `ended(r)`: run r has finished; true when the app tells it itself (a first plan's story), so no chip offers it. */
+  constructor(stage: HTMLElement, nameOf: (pid: ProductId) => string, review: (pid: ProductId, seqs: number[]) => void, ended: (r: Run) => boolean) {
+    this.nameOf = nameOf; this.review = review; this.ended = ended
     this.el = h('div', { id: 'pass-chip', class: 'float', role: 'status', hidden: true })
     stage.append(this.el)
+    voice('chip', () => this.hide())
   }
+
+  /** Whether run `seq`'s change belongs to a pass still arriving for the product: the chip speaks for it. */
+  arriving(productId: ProductId, seq: number): boolean {
+    return [...this.runs.values()].some(r => r.productId === productId && !r.ended && r.seqs.includes(seq))
+  }
+
+  /** Shows the chip again as it stands (history gone, a story put away). */
+  resume() { this.show() }
+
+  private hide() { this.el.hidden = true; this.el.replaceChildren() }
 
   /** A product's fresh changes, as the live stream brought them. */
   see(productId: ProductId, fresh: Change[]) {
@@ -58,19 +75,25 @@ export class PassWatch {
   }
 
   private finish(r: Run) {
-    if (!this.done.includes(r)) this.done.push(r)
     this.runs.delete(`${r.productId}\u0000${r.runId}`)
+    if (!this.done.includes(r) && !this.ended(r)) this.done.push(r)
   }
 
   /** The runs still arriving. */
-  private arriving() { return [...this.runs.values()].filter(r => !r.ended) }
+  private going() { return [...this.runs.values()].filter(r => !r.ended) }
 
   private show() {
     clearTimeout(this.timer)
-    const now = performance.now(), going = this.arriving()
+    const now = performance.now(), going = this.going()
     // A run with no change for QUIET_MS has ended as far as anyone can tell.
     for (const r of going) if (now - r.last >= QUIET_MS) { r.ended = true; this.finish(r) }
-    const still = this.arriving()
+    const still = this.going()
+    // Over history no live voice speaks, and under a louder one (a first plan's story) the chip waits: it shows again after.
+    if ((still.length || this.done.length) && !speak('chip')) {
+      this.hide()
+      if (still.length) this.timer = window.setTimeout(() => this.show(), Math.max(200, QUIET_MS - (now - Math.max(...still.map(x => x.last)))))
+      return
+    }
     if (still.length) {
       const r = still.at(-1)!
       this.el.className = 'float working'
@@ -80,7 +103,7 @@ export class PassWatch {
       return
     }
     const r = this.done.at(-1)
-    if (!r) { this.el.hidden = true; this.el.replaceChildren(); return }
+    if (!r) { this.hide(); quiet('chip'); return }
     const others = this.done.length - 1
     this.el.className = 'float ready'
     this.el.replaceChildren(

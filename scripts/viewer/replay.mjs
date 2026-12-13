@@ -66,6 +66,8 @@ export default async function (t) {
     t.check(`replay ${size}: the map folds back to before the pass`, !(await kids()).includes(`i:${p.item.id}`), (await kids()).join())
     await page.locator('#replay [data-act="step"]').click()
     await page.waitForFunction(() => document.querySelector('.replay-count')?.textContent === 'Change 1 of 4')
+    // A phone and 200% show the step's line and the transport; Why unfolds what it did, its reasoning, words and Undo.
+    if (await page.locator('#replay .replay-more[hidden]').count()) await page.locator('#replay [data-act="replay-why"]').click()
     const deck = await page.locator('#replay').innerText()
     t.check(`replay ${size}: a step shows its change, its reason and its Undo effect`, deck.includes('The notes name tablets') && deck.includes('is renamed back to'), deck.split('\n').slice(0, 4).join(' | '))
     await t.shot(page, `replay-${size}-step1`)
@@ -90,7 +92,7 @@ export default async function (t) {
       const end = await page.locator('#replay .replay-sum').innerText().catch(() => '')
       t.check(`replay ${size}: Friday's rewind ends in completed, new commitments and what is still to decide`, /the last 7 days/i.test(end) && /completed/i.test(end) && /new commitments/i.test(end) && /still to decide/i.test(end) && end.includes(`Ship the export for`) === false, end.replace(/\n/g, ' | ').slice(0, 200))
       await t.shot(page, `replay-${size}-rewind`)
-      await page.locator('#replay [data-act="exit"]').click()
+      await page.locator('#replay-bar [data-act="exit"]').click()
     }
     await page.context().close()
   }
