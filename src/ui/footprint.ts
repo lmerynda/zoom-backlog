@@ -5,6 +5,7 @@
 import type { ProductState } from '../core/types.ts'
 import { dayMonth, footprint, footprintWords, type Ref } from '../trail.ts'
 import { h, type Ctx, type Lit } from './dom.ts'
+import { horizonNodeId } from '../model.ts'
 
 let lit: Lit | null = null
 
@@ -28,16 +29,30 @@ export function setLitState(next: Lit | null, pill: HTMLElement, clear: () => vo
     h('button', { class: 'quiet small', type: 'button', 'data-act': 'clear-lit', 'aria-label': `Clear: ${next.label}`, onclick: clear }, 'Clear'))
 }
 
+/**
+ * The finished work among what is lit, and the Done shelf of its product (Astra 6.3 review 2, rank 14 and flaw 11): while
+ * Done is folded those cards are not drawn, so the shelf is lit in their place (main.ts light) and the pill counts them.
+ */
+function accounted(productId: string, refs: Ref[]): Pick<Lit, 'finished' | 'shelf'> {
+  return { finished: refs.filter(r => r.status === 'done').map(r => r.node), shelf: horizonNodeId(productId, 'done') }
+}
+
+/** " · 4 finished, in Done": what of a footprint sits on the Done shelf, in words; '' for none. */
+export function finishedWords(refs: Ref[]): string {
+  const n = refs.filter(r => r.status === 'done').length
+  return n ? ` · ${n} finished, in Done` : ''
+}
+
 /** A footprint's lit state: the source's key, the cards citing it, and what it lights in words. */
 export function footprintLit(st: ProductState, sourceId: string, pinned: boolean): Lit {
   const src = st.sources.find(s => s.id === sourceId)
   const refs = footprint(st, sourceId)
-  return { key: `fp:${st.product.id}/${sourceId}`, ids: refs.map(r => r.node), label: `${src?.title ?? sourceId}: ${footprintWords(refs)} cite it`, pinned }
+  return { key: `fp:${st.product.id}/${sourceId}`, ids: refs.map(r => r.node), label: `${src?.title ?? sourceId}: ${footprintWords(refs)} cite it${finishedWords(refs)}`, pinned, ...accounted(st.product.id, refs) }
 }
 
 /** A line's references as a lit state: what that sentence influenced. */
 export function lineLit(productId: string, sourceTitle: string, line: number, refs: Ref[], pinned: boolean): Lit {
-  return { key: `ln:${productId}/${sourceTitle}/${line}`, ids: refs.map(r => r.node), label: `${sourceTitle}, line ${line}: ${footprintWords(refs)}`, pinned }
+  return { key: `ln:${productId}/${sourceTitle}/${line}`, ids: refs.map(r => r.node), label: `${sourceTitle}, line ${line}: ${footprintWords(refs)}${finishedWords(refs)}`, pinned, ...accounted(productId, refs) }
 }
 
 /**

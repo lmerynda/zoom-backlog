@@ -1295,7 +1295,9 @@ class App implements Ctx {
   light(lit: Lit | null) {
     if (!this.litPill.isConnected) this.stageEl.append(this.litPill)
     setLitState(lit, this.litPill, () => this.light(null))
-    this.renderer.setLit(lit ? new Set(lit.ids) : null)
+    // Finished work folded into Done is not drawn: its shelf is lit for it, so the lit cards add up to the count (rank 14).
+    const t = this.backlog.tree, folded = !!lit?.finished.some(id => !t.byId.has(id))
+    this.renderer.setLit(lit ? new Set([...lit.ids, ...(folded ? [lit.shelf] : [])]) : null)
     this.dirty = true
   }
 

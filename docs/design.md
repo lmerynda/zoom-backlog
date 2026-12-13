@@ -234,7 +234,9 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   item and goal citing it on the map; its Footprint button (with how many) keeps it lit, a pill over the map naming it
   ("Sprint planning, 30 Nov: 4 items and 2 goals cite it · Clear"). Escape, Clear or the button again puts it out. Lit
   cards and what holds them keep their strength and the rest dims, as round a selection; each lit card is ringed in
-  the quote's colour where it is drawn, or the card holding it at this zoom (`render.ts setLit`).
+  the quote's colour where it is drawn, or the card holding it at this zoom (`render.ts setLit`). Finished work among
+  them is accounted for (Astra 6.3 review 2, rank 14): the pill adds "· 4 finished, in Done", and while Done is folded,
+  and so draws none of them, the Done shelf is lit in their place. A transcript line's references count the same way.
 - **A citation's address**: while the reader shows a citation the address carries it after the place,
   `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
   line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
