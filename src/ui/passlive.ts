@@ -57,9 +57,14 @@ export class PassWatch {
     voice('chip', () => this.hide())
   }
 
-  /** Whether run `seq`'s change belongs to a pass still arriving for the product: the chip speaks for it. */
+  /** Whether change `seq` belongs to a pass still arriving for the product, from its first change: a first plan waits for its end. */
   arriving(productId: ProductId, seq: number): boolean {
     return [...this.runs.values()].some(r => r.productId === productId && !r.ended && r.seqs.includes(seq))
+  }
+
+  /** Whether change `seq` belongs to a pass of two changes or more still arriving: the chip, not a notice, says it. */
+  tells(productId: ProductId, seq: number): boolean {
+    return this.told().some(r => r.productId === productId && r.seqs.includes(seq))
   }
 
   /** Shows the chip again as it stands (history gone, a story put away). */
@@ -76,18 +81,24 @@ export class PassWatch {
 
   private finish(r: Run) {
     this.runs.delete(`${r.productId}\u0000${r.runId}`)
-    if (!this.done.includes(r) && !this.ended(r)) this.done.push(r)
+    if (!this.done.includes(r) && r.seqs.length > 1 && !this.ended(r)) this.done.push(r)
   }
 
   /** The runs still arriving. */
   private going() { return [...this.runs.values()].filter(r => !r.ended) }
+
+  /**
+   * The passes the chip speaks for: two changes or more. A pass's first change is its own live notice, with Show (one
+   * voice at a time, ui/stage.ts); a second makes it a pass, and the chip takes over from that notice.
+   */
+  private told() { return this.going().filter(r => r.seqs.length > 1) }
 
   private show() {
     clearTimeout(this.timer)
     const now = performance.now(), going = this.going()
     // A run with no change for QUIET_MS has ended as far as anyone can tell.
     for (const r of going) if (now - r.last >= QUIET_MS) { r.ended = true; this.finish(r) }
-    const still = this.going()
+    const still = this.told()
     // Over history no live voice speaks, and under a louder one (a first plan's story) the chip waits: it shows again after.
     if ((still.length || this.done.length) && !speak('chip')) {
       this.hide()

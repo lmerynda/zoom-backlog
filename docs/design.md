@@ -533,8 +533,9 @@ the whole map. Entering notes the view, the phone sheet's height and the pane, f
 forward; leaving by its own hand (Exit route, Return to live, Escape) returns to all three; a scene ended by another, or
 by a go-to elsewhere (a route's named destination), leaves the view to it. The reader opens over any of them and closes
 back into it. Three live voices speak over the map, loudest first: a first plan's story, the pass chip, a groomer's
-single change; a louder one puts the quieter away and a quieter one waits while it speaks, a change of a pass still
-arriving is the chip's to say, and none speaks over history. Back and Forward land on the card they name: a view is
+single change; a louder one puts the quieter away and a quieter one waits while it speaks. A pass's first change is
+its own notice, with Show; from its second the chip speaks for the pass and its changes say nothing more. None speaks
+over history. Back and Forward land on the card they name: a view is
 saved in the layout its place is read in (an epic read by width is laid out open round its items), and a go-to shows
 that layout before the view is applied (390: Forward to an open item had left it 930 px down an 844 px screen).
 Checked as a model before it was built (TLA+, rules: the route owns the map, history is read only and quiet, the story

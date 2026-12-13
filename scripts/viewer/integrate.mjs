@@ -62,8 +62,10 @@ export default async function (t) {
     const p = await t.open('p390', '?in=p:harbor')
     const run = 'seams-p390', g = (reason, ops) => t.post('harbor', { actor: 'groomer', runId: run, reason, ops })
     const sh = (await t.api('/api/products/harbor')).items.find(i => i.id === 'shortcuts')
+    // Two changes: the chip speaks for a pass from its second (a first is its own notice, ui/stage.ts).
     await g('Shortcuts move', [{ op: 'item.update', id: 'shortcuts', before: { horizon: sh.horizon }, after: { horizon: sh.horizon === 'later' ? 'month' : 'later' } }])
-    await p.waitForSelector('#pass-chip', { timeout: 8000 }).catch(() => {})
+    await g('Shortcuts renamed', [{ op: 'item.update', id: 'shortcuts', before: { title: sh.title }, after: { title: `${sh.title} (seams)` } }])
+    await p.waitForSelector('#pass-chip:not([hidden])', { timeout: 8000 }).catch(() => {})
     const box = sel => p.evaluate(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }, sel)
     const chip = await box('#pass-chip'), bar = await box('#bar'), modebar = await box('#modebar'), stage = await box('#stage')
     check('seams p390: the pass chip sits on the map, under the top bar and over the bottom bar', !!chip && chip.top >= bar.bottom - 0.5 && chip.bottom <= modebar.top + 0.5 && chip.left >= 0 && chip.right <= 390.5, JSON.stringify({ chip, bar: bar.bottom, modebar: modebar.top }))
@@ -73,7 +75,8 @@ export default async function (t) {
     await p.waitForTimeout(600)
     const deck = await box('#replay'), mb = await box('#modebar')
     const hit = await p.evaluate(() => { const r = document.querySelector('#replay [data-act="step"]')?.getBoundingClientRect(); if (!r) return null; const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!at?.closest('#replay') })
-    check('seams p390: the replay deck stands above the bottom bar, whole on screen, its Step under the thumb', !!deck && deck.bottom <= mb.top + 0.5 && deck.top >= stage.top - 0.5 && hit === true, JSON.stringify({ deck, modebar: mb.top, stage: stage.top, hit }))
+    // History is a scene of its own (ui/stage.ts): the bottom bar is gone and the deck stands at the map's foot.
+    check('seams p390: in history the bottom bar gives way and the replay deck stands whole at the foot of the map, its Step under the thumb', !!deck && mb === null && deck.bottom <= stage.bottom + 0.5 && deck.top >= stage.top - 0.5 && hit === true, JSON.stringify({ deck, modebar: mb, stage, hit }))
     await t.shot(p, 'seams-p390-replay')
     await p.locator('#replay-bar [data-act="exit"]').tap().catch(() => {})
     await p.context().close()

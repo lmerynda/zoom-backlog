@@ -108,7 +108,7 @@ export default async function (t) {
       await g('The meeting sets this week', [{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'Show the next shuttle at Gate 4', from: day, to: plus(6), evidence: ev(1) } }])
       await p.waitForTimeout(1200)
       const early = await p.evaluate(() => ({ story: !!document.querySelector('.origin-head'), chip: document.getElementById('pass-chip')?.className ?? '' }))
-      check(`continuity ${size}: after the pass's first change no story is told yet; the chip counts the pass`, !early.story && /working/.test(early.chip), JSON.stringify(early))
+      check(`continuity ${size}: after the pass's first change no story is told yet`, !early.story, JSON.stringify(early))
       await g('Li takes the feed', [{ op: 'item.create', item: { id: `feed-${size}`, productId: pid, parentId: null, kind: 'item', title: 'Connect the departures feed', summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: ev(2) } }])
       await g('The meeting sets this month', [{ op: 'plan.set', before: null, after: { horizon: 'month', goal: 'Cover all twelve gates', from: day, to: plus(30), evidence: ev(3) } }])
       await g('Recorded as done in the meeting', [{ op: 'item.create', item: { id: `survey-${size}`, productId: pid, parentId: null, kind: 'item', title: 'Survey the platform', summary: '', horizon: 'week', status: 'done', rank: 2, blockedBy: [], evidence: ev(4) } }, { op: 'source.groomed', sourceIds: [src] }])

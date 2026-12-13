@@ -498,8 +498,8 @@ class App implements Ctx {
     // notice names that product, and Show goes there first.
     const unseen = !this.log.getClientRects().length || (from != null && from !== id)
     const said = unseen ? others.map(c => ({ c, w: liveWords(c, st, { product: from, selected: was.selected }) })).filter(x => !!x.w).at(-1) : null
-    // A change of a pass still arriving is the pass chip's to say (one voice at a time, ui/stage.ts).
-    if (said && !this.passWatch.arriving(id, said.c.seq) && speak('notice')) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq), { product: id, change: said.c.seq })
+    // A change of a pass of two or more still arriving is the pass chip's to say (one voice at a time, ui/stage.ts).
+    if (said && !this.passWatch.tells(id, said.c.seq) && speak('notice')) liveNotice(said.w!, () => this.showCard(said.w!.node, id, said.c.seq), { product: id, change: said.c.seq })
   }
 
   /** This tab's own changes ("product/seq"), and how many it is sending: a live change not among them was made elsewhere. */
