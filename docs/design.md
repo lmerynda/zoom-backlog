@@ -148,19 +148,28 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    fit leaves its room, so no product lies under it; it steps aside when the view goes into a product. Details then lists
    the products. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
    derived only from the backlogs, every count read from the one dependency graph (Astra 6.3 review 2, flaw 10). A
-   commitment is an open This week or This month item. Its headline, under "Best move today", is the **move** that lets
-   the most commitments start at once: an open item waiting on nothing open, the commitments it alone holds, and every
-   commitment waiting on it through any number of links ("Finish "Design slotting" in Atlas Warehouse Ops: three
-   commitments in three products can start at once; four wait on it in all."). Moves rank by how many can start at
-   once, then how many of those are This week, then how many wait in all. "Follow the dependency →" goes to that item
-   on the map. Below it come at most six rows: the week's **risk**, whole and never a remainder after the moves ("11
+   commitment (a **near-term commitment**) is an open This week or This month item. Its headline, under "Frees the most
+   near-term work" (never "Best move today": the ranking knows release, not value or urgency; Astra 6.3 review 4, flaw
+   4), is the **move** that lets the most commitments start at once: an open item waiting on nothing open, the
+   commitments it alone holds, and every commitment waiting on it through any number of links, with each population
+   stated as What opens up? states it ("Finish "Design slotting" in Atlas Warehouse Ops. Three of four near-term
+   commitments could start at once, in three products. Four later roadmap items are also affected."). Under it, quietly,
+   its **basis**: what it is ranked by and which of its commitments sit in plans whose window ended ("Ranked by the
+   near-term work it frees, not by value or urgency. Two of them sit in plans that ended 6 Dec: confirm they still
+   hold."). Moves rank by how many can start at once, then how many of those are This week, then how many wait in
+   all. "Follow the dependency →" goes to that item on the map. Below it come at most six rows: the week's **risk**,
+   whole and never a remainder after the moves ("11
    This week items are blocked, in six products, and 17 This month items. They trace back to 18 items that can start
    now."; the 11 is what the products' "N blocked" add up to), an aggregate that opens its population, never one of
    its items (review 3, flaw 11; `src/ui/population.ts`): every commitment it counts by team, where most is blocked This
    week first, each with its horizon and what it waits on and one click from its card (on a desktop the band's row opens
    it in the inspector beside the map, never over it, with Back to the products; in Details it opens in place under the
-   row); then, each going to its card, up to two more moves, one line per
-   horizon of ended plans, the groomer's changes since the last visit, and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
+   row); then up to two more moves, each going to its card ('"Harden tokens" in Atlas Design System: one of five
+   near-term commitments could start at once.'), one line per horizon of ended plans, the groomer's changes since the
+   last visit, and material not yet groomed. Every one of those last three is an aggregate too and opens its population
+   the same way, never a representative of it (review 4, flaw 8): every ended plan by horizon with its goal, each
+   going to its horizon; each product the groomer changed with its count and latest change, each going to its product;
+   every source not yet groomed, each opening in the reader. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
    products' list (Inside) is folded under it as "Products · 12" (with the sample shown, "Products · 12, and the
    sample": it is never counted as one of yours). On a phone the sheet's grip says the brief's first
@@ -346,9 +355,12 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   its line), then by tier what waits on it, joined by thin routes (none on a phone, where the cards stand in one
   column). Its **immediate release**, the open items that wait on nothing else open once it is finished, says "Ready if
   finished" with a hollow tick in the done colour; the rest of its downstream keeps a lock in the blocker colour and
-  names what it still waits on. A tally counts them as the brief does ("3 ready at once · 5 still waiting · 8 items
-  downstream, 4 commitments"), and the foot says it in one sentence by team, with Mark done where the item waits on
-  nothing, and Mark done anyway… where it waits (the completion policy below). Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
+  names what it still waits on. A tally states its populations in the brief's words ("3 of 4 near-term commitments ready at
+  once · 4 later roadmap items also wait on it"), and the foot says it in one sentence by team, with Mark done where the item waits on
+  nothing, and Mark done anyway… where it waits (the completion policy below). An item that waits says its open
+  prerequisites as what normally comes first, never "cannot be finished" above a way to finish it anyway; while Mark done
+  anyway… asks, its question replaces the verdict as one bounded reading column (at most 620 px) with its two choices
+  and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
   wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
   slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
   here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
@@ -361,9 +373,11 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   prerequisite is binding. One function, `finishing`, says whether an item can be finished and what finishing it
   releases, and every place that finishes an item asks it: Details (its Edit pane at 200%; a phone's Plan sends you there)
   and What opens up?. An item that waits on nothing open has Mark done. One that waits on open work, in any product, has
-  no Mark done anywhere: only **Mark done anyway…**, which first names the open prerequisites ("Pilot token exchange still
-  waits on Document passkeys and Atlas Payments: Document ledger, all open. Marking it done anyway goes past them; the
-  change log records that you did.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
+  no Mark done anywhere: only **Mark done anyway…**, which first asks one question, the same component and words wherever it is asked
+  (Astra 6.3 review 4, flaw 2): "Two prerequisites are still open. Document passkeys and Document ledger (Atlas
+  Payments) normally come first. If the work is already complete, you can record it now.", then what recording does
+  ("Recording it makes Roll out job scheduler (Atlas Platform Core) ready at once; the change log keeps it as an
+  exception, and Undo reverses it.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
   reason records the override ("Marked "Pilot token exchange" done anyway, while it still waited on …"), so the change
   log and the item's trail show it. After it, every view agrees with the state: the unlock line names the release and
   what the item went past ("Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done
@@ -710,9 +724,9 @@ front) and keeps it on the entry it leaves. From the step's destination one Back
 it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
 ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
 phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
-to but the place. The brief's blocked commitments open at the portfolio (the inspector, or Details' risk row) are an
-investigation of their own: a commitment followed from them is a step, Back is named "Back to Blocked commitments" and
-reopens the list, and Forward returns to the commitment. Travel on from a step's destination climbs back to the investigation the step left, never past it
+to but the place. A population of the brief open at the portfolio (the inspector, or Details' aggregate row) is an
+investigation of its own: a row followed from it is a step, Back is named for it ("Back to Blocked commitments", "Back
+to Ended plans", "Back to Recent changes") and reopens the list, and Forward returns to the card. Travel on from a step's destination climbs back to the investigation the step left, never past it
 and never sideways. Back and Forward keep what is up on the entry they leave, so one Forward returns to the
 destination as it was left (its footprint pinned) and Back again to the origin as last seen; one Forward returns to the
 entry the last Back left, however many it passed over. The browser's own Back and Forward use the same entries and keep

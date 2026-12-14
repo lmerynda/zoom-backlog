@@ -133,7 +133,7 @@ describe('what the views say once an item is marked done anyway', () => {
   })
   it('What opens up? says it was marked done anyway, with one prerequisite as with two', () => {
     const { now } = overridden()
-    expect(opensWords(opensOf(now, now.find('idn', 'pilot')!))).toBe('Pilot token exchange was marked done anyway: Document passkeys and Document ledger (Atlas Payments) are still open. One commitment can start now, in Platform Core. Gate the scheduler (Platform Core) still waits on Roll out job scheduler (Platform Core) and Document passkeys.')
+    expect(opensWords(opensOf(now, now.find('idn', 'pilot')!))).toBe('Pilot token exchange was marked done anyway: Document passkeys and Document ledger (Atlas Payments) are still open. The change log keeps it as an exception. One commitment can start now, in Platform Core. Gate the scheduler (Platform Core) still waits on Roll out job scheduler (Platform Core) and Document passkeys.')
     const one = new Deps(atlas({}, { status: 'done' }).map(s => (s.product.id === 'idn' ? { ...s, items: s.items.map(i => (i.id === 'pilot' ? { ...i, status: 'done' as const } : i)) } : s)))
     expect(opensWords(opensOf(one, one.find('idn', 'pilot')!))).toMatch(/^Pilot token exchange was marked done anyway: Document passkeys is still open\./)
   })

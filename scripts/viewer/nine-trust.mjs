@@ -18,7 +18,7 @@ export default async function (t) {
   const state = async () => (await t.api(`/api/products/${IDN}`))
   const pilot = async () => (await state()).items.find(i => i.id === pilotId)
   const text = (page, sel) => page.locator(sel).first().innerText().then(s => s.replace(/\s+/g, ' ').trim()).catch(() => '')
-  const PREREQS = /Document passkeys and Atlas Payments: Document ledger/
+  const PREREQS = /Document passkeys and Document ledger \(Atlas Payments\) normally come first/
 
   for (const size of Object.keys(t.SIZES)) {
     // Flaw 1 in Details: no ordinary Mark done; the override names both open prerequisites before it acts.
@@ -28,12 +28,12 @@ export default async function (t) {
     const anyway = page.locator('#details [data-act="done-anyway"]')
     t.check(`nine-trust ${size}: Details offers Mark done anyway… instead`, await anyway.count() === 1 && /^Mark done anyway…$/.test(await anyway.innerText()))
     await anyway.scrollIntoViewIfNeeded(); await anyway.click()
-    const ask = await text(page, '#details [data-act="done-anyway-words"]')
-    t.check(`nine-trust ${size}: it names the open prerequisites, both teams, before it acts`, PREREQS.test(ask) && /the change log records that you did/.test(ask), ask)
+    const ask = await text(page, '#details [data-act="override-ask"]')
+    t.check(`nine-trust ${size}: it names the open prerequisites, both teams, before it acts`, PREREQS.test(ask) && /the change log keeps it as an exception/.test(ask), ask)
     t.check(`nine-trust ${size}: asking changed nothing on the server`, (await pilot()).status === 'open')
     await t.shot(page, `nine-trust-${size}-ask`)
     await page.locator('#details [data-act="done-anyway-cancel"]').click()
-    t.check(`nine-trust ${size}: Keep waiting puts the question away, the item still open`, await page.locator('#details [data-act="done-anyway-words"]').count() === 0 && (await pilot()).status === 'open')
+    t.check(`nine-trust ${size}: Keep waiting puts the question away, the item still open`, await page.locator('#details [data-act="override-ask"]').count() === 0 && (await pilot()).status === 'open')
     await page.locator('#details [data-act="done-anyway"]').click()
     await page.locator('#details [data-act="done-anyway-confirm"]').click()
     await page.waitForFunction(() => !!document.querySelector('.unlock-note'), null, { timeout: 5000 }).catch(() => {})
@@ -51,16 +51,16 @@ export default async function (t) {
     await page.context().close()
   }
 
-  // Flaw 1 in What opens up?: its verdict says the item cannot be finished, and so does its foot.
+  // Flaw 1 in What opens up?: its verdict names the open prerequisites (never "cannot be finished" above a way to finish it anyway, review 4), and its foot offers only the override.
   for (const size of Object.keys(t.SIZES)) {
     const page = await t.open(size, `?in=i:${pilotId}`)
     await page.keyboard.press('o')
     await page.waitForSelector('[data-act="opens-verdict"]', { timeout: 5000 }).catch(() => {})
     const verdict = await text(page, '[data-act="opens-verdict"]')
-    t.check(`nine-trust ${size}: What opens up? says it cannot be finished yet`, /cannot be finished yet/.test(verdict), verdict)
+    t.check(`nine-trust ${size}: What opens up? names the open prerequisites first`, /^Two prerequisites are still open./.test(verdict), verdict)
     t.check(`nine-trust ${size}: and offers no ordinary Mark done`, await page.locator('[data-act="opens-done"]').count() === 0 && await page.locator('[data-act="opens-done-anyway"]').count() === 1)
     await page.locator('[data-act="opens-done-anyway"]').click()
-    const ask = await text(page, '[data-act="opens-done-anyway-words"]')
+    const ask = await text(page, '[data-act="override-ask"]')
     t.check(`nine-trust ${size}: its override names the same prerequisites`, PREREQS.test(ask), ask)
     await t.shot(page, `nine-trust-${size}-opens-ask`)
     await page.locator('[data-act="opens-done-anyway-confirm"]').click()
@@ -70,8 +70,8 @@ export default async function (t) {
     t.check(`nine-trust ${size}: the server agrees`, (await pilot()).status === 'done')
     await t.shot(page, `nine-trust-${size}-opens-done`)
     await page.locator('[data-act="opens-undo"]').click()
-    await page.waitForFunction(() => /cannot be finished yet/.test(document.querySelector('[data-act="opens-verdict"]')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {})
-    t.check(`nine-trust ${size}: its Undo reopens it on the server and the forecast returns`, (await pilot()).status === 'open' && /cannot be finished yet/.test(await text(page, '[data-act="opens-verdict"]')))
+    await page.waitForFunction(() => /prerequisites are still open/.test(document.querySelector('[data-act="opens-verdict"]')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {})
+    t.check(`nine-trust ${size}: its Undo reopens it on the server and the forecast returns`, (await pilot()).status === 'open' && /prerequisites are still open/.test(await text(page, '[data-act="opens-verdict"]')))
     await page.context().close()
   }
 
@@ -138,7 +138,7 @@ export default async function (t) {
     const page = await t.open('d1440')
     await page.locator('.bb-row.k-risk').click()
     t.check('nine-trust d1440: on a desktop the population opens in the inspector beside the map, never over it', await page.locator('#details .risk-list').count() === 1 && await page.evaluate(() => !document.documentElement.hasAttribute('data-inspector-off')) && await page.locator('#brief-band .risk-list').count() === 0)
-    await page.locator('#details [data-act="risk-close"]').click()
+    await page.locator('#details [data-act="population-close"]').click()
     t.check('nine-trust d1440: Back to the products puts it away', await page.locator('#details .risk-list').count() === 0 && await page.locator('.bb-row.k-risk').getAttribute('aria-expanded') === 'false')
     await page.context().close()
   }
