@@ -3020,6 +3020,9 @@ export class Renderer {
         // A plan its product's band states whole this frame (leadBand) is not said again, cut, under its column's name.
         const stated = (d.horizon === 'week' || d.horizon === 'month') && this.shows(this.tree.parent[i], 'hgoal0')
         if (top != null && !stated) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
+        // Its name drawn and its goal not (stated above, or no room for it whole): the band ends under its name, not where the
+        // goal would have ended (1440 Passkeys first's page drew This month's band 130 px deep round its name alone).
+        if (!this.shows(i, 'hgoal')) wordsU = 4 + name * 1.2
         break
       }
       case 'done':

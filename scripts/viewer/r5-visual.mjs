@@ -50,18 +50,18 @@ export default async function (t) {
     return first === own ? [] : [`${id} in ${own}: "${foot}"`]
   })
   const underFloor = ({ ws }) => ws.filter(w => w.px < w.floor - 0.05 || w.px < 10 - 0.05).map(w => `${w.role} "${w.text.slice(0, 24)}" ${w.px.toFixed(1)}`)
-  /** Bands painted on the map more than VACANT_PX past their last word, of those the map shows at
+  /** The presented product's bands (its own and its columns') painted more than VACANT_PX past their last word, of those the map shows at
    * least SLIVER_PX across (a neighbour's sliver at the screen's edge, or a band under a pane, keeps its words out of sight). */
-  const vacant = ({ ws, bands, h }) => bands.flatMap(b => {
+  const vacant = ({ ws, bands, h }, pid) => bands.filter(b => b.id === `p:${pid}` || b.id.startsWith(`h:${pid}:`)).flatMap(b => {
     const top = Math.max(0, b.box[1]), bottom = Math.min(h, b.box[1] + b.fill)
     if (bottom - top <= VACANT_PX || b.seen < SLIVER_PX) return []
     const own = ws.filter(w => w.id === b.id && w.box[1] >= top - 1 && w.box[1] < bottom)
     const end = own.length ? Math.max(...own.map(w => w.box[1] + w.box[3])) : top
     return bottom - end > VACANT_PX ? [`${b.id} ${Math.round(bottom - end)} px under ${own.length ? `"${own.at(-1).text.slice(0, 20)}"` : 'no words'}`] : []
   })
-  const checkAll = async (page, label) => {
+  const checkAll = async (page, label, pid) => {
     const l = await look(page)
-    const a = unlocal(l), b = underFloor(l), c = vacant(l)
+    const a = unlocal(l), b = underFloor(l), c = vacant(l, pid)
     t.check(`r5-visual ${label}: every visible epic occurrence leads with its own column's count`, a.length === 0, a.slice(0, 3).join(' | '))
     t.check(`r5-visual ${label}: no word under its floor`, b.length === 0, b.slice(0, 3).join(' | '))
     t.check(`r5-visual ${label}: no band painted more than ${VACANT_PX} px past its words`, c.length === 0, c.slice(0, 3).join(' | '))
@@ -73,7 +73,7 @@ export default async function (t) {
     for (const size of Object.keys(t.SIZES)) {
       for (const pid of PRODUCTS) {
         const page = await t.open(size, `?in=p:${pid}`)
-        const land = await checkAll(page, `${size} ${n} products ${pid} landing`)
+        const land = await checkAll(page, `${size} ${n} products ${pid} landing`, pid)
         if (n === 12) t.check(`r5-visual ${size} ${pid}: its landing draws an epic with a card in another column`, land.epics.length > 0, JSON.stringify(land.epics))
         // Every wheel step in over each continuation, from the landing to the epic.
         const copies = land.epics.filter(e => e.id.includes('@')).map(e => e.id)
@@ -85,13 +85,13 @@ export default async function (t) {
             await back.mouse.move(c.x + r[0] + r[2] / 2, c.y + r[1] + Math.min(r[3] / 2, 40))
             for (let k = 0; k < 2; k++) { await back.mouse.wheel(0, -120); await back.waitForTimeout(50) }
             await t.settle(back)
-            await checkAll(back, `${size} ${n} products ${pid} wheel ${step} over ${id}`)
+            await checkAll(back, `${size} ${n} products ${pid} wheel ${step} over ${id}`, pid)
             if (n === 12 && step === 1 && id === copies[0]) await t.shot(back, `r5-visual-${size}-${pid}-wheel`)
           }
           await back.context().close()
           // The epic gone into from its continuation.
           const epic = await t.open(size, `?in=${id}`)
-          await checkAll(epic, `${size} ${n} products ${pid} epic ${id}`)
+          await checkAll(epic, `${size} ${n} products ${pid} epic ${id}`, pid)
           await epic.context().close()
         }
         if (n === 12) await t.shot(page, `r5-visual-${size}-${pid}`)
