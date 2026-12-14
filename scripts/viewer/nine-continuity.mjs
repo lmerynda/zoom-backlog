@@ -34,8 +34,13 @@ export default async function (t) {
   })
   const near = (a, b) => !!a && !!b && a.every((v, k) => Math.abs(v - b[k]) <= 4)
   const forward = async (p, size) => {
-    // A phone's reader is a page of its own over the bars: it is put away first (its Close), as a person does.
-    if (size === 'p390' && await p.locator('#reader').isVisible()) { await p.locator('#reader [data-act="close-reader"]').first().tap(); await p.waitForTimeout(400) }
+    // A phone's reader is a page of its own over the bars: it offers Forward itself, named for where it returns.
+    if (size === 'p390' && await p.locator('#reader').isVisible()) {
+      const f = p.locator('#reader [data-act="reader-forward"]')
+      check('nine-continuity p390: the reader restored by Back offers Forward at its foot, named', await f.isVisible() && /^Forward to \S/.test((await f.textContent()) ?? ''), (await f.count()) ? await f.textContent() : 'none')
+      await f.tap()
+      return
+    }
     // A phone and a 200% window keep Forward in More.
     if (await p.locator('#btn-more').isVisible()) await press(p, size, p.locator('#btn-more'))
     await press(p, size, p.locator('#btn-forward'))
@@ -174,6 +179,55 @@ export default async function (t) {
       await press(p, size, p.locator('[data-act="opens-exit"]')); await rest(p)
       const out = await state(p)
       check(`nine-continuity ${size} across: Exit returns to the pane and place Follow blockers was opened from`, out.scene === 'map' && out.pane === was.pane && out.here === was.here && out.sel === PILOT, JSON.stringify({ was, out }))
+      await p.context().close()
+    }
+
+    // ---- route (barrier 1): opening What opens up? is an investigation of its own. Back from inside it returns to where it
+    // was opened, named for it; Forward opens it again; its Exit is that same Back.
+    {
+      const p = await t.open(size, `?at=${PILOT}`)
+      await t.details(p)
+      const was = await state(p)
+      const open = p.locator('#details [data-act="opens"]').first()
+      await open.evaluate(el => el.scrollIntoView({ block: 'nearest' }))
+      await press(p, size, open); await rest(p, 900)
+      const up = await state(p)
+      check(`nine-continuity ${size} route: What opens up? is up, Back named for Pilot token exchange`, up.opens?.node === PILOT && up.scene === 'route' && up.back === 'Back to Pilot token exchange', JSON.stringify(up))
+      // A phone's route is a cover over the bottom bar: its own Exit is the Back there.
+      await press(p, size, p.locator(phone ? '[data-act="opens-exit"]' : '#btn-back')); await rest(p)
+      const back = await state(p)
+      check(`nine-continuity ${size} route: one Back returns to Pilot token exchange as it was opened from, the route gone`, back.opens === null && back.scene === 'map' && back.sel === PILOT && back.here === was.here && back.pane === was.pane, JSON.stringify({ was, back }))
+      await forward(p, size); await rest(p)
+      const again = await state(p)
+      check(`nine-continuity ${size} route: one Forward opens What opens up? again`, again.opens?.node === PILOT && again.scene === 'route', JSON.stringify(again))
+      await press(p, size, p.locator('[data-act="opens-exit"]')); await rest(p)
+      const out = await state(p)
+      check(`nine-continuity ${size} route: its Exit returns there too, Back as it was before the route opened`, out.opens === null && out.sel === PILOT && out.here === was.here && out.back === was.back, JSON.stringify({ was, out }))
+      await p.context().close()
+    }
+
+    // ---- native: the browser's own Back and Forward use the same investigation entries.
+    {
+      const p = await t.open(size)
+      await search(p, size, 'Instrument login flow')
+      if (phone && await p.locator('[data-act="plan-on-map"]:visible').count()) { await p.locator('[data-act="plan-on-map"]:visible').first().tap(); await rest(p) }
+      await t.map(p)
+      await t.details(p)
+      await p.locator('#details button.quote').first().evaluate(el => el.scrollIntoView({ block: 'nearest' }))
+      await press(p, size, p.locator('#details button.quote').first()); await p.waitForTimeout(900)
+      await press(p, size, p.locator('#line-7 [data-act="refs"]')); await p.waitForTimeout(400)
+      const target = await p.locator('#line-7 [data-act="open-on-map"]').first().getAttribute('data-node')
+      await press(p, size, p.locator('#line-7 [data-act="open-on-map"]').first()); await rest(p, 1400)
+      const dest = await state(p)
+      await p.goBack(); await rest(p, 1200)
+      const back = await state(p)
+      check(`nine-continuity ${size} native: the browser's Back returns to Instrument login flow with the reader at line 7`, back.sel === LOGIN && back.line === 7, JSON.stringify(back))
+      await p.goForward(); await rest(p, 1200)
+      const fwd = await state(p)
+      check(`nine-continuity ${size} native: the browser's Forward returns to the commitment, the reader put away`, fwd.sel === target && fwd.line === null && near(fwd.rect, dest.rect), JSON.stringify({ dest, fwd }))
+      await p.goBack(); await rest(p, 1200)
+      const again = await state(p)
+      check(`nine-continuity ${size} native: the browser's Back again finds the reader at line 7`, again.sel === LOGIN && again.line === 7, JSON.stringify(again))
       await p.context().close()
     }
 
