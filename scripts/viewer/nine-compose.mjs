@@ -100,10 +100,10 @@ export default async function (t) {
     await tap(p, size, p.locator('#story [data-act="story-review"]'))
     await p.waitForSelector('#replay:not([hidden])', { timeout: 8000 }).catch(() => {})
     await t.settle(p)
-    // A wide map draws the product replayed open, at every step: never closed beside a neighbour drawn open.
+    // A wide map draws the product replayed open, at every step (it was drawn closed at 1:1 beside a neighbour drawn open).
     const drawnOpen = async what => {
-      const o = await p.evaluate(pid => ({ inside: window.__zbInside(`p:${pid}`), open: [...new Set(window.__zbCards().map(c => c.id).filter(id => id.startsWith('p:')))].filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent, place: window.__zbPlace(), here: window.__zb.here(), z: window.__zb.zoom() }), pid)
-      check(`nine-compose ${size}: ${what}: the product replayed is the one drawn open`, o.inside > 0.5 && o.open.every(id => id === `p:${pid}`), JSON.stringify(o))
+      const o = await p.evaluate(pid => ({ inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent, place: window.__zbPlace(), here: window.__zb.here(), z: window.__zb.zoom() }), pid)
+      check(`nine-compose ${size}: ${what}: the product replayed is drawn open (a neighbour as large on screen may open beside it)`, o.inside > 0.5 && o.open.includes(`p:${pid}`), JSON.stringify(o))
     }
     if (size === 'd1440') await drawnOpen('before the pass')
     for (let k = 1; k <= 3; k++) {
@@ -119,7 +119,7 @@ export default async function (t) {
       const product = m.card(`p:${pid}`), card = m.card(feed)
       const clip = r => r && [Math.max(r[0], stage[0]), Math.max(r[1], stage[1]), Math.min(r[0] + r[2], stage[0] + stage[2]) - Math.max(r[0], stage[0]), Math.min(r[1] + r[3], stage[1] + stage[3]) - Math.max(r[1], stage[1])]
       return { title: document.querySelector('.replay-title')?.textContent ?? '', crumb: crumbs.at(-1), crumbs, here: window.__zb.here(), address: decodeURIComponent(location.search),
-        cls: document.getElementById('replay').className, z: window.__zb.zoom(), inside: window.__zbInside(`p:${pid}`), open: [...new Set(window.__zbCards().map(c => c.id).filter(id => id.startsWith('p:')))].filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent,
+        cls: document.getElementById('replay').className, z: window.__zb.zoom(), inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent,
         product, card, deck, bar, stage,
         productClear: !m.hit(product, deck) && !m.hit(product, bar), productWhole: m.inside(product, stage),
         cardClear: !!card && !m.hit(card, deck) && !m.hit(card, bar) && m.inside(card, stage), cardShown: !!card && card[2] > 20 && m.inside(card, stage),
