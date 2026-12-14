@@ -102,22 +102,22 @@ export default async function (t) {
     await t.map(page)
     await shot(page, size, '5-on-map')
 
-    // Barrier 7: in the item, what was said, what was interpreted from it and what the log recorded stay apart, and
-    // their disagreement is named, not settled.
+    // Barrier 7: in the item, what was said, what was interpreted from it and what the log recorded stay apart, each in
+    // its voice on one line of time, and how the timing moved is said plainly (Astra 6.3 review 4, proposal E).
     await t.details(page)
     const v = await page.evaluate(() => {
       const why = document.querySelector('#details .why')
       return {
         reads: [...why.querySelectorAll('.said-reads')].map(e => e.textContent),
-        rows: [...why.querySelectorAll('.voice-row')].map(r => `${r.dataset.voice}:${r.querySelector('b').textContent}`),
-        head: why.querySelector('.voices-head')?.textContent ?? '',
-        hist: why.querySelector('.hist-label')?.textContent ?? '',
+        timing: why.querySelector('[data-act="timing"]')?.textContent ?? '',
+        steps: [...why.querySelectorAll('.moment.step .step-label')].map(e => e.textContent),
+        now: why.querySelector('.moment.now')?.textContent ?? '',
       }
     })
-    t.check(`opens ${size} barrier 7: the sprint's words are marked as interpreted, under the quote`, v.reads.length === 1 && v.reads[0] === 'Interpreted as This week, from “this sprint”', JSON.stringify(v.reads))
-    t.check(`opens ${size} barrier 7: the commitments disagree, each in its voice (said Q1 2027, interpreted This week, recorded, now)`,
-      v.rows.includes('said:Q1 2027') && v.rows.includes('interpreted:This week') && v.rows.some(r => r.startsWith('recorded:')) && v.rows.at(-1) === 'now:This week' && v.head.startsWith('They disagree') && v.hist === 'Recorded in the change log', JSON.stringify(v))
-    const ledger = page.locator('#details .voices')
+    t.check(`opens ${size} barrier 7: the offsite's words are said for Q1 2027, the sprint's marked as interpreted, under each quote`, v.reads.length === 2 && v.reads[0] === 'Said for Q1 2027' && v.reads[1] === 'Interpreted as This week, from “this sprint”', JSON.stringify(v.reads))
+    t.check(`opens ${size} barrier 7: the timing change, the recorded period and the groomer's own reasoning, then where it is now`,
+      v.timing.startsWith('The timing changed') && v.timing.includes('Recorded for This week') && v.steps.includes('Groomer’s reasoning') && v.now === 'NowIn This week', JSON.stringify(v))
+    const ledger = page.locator('#details [data-act="timing"]')
     await ledger.scrollIntoViewIfNeeded()
     await shot(page, size, 'b7-voices')
     await page.context().close()

@@ -8,8 +8,11 @@
 - **Item**: a unit of backlog work. An **epic** is an item that groups other items.
 - **Horizon**: where open work sits: **week** (the next 7 days), **month** (the next 30 days), a **quarter** of the
   roadmap (a calendar quarter such as `2027-Q3`, read "Q3 2027"), or **later** (wanted, not scheduled).
-- **Decision trail**: why a card exists: the quotes it rests on in the order they were said, with their speakers, then
-  what the change log did with it. Read backwards, a cited line's **references**: every item and goal it supports.
+- **Decision trail**: why a card exists, as one line of time: the quotes it rests on where and when they were said, with
+  their speakers, and what the change log did with it, then where it is now; where the periods differ, how the
+  **timing changed** heads it. Read backwards, a cited line's **references**: every item and goal it supports.
+- **Item page**: an item read as one composed page over the map and the inspector (W): its place, name, standing, what
+  done looks like, its decision trail, and what it needs and releases.
 - **Commitment**: where an item is planned (a horizon). The trail compares what each quote said with what each change
   set and where the item is now, each in its own voice: **said** (a quote naming its quarter outright), **interpreted**
   (a horizon read out of a quote's relative words, "this sprint" as This week) and **recorded** (set by a change).
