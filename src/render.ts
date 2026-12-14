@@ -18,6 +18,8 @@ import { horizonName, isQuarter } from './core/horizon.ts'
 import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
 
 /** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
+/** Which of a blocked count and new material stay on a foot line beside its tally (render foot). */
+type FootOn = { blocked: boolean; alert: boolean }
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
 import { citeText, footNotes, isEndedAlert, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
@@ -1868,7 +1870,7 @@ export class Renderer {
     const footS = this.footSize(i, k, foot)
     const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
-    if (d.alert && !this.footFit(i, d, fs, k, W, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    if ((d.alert || d.blockers) && !this.footFit(i, d, fs, k, W, { blocked: true, alert: true }, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, room: bottom - gy, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
@@ -2521,11 +2523,10 @@ export class Renderer {
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part || this.footRows(c) === 2) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
-          const blocked = d.blockers ? this.width(`${blockText(d)}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
           const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPxAt(c) / part.k) * 4) / 4, full * 0.75) : full
-          const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
+          const at = notes.findIndex(n => this.footLine(d, n, s, W, { blocked: true, alert: true }).fits)
           levels.set(footKind(d), Math.max(levels.get(footKind(d)) ?? 0, at < 0 ? notes.length - 1 : at))
         }
       }
@@ -2561,17 +2562,30 @@ export class Renderer {
 
   /**
    * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
-   * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened);
-   * null where it does not (the alert then needs the line above the bar).
+   * "blocked by N", new material: `on` says which of them stay on it), at `full` or shrunk to three quarters, in its
+   * shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened); null where it does not (what is
+   * left off then needs the line above the bar).
    */
-  private footFit(i: number, d: NodeData, full: number, k: number, wrap: number, floor = this.footPxAt(i)): { note: string; size: number; above: false } | null {
-    const blocked = d.blockers ? blockText(d) : ''
+  private footFit(i: number, d: NodeData, full: number, k: number, wrap: number, on: FootOn, floor = this.footPxAt(i)): { note: string; size: number } | null {
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
-    const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((floor / k) * 4) / 4, full * 0.75)
     const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
-    const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size, above: false as const }))) : sizes.flatMap(size => notes.map(note => ({ note, size, above: false as const })))
-    return tries.find(c => need(c.note, c.size) <= wrap) ?? null
+    const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size }))) : sizes.flatMap(size => notes.map(note => ({ note, size })))
+    return tries.find(c => this.footLine(d, c.note, c.size, wrap, on).fits) ?? null
+  }
+
+  /**
+   * One foot line at `size` in a line `wrap` units wide, as foot() draws it: "blocked by N" in bold where `on.blocked`, then
+   * the tally after its dot ("·  3 of 5 done", `lead` units in, in `room` units), new material on the right where
+   * `on.alert`. `fits` is whether the tally is drawn whole there, read off the same wrap text() draws it with, so the
+   * measure and the drawing never disagree (the program's "2 blocked" cards were measured to fit and drew no tally at all).
+   */
+  private footLine(d: NodeData, note: string, size: number, wrap: number, on: FootOn) {
+    const blocked = d.blockers && on.blocked ? blockText(d) : ''
+    const lead = blocked ? (this.width(`${blocked}  `, true) * size) / FONT_PX : 0
+    const room = wrap - lead - (on.alert && d.alert ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0)
+    const text = blocked ? `·  ${note}` : note
+    return { blocked, lead, room, text, fits: room > 0 && !this.wrap(text, size, false, room, 1).some(l => l.includes('…')) }
   }
 
   /**
@@ -2589,21 +2603,23 @@ export class Renderer {
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const least = Math.max(Math.ceil((floor / base.k) * 4) / 4, full * 0.75)
-    // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
-    const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(i, d, full, base.k, base.wrap, floor)
-      ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
-    const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
-    let lx = base.lx
-    if (blocked) {
-      this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly, bold: true })
-      lx += (this.width(`${blocked}  ·  `, true) * size) / FONT_PX
-    }
-    // The note ends short of the new-material alert on the right, so the two never run into each other.
-    const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
+    // Each of these in turn: everything on the foot line; the alert on the line above the bar; the blocked count there too,
+    // the tally alone on its line (the program's 240-unit cards hold "2 blocked · 3 of 51 done" at no size over its 12 px
+    // floor). What goes above goes only where that line clears the words over it (`top`); else the foot line keeps
+    // the blocked count and drops the alert, as it always did.
+    const ways: FootOn[] = [{ blocked: true, alert: true }, ...(d.alert ? [{ blocked: true, alert: false }] : []), ...(d.blockers ? [{ blocked: false, alert: false }] : [])]
+    const fit = ways.flatMap(on => { const p = this.footFit(i, d, full, base.k, base.wrap, on, floor); return p ? [{ ...p, on }] : [] })[0]
+    const roomAbove = (size: number) => ly - 11 - size * 1.2 >= top
+    const pick = fit && (fit.on.blocked && fit.on.alert || roomAbove(fit.size)) ? fit
+      : { ...(this.footFit(i, d, full, base.k, base.wrap, { blocked: true, alert: false }, floor) ?? { note: notes.at(-1)!, size: least }), on: { blocked: true, alert: false } }
+    const { note, size, on } = pick, above = ly - 11 - size * 1.2, aboveOk = roomAbove(size)
+    // The note ends short of the new-material alert on the right, so the two never run into each other (footLine).
+    const line = this.footLine(d, note, size, base.wrap, on)
+    if (blocked) this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly: on.blocked ? ly : above, bold: true })
     // The note is whole or not drawn: never "blocked by 1 · 2…".
-    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
+    if (note) this.text(i, 'foot', line.text, { ...base, lx: base.lx + line.lead, wrap: line.room, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
     // New material is routine, not risk: a quiet lilac mark (the voice not read yet), never the saffron of a blocker.
-    if (alert) this.text(i, 'alert', alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right })
+    if (d.alert && (on.alert || aboveOk)) this.text(i, 'alert', d.alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: on.alert ? ly : above, right: true, lx: right })
   }
 
   /**
