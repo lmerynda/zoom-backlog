@@ -1,5 +1,6 @@
 // Progressive teaching (Astra 6.3 proposal J): the map's gestures are taught when each becomes useful, each lesson once,
-// in the first-visit line's place over the map's top (#welcome, a .float: never part of a fit). The first-visit line
+// in the first-visit line's place (#welcome, a .float: never part of a fit): over the map's foot on a desktop, under the
+// portfolio's last row (Astra 6.3 review 3, flaw 6), and docked over its top on a phone or a short map. The first-visit line
 // teaches zooming and stays until the map is zoomed (a wheel, a pinch, a double-click or double tap, + or -, Enter) or
 // put away with its own close button: a click on a panel or an unrelated key no longer takes it away (it went on the
 // first touch of anything). Then: the first card selected that can be gone into says how to go in; the first time the

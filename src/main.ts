@@ -37,6 +37,7 @@ import { CompareView } from './ui/compare.ts'
 import { bySlot } from './core/portfolio.ts'
 import { FirstRunPanel, firstRunOf } from './ui/firstrun.ts'
 import { StoryView } from './ui/story.ts'
+import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
 import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
@@ -713,6 +714,7 @@ class App implements Ctx {
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    this.renderer.atlas = portfolioAtlas(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps)
     this.cross?.reset()
     // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
     this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
