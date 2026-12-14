@@ -37,6 +37,8 @@ export class BriefBand {
     this.fill()
     this.el.classList.toggle('away', !here)
     this.el.inert = !here
+    // What sits at the stage's top (the lesson tip) sits under the band while it shows, not beneath it.
+    this.el.parentElement?.style.setProperty('--band-h', here && !this.el.hidden ? `${this.el.offsetHeight}px` : '0px')
   }
 
   /** Writes what the brief says now into the band, and takes it off the page where it does not apply. */
