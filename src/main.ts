@@ -223,6 +223,15 @@ class App implements Ctx {
         for (let n = 0; this.cam.flying && n < 120; n++) await new Promise(r => requestAnimationFrame(r))
       },
       rectOf: node => this.marks.rectOf(node),
+      // The step's card drawn as the selection (the rest of the replayed product recedes round it), never a step in Back.
+      focus: node => {
+        const i = (node != null ? this.backlog.tree.byId.get(node) : undefined) ?? -1
+        this.renderer.selected = i; this.dirty = true
+        // A card drawn only as part of its epic: the epic is landed on open, so the change reads on the card itself, among
+        // its neighbours, not on the epic, quarter or product that holds it (flaw 12).
+        const p = i > 0 ? this.backlog.tree.parent[i] : -1
+        if (p > 0 && this.renderer.rep(i) !== i) { const { node: n } = this.landing(p); this.aimAt(n, this.landed(n)) }
+      },
       reveal: (r, [x, y, w, h]) => {
         // The least pan, at this zoom, that brings the step's card whole into the map's room.
         const [dx, dy] = coverPan([r[0] - x, r[1] - y, r[2], r[3]], w, h), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z

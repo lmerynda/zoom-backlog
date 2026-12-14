@@ -41,6 +41,11 @@ export interface ReplayHost {
   place(pid: ProductId, always: boolean): Promise<void>
   /** The card's drawn rect on screen now (itself or the card holding it at this zoom), or null. */
   rectOf(node: string): [number, number, number, number] | null
+  /**
+   * The step's card is what the map is about (Astra 6.3 review 4, flaw 12): `node` drawn as the selection, what holds it
+   * and what it waits on or releases kept, the rest receding; null for none (before the first step, leaving history).
+   */
+  focus(node: string | null): void
   /** Pans the map the least way that brings `rect` (stage px) whole into `room` (stage px: x, y, w, h). */
   reveal(rect: [number, number, number, number], room: [number, number, number, number]): void
   /** The words evidence `ev` cites, as the trail's quote (a click opens the reader at its line), or null. */
@@ -158,6 +163,7 @@ export class ReplayDeck {
     removeEventListener('keydown', this.onKey, true)
     this.el.hidden = true; this.bar.hidden = true
     this.el.classList.remove('side', 'full'); this.bar.classList.remove('side'); this.el.style.top = ''
+    this.host.focus(null)
     await this.host.show(pid, null, [], null)
     leaveScene('review', restore)
   }
@@ -183,6 +189,8 @@ export class ReplayDeck {
         this.at = k
         this.render()
         await this.keep(step[0] ? nodeOf(this.r.productId, step[0]) : null, false)
+        // Stepped to or jumped to, the change shown is the one the map points at: once the product is placed, its card.
+        if (this.r && this.at === k) this.host.focus(k > 0 ? nodeOf(this.r.productId, this.r.steps[k - 1].change) : null)
       }
     } finally { this.drawing = false }
   }

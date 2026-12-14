@@ -73,9 +73,9 @@ export default async function (t) {
     // A quote opens the reader over the page; Escape closes the reader first, then the page, back to the item selected.
     await tap(page, size, page.locator(`#item-page button.quote[data-lines="${sprintEv.from}-${sprintEv.to}"]`))
     await page.waitForSelector('#reader:not([hidden])', { timeout: 5000 }).catch(() => {})
-    const reading = await page.evaluate(() => !document.getElementById('reader').hidden && !document.getElementById('item-page').hidden)
+    const reading = await page.evaluate(() => !document.getElementById('reader').hidden && !document.getElementById('item-page').hidden && window.__zb.selected())
     await page.keyboard.press('Escape'); await page.waitForTimeout(250)
-    const back = await page.evaluate(() => document.getElementById('reader').hidden && !document.getElementById('item-page').hidden)
+    const back = await page.evaluate(() => document.getElementById('reader').hidden && !document.getElementById('item-page').hidden && window.__zb.selected())
     await page.keyboard.press('Escape'); await page.waitForTimeout(250)
     const gone = await page.evaluate(() => ({ page: document.getElementById('item-page').hidden, sel: window.__zb.selected() }))
     t.check(`r5-evidence ${size} test 5: a quote reads over the page; Escape closes the reader, then the page, the item still selected`, reading && back && gone.page && gone.sel === `i:${picks.id}`, JSON.stringify({ reading, back, gone }))
@@ -151,7 +151,28 @@ export default async function (t) {
       t.check(`r5-evidence ${size} test 8 ${label}: jumped to its end, every row in sight reads at once`, seen.shown > 0 && seen.faint === 0 && !!seen.last, JSON.stringify(seen))
       t.check(`r5-evidence ${size} test 8 ${label}: ${still ? 'nothing moves' : 'only the first screenful arrives in turn'}`,
         still ? arrival.every(a => a === 'none') : arrival.slice(0, 6).every(a => a === 'story-line-in') && arrival.slice(6).every(a => a === 'none'), arrival.slice(0, 8).join())
-      if (!still) await t.shot(page, `r5-evidence-${size}-story-end`)
+      if (!still) {
+        await t.shot(page, `r5-evidence-${size}-story-end`)
+        // Test 8, flaw 12: the pass's last step (a dependency made) read from the map itself: the changed item drawn as
+        // itself and selected inside the map's room, not only the epic, quarter or product that holds it.
+        await tap(page, size, page.locator('#story [data-act="story-review"]'))
+        await page.waitForSelector('#replay:not([hidden])', { timeout: 8000 })
+        await page.waitForTimeout(800)
+        // To its last step, as Astra did (the playhead to its end: the deck's own |> is folded away on a phone).
+        await page.locator('#replay [data-act="playhead"]').evaluate(r => { r.value = r.max; r.dispatchEvent(new Event('input', { bubbles: true })) })
+        const last = idn.changes.filter(c => c.runId === 'seed').at(-1), item = `i:${last.ops[0].id}`
+        await page.waitForFunction(id => window.__zb.drawn(id) && window.__zb.settled(), item, { timeout: 8000 }).catch(() => {})
+        await page.waitForTimeout(300)
+        const f = await page.evaluate(id => {
+          const r = window.__zb.cardRect(id), stage = document.getElementById('stage').getBoundingClientRect()
+          const deck = document.getElementById('replay').getBoundingClientRect(), bar = document.getElementById('replay-bar')?.getBoundingClientRect()
+          const room = { l: stage.left, t: bar ? bar.bottom : stage.top, r: deck.left > stage.left + 100 ? deck.left : stage.right, b: deck.left > stage.left + 100 ? stage.bottom : deck.top }
+          const inRoom = !!r && r[0] >= room.l - 1 && r[1] >= room.t - 1 && r[0] + r[2] <= room.r + 1 && r[1] + r[3] <= room.b + 1
+          return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), inRoom, w: r ? Math.round(r[2]) : 0 }
+        }, item)
+        t.check(`r5-evidence ${size} test 8: the last step's changed item is the map's selection, drawn as itself in the room`, f.sel === item && f.drawn && f.inRoom && f.w >= 60, JSON.stringify(f))
+        await t.shot(page, `r5-evidence-${size}-replay-last`)
+      }
       await page.context().close()
     }
   }

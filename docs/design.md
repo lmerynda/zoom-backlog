@@ -395,7 +395,7 @@ end and holds.
 
 Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
 order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), the deck saying each
-step's change (no callout lies over the map: it covered the cards beside the one it named). History is a scene of its
+step's change (no callout lies over the map: it covered the cards beside the one it named). The step shown, stepped to or jumped to, is the map's selection: its card is drawn as selected with what holds it and what it waits on or releases, the rest receding, and a card drawn only as part of its epic has the epic landed on open, so a dependency the groomer made reads on the item itself (its lock, "blocked by 1", "Waits on Partner API"), never only on the epic, quarter or product round it (Astra 6.3 review 4, flaw 12; the replay host's `focus`). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
 what is replayed, "Change 3 of 4" and Return to live. The product replayed is the only one drawn open (a neighbour as large on screen keeps
