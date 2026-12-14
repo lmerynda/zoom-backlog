@@ -44,7 +44,11 @@ export async function harness() {
   const t = {
     BASE, API_BASE, SHOTS, SIZES, browser, errors,
     check(name, ok, detail = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ },
-    async api(path, init) { return (await fetch(`${API_BASE}${path}`, init)).json() },
+    async api(path, init) {
+      const r = await fetch(`${API_BASE}${path}`, init)
+      if (!r.ok) throw new Error(`${init?.method ?? 'GET'} ${path}: ${r.status} ${await r.text()}`)
+      return r.json()
+    },
     /** A change through the fake server's API, as the groomer sends one. */
     async post(product, change) {
       return t.api(`/api/products/${product}/changes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) })
@@ -66,11 +70,13 @@ export async function harness() {
     },
     /**
      * Brings Details into sight: on a phone the sheet opened from its grip, at 200% the bottom bar's Details pane (over the
-     * map, which then is out of sight until Map). Nothing on a desktop, where Details is beside the map.
+     * map, which then is out of sight until Map), on a desktop the inspector beside the map, opened with its panel button where
+     * it is put away (ui/inspector.ts: off by default at the portfolio and at a product).
      */
     async details(page) {
-      const s = await page.evaluate(() => ({ phone: matchMedia('(max-width: 699px)').matches, zoomed: matchMedia('(min-width: 700px) and (max-height: 599px)').matches, open: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true', pane: document.documentElement.dataset.pane }))
+      const s = await page.evaluate(() => ({ phone: matchMedia('(max-width: 699px)').matches, zoomed: matchMedia('(min-width: 700px) and (max-height: 599px)').matches, open: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true', pane: document.documentElement.dataset.pane, off: document.documentElement.hasAttribute('data-inspector-off') }))
       if (s.phone && !s.open) { await page.locator('#sheet-grip').click(); await page.waitForTimeout(500) }
+      if (!s.phone && !s.zoomed && s.off) { await page.locator('#btn-panel').click(); await page.waitForTimeout(300) }
       if (s.zoomed && s.pane !== 'details') { await page.locator('#modebar [data-pane="details"]').click(); await page.waitForTimeout(200) }
     },
     /** Back to the map from a 200% pane or a phone's Plan (the bottom bar's Map). */

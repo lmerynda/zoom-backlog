@@ -20,7 +20,7 @@ export default async function (t) {
 
   for (const size of Object.keys(t.SIZES)) {
     // ---- First run: a new product opens on "Start with a conversation"
-    const made = await t.api('/api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: `Shuttle ${size}` }) })
+    const made = await t.api('/api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: `Shuttle ${size}`, vision: 'Riders see their next shuttle before they reach the gate.' }) })
     const pid = made.id
     let p = await fresh(size, `?in=p:${pid}`)
     await p.waitForSelector('#firstrun[data-kind="empty"]:not([hidden])', { timeout: 8000 }).catch(() => {})
@@ -70,7 +70,7 @@ export default async function (t) {
     await p.context().close()
 
     // ---- The sample meeting: precomputed, labelled, removable, never saved
-    const made2 = await t.api('/api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: `Empty ${size}` }) })
+    const made2 = await t.api('/api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: `Empty ${size}`, vision: 'A product with nothing planned yet.' }) })
     p = await fresh(size, `?in=p:${made2.id}`)
     await p.waitForSelector('#firstrun [data-act="sample"]', { timeout: 8000 }).catch(() => {})
     await tap(p, size, p.locator('#firstrun [data-act="sample"]'))

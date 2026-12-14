@@ -9,6 +9,8 @@ import { root } from './harness.mjs'
 const MOVE = /^Finish "Design slotting" in Atlas Warehouse Ops: three commitments in three products can start at once; \w+ wait on it in all\.$/
 
 export default async function (t) {
+  /** Where the brief is read: a desktop's head band over the map (ui/briefband.ts), else Details (ui/brief.ts). */
+  const B = size => size === 'd1440' ? { head: '.bb-head', kicker: '.bb-day', row: '.bb-row', brief: '#brief-band' } : { head: '.brief-head', kicker: '.brief-kicker', row: '.brief-row', brief: '.brief' }
   execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: t.API_BASE } })
   const sum = page => page.evaluate(() => window.__zbText().filter(x => x.id.startsWith('p:') && /^\d+ blocked$/.test(x.text)).reduce((n, x) => n + Number(x.text.split(' ')[0]), 0))
 
@@ -19,12 +21,12 @@ export default async function (t) {
     const page = await t.open(size)
     // Demo step 1: the brief's best move, and one figure for blocked work in the brief, the grip and the faces.
     const grip = phone ? (await page.locator('#grip-name').innerText()).trim() : null
-    await t.details(page)
-    const head = (await page.locator('.brief-head').innerText()).trim()
+    if (size !== 'd1440') await t.details(page)
+    const head = (await page.locator(B(size).head).innerText()).trim()
     t.check(`trust ${size}: the brief leads with the move that frees the most commitments`, MOVE.test(head), head)
-    const kicker = await page.locator('.brief-kicker').innerText().catch(() => '')
+    const kicker = await page.locator(B(size).kicker).innerText().catch(() => '')
     t.check(`trust ${size}: the move is labelled as the best move today`, /best move today/i.test(kicker), kicker)
-    const risk = (await page.locator('.brief-row.k-risk').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    const risk = (await page.locator(`${B(size).row}.k-risk`).innerText().catch(() => '')).replace(/\s+/g, ' ')
     const said = Number(/(\d+) This week items are blocked/.exec(risk)?.[1] ?? NaN)
     t.check(`trust ${size}: the brief's blocked count is the sum of the faces' "N blocked"`, faces > 0 && said === faces, `brief ${said}, faces ${faces}: ${risk.slice(0, 120)}`)
     if (phone) t.check(`trust ${size}: the grip names the same figure, as blocked this week`, grip === `Portfolio · ${faces} blocked this week`, grip)

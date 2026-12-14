@@ -5,6 +5,8 @@
 const HEADLINE = 'Finish "Persist the unsent edit queue to disk" in Harbor Notes: two commitments in Harbor Notes can start at once.'
 
 export default async function (t) {
+  /** Where the brief is read: a desktop's head band over the map (ui/briefband.ts), else Details (ui/brief.ts). */
+  const B = size => size === 'd1440' ? { head: '.bb-head', kicker: '.bb-day', row: '.bb-row', brief: '#brief-band' } : { head: '.brief-head', kicker: '.brief-kicker', row: '.brief-row', brief: '.brief' }
   const to = (await t.api('/api/products/harbor')).plans.week.to
   const next = new Date(`${to}T12:00:00`); next.setDate(next.getDate() + 1)
   const RUNNING = `${to}T18:00:00`, ENDED = next
@@ -12,6 +14,8 @@ export default async function (t) {
   /** A page at a size, its clock fixed at `day` (a fresh context: no visit kept). */
   async function open(size, day) {
     const ctx = await t.browser.newContext(t.SIZES[size])
+    // A phone opens on the map, as a returning visitor's does (harness.mjs open): a first visit's Plan is compose.mjs's.
+    await ctx.addInitScript(() => { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') })
     const page = await ctx.newPage()
     page.on('pageerror', e => t.errors.push(`portfolio ${size}: ${e.message}`))
     await page.clock.setFixedTime(new Date(day))
@@ -30,23 +34,25 @@ export default async function (t) {
       const grip = (await page.locator('#grip-name').innerText()).trim()
       t.check(`portfolio ${size}: the sheet's grip says the brief's own first figure`, grip === 'Portfolio · 1 blocked this week', grip)
     }
-    await t.details(page)
-    const head = page.locator('.brief-head')
+    if (size !== 'd1440') await t.details(page)
+    const head = page.locator(B(size).head)
     t.check(`portfolio ${size}: the brief leads with the best move today`, (await head.innerText()).trim() === HEADLINE, await head.innerText())
-    const follow = page.locator('[data-act="follow-dependency"]')
+    const follow = page.locator('[data-act="follow-dependency"]:visible')
     const fb = await follow.boundingBox()
     t.check(`portfolio ${size}: "Follow the dependency" is in view${phone ? ' and a finger wide' : ''}`, !!fb && fb.y + fb.height <= t.SIZES[size].viewport.height && (!phone || fb.height >= 44), JSON.stringify(fb))
     // Nothing in the brief runs past the panel's visible edge, at 200% or on a phone (rows reach into its padding, as
     // Inside's do).
-    const over = await page.evaluate(() => {
-      const brief = document.querySelector('.brief'), panel = brief.closest('.panel, #dock') ?? document.getElementById('details')
-      const edge = panel.getBoundingClientRect().right - (panel.offsetWidth - panel.clientWidth)
+    const over = await page.evaluate(sel => {
+      const brief = document.querySelector(sel), panel = brief.id === 'brief-band' ? null : brief.closest('.panel, #dock') ?? document.getElementById('details')
+      const edge = panel ? panel.getBoundingClientRect().right - (panel.offsetWidth - panel.clientWidth) : innerWidth
       return Math.max(...[...brief.querySelectorAll('*')].map(e => e.getBoundingClientRect().right)) - edge
-    })
+    }, B(size).brief)
     t.check(`portfolio ${size}: the brief fits inside its panel`, over <= 0.5, `${Math.round(over)}px past its edge`)
     // The products' list stays one step away.
-    await page.click('.brief-inside > summary')
-    t.check(`portfolio ${size}: Products lists every product under the brief`, (await page.locator('.brief-inside [data-node^="p:"]').count()) === 3)
+    // A desktop's Details, opened beside the map, list the products; elsewhere they fold under the brief.
+    if (size === 'd1440') await t.details(page)
+    else await page.click('.brief-inside > summary')
+    t.check(`portfolio ${size}: Products lists every product under the brief`, (await page.locator(size === 'd1440' ? '#details [data-node^="p:"]' : '.brief-inside [data-node^="p:"]').count()) === 3)
     const faces = (await page.evaluate(() => window.__zbText().map(x => x.text))).join(' | ')
     t.check(`portfolio ${size}: a plan still running is never called ended`, faces.includes('Harbor Notes') && !faces.includes('Ended'), faces.slice(0, 160))
     await follow.click()
@@ -57,8 +63,8 @@ export default async function (t) {
 
   for (const size of Object.keys(t.SIZES)) {
     const page = await open(size, ENDED)
-    await t.details(page)
-    const row = page.locator('.brief-row[data-kind="ended"]')
+    if (size !== 'd1440') await t.details(page)
+    const row = page.locator(`${B(size).row}[data-kind="ended"]`)
     t.check(`portfolio ${size}: ended week plans are one line of the brief`, (await row.count()) === 1 && (await row.innerText()).includes(`This week plans in three products ended ${day}`), (await row.count()) ? await row.innerText() : 'none')
     const text = (await page.evaluate(() => window.__zbText().map(x => x.text))).join(' | ')
     // Every plan ran out on one day: the brief says it once, and no face repeats it (review 2, rank 20).
@@ -77,6 +83,9 @@ export default async function (t) {
     const c = await t.centre(wide, 'p:trailhead')
     await wide.mouse.click(c.x, c.y - c.h / 3)
     await wide.waitForTimeout(400)
+    // A desktop's Details open beside the map (ui/inspector.ts) and narrow it: the places compared are the ones on that map.
+    await t.details(wide); await t.settle(wide)
+    const [hD, trD] = await Promise.all([xy(wide, 'p:harbor'), xy(wide, 'p:trailhead')])
     await wide.click('[data-act="move-product"]')
     const options = await wide.locator('#dlg-move option').allInnerTexts()
     t.check('portfolio d1440: Move product offers each place by the product in it, and one free place', options.join('|') === '1: Harbor Notes (swap)|2: Ledgerly (swap)|3: Trailhead (here now)|4: Free', options.join('|'))
@@ -86,7 +95,7 @@ export default async function (t) {
     await t.settle(wide)
     const moved = await slots()
     const [h2, tr2] = await Promise.all([xy(wide, 'p:harbor'), xy(wide, 'p:trailhead')])
-    t.check('portfolio d1440: a move swaps the two products, on the server and on the map', moved.trailhead === 0 && moved.harbor === 2 && moved.ledgerly === 1 && tr2[0] === h[0] && h2[0] === tr[0], JSON.stringify({ moved, h2, tr2 }))
+    t.check('portfolio d1440: a move swaps the two products, on the server and on the map', moved.trailhead === 0 && moved.harbor === 2 && moved.ledgerly === 1 && tr2[0] === hD[0] && h2[0] === trD[0], JSON.stringify({ moved, h2, tr2 }))
     t.check('portfolio d1440: the move offers its Undo', (await wide.locator('#undo-note').innerText()).includes('Moved "Trailhead" to place 1'))
     await wide.click('#undo-note [data-act="undo-note"]')
     await wide.waitForFunction(() => { const r = i => window.__zb.cardRect(i)[0]; return r('p:harbor') < r('p:trailhead') }, null, { timeout: 15000 }).catch(() => {})

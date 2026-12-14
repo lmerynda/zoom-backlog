@@ -60,7 +60,7 @@ export default async function (t) {
   // The brief's headline follows the route on the map.
   {
     const page = await t.open('d1440')
-    await page.click('[data-act="follow-dependency"]')
+    await page.click('[data-act="follow-dependency"]:visible')
     await wait(page)
     const on = await follow(page)
     t.check('deps d1440: the brief\'s Follow the dependency lays the route out from the first item', on?.node === 'i:sync-queue' && (await sel(page)) === 'i:sync-queue', JSON.stringify(on))
@@ -81,8 +81,8 @@ export default async function (t) {
   // A link to another product's item: Ledgerly's templates wait on Harbor's queue.
   const linked = await t.post('ledgerly', { actor: 'groomer', runId: null, reason: 'Templates wait on the sync queue', ops: [{ op: 'item.update', id: 'tpl', before: { blockedBy: [] }, after: { blockedBy: ['harbor/sync-queue'] } }] })
   t.check('deps: the fake server takes a link to another product\'s item', linked.seq > 0, JSON.stringify(linked))
-  const refused = await t.post('ledgerly', { actor: 'groomer', runId: null, reason: 'x', ops: [{ op: 'item.update', id: 'pdf-logo', before: { blockedBy: [] }, after: { blockedBy: ['harbor/no-such'] } }] })
-  t.check('deps: the fake server refuses a link to no item', !!refused.error, JSON.stringify(refused))
+  const refused = await t.post('ledgerly', { actor: 'groomer', runId: null, reason: 'x', ops: [{ op: 'item.update', id: 'pdf-logo', before: { blockedBy: [] }, after: { blockedBy: ['harbor/no-such'] } }] }).then(() => '', e => e.message)
+  t.check('deps: the fake server refuses a link to no item', /422 .*does not exist/.test(refused), refused)
   for (const size of Object.keys(t.SIZES)) {
     const phone = size === 'p390'
     const page = await t.open(size, '?in=h:ledgerly:week&at=i:tpl')
