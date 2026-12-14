@@ -85,6 +85,9 @@ body.story-on #welcome, body.story-on #lit-pill { display: none; }
   /* a short page reads to its end, the actions there, rather than keep a quarter of it under a sticky foot */
   .story-acts { position: static; background: none; }
 }
+/* past the first screenful, and once the reader scrolls, every row is simply there (ui/story.ts STAGGERED) */
+.story-line.at-once, .story-line.at-once .story-link::before, .story-line.at-once .story-link::after, .story-line.at-once .story-became,
+#story.arrived, #story.arrived .story-line, #story.arrived .story-link::before, #story.arrived .story-link::after, #story.arrived .story-became { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   #story, .story-line, .story-link::before, .story-link::after, .story-became { animation: none; }
 }

@@ -22,7 +22,7 @@ import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, moveProductDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx, type Lit } from './ui/dom.ts'
-import { renderReader } from './ui/reader.ts'
+import { readerRefs, renderReader } from './ui/reader.ts'
 import { citations, citeHash, readCite, saidOf } from './trail.ts'
 import { saidStop } from './ui/trail.ts'
 import { inHistory, leaveScene, enterScene, onScene, sceneNow, speak, stageHost, voice } from './ui/stage.ts'
@@ -37,6 +37,7 @@ import { CompareView } from './ui/compare.ts'
 import { bySlot } from './core/portfolio.ts'
 import { FirstRunPanel, firstRunOf } from './ui/firstrun.ts'
 import { StoryView } from './ui/story.ts'
+import { ItemPage } from './ui/itempage.ts'
 import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
@@ -165,6 +166,7 @@ class App implements Ctx {
   /** A new product's first-run panel (ui/firstrun.ts), and the story of what its material became (ui/story.ts). */
   private firstRun!: FirstRunPanel
   private story!: StoryView
+  private itemPage!: ItemPage
   /** The desktop portfolio's head: the weekly brief over the map (ui/briefband.ts). */
   private briefBand!: BriefBand
   /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
@@ -222,6 +224,15 @@ class App implements Ctx {
         for (let n = 0; this.cam.flying && n < 120; n++) await new Promise(r => requestAnimationFrame(r))
       },
       rectOf: node => this.marks.rectOf(node),
+      // The step's card drawn as the selection (the rest of the replayed product recedes round it), never a step in Back.
+      focus: node => {
+        const i = (node != null ? this.backlog.tree.byId.get(node) : undefined) ?? -1
+        this.renderer.selected = i; this.dirty = true
+        // A card drawn only as part of its epic: the epic is landed on open, so the change reads on the card itself, among
+        // its neighbours, not on the epic, quarter or product that holds it (flaw 12).
+        const p = i > 0 ? this.backlog.tree.parent[i] : -1
+        if (p > 0 && this.renderer.rep(i) !== i) { const { node: n } = this.landing(p); this.aimAt(n, this.landed(n)) }
+      },
       reveal: (r, [x, y, w, h]) => {
         // The least pan, at this zoom, that brings the step's card whole into the map's room.
         const [dx, dy] = coverPan([r[0] - x, r[1] - y, r[2], r[3]], w, h), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
@@ -270,7 +281,10 @@ class App implements Ctx {
         if (!keep) { this.leftRouteIn = pane(); if (!this.places.leaveRoute()) { this.leftRouteIn = null; this.goView(f.view) } }
       },
     })
+    this.itemPage = new ItemPage(this, this.stageEl.parentElement!)
     onScene(s => {
+      // A scene takes the map: the item's page goes first.
+      if (s !== 'map') this.itemPage.close(false)
       // History is read only: the crumbs, the toolbar, the panels, Plan and the bottom bar are out of reach, so no live edit
       // (or a go-to into the live plan) can be made from it; its own bar holds Return to live.
       const history = s === 'review'
@@ -322,7 +336,8 @@ class App implements Ctx {
     this.wireControls()
     // A phone's Plan (ui/plan.ts): drawn as it shows, swiped between columns; the sheet opens over an open item at its
     // full height, which leaves the map as it is (flaw 6), and to half elsewhere, the selection in the strip above it.
-    onPane(() => this.refreshPanels())
+    // A pane chosen in the bottom bar (Map, Plan, Changes) is what is asked for: the item's page goes.
+    onPane(() => { this.itemPage.close(false); this.refreshPanels() })
     wirePlan($('plan'), this)
     sheetOpensTo(() => {
       const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
@@ -1123,6 +1138,7 @@ class App implements Ctx {
     const opener = document.activeElement as HTMLElement | null
     if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
     const st = this.backlog.states.get(productId), title = src.title
+    this.readerOf = { productId, sourceId }
     renderReader(this.reader, src, cited, said, () => this.closeReader(), {
       anchorY, refs: st ? citations(st, sourceId) : undefined,
       // A line selected lights what it influenced on the map; a line opened on the map keeps it lit there.
@@ -1134,7 +1150,8 @@ class App implements Ctx {
       openOnMap: (ref, line) => {
         // Taken before the reader and the route go: Back returns to them, at this line (ui/inquiry.ts).
         const inquiry = inquiryNow(this.inq)
-        const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
+        const now = this.backlog.states.get(productId)
+        const refs = (now ? citations(now, sourceId).get(line) : null) ?? [ref]
         this.closeReader()
         // The map comes forward from under What opens up? too: the line's cards are what was asked for.
         closeOpens(true)
@@ -1177,9 +1194,12 @@ class App implements Ctx {
 
   /** The line the reader shows, as its #cite=… ('' with none). */
   private readerCite = ''
+  /** The source the reader shows: its references follow the backlog live (refreshPanels). */
+  private readerOf: { productId: ProductId; sourceId: string } | null = null
 
   closeReader() {
     this.readerCite = ''
+    this.readerOf = null
     if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
     // What a line lit while it was read goes with the reader, unless it was opened on the map.
     if (litNow() && !litNow()!.pinned) this.light(null)
@@ -1504,24 +1524,15 @@ class App implements Ctx {
   }
 
   /**
-   * Why (W): the item's one decision trail, Details' "Why this exists", brought forward and marked, never a third copy of
-   * its quotes over the card they explain (Astra 6.3 review 2, rank 5 and flaw 7). The item is selected, the inspector
-   * shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), and the trail is scrolled to the top of
-   * its panel, the map left exactly as it was.
+   * Why (W): the item's page (ui/itempage.ts; Astra 6.3 review 4, proposal E): how it entered the plan as one composed
+   * page over the map and the inspector, every quote once, the card and Details it explains under it. The item is
+   * selected first, so Close returns to it selected where the map left it.
    */
   why(nodeId: string) {
     const i = this.backlog.tree.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
     if (i == null || !d?.itemId) return
     if (this.renderer.selected !== i) this.select(nodeId)
-    if (matchMedia(PHONE).matches || matchMedia('(min-width: 700px) and (max-height: 599px)').matches) openSheet('details')
-    requestAnimationFrame(() => {
-      const trail = this.details.querySelector<HTMLElement>('.field.why')
-      if (!trail) return
-      const panel = $('panel-details'), top = trail.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop
-      panel.scrollTo({ top: Math.max(0, top - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-      trail.classList.remove('asked'); void trail.offsetWidth; trail.classList.add('asked')
-      trail.querySelector<HTMLElement>('.why-head .label')?.focus({ preventScroll: true })
-    })
+    this.itemPage.open(nodeId)
   }
 
   /** The view, the phone sheet's height and the pane a scene (a route, history) was entered from: leaving returns to them. */
@@ -1710,6 +1721,10 @@ class App implements Ctx {
     this.briefBand.update(this.where().length === 1)
     // A phone's Plan reads the same card (ui/plan.ts), so it and the map never disagree.
     renderPlan($('plan'), this, shown)
+    // An open reader names each card a line supports as it is now (a live rename, move or undo), its words untouched.
+    const read = this.reader.hidden ? null : this.readerOf, rst = read && this.backlog.states.get(read.productId)
+    if (read && rst) readerRefs(citations(rst, read.sourceId))
+    this.itemPage?.refresh()
     this.refreshLog()
     this.refreshBar()
     this.announce()
@@ -1839,6 +1854,7 @@ class App implements Ctx {
     const pid = this.productHere()
     this.firstRun.show(pid && !this.deck?.active ? this.backlog.states.get(pid) ?? null : null)
     this.story.keep(pid)
+    this.itemPage.keep(r.selected > 0 ? r.data[r.selected].id : null)
   }
 
   /** The product the view is in, or null at the portfolio. */
@@ -3700,10 +3716,11 @@ class App implements Ctx {
     // has none: with focus still on the Horizon control just used to move a card, they undo and redo that move.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && (!typing || t?.tagName === 'SELECT')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (typing) return
-    // W brings the selected item's decision trail forward in Details (why). On a control too, as long as it is not a text field.
+    // W opens the selected item's page (why), and puts it away again. On a control too, as long as it is not a text field.
     if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault()
       if (e.repeat) return
+      if (this.itemPage.on) { this.itemPage.close(); return }
       const id = this.whyTarget()
       if (id) this.why(id)
       return

@@ -98,10 +98,11 @@ export default async function (t) {
     await page.goto(`${t.BASE}/?in=i:${moved.id}`); await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
     await t.details(page)
     const local = await page.evaluate(at => { const d = new Date(at); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}` }, ch.at)
-    const hist = await text(page, `#details .history li[data-seq="${ch.seq}"] time`)
-    const rec = (await page.locator('#details .voice-row.by-recorded .voice-from').allInnerTexts()).find(r => r.includes('Pulled into the week')) ?? ''
+    const hist = await text(page, `#details .timeline li[data-seq="${ch.seq}"] time`)
+    const rows = await page.locator(`#details .timeline li[data-seq="${ch.seq}"]`).count()
     t.check(`nine-trust ${size}: the history dates the change in the reader's zone (${zone})`, hist.toLowerCase() === local.toLowerCase(), `${hist} vs ${local}, at ${ch.at}`)
-    t.check(`nine-trust ${size}: the Recorded row names the same day for the same change`, rec.includes(`, ${local}:`), rec)
+    // Review 4, proposal E: the trail is one line of time, so the change is dated in one row only, never twice.
+    t.check(`nine-trust ${size}: the change is one dated row of the trail`, rows === 1, `${rows}`)
     await page.screenshot({ path: `${t.SHOTS}/nine-trust-${size}-dates.png` })
     await ctx.close()
   }

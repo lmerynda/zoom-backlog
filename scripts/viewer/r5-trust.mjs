@@ -58,7 +58,7 @@ export default async function (t) {
     const s = await t.api(`/api/products/${IDN}`), last = s.changes.at(-1)
     t.check(`r5-trust ${size} details: confirmed, the server has it done, the exception in its log`, s.items.find(i => i.id === pilotId).status === 'done' && /done anyway, while it still waited on Document passkeys and Atlas Payments: Document ledger$/.test(last.reason), last.reason)
     await t.details(page)
-    const entry = `#details .history li[data-seq="${last.seq}"]`
+    const entry = `#details .timeline li[data-seq="${last.seq}"]`
     await page.locator(entry).scrollIntoViewIfNeeded().catch(() => {})
     t.check(`r5-trust ${size} details: Details' history shows the logged exception`, /done anyway, while it still waited on/.test(await text(page, entry)), await text(page, entry))
     await t.shot(page, `r5-trust-${size}-details-logged`)

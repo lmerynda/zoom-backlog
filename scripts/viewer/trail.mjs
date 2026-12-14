@@ -10,12 +10,12 @@ export default async function (t) {
     let p = await t.open(size, '?in=i:sync-queue')
     await openDetails(p, size)
     const d = await p.evaluate(() => {
-      const why = document.querySelector('#details .why'), stops = [...document.querySelectorAll('#details .why ol.trail > li')]
+      const why = document.querySelector('#details .why'), stops = [...document.querySelectorAll('#details .why ol.timeline > li.said')]
       return {
         label: why?.querySelector('.label')?.textContent, stops: stops.length,
         by: stops.map(s => s.querySelector('.said-by')?.textContent ?? null), words: stops.map(s => s.querySelector('.quote-text')?.textContent ?? ''),
         lines: stops.map(s => s.querySelector('button.quote')?.dataset.lines), serif: getComputedStyle(stops[0]?.querySelector('.quote-text') ?? document.body).fontFamily,
-        hist: [...document.querySelectorAll('#details .why ol.history li')].map(l => l.querySelector('.step-label')?.textContent),
+        hist: [...document.querySelectorAll('#details .why ol.timeline > li.step')].map(l => l.querySelector('.step-label')?.textContent),
         before: !!why && !!document.querySelector('#details [data-act="done"]') && !!(why.compareDocumentPosition(document.querySelector('#details [data-act="done"]')) & Node.DOCUMENT_POSITION_FOLLOWING),
       }
     })
@@ -24,14 +24,17 @@ export default async function (t) {
     check(`trail ${size}: the evidence comes before Mark done`, d.before)
     await t.shot(p, `trail-${size}-details`)
 
-    // ---- Why (W): the trail above is the one trail; W brings it forward and leaves the map exactly as it was
+    // ---- Why (W): the item's page (Astra 6.3 review 4, proposal E): the trail above as one page over the map and the
+    // inspector, the camera left as it was under it; W again puts it away.
     const view0 = await p.evaluate(() => window.__zb.view())
     await p.locator('#canvas').focus()
     await p.keyboard.press('w'); await p.waitForTimeout(700)
-    const w = await p.evaluate(() => ({ asked: !!document.querySelector('#details .field.why.asked'), overlay: !!document.getElementById('why'), focus: document.activeElement?.closest('.why-head') != null }))
+    const w = await p.evaluate(() => ({ page: !document.getElementById('item-page').hidden, quotes: document.querySelectorAll('#item-page button.quote').length, overlay: !!document.getElementById('why'), focus: document.activeElement?.id === 'item-page-title' }))
     const view1 = await p.evaluate(() => window.__zb.view())
-    check(`trail ${size}: W brings the trail forward in Details, marked, with nothing laid over the map and the camera as it was, the item it explains selected`, w.asked && !w.overlay && w.focus && view1.selected === 'i:sync-queue' && ['x', 'y', 'z', 'here'].every(k => view0[k] === view1[k]), JSON.stringify({ w, view0, view1 }))
+    check(`trail ${size}: W opens the item's page with its quotes, focus on its name, the camera as it was under it, the item it explains selected`, w.page && w.quotes === 2 && !w.overlay && w.focus && view1.selected === 'i:sync-queue' && ['x', 'y', 'z', 'here'].every(k => view0[k] === view1[k]), JSON.stringify({ w, view0, view1 }))
     await t.shot(p, `trail-${size}-why`)
+    await p.keyboard.press('w'); await p.waitForTimeout(300)
+    check(`trail ${size}: W again puts the page away`, await p.evaluate(() => document.getElementById('item-page').hidden))
 
     // ---- the reader: the cited line where the quote was, what it is referenced by, the map lit, the address naming it
     await openDetails(p, size)
@@ -101,7 +104,7 @@ export default async function (t) {
   await p.goto(`${t.BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await t.settle(p)
   await p.locator('#canvas').focus()
   await p.keyboard.press('w'); await p.waitForTimeout(100)
-  const anim = await p.evaluate(() => [...document.querySelectorAll('#details .field.why.asked')].map(e => getComputedStyle(e).animationName))
-  check('trail reduced motion: Why marks the trail without motion', anim.length === 1 && anim.every(a => a === 'none'), JSON.stringify(anim))
+  const anim = await p.evaluate(() => [...document.querySelectorAll('#item-page:not([hidden])')].map(e => getComputedStyle(e).animationName))
+  check('trail reduced motion: Why opens the item\'s page without motion', anim.length === 1 && anim.every(a => a === 'none'), JSON.stringify(anim))
   await ctx.close()
 }

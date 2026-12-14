@@ -1,0 +1,84 @@
+/*
+ * The item's page (src/ui/itempage.ts): one composed page over the map and the inspector, in the first-plan story's
+ * design (story.css). A desktop reads the item in a central measure of about 68 characters with what it needs and
+ * releases in a column at its right; a phone and 200% read it top to bottom, that column between the lede and the trail.
+ */
+main { position: relative; }
+#item-page {
+  position: absolute; inset: 0; z-index: 10; overflow: auto; overscroll-behavior: contain; container-type: inline-size;
+  background: var(--stage); color: var(--text); animation: story-page-in 220ms ease-out;
+}
+#item-page[hidden] { display: none; }
+body.item-page-on #welcome, body.item-page-on #lit-pill { display: none; }
+
+.ip-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: 34px 40px 56px; }
+.ip-head { position: relative; padding: 0 56px 20px 0; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.ip-eyebrow { margin: 0 0 8px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.ip-titlerow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.ip-title { margin: 0; font-family: var(--said-font); font-weight: 600; font-size: 34px; line-height: 1.15; letter-spacing: -0.01em; color: var(--title); }
+.ip-title:focus { outline: none; }
+.ip-state { --tone: var(--product); flex: none; padding: 3px 11px; border: 1px solid color-mix(in srgb, var(--tone) 60%, transparent); border-radius: 999px; font: 600 12px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tone); }
+.ip-state.tone-week { --tone: var(--week); } .ip-state.tone-month { --tone: var(--month); } .ip-state.tone-quarter { --tone: var(--quarter); }
+.ip-state.tone-later { --tone: var(--later); } .ip-state.tone-done { --tone: var(--done); } .ip-state.blocked { --tone: var(--warn); }
+.ip-close { position: absolute; top: 0; right: 0; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(150, 170, 200, 0.08); color: var(--title); font-size: 16px; }
+.ip-close:hover { border-color: var(--edge); }
+
+.ip-body { display: grid; grid-template-columns: minmax(0, 68ch) minmax(220px, 290px); grid-template-areas: "lede side" "trail side"; grid-template-rows: auto 1fr; column-gap: 56px; justify-content: space-between; }
+.ip-lede { grid-area: lede; margin: 0 0 30px; font-size: 18px; line-height: 1.55; color: var(--title); text-wrap: pretty; }
+.ip-entered { grid-area: trail; min-width: 0; }
+.ip-section { margin: 0 0 14px; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quote); }
+
+/* the trail at reading size: the same component Details shows, set larger */
+.ip-entered .timing { font-size: 15px; padding: 12px 16px; margin-bottom: 20px; }
+.ip-entered ol.timeline { gap: 18px; padding-left: 26px; }
+.ip-entered ol.timeline::before { left: 6px; }
+.ip-entered ol.timeline > li::before { left: -26px; width: 11px; height: 11px; top: 13px; }
+.ip-entered ol.timeline > li.step::before, .ip-entered ol.timeline > li.now::before { top: 6px; }
+.ip-entered .quote.said { padding: 12px 16px 13px; }
+.ip-entered .said-head { font-size: 12px; }
+.ip-entered .quote.said .quote-text { font-size: 20px; line-height: 1.45; }
+.ip-entered .quote.said .quote-where { font-size: 13px; }
+.ip-entered .said-reads { font-size: 13px; margin-left: 16px; }
+.ip-entered .moment.step, .ip-entered .moment.now { font-size: 14px; }
+.ip-entered .step-why { margin-top: 4px; line-height: 1.5; }
+
+.ip-side { grid-area: side; align-self: start; position: sticky; top: 0; display: grid; gap: 20px; padding-left: 24px; border-left: 1px solid var(--line); }
+.ip-rel-head { margin: 0 0 6px; font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.ip-rel.blockers .ip-rel-head { color: var(--warn); }
+.ip-rel ul { display: grid; gap: 6px; }
+.ip-rel button.link { font-size: 15px; line-height: 1.35; }
+.ip-do { display: grid; gap: 14px; }
+.ip-side .opens-line { width: 100%; }
+.ip-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ip-acts button { min-height: 40px; border-radius: 10px; padding: 0 16px; font-weight: 600; }
+.ip-map { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); }
+.ip-map:hover { background: var(--focus); }
+.ip-acts .quiet { background: rgba(150, 170, 200, 0.08); border: 1px solid var(--line); color: var(--title); }
+
+/* a phone and 200%: one column, what it needs and releases between the lede and the trail */
+@container (max-width: 760px) {
+  .ip-page { padding: 18px 16px calc(28px + env(safe-area-inset-bottom)); }
+  .ip-head { padding-right: 50px; padding-bottom: 14px; margin-bottom: 16px; }
+  .ip-title { font-size: 25px; }
+  /* the column's parts join the page's one column: its relations as rows under the lede, its actions after the trail */
+  .ip-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: none; }
+  .ip-lede, .ip-entered, .ip-do { grid-area: auto; }
+  .ip-lede { order: 0; font-size: 16px; margin-bottom: 14px; }
+  .ip-entered { order: 2; }
+  .ip-side { display: contents; }
+  .ip-rel { order: 1; display: grid; grid-template-columns: 6.2em minmax(0, 1fr); align-items: baseline; column-gap: 10px; padding: 2px 0; }
+  .ip-rel-head { margin: 0; }
+  .ip-rel ul { gap: 2px; }
+  .ip-rel:first-child { padding-top: 12px; border-top: 1px solid var(--line); }
+  .ip-rel:has(+ .ip-do) { padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .ip-do { order: 3; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .ip-entered .quote.said .quote-text { font-size: 17px; }
+  .ip-entered .timing { font-size: 14px; }
+  .ip-acts button { flex: 1 1 0; min-height: 44px; }
+}
+@media (pointer: coarse) { .ip-rel button.link { min-height: 44px; } .ip-close { width: 44px; height: 44px; } }
+@media (max-height: 480px) {
+  .ip-page { padding-top: 14px; }
+  .ip-title { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { #item-page { animation: none; } }
