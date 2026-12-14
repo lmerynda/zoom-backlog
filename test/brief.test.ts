@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, HorizonPlan, Item, ProductState, SourceMeta } from '../src/core/types.ts'
 import { Deps } from '../src/core/deps.ts'
-import { brief, count, MAX_ROWS, MOVE_ROWS, moves, moveText, parseVisits, riskText, visit, VISIT_MS } from '../src/brief.ts'
+import { blockedGroups, brief, count, MAX_ROWS, MOVE_ROWS, moves, moveText, parseVisits, riskText, visit, VISIT_MS } from '../src/brief.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
   id, productId: pid, parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -42,12 +42,25 @@ describe('the weekly brief', () => {
     expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops: two commitments in Warehouse Ops can start at once; three wait on it in all.')
     expect(b.follow).toEqual({ target: 'i:slotting', title: 'Design slotting', across: false })
     expect(b.rows).toEqual([
-      { kind: 'risk', text: 'Three This week items are blocked, in one product, and one This month item. They trace back to two items that can start now.', target: 'i:pick' },
+      { kind: 'risk', text: 'Three This week items are blocked, in one product, and one This month item. They trace back to two items that can start now.', target: null },
       { kind: 'move', text: '"Löschen" in Warehouse Ops: one commitment can start at once.', target: 'i:x' },
     ])
     expect(b.risk.week.map(r => r.id)).toEqual(['pick', 'pack', 'other'])
     expect(b.short).toBe('3 blocked this week')
     expect(b.calm).toBe(false)
+  })
+  it('opens the risk, an aggregate, to its whole population by team: as many as it counts, each with what it waits on', () => {
+    // Review 3, flaw 11: the row went to its first weekly item, an arbitrary destination for 11 + 17 commitments.
+    const a = st('a', 'Atlas Ä', { items: [item('a', 'up', { horizon: 'later' }), item('a', 'w1', { blockedBy: ['up'] }), item('a', 'm1', { horizon: 'month', blockedBy: ['b/far'] })] })
+    const b2 = st('b', 'Börse', { items: [item('b', 'far', { title: 'Far ledger', horizon: '2027-Q1' }), item('b', 'w2', { blockedBy: ['far'] }), item('b', 'w3', { blockedBy: ['far', 'a/up'] }), item('b', 'free')] })
+    const r = run([a, b2])
+    expect(r.rows.find(x => x.kind === 'risk')?.target).toBeNull()
+    const g = blockedGroups(r.risk, new Deps([a, b2]))
+    expect(g.map(x => [x.product, x.week, x.month])).toEqual([['Börse', 2, 0], ['Atlas Ä', 1, 1]])
+    expect(g.flatMap(x => x.items).length).toBe(r.risk.week.length + r.risk.month.length)
+    expect(g[0].items.map(x => [x.ref.id, x.waitsOn.map(w => `${w.productId}/${w.id}`)])).toEqual([['w2', ['b/far']], ['w3', ['b/far', 'a/up']]])
+    expect(g[1].items.map(x => x.ref.id)).toEqual(['w1', 'm1'])
+    expect(blockedGroups({ week: [], month: [], moves: 0 }, new Deps([]))).toEqual([])
   })
   it('puts the move that lets the most start at once ahead of the one the most wait on', () => {
     // Astra's Atlas: Harden tokens holds five commitments but frees one; Design slotting holds four and frees three.

@@ -6,6 +6,7 @@ import { brief } from '../brief.ts'
 import { today } from '../core/horizon.ts'
 import { isSample } from '../sample.ts'
 import { goToRow, KIND_WORD, visitSince } from './brief.ts'
+import { populationShown } from './population.ts'
 import { DESK } from './desk.ts'
 import { h, type Ctx } from './dom.ts'
 
@@ -46,7 +47,7 @@ export class BriefBand {
     const bl = this.ctx.backlog
     const date = today(), mine = bl.products.filter(p => !isSample(p.id))
     const b = brief(mine, bl.states, bl.deps, date, visitSince())
-    const key = JSON.stringify([b, date])
+    const key = JSON.stringify([b, date, populationShown()])
     if (key !== this.shownKey) {
       this.shownKey = key
       const go = (target: string) => goToRow(this.ctx, target)
@@ -56,9 +57,12 @@ export class BriefBand {
           h('p', { class: 'bb-day' }, b.follow ? `${day} · Best move today` : day),
           h('p', { class: `bb-head${b.calm ? ' calm' : ''}` }, b.headline),
           b.follow && h('button', { type: 'button', class: 'bb-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => this.ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency')),
-        b.rows.length ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r =>
-          h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-node': r.target, 'data-kind': r.kind, onclick: () => go(r.target) },
-            h('span', { class: 'bb-kind' }, KIND_WORD[r.kind]), h('span', { class: 'bb-text' }, r.text))))) : '')
+        b.rows.length ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r => {
+          const words = [h('span', { class: 'bb-kind' }, KIND_WORD[r.kind]), h('span', { class: 'bb-text' }, r.text)]
+          if (r.target != null) { const to = r.target; return h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-node': to, 'data-kind': r.kind, onclick: () => go(to) }, ...words)) }
+          // The risk is an aggregate: it opens its population in the inspector beside the map (ui/population.ts).
+          return h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-kind': r.kind, 'data-act': 'risk-open', 'aria-expanded': String(populationShown()), onclick: () => this.ctx.population(!populationShown()) }, ...words))
+        })) : '')
     }
     this.el.hidden = !this.applies()
   }

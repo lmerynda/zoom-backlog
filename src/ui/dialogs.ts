@@ -1,10 +1,10 @@
 // Add material, New product and Move product: three small dialogs.
 import type { Product, ProductId, SourceKind } from '../core/types.ts'
 import { bySlot, nextSlot } from '../core/portfolio.ts'
+import { today } from '../core/horizon.ts'
 import { api, ApiError } from '../api.ts'
 import { h } from './dom.ts'
 
-const today = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
 
 function dialog(id: string, title: string, form: HTMLFormElement) {
   const opener = document.activeElement as HTMLElement | null

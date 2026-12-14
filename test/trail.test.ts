@@ -98,6 +98,19 @@ describe('an item trail', () => {
     ])
     expect(t.commitments.filter(c => c.by === 'recorded').map(c => [c.horizon, c.who])).toEqual([['2027-Q1', 'Groomer'], ['week', 'You'], ['week', 'Groomer']])
   })
+  it('dates a recorded commitment on the day its history step shows, in the reader\'s time zone, even near midnight', () => {
+    // Review 3, flaw 10: 2026-12-14T04:19Z was the Recorded row's 14 Dec and the history's 13 Dec in a zone behind UTC.
+    for (const at of ['2026-12-14T04:19:39.137Z', '2026-12-13T23:59:59.999Z', '2026-12-31T23:30:00Z', '2027-01-01T00:10:00+14:00']) {
+      const t = trailOf(state([login], [{ ...change(1, { ops: [{ op: 'item.create', item: { ...login, horizon: '2027-Q1' } }] }), at }]), login)
+      const recorded = t.commitments.find(c => c.by === 'recorded')!, d = new Date(at)
+      expect(dayMonth(recorded.on)).toBe(dayMonth(t.steps[0].at))
+      expect(recorded.on).toBe(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+    }
+  })
+  it('keeps a meeting\'s date as written, whatever the reader\'s time zone', () => {
+    expect(dayMonth('2026-12-14')).toBe('14 Dec')
+    expect(dayMonth('2027-01-01')).toBe('1 Jan')
+  })
 })
 
 describe('referenced by', () => {
