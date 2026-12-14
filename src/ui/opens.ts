@@ -260,8 +260,9 @@ function pick(o: Open, key: string | null) {
   if (key) {
     const node = itemId(key.slice(key.indexOf('/') + 1))
     o.host.ctx.select(node, false)
-    o.foot.querySelector<HTMLElement>('.opens-why h3')?.focus({ preventScroll: true })
-    // The picked card stays in sight above the foot that now explains it (a short window, a phone).
+    o.root.querySelector<HTMLElement>('.opens-why h3')?.focus({ preventScroll: true })
+    // The picked card stays in sight with what explains it: the foot beside a desktop's, its reason under it in a small window.
+    o.content.querySelector<HTMLElement>('.opens-reason')?.scrollIntoView({ block: 'nearest' })
     o.content.querySelector<HTMLElement>('.opens-card.picked')?.scrollIntoView({ block: 'nearest' })
   } else o.host.ctx.select(itemId(o.id), false)
 }
@@ -319,39 +320,66 @@ function labelOne(x: Opens, ss: Stop[]): string {
   return w && r ? `${lead} · ${w} still waiting on more` : lead
 }
 
-/** The foot: the verdict and the actions, or for a selected item why it is ready or waits, with its link as recorded. */
+/**
+ * Where the window cannot hold the item and its release together (a phone, a short window at 200%): one column of
+ * reading (opens.css). There the foot keeps only the actions, the reason for a selected card travels with the card, and
+ * the verdict closes the page (Astra 6.3 review 4, flaw 9: a persistent footer repeated a long explanation of the
+ * release in the room that could show the sentence behind it).
+ */
+const SMALL = '(max-width: 699px), (max-height: 599px)'
+
+/**
+ * The foot: the verdict and the actions, or for a selected item why it is ready or waits, with its link as recorded.
+ * In a small window the why goes under the selected card and the verdict to the end of the page; the foot is actions.
+ */
 function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
   const ctx = o.host.ctx
+  const small = matchMedia(SMALL).matches
   const exit = h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-exit', onclick: () => closeOpens() }, 'Exit', h('kbd', null, 'Esc'))
-  if (picked) {
-    const d = picked.dep
-    // The link the selected item waits on through, as the log recorded it: the change that made it wait, and why.
-    const names = (w: Dep, b: Dep) => ctx.backlog.deps.standing(w.st.product.id, w.it.id).named.some(n => depKey(n) === depKey(b))
-    const via = picked.tier > 0 ? [focal, ...x.after.map(s => s.dep)].find(b => names(d, b))
-      : [...x.before.map(s => s.dep), focal].find(w => names(w, d))
-    const rec = via ? (picked.tier > 0 ? linkRecord(d.st, d.it.id, refTo(d.st.product.id, { productId: via.st.product.id, id: via.it.id }))
-      : linkRecord(via.st, via.it.id, refTo(via.st.product.id, { productId: d.st.product.id, id: d.it.id }))) : null
-    o.foot.replaceChildren(h('div', { class: 'opens-why', 'data-act': 'opens-why' },
-      h('div', { class: 'opens-why-top' },
-        h('h3', { tabindex: -1 }, d.it.title),
-        h('span', { class: 'muted' }, `${d.st.product.name} · ${horizonName(d.it.horizon)}`)),
-      h('p', { class: 'opens-why-words' }, whyWords(x, picked)),
-      rec ? h('p', { class: 'opens-record' }, h('span', { class: 'step-label' }, rec.actor === 'groomer' ? 'Linked by the groomer' : 'Linked by you'), ` ${dayMonth(rec.at)} · “${rec.reason}”`) : null),
-      h('div', { class: 'opens-actions' },
-        h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
-        h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
-        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it.id)) }, 'Show on map')))
+  if (picked && small) {
+    const why = reason(o, x, focal, picked)
+    const at = o.content.querySelector<HTMLElement>('.opens-card.picked'), row = at?.closest<HTMLElement>('.opens-row')
+    // Under the card itself where the cards stand in one column (a phone), else under the row that holds it.
+    if (at && row) (getComputedStyle(row).flexDirection === 'column' ? at : row).after(why)
+  } else if (picked) {
+    o.foot.replaceChildren(...reason(o, x, focal, picked).children)
+    // The way out stays where it was, a card picked or not (Astra 6.3 review 4, acceptance test 7).
+    o.foot.querySelector('.opens-actions')!.append(exit)
     return
   }
   // Mark done as the completion policy allows (core/finish.ts): the forecast becomes what is, in place, with Undo.
   // An item that still waits on open work offers only Mark done anyway, which names what it goes past first.
   const finish = x.finished ? null : finishControl(ctx, ctx.backlog.deps, focal, c => { if (c && open === o) { o.done = { pid: focal.st.product.id, seq: c.seq }; refreshOpens() } }, 'opens')
+  const verdict = h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x))
+  if (small) o.content.append(verdict)
   o.foot.replaceChildren(
-    h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x)),
+    small ? '' : verdict,
     h('div', { class: 'opens-actions' },
       finish,
       x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
       exit))
+}
+
+/** Why selected item `picked` is ready or waits, with its link as the log recorded it, and where to go from it. */
+function reason(o: Open, x: Opens, focal: Dep, picked: Stop): HTMLElement {
+  const ctx = o.host.ctx, d = picked.dep
+  // The link the selected item waits on through, as the log recorded it: the change that made it wait, and why.
+  const names = (w: Dep, b: Dep) => ctx.backlog.deps.standing(w.st.product.id, w.it.id).named.some(n => depKey(n) === depKey(b))
+  const via = picked.tier > 0 ? [focal, ...x.after.map(s => s.dep)].find(b => names(d, b))
+    : [...x.before.map(s => s.dep), focal].find(w => names(w, d))
+  const rec = via ? (picked.tier > 0 ? linkRecord(d.st, d.it.id, refTo(d.st.product.id, { productId: via.st.product.id, id: via.it.id }))
+    : linkRecord(via.st, via.it.id, refTo(via.st.product.id, { productId: d.st.product.id, id: d.it.id }))) : null
+  return h('div', { class: 'opens-reason' },
+    h('div', { class: 'opens-why', 'data-act': 'opens-why' },
+      h('div', { class: 'opens-why-top' },
+        h('h3', { tabindex: -1 }, d.it.title),
+        h('span', { class: 'muted' }, `${d.st.product.name} · ${horizonName(d.it.horizon)}`)),
+      h('p', { class: 'opens-why-words' }, whyWords(x, picked)),
+      rec ? h('p', { class: 'opens-record' }, h('span', { class: 'step-label' }, rec.actor === 'groomer' ? 'Linked by the groomer' : 'Linked by you'), ` ${dayMonth(rec.at)} · “${rec.reason}”`) : null),
+    h('div', { class: 'opens-actions' },
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
+      h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it.id)) }, 'Show on map')))
 }
 
 /** The thin routes between the cards, drawn from where the layout put them; none where cards stand in one column. */

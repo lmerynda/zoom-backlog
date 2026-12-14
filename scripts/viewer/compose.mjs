@@ -86,7 +86,8 @@ export default async function (t) {
   // ----- 200% -----
   {
     const page = await t.open('z200')
-    t.check('compose z200: no brief band over a 200% map', await page.evaluate(() => document.getElementById('brief-band').hidden))
+    // The recommendation is on the opening map with its invitation; the brief's other rows stay in Details (r5-continuity).
+    t.check('compose z200: the brief band over a 200% map states the recommendation alone', await page.evaluate(() => { const b = document.getElementById('brief-band'); return !b.hidden && b.classList.contains('compact') && !b.querySelector('.bb-rows') && !!b.querySelector('.bb-head')?.textContent }))
     await t.dive(page, 'p:harbor')
     t.check('compose z200: a double-click on a product lands on the product', (await t.here(page)).at(-1) === 'p:harbor', (await t.here(page)).join(' > '))
     await t.shot(page, 'compose-z200-product')
