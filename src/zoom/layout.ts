@@ -303,14 +303,21 @@ export const READ_NAME_PX = 16
 const VOWEL = /[aeiouyàáâäãåæèéêëìíîïòóôöõøœùúûüý]/i
 
 /**
+ * The fewest letters a word must have to be broken over two lines (hyphenParts). A shorter word is never broken: its name
+ * steps down a size until it fits whole (render.ts nameFit), as "everyw-here" and "dash-boards" read as broken names
+ * (Astra 6.3 review 3, flaw 12); only a long compound ("Reconciliation", "Internationalization") breaks.
+ */
+export const BREAK_LETTERS = 12
+
+/**
  * A word of letters wider than its line (`fits` says whether a piece fits it) in pieces that do, each but the last
  * ending in a hyphen, every piece three letters or more, broken between two consonants where the line's second half has
- * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is not all
- * letters or no piece of three letters and a hyphen fits: the line then cuts it.
+ * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is shorter than
+ * BREAK_LETTERS, not all letters, or no piece of three letters and a hyphen fits: the line then cuts it.
  */
 export function hyphenParts(word: string, fits: (s: string) => boolean): string[] {
   const ch = [...word]
-  if (!/^\p{L}+$/u.test(word) || ch.length < 6 || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
+  if (!/^\p{L}+$/u.test(word) || ch.length < BREAK_LETTERS || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
   const out: string[] = []
   let rest = ch
   while (!fits(rest.join('')) && rest.length >= 6) {

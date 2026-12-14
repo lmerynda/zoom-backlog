@@ -129,7 +129,16 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
 1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
    symbol n mod 16 and accent n mod 7, so neither changes on a move or a rename), its week goal, its This week items
    waiting on open work ("2 blocked", saffron), and, quietly in lilac, how much material is not yet groomed
-   ("1 new source") or that its week plan has ended. Each product keeps its **slot** (`products.json`): slot s sits in
+   ("1 new source") or that its week plan has ended. Its face is the portfolio's own representation, not a small copy of
+   the product (Astra 6.3 review 3, proposal A, flaw 5): no lifetime progress bar and no outline (its band and frame come
+   in as it opens), and under its name and goal at most two **status lines** (render.ts productStatus), its phrases by
+   priority: what is blocked (saffron), what the best move frees ("Design slotting frees 3") or lets start here ("1 could
+   start", mint, after a hollow ring: a release that waits on one thing), new material or an ended plan, then how much is
+   done (dim). Each phrase takes its longest form that fits the line it lands on, else the next line, else is left out, so
+   no two phrases ever share a place (13 products at 1440 drew "2 blocked" across "1 new source" on 129 x 81 px cards).
+   The best move (brief.ts moves, the headline's) is drawn into the geography (`zoom/atlas.ts`, rank 5): a dashed mint
+   route along the grid's gutters from its product to each product it frees work in, under the faces and never across
+   one, while the portfolio is the view. Each product keeps its **slot** (`products.json`): slot s sits in
    column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
    keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
    new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
@@ -185,7 +194,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines,
    five on a desktop), its bar and its foot need, never cut: on a desktop at the size the product's landing draws them
    (its names' 11 or 12 px floor where 23 units is smaller there), and a word wider than its line breaks where the
-   line ends with a hyphen ("Reconci-" over "liation"), never cut with "…". Each column is as tall as its own cards (an empty one a card's room). A
+   line ends with a hyphen ("Reconci-" over "liation"), never cut with "…"; only a word of twelve letters or more
+   (`BREAK_LETTERS`): a shorter one is never broken, its name stepping down a size to hold it whole (Astra 6.3 review 3,
+   flaw 12: "everyw-here"). Each column is as tall as its own cards (an empty one a card's room). A
    column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
@@ -193,7 +204,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
    sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
-4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
+4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items
+   also sit in other horizons shows the whole epic (Astra 6.3 review 3, rank 9): beside or under its cards, in its body's
+   spare room, the rest of it grouped by horizon in time order under that horizon's icon and name ("This month · 1"), each
+   item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere); where
+   the body has no room for it at 15 px (a phone, 200%), the foot's horizons say it. A closed epic whose name has stopped
+   growing at the type scale lists its items under its summary, and a closed item says its summary: a card changes what
+   it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
    edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
    that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
@@ -501,7 +518,11 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   names (semibold) and words, IBM Plex Mono for dates, change numbers and transcript line numbers, Source Serif 4 for
   what a person said: quotes on an open item and in Details, and the whole transcript in the reader, at a reading
   measure of about 70 characters, so the deepest zoom reads as a person speaking. The map waits for the faces before it
-  lays out its first frame, so every measurement is of the face it draws.
+  lays out its first frame, so every measurement is of the face it draws. One screen type scale (`fonts.ts TYPE`, Astra
+  6.3 review 3, rank 4): whatever the zoom, the product's name over its timeline and an open item's own name are at most 30 px, a column's or an open
+  epic's heading and a year on the axis 24, a closed card's name 20, a goal 20, dates and notes 15; past them a card grows
+  its room, not its words. An open container (the product's frame, a column, Done, an open epic) is a tray with a band and
+  no outline; only closed cards, the things acted on, keep their hairline.
 - Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
   (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
@@ -516,8 +537,8 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   brightens to the ink of names and thickens a little, then eases back over three seconds, never a glow round the card.
   An empty column a change created arrives quietly. A change made elsewhere (the groomer's, another tab's) then leaves a
   small bright dot on the card's corner until you select the card or go into it, in this tab. Its row in Changes lights
-  with a bright edge at its left and a faint wash for three seconds. Products and epics carry a progress bar of their
-  finished work.
+  with a bright edge at its left and a faint wash for three seconds. Epics, and a product once opened, carry a progress
+  bar of their finished work; on the portfolio a product says it in words, in one form ("3 of 48 done").
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
 - On a desktop the dock is an **inspector** (`ui/inspector.ts`, Astra 6.3 review 2 proposal B): it stands beside the map
@@ -582,7 +603,9 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
 - Short or narrow screens (phones, 200% zoom, below 600 px tall): no minimap, and the breadcrumbs keep the last two
   names on one line, a long one ending in "…", and fold the rest into "…". The map's fits leave out a dock laid over
   the whole map (a phone's full or dragged sheet, a 200% pane: `dockOverMap`).
-- First visit: one line over the stage says how to zoom, dive and find the keys. It stays until the map is zoomed (a
+- First visit: one line over the stage says how to zoom, dive and find the keys: on a desktop at the map's foot between
+  the minimap and the map buttons, under the portfolio's last row, so every product's name reads the moment the map opens
+  (Astra 6.3 review 3, flaw 6); on a phone docked over the map's top. It stays until the map is zoomed (a
   wheel or a pinch over it, a double-click or double tap, + or -, Enter) or its own close is used, never going on an
   unrelated click or key (Astra 6.3 proposal J). The gestures after it are taught when each becomes useful, once each,
   in the same place (`src/ui/teach.ts`, localStorage `zb.taught`): the first card selected that can be gone into ("Double-click

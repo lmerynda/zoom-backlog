@@ -19,6 +19,15 @@ export const FACES = {
 } as const
 export type FaceName = keyof typeof FACES
 
+/**
+ * The map's screen type scale (Astra 6.3 review 3, rank 4 and flaw 12): the most each role is ever drawn at on screen, in
+ * CSS px, whatever the zoom. The camera decides how much is shown, never how large a heading is: past these sizes a card
+ * grows its room, not its words, and fills that room with more of what it holds (render.ts face). `place` is the name of
+ * the product the view is in, `band` a column's or an open epic's heading, `name` a closed card's name, `goal` a plan's
+ * goal, `meta` dates, counts and tallies.
+ */
+export const TYPE = { place: 30, band: 24, name: 20, goal: 20, meta: 15 } as const
+
 /** A CSS font shorthand for one of the map's faces at `px`. */
 export const faceFont = (f: FaceName, px: number) => `${FACES[f].weight} ${px}px ${FACES[f].family}`
 
