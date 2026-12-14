@@ -113,7 +113,7 @@ function itemLink(ctx: Ctx, st: ProductState, ref: string) {
   if (!other || !it) return h('span', { class: 'muted' }, ref)
   const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
   const foreign = other.product.id !== st.product.id
-  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${t.id}`) },
+  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.step(`i:${t.id}`) },
     foreign ? h('span', { class: 'link-product' }, `${other.product.name}: `) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 

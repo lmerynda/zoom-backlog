@@ -66,5 +66,11 @@
   button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
+- **Investigation step**: a go-to that follows a reference rather than the map's nesting: a link's chip or row, a
+  citation's Open on map, a route's destination, a search pick. It keeps the **investigation** it left (the place and
+  selection, the route or forecast up, the reader's line, the pane in front) on the history entry it leaves: one Back
+  returns to all of it, Back named for it meanwhile ("Back to Design slotting preview"), and one Forward returns to where
+  the step went (`src/zoom/places.ts`, `src/ui/inquiry.ts`). Moving about the map itself (going in, out, across) is
+  **travel**, and Back climbs.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view
   rests, a selection outside the place's column (or product) is let go, and the address is written from both.

@@ -1,0 +1,98 @@
+// An investigation, as history keeps it (Astra 6.3 review 3, rank 1, flaws 2 and 3, barriers 1 and 10). The view is a
+// history entry's own; this is the rest of what was being looked at when an investigation step left it: the route up
+// (What opens up? and the card picked in it, or Follow blockers, with the place it was opened over), the reader's line
+// and the pane in front. A step (a link's chip, a citation's Open on map, a route's destination, a search pick) takes it
+// before putting the route and the reader away; Back puts it back, and Back is named for it while it is the way back
+// ("Back to Design slotting preview"). Arriving at an entry by Back or Forward shows that entry's investigation and no
+// other: a route or reader left up belongs to the entry left.
+import type { Inquiry } from '../zoom/places.ts'
+import type { View } from '../zoom/logic.ts'
+import type { Lit } from './dom.ts'
+import { opensOn, opensPick } from './opens.ts'
+import { followOn } from './follow.ts'
+import { endScene, sceneNow } from './stage.ts'
+import { pane, setPane, type Pane, type Snap } from './layout.ts'
+
+/** Where a route scene was entered from: the view, the phone sheet's height and the pane its Exit returns to. */
+export interface SceneFrom { view: View; sheet: Snap | null; pane: Pane }
+
+export interface InquiryHost {
+  /** The reader's line as the address says it (#cite=…), null with the reader shut. */
+  cite(): string | null
+  /** Opens the reader at the line a #cite=… names. */
+  readAt(cite: string): void
+  closeReader(): void
+  /** The title of card `node`, null where it is not on the map. */
+  title(node: string | null): string | null
+  /** The selection, else the place: the card an investigation without a route is on (null the portfolio). */
+  focus(): string | null
+  /** Where the route up was entered from, as the stage noted it; set to put a route back over the place it was opened on. */
+  sceneFrom: SceneFrom | null
+  opens(node: string): void
+  follow(node: string): void
+  /** The footprint pinned on the map, null where none is. */
+  pinned(): Lit | null
+  /** Pins footprint `lit` on the map; null puts away one pinned (it belongs to the entry left). */
+  pin(lit: Lit | null): void
+}
+
+/**
+ * Back, named for the investigation it returns to while it is a step's way back: "Back to Design slotting preview" in a
+ * toolbar, the name alone under the chevron of a phone's bottom bar (style.css). Plain Back otherwise.
+ */
+export function backNamed(b: HTMLElement, name: string | null) {
+  if ((b.dataset.to ?? null) === name) return
+  if (name) {
+    b.dataset.to = name
+    const word = document.createElement('span'), to = document.createElement('span')
+    word.className = 'back-word'; word.textContent = 'Back to '
+    to.className = 'back-name'; to.textContent = name
+    b.replaceChildren(word, to)
+    b.title = `Back to ${name} (Backspace or Alt+Left)`
+    b.setAttribute('aria-label', `Back to ${name}`)
+  } else {
+    delete b.dataset.to
+    b.textContent = 'Back'
+    b.title = 'Back (Backspace or Alt+Left)'
+    b.removeAttribute('aria-label')
+  }
+}
+
+/** What is being investigated now. */
+export function inquiryNow(host: InquiryHost): Inquiry {
+  const o = opensOn(), f = followOn(), cite = host.cite() ?? undefined
+  const r = o ?? f, title = r ? host.title(r.node) : null
+  const from = host.sceneFrom
+  const route = r && from ? { kind: o ? 'opens' as const : 'follow' as const, node: r.node, picked: o?.picked ?? null, from } : undefined
+  // The portfolio with nothing up is no investigation to name: Back is plain Back there.
+  const name = r && title ? (o ? `${title} preview` : `${title} blockers`) : host.title(host.focus()) ?? ''
+  const inq: Inquiry = { name, pane: pane() }
+  if (route) inq.route = route
+  if (cite) inq.cite = cite
+  const lit = host.pinned()
+  if (lit) inq.lit = lit
+  return inq
+}
+
+/** Before a step: the route and the reader go, the view left to the step. */
+export function putAway(host: InquiryHost) {
+  if (sceneNow() === 'route') endScene(true)
+  if (host.cite() != null) host.closeReader()
+}
+
+/** Arrived at an entry by Back or Forward: its investigation (`inq`) is put back, and only it. */
+export function putBack(host: InquiryHost, inq: Inquiry | null) {
+  const r = inq?.route, up = opensOn() ?? followOn()
+  const same = !!r && !!up && up.node === r.node && (r.kind === 'opens') === !!opensOn()
+  if (sceneNow() === 'route' && !same) endScene(true)
+  if (host.cite() != null && host.cite() !== inq?.cite) host.closeReader()
+  if (!inq) return
+  if (inq.lit || host.pinned()) host.pin(inq.lit ?? null)
+  if (r) {
+    if (!same) { if (r.kind === 'opens') host.opens(r.node); else host.follow(r.node) }
+    // Its Exit returns to the place it was opened over, not to where Back put the view.
+    host.sceneFrom = r.from as SceneFrom
+    if (r.picked) opensPick(r.picked)
+  } else if (inq.pane !== pane()) setPane(inq.pane as Pane)
+  if (inq.cite && inq.cite !== host.cite()) host.readAt(inq.cite)
+}

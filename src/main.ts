@@ -39,6 +39,7 @@ import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
 import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
+import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
@@ -193,7 +194,7 @@ class App implements Ctx {
       const r = this.renderer, t = this.backlog.tree, k = t.byId.get(node)
       return k != null && k > 0 && r.inner(t.parent[k]) > 0.5 ? r.screenRect(k) : null
     }
-    this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.fly(node) })
+    this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.step(node) })
     this.unlocker = new UnlockMoment({ stage: this.stageEl, rect: node => this.drawnAt(node), icon: node => this.renderer.iconRect(node), go: node => this.showCard(node) })
     this.passWatch = new PassWatch(this.stageEl, pid => this.model.products.find(p => p.id === pid)?.name ?? pid, (pid, seqs) => this.replay(pid, seqs), r => this.passEnded(r))
     voice('notice', () => hushLive())
@@ -222,7 +223,9 @@ class App implements Ctx {
       const i = here ? this.backlog.tree.byId.get(here) : 0
       return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
-    this.places.onGo = v => this.goView(v)
+    // Another entry: its view, then its investigation and only it (ui/inquiry.ts); a step up's return keeps what is up.
+    this.places.onGo = (v, inquiry) => { this.goView(v); if (inquiry !== undefined) putBack(this.inq, inquiry) }
+    this.places.inquire = () => inquiryNow(this.inq)
     // One stage (ui/stage.ts): a route or history takes the map; the sheet or pane over it gives way and comes back after,
     // and leaving returns to the view it was entered from.
     stageHost({
@@ -970,6 +973,40 @@ class App implements Ctx {
     if (!this.details.contains(document.activeElement)) this.canvas.focus({ preventScroll: true })
   }
 
+  /**
+   * Follows a reference to card `nodeId` (a link's chip or row, a citation's Open on map, a route's destination, a search
+   * pick) as an investigation step: what was being investigated (`inquiry`, taken before the caller put anything away) is
+   * kept on the entry left, the route and reader go, and one Back puts them back (ui/inquiry.ts).
+   */
+  step(nodeId: string, inquiry = inquiryNow(this.inq)) {
+    putAway(this.inq)
+    this.places.step(inquiry)
+    this.fly(nodeId)
+    // Flown with no new entry (its card was the place already), the step is taken back; a Done unfolding first records it.
+    if (this.backlog.tree.byId.has(nodeId)) this.places.step(null)
+  }
+
+  /** The parts of an investigation, as history takes and puts them back (ui/inquiry.ts). */
+  private readonly inq: InquiryHost = (app => ({
+    // The reader's own line, not the address's: Back and Forward have changed the address before they ask.
+    cite: () => (app.reader.hidden ? null : app.readerCite),
+    readAt: cite => { const c = readCite(cite); if (c && app.backlog.states.has(c.productId)) void app.openReader(c.productId, { sourceId: c.sourceId, from: c.from, to: c.to, quote: '' }) },
+    closeReader: () => app.closeReader(),
+    title: node => { const i = node ? app.backlog.tree.byId.get(node) : undefined; return i != null && i > 0 ? app.backlog.data[i].title : null },
+    // Previewing a search result moved the selection: the investigation is where the preview began.
+    focus: () => {
+      if (app.peekFrom) return app.peekFrom.selected ?? app.peekFrom.here ?? null
+      const i = app.renderer.selected > 0 ? app.renderer.selected : app.where().at(-1)!
+      return i > 0 ? app.backlog.data[i].id : null
+    },
+    get sceneFrom() { return app.sceneFrom },
+    set sceneFrom(f) { app.sceneFrom = f },
+    opens: node => app.opens(node),
+    follow: node => app.follow(node),
+    pinned: () => (litNow()?.pinned ? litNow() : null),
+    pin: lit => app.light(lit),
+  }))(this)
+
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
   planGo(nodeId: string) {
     if (!this.backlog.tree.byId.has(nodeId)) return
@@ -1009,7 +1046,7 @@ class App implements Ctx {
       backlog: () => this.findable(),
       here: () => this.contextProduct(),
       phone: () => matchMedia(PHONE).matches,
-      go: id => { this.fly(id); this.peekFrom = null },
+      go: id => { this.step(id); this.peekFrom = null },
       read: (pid, sid, ev, found) => void this.showSource(pid, sid, ev ? [ev] : [], found ? 'Found' : 'Cited', null),
       change: (pid, seq) => this.showChangeRow(pid, seq),
       peek: (id, top) => {
@@ -1048,6 +1085,8 @@ class App implements Ctx {
         this.citeAddress(productId, sourceId, line)
       },
       openOnMap: (ref, line) => {
+        // Taken before the reader and the route go: Back returns to them, at this line (ui/inquiry.ts).
+        const inquiry = inquiryNow(this.inq)
         const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
         this.closeReader()
         // The map comes forward from under What opens up? too: the line's cards are what was asked for.
@@ -1055,7 +1094,7 @@ class App implements Ctx {
         // On the map, whatever pane the reader was opened from (a phone's Plan, a 200% pane).
         setPane('map')
         this.light(lineLit(productId, title, line, refs, true))
-        this.fly(ref.node)
+        this.step(ref.node, inquiry)
       },
       linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
       returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
@@ -1084,10 +1123,15 @@ class App implements Ctx {
    */
   private citeAddress(productId: ProductId, sourceId: string, from: number | null, to = from) {
     const hash = from != null ? citeHash(productId, { sourceId, from, to: to ?? from }) : ''
+    this.readerCite = hash
     if (location.hash !== hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
   }
 
+  /** The line the reader shows, as its #cite=… ('' with none). */
+  private readerCite = ''
+
   closeReader() {
+    this.readerCite = ''
     if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
     // What a line lit while it was read goes with the reader, unless it was opened on the map.
     if (litNow() && !litNow()!.pinned) this.light(null)
@@ -1669,6 +1713,7 @@ class App implements Ctx {
     if (this.places) {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack(this.view().here ?? null) && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
+      backNamed($('btn-back'), this.places.backName)
     }
     // Fit says what it will show: the product the view is in, or everything. Off the map (a phone's grip row, the
     // toolbar) its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; in
@@ -3557,6 +3602,12 @@ class App implements Ctx {
       else if (this.renderer.selected > 0) this.select(null)
       else this.goUp()
       e.preventDefault()
+      return
+    }
+    // Back and Forward move on from the reader too: Back put it back with the investigation it was open in (ui/inquiry.ts).
+    if (inDialog && !document.querySelector('dialog[open]') && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      if (e.key === 'ArrowLeft') this.goBack(); else this.places.forward()
       return
     }
     if (inDialog) return

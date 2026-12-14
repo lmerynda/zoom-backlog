@@ -606,7 +606,24 @@ by a go-to elsewhere (a route's named destination), leaves the view to it. The r
 back into it. Three live voices speak over the map, loudest first: a first plan's story, the pass chip, a groomer's
 single change; a louder one puts the quieter away and a quieter one waits while it speaks. A pass's first change is
 its own notice, with Show; from its second the chip speaks for the pass and its changes say nothing more. None speaks
-over history. Back and Forward land on the card they name: a view is
+over history. A scene replacing another (Follow blockers' What opens up across teams) takes the surface over as it
+is: nothing the first was entered over comes forward between them, and its own Exit returns to where the first was
+entered from (Astra 6.3 review 3, flaw 4: at 200% Details had come back over the new composition).
+
+History holds investigations, not camera positions (Astra 6.3 review 3, rank 1, flaws 2 and 3, barriers 1 and 10).
+Moving about the map (in, out, across, the minimap) is travel, and Back from travel climbs: to the last place of the
+visit shallower than this one, never down again into one stepped out of, spent at the portfolio
+(`src/zoom/places.ts` backTarget). A go-to that follows a
+reference is an **investigation step**: a link's chip or Details row, a citation's Open on map, a route's destination,
+a search pick (`step`, `src/ui/inquiry.ts`). It takes what was being investigated before it puts anything away (the
+route or forecast up with the card picked in it and the place it was opened over, the reader's line, the pane in
+front) and keeps it on the entry it leaves. From the step's destination one Back returns to that entry and puts all of
+it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
+ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
+phone the name under its chevron). An entry a step left or arrived at is never passed over by a climbing Back, and one
+Forward returns to the entry the last Back left, however many it passed over. Arriving at an entry by Back or Forward
+shows that entry's investigation and no other: a route or reader left up belongs to the entry left, and a footprint a
+step pinned belongs to its destination. Back and Forward land on the card they name: a view is
 saved in the layout its place is read in (an epic read by width is laid out open round its items), and a go-to shows
 that layout before the view is applied (390: Forward to an open item had left it 930 px down an 844 px screen).
 Checked as a model before it was built (TLA+, rules: the route owns the map, history is read only and quiet, the story

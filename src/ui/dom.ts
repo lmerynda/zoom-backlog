@@ -42,6 +42,11 @@ export interface Ctx {
   /** After the user moved a card (a move, Mark done, Reopen): selects it and shows it where it went, keeping the zoom where it can. */
   followMove(nodeId: string): void
   fly(nodeId: string): void
+  /**
+   * Follows a reference to card `nodeId` (a link, a route's destination) as an investigation step: the route and reader
+   * up are put away, and one Back returns to them as they were (zoom/places.ts Inquiry).
+   */
+  step(nodeId: string): void
   /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
   leave(nodeId: string): () => void
   /** Opens the reader at a quote's lines; `from`, the quote it was opened from: the cited line opens where that quote was. */
