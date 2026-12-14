@@ -242,7 +242,8 @@ class App implements Ctx {
     this.places.onGo = (v, inquiry) => {
       this.goView(v)
       // Putting a route back opens it without a new entry: the entry arrived at is its own.
-      if (inquiry !== undefined) { this.restoring = true; try { putBack(this.inq, inquiry) } finally { this.restoring = false } }
+      const keepPane = this.leftRouteIn; this.leftRouteIn = null
+      if (inquiry !== undefined) { this.restoring = true; try { putBack(this.inq, inquiry && keepPane ? { ...inquiry, pane: keepPane } : inquiry) } finally { this.restoring = false } }
     }
     this.places.inquire = () => inquiryNow(this.inq)
     // One stage (ui/stage.ts): a route or history takes the map; the sheet or pane over it gives way and comes back after,
@@ -264,7 +265,8 @@ class App implements Ctx {
         if (f.sheet) snapSheet(f.sheet)
         if (f.pane !== 'map' && f.pane !== pane()) setPane(f.pane)
         // Its own Exit on the entry its opening added is Back: Forward opens it again.
-        if (!keep && !this.places.leaveRoute()) this.goView(f.view)
+        // Leaving a route peels only the route: a pane opened over it stays (Escape goes one layer at a time).
+        if (!keep) { this.leftRouteIn = pane(); if (!this.places.leaveRoute()) { this.leftRouteIn = null; this.goView(f.view) } }
       },
     })
     onScene(s => {
@@ -1559,6 +1561,9 @@ class App implements Ctx {
 
   /** Putting an entry's investigation back (Back, Forward): a route it opens is no new entry. */
   private restoring = false
+
+  /** The pane up when a route was left by its own Exit: the Back that leaving is keeps it. */
+  private leftRouteIn: Pane | null = null
 
   /**
    * What opens up? (ui/opens.ts) for item card `nodeId`: a composition over the receded map, which never moves; the item
