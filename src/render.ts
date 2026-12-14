@@ -41,6 +41,10 @@ const OPEN_A = 105, OPEN_B = 165
  * A desktop product's open band (leadBand), in its timeline's units: its padding, name, tally, the gap under a line, its
  * vision, the air before its plans, a plan's label and its goal. model.ts DESK_BAND_UNITS is the height they need.
  */
+/** The least a desktop product band's words (leadBand) are drawn at, CSS px. */
+const LEAD_FLOOR_PX = 12
+/** The least a folded Done's list of what was finished (drawTimeline) is drawn at, CSS px. */
+const DONE_NOTE_PX = 12
 const LEAD = { pad: 16, name: 44, tally: 24, gap: 5, vision: 25, air: 14, label: 24, goal: 31 }
 /** A closed face's name in its card's units, by kind (face): the size the name caps (nameCap) scale the face by. */
 const NAME_UNITS: Record<string, number> = { root: 30, product: 30, horizon: 26, done: 26, epic: 23, item: 23 }
@@ -761,7 +765,9 @@ export class Renderer {
     const n = this.tree.nodes[i]
     if (n.timeline !== 'block' || !n.size || !d.lead) return false
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
-    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = LEAD.tally * u
+    // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
+    const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
+    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = at(LEAD.tally)
     const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
     titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
@@ -769,17 +775,19 @@ export class Renderer {
     const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
     this.text(i, 'hfoot', tallyNote, { ...base, size: tally, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: top + (name - tally) * 0.8, right: true, lx: LW - 9, wrap: LW / 2 })
     let y = top + name * 1.2 + LEAD.gap * u
-    this.text(i, 'hvision', d.lead.vision, { ...base, size: LEAD.vision * u, color: COLORS.body, ly: y, lx: 9, wrap: LW - 18, maxLines: 1, whole: true })
-    y += LEAD.vision * 1.3 * u + LEAD.air * u
+    const vs = at(LEAD.vision)
+    this.text(i, 'hvision', d.lead.vision, { ...base, size: vs, color: COLORS.body, ly: y, lx: 9, wrap: LW - 18, maxLines: 1, whole: true })
+    y += vs * 1.3 + LEAD.air * u
     const plans = d.lead.plans, gutter = 40 * u, colW = (LW - 18 - gutter * (plans.length - 1)) / Math.max(1, plans.length)
     plans.forEach((p, k) => {
-      const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = LEAD.label * u
+      const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = at(LEAD.label)
       this.text(i, `hplan${k}`, label, { ...base, size: ls, bold: true, color: COLORS[p.horizon], ly: y, lx, wrap: colW, maxLines: 1, whole: true })
       const lw = (this.width(label, true) * ls) / FONT_PX + 12 * u
       this.text(i, `hwhen${k}`, p.when, { ...base, size: ls, face: 'mono', color: p.ended ? staleColor : COLORS.dim, ly: y + ls * 0.06, lx: lx + lw, wrap: colW - lw, maxLines: 1, whole: true })
       // The goal whole: one line at its size, else two, else smaller until it fits its two lines.
-      let gs = LEAD.goal * u
-      while (gs > LEAD.goal * u * 0.72 && this.fitsLines(p.goal, gs, colW) > 2) gs -= LEAD.goal * u * 0.04
+      const g0 = at(LEAD.goal), least = Math.max(g0 * 0.72, LEAD_FLOOR_PX / o.k)
+      let gs = g0
+      while (gs > least && this.fitsLines(p.goal, gs, colW) > 2) gs = Math.max(least, gs - g0 * 0.04)
       this.text(i, `hgoal${k}`, p.goal, { ...base, size: gs, color: p.ended ? COLORS.body : COLORS.title, ly: y + ls * 1.2 + LEAD.gap * u, lx, wrap: colW, maxLines: 2, whole: true })
     })
     return true
@@ -3012,9 +3020,13 @@ export class Renderer {
       for (const c of t.children[p]) {
         const dd = this.data[c]
         if (dd.kind !== 'done' || t.children[c].length) continue
-        const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch, size = 20
-        // Each name whole, on up to two lines, while they fit with a line left for how many more.
-        const names = dd.summary.split('\n').filter(Boolean), room = Math.floor((ch - band - 24) / (size * 1.2))
+        const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch
+        // At 20 units, and never under DONE_NOTE_PX (1440 Harbor drew it at 9.4 px, under its floor: so not at all).
+        const size = Math.max(20, Math.ceil((DONE_NOTE_PX / kc) * 4) / 4)
+        // Each name whole, on up to two lines, while they fit with a line left for how many more, over the card's own foot
+        // ("1 item finished") where that is drawn.
+        const foot = this.footOf.get(c), above = foot ? (foot[1] - r[1]) / kc - 6 : ch - 12
+        const names = dd.summary.split('\n').filter(Boolean), room = Math.floor((above - band - 12) / (size * 1.2))
         const lines: string[] = []
         let n = 0
         for (const s of names) {

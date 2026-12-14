@@ -10,7 +10,7 @@ import { markOf } from './symbols.ts'
 import { isSample } from './sample.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf, sharedEnds } from './core/horizon.ts'
-import { AT_UNITS, AXIS_CARD_PX, AXIS_CARD_W, cardWidth, deskCardHeight, deskType, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
+import { AT_UNITS, AXIS_CARD_PX, AXIS_CARD_W, cardWidth, deskCardHeight, deskType, DONE_ROOM, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
 import type { Tone } from './palette.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
@@ -295,7 +295,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const doneHeights = shelved.map(it => doneOf(it)?.size[1] ?? ROW_H)
       return slots.map((s, k): [number, number] => {
         if (s.kind === 'gap') return [GAP_W, COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
-        if (s.kind === 'done' && !unfolded) return [slotWidth('done', 1, !read), COLUMN_BAND + 2 * STACK_IN + GAP_ROOM]
+        if (s.kind === 'done' && !unfolded) return [slotWidth('done', 1, !read), COLUMN_BAND + 2 * STACK_IN + DONE_ROOM]
         const hs = s.kind === 'done' ? doneHeights : heights[k]
         return stackedSize(slotLanes(s.kind, hs.length, !read), hs, COLUMN_BAND, cardWidth(s.kind))
       })

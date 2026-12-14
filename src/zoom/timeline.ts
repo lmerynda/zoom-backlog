@@ -43,6 +43,8 @@ export function axisYears(slots: Slot[]): { year: number; from: number; to: numb
 export const NOW_CARD_W = 240, AXIS_CARD_W = 190
 /** A gap quarter's width (units): a narrow labelled column, never a card's room, wide enough for "Q2 2027" whole in Plex SemiBold; its body under its band (units). */
 export const GAP_W = 190, GAP_ROOM = 70
+/** A folded Done's body under its band (units): two lines of what was finished at 12 px over its count, where a 1440 product lands at half a unit a px (Harbor's held only its count). */
+export const DONE_ROOM = 130
 /** How many lanes a shelf column (Later, Done) lays its cards in, side by side: a shelf reads across, not down. */
 export const SHELF_LANES = 4
 
