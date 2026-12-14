@@ -42,7 +42,8 @@ import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
 import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
-import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
+import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
+import { setPopulation } from './ui/population.ts'
 import { BriefBand } from './ui/briefband.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
@@ -1619,6 +1620,15 @@ class App implements Ctx {
     return null
   }
 
+  /** The brief's blocked commitments in a desktop's inspector at the portfolio (on), or its products again (ui/population.ts). */
+  population(on: boolean) {
+    setPopulation(on)
+    if (on && !inspectorShown()) toggleInspector()
+    this.refreshPanels()
+    this.briefBand.update(this.where().length === 1)
+    if (on) this.details.querySelector<HTMLElement>('.risk-item')?.focus({ preventScroll: true })
+  }
+
   refreshPanels() {
     const r = this.renderer
     // The trail on the map belongs to the card it was laid out for: another selection puts it away.
@@ -1656,9 +1666,9 @@ class App implements Ctx {
     if (!key) return
     const a = document.activeElement
     if (a && a !== document.body && a.isConnected) return
-    const swap: Record<string, string> = { done: 'reopen', drop: 'reopen', reopen: 'done' }
+    const swap: Record<string, string[]> = { done: ['reopen'], 'done-anyway-confirm': ['reopen'], drop: ['reopen'], reopen: ['done', 'done-anyway'] }
     const act = /\[data-act="([^"]+)"\]$/.exec(key)?.[1]
-    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(`[data-act="${swap[act]}"]`) : null) ?? this.details.querySelector<HTMLElement>('.title')
+    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(swap[act].map(a => `[data-act="${a}"]`).join()) : null) ?? this.details.querySelector<HTMLElement>('.title')
     el?.focus({ preventScroll: true })
   }
 

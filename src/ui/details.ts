@@ -4,13 +4,15 @@ import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { endedText, horizonName, horizonOrder, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
-import { briefSection } from './brief.ts'
+import { briefSection, goToRow } from './brief.ts'
+import { populationPanel, populationShown } from './population.ts'
 import { DESK } from './desk.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
 import { isSample } from '../sample.ts'
 import { hasRoute, refTo, targetOf } from '../core/deps.ts'
 import { opensLine } from './opens.ts'
+import { finishControl } from './finish.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -114,7 +116,7 @@ function itemLink(ctx: Ctx, st: ProductState, ref: string) {
   const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
   const foreign = other.product.id !== st.product.id
   return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.step(`i:${t.id}`) },
-    foreign ? h('span', { class: 'link-product' }, `${other.product.name}: `) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+    foreign ? h('span', { class: 'link-product' }, `${other.product.name}:\u00a0`) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -172,9 +174,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const actions = h('div', { class: 'actions', 'data-part': 'edit' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
+  // What waits on it, in this product and in others, and what it waits on (core/deps.ts).
+  const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   if (it.status === 'open') {
+    // Mark done as the completion policy allows (core/finish.ts): one that waits on open work offers only Mark done anyway.
+    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo(anyway ? { did: 'Marked', tail: 'done anyway' } : { did: 'Marked done' })(c); goTo(c) }, 'details')
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { offerUndo({ did: 'Marked done' })(c); goTo(c) }) }, 'Mark done'),
+      ...(finish ? [finish] : []),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),
     )
   } else {
@@ -196,8 +202,6 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
-  // What waits on it, in this product and in others (core/deps.ts).
-  const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   const blocks = standing.holds
   // Follow blockers (ui/follow.ts): the chain this item is in, on the map, with what to unblock first.
   if (self && hasRoute(deps, self)) actions.append(h('button', { type: 'button', class: 'quiet follow-btn', 'data-act': 'follow', title: 'Follow blockers on the map (B)', onclick: () => ctx.follow(d.copyOf ?? d.id) }, 'Follow blockers', h('kbd', null, 'B')))
@@ -443,7 +447,8 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     // The weekly brief in place of a directory: what needs attention first, the products folded under it.
     if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
     // A desktop's brief heads the map (ui/briefband.ts): its Details, opened from the bar, list the products.
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), matchMedia(DESK).matches ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0])))
+    const desk = matchMedia(DESK).matches
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), ...(desk && populationShown() ? populationPanel(ctx, node => goToRow(ctx, node)) : [desk ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0]))]))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined

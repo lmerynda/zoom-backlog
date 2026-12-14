@@ -36,11 +36,18 @@ export function horizonOrder(a: Horizon, b: Horizon): number {
   return at(a) - at(b)
 }
 
-/** Today's local date as an ISO date. */
+/**
+ * The app's one date rule (Astra 6.3 review 3, flaw 10): a meeting's date is a calendar date, kept as written; a timed
+ * event (a change's `at`, an upload) is a moment, read in the viewer's own time zone wherever it is shown or dated.
+ * Today's local date as an ISO date (or `now`'s).
+ */
 export function today(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
 }
+
+/** The local calendar date of a timestamp: the day a change happened where it is read, never its UTC date. */
+export const localDay = (at: string) => today(new Date(at))
 
 /** Where an item can be moved: week, month, the next eight quarters (two years), any quarter already in use, Later. */
 export function moveTargets(inUse: Horizon[], date: string): Horizon[] {

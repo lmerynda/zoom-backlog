@@ -1,0 +1,9 @@
+/* Mark done anyway (ui/finish.ts): the override of open prerequisites asks in words before it acts. Saffron edges it:
+   it is about an obstacle. Its confirm is outlined, never the view's filled main action. */
+.finish-anyway { display: contents; }
+.finish-blocked { display: flex; flex-direction: column; gap: 8px; flex-basis: 100%; padding: 9px 11px; border-left: 3px solid var(--warn); border-radius: 6px; background: rgba(150, 170, 200, 0.06); }
+.finish-blocked-words { color: var(--text); line-height: 1.45; }
+.finish-blocked-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button.warn, .opens-actions button.warn { background: transparent; color: var(--warn); border: 1px solid var(--warn); border-radius: 8px; padding: 6px 13px; font-weight: 600; }
+.actions button.warn:hover, .opens-actions button.warn:hover { background: rgba(150, 170, 200, 0.12); }
+.actions:has(.finish-blocked), .opens-actions:has(.finish-blocked) { flex-wrap: wrap; }
