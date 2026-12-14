@@ -1,6 +1,7 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
 import type { Lit } from '../ui/dom.ts'
+import type { Aggregate } from '../brief.ts'
 
 /**
  * The portfolio's word for `in`: the place when a card is selected on the portfolio itself (?in=all&at=p:harbor). A card's
@@ -53,8 +54,8 @@ export interface Inquiry {
   cite?: string
   /** The pane in front of the map (a phone's Plan, a 200% Details), 'map' where none. */
   pane: string
-  /** The brief's blocked commitments open at the portfolio (ui/population.ts), where a row of it was followed. */
-  population?: true
+  /** A population of the brief open at the portfolio (ui/population.ts), where a row of it was followed. */
+  population?: Aggregate
   /** A footprint pinned on the map (a citation's Open on map lit the cards its line shaped). */
   lit?: Lit
 }
