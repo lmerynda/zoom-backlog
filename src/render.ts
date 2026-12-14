@@ -295,6 +295,8 @@ export class Renderer {
   private labels = new Map<string, Label>()
   /** The best move drawn into the portfolio (zoom/atlas.ts), set with each new world by the app. */
   atlas: Atlas = NO_ATLAS
+  /** History shows one product: while true, products outside the place keep their closed faces, never open beside it. */
+  solo = false
   /** The card each label belongs to, for tests. */
   private labelNode = new Map<BitmapText, number>()
   /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
@@ -647,6 +649,9 @@ export class Renderer {
       if (this.tree.children[a].length) v = Math.min(v, this.open(a))
     }
     if (v > 0 && kind === 'product') v = Math.min(v, this.peerOpen(i))
+    // In history the product replayed is the only one drawn open: a neighbour as large on screen keeps its portfolio face,
+    // its words on the ground, rather than a second timeline of cards beside the one being read.
+    if (v > 0 && kind === 'product' && this.solo && this.outside(i)) v = 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -778,9 +783,14 @@ export class Renderer {
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
     // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
     const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
-    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, TYPE.place / o.k), tally = at(LEAD.tally)
+    const top = LEAD.pad * u, tally = at(LEAD.tally)
     const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
-    titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
+    // Its name shrinks to the room beside the tally, to three fifths at most, rather than go: a narrow product at its
+    // landing (history at 1440, 416 px wide) drew a 189 px band round a 13 px pinned label.
+    const roomW = LW - 18 - tallyW - 24 * u, most = Math.min(LEAD.name * u, TYPE.place / o.k)
+    let name = most
+    while (name > most * 0.6 && (this.width(d.title, true) * name) / FONT_PX > roomW - name * (ICON + ICON_GAP)) name = Math.max(most * 0.6, name - most * 0.04)
+    titled(name, top, roomW, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
     if (!this.shows(i, 'htitle')) return true
     const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)

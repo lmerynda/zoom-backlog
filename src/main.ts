@@ -1422,6 +1422,7 @@ class App implements Ctx {
     const marked = was && changes.length ? this.marks.capture(changes, was) : null
     if (marked) for (const q of quietCards(changes)) this.quiet.add(q)
     this.replayed = st ? { pid, st } : null
+    this.renderer.solo = !!st
     await this.relayout(false)
     marked?.()
   }

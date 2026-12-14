@@ -102,8 +102,10 @@ export default async function (t) {
     await t.settle(p)
     // A wide map draws the product replayed open, at every step (it was drawn closed at 1:1 beside a neighbour drawn open).
     const drawnOpen = async what => {
-      const o = await p.evaluate(pid => ({ inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent, place: window.__zbPlace(), here: window.__zb.here(), z: window.__zb.zoom() }), pid)
-      check(`nine-compose ${size}: ${what}: the product replayed is drawn open (a neighbour as large on screen may open beside it)`, o.inside > 0.5 && o.open.includes(`p:${pid}`), JSON.stringify(o))
+      const o = await p.evaluate(pid => ({ inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.02), count: document.querySelector('.replay-count')?.textContent, place: window.__zbPlace(), here: window.__zb.here(), z: window.__zb.zoom(),
+        name: window.__zbText().filter(w => w.id === `p:${pid}` && w.role === 'htitle').map(w => w.px), words: window.__zbText().filter(w => w.id === `p:${pid}`).map(w => `${w.role}@${w.px.toFixed(1)}`), band: window.__zbBand(`p:${pid}`) }), pid)
+      // Only it: a neighbour as large on screen keeps its portfolio face (it was a second timeline of cards beside it).
+      check(`nine-compose ${size}: ${what}: the product replayed is the only one drawn open, its band named at 20 px or more`, o.inside > 0.5 && o.open.length === 1 && o.open[0] === `p:${pid}` && o.name.some(px => px >= 20), JSON.stringify(o))
     }
     if (size === 'd1440') await drawnOpen('before the pass')
     for (let k = 1; k <= 3; k++) {

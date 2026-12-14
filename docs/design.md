@@ -383,7 +383,9 @@ order at about a second each (ten changes in ten seconds; a long replay faster, 
 step's change (no callout lies over the map: it covered the cards beside the one it named). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
-what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
+what is replayed, "Change 3 of 4" and Return to live. The product replayed is the only one drawn open (a neighbour as large on screen keeps
+its portfolio face). A product's name over its timeline shrinks to the room beside its tally, to three fifths at most, rather than
+leave its band to a small pinned label (history at 1440 lands a narrow product). The deck over its foot says the step's change in one line (who,
 what, when) and, unfolded (Why), what it did, the
 groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
 "in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
