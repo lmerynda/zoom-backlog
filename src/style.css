@@ -330,7 +330,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
  * It is not one of the map's overlays (.float): the map is fitted as if it were not there, and its going moves nothing.
  * On a map under 600 px tall there is no margin to float in: it is not shown, its words are in Details and Help.
  */
-#welcome { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
+#welcome { position: absolute; top: calc(var(--band-h, 0px) + 14px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
 /* (:not(.hint): a lesson still docks over a short map, and the phone rule below cannot bring the first-visit line back) */
 @container (max-height: 599px) { #welcome:not(.hint) { display: none; } }

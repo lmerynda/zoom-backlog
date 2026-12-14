@@ -24,7 +24,8 @@ export default async function (t) {
     const top = document.elementFromPoint(x, y)
     return r.width > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && !!top && (el === top || el.contains(top))
   }), css)
-  const scrollTo = (page, css) => page.locator(css).first().scrollIntoViewIfNeeded()
+  // In one step on the element found then: Details may draw itself again while the desktop's inspector settles beside the map.
+  const scrollTo = (page, css) => page.locator(css).first().evaluate(el => el.scrollIntoView({ block: 'nearest' }))
   const shot = (page, size, step) => t.shot(page, `opens-${size}-${step}`)
 
   for (const size of Object.keys(t.SIZES)) {
@@ -32,7 +33,7 @@ export default async function (t) {
     // 2. Design slotting selected; Details says what finishing it releases, and opens the composition.
     const page = await t.open(size, `?in=h:${WH}:week&at=${DESIGN}`)
     const here = await t.here(page)
-    await t.details(page)
+    await t.details(page); await t.settle(page)
     const line = await text(page, '#details [data-act="opens"]')
     t.check(`opens ${size} step 2: Details says what finishing Design slotting releases`, /^Finishing it makes three ready at once · 8 downstream What opens up\? →$/.test(line), line)
     await scrollTo(page, '#details [data-act="opens"]')
@@ -162,7 +163,7 @@ export default async function (t) {
   for (const size of Object.keys(t.SIZES)) {
     const page = await t.open(size, '')
     await t.details(page)
-    const go = page.locator('[data-act="follow-dependency"]')
+    const go = page.locator('[data-act="follow-dependency"]:visible')
     await go.scrollIntoViewIfNeeded()
     const target = await go.getAttribute('data-node')
     await go.click()

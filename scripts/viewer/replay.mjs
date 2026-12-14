@@ -87,6 +87,7 @@ export default async function (t) {
     t.check(`replay ${size}: Escape returns to the live map, the undo kept`, !(await kids()).includes(`i:${p.item.id}`), (await kids()).join())
 
     if (size === 'd1440') {
+      await t.details(page)
       await page.locator('#btn-rewind').click()
       await page.waitForSelector('#replay:not([hidden])')
       await page.locator('#replay [data-act="playhead"]').evaluate(r => { r.value = r.max; r.dispatchEvent(new Event('input', { bubbles: true })) })
