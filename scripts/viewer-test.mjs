@@ -50,6 +50,10 @@ try {
   await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
   await start(['node_modules/vite/bin/vite.js', '--port', String(WEB), '--strictPort', '--bypass-lock'], 'ready in', { BACKLOG_API: `http://127.0.0.1:${API}` })
   browser = await chromium.launch()
+  // Every page here tests the map: a phone opens on it, as a returning visitor's who left it there does (ui/front.ts; a
+  // first visit's Plan is scripts/viewer/compose.mjs's to check).
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = async o => { const c = await newContext(o); await c.addInitScript(() => { try { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') } catch { /* none */ } }); return c }
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -1529,9 +1533,10 @@ try {
       // P5: an epic's home lists its items in other horizons and goes to them; its part there links back home
       await p.goto(`${BASE}/?at=i:e-sync`)
       await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync')
-      const away = p.locator('#details .field', { hasText: 'Elsewhere' })
-      const label = await away.locator('.label').innerText().catch(() => '')
-      check('P5 an epic\'s home lists its items elsewhere', label === 'Elsewhere · 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
+      // Its Details lists the epic as one body of work, its items by where they are (compose: epicWork).
+      const away = p.locator('#details .work-group', { hasText: 'This month' })
+      const label = await away.locator('.work-head').innerText().catch(() => '')
+      check('P5 an epic\'s home lists its items elsewhere', label.replace(/\s+/g, ' ') === 'This month 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
       await R4(p, 'elsewhere-1440')
       await away.locator('button').click()
       await p.waitForFunction(() => window.__zb.selected() === 'i:sync-merge', null, { timeout: 5000 }).catch(() => {})

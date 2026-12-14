@@ -32,6 +32,7 @@
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
 - **Plan view** ("Plan" in a phone's bottom bar): the place the map shows, read as a page that scrolls down, in step
   with the map both ways. Not a plan in the sense above, though a product's Plan view leads with its This week plan.
+  A phone's **front door**: a first visit opens on it.
 - **Pane**: what a phone or a 200% window shows at a time, from its bottom bar: the map, a phone's Plan view, or at
   200% Details, Evidence, Edit or Changes laid over the map. A phone's **sheet** (Details and Changes under the map)
   is folded, half or full.
@@ -49,12 +50,15 @@
   waiting on them, upstream first; within a product, or **across products** on request.
 - **Brief**: what the portfolio says first with nothing selected: the best move today, then the week's risk, the next
   moves, ended plans, the groomer's changes since the last visit and material not yet groomed. Its commitments are the
-  open This week and This month items; one is **blocked** while it waits on open work in any product.
+  open This week and This month items; one is **blocked** while it waits on open work in any product. On a desktop it is
+  the **brief band** across the top of the portfolio's map.
 - **Move**: an open item that waits on nothing open, read as the work to start: the commitments that **can start at
   once** when it is done (it is the only open thing they wait on) and those that **wait on it in all**, through any
   number of links.
 - **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
   "N blocked" add up to its This week count.
+- **Inspector**: a desktop's Details beside the map, shown by itself only for a card deeper than a product; the panel
+  button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

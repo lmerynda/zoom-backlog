@@ -40,6 +40,9 @@ import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
+import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
+import { BriefBand } from './ui/briefband.ts'
+import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
 import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
 
@@ -154,6 +157,8 @@ class App implements Ctx {
   /** A new product's first-run panel, and the sentences its first plan came from beside their cards (ui/firstrun.ts). */
   private firstRun!: FirstRunPanel
   private origins!: Origins
+  /** The desktop portfolio's head: the weekly brief over the map (ui/briefband.ts). */
+  private briefBand!: BriefBand
   /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
   private teach!: Teacher
   /** Two roadmaps under one calendar, over the map (ui/compare.ts). */
@@ -261,6 +266,7 @@ class App implements Ctx {
       go: node => this.fly(node),
     })
     this.origins = new Origins(this.stageEl, (pid, ev, el) => void this.openReader(pid, ev, el))
+    this.briefBand = new BriefBand(this.stageEl, this)
     this.search = new SearchBox(this.searchHost())
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
     Object.assign(canvas, { tabIndex: 0 })
@@ -319,6 +325,13 @@ class App implements Ctx {
         const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
         this.aimAt(place, this.onCard(place, v), { over: sel })
       }
+      // The desktop's inspector came over the map's right (ui/inspector.ts) with the view resting: the picture keeps its left
+      // edge, nothing on it moves under the pointer (a double-click's second click lands where the first did), and a
+      // selection it covers eases into what is left once a double-click would have gone in.
+      else if (w < was.w && hh === was.h && ids && !this.cam.flying && resting && performance.now() - inspectorMovedAt < 500) {
+        this.cam.set(was.x - (was.w - w) / (2 * was.z), was.y, was.z)
+        this.revealSoon()
+      }
       // A landing on its way, or a link's just opened, is aimed again at the new stage (reaim); else the view is kept as below.
       else if (this.reaim(addressed)) this.dirty = true
       // Only the height changed (a phone's bottom sheet opening or closing, a window made shorter): the place is fitted
@@ -355,6 +368,10 @@ class App implements Ctx {
     // A citation's link (#cite=…): the place and item its ?in and ?at name, and the reader open at its line.
     const cite = readCite(location.hash)
     if (cite && this.backlog.states.has(cite.productId)) void this.openReader(cite.productId, { sourceId: cite.sourceId, from: cite.from, to: cite.to, quote: '' })
+    // A phone opens on its front door (ui/front.ts): Plan on a first visit, else the pane last used; a citation reads first,
+    // and a link to a place (?in, ?at) opens on the map at it.
+    else if (matchMedia(PHONE).matches && this.model.products.length && !placeWords(location.search).in && !placeWords(location.search).at) setPane(frontPane())
+    onPane(p => { if (matchMedia(PHONE).matches && (p === 'plan' || p === 'map')) keepFront(p) })
     this.live()
     let last = performance.now(), drawn = ''
     const frame = (now: number) => {
@@ -1518,6 +1535,9 @@ class App implements Ctx {
     const kept = this.focusKey()
     const shown = r.selected > 0 ? r.data[r.selected] : this.where().length > 1 ? r.data[this.where().at(-1)!] : null
     renderDetails(this.details, this, shown)
+    // The desktop's dock shows by itself for a card deeper than a product (ui/inspector.ts).
+    inspectorFor(shown)
+    this.briefBand.update(this.where().length === 1)
     // A phone's Plan reads the same card (ui/plan.ts), so it and the map never disagree.
     renderPlan($('plan'), this, shown)
     this.refreshLog()
@@ -1626,6 +1646,7 @@ class App implements Ctx {
     const path = this.where().join(',')
     if (path !== this.herePath) {
       this.herePath = path
+      this.briefBand.update(this.where().length === 1)
       const at = this.where(), last = r.data[at.at(-1)!]
       this.teach.placed(at.length - 1)
       if (last?.kind === 'item' && last.quotes.length) this.teach.opened()
@@ -1794,7 +1815,9 @@ class App implements Ctx {
    * a dozen products two across on a phone), across its width, top first, to be read by panning down.
    */
   private portfolioView(): [number, number, number] {
-    return portfolioZoom(this.rectOf(0), this.stage(), this.grid.byWidth)
+    // The desktop's brief heads the portfolio (ui/briefband.ts): its room is left whether it shows yet or not.
+    const band = this.briefBand.room()
+    return portfolioZoom(this.rectOf(0), this.stage(band ? [...this.overlays(), [0, 0, this.cam.w, band]] : this.overlays()), this.grid.byWidth)
   }
 
   /**
@@ -1808,6 +1831,21 @@ class App implements Ctx {
     this.fitAll(false)
     this.select(null)
   }
+
+  /**
+   * After the desktop's inspector came over the map (ui/inspector.ts): the selection it covers eases into what is left, at
+   * the same zoom, the place kept; never during a flight (a double-click went in) or a gesture.
+   */
+  private revealSoon() {
+    clearTimeout(this.revealTimer)
+    this.revealTimer = window.setTimeout(() => {
+      const sel = this.renderer.selected, place = this.where().at(-1)!
+      if (sel <= 0 || this.cam.flying || this.gesturing() || !this.world) return
+      const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
+      if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z > 1) this.aimAt(place, this.onCard(place, v), { over: sel })
+    }, 400)
+  }
+  private revealTimer = 0
 
   /** Card i's world rectangle. */
   private rectOf(i: number): Rect {
@@ -1889,7 +1927,9 @@ class App implements Ctx {
       }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
     }
-    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || (named && t.nodes[i].kind === 'product')) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
+    // A product lands on its overview however it was gone into (a double-click on the portfolio too, as on a phone and at
+    // 200%): its roadmap is composed to be read whole (Astra 6.3 review 2, flaw 6).
+    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || t.nodes[i].kind === 'product') return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     // A height of 0 fits the width alone.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
       const across = stage.clear.filter(a => a[2] * 0.9 >= card[2] * minZ)
@@ -3487,6 +3527,7 @@ class App implements Ctx {
       return
     }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
+    else if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleInspector() }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); this.goBack() }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); this.places.forward() }
     else if (onControl) return

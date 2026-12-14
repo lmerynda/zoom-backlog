@@ -23,15 +23,15 @@ export function visitSince(now = new Date().toISOString()): string | null {
   return since
 }
 
-const KIND_WORD = { risk: 'Blocked', move: 'Also frees work', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
+/** Each row's kind as the brief names it, in Details and in a desktop's brief band (ui/briefband.ts). */
+export const KIND_WORD = { risk: 'Blocked', move: 'Also frees work', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
 
 /** The brief's section, the products' list (`insideList`, a field) folded under it. */
 export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = today()): HTMLElement {
   const bl = ctx.backlog
   // The sample (sample.ts) is no product of yours: the brief never names it.
   const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps, date, visitSince())
-  // A card the map does not draw as its own (folded inside its epic) is reached through its product.
-  const go = (target: string) => ctx.fly(bl.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
+  const go = (target: string) => goToRow(ctx, target)
   const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r =>
     h('li', null, h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-node': r.target, 'data-kind': r.kind, onclick: () => go(r.target) },
       h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text))))) : null
@@ -44,6 +44,11 @@ export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = to
     rows && h('div', { class: 'label' }, b.calm ? 'For when you have a minute' : 'Also needs attention'),
     rows,
     inside)
+}
+
+/** Goes to a row's card; one the map does not draw as its own (folded inside its epic) is reached through its product. */
+export function goToRow(ctx: Ctx, target: string) {
+  ctx.fly(ctx.backlog.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
 }
 
 /** The product an item is in, by its id; '' for none. */

@@ -55,7 +55,15 @@ export interface NodeData {
   ended: string | null
   /** A product's own symbol and accent (symbols.ts markOf), from the order products were created. Null elsewhere. */
   mark: { symbol: number; accent: number } | null
+  /**
+   * A product's vision and its week and month plans, as its open band on a desktop states them over its timeline (Astra
+   * 6.3 review 2, proposal B: the goals on the map, whole). Null elsewhere.
+   */
+  lead: { vision: string; plans: LeadPlan[] } | null
 }
+
+/** One rolling plan as a product's band states it: which, its window or "Plan ended 6 Dec", and its goal. */
+export interface LeadPlan { horizon: 'week' | 'month'; when: string; ended: boolean; goal: string }
 
 /** Whether a product face's alert is its own ended plan ("Ended 6 Dec"), drawn in the stale ink, not new material's lilac. */
 export const isEndedAlert = (d: NodeData) => d.ended != null && d.alert.startsWith('Ended ')
@@ -83,8 +91,11 @@ export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
 
 /** A column's band, in its own units: its name, its window and its goal (render.ts header). */
 export const COLUMN_BAND = 80
-/** A desktop product's band over its timeline, in the timeline's units: its name and tally over the Now group and the axis. */
-const DESK_BAND_UNITS = 96
+/**
+ * A desktop product's band over its timeline, in the timeline's units: its name and tally, its vision, then its week and
+ * month plans whole (render.ts leadBand, LEAD), over the Now group and the axis.
+ */
+const DESK_BAND_UNITS = 250
 /** A product card's band on the portfolio, as a share of its 240 x 150 card: the portfolio draws only its name and tally there. */
 export const PORTFOLIO_HEADER = 0.1
 
@@ -191,7 +202,7 @@ const byRank = (a: Item, b: Item) => a.rank - b.rank || a.id.localeCompare(b.id)
 export function buildBacklog(products: Product[], states: Map<ProductId, ProductState>, today: string, read: ReadShape | null, desk: DeskArea | null, epics: 'open' | 'folded', fitted: boolean, history: Pick<ReadonlySet<ProductId>, 'has'>): Backlog {
   const thisQuarter = quarterOf(today)
   const nodes: TreeNode[] = []
-  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [], ended: null, mark: null }
+  const blank = { goal: '', sub: '', foot: '', alert: '', blockers: 0, itemId: null, horizon: null, progress: null, copyOf: null, spread: null, summary: '', quotes: [], ended: null, mark: null, lead: null }
   const data: NodeData[] = [{ ...blank, id: '', kind: 'root', title: 'Portfolio', productId: null, tone: 'root' }]
   const links: [string, string][] = []
   // Who waits on whom across every product: a card counts the open work it waits on wherever that is (core/deps.ts).
@@ -318,6 +329,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       // The mark on the right of its foot: a plan that has ended, else new material (routine, drawn quietly).
       alert: weekEnded && !saidOnce.has(weekEnded) ? `Ended ${dayText(weekEnded)}` : ungroomed ? `${ungroomed} new ${ungroomed === 1 ? 'source' : 'sources'}` : '',
       progress: productTally,
+      lead: { vision: product.vision, plans: (['week', 'month'] as const).flatMap(hz => { const p = st.plans[hz]; return p ? [{ horizon: hz, when: ended(p) ? endedText(p.to) : windowText(p.from, p.to), ended: !!ended(p), goal: p.goal }] : [] }) },
     })
     const column = (k: number) => ({ cell: cells[k], size: sizes[k], header: COLUMN_BAND / sizes[k][1] })
     horizons.forEach((h, col) => {
@@ -355,6 +367,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     if (done.length) {
       add({ id: horizonNodeId(pid, 'done'), parent: productNodeId(pid), kind: 'done', ...column(horizons.length) }, {
         ...blank, title: 'Done', productId: pid, tone: 'done', foot: finishedText(done), sub: `${done.length} finished`,
+        // Folded, its body names what was finished, newest first, one a line (render.ts drawTimelines): never a blank card.
+        summary: unfolded ? '' : [...done].reverse().map(it => it.title).join('\n'),
       })
       for (const it of shelved) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
     }

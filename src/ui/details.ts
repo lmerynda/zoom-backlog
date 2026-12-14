@@ -1,10 +1,11 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
 import type { Change, Horizon, HorizonPlan, Item, ProductId, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
-import { endedText, horizonName, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
+import { endedText, horizonName, horizonOrder, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
 import { briefSection } from './brief.ts'
+import { DESK } from './desk.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
 import { isSample } from '../sample.ts'
@@ -82,18 +83,26 @@ function inside(ctx: Ctx, d: NodeData) {
 }
 
 /**
- * An epic's open items that sit in other horizons than its home, drawn there under the epic's part: one row each,
- * like Inside, that flies to the item where it is. The map's foot names their horizons ("This month 1").
+ * An epic as one body of work (Astra 6.3 review 2, proposal C, rank 9), on every card of it, home or copy: all its items
+ * in groups by where they are, in time order, then what is finished, so none is missing and none is said twice. The group
+ * this card holds is marked "here"; each row goes to the item where it is drawn.
  */
-function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
-  const bl = ctx.backlog
-  const away = st.items.filter(c => c.parentId === epic.id && c.status === 'open' && c.horizon !== epic.horizon)
-    .map(c => bl.tree.byId.get(itemId(c.id))).filter((i): i is number => i != null).map(i => bl.data[i])
-  if (!away.length) return null
-  return field(`Elsewhere · ${away.length}`, h('ul', { class: 'plain inside' }, ...away.map(k =>
-    h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
-      h('span', { class: 'i-title' }, k.title),
-      h('span', { class: 'i-meta' }, cardWords(k)))))))
+function epicWork(ctx: Ctx, st: ProductState, epic: Item, here: Horizon) {
+  const kids = st.items.filter(c => c.parentId === epic.id && c.status !== 'dropped').sort((a, b) => a.rank - b.rank)
+  if (!kids.length) return null
+  const open = kids.filter(c => c.status === 'open'), done = kids.filter(c => c.status === 'done')
+  const hs = [...new Set(open.map(c => c.horizon))].sort(horizonOrder)
+  const row = (c: Item) => {
+    const id = itemId(c.id), i = ctx.backlog.tree.byId.get(id)
+    return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': id, onclick: () => ctx.fly(id) },
+      h('span', { class: 'i-title' }, c.title),
+      i != null ? h('span', { class: 'i-meta' }, cardWords(ctx.backlog.data[i])) : null))
+  }
+  const group = (label: string, cls: string, items: Item[]) => h('section', { class: `work-group ${cls}` },
+    h('h4', { class: 'work-head' }, label, h('span', { class: 'work-n' }, String(items.length))), h('ul', { class: 'plain inside' }, ...items.map(row)))
+  return field(`Its work · ${done.length} of ${kids.length} done`,
+    ...hs.map(hz => group(hz === here ? `${horizonName(hz)}, here` : horizonName(hz), `tone-${horizonTone(hz)}${hz === here ? ' here' : ''}`, open.filter(c => c.horizon === hz))),
+    ...(done.length ? [group('Finished', 'tone-done', done)] : []))
 }
 
 /** A link to the item `ref` names from `st` (core/deps.ts): one in another product says whose it is first. */
@@ -207,8 +216,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
     tag(whyThisExists(ctx, st, it), 'evidence'),
     phone() && (editing ? home : controls),
-    inside(ctx, d),
-    !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
+    it.kind === 'epic' ? epicWork(ctx, st, it, copy?.here ?? it.horizon) : inside(ctx, d),
     actions,
     it.status === 'open' && tag(field(copy ? 'Move epic home' : 'Horizon', move), 'edit'),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
@@ -431,7 +439,8 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   if (!d || d.kind === 'root') {
     // The weekly brief in place of a directory: what needs attention first, the products folded under it.
     if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), briefSection(ctx, inside(ctx, bl.data[0])))
+    // A desktop's brief heads the map (ui/briefband.ts): its Details, opened from the bar, list the products.
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), matchMedia(DESK).matches ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0])))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined
