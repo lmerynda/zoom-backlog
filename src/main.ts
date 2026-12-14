@@ -1879,13 +1879,20 @@ class App implements Ctx {
 
   /**
    * After the desktop's inspector came over the map (ui/inspector.ts): the selection it covers eases into what is left, at
-   * the same zoom, the place kept; never during a flight (a double-click went in) or a gesture.
+   * the same zoom, the place kept, or with none the place lands again; never during a flight (a double-click went in) or a gesture.
    */
   private revealSoon() {
     clearTimeout(this.revealTimer)
     this.revealTimer = window.setTimeout(() => {
       const sel = this.renderer.selected, place = this.where().at(-1)!
-      if (sel <= 0 || this.cam.flying || this.gesturing() || !this.world) return
+      if (this.cam.flying || this.gesturing() || !this.world) return
+      // No selection: the place itself (an item Forward landed on) lands again in what is left, as going into it would.
+      if (sel <= 0) {
+        if (place <= 0) return
+        const v = this.landing(place).view
+        if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z > 1 || Math.abs(Math.log(v[2] / this.cam.z)) > 0.01) this.aimAt(place, () => this.landing(place).view)
+        return
+      }
       const v = revealView(this.rectOf(sel), [this.cam.x, this.cam.y, this.cam.z], this.stage())
       if (Math.hypot(v[0] - this.cam.x, v[1] - this.cam.y) * this.cam.z > 1) this.aimAt(place, this.onCard(place, v), { over: sel })
     }, 400)
@@ -2193,7 +2200,12 @@ class App implements Ctx {
     // is shown first, so the view is kept on its card there, not on where the card stands in the layout shown now.
     this.ensureFor(v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0)
     const place = v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0
-    this.aimAt(place, this.onCard(place, [v.x, v.y, v.z]))
+    // The desktop's inspector shows or goes with the card this view reads (ui/inspector.ts): a view saved on the other width
+    // is not this map's, so the place lands as going into it would, aimed again once the map has its new width (reaim).
+    const moved = inspectorMovedAt
+    inspectorFor(i > 0 ? this.backlog.data[i] : place > 0 ? this.backlog.data[place] : null)
+    if (inspectorMovedAt !== moved && place > 0) this.aimAt(place, () => this.landing(place).view)
+    else this.aimAt(place, this.onCard(place, [v.x, v.y, v.z]))
     this.dirty = true
     this.refreshPanels()
   }
