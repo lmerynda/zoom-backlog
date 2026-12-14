@@ -75,6 +75,8 @@ export default async function (t) {
     await fp.waitForSelector('[data-act="opens-verdict"]', { timeout: 5000 }).catch(() => {})
     const verdict = await text(fp, '[data-act="opens-verdict"]')
     t.check(`r5-trust ${size} forecast: the verdict never says it cannot be finished above a way to finish it`, !/cannot be finished/.test(verdict) && /Two prerequisites are still open/.test(verdict), verdict)
+    const ptally = await text(fp, '[data-act="opens-tally"]')
+    t.check(`r5-trust ${size} forecast: with no near-term commitment downstream the tally says so plainly, no release tick`, /^No near-term commitment waits on it 1 later roadmap item also waits on it, 1 ready at once$/.test(ptally) && await fp.locator('.opens-tally-ready').count() === 0, ptally)
     await fp.locator('[data-act="opens-done-anyway"]').click()
     await fp.waitForTimeout(400)
     const col = '#opens [data-act="override-ask"]'

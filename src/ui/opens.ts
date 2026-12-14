@@ -325,8 +325,9 @@ function tally(x: Opens) {
   const near = x.after.filter(s => s.commitment).length, nearReady = x.ready.filter(s => s.commitment).length
   const later = x.after.length - near, laterReady = x.ready.length - nearReady
   return h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
-    h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)),
-      near ? ` ${nearReady} of ${plural(near, 'near-term commitment')} ready ${when}` : ' No near-term commitment waits on it'),
+    // No commitment to release is no release: said plainly, without the tick a release wears.
+    near ? h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${nearReady} of ${plural(near, 'near-term commitment')} ready ${when}`)
+      : h('span', { class: 'opens-tally-all' }, 'No near-term commitment waits on it'),
     later ? h('span', { class: 'opens-tally-all' }, `${plural(later, 'later roadmap item')} also ${later === 1 ? 'waits' : 'wait'} on it${laterReady ? `, ${laterReady} ready ${when}` : ''}`) : null)
 }
 
