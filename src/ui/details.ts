@@ -11,6 +11,7 @@ import { footprintList } from './footprint.ts'
 import { isSample } from '../sample.ts'
 import { hasRoute, refTo, targetOf } from '../core/deps.ts'
 import { opensLine } from './opens.ts'
+import { finishControl } from './finish.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
@@ -172,9 +173,13 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const actions = h('div', { class: 'actions', 'data-part': 'edit' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
+  // What waits on it, in this product and in others, and what it waits on (core/deps.ts).
+  const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   if (it.status === 'open') {
+    // Mark done as the completion policy allows (core/finish.ts): one that waits on open work offers only Mark done anyway.
+    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo({ did: anyway ? 'Marked done anyway' : 'Marked done' })(c); goTo(c) }, 'details')
     actions.append(
-      h('button', { type: 'button', 'data-act': 'done', onclick: () => void send(`Marked "${it.title}" done`, { status: 'open' }, { status: 'done' }).then(c => { offerUndo({ did: 'Marked done' })(c); goTo(c) }) }, 'Mark done'),
+      ...(finish ? [finish] : []),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),
     )
   } else {
@@ -196,8 +201,6 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
-  // What waits on it, in this product and in others (core/deps.ts).
-  const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   const blocks = standing.holds
   // Follow blockers (ui/follow.ts): the chain this item is in, on the map, with what to unblock first.
   if (self && hasRoute(deps, self)) actions.append(h('button', { type: 'button', class: 'quiet follow-btn', 'data-act': 'follow', title: 'Follow blockers on the map (B)', onclick: () => ctx.follow(d.copyOf ?? d.id) }, 'Follow blockers', h('kbd', null, 'B')))

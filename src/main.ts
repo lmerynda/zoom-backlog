@@ -1611,9 +1611,9 @@ class App implements Ctx {
     if (!key) return
     const a = document.activeElement
     if (a && a !== document.body && a.isConnected) return
-    const swap: Record<string, string> = { done: 'reopen', drop: 'reopen', reopen: 'done' }
+    const swap: Record<string, string[]> = { done: ['reopen'], 'done-anyway-confirm': ['reopen'], drop: ['reopen'], reopen: ['done', 'done-anyway'] }
     const act = /\[data-act="([^"]+)"\]$/.exec(key)?.[1]
-    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(`[data-act="${swap[act]}"]`) : null) ?? this.details.querySelector<HTMLElement>('.title')
+    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(swap[act].map(a => `[data-act="${a}"]`).join()) : null) ?? this.details.querySelector<HTMLElement>('.title')
     el?.focus({ preventScroll: true })
   }
 
