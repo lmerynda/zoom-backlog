@@ -530,7 +530,7 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   An empty column a change created arrives quietly. A change made elsewhere (the groomer's, another tab's) then leaves a
   small bright dot on the card's corner until you select the card or go into it, in this tab. Its row in Changes lights
   with a bright edge at its left and a faint wash for three seconds. Epics, and a product once opened, carry a progress
-  bar of their finished work; on the portfolio a product says it in words ("3 of 48 items done").
+  bar of their finished work; on the portfolio a product says it in words, in one form ("3 of 48 done").
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
 - On a desktop the dock is an **inspector** (`ui/inspector.ts`, Astra 6.3 review 2 proposal B): it stands beside the map

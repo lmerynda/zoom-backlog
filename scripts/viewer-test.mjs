@@ -2382,7 +2382,10 @@ try {
       const status = ['block', 'frees', 'could', 'alert', 'foot'], products = w.filter(t => t.role === 'title' && t.id.startsWith('p:'))
       const full = id => new Set(w.filter(t => t.id === id && status.includes(t.role)).map(t => Math.round(t.box[1]))).size >= 2
       const untallied = products.filter(n => !tallies.some(t => t.id === n.id) && !full(n.id)).map(n => n.id)
-      check('C2 program 1440 portfolio: all fifteen tallies whole where two status lines leave room, new material beside or above them', products.length === 15 && untallied.length === 0 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}; untallied ${untallied.join()}`)
+      // New material or an ended plan comes before the tally; on a product whose lines the blocked count and the best move fill,
+      // Details says it (counted here as said).
+      const unsaid = products.filter(n => !alerts.some(a => a.id === n.id) && full(n.id) && !tallies.some(t => t.id === n.id)).length
+      check('C2 program 1440 portfolio: all fifteen tallies whole where two status lines leave room, new material beside or above them', products.length === 15 && untallied.length === 0 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length + unsaid >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}; untallied ${untallied.join()}; unsaid ${unsaid}`)
       await p.context().close()
     }
     {

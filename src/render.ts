@@ -1923,7 +1923,9 @@ export class Renderer {
     if (mark?.frees) phrases.push({ forms: [`${shortTitle(mark.frees.title)} frees ${mark.frees.n}`, `Frees ${mark.frees.n}`], color: COLORS.done, bold: true, role: 'frees', ring: true })
     if (mark?.couldStart) phrases.push({ forms: [`${mark.couldStart} could start`], color: COLORS.done, bold: false, role: 'could', ring: true })
     if (d.alert) phrases.push({ forms: [d.alert], color: isEndedAlert(d) ? staleColor : COLORS.source, bold: false, role: 'alert' })
-    if (d.progress) phrases.push({ forms: footNotes(d.progress, d.foot), color: metaColor(COLORS.product), bold: false, role: 'foot' })
+    // One form across the portfolio, its shortest ("3 of 48 done"): a narrow card's short tally beside a wide one's long one
+    // read as two different measures (R7 C5).
+    if (d.progress) phrases.push({ forms: footNotes(d.progress, d.foot).slice(-1), color: metaColor(COLORS.product), bold: false, role: 'foot' })
     const ring = size * STATUS_RING, gapW = size * STATUS_GAP
     const widthOf = (p: (typeof phrases)[number], s: string) => (this.width(s, p.bold) * size) / FONT_PX + (p.ring ? ring : 0)
     const lines: StatusPhrase[][] = []
