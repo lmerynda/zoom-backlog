@@ -30,6 +30,13 @@ export interface Story { productId: ProductId; sources: StorySource[] }
 
 const SPEAKER = /^([\p{L}][\p{L} .'-]{0,30}):\s+/u
 
+/**
+ * How many rows arrive one after another as the story opens: about a desktop's first screenful. The rest are there at
+ * once, and any scroll ends the arrival, so a long story is never blank where someone jumps to (48 rows had their last
+ * one wait 7.6 s).
+ */
+export const STAGGERED = 6
+
 /** "Mira: This week…" → ["Mira", "This week…"]; words with no speaker keep it null. */
 export function spoken(quote: string): [string | null, string] {
   const m = SPEAKER.exec(quote.trim())
@@ -141,6 +148,8 @@ export class StoryView {
   constructor(host: StoryHost) {
     this.host = host
     this.el = h('section', { id: 'story', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'story-title', hidden: true })
+    // Reading on (a scroll, a jump to the end) ends the arrival: every row is there where the reader looks.
+    this.el.addEventListener('scroll', () => { if (this.el.scrollTop > 0) this.el.classList.add('arrived') }, { passive: true })
     host.stage.append(this.el)
     voice('story', () => this.close(false))
   }
@@ -157,6 +166,7 @@ export class StoryView {
     this.pid = st.product.id
     this.back = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
     this.render(st, story, mode)
+    this.el.classList.remove('arrived')
     this.el.hidden = false
     this.el.scrollTop = 0
     document.body.classList.add('story-on')
@@ -210,7 +220,8 @@ export class StoryView {
       onclick: () => this.host.read(pid, l.ev, said) },
       l.speaker ? h('span', { class: 'story-who' }, l.speaker) : null,
       h('q', { class: 'story-words' }, l.words)) as HTMLButtonElement
-    return h('li', { class: 'story-line', style: `--i:${i}` },
+    // Only the first screenful arrives in turn; a row further down is simply there (Astra 6.3 review 4, flaw 6).
+    return h('li', { class: i < STAGGERED ? 'story-line' : 'story-line at-once', style: `--i:${i}` },
       h('span', { class: 'story-n', 'aria-label': l.from === l.to ? `Line ${l.from}` : `Lines ${l.from} to ${l.to}` }, l.from === l.to ? `${l.from}` : `${l.from}–${l.to}`),
       said,
       h('span', { class: 'story-link', 'aria-hidden': 'true' }),
