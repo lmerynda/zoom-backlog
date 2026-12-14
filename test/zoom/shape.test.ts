@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, PORTFOLIO_HEADER } from '../../src/model.ts'
-import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, hyphenParts, rowCardHeight } from '../../src/zoom/layout.ts'
+import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, BREAK_LETTERS, FOLDED_ONE, hyphenParts, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -236,9 +236,7 @@ describe('hyphenParts', () => {
   const room = (n: number) => (s: string) => [...s].length <= n
   it('breaks a word of letters wider than its line between two consonants, else where the line ends, three letters a piece at least', () => {
     expect(hyphenParts('Reconciliation', room(8))).toEqual(['Recon-', 'ciliat-', 'ion'])
-    expect(hyphenParts('dashboards', room(8))).toEqual(['dash-', 'boards'])
-    expect(hyphenParts('processor', room(7))).toEqual(['proces-', 'sor'])
-    expect(hyphenParts('currencies', room(8))).toEqual(['curren-', 'cies'])
+    expect(hyphenParts('Interoperability', room(9))).toEqual(['Interope-', 'rability'])
     // No pair of consonants in the line's second half: it breaks where the line ends.
     expect(hyphenParts('Reconciliation', room(5))).toEqual(['Reco-', 'ncil-', 'iat-', 'ion'])
     expect(hyphenParts('Überprüfungen', room(7))).toEqual(['Überp-', 'rüfun-', 'gen'])
@@ -246,6 +244,12 @@ describe('hyphenParts', () => {
     expect(hyphenParts('Reconciliation', room(13)).at(-1)!.length).toBeGreaterThanOrEqual(3)
   })
   it('leaves whole what it cannot break: short words, digits, a line under three letters and a hyphen, empty', () => {
+    // A word under BREAK_LETTERS is never broken (Astra 6.3 review 3 flaw 12: "everyw-here", "dash-boards"); its name
+    // steps down a size to hold it.
+    expect(hyphenParts('everywhere', room(6))).toEqual(['everywhere'])
+    expect(hyphenParts('dashboards', room(8))).toEqual(['dashboards'])
+    expect(hyphenParts('a'.repeat(BREAK_LETTERS - 1), room(4))).toEqual(['a'.repeat(BREAK_LETTERS - 1)])
+    expect(hyphenParts('a'.repeat(BREAK_LETTERS), room(4)).length).toBeGreaterThan(1)
     expect(hyphenParts('ledger', room(3))).toEqual(['ledger'])
     expect(hyphenParts('12345678', room(4))).toEqual(['12345678'])
     expect(hyphenParts('Reconciliation', room(3))).toEqual(['Reconciliation'])
