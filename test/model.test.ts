@@ -24,7 +24,7 @@ function state(items: Item[]): ProductState {
 
 function build(items: Item[]) {
   const st = state(items)
-  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false, { has: () => true })
+  const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, null, 'folded', false, { has: () => true })
   const node = (id: string) => {
     const i = bl.tree.byId.get(id)
     if (i == null) throw new Error(`no node ${id}`)
@@ -166,7 +166,7 @@ describe('progress and foot count the same population', () => {
     const items = [...Array.from({ length: 12 }, (_, k) => item(`d${k}`, { status: 'done', rank: k })), item('e', { kind: 'epic', status: 'done' }), item('c')]
     const st = state(items)
     const at = (history: Set<string>, read: { width: number; across: number } | null) => {
-      const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'folded', true, history), i = bl.tree.byId.get('d:p')!
+      const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, null, 'folded', true, history), i = bl.tree.byId.get('d:p')!
       return { kids: bl.tree.children[i].length, d: bl.data[i], size: bl.tree.nodes[i].size!, finished: bl.tree.byId.has('i:d11') }
     }
     for (const read of [null, { width: 390, across: 2 }]) {
@@ -316,7 +316,7 @@ describe('the portfolio grid: columns from the map\'s width alone, each product 
     const add = (k: number, slot: number) => { const id = `p${k}`; states.set(id, { ...state([]), product: { id, name: `Pröduct ${k}`, vision: 'v', slot } }) }
     for (let k = 0; k < 12; k++) add(k, k)
     const place = () => {
-      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, 'folded', false, { has: () => true })
+      const bl = buildBacklog([...states.values()].map(s => s.product), states, '2026-11-29', null, null, 'folded', false, { has: () => true })
       const g = portfolioGrid(Math.max(...[...states.values()].map(s => s.product.slot)) + 1, [[1050, 760]])
       const job = layoutJobs(bl.tree, g).find(j => j.id === 0)!
       expect(job.slots).toBe(true)

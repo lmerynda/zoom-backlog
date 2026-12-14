@@ -171,8 +171,10 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    one row in time order, the shelf in the row under it, so a swipe pages through time. Every column stacks its cards
    22 units apart at one size across the whole product, so a fourth or fifth card never shrinks a column; more than
    five widen it into lanes (two up to ten, three up to fifteen), more than fifteen are packed as base cards, and the
-   desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines),
-   its bar and its foot need, never cut. Each column is as tall as its own cards (an empty one a card's room). A
+   desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines,
+   five on a desktop), its bar and its foot need, never cut: on a desktop at the size the product's landing draws them
+   (its names' 11 or 12 px floor where 23 units is smaller there), and a word wider than its line breaks where the
+   line ends with a hyphen ("Reconci-" over "liation"), never cut with "…". Each column is as tall as its own cards (an empty one a card's room). A
    column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
@@ -372,6 +374,8 @@ back to their landing x. Down and up every page scrolls freely between its top a
 further back than where the drag began; it goes on to the row that way only once the finger has taken it half the map
 past where it rests (a page taller than the map: its foot, or top, past mid-map), resting at that page's top (or foot).
 A desktop drag from an open item rests on an item's open face, or on the epic's landing where the epic is then the place.
+A desktop drag within its place is held over it (never off a side it fits within), and the ease that brings cards into a
+bare rest then brings only that place's own cards: a product's sparse timeline is never traded for a denser neighbour.
 Escape steps over a level whose view is the one already shown; a product is always a step, whole. Fit shows the
 whole product the view is in (its label says "Fit: the whole product in view"), then the whole portfolio ("Fit: everything in view").
 The portfolio fits whole, or, where that leaves its smallest product card under 160 px and its width alone is at

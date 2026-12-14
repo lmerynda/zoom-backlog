@@ -70,7 +70,7 @@ function program(groomed: boolean) {
     changes: [change(1, 'Moved the SMS gateway to done')],
   }
   const states = new Map([['shuttle', shuttle], ['notify', notify]])
-  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, 'folded', false, { has: () => true })
+  return buildBacklog([shuttle.product, notify.product], states, '2026-12-12', null, null, 'folded', false, { has: () => true })
 }
 const lines: Lines = (pid, sid) => (pid === 'shuttle' && sid === 's1' ? SHUTTLE_LINES : undefined)
 const ask = (query: string, here: string | null = null, scope: string | null = null) => ({ query, here, scope })
@@ -182,7 +182,7 @@ describe('flaw 5 of review 2: the sample never wins a search against your own wo
   const sample = sampleState(2, '2026-12-12')
   const own = program(true).states.get('shuttle')!
   const states = new Map([[own.product.id, own], [sample.product.id, sample]])
-  const bl = buildBacklog([own.product, sample.product], states, '2026-12-12', null, 'folded', false, { has: () => true })
+  const bl = buildBacklog([own.product, sample.product], states, '2026-12-12', null, null, 'folded', false, { has: () => true })
   const both: Lines = (pid, sid) => (pid === SAMPLE_ID ? sampleSource('2026-12-12').lines : lines(pid, sid))
   it('leaves the sample out unless asked, and says how many it left out', () => {
     const all = find(bl, both, ask('Gate 4', 'shuttle'))

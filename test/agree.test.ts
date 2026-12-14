@@ -22,7 +22,7 @@ const idn = st('idn', 'Atlas Identity Ü', 1, [
   item('idn', 'sso', { title: 'Partner SSO', horizon: 'month', blockedBy: ['pay/old'] }),
 ])
 const states = new Map([[pay.product.id, pay], [idn.product.id, idn]])
-const bl = buildBacklog([pay.product, idn.product], states, '2026-12-13', null, 'folded', false, new Set())
+const bl = buildBacklog([pay.product, idn.product], states, '2026-12-13', null, null, 'folded', false, new Set())
 
 describe('one dependency model for every view', () => {
   it('counts another product\'s open work, and never finished work, in what an item waits on', () => {

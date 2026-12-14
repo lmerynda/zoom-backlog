@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog, PORTFOLIO_HEADER } from '../../src/model.ts'
-import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, rowCardHeight } from '../../src/zoom/layout.ts'
+import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, FOLDED_ONE, hyphenParts, rowCardHeight } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -37,7 +37,7 @@ const ITEMS = [
 
 /** Lays a backlog out as the worker would (fixed cells only: gridPlace), to read where its cards go. */
 function lay(read: Parameters<typeof buildBacklog>[3]) {
-  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open', !!read, { has: () => true })
+  const st = state(ITEMS), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, null, 'open', !!read, { has: () => true })
   const local = new Map<number, LocalLayout>()
   for (const j of layoutJobs(bl.tree, { cols: 1, gap: 28, byWidth: true })) {
     const g = gridPlace(j.cells!, j.sizes, j.gap)
@@ -81,7 +81,7 @@ describe('a product read by width', () => {
 
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
-  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, 'open', !!read, { has: () => true }) }
+  const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, null, 'open', !!read, { has: () => true }) }
   it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
     for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
@@ -139,7 +139,7 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       }
     }
     // One item at 390: as wide as each of two, centred across the epic.
-    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open', true, { has: () => true }) })()
+    const one = (() => { const st = state([item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 })]); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, null, 'open', true, { has: () => true }) })()
     const w1 = place(one), e1 = one.tree.byId.get('i:e')!, x1 = one.tree.byId.get('i:x')!, two = build({ width: 390, across: 2 }), w2 = place(two)
     expect(w1.rect[x1 * 4 + 2]).toBeCloseTo(w2.rect[two.tree.byId.get('i:x')! * 4 + 2], 6)
     expect(w1.rect[x1 * 4] + w1.rect[x1 * 4 + 2] / 2).toBeCloseTo(w1.rect[e1 * 4] + w1.rect[e1 * 4 + 2] / 2, 6)
@@ -151,7 +151,7 @@ describe('an epic in a product read by width (council round nine K3)', () => {
     expect(cardSize(desk.tree, de)[0]).toBe(dw[0])
     expect(cardSize(desk.tree, de)[1]).toBeGreaterThanOrEqual(dw[1])
     const many = [item('e', { kind: 'epic', rank: 0 }), item('x', { parentId: 'e', rank: 1 }), ...Array.from({ length: 15 }, (_, k) => item(`l${k}`, { rank: k + 2 }))]
-    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'open', true, { has: () => true })
+    const st = state(many), bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, null, 'open', true, { has: () => true })
     expect(bl.tree.nodes[bl.tree.byId.get('i:e')!].size).toBeUndefined()
   })
 })
@@ -160,7 +160,7 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9, summary: 'One short line.' })]
   const build = (epics: 'open' | 'folded', title = 'Sync you can trust') => {
     const st = state(EPIC.map(i => (i.id === 'e' ? { ...i, title } : i)))
-    return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics, true, { has: () => true })
+    return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, null, epics, true, { has: () => true })
   }
   it('folded, an epic is as tall as its name, bar and count: taller for a name of more lines, never in lanes', () => {
     // A name is measured in the face's glyphs (round twelve F4) at 23 units: "Reconciliation by noon" (narrow letters) takes
@@ -178,11 +178,11 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
   })
   it('folded, an epic with no items here yet folds as one with items does; open, it keeps a row card (council round thirteen F4)', () => {
     const st = state([item('e', { kind: 'epic', rank: 0, title: 'Share a note by link' }), item('d', { kind: 'epic', rank: 1, title: 'Share a note by link' }), item('x', { parentId: 'd', rank: 2 })])
-    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, epics, true, { has: () => true }).tree.nodes.find(n => n.id === id)!
+    const at = (epics: 'open' | 'folded', id: string) => buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, null, epics, true, { has: () => true }).tree.nodes.find(n => n.id === id)!
     expect(at('folded', 'i:e').size).toEqual(at('folded', 'i:d').size)
     expect(at('open', 'i:e').size).toBeUndefined()
     // A desktop lays it out as a row card either way: as tall as the epic beside it, never in lanes.
-    const desk = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, 'folded', false, { has: () => true }).tree, de = desk.byId.get('i:e')!
+    const desk = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', null, null, 'folded', false, { has: () => true }).tree, de = desk.byId.get('i:e')!
     expect(desk.nodes[de].lanes).toBeUndefined()
     expect(cardSize(desk, de)).toEqual(cardSize(desk, desk.byId.get('i:d')!))
   })
@@ -203,17 +203,18 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(Number.isFinite(rowCardHeight('', 2, true, 0, CARD_W))).toBe(true)
     expect(boldLines('', 23, 100)).toBe(1)
     expect(boldLines('Ünïcödé '.repeat(9), 23, 100)).toBeGreaterThan(1)
-    expect(boldLines('x'.repeat(40), 23, 100)).toBe(1)
-    // A word longer than the line breaks after its hyphens, as the face wraps it; one that fits stays whole; a lone or
-    // trailing hyphen makes no empty piece.
+    // A run of letters longer than the line breaks where the line ends (hyphenParts); one of digits is cut, on one line.
+    expect(boldLines('x'.repeat(40), 23, 100)).toBeGreaterThan(1)
+    expect(boldLines('1'.repeat(40), 23, 100)).toBe(1)
+    // A word longer than the line breaks after its hyphens first, as the face wraps it; one that fits stays whole; a lone
+    // or trailing hyphen makes no empty piece.
     const hy = 'Internationalization-and-localization-pipeline rework'
     expect(boldLines(hy, 23, 200)).toBeGreaterThanOrEqual(3)
-    expect(boldLines(hy, 23, 200)).toBeGreaterThan(boldLines(hy.replace(/-/g, ''), 23, 200))
     expect(boldLines('well-known name', 23, 400)).toBe(1)
     expect(boldLines('-', 23, 1)).toBe(1)
     expect(boldLines('a-', 23, 1)).toBe(1)
     const st = state([item('a', { title: 'Fix ledger docs', evidence: [{ sourceId: 's', from: 1, to: 1, quote: 'q' }] }), item('d', { status: 'done', title: 'Stop the white flash of the dark theme at launch' })])
-    const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, 'folded', true, { has: () => true }), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
+    const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width: 390, across: 2 }, null, 'folded', true, { has: () => true }), at = (id: string) => bl.tree.nodes[bl.tree.byId.get(id)!]
     expect(at('i:a').size![1]).toBeLessThan(at('i:d').size![1])
     expect(at('i:d').size![1]).toBeGreaterThan(ROW_H)
     expect(at('i:a').header * at('i:a').size![1]).toBeCloseTo(0.16 * CARD_H, 6)
@@ -228,5 +229,26 @@ describe('an epic folded at a product\'s and a column\'s landings, open at its o
     expect(besideHeight('A name', '', 0, 0, read)).toBeLessThan(besideHeight('A name', 'A summary long enough to wrap onto a second line and a third line of the face, and then more of it', 2, 1, read))
     expect(besideHeight('x'.repeat(400), 'y'.repeat(4000), 9, 9, read)).toBe(ROW_H)
     expect(besideHeight('', '', 0, 0, { width: 0, across: 2 })).toBe(ROW_H)
+  })
+})
+
+describe('hyphenParts', () => {
+  const room = (n: number) => (s: string) => [...s].length <= n
+  it('breaks a word of letters wider than its line between two consonants, else where the line ends, three letters a piece at least', () => {
+    expect(hyphenParts('Reconciliation', room(8))).toEqual(['Recon-', 'ciliat-', 'ion'])
+    expect(hyphenParts('dashboards', room(8))).toEqual(['dash-', 'boards'])
+    expect(hyphenParts('processor', room(7))).toEqual(['proces-', 'sor'])
+    expect(hyphenParts('currencies', room(8))).toEqual(['curren-', 'cies'])
+    // No pair of consonants in the line's second half: it breaks where the line ends.
+    expect(hyphenParts('Reconciliation', room(5))).toEqual(['Reco-', 'ncil-', 'iat-', 'ion'])
+    expect(hyphenParts('Überprüfungen', room(7))).toEqual(['Überp-', 'rüfun-', 'gen'])
+    // Its last piece keeps three letters: never "Reconciliati-" over "on".
+    expect(hyphenParts('Reconciliation', room(13)).at(-1)!.length).toBeGreaterThanOrEqual(3)
+  })
+  it('leaves whole what it cannot break: short words, digits, a line under three letters and a hyphen, empty', () => {
+    expect(hyphenParts('ledger', room(3))).toEqual(['ledger'])
+    expect(hyphenParts('12345678', room(4))).toEqual(['12345678'])
+    expect(hyphenParts('Reconciliation', room(3))).toEqual(['Reconciliation'])
+    expect(hyphenParts('', room(0))).toEqual([''])
   })
 })
