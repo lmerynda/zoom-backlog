@@ -145,17 +145,26 @@ export class Places {
       ;(s.floors ?? []).forEach((f, j) => { if (this.floors[j] === undefined) this.floors[j] = f })
       ;(s.steps ?? []).forEach((f, j) => { if (this.steps[j] === undefined) this.steps[j] = f })
       if (s.trail?.[s.k] !== undefined) this.trail[s.k] = s.trail[s.k]
+      // The browser's own Back or Forward leaves the entry as ours does: what was up there is kept for returning to it
+      // (the entry left can no longer be written: the browser has moved on, so this session keeps it).
+      if (!this.going && this.inquire) this.kept[this.at] = this.inquire()
+      this.at = s.k
       this.arrive = s.arrive
       this.downs = [...(s.downs ?? [])]
-      this.inquiry = s.inquiry
+      this.inquiry = this.kept[s.k] ?? s.inquiry
       this.came = s.came
       this.fresh = null
       // The browser's own Back or Forward, not ours: the entries our Back left ahead are no longer what Forward means.
       if (!this.going) this.ahead = []
       this.going = false
-      this.onGo(s, s.inquiry ?? null)
+      this.onGo(s, this.inquiry ?? null)
     })
   }
+
+  /** The entry this session last stood on: popstate names it, as the entry left, after the browser has moved. */
+  private at = this.k
+  /** What was up on each entry as this session last left it, by Back or Forward, ours or the browser's. */
+  private kept: (Inquiry | undefined)[] = []
 
   private get k() { return (history.state as Entry | null)?.k ?? 0 }
 
@@ -202,8 +211,47 @@ export class Places {
   private keep() {
     if (!this.inquire) return
     this.inquiry = this.inquire()
+    this.kept[this.k] = this.inquiry
     const s = history.state as Entry | null
     if (s) history.replaceState({ ...s, inquiry: this.inquiry }, '', (location.pathname ?? '') + location.search + (this.inquiry.cite ?? ''))
+  }
+
+  /** Which entries a route's opening added (opened): its own Exit leaves them as Back does. */
+  private routes: (boolean | undefined)[] = []
+
+  /**
+   * A route (What opens up?, Follow blockers) opens over view `at`: an investigation of its own, so it gets an entry, as
+   * a step from `origin` (what was up before it). Back from inside it returns to the origin, named for it; Forward opens
+   * it again; Back from a destination it led to returns into it.
+   */
+  opened(origin: Inquiry, at: View) {
+    this.pending = origin
+    this.record(at, at)
+    this.routes[this.k] = true
+  }
+
+  /** What is up on the current entry now (a route just drawn), for returning to it by Back or Forward. */
+  note(inq: Inquiry) { this.kept[this.k] = inq }
+
+  /**
+   * The route's own Exit (or Escape) on the entry its opening added: back to the entry it was opened from, as Back, so
+   * Forward opens it again and no Back is left that returns to where Exit already went. False on any other entry.
+   */
+  leaveRoute(): boolean {
+    const k = this.k
+    if (!this.routes[k] || !this.steps[k] || k === 0 || this.downs.length) return false
+    this.ahead.push(k)
+    this.going = true
+    history.go(-1)
+    return true
+  }
+
+  /** What Forward returns to, by the name of what was up there when it was left (a phone's reader offers it). */
+  get forwardName(): string | null {
+    if (this.downs.length) return null
+    const k = this.k, a = this.ahead.filter(j => j > k && j <= this.top).at(-1)
+    const j = a ?? (k < this.top ? k + 1 : -1)
+    return j > k ? this.kept[j]?.name || null : null
   }
 
   /** What Back is named for: the investigation a step to this entry left, null where Back is no such return. */
@@ -264,6 +312,10 @@ export class Places {
     // The entry left keeps what a step left it investigating (its reader's line in its address too); left by travel, it
     // is a place again, and Back to it puts back no route or reader the view went on from.
     history.replaceState(this.entry(from, k, [], left, { inquiry: inquiry ?? undefined, came: this.came }), '', placeUrl(location.search, this.words(from)) + (inquiry?.cite ?? ''))
+    this.kept[k] = inquiry ?? undefined
+    this.kept.length = k + 1
+    this.routes.length = k + 1
+    this.at = k + 1
     this.inquiry = undefined
     this.came = inquiry ?? undefined
     history.pushState(this.entry(to, k + 1, [], this.arrive), '', placeUrl(location.search, this.words(to)))
