@@ -26,8 +26,11 @@ export interface Move { upstream: Ref; opens: Ref[]; waiting: Ref[] }
 /** What a row of the brief is about. */
 export type RowKind = 'risk' | 'move' | 'ended' | 'changes' | 'material'
 
-/** A line of the brief and the card it goes to on the map (a node id). */
-export interface Row { kind: RowKind; text: string; target: string }
+/**
+ * A line of the brief and where it goes: a card on the map (a node id), or for the risk, an aggregate, its population
+ * (null: the blocked commitments it counts, listed; never an arbitrary first one of them, Astra 6.3 review 3, flaw 11).
+ */
+export type Row = { kind: 'risk'; text: string; target: null } | { kind: Exclude<RowKind, 'risk'>; text: string; target: string }
 
 /** The week's risk, whole: every blocked commitment, by horizon, and how many moves they trace back to. */
 export interface Risk { week: Ref[]; month: Ref[]; moves: number }
@@ -114,6 +117,27 @@ export function moveText(m: Move, lead: boolean): string {
   return `${lead ? `Finish ${what}` : what}: ${opens}${tail}`
 }
 
+/** One blocked commitment of the risk and the open items it waits on, in any product. */
+export interface Blocked { ref: Ref; waitsOn: Ref[] }
+
+/** The blocked commitments of one product, This week first, as the risk row opens them. */
+export interface BlockedGroup { productId: ProductId; product: string; week: number; month: number; items: Blocked[] }
+
+/**
+ * The risk's population, by product, where most is blocked This week first (then This month, then by name): every
+ * commitment its figures count, each with what it waits on. The sum of the groups' items is the risk's week and month counts, so the list and the sentence never disagree.
+ */
+export function blockedGroups(r: Risk, deps: Deps): BlockedGroup[] {
+  const groups = new Map<ProductId, BlockedGroup>()
+  for (const x of [...r.week, ...r.month]) {
+    const g = groups.get(x.productId) ?? { productId: x.productId, product: x.product, week: 0, month: 0, items: [] }
+    groups.set(x.productId, g)
+    if (x.horizon === 'week') g.week++; else g.month++
+    g.items.push({ ref: x, waitsOn: deps.standing(x.productId, x.id).waitsOn.map(ref) })
+  }
+  return [...groups.values()].sort((a, b) => b.week - a.week || b.month - a.month || a.product.localeCompare(b.product, undefined, { numeric: true }))
+}
+
 /** The week's risk in one or two sentences, whole: every blocked commitment, then the moves they trace back to. */
 export function riskText(r: Risk): string {
   const week = r.week.length, month = r.month.length
@@ -136,7 +160,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const risk: Risk = { week: blocked.filter(x => x.horizon === 'week'), month: blocked.filter(x => x.horizon === 'month'), moves: ms.length }
   const rows: Row[] = []
   // With no move to lead (every blocked commitment in a cycle), the risk is the headline itself.
-  if (blocked.length && ms.length) rows.push({ kind: 'risk', text: riskText(risk), target: itemId((risk.week[0] ?? risk.month[0]).id) })
+  if (blocked.length && ms.length) rows.push({ kind: 'risk', text: riskText(risk), target: null })
   for (const m of ms.slice(1, 1 + MOVE_ROWS)) rows.push({ kind: 'move', text: moveText(m, false), target: itemId(m.upstream.id) })
   // Ended plans, grouped by horizon: one line however many products.
   let endedPlans = 0

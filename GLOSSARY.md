@@ -61,7 +61,9 @@
   once** when it is done (it is the only open thing they wait on) and those that **wait on it in all**, through any
   number of links.
 - **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
-  "N blocked" add up to its This week count.
+  "N blocked" add up to its This week count. Its row opens its **population**, those items listed by team.
+- **Mark done anyway**: finishing an item that still waits on open work: an override of its prerequisites, named before
+  it acts and recorded in the change's reason. An item that waits on nothing open has Mark done.
 - **Inspector**: a desktop's Details beside the map, shown by itself only for a card deeper than a product; the panel
   button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and

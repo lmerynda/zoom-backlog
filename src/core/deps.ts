@@ -51,6 +51,8 @@ export class Deps {
   openBlockers(d: Dep): Dep[] {
     return d.it.status === 'open' ? this.blockers(d).filter(b => b.it.status === 'open') : []
   }
+  /** The open items `d` names, whatever its own status: for a done item, the prerequisites it was finished past. */
+  openNamed(d: Dep): Dep[] { return this.blockers(d).filter(b => b.it.status === 'open') }
   /** The items that name `d` in their blockedBy, whatever their status. */
   dependents(d: Dep): Dep[] { return this.waiters.get(depKey(d)) ?? [] }
   /** The open items `d` keeps locked while it is open. */
@@ -160,8 +162,11 @@ export function routeOf(deps: Deps, start: Dep, across: boolean): Route {
 /** Whether Follow blockers has anything to show from `d`: it waits on open work, or open work waits on it. */
 export const hasRoute = (deps: Deps, d: Dep) => deps.openBlockers(d).length > 0 || deps.openDependents(d).length > 0
 
-/** What finishing a blocker did to one item waiting on it: it can start now, or it still waits on other open work. */
-export interface Unlock { blocker: Dep; opened: Dep[]; still: { dep: Dep; waitsOn: Dep[] }[] }
+/**
+ * What finishing a blocker did to the items waiting on it: those that can start now, those that still wait on other open
+ * work, and the blocker's own prerequisites still open (`overrode`: it was marked done anyway, core/finish.ts).
+ */
+export interface Unlock { blocker: Dep; opened: Dep[]; still: { dep: Dep; waitsOn: Dep[] }[]; overrode: Dep[] }
 
 /**
  * The blockers finished between two readings of the portfolio, each with the open items that waited on it: those that
@@ -182,7 +187,7 @@ export function unlocks(before: Deps, after: Deps, states: Iterable<ProductState
       if (waitsOn.length) still.push({ dep: w, waitsOn })
       else opened.push(w)
     }
-    out.push({ blocker: now, opened, still })
+    out.push({ blocker: now, opened, still, overrode: after.openNamed(now) })
   }
   return out
 }

@@ -1,12 +1,16 @@
 // The weekly brief in Details at the portfolio with nothing selected (src/brief.ts says what it holds): its headline,
 // "Follow the dependency →" to the first item the top chain waits on, the other things that need attention as rows
-// that go to their cards, and the products as a disclosure (Inside), so the map's directory stays one step away.
+// that go to their cards (the risk, an aggregate, opens to the commitments it counts), and the products as a disclosure
+// (Inside), so the map's directory stays one step away.
 import { brief, parseVisits, visit } from '../brief.ts'
 import { today } from '../core/horizon.ts'
 import { h, type Ctx } from './dom.ts'
 import { isSample } from '../sample.ts'
+import { riskList } from './population.ts'
 
 const KEY = 'zb.visit'
+/** Whether Details' risk row is open to its population. */
+let riskOpen = false
 let since: string | null | undefined
 
 /**
@@ -23,6 +27,15 @@ export function visitSince(now = new Date().toISOString()): string | null {
   return since
 }
 
+/**
+ * How many products the portfolio lists: yours, with the sample named apart when it is shown (Astra 6.3 review 3, rank 12),
+ * never counted as one of them: "Products · 12", "Products · 12, and the sample".
+ */
+export function productsLabel(products: readonly { id: string }[]): string {
+  const mine = products.filter(p => !isSample(p.id)).length
+  return `Products · ${mine}${mine < products.length ? ', and the sample' : ''}`
+}
+
 /** Each row's kind as the brief names it, in Details and in a desktop's brief band (ui/briefband.ts). */
 export const KIND_WORD = { risk: 'Blocked', move: 'Also frees work', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
 
@@ -32,10 +45,17 @@ export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = to
   // The sample (sample.ts) is no product of yours: the brief never names it.
   const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps, date, visitSince())
   const go = (target: string) => goToRow(ctx, target)
-  const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r =>
-    h('li', null, h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-node': r.target, 'data-kind': r.kind, onclick: () => go(r.target) },
-      h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text))))) : null
-  const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, `Products · ${bl.products.length}`), insideList) : null
+  const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r => {
+    const words = [h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text)]
+    if (r.target != null) { const to = r.target; return h('li', null, h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-node': to, 'data-kind': r.kind, onclick: () => go(to) }, ...words)) }
+    // The risk is an aggregate: it opens in place to the commitments it counts (ui/population.ts), kept open across redraws.
+    const li = h('li', null)
+    const show = () => { btn.setAttribute('aria-expanded', String(riskOpen)); li.replaceChildren(btn, ...(riskOpen ? [riskList(ctx, b.risk, go)] : [])) }
+    const btn = h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-kind': r.kind, 'data-act': 'risk-open', onclick: () => { riskOpen = !riskOpen; show(); if (riskOpen) toTop(btn) } }, ...words)
+    show()
+    return li
+  })) : null
+  const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, productsLabel(bl.products)), insideList) : null
   return h('section', { class: `brief${b.calm ? ' calm' : ''}`, 'aria-label': 'Weekly brief', 'data-short': b.short },
     b.follow && h('div', { class: 'label brief-kicker' }, 'Best move today'),
     h('p', { class: 'brief-head' }, b.headline),
@@ -44,6 +64,12 @@ export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = to
     rows && h('div', { class: 'label' }, b.calm ? 'For when you have a minute' : 'Also needs attention'),
     rows,
     inside)
+}
+
+/** Scrolls Details (only its panel, never the page) so `el` stands at its top, with what opened under it in sight. */
+function toTop(el: HTMLElement) {
+  const panel = el.closest<HTMLElement>('.panel')
+  if (panel) panel.scrollTo({ top: panel.scrollTop + el.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8, behavior: 'smooth' })
 }
 
 /** Goes to a row's card; one the map does not draw as its own (folded inside its epic) is reached through its product. */

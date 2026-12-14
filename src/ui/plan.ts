@@ -11,7 +11,7 @@ import { nameFrom, type Dep } from '../core/deps.ts'
 import { epicCopyId, horizonNodeId, horizonTone, itemId, productNodeId, windowText, type NodeData } from '../model.ts'
 import { saidOf } from '../trail.ts'
 import { symbolEl } from '../symbols.ts'
-import { briefSection } from './brief.ts'
+import { briefSection, productsLabel } from './brief.ts'
 import { saidTrail } from './trail.ts'
 import { h, nodes, type Ctx } from './dom.ts'
 
@@ -146,7 +146,7 @@ function portfolioPage(ctx: PlanCtx) {
   return [
     h('header', { class: 'plan-head' }, h('h2', { class: 'plan-title', tabindex: -1 }, 'Portfolio')),
     briefSection(asPlan(ctx), null),
-    h('h3', { class: 'plan-label' }, `Products · ${bl.products.length}`),
+    h('h3', { class: 'plan-label' }, productsLabel(bl.products)),
     h('ul', { class: 'plan-rows products' }, ...bl.products.map(p => {
       const st = bl.states.get(p.id), n = bl.data[bl.tree.byId.get(productNodeId(p.id)) ?? 0]
       const week = st?.plans.week
@@ -199,7 +199,8 @@ function epicPage(ctx: PlanCtx, st: ProductState, epic: Item) {
 
 function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
   // Everything it names and everything it holds, in any product: another team's work is named with its product.
-  const s = standing(ctx, st, it), open = new Set(s.waitsOn)
+  // A done item that names open work was marked done anyway (core/finish.ts): those stay locked here, and the label says so.
+  const s = standing(ctx, st, it), open = new Set(it.status === 'done' ? s.named.filter(n => n.it.status === 'open') : s.waitsOn)
   const epic = it.parentId ? st.items.find(e => e.id === it.parentId) : null
   const link = (o: Dep, warn: boolean) => h('li', null, h('button', { class: `plan-row${warn ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(o.it.id), onclick: () => ctx.planGo(itemId(o.it.id)) },
     h('span', { class: 'plan-mark', 'aria-hidden': 'true' }, warn ? '🔒︎' : '◇'), h('span', { class: 'plan-name' }, nameFrom(st.product.id, o), o.it.status !== 'open' ? h('span', { class: 'plan-sub' }, o.it.status === 'done' ? 'Done' : 'Dropped') : null), h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›')))
@@ -210,7 +211,7 @@ function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
         epic ? h('button', { class: 'link', type: 'button', 'data-node': itemId(epic.id), onclick: () => ctx.planGo(itemId(epic.id)) }, epic.title) : null),
       h('h2', { class: 'plan-title', tabindex: -1 }, it.title),
       h('p', { class: 'plan-summary' }, it.summary || 'No summary yet.')),
-    s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,
+    s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, it.status === 'done' && open.size ? `Done anyway · ${open.size} still open` : `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,
     s.holds.length ? h('section', null, h('h3', { class: 'plan-label' }, `Blocks · ${s.holds.length}`), h('ul', { class: 'plan-rows' }, ...s.holds.map(b => link(b, false)))) : null,
     h('section', { class: 'plan-evidence' }, h('h3', { class: 'plan-label' }, `Evidence · ${it.evidence.length}`), saidTrail(ctx, st, saidOf(st.sources, it.evidence))),
     h('div', { class: 'plan-actions' },

@@ -28,6 +28,8 @@ export interface Opens {
   focal: Dep
   /** The focal item is done or dropped: the forecast has become what is. */
   finished: boolean
+  /** Done while what it names is still open (marked done anyway, core/finish.ts): those open prerequisites. */
+  overrode: Dep[]
   /** What the focal item still waits on, nearest first (tier -1, then -2…): it cannot be finished before them. */
   before: Stop[]
   /** Everything open downstream of it, nearest first (tier 1, then 2…). */
@@ -99,7 +101,7 @@ export function opensOf(deps: Deps, focal: Dep): Opens {
   }
   const ready = after.filter(s => s.fate === 'ready')
   return {
-    focal, finished, before, after, links, ready,
+    focal, finished, overrode: focal.it.status === 'done' ? deps.openNamed(focal) : [], before, after, links, ready,
     waiting: after.filter(s => s.fate === 'waiting'),
     commitments: after.filter(s => s.commitment).length,
     teams: [...new Set(ready.map(s => s.dep.st.product.id))],

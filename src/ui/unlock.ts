@@ -29,7 +29,8 @@ const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice
 
 /**
  * What finishing blockers made actionable, in one or two sentences: "Automate pick lists can start now.", and for what
- * still waits, "Harden cycle counts still waits on Label printing." Null when nothing waited on them.
+ * still waits, "Harden cycle counts still waits on Label printing."; for a blocker marked done anyway, what it went past
+ * ("Pilot token exchange was marked done anyway: Document passkeys is still open."). Null when nothing waited on them.
  */
 export function unlockWords(us: Unlock[]): string | null {
   const opened = us.flatMap(u => u.opened), still = us.flatMap(u => u.still)
@@ -43,6 +44,8 @@ export function unlockWords(us: Unlock[]): string | null {
   const said: string[] = []
   if (open.length) said.push(`${names(open.map(d => nameFrom(home, d)))} can start now.`)
   if (wait.length) said.push(`${names(wait.map(s => nameFrom(home, s.dep)))} still ${wait.length === 1 ? 'waits' : 'wait'} on ${names([...new Set(wait.flatMap(s => s.waitsOn.map(w => nameFrom(home, w))))])}.`)
+  // A blocker marked done anyway (core/finish.ts): what it went past is still open, and the line says so with the release.
+  if (said.length) for (const u of us) if (u.overrode.length) said.push(`${nameFrom(home, u.blocker)} was marked done anyway: ${names(u.overrode.map(d => nameFrom(home, d)))} ${u.overrode.length === 1 ? 'is' : 'are'} still open.`)
   return said.length ? said.join(' ') : null
 }
 
@@ -53,6 +56,7 @@ export function unlockWords(us: Unlock[]): string | null {
 export function stillTrue(us: Unlock[], deps: Deps): boolean {
   const now = (d: Dep) => deps.find(d.st.product.id, d.it.id)
   return us.every(u => now(u.blocker)?.it.status === 'done'
+    && u.overrode.every(d => now(d)?.it.status === 'open')
     && u.opened.every(d => { const n = now(d); return !!n && n.it.status === 'open' && !deps.openBlockers(n).length })
     && u.still.every(s => { const n = now(s.dep); return !!n && deps.openBlockers(n).length > 0 }))
 }
