@@ -159,23 +159,29 @@ export const tallyText = ([done, total]: [number, number], none: string) => (tot
 
 /**
  * A card's foot (`foot`) and its shorter forms, longest first, for a line with less room: "3 of 51 items done" then "3 of
- * 51 done"; an epic's "0 of 5 done · 3 elsewhere" then "0 of 5 done"; an epic's copy "0 of 3 done · epic in This week"
- * then "0 of 3 done": where it lives is said one way at every size ("· in This week" at 1920 beside "epic in This week"
- * at 1440 read as two things). A count always says how many of how many ("N of M done"): only what follows it drops,
- * never its "of M". Never "X/Y": one form across a view.
+ * 51 done"; an epic's "0 of 4 done · This week 3 · This month 1" then "0 of 4 done · This week 3" then "0 of 4 done";
+ * an epic's continuation "This month 1 · This week 3" then "This month 1". Only what follows the first part drops. A count
+ * always says how many of how many ("N of M done"), and only a foot that leads with one gets its short form ("3 of 51
+ * done"): a continuation never falls back to the whole epic's tally, which says nothing of the column it is in (Astra 6.3
+ * review 4, flaw 5: "This week 3" was all the This month card of Passkeys first said). Never "X/Y".
  */
 export function footNotes(progress: [number, number] | null, foot: string): string[] {
   const parts = foot.split(' · ')
   const forms = parts.map((_, k) => parts.slice(0, parts.length - k).join(' · '))
-  return [...new Set(progress && foot ? [...forms, tallyText(progress, foot)] : forms)]
+  return [...new Set(progress && /^\d+ of \d+ /.test(foot) ? [...forms, tallyText(progress, foot)] : forms)]
 }
 
 /**
- * An epic's foot on every card of it, home or copy: its progress, then where its open items are, in time order ("0 of 4
- * done · This week 3 · This month 1"; Astra 6.3, proposal C), so each card says the whole epic and which part of it is
- * here. Its shorter forms drop horizons from the end (footNotes), never the count.
+ * An epic's foot on its card in horizon `here` (Astra 6.3 review 4, flaw 5 and proposal B, one identity across horizons):
+ * the column's own count first, then where its other open items are, in time order. Its home card leads with the whole
+ * epic's tally ("0 of 4 done · This week 3 · This month 1"): the epic's progress is said once, on its home. A continuation
+ * in another column says what of the epic is there ("This month 1 · This week 3"). Shorter forms drop from the end
+ * (footNotes), so the column's own count is the last to go.
  */
-export const spreadFoot = (progress: [number, number], spread: Spread[]) => [tallyText(progress, 'No items yet'), ...spread.map(s => `${horizonName(s.horizon)} ${s.open}`)].join(' · ')
+export const spreadFoot = (progress: [number, number], spread: Spread[], here: Horizon, home: boolean) => {
+  const ordered = [...spread.filter(s => s.horizon === here), ...spread.filter(s => s.horizon !== here)]
+  return [...(home ? [tallyText(progress, 'No items yet')] : []), ...ordered.map(s => `${horizonName(s.horizon)} ${s.open}`)].join(' · ')
+}
 
 /** What Done holds, by kind: "3 items and 1 epic finished". */
 export const finishedText = (done: Item[]) => {
@@ -369,8 +375,9 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
           // Named plainly, as the epic: never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
-          // It carries its home's bar: the same progress, whichever card of the epic it is.
-          progress: tally(kidsOf(e.id)), copyOf: itemId(e.id),
+          // It carries its home's bar: the same progress, whichever card of the epic it is. Its foot says what of the epic
+          // is here first, and no tally: the epic's progress is its home's to say (spreadFoot).
+          progress: tally(kidsOf(e.id)), copyOf: itemId(e.id), foot: spreadFoot(tally(kidsOf(e.id)), spreadOf(e)!, h, false),
         })
         for (const k of kids) addItem(k, itemId(k.id), id, null)
       }
@@ -393,7 +400,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         // An epic's bar and foot count all its items; the foot says where its open items are (spreadFoot).
         progress = tally(kidsOf(it.id))
         spread = spreadOf(it)
-        foot = spread ? spreadFoot(progress, spread) : tallyText(progress, 'No items yet')
+        foot = spread ? spreadFoot(progress, spread, it.horizon, true) : tallyText(progress, 'No items yet')
       }
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
       return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, spread, summary: it.summary, quotes }

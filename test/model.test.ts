@@ -55,10 +55,12 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.copyOf).toBe('i:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
-    // Every card of the epic says the whole epic: its progress, then where its open items are, in time order, each a
-    // way to that horizon's card of it (Astra 6.3 proposal C).
-    expect(copy.d.foot).toBe('0 of 3 done · This week 2 · This month 1')
-    expect(home.d.foot).toBe(copy.d.foot)
+    // Every card of the epic says what of it is in its own column first, then where its other open items are, each a way
+    // to that horizon's card of it; the epic's progress is said once, on its home (Astra 6.3 review 4, flaw 5).
+    expect(home.d.foot).toBe('0 of 3 done · This week 2 · This month 1')
+    expect(copy.d.foot).toBe('This month 1 · This week 2')
+    // Shortened for a narrow card, the continuation keeps its own count, never the whole epic's tally or another column's.
+    expect(footNotes(copy.d.progress, copy.d.foot)).toEqual(['This month 1 · This week 2', 'This month 1'])
     expect(copy.d.spread).toEqual([{ horizon: 'week', open: 2, node: 'i:e-sync' }, { horizon: 'month', open: 1, node: 'i:e-sync@month' }])
     expect(home.d.spread).toEqual(copy.d.spread)
     // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
@@ -78,7 +80,7 @@ describe('an item keeps its own horizon', () => {
     // Its home is named with none there, so its card is still one of the places the foot goes.
     expect(node('i:e').d.foot).toBe('0 of 2 done · This week 0 · Later 2')
     expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', '0 of 2 done · This week 0 · Later 2'])
+    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', 'Later 2 · This week 0'])
     expect(has('i:e@month')).toBe(false)
   })
 
@@ -149,7 +151,11 @@ describe('progress and foot count the same population', () => {
     // An epic all of whose open items are at home has no spread: its count alone.
     expect(node('i:e2').d.spread).toBeNull()
     // Multi-digit counts and quarters keep their order in time, not as text.
-    expect(spreadFoot([12, 120], [{ horizon: '2027-Q4', open: 10, node: 'a' }, { horizon: '2028-Q1', open: 2, node: 'b' }])).toBe('12 of 120 done · Q4 2027 10 · Q1 2028 2')
+    const q = [{ horizon: '2027-Q4', open: 10, node: 'a' }, { horizon: '2028-Q1', open: 2, node: 'b' }] as const
+    expect(spreadFoot([12, 120], [...q], '2027-Q4', true)).toBe('12 of 120 done · Q4 2027 10 · Q1 2028 2')
+    // A home later in time than a continuation still says its own column first after the tally; the continuation its own.
+    expect(spreadFoot([12, 120], [...q], '2028-Q1', true)).toBe('12 of 120 done · Q1 2028 2 · Q4 2027 10')
+    expect(spreadFoot([12, 120], [...q], '2027-Q4', false)).toBe('Q4 2027 10 · Q1 2028 2')
     expect(footNotes([0, 4], '0 of 4 done · This week 3 · This month 1')).toEqual(['0 of 4 done · This week 3 · This month 1', '0 of 4 done · This week 3', '0 of 4 done'])
     expect(node('i:e2').d.progress).toEqual([0, 0])
   })
@@ -280,6 +286,20 @@ describe('the portfolio grid: columns from the map\'s width alone, each product 
     // A portrait tablet is wide enough for four.
     expect(portfolioGrid(12, [[768, 900]]).cols).toBe(4)
   })
+  it('spreads across a wide desktop: six columns at 1440, five at 1280, four at 1100, by width alone', () => {
+    for (const n of [12, 13, 40]) {
+      expect(portfolioGrid(n, [[1440, 452], [1130, 848]]).cols, `1440, ${n}`).toBe(6)
+      expect(portfolioGrid(n, [[1280, 452]]).cols, `1280, ${n}`).toBe(5)
+      expect(portfolioGrid(n, [[1100, 452]]).cols, `1100, ${n}`).toBe(4)
+    }
+    // Thirteen products at 1440 draw cards as large as twelve do (three rows either way), and far larger than four
+    // columns' four rows did (129 px).
+    const area: [number, number] = [1440, 452]
+    expect(whole(portfolioGrid(13, [area]), 13, area)).toBeCloseTo(whole(portfolioGrid(18, [area]), 18, area))
+    expect(whole(portfolioGrid(13, [area]), 13, area)).toBeGreaterThan(170)
+    // Never more columns than products.
+    expect(portfolioGrid(3, [area]).cols).toBe(3)
+  })
   it('never takes more columns than the slots fill: three products on a desktop are one row, a third of a gutter apart', () => {
     expect(portfolioGrid(3, [[1050, 760]])).toEqual({ cols: 3, gap: 56 / 3, byWidth: false })
     expect(portfolioGrid(2, [[1050, 760]]).cols).toBe(2)
@@ -376,7 +396,8 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
     expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('0 of 2 done · Q1 2027 1 · Q2 2027 1')
+    expect(node('i:e@2027-Q1').d.foot).toBe('Q1 2027 1 · Q2 2027 1')
+    expect(node('i:e').d.foot).toBe('0 of 2 done · Q2 2027 1 · Q1 2027 1')
     expect(node('i:e2').d.tone).toBe('quarter')
   })
 

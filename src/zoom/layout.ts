@@ -417,8 +417,10 @@ const BY_WIDTH = 1.1
 export const ROW_MAX = 3
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
-/** The most columns the portfolio takes, on a wide map. */
+/** The most columns the portfolio takes on an ordinary map. */
 export const PORTFOLIO_COLS = 4
+/** The most it takes on a wide desktop, and the least a card is across there (portfolioGrid). */
+const WIDE_COLS = 6, WIDE_CARD_PX = 180
 
 /**
  * How the portfolio lays out its products: in `cols` columns, each product in the cell of its slot (core/portfolio.ts:
@@ -449,6 +451,9 @@ export function portfolioGrid(extent: number, areas: [number, number][]): Portfo
   }
   let most = 1
   for (let c = PORTFOLIO_COLS; c >= 1; c--) if (wide(c, GUTTER / 2) >= PORTFOLIO_NAME_PX) { most = c; break }
+  // A wide desktop takes up to WIDE_COLS columns while each card stays WIDE_CARD_PX across (Astra 6.3 review 4, flaw 10:
+  // four columns of thirteen products drew 129 px cards in the middle 560 px of 1440): six at 1440, five at 1280.
+  for (let c = WIDE_COLS; c > most; c--) if (wide(c, GUTTER / 2) >= WIDE_CARD_PX) { most = c; break }
   const cols = Math.max(1, Math.min(most, extent))
   const rows = Math.ceil(extent / cols)
   const gap = narrow ? GUTTER / 2 : extent <= ROW_MAX && rows === 1 ? GUTTER / 3 : rows >= 3 ? GUTTER / 2 : GUTTER
