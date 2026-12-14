@@ -2,7 +2,7 @@
 // commitment history from the change log, and the reverse, every item and goal a source's line supports. Pure: the
 // details panel, the map's Why and the reader draw from it. See docs/design.md, "The decision trail".
 import type { Actor, Evidence, Horizon, Item, ProductState, SourceKind, SourceMeta, Status } from './core/types.ts'
-import { horizonName, isHorizon } from './core/horizon.ts'
+import { horizonName, isHorizon, localDay } from './core/horizon.ts'
 import { horizonNodeId, itemId } from './model.ts'
 
 /** One cited passage, as it was said: the meeting it is from, who said it where the line names them, and the horizon its words name. */
@@ -122,7 +122,7 @@ export function trailOf(st: ProductState, it: Item): Trail {
   const commitments: Commitment[] = [
     ...said.filter(s => s.says && s.reading).map(s => ({ horizon: s.says!, on: s.source?.occurredOn ?? '', by: s.reading!.literal ? 'said' as const : 'interpreted' as const,
       label: s.source ? meetingName(s.source.title, s.source.occurredOn) : s.evidence.sourceId, who: s.speaker, phrase: s.reading!.phrase })),
-    ...steps.filter(s => s.horizon && !s.undone).map(s => ({ horizon: s.horizon!, on: s.at.slice(0, 10), by: 'recorded' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You', phrase: null })),
+    ...steps.filter(s => s.horizon && !s.undone).map(s => ({ horizon: s.horizon!, on: localDay(s.at), by: 'recorded' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You', phrase: null })),
   ]
   if (it.status === 'open') commitments.push({ horizon: it.horizon, on: '', by: 'now', label: 'Where it is now', who: null, phrase: null })
   return { said, steps, commitments, differs: new Set(commitments.map(c => c.horizon)).size > 1 }

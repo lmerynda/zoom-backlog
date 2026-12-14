@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { isIP } from 'node:net'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { summarize } from '../src/core/fold.ts'
+import { today } from '../src/core/horizon.ts'
 import { newId } from '../src/core/ids.ts'
 import { MAX_SLOT, slotFrom } from '../src/core/portfolio.ts'
 import { textToLines } from '../src/core/sources.ts'
@@ -83,9 +84,8 @@ function sourceFrom(productId: string, form: SourceForm): Source {
   if (!KINDS.includes(kind)) throw new HttpError(422, `kind must be one of ${KINDS.join(', ')} (got ${JSON.stringify(kind)})`)
   const title = form.title ?? form.filename
   if (!title) throw new HttpError(422, 'title must be a non-empty string')
-  const today = new Date().toISOString().slice(0, 10)
   let occurredOn: string
-  try { occurredOn = isoDate(form.occurredOn ?? today, 'occurredOn') } catch (e) { throw new HttpError(422, (e as Error).message) }
+  try { occurredOn = isoDate(form.occurredOn ?? today(), 'occurredOn') } catch (e) { throw new HttpError(422, (e as Error).message) }
   const lines = textToLines(form.text, form.filename)
   if (lines.every(l => l.trim() === '')) throw new HttpError(422, 'the text is empty: nothing to add')
   return { id: newId('src'), productId, kind: kind as SourceKind, title, occurredOn, addedAt: new Date().toISOString(), lines }

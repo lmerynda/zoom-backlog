@@ -15,6 +15,7 @@ import { dayMonth, saidOf } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
 import { readingNote, saidStop } from './trail.ts'
 import { leaveScene } from './stage.ts'
+import { finishControl } from './finish.ts'
 
 /** What the composition needs from the app. */
 export interface OpensHost {
@@ -73,7 +74,9 @@ export function opensWords(o: Opens): string {
     : waits.length ? `${Count(waits.length)} more commitments still wait on other work.` : ''
   const after = [still, later ? `${plural(later, 'later item')} further on ${later === 1 ? 'waits' : 'wait'} too.` : ''].filter(Boolean).join(' ')
   if (o.finished) {
-    const lead = `${title} is done.`
+    const lead = o.overrode.length
+      ? `${title} was marked done anyway: ${names(o.overrode.map(d => named(home, d)))} ${o.overrode.length === 1 ? 'is' : 'are'} still open.`
+      : `${title} is done.`
     if (!ready.length) return [lead, 'Nothing can start yet because of it.', after].filter(Boolean).join(' ')
     return [lead, `${Count(ready.length)} ${ready.length === 1 ? noun : `${noun}s`} can start now, in ${teams}.`, after].filter(Boolean).join(' ')
   }
@@ -200,12 +203,6 @@ export function refreshOpens() {
   fill(o, !was && o.finished)
 }
 
-/** Marks the focal item done from the composition: the forecast becomes what is, in place, with Undo. */
-async function markDone(o: Open, d: Dep) {
-  const c = await o.host.ctx.send(d.st.product.id, { actor: 'user', runId: null, reason: `Marked "${d.it.title}" done`, ops: [{ op: 'item.update', id: d.it.id, before: { status: 'open' }, after: { status: 'done' } }] })
-  if (c && open === o) { o.done = { pid: d.st.product.id, seq: c.seq }; refreshOpens() }
-}
-
 /** An open tick (the forecast) or a filled one (what is). */
 function tick(filled: boolean): SVGSVGElement {
   const s = document.createElementNS(SVG, 'svg')
@@ -290,7 +287,7 @@ function fill(o: Open, landing: boolean) {
     h('span', { class: 'opens-card-top' }, team(ctx, focal), h('span', { class: `opens-hz tone-${x.finished ? 'done' : horizonTone(focal.it.horizon)}` }, x.finished ? 'Done' : horizonName(focal.it.horizon))),
     h('span', { class: 'opens-focal-title' }, focal.it.title),
     h('span', { class: 'opens-fate' }, x.finished ? h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, tick(true)) : null,
-      h('span', null, x.finished ? 'Finished' : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
+      h('span', null, x.finished ? (x.overrode.length ? 'Finished anyway' : 'Finished') : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
     // The sentence that justified the work, one click from its meeting (the reader at its line).
     said ? saidStop(ctx, focal.st.product.id, said, { 'data-act': 'opens-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'), said ? readingNote(said) : null)
   const head = h('header', { class: 'opens-head' },
@@ -340,11 +337,13 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
         h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => { closeOpens(true); ctx.fly(itemId(d.it.id)) } }, 'Show on map')))
     return
   }
-  const canFinish = !x.finished && focal.it.status === 'open' && !x.before.length
+  // Mark done as the completion policy allows (core/finish.ts): the forecast becomes what is, in place, with Undo.
+  // An item that still waits on open work offers only Mark done anyway, which names what it goes past first.
+  const finish = x.finished ? null : finishControl(ctx, ctx.backlog.deps, focal, c => { if (c && open === o) { o.done = { pid: focal.st.product.id, seq: c.seq }; refreshOpens() } }, 'opens')
   o.foot.replaceChildren(
     h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x)),
     h('div', { class: 'opens-actions' },
-      canFinish ? h('button', { type: 'button', class: 'primary', 'data-act': 'opens-done', onclick: () => void markDone(o, focal) }, 'Mark done') : null,
+      finish,
       x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
       exit))
 }

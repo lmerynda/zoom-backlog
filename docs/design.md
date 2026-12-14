@@ -144,12 +144,17 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    commitment waiting on it through any number of links ("Finish "Design slotting" in Atlas Warehouse Ops: three
    commitments in three products can start at once; four wait on it in all."). Moves rank by how many can start at
    once, then how many of those are This week, then how many wait in all. "Follow the dependency →" goes to that item
-   on the map. Below it come at most six rows, each going to its card: the week's **risk**, whole and never a remainder
-   after the moves ("11 This week items are blocked, in six products, and 17 This month items. They trace back to 18
-   items that can start now."; the 11 is what the products' "N blocked" add up to), up to two more moves, one line per
+   on the map. Below it come at most six rows: the week's **risk**, whole and never a remainder after the moves ("11
+   This week items are blocked, in six products, and 17 This month items. They trace back to 18 items that can start
+   now."; the 11 is what the products' "N blocked" add up to), an aggregate that opens its population, never one of
+   its items (review 3, flaw 11; `src/ui/population.ts`): every commitment it counts by team, where most is blocked This
+   week first, each with its horizon and what it waits on and one click from its card (on a desktop the band's row opens
+   it in the inspector beside the map, never over it, with Back to the products; in Details it opens in place under the
+   row); then, each going to its card, up to two more moves, one line per
    horizon of ended plans, the groomer's changes since the last visit, and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
-   products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's first
+   products' list (Inside) is folded under it as "Products · 12" (with the sample shown, "Products · 12, and the
+   sample": it is never counted as one of yours). On a phone the sheet's grip says the brief's first
    figure in its own words: "Portfolio · 11 blocked this week", else "4 blocked this month", "12 plans ended" or "All
    clear".
 2. Product: its roadmap as a timeline, time running left to right and never wrapping (`src/zoom/timeline.ts`; Astra 6.3
@@ -232,7 +237,10 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   renamed; undone steps struck). Where they name more than one horizon, "They disagree" lists every commitment in time
   order, each tagged Said, Interpreted, Recorded or Now with who gave it and where, and says nothing settles it; where
   they agree, nothing is shown. What opens up? marks an interpretation under its item's quote the same way. A week or
-  month column's Details shows its plan's quotes as the same trail.
+  month column's Details shows its plan's quotes as the same trail. **One date rule** (review 3, flaw 10;
+  `src/core/horizon.ts` `today`, `localDay`): a meeting's date is a calendar date and is shown as written; a timed event
+  (a change's `at`, an upload's default date) is a moment, dated and timed in the reader's own time zone everywhere, so a
+  Recorded row and the history under it name the same day for the same change, even near midnight.
 - **Why** (W on a selected item or an open item): the item's one trail, brought forward where it lives. The item is
   selected, the inspector shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), "Why this exists"
   is scrolled to the top of its panel and marked a moment in lilac, and the map is left exactly as it was. Nothing lays
@@ -301,7 +309,7 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   finished" with a hollow tick in the done colour; the rest of its downstream keeps a lock in the blocker colour and
   names what it still waits on. A tally counts them as the brief does ("3 ready at once · 5 still waiting · 8 items
   downstream, 4 commitments"), and the foot says it in one sentence by team, with Mark done where the item waits on
-  nothing. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
+  nothing, and Mark done anyway… where it waits (the completion policy below). Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
   wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
   slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
   here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
@@ -310,6 +318,19 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   away, back to the view, sheet and pane it was opened over: it is a route scene (`src/ui/stage.ts`), so entering it ends
   Follow blockers or history and folds a phone's sheet. A reader's Open on map or Show on map leaves the view to them.
   Reduced motion: nothing animates.
+- **Completion policy** (Astra 6.3 review 3, flaw 1, rank 2, barrier 2; `src/core/finish.ts`, `src/ui/finish.ts`): a
+  prerequisite is binding. One function, `finishing`, says whether an item can be finished and what finishing it
+  releases, and every place that finishes an item asks it: Details (its Edit pane at 200%; a phone's Plan sends you there)
+  and What opens up?. An item that waits on nothing open has Mark done. One that waits on open work, in any product, has
+  no Mark done anywhere: only **Mark done anyway…**, which first names the open prerequisites ("Pilot token exchange still
+  waits on Document passkeys and Atlas Payments: Document ledger, all open. Marking it done anyway goes past them; the
+  change log records that you did.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
+  reason records the override ("Marked "Pilot token exchange" done anyway, while it still waited on …"), so the change
+  log and the item's trail show it. After it, every view agrees with the state: the unlock line names the release and
+  what the item went past ("Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done
+  anyway: Document passkeys and Atlas Payments: Document ledger are still open."), What opens up? says the same, and a
+  phone's Plan heads its prerequisites "Done anyway · 2 still open". The server accepts a groomer's record of finished
+  work as it stands: a meeting may say work is done whatever the graph says, and the trail shows who recorded it.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what

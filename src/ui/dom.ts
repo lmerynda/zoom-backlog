@@ -42,6 +42,8 @@ export interface Ctx {
   /** After the user moved a card (a move, Mark done, Reopen): selects it and shows it where it went, keeping the zoom where it can. */
   followMove(nodeId: string): void
   fly(nodeId: string): void
+  /** A desktop's inspector reads the brief's blocked commitments at the portfolio (on), or the products again (ui/population.ts). */
+  population(on: boolean): void
   /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
   leave(nodeId: string): () => void
   /** Opens the reader at a quote's lines; `from`, the quote it was opened from: the cited line opens where that quote was. */
