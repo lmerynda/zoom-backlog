@@ -239,12 +239,19 @@ class App implements Ctx {
       return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
     // Another entry: its view, then its investigation and only it (ui/inquiry.ts); a step up's return keeps what is up.
-    this.places.onGo = (v, inquiry) => { this.goView(v); if (inquiry !== undefined) putBack(this.inq, inquiry) }
+    this.places.onGo = (v, inquiry) => {
+      this.goView(v)
+      // Putting a route back opens it without a new entry: the entry arrived at is its own.
+      if (inquiry !== undefined) { this.restoring = true; try { putBack(this.inq, inquiry) } finally { this.restoring = false } }
+    }
     this.places.inquire = () => inquiryNow(this.inq)
     // One stage (ui/stage.ts): a route or history takes the map; the sheet or pane over it gives way and comes back after,
     // and leaving returns to the view it was entered from.
     stageHost({
-      entering: () => {
+      entering: scene => {
+        // A route opened by hand is an investigation of its own: an entry, as a step from what was up (Astra 6.3 review 3,
+        // barrier 1: Back from inside it returns to where it was opened; Forward opens it again).
+        if (scene === 'route' && !this.restoring) { const o = inquiryNow(this.inq); delete o.route; this.places.opened(o, this.view()) }
         const s = sheetState()
         this.sceneFrom = { view: this.view(), sheet: matchMedia(PHONE).matches && s.open ? s.snap : null, pane: pane() }
         if (this.sceneFrom.sheet) snapSheet('peek')
@@ -256,7 +263,8 @@ class App implements Ctx {
         if (!f) return
         if (f.sheet) snapSheet(f.sheet)
         if (f.pane !== 'map' && f.pane !== pane()) setPane(f.pane)
-        if (!keep) this.goView(f.view)
+        // Its own Exit on the entry its opening added is Back: Forward opens it again.
+        if (!keep && !this.places.leaveRoute()) this.goView(f.view)
       },
     })
     onScene(s => {
@@ -1134,6 +1142,7 @@ class App implements Ctx {
       },
       linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
       returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
+      forward: (name => (name ? { name, go: () => this.places.forward() } : null))(this.places.forwardName),
     })
     this.citeAddress(productId, sourceId, cited[0]?.from ?? null, cited[0]?.to)
     this.reader.hidden = false
@@ -1533,15 +1542,24 @@ class App implements Ctx {
     if (entered) enterScene('route', keep => { closeOpens(true); closeFollow(keep) })
     // The item followed from is the selection, so Details shows it beside the route.
     if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
-    const shown = openFollow({
+    const shown = this.routeShown(openFollow({
       stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
       rect: node => this.drawnAt(node),
       fit: (nodes, panel) => this.fitRoute(nodes, panel),
       changed: () => { this.dirty = true },
-    }, { st: at.st, it: at.it })
+    }, { st: at.st, it: at.it }))
     // Nothing to follow (it said so), or the same route again put it away: back to where it was entered from.
     if (!shown) leaveScene('route')
   }
+
+  /** A route drawn: its entry keeps it as it is, for Back and Forward to return to (zoom/places.ts note). */
+  private routeShown(shown: boolean) {
+    if (shown) this.places.note(inquiryNow(this.inq))
+    return shown
+  }
+
+  /** Putting an entry's investigation back (Back, Forward): a route it opens is no new entry. */
+  private restoring = false
 
   /**
    * What opens up? (ui/opens.ts) for item card `nodeId`: a composition over the receded map, which never moves; the item
@@ -1554,7 +1572,7 @@ class App implements Ctx {
     // pane it was entered from. Entering it ends Follow blockers, or history, first.
     if (!opensOn()) enterScene('route', keep => { closeFollow(true); closeOpens(keep) })
     if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
-    const shown = openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it })
+    const shown = this.routeShown(openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it }))
     if (!shown) leaveScene('route')
   }
 
@@ -2011,14 +2029,21 @@ class App implements Ctx {
    * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(els = [$('minimap'), $('zoomctl'), this.dock, ...(inHistory() ? this.deck.parts : [])]): Rect[] {
-    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
+  private overlays(only?: Element[]): Rect[] {
+    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = [], els = only ?? [$('minimap'), $('zoomctl'), this.dock]
+    const rect = (el: Element): Rect | null => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.left - s.left, r.top - s.top, r.width, r.height] : null }
     for (const el of els) {
       // A sheet or a pane laid over the whole map (ui/layout.ts dockOverMap) is no part of a fit: it hides the map, it
       // does not shrink it, and going back shows the map as it was.
       if (this.dock.contains(el) && dockOverMap()) continue
-      const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
+      const r = rect(el)
+      if (r) out.push(r)
+    }
+    // History's bar and deck are bands across the map or down its side, edge to edge along their length (logic.ts
+    // clearAreas): the bar beside a docked column is no overlay at the map's left.
+    if (!only) for (const el of inHistory() ? this.deck.parts : []) {
+      const r = rect(el)
+      if (r) out.push(r[2] / s.width >= r[3] / s.height ? [0, r[1], s.width, r[3]] : [r[0], 0, r[2], s.height])
     }
     return out
   }

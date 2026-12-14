@@ -349,6 +349,44 @@ describe('Places: one Back returns to the investigation a step left, one Forward
     places.back('i:l'); land()
     expect(went.at(-1)?.inquiry).toEqual({ name: 'Design slotting preview', pane: 'map' })
   })
+  it('the browser\'s own Back and Forward keep what was up on the entry they leave, as ours do', () => {
+    const lit = { key: 'ln:sprint:6', ids: ['i:l'], label: 'line 6', pinned: true, finished: [], shelf: '' }
+    let now: Inquiry = { name: 'Automate pick lists', pane: 'map', lit }
+    places.inquire = () => now
+    dive(null, 'h:w', 1)
+    places.step(forecast); places.record(view('h:w', 1), view('i:l', 2)); places.update(view('i:l', 2))
+    history.back(); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    expect(places.forwardName).toBe('Automate pick lists')
+    now = { name: 'Design slotting preview', pane: 'details' }
+    history.forward(); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: 'Automate pick lists', pane: 'map', lit })
+    history.back(); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: 'Design slotting preview', pane: 'details' })
+  })
+  it('a route opened is an entry: Back from inside it returns to where it was opened, its Exit too, and Forward opens it again', () => {
+    const origin: Inquiry = { name: 'Pilot token exchange', pane: 'details' }
+    dive(null, 'i:s', 1)
+    expect(places.leaveRoute()).toBe(false)
+    places.opened(origin, view('i:s', 1)); places.update(view('i:s', 1.2))
+    places.note(forecast)
+    expect(places.backName).toBe('Pilot token exchange')
+    places.back('i:s'); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ here: 'i:s', x: 1 }), inquiry: origin })
+    expect(places.forwardName).toBe('Design slotting preview')
+    places.forward(); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ x: 1.2 }), inquiry: forecast })
+    // Exit on the route's entry is Back: one Forward opens it again, and no Back is left that returns to where Exit went.
+    expect(places.leaveRoute()).toBe(true); land()
+    expect(went.at(-1)?.inquiry).toEqual(origin)
+    places.forward(); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    // A step on from the route: Back returns into it, the route up.
+    places.step(forecast); places.record(view('i:s', 1.2), view('i:l', 2)); places.update(view('i:l', 2))
+    expect(places.leaveRoute()).toBe(false)
+    places.back('i:l'); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+  })
   it('a step that went nowhere is taken back: the next go-to is travel', () => {
     dive(null, 'p:h', 1)
     places.step(forecast); places.step(null)
