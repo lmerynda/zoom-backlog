@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
@@ -3421,22 +3421,27 @@ export class Renderer {
     }
     // No room anywhere on either edge for its verb and enough of the name: a stub where the line leaves, a small pill in
     // the edge strip saying how many links leave there ("+1 link", never "Automate r…"), slid along its edge off every word,
-    // quote, overlay and open card's band; where the edge has no such room the line goes on alone (a chip is never drawn
-    // over words: 320 with Details open, "Retry send…" lay over the item's summary). Its hit area is the painted pill and
-    // 44 px square inside the map; a tap there selects the card at the link's far end, which Details then shows.
-    for (const [far, c] of left) {
+    // quote, overlay and open card's band; where the edge has no such room the card says it in a corner of its own
+    // (cornerStubs; a chip is never drawn over words: 320 with Details open, "Retry send…" lay over the item's summary). Its
+    // hit area is the painted pill and 44 px square inside the map; a tap there selects the card at the link's far end,
+    // which Details then shows.
+    // On a map read by width (200%) a link's card names it in its own corner before the map's edge strip does (an item landing
+    // fills the map: its "+1 link" at the edge lay over the item's face); on a wide map the edge strip comes first.
+    const cornered: [number, Chip][] = []
+    for (const [far, c] of W < WIDE_MAP_PX ? this.cornerStubs(left, quotes, floats(0), placed) : left) {
       // At 12 px, as every chip's words are at least.
       const s = 12, px = 6, py = 2, m = inset.chip, label = stubLabel(c.more + 1)
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
       const floating = floats(1)
       // Nor within CARD_CLEAR px of a card its line does not leave, as every chip keeps (with chipSpot's 1 px, 6 px off it:
-      // 1000 x 640 Harbor, a "+1 link" 1 px over Move Export's top). It may sit on the edge of the card it leaves, where its
-      // line leaves it. Where the edge strip has no such room the line left the map with no label at all.
-      const others = this.cards.filter(b => b.i !== c.near).map(({ r: [bx, by, bw2, bh2] }): [number, number, number, number] => [bx - (CARD_CLEAR - 1), by - (CARD_CLEAR - 1), bw2 + 2 * (CARD_CLEAR - 1), bh2 + 2 * (CARD_CLEAR - 1)])
+      // 1000 x 640 Harbor, a "+1 link" 1 px over Move Export's top), the card it leaves included: on that card it is a
+      // corner stub inside it, clear of its words and with no leader (cornerStubs; 200% item landings drew "+1 link" at the
+      // map's edge over the item's face and its ring).
+      const others = this.cards.map(({ r: [bx, by, bw2, bh2] }): [number, number, number, number] => [bx - (CARD_CLEAR - 1), by - (CARD_CLEAR - 1), bw2 + 2 * (CARD_CLEAR - 1), bh2 + 2 * (CARD_CLEAR - 1)])
       const blocks = [...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames]
       const at = chipSpot(x0, y0, bw, bh, W, H, [blocks], Infinity, m, 1)
-      if (!at) { c.draw(c.part); c.rest(); continue }
+      if (!at) { cornered.push([far, c]); continue }
       const [x, y] = at
       this.stubs++
       placed.push([x, y, bw, bh])
@@ -3459,6 +3464,8 @@ export class Renderer {
       this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
       this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: !!leader, stub: true, path: leader, tick: null, pill: [x, y, bw, bh] })
     }
+    // Where neither holds it the line runs off the map alone.
+    for (const [, c] of W < WIDE_MAP_PX ? cornered : this.cornerStubs(cornered, quotes, floats(0), placed)) { c.draw(c.part); c.rest() }
   }
 
   /**
@@ -3596,13 +3603,26 @@ export class Renderer {
     }
     // On a desktop the rest go to the map's edge (drawChips).
     if (!stubs) return placed
+    // A narrow map's link whose card has no such corner either draws nothing here (Details lists it).
+    for (const [, c] of this.cornerStubs(left, quotes, floating, placed)) this.undrawn(c)
+    return placed
+  }
+
+  /**
+   * "+1 link" in the card's own corner, with no line, for links with no chip spot near their card: so a link leaving the
+   * map is named somewhere (200% Sync epic: its 22 px gutter held no stub and the line left unnamed). Returns the links
+   * whose card has no such corner either, their lines not drawn: the caller says what they do.
+   */
+  private cornerStubs(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], placed: [number, number, number, number][]): [number, Chip][] {
+    const unplaced: [number, Chip][] = []
+    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip
+    const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
     // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
     // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
     const byCard = new Map<number, [number, Chip][]>()
     for (const l of left) byCard.set(l[1].near, [...(byCard.get(l[1].near) ?? []), l])
     for (const group of byCard.values()) {
       const [far, c] = group[0]
-      for (const [, o] of group) this.undrawn(o)
       // Whole pixels tall, its words centred: 17 px fits 6 px off a card and its epic's border in a 29.9 px row (390 reminders
       // epic: 18.4 px left its link unnamed).
       const s = 12, px = 6, bh = Math.floor(s * 1.2 + 3), py = (bh - s * 1.2) / 2
@@ -3645,7 +3665,8 @@ export class Renderer {
         const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
         return at ? [{ label, ink, bw, at }] : []
       })[0]
-      if (!found) continue
+      if (!found) { unplaced.push(...group); continue }
+      for (const [, o] of group) this.undrawn(o)
       const { label, ink, bw, at: [x, y] } = found
       this.stubs++
       placed.push([x, y, bw, bh])
@@ -3656,7 +3677,7 @@ export class Renderer {
       this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
       this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: true, path: null, tick: null, pill: [x, y, bw, bh] })
     }
-    return placed
+    return unplaced
   }
 
   /**
