@@ -266,11 +266,13 @@ describe('backTarget: an investigation is never skipped (Astra 6.3 review 3, fla
     // Wheeled out to the portfolio after a step: the step's origin, not spent.
     expect(backTarget([P, sync, 'p:t'], none, 2, P, [false, false, true])).toBe(1)
   })
-  it('a press that reaches an entry a step left or arrived at stops there', () => {
-    // Pilot (1), its chip to the ledger (2), a double-click across to a sibling (3): Back is the ledger, then Pilot.
-    expect(backTarget([P, sync, tq, tr], none, 3, tr, [false, false, true, false])).toBe(2)
-    expect(backTarget([P, sync, tq, tr], none, 2, tq, [false, false, true, false])).toBe(1)
-    expect(backTarget([P, harbor, week, sync, tq, tr], none, 5, tr, [false, false, false, false, true])).toBe(4)
+  it('travel on from a step\'s destination climbs back to the investigation the step left, never past it', () => {
+    // Pilot (1), its chip to the ledger (2), a double-click across to a sibling (3): never sideways to the ledger, and
+    // not past Pilot to the portfolio either.
+    expect(backTarget([P, sync, tq, tr], none, 3, tr, [false, false, true, false])).toBe(1)
+    expect(backTarget([P, harbor, week, sync, tq, tr], none, 5, tr, [false, false, false, false, true])).toBe(3)
+    // Climbed within the destination's product first: still a shallower place there wins.
+    expect(backTarget([P, sync, tq, 'p:t/w', tr], none, 4, tr, [false, false, true, false, false])).toBe(3)
   })
   it('none without a seen origin', () => {
     expect(backTarget([undefined, tq], none, 1, tq, [false, true])).toBe(-1)

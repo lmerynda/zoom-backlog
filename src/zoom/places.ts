@@ -88,8 +88,9 @@ interface Entry extends View {
  *
  * An investigation is never skipped (`steps`: the entries an investigation step arrived at; Astra 6.3 review 3, flaw 2):
  * from an entry a step arrived at, Back returns to the entry the step left, whatever its depth and wherever the view has
- * climbed to since; and an entry a step left or arrived at is where any press reaching it stops (from Document ledger,
- * Back is Pilot token exchange, never the portfolio above both).
+ * climbed to since; and an entry a step left is where any press reaching it stops: travel on from a step's destination
+ * (a double-click across, a move's landing) climbs back to the investigation the step left, never past it to the
+ * portfolio above both.
  */
 export function backTarget(trail: readonly (PlacePath | undefined)[], floors: readonly (number | undefined)[], k: number, here: PlacePath, steps: readonly (boolean | undefined)[] = []): number {
   if (steps[k] && k > 0 && trail[k - 1] !== undefined) return k - 1
@@ -98,7 +99,7 @@ export function backTarget(trail: readonly (PlacePath | undefined)[], floors: re
   for (let j = Math.min(k, trail.length) - 1; j >= 0; j--) {
     bound = Math.min(bound, floors[j + 1] ?? Infinity)
     const p = trail[j]
-    if (p !== undefined && (pathDepth(p) <= bound || steps[j] || steps[j + 1])) return j
+    if (p !== undefined && (pathDepth(p) <= bound || steps[j + 1])) return j
   }
   return -1
 }

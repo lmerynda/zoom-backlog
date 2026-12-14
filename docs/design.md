@@ -620,10 +620,14 @@ route or forecast up with the card picked in it and the place it was opened over
 front) and keeps it on the entry it leaves. From the step's destination one Back returns to that entry and puts all of
 it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
 ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
-phone the name under its chevron). An entry a step left or arrived at is never passed over by a climbing Back, and one
-Forward returns to the entry the last Back left, however many it passed over. Arriving at an entry by Back or Forward
-shows that entry's investigation and no other: a route or reader left up belongs to the entry left, and a footprint a
-step pinned belongs to its destination. Back and Forward land on the card they name: a view is
+phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
+to but the place. Travel on from a step's destination climbs back to the investigation the step left, never past it
+and never sideways. Back and Forward keep what is up on the entry they leave, so one Forward returns to the
+destination as it was left (its footprint pinned) and Back again to the origin as last seen; one Forward returns to the
+entry the last Back left, however many it passed over. Arriving at an entry by Back or Forward shows that entry's
+investigation and no other: a route or reader left up belongs to the entry left. Back and Forward stay in reach over
+the reader's scrim on a desktop and at 200% (Back with nowhere to return to closes the reader), and More's menu drops
+over any scene. Back and Forward land on the card they name: a view is
 saved in the layout its place is read in (an epic read by width is laid out open round its items), and a go-to shows
 that layout before the view is applied (390: Forward to an open item had left it 930 px down an 844 px screen).
 Checked as a model before it was built (TLA+, rules: the route owns the map, history is read only and quiet, the story

@@ -980,7 +980,8 @@ class App implements Ctx {
    */
   step(nodeId: string, inquiry = inquiryNow(this.inq)) {
     putAway(this.inq)
-    this.places.step(inquiry)
+    // The portfolio with nothing up is no investigation: the go-to is travel, and Back climbs (a search pick from it).
+    this.places.step(inquiry.name || inquiry.cite || inquiry.lit ? inquiry : null)
     this.fly(nodeId)
     // Flown with no new entry (its card was the place already), the step is taken back; a Done unfolding first records it.
     if (this.backlog.tree.byId.has(nodeId)) this.places.step(null)
@@ -3493,7 +3494,12 @@ class App implements Ctx {
    * becomes the current entry instead of adding one after it, so the next Back climbs on from it, never down again to
    * where it began (wheel into Sync: Back flipped This week and Sync for ever); Back is spent at the portfolio.
    */
-  private goBack() { if (!this.places.back(this.view().here ?? null)) this.goUp() }
+  private goBack() {
+    if (this.places.back(this.view().here ?? null)) return
+    // Over the reader (Back stays in reach over it), Back with no entry to return to is a return from reading.
+    if (!this.reader.hidden) this.closeReader()
+    else this.goUp()
+  }
 
   /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
   private upTo: number | null = null
@@ -3602,12 +3608,6 @@ class App implements Ctx {
       else if (this.renderer.selected > 0) this.select(null)
       else this.goUp()
       e.preventDefault()
-      return
-    }
-    // Back and Forward move on from the reader too: Back put it back with the investigation it was open in (ui/inquiry.ts).
-    if (inDialog && !document.querySelector('dialog[open]') && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      e.preventDefault()
-      if (e.key === 'ArrowLeft') this.goBack(); else this.places.forward()
       return
     }
     if (inDialog) return
