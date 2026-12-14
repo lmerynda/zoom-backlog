@@ -137,7 +137,7 @@ export default async function (t) {
     const page = await t.open('d1440')
     await page.locator('.bb-row.k-risk').click()
     t.check('nine-trust d1440: on a desktop the population opens in the inspector beside the map, never over it', await page.locator('#details .risk-list').count() === 1 && await page.evaluate(() => !document.documentElement.hasAttribute('data-inspector-off')) && await page.locator('#brief-band .risk-list').count() === 0)
-    await page.locator('#details [data-act="risk-close"]').click()
+    await page.locator('#details [data-act="population-close"]').click()
     t.check('nine-trust d1440: Back to the products puts it away', await page.locator('#details .risk-list').count() === 0 && await page.locator('.bb-row.k-risk').getAttribute('aria-expanded') === 'false')
     await page.context().close()
   }

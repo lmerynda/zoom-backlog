@@ -46,7 +46,8 @@ import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
 import { populationShown, setPopulation } from './ui/population.ts'
-import { riskOpenNow, setRiskOpen } from './ui/brief.ts'
+import { rowOpenNow, setRowOpen } from './ui/brief.ts'
+import type { Aggregate } from './brief.ts'
 import { DESK } from './ui/desk.ts'
 import { BriefBand } from './ui/briefband.ts'
 import { frontPane, keepFront } from './ui/front.ts'
@@ -1048,9 +1049,9 @@ class App implements Ctx {
     follow: node => app.follow(node),
     pinned: () => (litNow()?.pinned ? litNow() : null),
     pin: lit => app.light(lit),
-    population: () => populationShown() || riskOpenNow(),
+    population: () => populationShown() ?? rowOpenNow(),
     // A desktop reads them in the inspector; a phone and 200% in Details' risk row, open in place.
-    setPopulation: on => { if (matchMedia(DESK).matches) app.population(on); else { setRiskOpen(on); app.refreshPanels() } },
+    setPopulation: kind => { if (matchMedia(DESK).matches) app.population(kind); else { setRowOpen(kind); app.refreshPanels() } },
   }))(this)
 
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
@@ -1688,13 +1689,14 @@ class App implements Ctx {
     return null
   }
 
-  /** The brief's blocked commitments in a desktop's inspector at the portfolio (on), or its products again (ui/population.ts). */
-  population(on: boolean) {
-    setPopulation(on)
+  /** A population of the brief in a desktop's inspector at the portfolio (an aggregate row's), or its products again (null; ui/population.ts). */
+  population(kind: Aggregate | null) {
+    const on = kind != null
+    setPopulation(kind)
     if (on && !inspectorShown()) toggleInspector()
     this.refreshPanels()
     this.briefBand.update(this.where().length === 1)
-    if (on) this.details.querySelector<HTMLElement>('.risk-item')?.focus({ preventScroll: true })
+    if (on) this.details.querySelector<HTMLElement>('.population-item')?.focus({ preventScroll: true })
   }
 
   refreshPanels() {

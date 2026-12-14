@@ -4,7 +4,7 @@ import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { endedText, horizonName, horizonOrder, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
-import { briefSection, goToRow } from './brief.ts'
+import { briefSection, goToRow, visitSince } from './brief.ts'
 import { populationPanel, populationShown } from './population.ts'
 import { DESK } from './desk.ts'
 import { planTrail, whyThisExists } from './trail.ts'
@@ -448,7 +448,7 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
     // A desktop's brief heads the map (ui/briefband.ts): its Details, opened from the bar, list the products.
     const desk = matchMedia(DESK).matches
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), ...(desk && populationShown() ? populationPanel(ctx, node => goToRow(ctx, node)) : [desk ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0]))]))
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), ...(desk && populationShown() ? populationPanel(ctx, populationShown()!, visitSince(), node => goToRow(ctx, node)) : [desk ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0]))]))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined

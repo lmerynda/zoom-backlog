@@ -626,6 +626,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .brief { margin: 6px 0 4px; }
 .brief-head { font-size: 15.5px; line-height: 1.4; font-weight: 600; color: var(--title); margin: 0 0 10px; border-left: 3px solid var(--fresh); padding-left: 10px; }
 .brief.calm .brief-head { border-left-color: var(--done); font-weight: 500; }
+.brief-basis { margin: -4px 0 12px; padding-left: 13px; font-size: 12.5px; line-height: 1.45; color: var(--dim); }
 #details .brief-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 12px; font-weight: 600; margin: 0 0 14px; }
 #details .brief-follow:hover { background: var(--focus); }
 .brief .label { margin-top: 12px; }
