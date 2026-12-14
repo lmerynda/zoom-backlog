@@ -1678,7 +1678,13 @@ export class Renderer {
     // ground set it apart, and its outline goes (Astra 6.3 review 3: too many similar rectangular enclosures). Cards that are
     // acted on, closed, keep their hairline.
     const tray = container && this.innerShown(i) > 0.02 ? 1 - Math.min(1, this.innerShown(i) * 2) : 1
-    const fillA = place, strokeA = place * tray
+    // At product and epic scale a closed epic or item is words on the ground, as a closed product is on the portfolio: no
+    // surface, no outline, until the pointer is on it or it is selected (Astra 6.3 review 3, barrier 3: a collection of
+    // miniature application windows). A closed column or Done keeps its band, without an outline.
+    const work = d.kind === 'epic' || d.kind === 'item' || d.kind === 'horizon' || d.kind === 'done'
+    const lit = hot || sel || flash > 0.02
+    const fillA = (d.kind === 'epic' || d.kind === 'item') && !this.isPlace(i) ? Math.max(open, lit ? 0.6 : 0) : place
+    const strokeA = work && open < 0.02 && !this.isPlace(i) ? (lit ? 1 : 0) : place * tray
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot }), alpha: alpha * (dimmed ? 0.5 : 1) * fillA })
     if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.

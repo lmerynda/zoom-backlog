@@ -41,6 +41,8 @@ export class Minimap {
   onDrag: (wx: number, wy: number) => void = () => {}
   /** A drag is let go. */
   onDrop: () => void = () => {}
+  /** A product's accent (0xRRGGBB), set by the page: the minimap marks each product with it, as the map marks its symbol. */
+  accent: (i: number) => number | null = () => null
   private scale = 1
   private ox = 0
   private oy = 0
@@ -86,13 +88,20 @@ export class Minimap {
     this.scale = Math.min((W - 12) / r[2], (H - 12) / r[3])
     this.ox = (W - r[2] * this.scale) / 2
     this.oy = (H - r[3] * this.scale) / 2
+    // The map's places, not its boxes (Astra 6.3 review 3, barrier 3): each product a soft patch of ground with a dot in its
+    // accent where its symbol stands; no column or card drawn inside it. A minimap with no room (hidden on a phone) draws
+    // nothing (a negative corner radius threw and stopped every frame).
+    if (this.scale <= 0) return
     for (let i = 1; i < this.tree.size; i++) {
-      const d = this.tree.depth[i]
-      if (d > 2) continue
+      if (this.tree.depth[i] !== 1) continue
       const x = this.ox + r[i * 4] * this.scale, y = this.oy + r[i * 4 + 1] * this.scale
       const w = r[i * 4 + 2] * this.scale, h = r[i * 4 + 3] * this.scale
-      g.fillStyle = d === 1 ? 'rgba(96,165,250,0.22)' : 'rgba(148,163,184,0.35)'
-      g.fillRect(x, y, w, h)
+      g.fillStyle = 'rgba(148,163,184,0.14)'
+      if (w <= 0 || h <= 0) continue
+      g.beginPath(); g.roundRect(x, y, w, h, Math.min(3, w / 4, h / 4)); g.fill()
+      const a = this.accent(i), dot = Math.max(1.5, Math.min(3, w / 10, h / 6))
+      g.fillStyle = a == null ? 'rgba(226,232,240,0.7)' : `#${a.toString(16).padStart(6, '0')}`
+      g.beginPath(); g.arc(x + Math.min(5, w / 4), y + Math.min(5, h / 3), dot, 0, Math.PI * 2); g.fill()
     }
     const [wx0, wy0] = cam.toWorld(0, 0), [wx1, wy1] = cam.toWorld(cam.w, cam.h)
     const vx = this.ox + wx0 * this.scale, vy = this.oy + wy0 * this.scale

@@ -723,6 +723,7 @@ class App implements Ctx {
     this.quiet.clear()
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
+    this.minimap.accent = i => this.backlog?.data[i]?.mark?.accent ?? null
     this.minimap.onPick = (x, y) => this.miniPick(x, y)
     // A drag on the minimap steers the view at its zoom, as a drag on the map does: let go, it rests as a drag does
     // (landmark), a step Back returns to where it began, and a selection outside the place it rests in goes.

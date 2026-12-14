@@ -213,7 +213,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
    edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
-   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
+   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). A card's "+1 link" stub is set clear of its name's whole box (on the foot row too) before it
+   may sit beside a short last line of the name. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
@@ -522,7 +523,11 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   6.3 review 3, rank 4): whatever the zoom, the product's name over its timeline and an open item's own name are at most 30 px, a column's or an open
   epic's heading and a year on the axis 24, a closed card's name 20, a goal 20, dates and notes 15; past them a card grows
   its room, not its words. An open container (the product's frame, a column, Done, an open epic) is a tray with a band and
-  no outline; only closed cards, the things acted on, keep their hairline.
+  no outline. No box at portfolio, product or epic scale (Astra 6.3 review 3, barrier 3): a closed product, epic or item
+  is its words on the ground, its surface and hairline drawn only under the pointer or selected, and a closed column or
+  Done keeps its band without an outline. A folded epic with room lists its open items ("· " lines) set on its progress
+  bar, so its words end on the bar, not in a gap above it. The minimap draws the same places: each product a soft patch
+  with a dot in its accent, no column or card inside it.
 - Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
   (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
