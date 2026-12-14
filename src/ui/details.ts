@@ -109,7 +109,7 @@ function epicWork(ctx: Ctx, st: ProductState, epic: Item, here: Horizon) {
 }
 
 /** A link to the item `ref` names from `st` (core/deps.ts): one in another product says whose it is first. */
-function itemLink(ctx: Ctx, st: ProductState, ref: string) {
+export function itemLink(ctx: Ctx, st: ProductState, ref: string) {
   const t = targetOf(st.product.id, ref), other = ctx.backlog.states.get(t.productId)
   const it = other?.items.find(i => i.id === t.id)
   if (!other || !it) return h('span', { class: 'muted' }, ref)
@@ -221,7 +221,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     // What finishing it releases, before anything is done (ui/opens.ts): the way into What opens up?.
     self && opensLine(ctx, deps, self, d.copyOf ?? d.id),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
-    tag(whyThisExists(ctx, st, it), 'evidence'),
+    tag(whyThisExists(ctx, st, it, d.copyOf ?? d.id), 'evidence'),
     phone() && (editing ? home : controls),
     it.kind === 'epic' ? epicWork(ctx, st, it, copy?.here ?? it.horizon) : inside(ctx, d),
     actions,

@@ -250,31 +250,46 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
 ## The decision trail (Astra 6.3, idea II)
 Every commitment can be traced to the conversation that made it, and every cited sentence to what it shaped. It is read
 from data the app already holds (`src/trail.ts`, pure): an item's evidence, the sources' dates and kinds, and the log.
-- **Why this exists**, in Details right under the summary (before Mark done): the item's quotes as a trail, in the order
-  they were said (by the meeting's date, then line), each stop its date, its meeting (a title ending in the meeting's
-  own date drops it: "Roadmap offsite"), its line, the words in a serif in the quote's colour, and who said them where
-  a transcript line opens with a speaker ("Dev: …"; notes and documents name none). The person's words are the quote;
-  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Three voices are never blurred (Astra 6.3
-  review 2, proposal E and barrier 7): what was **Said** (a quote that names its quarter outright, "In Q1 2027"), what
-  was **Interpreted** from it (a horizon read out of relative words: under the quote, "Interpreted as This week, from
-  “this sprint”", in a dashed tag) and what the log **Recorded** ("Recorded in the change log": created, moved, marked,
-  renamed; undone steps struck). Where they name more than one horizon, "They disagree" lists every commitment in time
-  order, each tagged Said, Interpreted, Recorded or Now with who gave it and where, and says nothing settles it; where
-  they agree, nothing is shown. What opens up? marks an interpretation under its item's quote the same way. A week or
-  month column's Details shows its plan's quotes as the same trail. **One date rule** (review 3, flaw 10;
-  `src/core/horizon.ts` `today`, `localDay`): a meeting's date is a calendar date and is shown as written; a timed event
-  (a change's `at`, an upload's default date) is a moment, dated and timed in the reader's own time zone everywhere, so a
-  Recorded row and the history under it name the same day for the same change, even near midnight.
-- **Why** (W on a selected item or an open item): the item's one trail, brought forward where it lives. The item is
-  selected, the inspector shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), "Why this exists"
-  is scrolled to the top of its panel and marked a moment in lilac, and the map is left exactly as it was. Nothing lays
-  a third copy of the quotes over the card they explain (Astra 6.3 review 2, rank 5 and flaw 7: the former overlay hid
-  the item while repeating the quotes the card and Details already showed).
+- **Why this exists**, in Details right under the summary (before Mark done): how the item entered the plan, as one line
+  of time (`src/ui/trail.ts decisionTrail`, `src/trail.ts momentsOf`; Astra 6.3 review 4, proposal E). Each passage
+  said is a stop with its date, its meeting (a title ending in the meeting's own date drops it: "Roadmap offsite"), its
+  line, the words in a serif in the quote's colour and who said them where a transcript line opens with a speaker ("Dev:
+  …"; notes and documents name none); each change the log recorded is a row with its date, who made it, what it did
+  (created, moved, marked, renamed) and the reason, labelled "Groomer's reasoning" (yours "Your note"); the last row says
+  where the item is now. A meeting comes before a change on the same day; an undo is read as the strike on the step it
+  undid, not a row of its own. Three voices are never blurred (review 2, proposal E and barrier 7): under a quote that
+  names its quarter outright, **Said** for that quarter; under one whose horizon is read out of relative words,
+  **Interpreted** as This week, from “this sprint”, in a dashed tag; the log's rows are **Recorded**. Where the trail
+  names more than one period, one plain account heads it (`timingOf`): "The timing changed" when each later word stands
+  and the log recorded the latest ("Q1 2027 at Roadmap offsite (20 Nov), then This week at Sprint planning (30 Nov).
+  Recorded for This week. The groomer's explanation refers to Q1 2027."), where the recorded reason itself names an older
+  period saying so; "The evidence and the log differ" when the log recorded other than the latest words; "Now in …",
+  "Now done" where the item has moved on since. Where they agree, nothing is said. What opens up? marks an
+  interpretation under its item's quote the same way. A week or month column's Details shows its plan's quotes as a
+  trail. **One date rule** (review 3, flaw 10; `src/core/horizon.ts` `today`, `localDay`): a meeting's date is a
+  calendar date and is shown as written; a timed event (a change's `at`, an upload's default date) is a moment, dated
+  and timed in the reader's own time zone everywhere, so a change is dated once, in its one row, the same day everywhere.
+- **The item's page** (W on a selected or open item, W again or Escape to close; Read as a page in "Why this exists"
+  on any screen; `src/ui/itempage.ts`, Astra 6.3 review 4, proposal E, flaw 11): the deepest level as the most
+  comfortable place to read. One page over the map and the inspector together, in the first-plan story's design: where
+  the item sits (product / epic / horizon), its name in the serif with its standing (Waiting on N in the blocker's
+  saffron, else its horizon or Done), what done looks like at a reading measure of about 68 characters, then "How it
+  entered the plan", the same trail Details shows at reading size. Beside it on a desktop, between the lede and the
+  trail on a phone and at 200%: Needs, Releases and Epic as links (each goes to that card on the map), then What opens
+  up?, Show on map and Follow blockers (after the trail where it reads in one column). Every human quotation is on
+  screen once: the map card and Details lie under the page. A quote opens the reader over it (Escape closes the reader
+  first, then the page); a live change draws it again in place, its scroll kept; another card, a pane, a route or
+  history puts it away. It replaces Why's former scroll-and-mark in Details, and review 2's overlay that laid a third
+  copy of the quotes over the card (rank 5, flaw 7) stays gone: the page covers the card it explains, it lies over no
+  other.
 - **Referenced by**, in the reader: each line a card cites carries a mark with how many; selecting the line (the mark,
   or a click on its words) shows every item and goal it supports, each with **Open on map**, and lights them on the
   map. Opened from a quote, the reader selects the cited line and opens it where the quote was on screen (inside the
   text's area, as near as the text scrolls), the conversation fading in round it (not with reduced motion). Open on map
   closes the reader and goes to the card, what the line shaped kept lit. Closing the reader otherwise puts the light out.
+  The references are today's while the reader stays open (Astra 6.3 review 4, flaw 3): a live rename, move or undo,
+  from the groomer or another client, renews each line's mark and the picked line's references in place, a renamed or
+  moved one glowing once; the words as said, the line picked and the text's scroll never change.
 - **The meeting footprint** (rank 18), in a product's Material: pointing at a source, or focus on its row, lights every
   item and goal citing it on the map; its Footprint button (with how many) keeps it lit, a pill over the map naming it
   ("Sprint planning, 30 Nov: 4 items and 2 goals cite it · Clear"). Escape, Clear or the button again puts it out. Lit
@@ -649,7 +664,10 @@ Read the transcript, and its cited lines in line order: the line's number, its s
 reader at that line), and what it became, each a button to that card on the map: "This week's goal", "Commitment · This
 week", "Epic · Q2 2027", "Recorded complete" (made done by the change that made it), "Finished", "Dropped". A wide map
 reads each sentence left of what it became, a line drawn between them in reading order; under 760 px it is one column,
-each outcome under its sentence. Under the lines: "All 4 lines became the plan." or "3 of 12 lines became the plan; the
+each outcome under its sentence. The first six rows arrive one after another, each line drawn to what it became; every
+row past them is simply there, and any scroll ends the arrival, so a long story (Identity's offsite, 48 rows) reads at
+once wherever someone jumps to (Astra 6.3 review 4, flaw 6; `STAGGERED`); with reduced motion nothing moves. Under the
+lines: "All 4 lines became the plan." or "3 of 12 lines became the plan; the
 rest stay in the material." Its foot holds Explore my roadmap (the page goes, the product is the place and the cards
 the material made are lit where they stand, the footprint's pill naming them) and Review changes (the pass that read
 the material, replayed). It is never timed away: Escape or Close puts it away, and every source in Material has What it

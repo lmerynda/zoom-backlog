@@ -10,6 +10,15 @@ import { h, nodes } from './dom.ts'
 
 /** The open reader's close, for a click outside it. */
 let closeReader: (() => void) | null = null
+/** The open reader's references, renewed from the backlog as it is now (a live rename, move or undo): see readerRefs. */
+let renewRefs: ((refs: Map<number, Ref[]>) => void) | null = null
+
+/**
+ * What each line of the open reader supports, as the backlog stands now (Astra 6.3 review 4, flaw 3 and test 3): the
+ * words stay as they were said, the references under them name each card by its title and place today. The line picked
+ * stays picked and the text keeps its scroll; a reference that had focus keeps it.
+ */
+export function readerRefs(refs: Map<number, Ref[]>) { renewRefs?.(refs) }
 
 export interface ReaderOpts {
   /** The screen y the first cited line opens at: where the quote that opened the reader was. */
@@ -33,7 +42,7 @@ const KIND_WORD: Record<Ref['kind'], string> = { item: 'Item', epic: 'Epic', goa
 
 /** `said`: how the marked lines came to be marked: cited by a card, or found by a search (nothing cites them yet). */
 export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], said: 'Cited' | 'Found', onClose: () => void, opts: ReaderOpts = {}) {
-  const refs = opts.refs ?? new Map<number, Ref[]>()
+  let refs = opts.refs ?? new Map<number, Ref[]>()
   const marked = new Set<number>()
   for (const ev of cited) for (let n = ev.from; n <= ev.to; n++) marked.add(n)
   const first = cited.length ? Math.min(...cited.map(e => e.from)) : 0
@@ -64,23 +73,51 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied' } catch { b.textContent = 'Link in the address bar' }
       setTimeout(() => { b.textContent = 'Copy link' }, 2500)
     } }, 'Copy link') : null
-    return h('div', { class: 'refs', role: 'group', 'aria-label': `Line ${n} is referenced by` },
+    return h('div', { class: 'refs', role: 'group', 'aria-label': `Line ${n} is referenced by`, 'data-key': list.map(r => `${r.node}\u0000${r.title}\u0000${r.where}`).join('\u0001') },
       h('div', { class: 'refs-head' }, h('span', { class: 'label' }, 'Referenced by'), copy),
       // Divs, not a list: the text's own lines are the reader's only list items.
+      list.length ? null : h('p', { class: 'muted' }, 'Nothing on the map cites this line now.'),
       h('div', { role: 'list' }, ...list.map(r => h('div', { role: 'listitem', class: `ref kind-${r.kind}` },
         h('span', { class: 'ref-mark-kind', 'aria-hidden': 'true' }, KIND_MARK[r.kind]),
         h('span', { class: 'ref-name' }, h('span', { class: 'ref-title' }, r.title), h('span', { class: 'ref-where' }, `${KIND_WORD[r.kind]} · ${r.where}`)),
         opts.openOnMap ? h('button', { class: 'quiet small', type: 'button', 'data-act': 'open-on-map', 'data-node': r.node, 'aria-label': `Open on map → ${r.title}`, onclick: () => opts.openOnMap!(r, n) }, 'Open on map →') : null))))
   }
+  const markOf = (n: number, rs: Ref[]) => h('button', { class: 'ref-mark', type: 'button', 'data-act': 'refs', 'aria-expanded': String(picked === n), 'aria-label': `Line ${n} is referenced by ${rs.length}: show them`, onclick: (e: Event) => { e.stopPropagation(); pick(n, true) } },
+    h('span', { 'aria-hidden': 'true' }, `${KIND_MARK[rs[0].kind]} ${rs.length}`))
   const lines = h('ol', { class: 'lines', tabindex: 0, 'aria-label': `${src.title}, full text` },
     ...src.lines.map((text, k) => {
       const n = k + 1, rs = refs.get(n)
       const cls = [marked.has(n) ? 'cited' : '', rs ? 'referenced' : ''].filter(Boolean).join(' ')
       return h('li', { class: cls, value: n, id: `line-${n}`, 'data-line': n, style: first ? `--d: ${Math.min(24, Math.abs(n - first))}` : null },
         h('span', { class: 'line-text' }, text || ' '),
-        rs ? h('button', { class: 'ref-mark', type: 'button', 'data-act': 'refs', 'aria-expanded': 'false', 'aria-label': `Line ${n} is referenced by ${rs.length}: show them`, onclick: (e: Event) => { e.stopPropagation(); pick(n, true) } },
-          h('span', { 'aria-hidden': 'true' }, `${KIND_MARK[rs[0].kind]} ${rs.length}`)) : null)
+        rs ? markOf(n, rs) : null)
     }))
+  // The words are never touched: only each line's mark and the picked line's references are drawn again, in place.
+  renewRefs = next => {
+    refs = next
+    for (const li of lines.querySelectorAll<HTMLElement>(':scope > li')) {
+      const n = Number(li.dataset.line), rs = refs.get(n), mark = li.querySelector(':scope > .ref-mark')
+      li.classList.toggle('referenced', !!rs || picked === n)
+      if (rs && mark) { if (mark.textContent !== `${KIND_MARK[rs[0].kind]} ${rs.length}`) mark.replaceWith(markOf(n, rs)) }
+      else if (rs) li.querySelector('.line-text')!.after(markOf(n, rs))
+      else mark?.remove()
+    }
+    const block = picked != null ? lines.querySelector<HTMLElement>(`#line-${picked} > .refs`) : null
+    if (!block || picked == null) return
+    // Unchanged references stay as they are (a glow under way, a focus, a hover): only a change draws them again.
+    const key = (refs.get(picked) ?? []).map(r => `${r.node}\u0000${r.title}\u0000${r.where}`).join('\u0001')
+    if (block.dataset.key === key) return
+    const had = block.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+    const was = new Map([...block.querySelectorAll<HTMLElement>('.ref')].map(r => [r.querySelector('[data-node]')?.getAttribute('data-node'), r.querySelector('.ref-name')?.textContent]))
+    const again = refsBlock(picked, refs.get(picked) ?? [])
+    // A reference the change renamed or moved glows once, as a live edit does on the map.
+    for (const r of again.querySelectorAll<HTMLElement>('.ref')) {
+      const node = r.querySelector('[data-node]')?.getAttribute('data-node')
+      if (was.has(node) && was.get(node) !== r.querySelector('.ref-name')?.textContent) r.classList.add('renewed')
+    }
+    block.replaceWith(again)
+    if (had) (again.querySelector<HTMLElement>(had.dataset.node ? `[data-node="${CSS.escape(had.dataset.node)}"]` : `[data-act="${had.dataset.act}"]`) ?? lines).focus({ preventScroll: true })
+  }
   // A click on a referenced line's words selects it too (the mark is its keyboard way).
   lines.addEventListener('click', e => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('li.referenced')
