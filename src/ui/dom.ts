@@ -50,6 +50,8 @@ export interface Ctx {
   /** Sends a user change; resolves to the change once applied, or null when it was not (a 409 or 422 shows a one-line notice). */
   send(productId: ProductId, req: ChangeRequest): Promise<Change | null>
   undo(productId: ProductId, seq: number): Promise<void>
+  /** Undoes a change with no notice, no move of the map and no focus taken: for a view that keeps attention in place. */
+  undoInPlace(productId: ProductId, seq: number): Promise<void>
   /** Replays on the map a product's changes `seqs` (a groom pass) from the log folded to just before them (ui/replay.ts). */
   replay(productId: ProductId, seqs: number[]): void
   addMaterial(productId: ProductId): void
@@ -68,6 +70,8 @@ export interface Ctx {
   setHistory(productId: ProductId, open: boolean): void
   /** Follow blockers (src/ui/follow.ts): the route through item card `nodeId` on the map, across products with `across`. */
   follow(nodeId: string, across?: boolean): void
+  /** What opens up? (src/ui/opens.ts): what finishing item card `nodeId` releases and what stays blocked; again, puts it away. */
+  opens(nodeId: string): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

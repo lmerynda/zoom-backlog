@@ -15,7 +15,12 @@ export interface Said {
   words: string
   /** The horizon the words commit to, where they name one ("In Q1 2027", "This sprint", "Goal for the month"). */
   says: Horizon | null
+  /** The words that horizon is read from, and whether they name it outright (a quarter) or it is read out of them ("this sprint"). */
+  reading: Reading | null
 }
+
+/** Where a sentence's horizon comes from: its own words (`phrase`), naming it outright (`literal`) or interpreted from them. */
+export interface Reading { phrase: string; literal: boolean }
 
 /** One logged change to the item: what moved and who moved it, with the reason they gave. */
 export interface Step {
@@ -30,8 +35,13 @@ export interface Step {
   horizon: Horizon | null
 }
 
-/** A commitment the trail holds: said in a meeting, logged by a change, or where the item is now. */
-export interface Commitment { horizon: Horizon; on: string; by: 'said' | 'logged' | 'now'; label: string; who: string | null }
+/**
+ * A commitment the trail holds, by whose voice (Astra 6.3 review 2, proposal E): `said` in a meeting in so many words (a
+ * quarter named outright), `interpreted` from a meeting's relative words ("this sprint" read as This week), `recorded`
+ * by a change in the log, or where the item is `now`. `label` is the meeting's name or the change's reason; `phrase`
+ * the words a said or interpreted horizon was read from.
+ */
+export interface Commitment { horizon: Horizon; on: string; by: 'said' | 'interpreted' | 'recorded' | 'now'; label: string; who: string | null; phrase: string | null }
 
 export interface Trail { said: Said[]; steps: Step[]; commitments: Commitment[]; /** The commitments name more than one horizon. */ differs: boolean }
 
@@ -54,13 +64,22 @@ const SAYS: [RegExp, (m: RegExpExecArray) => Horizon][] = [
 ]
 
 /** The horizon a sentence commits to: the first of a quarter ("Q1 2027"), a week or sprint, or a month it names. */
-export function saysHorizon(text: string): Horizon | null {
-  let best: { at: number; h: Horizon } | null = null
-  for (const [re, to] of SAYS) {
+export const saysHorizon = (text: string): Horizon | null => saysOf(text)?.horizon ?? null
+
+/**
+ * The horizon a sentence commits to and the words it is read from: "In Q1 2027" names its quarter outright, "this
+ * sprint" and "this month" are read relative to the meeting (an interpretation).
+ */
+export function saysOf(text: string): (Reading & { horizon: Horizon }) | null {
+  let best: { at: number; h: Horizon; phrase: string; literal: boolean } | null = null
+  for (const [k, [re, to]] of SAYS.entries()) {
     const m = re.exec(text)
-    if (m && (!best || m.index < best.at)) best = { at: m.index, h: to(m) }
+    if (!m || (best && m.index >= best.at)) continue
+    // "In Q1 2027": the preposition in front of a quarter is part of what was said.
+    const lead = k === 0 ? /\b(?:in|by|for|from|until)\s+$/i.exec(text.slice(0, m.index)) : null
+    best = { at: lead ? lead.index : m.index, h: to(m), phrase: text.slice(lead ? lead.index : m.index, m.index + m[0].length), literal: k === 0 }
   }
-  return best && isHorizon(best.h) ? best.h : null
+  return best && isHorizon(best.h) ? { horizon: best.h, phrase: best.phrase, literal: best.literal } : null
 }
 
 const STATUS_WORD: Record<Status, string> = { open: 'Open', done: 'Done', dropped: 'Dropped' }
@@ -72,7 +91,8 @@ export function saidOf(sources: SourceMeta[], evidence: Evidence[]): Said[] {
   return evidence.map(ev => {
     const s = meta.get(ev.sourceId)
     const { speaker, words } = speakerOf(ev.quote, s?.kind ?? null)
-    return { evidence: ev, source: s ? { id: s.id, title: s.title, occurredOn: s.occurredOn, kind: s.kind } : null, speaker, words, says: saysHorizon(words) }
+    const r = saysOf(words)
+    return { evidence: ev, source: s ? { id: s.id, title: s.title, occurredOn: s.occurredOn, kind: s.kind } : null, speaker, words, says: r?.horizon ?? null, reading: r ? { phrase: r.phrase, literal: r.literal } : null }
   }).sort((a, b) => (a.source?.occurredOn ?? '').localeCompare(b.source?.occurredOn ?? '') || a.evidence.from - b.evidence.from)
 }
 
@@ -100,10 +120,11 @@ export function trailOf(st: ProductState, it: Item): Trail {
   const said = saidOf(st.sources, it.evidence)
   const steps = stepsOf(st, it.id)
   const commitments: Commitment[] = [
-    ...said.filter(s => s.says).map(s => ({ horizon: s.says!, on: s.source?.occurredOn ?? '', by: 'said' as const, label: `${s.source?.title ?? s.evidence.sourceId}, line ${s.evidence.from}`, who: s.speaker })),
-    ...steps.filter(s => s.horizon && !s.undone).map(s => ({ horizon: s.horizon!, on: s.at.slice(0, 10), by: 'logged' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You' })),
+    ...said.filter(s => s.says && s.reading).map(s => ({ horizon: s.says!, on: s.source?.occurredOn ?? '', by: s.reading!.literal ? 'said' as const : 'interpreted' as const,
+      label: s.source ? meetingName(s.source.title, s.source.occurredOn) : s.evidence.sourceId, who: s.speaker, phrase: s.reading!.phrase })),
+    ...steps.filter(s => s.horizon && !s.undone).map(s => ({ horizon: s.horizon!, on: s.at.slice(0, 10), by: 'recorded' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You', phrase: null })),
   ]
-  if (it.status === 'open') commitments.push({ horizon: it.horizon, on: '', by: 'now', label: 'Where it is now', who: null })
+  if (it.status === 'open') commitments.push({ horizon: it.horizon, on: '', by: 'now', label: 'Where it is now', who: null, phrase: null })
   return { said, steps, commitments, differs: new Set(commitments.map(c => c.horizon)).size > 1 }
 }
 

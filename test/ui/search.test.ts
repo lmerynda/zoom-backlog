@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Change, Item, ProductState } from '../../src/core/types.ts'
 import { buildBacklog } from '../../src/model.ts'
 import { countWords, snippet, SHOWN } from '../../src/ui/search.ts'
-import { find, locate, sections, withoutSample, type Lines } from '../../src/ui/searchindex.ts'
+import { decisions, find, locate, sections, withoutSample, type Lines } from '../../src/ui/searchindex.ts'
 import { isSample, SAMPLE_ID, sampleSource, sampleState } from '../../src/sample.ts'
 
 describe('countWords', () => {
@@ -169,11 +169,37 @@ describe('what search reaches', () => {
 })
 
 describe('sections', () => {
-  it('lists exact quotes first as "Exact quotes", a line with the words apart under Meetings, the possible matches last', () => {
+  it('lists every exact match first as "Exact matches", a line with the words apart under Meetings, the possible matches last', () => {
     const s = sections(find(program(false), lines, ask('Gate 4')))
-    expect(s[0].word).toBe('Exact quotes')
+    expect(s[0].word).toBe('Exact matches')
     expect(s.find(x => x.section === 'meeting')?.results.some(r => r.said?.text.includes('Gate 42'))).toBe(true)
     expect(s.findIndex(x => x.section === 'other')).toBe(s.some(x => x.section === 'other') ? s.length - 1 : -1)
+  })
+  it('puts an exact goal, quote and change reason in one band, ahead of any category', () => {
+    const s = sections(find(program(true), lines, ask('Gate 4')))
+    expect(s[0].section).toBe('exact')
+    expect(new Set(s[0].results.map(r => r.group))).toEqual(new Set(['goal', 'quote', 'change']))
+    expect(s.slice(1).every(x => x.results.every(r => r.tier !== 0))).toBe(true)
+  })
+})
+
+describe('decisions (rank 15)', () => {
+  it('folds the quote a goal and an item rest on, and the change that set them, under the best of them', () => {
+    const ds = decisions(find(program(true), lines, ask('Gate 4')))
+    expect(ds[0]).toMatchObject({ group: 'goal', card: 'h:shuttle:week' })
+    expect(ds[0].related?.map(r => r.group)).toEqual(expect.arrayContaining(['quote']))
+    // The quote is listed once, folded, never again as a row of its own.
+    expect(ds.filter(r => r.group === 'quote' && r.said?.text === LINE)).toHaveLength(0)
+  })
+  it('keeps unrelated results apart and touches nothing when nothing is shared, empty included', () => {
+    expect(decisions([])).toEqual([])
+    const rs = find(program(true), lines, ask('sms gateway'))
+    const ds = decisions(rs)
+    expect(ds.map(r => r.card)).toEqual(expect.arrayContaining(['i:sms', 'i:sms2', 'i:sms3']))
+  })
+  it('never joins two decisions through a product card that every change touches', () => {
+    const ds = decisions(find(program(true), lines, ask('notify')))
+    expect(ds.every(r => !(r.related ?? []).some(x => x.card === 'p:notify' && r.card !== 'p:notify'))).toBe(true)
   })
 })
 

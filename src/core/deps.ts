@@ -2,7 +2,7 @@
 // `blockedBy` names what it waits on: an item of its own product by its id ("it-ware-1-1"), or another product's item as
 // "<productId>/<itemId>" ("atlas-payments/it-paym-1-1"). Pure: the server's boundary (validate.ts), the brief, the map's
 // Follow blockers and the disappearing lock all read the same graph.
-import type { Item, ItemId, ItemRef, ProductId, ProductState } from './types.ts'
+import type { Change, Item, ItemId, ItemRef, ProductId, ProductState } from './types.ts'
 import { horizonOrder } from './horizon.ts'
 
 /** The item a ref names. */
@@ -189,3 +189,22 @@ export function unlocks(before: Deps, after: Deps, states: Iterable<ProductState
 
 /** A name for an item seen from product `home`: its title, and its product's name first where that is another product. */
 export const nameFrom = (home: ProductId | null, d: Dep) => (home === d.st.product.id ? d.it.title : `${d.st.product.name}: ${d.it.title}`)
+
+/** Where the log recorded a link: when, by whom and the reason given. */
+export interface LinkRecord { at: string; actor: Change['actor']; reason: string }
+
+/**
+ * The change in `st`'s log, not undone, that made item `id` wait on `ref` (created it so, or added the link); null when
+ * none did. What opens up? names it beside the link it explains.
+ */
+export function linkRecord(st: ProductState, id: ItemId, ref: ItemRef): LinkRecord | null {
+  for (const c of [...st.changes].reverse()) {
+    if (c.undoneBy != null || c.undoes != null) continue
+    for (const op of c.ops) {
+      const made = op.op === 'item.create' ? op.item.id === id && op.item.blockedBy.includes(ref)
+        : op.op === 'item.update' && op.id === id && !!op.after.blockedBy?.includes(ref) && !op.before.blockedBy?.includes(ref)
+      if (made) return { at: c.at, actor: c.actor, reason: c.reason }
+    }
+  }
+  return null
+}

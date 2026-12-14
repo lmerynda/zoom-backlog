@@ -38,6 +38,7 @@ import { bySlot } from './core/portfolio.ts'
 import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
+import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
@@ -485,10 +486,13 @@ class App implements Ctx {
     if (firstPlan && this.firstPlans.has(id) && !fresh.some(c => passOf(c) && this.passWatch.arriving(id, c.seq))) { this.firstPlans.delete(id); this.origins.start(st, false) }
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
-    // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product.
-    // A line already up that this change made false (an Undo of the Mark done) goes first (review 2, flaw 9).
+    // What opens up? reads the same item again: Mark done turns its forecast into what is, in place (ui/opens.ts).
+    refreshOpens()
+    // A blocker marked done: its line traces forward and the locks it held open (ui/unlock.ts); not on a replayed product,
+    // nor under What opens up?, which shows that moment itself. A line already up that this change made false (an Undo
+    // of the Mark done) goes first (review 2, flaw 9).
     this.unlocker.revise(this.model.deps)
-    this.unlocker.play(opened, blockersWere)
+    if (!opensOn()) this.unlocker.play(opened, blockersWere)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -1046,6 +1050,8 @@ class App implements Ctx {
       openOnMap: (ref, line) => {
         const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
         this.closeReader()
+        // The map comes forward from under What opens up? too: the line's cards are what was asked for.
+        closeOpens(true)
         // On the map, whatever pane the reader was opened from (a phone's Plan, a 200% pane).
         setPane('map')
         this.light(lineLit(productId, title, line, refs, true))
@@ -1135,6 +1141,21 @@ class App implements Ctx {
 
   /** The undo in flight, till its product is refreshed: Ctrl+Z and Ctrl+Shift+Z pick their change after it (undoKey). */
   private undoing: Promise<void> = Promise.resolve()
+
+  /**
+   * Undoes change `seq` where it is shown, for a view that keeps attention in place (What opens up?'s Undo): no notice, no
+   * move of the map, no focus taken; the backlog is read again and the view redraws itself.
+   */
+  async undoInPlace(productId: ProductId, seq: number): Promise<void> {
+    if (this.sampleRefused(productId)) return
+    try {
+      const c = await this.mine(productId, api.undo(productId, seq))
+      await this.refreshProduct(productId, c.seq)
+    } catch (e) {
+      this.notice(e instanceof ApiError && e.status === 409 ? `Change #${seq} is already undone.` : e instanceof ApiError ? `Not undone: ${e.message}` : 'Could not reach the server.')
+      await this.refreshProduct(productId).catch(() => {})
+    }
+  }
 
   undo(productId: ProductId, seq: number): Promise<void> {
     if (this.sampleRefused(productId)) return Promise.resolve()
@@ -1266,6 +1287,8 @@ class App implements Ctx {
     // With a route laid out, the view stays on it: the route goes on from where it now starts (ui/follow.ts refreshFollow).
     const on = followOn()
     if (on) { this.select(on.node); return }
+    // Under What opens up? attention stays on the work it released: the map does not fly to Done behind it.
+    if (opensOn()) return
     this.restAfterChange(this.sentFrom ?? this.madeHere(), nodeId)
   }
 
@@ -1401,47 +1424,69 @@ class App implements Ctx {
   /** The view, the phone sheet's height and the pane a scene (a route, history) was entered from: leaving returns to them. */
   private sceneFrom: { view: View; sheet: Snap | null; pane: Pane } | null = null
 
-  follow(nodeId: string, across = false) {
+  /** The item card `nodeId` names, with its product's state; null for any other card. */
+  private itemAt(nodeId: string) {
     const t = this.backlog.tree, i = t.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
     const st = d?.productId ? this.backlog.states.get(d.productId) : undefined, it = st?.items.find(x => x.id === d?.itemId)
-    if (i == null || !st || !it) return
+    return i != null && st && it ? { i, st, it } : null
+  }
+
+  /** Follow blockers within the item's product; across products, the chain is What opens up? item by item (rank 12). */
+  follow(nodeId: string, across = false) {
+    if (across) { this.opens(nodeId); return }
+    const at = this.itemAt(nodeId)
+    if (!at) return
     // The route takes the map (ui/stage.ts): from a pane over it (a phone's Plan, a 200% pane) the map comes forward, and
     // a phone's sheet folds before the route is drawn, so no line or stop lies over the inspector (Astra 6.3 review 2, flaw 3).
+    // What opens up? is the same scene: entering the route ends it.
     const entered = !followOn()
-    if (entered) enterScene('route', keep => closeFollow(keep))
+    if (entered) enterScene('route', keep => { closeOpens(true); closeFollow(keep) })
     // The item followed from is the selection, so Details shows it beside the route.
-    if (this.renderer.selected !== i) this.select(nodeId, false, false, false)
+    if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
     const shown = openFollow({
       stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
       rect: node => this.drawnAt(node),
-      fit: (nodes, wide, panel) => this.fitRoute(nodes, wide, panel),
+      fit: (nodes, panel) => this.fitRoute(nodes, panel),
       changed: () => { this.dirty = true },
-    }, { st, it }, across)
+    }, { st: at.st, it: at.it })
     // Nothing to follow (it said so), or the same route again put it away: back to where it was entered from.
     if (!shown) leaveScene('route')
   }
 
   /**
-   * Flies to the view that fits the route's cards in the map's clear part beside its panel (`panel`, stage px): within
-   * a product the items, at most 320 px a card so none opens into its face; across products the products holding them, at
-   * portfolio scale. The place is the deepest card holding them all.
+   * What opens up? (ui/opens.ts) for item card `nodeId`: a composition over the receded map, which never moves; the item
+   * is the selection, so Details shows it beside. Again, puts it away.
    */
-  private fitRoute(nodes: string[], across: boolean, panel: Rect) {
+  opens(nodeId: string) {
+    const at = this.itemAt(nodeId)
+    if (!at) return
+    // A route scene (ui/stage.ts): it takes the map, a phone's sheet folds, and leaving returns to the view, sheet and
+    // pane it was entered from. Entering it ends Follow blockers, or history, first.
+    if (!opensOn()) enterScene('route', keep => { closeFollow(true); closeOpens(keep) })
+    if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
+    const shown = openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it })
+    if (!shown) leaveScene('route')
+  }
+
+  /**
+   * Flies to the view that fits the route's cards in the map's clear part beside its panel (`panel`, stage px), at most
+   * 320 px a card so none opens into its face. The place is the deepest card holding them all.
+   */
+  private fitRoute(nodes: string[], panel: Rect) {
     const ids = () => {
       const tt = this.backlog.tree
-      const ks = nodes.map(n => tt.byId.get(n)).filter((k): k is number => k != null && k > 0)
-      return across ? [...new Set(ks.map(k => this.chain(k)[1]))] : ks
+      return nodes.map(n => tt.byId.get(n)).filter((k): k is number => k != null && k > 0)
     }
     const ks = ids()
     if (!ks.length) return
-    const anchor = across ? 0 : ks.reduce((a, k) => this.backlog.tree.lca(a, k))
+    const anchor = ks.reduce((a, k) => this.backlog.tree.lca(a, k))
     this.aimAt(anchor, () => {
       const rs = ids().map(k => this.rectOf(k))
       if (!rs.length) return [this.cam.x, this.cam.y, this.cam.z]
       const x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1]))
       const u: Rect = [x0, y0, Math.max(...rs.map(r => r[0] + r[2])) - x0, Math.max(...rs.map(r => r[1] + r[3])) - y0]
       const widest = Math.max(...rs.map(r => r[2]))
-      return fitView(u, clearAreas(this.cam.w, this.cam.h, [...this.overlays(), panel]), this.cam.w, this.cam.h, (across ? 420 : 320) / widest)
+      return fitView(u, clearAreas(this.cam.w, this.cam.h, [...this.overlays(), panel]), this.cam.w, this.cam.h, 320 / widest)
     })
   }
 
@@ -3491,6 +3536,8 @@ class App implements Ctx {
       // The route Follow blockers laid out goes, the view returning to where it was opened; then what is kept lit, each
       // before the selection or the place.
       else if (closeFollow()) { /* exited */ }
+      // What opens up? goes; the map under it never moved.
+      else if (closeOpens()) { /* put away */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
       // A pane over the map (200%, a phone's Plan) goes back to the map, focus on it, before the selection.
@@ -3524,6 +3571,15 @@ class App implements Ctx {
       const on = followOn(), id = this.whyTarget()
       if (on && (!id || id === on.node)) closeFollow()
       else if (id) this.follow(id)
+      return
+    }
+    // O shows what finishing the selected item opens up (ui/opens.ts); again, or Escape, puts it away.
+    if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      if (e.repeat) return
+      const on = opensOn(), id = this.whyTarget()
+      if (on && (!id || id === on.node || id === on.picked)) closeOpens()
+      else if (id) this.opens(id)
       return
     }
     if (e.key === '/') { e.preventDefault(); this.openSearch() }
@@ -3569,6 +3625,8 @@ Object.assign(window, {
     /** The card whose decision trail is laid out on the map, or null. */
     /** The route Follow blockers shows (the item followed from and whether across products), or null. */
     follow: () => followOn(),
+    /** What opens up? (the focal item and the item selected inside it), or null. */
+    opens: () => opensOn(),
     moreRects: () => app.renderer.moreRects(),
     chipRects: () => app.renderer.chipRects(),
     children: (id: string) => { const t = app.renderer.tree, i = t.byId.get(id); return i == null ? [] : t.children[i].map(c => ({ id: app.renderer.data[c].id, title: app.renderer.data[c].title })) },

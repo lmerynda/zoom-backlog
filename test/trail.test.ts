@@ -65,8 +65,16 @@ describe('an item trail', () => {
   })
   it('compares commitments when the evidence and where the item is now name different horizons', () => {
     const t = trailOf(state([login]), login)
-    expect(t.commitments.map(c => [c.by, c.horizon])).toEqual([['said', '2027-Q1'], ['said', 'week'], ['now', 'week']])
+    expect(t.commitments.map(c => [c.by, c.horizon])).toEqual([['said', '2027-Q1'], ['interpreted', 'week'], ['now', 'week']])
     expect(t.differs).toBe(true)
+  })
+  it('tells words that name a quarter (said) from a horizon read out of relative words (interpreted), with the words it was read from', () => {
+    const t = trailOf(state([login]), login)
+    expect(t.said.map(s => s.reading)).toEqual([{ phrase: 'In Q1 2027', literal: true }, { phrase: 'This sprint', literal: false }])
+    expect(t.commitments.filter(c => c.by !== 'now').map(c => [c.by, c.phrase, c.who, c.label])).toEqual([
+      ['said', 'In Q1 2027', 'Dev', 'Roadmap offsite'], ['interpreted', 'This sprint', 'Lena', 'Sprint planning']])
+    const none = item('n', { evidence: [ev('retro', 2, 'Went well: shipped the fixes.')] })
+    expect(trailOf(state([none]), none).said[0].reading).toBeNull()
   })
   it('has nothing to compare where every commitment agrees, or there is none', () => {
     const same = item('x', { horizon: 'week', evidence: [ev('sprint', 5, 'Lena: This sprint I take it.')] })
@@ -88,7 +96,7 @@ describe('an item trail', () => {
       [1, 'created', null, 'Q1 2027', false], [2, 'moved', 'Q1 2027', 'This week', false], [3, 'moved', 'This week', 'Later', true],
       [4, 'moved', 'Later', 'This week', false], [5, 'status', 'Open', 'Done', false], [5, 'renamed', 'a', 'b', false],
     ])
-    expect(t.commitments.filter(c => c.by === 'logged').map(c => [c.horizon, c.who])).toEqual([['2027-Q1', 'Groomer'], ['week', 'You'], ['week', 'Groomer']])
+    expect(t.commitments.filter(c => c.by === 'recorded').map(c => [c.horizon, c.who])).toEqual([['2027-Q1', 'Groomer'], ['week', 'You'], ['week', 'Groomer']])
   })
 })
 
@@ -138,7 +146,7 @@ describe('dates and names', () => {
     const t = trailOf(state([login]), login)
     expect(previousCommitment(t.commitments)?.horizon).toBe('2027-Q1')
     expect(previousCommitment([])).toBeNull()
-    expect(previousCommitment([{ horizon: 'week', on: '', by: 'now', label: '', who: null }])).toBeNull()
+    expect(previousCommitment([{ horizon: 'week', on: '', by: 'now', label: '', who: null, phrase: null }])).toBeNull()
   })
 })
 
