@@ -2171,7 +2171,8 @@ try {
       check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
       const short = await cutShort5(p, v, huds)
       check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
-      const dot = v.words.filter(t => tallyOf(v.words, t).split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
+      // An epic's list of its items is bulleted with the dot (role list); only a tally's line never opens on one.
+      const dot = v.words.filter(t => t.role !== 'list' && tallyOf(v.words, t).split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
@@ -2376,7 +2377,12 @@ try {
       const p = await open4({ width: 1440, height: 900 }, '')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const tallies = w.filter(t => t.role === 'foot'), alerts = w.filter(t => t.role === 'alert')
-      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
+      // A product's status lines (Astra 6.3 review 3, flaw 5) say what is blocked, what the best move frees and new material
+      // before how much is done: the tally is left out only where those fill both lines.
+      const status = ['block', 'frees', 'could', 'alert', 'foot'], products = w.filter(t => t.role === 'title' && t.id.startsWith('p:'))
+      const full = id => new Set(w.filter(t => t.id === id && status.includes(t.role)).map(t => Math.round(t.box[1]))).size >= 2
+      const untallied = products.filter(n => !tallies.some(t => t.id === n.id) && !full(n.id)).map(n => n.id)
+      check('C2 program 1440 portfolio: all fifteen tallies whole where two status lines leave room, new material beside or above them', products.length === 15 && untallied.length === 0 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}; untallied ${untallied.join()}`)
       await p.context().close()
     }
     {
@@ -2713,7 +2719,8 @@ try {
       await p.context().close()
     }
 
-    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
+    // P1: the first-visit line floats over the map's foot on a desktop (Astra 6.3 review 3 flaw 6: over its top margin it lay
+    // across the first row's names), over its top on a phone, and is not one of its overlays (.float); on a map under
     // 600 px tall it is not shown at all, and a key there does not count as having seen it.
     for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
       const p = await open6(vp, '', { ...opts, welcomed: false })
@@ -2723,7 +2730,7 @@ try {
       })
       const s = await look()
       await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
-      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? (vp.width < 700 ? `floats in the top ${most} px of the ${s.map} px map, one line` : `floats in the bottom ${most} px of the ${s.map} px map, under the portfolio`) : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? (vp.width < 700 ? s.top >= 0 && s.bottom <= most && s.lines === 1 : s.top >= s.map - most && s.bottom <= s.map) : s.map < 600), JSON.stringify(s))
       // Astra 6.3 J: an unrelated key never counts; a zoom gesture (here +, on the map) teaches the line.
       await p.keyboard.press('Shift'); await p.waitForTimeout(200)
       const k = await look()

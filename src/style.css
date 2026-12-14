@@ -326,17 +326,19 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 }
 
 /*
- * First visit: one line floating over the map's top margin, gone for good on the first scroll, click or key (src/ui/help.ts).
+ * First visit: one line floating over the map's foot, between the minimap and the map buttons, in the room under the
+ * portfolio's last row, so every product's name reads the moment the map opens (Astra 6.3 review 3, flaw 6: over the top
+ * margin it lay across the first row's names); gone once the map is zoomed or its close is used (src/ui/teach.ts).
  * It is not one of the map's overlays (.float): the map is fitted as if it were not there, and its going moves nothing.
  * On a map under 600 px tall there is no margin to float in: it is not shown, its words are in Details and Help.
  */
-#welcome { position: absolute; top: calc(var(--band-h, 0px) + 14px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
+#welcome { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 464px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
 /* (:not(.hint): a lesson still docks over a short map, and the phone rule below cannot bring the first-visit line back) */
 @container (max-height: 599px) { #welcome:not(.hint) { display: none; } }
 /* a phone's margin holds one short line, docked under the crumb across the map's top: 12 px clear of the first row of cards
    (a pill 4 px down sat 4 px over them) */
-@media (max-width: 699px) { #welcome { top: 0; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 699px) { #welcome { top: 0; bottom: auto; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 #welcome kbd { color: var(--text); }
 /* reduced motion: where a go-to jumped to, named over the map's top for a moment (src/ui/jump.ts) */
 #jump-label { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 24px); padding: 7px 14px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); color: var(--title); pointer-events: none; z-index: 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -352,7 +354,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #welcome .teach-close::after { content: ""; position: absolute; inset: -14px -8px; }
 /* a lesson after the first-visit line (.hint) shows on a short map too, docked over its top as a phone's line is */
 @container (max-height: 599px) {
-  #welcome.hint:not([hidden]) { display: flex; align-items: center; top: 0; left: 0; transform: none; width: 100%; max-width: none; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  #welcome.hint:not([hidden]) { display: flex; align-items: center; top: 0; bottom: auto; left: 0; transform: none; width: 100%; max-width: none; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; }
   #welcome.hint > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 

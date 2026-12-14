@@ -16,15 +16,16 @@ import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
 import type { Evidence, ProductId, Quarter } from './core/types.ts'
 import { horizonName, isQuarter } from './core/horizon.ts'
 import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
+import { NO_ATLAS, shortTitle, type Atlas } from './zoom/atlas.ts'
 
 /** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
 /** Which of a blocked count and new material stay on a foot line beside its tally (render foot). */
 type FootOn = { blocked: boolean; alert: boolean }
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
-import { citeText, footNotes, isEndedAlert, tallyText, type NodeData } from './model.ts'
+import { citeText, footNotes, horizonTone, isEndedAlert, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
 import { bandFill, cardFill, COLORS, edgeColor, iconColor, metaColor, mix, quoteEdge, quoteFill, quoteHotFill, staleColor, trackEdge } from './palette.ts'
-import { FACES, faceFont, type FaceName } from './fonts.ts'
+import { FACES, faceFont, TYPE, type FaceName } from './fonts.ts'
 
 export { COLORS, mix } from './palette.ts'
 
@@ -71,7 +72,7 @@ const SUB_K_READ = 0.78
 /** An open product's name is at most this many times its columns' names. */
 const COLUMN_TITLE_K = 2.2
 /** A band's name is never drawn taller than this many CSS px. */
-const BAND_TITLE_PX = 40
+const BAND_TITLE_PX = TYPE.band
 /** A card narrower than this on screen is a dot. */
 const DOT = 30
 const FONT_PX = 40
@@ -81,6 +82,10 @@ const FLASH_MS = 3200
 const CORNER = 0.7, CORNER_MAX = 14
 /** The least CSS px a closed product's name is shrunk to so its two lines stay whole (a 200% portfolio names every product at 12 px or more). */
 const NAME_MIN_PX = 12
+/** The rest of an open epic listed in its body (drawElsewhere), CSS px: its horizon's heading, an item's name and its line under it, the air between items, and the least column width. */
+const ELSEWHERE = { head: 15, name: 15, meta: 13, gap: 10, col: 220 }
+/** A closed product's status (productStatus): at most this many lines, its phrases this many of their size apart, a release's ring this wide, and this much air over them. */
+const STATUS_LINES = 2, STATUS_GAP = 0.9, STATUS_RING = 0.85, STATUS_AIR = 4
 const corner = (k: number) => Math.min(10 * CORNER * k, CORNER_MAX)
 /** A change marker's radius on screen (CSS px): a small bright dot on the card's corner. */
 const MARK_PX = 3.5
@@ -209,6 +214,8 @@ const goalPad = (fl: number) => Math.max(6, (fl * 3.5) / BAND_PX)
 const ICON_PX = 8
 /** Icon size and the gap after it, in multiples of the title's font size. */
 const ICON = 1.05, ICON_GAP = 0.4
+/** A closed product's symbol, in its name's size: a little larger than a card's icon. */
+const MARK = 1.3
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 /** A handoff v (0..1) as the strengths of what goes and what comes: the one gone by halfway, the other only from there. */
@@ -266,6 +273,8 @@ type Chip = { key: string; x: number; y: number; color: number; alpha: number; i
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
 /** A closed card's name: the size in CSS px it fits whole at, and whether it is long (cut, not shrunk) at a size. */
 type ClosedName = { px: number; long: (px: number) => boolean }
+/** One phrase of a closed product's status (productStatus): its words, ink, label role and its x in its line (units). */
+type StatusPhrase = { text: string; color: number; bold: boolean; role: string; ring: boolean; x: number }
 
 export class Renderer {
   tree!: Tree
@@ -284,6 +293,8 @@ export class Renderer {
   private marks = new Graphics()
   private texts = new Container()
   private labels = new Map<string, Label>()
+  /** The best move drawn into the portfolio (zoom/atlas.ts), set with each new world by the app. */
+  atlas: Atlas = NO_ATLAS
   /** The card each label belongs to, for tests. */
   private labelNode = new Map<BitmapText, number>()
   /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
@@ -418,7 +429,7 @@ export class Renderer {
     // Read-only, for the browser test: the cards the last frame drew a change marker on, and the cards still unseen.
     Object.assign(window, { __zbMarks: () => ({ drawn: [...this.markDrawn], unseen: [...this.unseen] }) })
     // Read-only, for the browser test: the words the last frame drew, with their size and strength.
-    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbStrips: () => this.strips, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r, fill: b.fill })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
+    Object.assign(window, { __zbText: () => this.shownText(), __zbPlace: () => (this.place > 0 ? this.data[this.place].id : ''), __zbChips: () => this.chips.map(c => ({ ...c })), __zbIcons: () => this.shown.filter(s => s instanceof Sprite).map(s => { const b = s.getBounds(); return [b.x, b.y, b.width, b.height] }), __zbInside: (id: string) => { const i = this.tree.byId.get(id); return i == null ? 0 : this.innerShown(i) }, __zbRing: () => this.ring, __zbStubs: () => this.stubs, __zbHalos: () => this.halos, __zbBars: () => this.bars, __zbStrips: () => this.strips, __zbFrames: () => this.frames, __zbParent: (id: string) => { const i = this.tree.byId.get(id); return i == null || i === 0 ? null : this.data[this.tree.parent[i]].id }, __zbCards: () => this.cards.map(c => ({ id: this.data[c.i].id, box: c.r, peek: c.peek, aside: c.aside, cut: c.cut })), __zbBands: () => this.bands.map(b => ({ id: this.data[b.i].id, box: b.r, fill: b.fill })), __zbBand: (id: string) => { const i = this.tree.byId.get(id); if (i == null) return null; const [x, y, w, h] = this.screenRect(i); return [x, y, w, headerShare(this.tree, i) * h] }, __zbPan: (dx: number, dy = 0) => this.cam.set(this.cam.x - dx / this.cam.z, this.cam.y - dy / this.cam.z, this.cam.z), __zbAtlas: () => this.atlasDrawn, __zbEdges: () => this.edgesDrawn.map(e => ({ s: this.data[e.s].id, t: this.data[e.t].id, kind: e.kind, parts: e.parts, drawn: e.drawn })) })
   }
 
   setWorld(tree: Tree, data: NodeData[], world: World) {
@@ -767,7 +778,7 @@ export class Renderer {
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
     // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
     const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
-    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = at(LEAD.tally)
+    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, TYPE.place / o.k), tally = at(LEAD.tally)
     const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
     titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
@@ -818,10 +829,13 @@ export class Renderer {
    * on the band of the open card holding it. A card the place's frame holds is capped by the place instead (nameCap).
    */
   private closedCap(i: number): number {
-    const p = this.tree.parent[i]
-    if (!(p > 0 && !this.frame(p) && this.innerShown(p) > 0.02)) return BAND_TITLE_PX
+    const p = this.tree.parent[i], kind = this.data[i].kind
+    // An item's or an epic's name stops at TYPE.name: past it the card grows its room, not its name (face lists what an
+    // epic holds there), so a wheel never draws a 40 px card name beside 13 px words (Astra 6.3 review 3, flaw 12).
+    const own = kind === 'item' || kind === 'epic' ? TYPE.name : BAND_TITLE_PX
+    if (!(p > 0 && !this.frame(p) && this.innerShown(p) > 0.02)) return own
     // An open epic's name stands over its cards' names by NAME_OVER (bands.ts).
-    return Math.min(BAND_TITLE_PX, this.bandTitlePx(p) / (this.data[p].kind === 'epic' ? NAME_OVER : 1))
+    return Math.min(own, this.bandTitlePx(p) / (this.data[p].kind === 'epic' ? NAME_OVER : 1))
   }
 
   /**
@@ -1512,6 +1526,8 @@ export class Renderer {
     if (this.placeOwn === Infinity) this.placeOwn = this.placeCap
     this.relate()
     this.drawGrid()
+    this.atlasDrawn = []
+    this.drawAtlas()
     // Each changed card glows where it is drawn: itself, or the card that holds it at this zoom.
     this.glow.clear()
     for (const [id, t0] of this.flashes) {
@@ -1549,6 +1565,7 @@ export class Renderer {
     }
     this.drawTimeline()
     this.drawSpreads()
+    this.drawElsewhere()
     const chips = this.drawEdges()
     this.drawMarks()
     // Chips last: over the selection ring, so a ring never runs through a chip's words.
@@ -1652,7 +1669,17 @@ export class Renderer {
     const f0 = this.innerShown(i) > 0.02 ? 0 : this.glow.get(i) ?? 0, flash = Math.pow(f0, 0.6)
     if (flash > 0.02) this.halos.push(d.id)
     // A dimmed card's body is still opaque enough to hide what is under it, so its text keeps its own background.
-    g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot }), alpha: alpha * (dimmed ? 0.5 : 1) })
+    // A closed product is not a window but a place named on the portfolio (Astra 6.3 review 3, rank 4, proposal A): its
+    // symbol, name, goal and status lines on the ground, no surface and no outline. Pointed at or selected, its surface
+    // shows under it; as it opens, its surface and edge come in with its band (of three prototypes, kept for what the
+    // 13-card grid stopped saying: B, against today's boxes A and an accent rule C).
+    const place = d.kind === 'product' ? Math.max(open, hot || sel ? 0.6 : 0) : 1
+    // An open container (a product's frame, a column, Done, an open epic) is a tray, not a box: its band and its darker
+    // ground set it apart, and its outline goes (Astra 6.3 review 3: too many similar rectangular enclosures). Cards that are
+    // acted on, closed, keep their hairline.
+    const tray = container && this.innerShown(i) > 0.02 ? 1 - Math.min(1, this.innerShown(i) * 2) : 1
+    const fillA = place, strokeA = place * tray
+    g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot }), alpha: alpha * (dimmed ? 0.5 : 1) * fillA })
     if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
     // A selected card keeps its own edge: its ring outside says it is selected, without a second white outline.
@@ -1665,8 +1692,7 @@ export class Renderer {
     const edged = !(framed && x <= 0 && x + w >= this.cam.w)
     if (edged && this.innerShown(i) > 0.02) this.frames.push([x - 3, y - 3, w + 6, 6], [x - 3, y + h - 3, w + 6, 6], [x - 3, y - 3, 6, h + 6], [x + w - 3, y - 3, 6, h + 6])
     // Drawn lines, not borders: a hairline at any zoom, a little firmer on a container, plus up to 1 px while lit.
-    if (edged) g.roundRect(x, y, w, h, r).stroke({ width: (framed ? 1 : Math.max(1, Math.min(container ? 1.4 : 1.2, 0.8 * k))) + flash, color: edge, alpha: Math.min(1, alpha * 1.6) * dim * (framed ? 0.45 : 1) })
-    if (!container && d.kind === 'epic') g.roundRect(x + 4 * k, y + 4 * k, w - 8 * k, h - 8 * k, Math.max(1, r - 3 * k)).stroke({ width: 1, color: edge, alpha: 0.35 * a })
+    if (edged && strokeA + flash > 0.01) g.roundRect(x, y, w, h, r).stroke({ width: (framed ? 1 : Math.max(1, Math.min(container ? 1.4 : 1.2, 0.8 * k))) + flash, color: edge, alpha: Math.min(1, alpha * 1.6) * dim * (framed ? 0.45 : 1) * Math.min(1, strokeA + flash) })
     // A change you have not looked at yet: a small bright dot on the card's top right corner, as the edge's light fades,
     // until you select the card or go into it (unseen). On the card that holds it where it is not drawn itself.
     if (edged && this.markAt.has(i) && flash < 0.98) {
@@ -1836,11 +1862,11 @@ export class Renderer {
    * longer still takes two), then on to 18 to keep its two lines whole, but never under the 12 CSS px a name is read at.
    */
   private productName(i: number, W: number, k: number): number {
-    const fits = (s: number) => (this.width(this.data[i].title, true) * s) / FONT_PX <= W - s * (ICON + ICON_GAP)
+    const fits = (s: number) => (this.width(this.data[i].title, true) * s) / FONT_PX <= W - s * (MARK + ICON_GAP)
     let size = 30
     while (size > 24 && !fits(size)) size -= 1
     // On two lines, whole: a name whose second line would end in "…" ("Atlas Warehouse…") steps down until it fits.
-    const whole = (s: number) => !this.wrap(this.data[i].title, s, true, W - s * (ICON + ICON_GAP), 2).at(-1)!.endsWith('…')
+    const whole = (s: number) => !this.wrap(this.data[i].title, s, true, W - s * (MARK + ICON_GAP), 2).at(-1)!.endsWith('…')
     while (size > Math.max(18, NAME_MIN_PX / k) && !fits(size) && !whole(size)) size -= 1
     return size
   }
@@ -1872,14 +1898,61 @@ export class Renderer {
   private productFace(i: number, k: number, lw: number, lh: number, p: Pads, foot = this.footPxAt(i)) {
     const d = this.data[i], W = lw - p.l - p.r, whole = this.facePart(i, true)!
     const size = Math.min(this.productName(i, whole.lw - whole.p.l - whole.p.r, whole.k), this.productShare() / k)
-    const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (ICON + ICON_GAP), top = p.t - 14
+    const two = (this.width(d.title, true) * size) / FONT_PX > W - size * (MARK + ICON_GAP), top = p.t - 14
     const gy = top + (two ? 8 + 2 * size * 1.2 : 12 + 36 + 6), gs = Math.min(GOAL_MAX, Math.max(16, Math.ceil((GOAL_PX / k) * 4) / 4))
     // The foot as tail() sets it: its size, its line, the bar 8 units over it, clear of the words above by `gap`.
     const footS = this.footSize(i, k, foot)
-    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
-    let bottom = fy - 8 - gap
-    if ((d.alert || d.blockers) && !this.footFit(i, d, fs, k, W, { blocked: true, alert: true }, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
-    return { size, two, top, gy, gs, room: bottom - gy, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
+    const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), gap = Math.min(4, 4 / k)
+    // Its status lines (productStatus) on the card's bottom padding: the goal gets what the name and they leave.
+    const status = this.productStatus(d, fs, W)
+    const bottom = lh - p.b - Math.max(1, status.length) * fs * 1.2 - gap - STATUS_AIR
+    return { size, two, top, gy, gs, fs, status, room: bottom - gy, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
+  }
+
+  /**
+   * A closed product's status on the portfolio (Astra 6.3 review 3, flaw 5 and proposal A), in lines `W` units wide at
+   * `size` units: its phrases by priority, what is blocked (saffron), what the best move frees or lets start here (mint,
+   * zoom/atlas.ts), new material or an ended plan (lilac or the stale ink), then how much is done (dim). Each phrase takes
+   * its longest form that fits the line it lands on, else a shorter one, else the next line (STATUS_LINES at most), else is
+   * left out: no two phrases ever share the same place (13 products at 1440 drew "2 blocked" across "1 new source").
+   */
+  private productStatus(d: NodeData, size: number, W: number): StatusPhrase[][] {
+    const mark = this.atlas.marks.get(d.id)
+    const phrases: { forms: string[]; color: number; bold: boolean; role: string; ring?: boolean }[] = []
+    if (d.blockers) phrases.push({ forms: [blockText(d)], color: COLORS.warn, bold: true, role: 'block' })
+    if (mark?.frees) phrases.push({ forms: [`${shortTitle(mark.frees.title)} frees ${mark.frees.n}`, `Frees ${mark.frees.n}`], color: COLORS.done, bold: true, role: 'frees', ring: true })
+    if (mark?.couldStart) phrases.push({ forms: [`${mark.couldStart} could start`], color: COLORS.done, bold: false, role: 'could', ring: true })
+    if (d.alert) phrases.push({ forms: [d.alert], color: isEndedAlert(d) ? staleColor : COLORS.source, bold: false, role: 'alert' })
+    if (d.progress) phrases.push({ forms: footNotes(d.progress, d.foot), color: metaColor(COLORS.product), bold: false, role: 'foot' })
+    const ring = size * STATUS_RING, gapW = size * STATUS_GAP
+    const widthOf = (p: (typeof phrases)[number], s: string) => (this.width(s, p.bold) * size) / FONT_PX + (p.ring ? ring : 0)
+    const lines: StatusPhrase[][] = []
+    let used = Infinity
+    for (const p of phrases) {
+      const on = (room: number) => p.forms.find(f => widthOf(p, f) <= room + 1e-6)
+      let text = lines.length ? on(W - used - gapW) : undefined
+      if (text != null) { lines.at(-1)!.push({ text, color: p.color, bold: p.bold, role: p.role, ring: !!p.ring, x: used + gapW }); used += gapW + widthOf(p, text); continue }
+      if (lines.length >= STATUS_LINES) continue
+      text = on(W)
+      if (text == null) continue
+      lines.push([{ text, color: p.color, bold: p.bold, role: p.role, ring: !!p.ring, x: 0 }])
+      used = widthOf(p, text)
+    }
+    return lines
+  }
+
+  /** Draws a closed product's status lines (productStatus) from `fy` down, `fs` units each, at its face's left `lx`. */
+  private drawStatus(i: number, base: Box & { lx: number; wrap: number }, status: StatusPhrase[][], fy: number, fs: number, top: number) {
+    if (fy < top) return
+    status.forEach((line, n) => line.forEach(ph => {
+      const ly = fy + n * fs * 1.2, lx = base.lx + ph.x + (ph.ring ? fs * STATUS_RING : 0)
+      this.text(i, ph.role, ph.text, { ...base, lx, ly, size: fs, color: ph.color, bold: ph.bold, wrap: base.wrap - ph.x, whole: true })
+      // A hollow ring before a release that waits on one thing (the mint outline of What opens up): conditional, not yet real.
+      if (ph.ring && this.shows(i, ph.role)) {
+        const r = fs * 0.3 * base.k, cx = base.x + (base.lx + ph.x + fs * 0.35) * base.k, cy = base.y + (ly + fs * 0.62) * base.k
+        this.bodies.circle(cx, cy, r).stroke({ width: Math.max(1.2, r * 0.38), color: ph.color, alpha: this.settle(base.alpha) })
+      }
+    }))
   }
 
   /**
@@ -2070,7 +2143,8 @@ export class Renderer {
     // Its name at the size its column's names share in px (columnName), never larger than its own; the place's at its own,
     // as the cards beside it are capped by it (nameCap). Its face was scaled to the share (ownPlan), so the name is still
     // its largest word.
-    const size = this.isPlace(i) ? 24 : Math.min(24, this.columnName(i) / kk)
+    // At most the type scale's place size on screen (TYPE.place): an open item at the zoom limit grows its room, not its name.
+    const size = Math.min(this.isPlace(i) ? 24 : Math.min(24, this.columnName(i) / kk), TYPE.place / kk)
     const p = this.facePlan(d, w, h, kk, two, size), { wrap, bottom, n, cols, qw, qtext, citeRoom, cites, rowH } = p
     const b = { ...o, k: kk }, pad = FACE_PAD
     // A tall item (a phone's open item, drawn to the map's clear height) reads from its top, and faces side by side from one
@@ -2366,8 +2440,10 @@ export class Renderer {
     // Title with its icon beside the first line.
     // A whole card's face the map's foot cuts (drawCard): its name keeps the lines its whole card gives it, those the map shows.
     const edge = !cut && !!o.clip && o.clip[1] + o.clip[3] < o.y + lh * o.k - 0.5
+    // A product's own symbol stands a little larger than a card's icon: the mark a portfolio is read by (proposal A).
+    const mk = d.kind === 'product' ? MARK : ICON
     const titled = (size: number, ly: number, maxLines: number, color: number) => {
-      const lead = size * (ICON + ICON_GAP)
+      const lead = size * (mk + ICON_GAP)
       let str = d.title, breaks = false
       if (edge) {
         // Every line wholly on the map. A sliver that holds its first line only higher up holds it at the foot of the part
@@ -2384,7 +2460,7 @@ export class Renderer {
       }
       const lines = this.text(i, 'title', str, { ...base, lx: p.l + lead, wrap: W - lead, size, color, ly, maxLines, bold: true, lead, whole: cut, breaks })
       // The icon goes with its name: a name under the Fit button or its floor leaves no lone icon.
-      if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: ly + (size * 1.2 - size * ICON) / 2, size: size * ICON })
+      if (this.shows(i, 'title')) this.icon(i, 'icon', this.glyph(d), d.blockers ? COLORS.warn : light, { ...o, lx: p.l, ly: ly + (size * 1.2 - size * mk) / 2, size: size * mk })
       below('title', ly, size, lines)
       return lines
     }
@@ -2438,20 +2514,23 @@ export class Renderer {
         // Where it is a little long for that room it steps down toward its foot's floor before it is left out, so the place
         // never shows less than a dimmed neighbour drawn smaller (1440 This week dropped "Sync you can trust"'s summary that
         // This month's copy showed whole).
-        if (d.kind === 'epic' && d.summary && !cut && this.shows(i, 'title')) {
+        // An item whose name has stopped growing at TYPE.name says its summary in the room its card grows past it: the card changes
+        // what it shows before its words grow uncomfortable (Astra 6.3 review 3, rank 4).
+        const capped = size * o.k >= TYPE.name - 0.5
+        if ((d.kind === 'epic' || (d.kind === 'item' && capped)) && d.summary && !cut && this.shows(i, 'title')) {
           // Over the foot at the size it keeps pace with the name at (tail).
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           const top = low + 4, room = (s: number) => Math.floor((by - 6 - top) / (s * 1.2))
           let ss = Math.min(Math.max(fs, Math.min(size * 0.8, 16)), this.sumCap / o.k)
           while (ss - 0.5 >= fl && this.fitsLines(d.summary, ss, W) > room(ss)) ss -= 0.5
           if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
-          if (this.shows(i, 'summary')) this.sums.push(ss * o.k)
+          if (this.shows(i, 'summary') && d.kind === 'epic') this.sums.push(ss * o.k)
         }
         // A lone folded epic, its column's only card, names its items in the room left over its bar, one a line at 12 px or
         // more, the last saying how many more where they do not all fit (1440 Payments Q3: "Refunds without tickets" left
         // 80 px blank between its goal and its bar under a 135 px band that said "1 epic, 5 items").
         const kids = this.tree.children[i]
-        if (d.kind === 'epic' && kids.length && !cut && this.shows(i, 'title') && this.tree.children[this.tree.parent[i]].length === 1) {
+        if (d.kind === 'epic' && kids.length && !cut && this.shows(i, 'title') && (this.tree.children[this.tree.parent[i]].length === 1 || capped)) {
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           // At its foot's size, stepping down toward 12 px until every name has its line.
           const n = kids.length, top = low + 8, fits = (s: number) => Math.floor((by - 8 - top) / (s * 1.2)), least = READ_FLOOR_PX / o.k
@@ -2474,6 +2553,9 @@ export class Renderer {
         // that size in the part that shows, whole or not at all. A name that does not fit one line takes two: cut to one
         // line, products that share a prefix ("Atlas Notifications", "Atlas Warehouse Ops") would all read "Atlas…".
         const f = this.productFace(i, o.k, lw, lh, p), { size, two, top, gy, gs } = f
+        // No lifetime progress bar on the portfolio (Astra 6.3 review 3, proposal A: twelve near-identical bars said little):
+        // its status lines, bottom up, under the words above by 4 px or not at all.
+        const status = () => { if (f.fs * o.k >= META_PX - 0.01) this.drawStatus(i, base, f.status, fh - p.b - f.status.length * f.fs * 1.2, f.fs, low + Math.min(4, 4 / o.k)) }
         titled(size, top + (two ? 8 : 12 + (30 - size) * 0.6), two ? 2 : 1, this.titleColor(o))
         // A card the map's foot cuts to less than a line of its name keeps its icon and place across, its name stepped down to
         // the line that shows (320 portfolio: Trailhead's 28 px under its siblings' 27 px names was a 13 px label).
@@ -2492,7 +2574,7 @@ export class Renderer {
           if (kept && label?.visible) {
             const b = label.getBounds()
             low = (b.y + b.height - o.y) / o.k
-            tail(px / o.k, true)
+            status()
           }
           break
         }
@@ -2505,7 +2587,7 @@ export class Renderer {
         const is = this.insideSize()
         if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
         if (lines > 0 && !cut) this.columnStrip(i, o, p.l, W, gy + lines * gs * 1.2 + (is > 0 ? INSIDE_GAP + is * 1.2 : 0), gy + f.room)
-        tail(size, true)
+        status()
         break
       }
       case 'horizon': {
@@ -3016,7 +3098,7 @@ export class Renderer {
         for (const m of axisMarks(cols.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
           const up = m.kind === 'year' ? strip - 6 * k : 12 * k
           g.moveTo(m.x, rule).lineTo(m.x, rule - up); line(m.kind === 'year' ? 2.5 : 2, m.kind === 'year' ? 0.8 : 0.55)
-          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: labelAt(ry), alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: `${row}|${m.label}` })
+          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: labelAt(ry), alpha: a, lx: 0, ly: 0, size: Math.min(COLUMN_TITLE, BAND_TITLE_PX / k), wrap: 200, color: COLORS.body, bold: true, slot: `${row}|${m.label}` })
         }
       }
       // A gap quarter's body says it holds nothing where its goal does not, open (hgoal) or on its closed face (goal): the
@@ -3024,7 +3106,7 @@ export class Renderer {
       for (const { c, r } of axis) {
         if (t.children[c].length || this.labels.get(`${c}|hgoal`)?.t.visible || this.labels.get(`${c}|goal`)?.t.visible) continue
         const band = headerShare(t, c) * r[3]
-        this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: 22, wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
+        this.text(c, 'gapnote', 'Nothing planned', { k, x: r[0] + 12 * k, y: r[1] + band + 14 * k, alpha: a, lx: 0, ly: 0, size: Math.min(22, TYPE.meta / k), wrap: t.nodes[c].size![0] - 24, maxLines: 2, color: COLORS.dim })
       }
       // A folded Done (model.ts buildBacklog, history) names under its band what was finished, newest first, one a line, as
       // many as its body holds and how many more; going in unfolds it (Astra 6.3 review 2: Done was a blank card).
@@ -3033,7 +3115,7 @@ export class Renderer {
         if (dd.kind !== 'done' || t.children[c].length) continue
         const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch
         // At 20 units, and never under DONE_NOTE_PX (1440 Harbor drew it at 9.4 px, under its floor: so not at all).
-        const size = Math.max(20, Math.ceil((DONE_NOTE_PX / kc) * 4) / 4)
+        const size = Math.max(Math.min(20, TYPE.meta / kc), Math.ceil((DONE_NOTE_PX / kc) * 4) / 4)
         // Each name whole, on up to two lines, while they fit with a line left for how many more, over the card's own foot
         // ("1 item finished") where that is drawn.
         const foot = this.footOf.get(c), above = foot ? (foot[1] - r[1]) / kc - 6 : ch - 12
@@ -3052,7 +3134,7 @@ export class Renderer {
       const nowRight = Math.max(...now.map(c => c.r[0] + c.r[2])), next = axis.length ? Math.min(...axis.map(c => c.r[0])) : nowRight + COLUMN_GAP * k
       const x = (nowRight + next) / 2, y0 = shape === 'block' ? Math.min(...now.map(c => c.r[1])) : label, y1 = Math.max(...now.map(c => c.r[1] + c.r[3]))
       g.moveTo(x, y0).lineTo(x, y1); line(3, 0.7)
-      if (shape === 'row') this.text(p, 'axisnow', 'Now', { k, x: Math.min(...now.map(c => c.r[0])) + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.title, bold: true })
+      if (shape === 'row') this.text(p, 'axisnow', 'Now', { k, x: Math.min(...now.map(c => c.r[0])) + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: Math.min(COLUMN_TITLE, BAND_TITLE_PX / k), wrap: 200, color: COLORS.title, bold: true })
     }
   }
 
@@ -3064,6 +3146,118 @@ export class Renderer {
    * the horizon this card is in is drawn again over it in the name's colour, the others left in the foot's muted one,
    * each a place a click or tap goes to: that horizon's card of the epic (pickSpread).
    */
+  /**
+   * The best move drawn into the portfolio (Astra 6.3 review 3, proposal A and rank 5): from the product holding the move's
+   * item to each product it frees work in, a dashed mint route (a release that waits on one thing: the outline, not the
+   * fill) along the grid's gutters, under the faces, never across one: down into the gutter under its row, along it to the
+   * gutter left of the other's column, along that to the other's middle and in. Drawn while the portfolio is the view and
+   * its products closed faces, and quieter while a card not on it is selected.
+   */
+  private drawAtlas() {
+    const { from, to } = this.atlas
+    if (!from || !to.length || this.place > 0) return
+    const s = this.tree.byId.get(from)
+    if (s == null || this.innerShown(s) > 0.02) return
+    const products = this.tree.children[0].filter(c => this.data[c].kind === 'product').map(c => this.screenRect(c))
+    const [sx, sy, sw, sh] = this.screenRect(s)
+    // The grid's gutters on screen: the least gap between two cards side by side, and between two rows.
+    const gapOf = (a: number[], b: number[]) => Math.min(Infinity, ...a.flatMap(x => b.map(y => y - x)).filter(v => v > 1))
+    const hgap = gapOf(products.map(r => r[0] + r[2]), products.map(r => r[0])), vgap = gapOf(products.map(r => r[1] + r[3]), products.map(r => r[1]))
+    const H = Number.isFinite(hgap) ? hgap : 24, V = Number.isFinite(vgap) ? vgap : 24
+    const g = this.grid, on = this.selected > 0 && ![from, ...to].includes(this.data[this.selected].id) ? 0.35 : 1
+    const color = COLORS.done, rad = Math.min(8, H / 3, V / 3)
+    for (const id of to) {
+      const t = this.tree.byId.get(id)
+      if (t == null || this.innerShown(t) > 0.02) continue
+      const [tx, ty, , th] = this.screenRect(t)
+      const gy = sy + sh + V / 2, gx = tx - H / 2, my = ty + th / 2
+      const pts: [number, number][] = [[sx + sw / 2, sy + sh], [sx + sw / 2, gy], [gx, gy], [gx, my], [tx, my]]
+      // Rounded at each turn, dashed: a route that will open, not one that has.
+      const path: number[] = [pts[0][0], pts[0][1]]
+      for (let k = 1; k < pts.length - 1; k++) {
+        const [px, py] = pts[k - 1], [cx, cy] = pts[k], [nx, ny] = pts[k + 1]
+        const a = Math.min(rad, Math.hypot(cx - px, cy - py) / 2, Math.hypot(nx - cx, ny - cy) / 2)
+        const ux = Math.sign(cx - px), uy = Math.sign(cy - py), vx = Math.sign(nx - cx), vy = Math.sign(ny - cy)
+        path.push(cx - ux * a, cy - uy * a)
+        const [ax, ay, bx, by] = [cx - ux * a, cy - uy * a, cx + vx * a, cy + vy * a]
+        for (let q = 1; q <= 4; q++) { const f = q / 4, m = 1 - f; path.push(m * m * ax + 2 * m * f * cx + f * f * bx, m * m * ay + 2 * m * f * cy + f * f * by) }
+      }
+      path.push(pts.at(-1)![0], pts.at(-1)![1])
+      dashes(g, path, 5, 4)
+      g.stroke({ width: 1.5, color, alpha: 0.75 * on, cap: 'round' })
+      g.circle(tx, my, 3).stroke({ width: 1.5, color, alpha: 0.9 * on })
+    }
+    g.circle(sx + sw / 2, sy + sh, 3).fill({ color, alpha: 0.9 * on })
+    if (on > 0.5) this.atlasDrawn = [from, ...to]
+  }
+  /** The products the last frame joined by the best move's routes (drawAtlas), for the browser test. */
+  private atlasDrawn: string[] = []
+
+  /**
+   * The whole epic on entry (Astra 6.3 review 3, rank 9 and proposal C): an open epic card whose open items also sit in
+   * other horizons lists those items in its own body, beside or under its cards, grouped by horizon in time order under
+   * the horizon's icon and name ("This month · 1"), each its name and what holds it up or how much evidence it has. So
+   * going into "Passkeys first" from This week shows all four of its commitments, not three of them. Each row is a way to
+   * that item on its own card (spreadHits, as the foot's horizons are): it keeps its horizon, this only shows it here.
+   * Drawn where the body has the room at a reading size (ELSEWHERE.name px names), else left to the foot and Details.
+   */
+  private drawElsewhere() {
+    const P = this.place
+    if (P <= 0 || this.data[P].kind !== 'epic' || !this.data[P].spread || this.innerShown(P) < 0.98) return
+    const d = this.data[P], kids = this.tree.children[P]
+    const groups = d.spread!.filter(s => s.node !== d.id).map(s => ({ s, items: this.tree.children[this.tree.byId.get(s.node) ?? -1] ?? [] })).filter(g => g.items.length)
+    if (!groups.length || !kids.length) return
+    const [x, y, w, h] = this.screenRect(P), band = headerShare(this.tree, P) * h
+    const boxes = kids.map(c => this.screenRect(c)), right = Math.max(...boxes.map(b => b[0] + b[2])), bottom = Math.max(...boxes.map(b => b[1] + b[3]))
+    const E = ELSEWHERE, pad = 18, rowH = E.name * 1.2 + E.meta * 1.2 + E.gap, headH = E.head * 1.2 + 10
+    const n = groups.reduce((s, g) => s + g.items.length, 0)
+    // Beside the cards where the body has a column's room to their right, else under them across its width, down to the
+    // next card drawn below or what floats over the map (an epic's body fits its cards: 1440 Passkeys first left no room in
+    // it, with 220 px of empty map under it).
+    const side = x + w - right - 2 * pad >= E.col
+    let floor = this.cam.h - 8
+    if (!side) {
+      const across = (r: readonly number[]) => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > bottom
+      for (const c of this.cards) if (c.r[1] >= bottom - 0.5 && across(c.r) && !this.tree.isAncestor(P, c.i)) floor = Math.min(floor, c.r[1] - pad)
+      for (const r of this.avoid) if (across(r)) floor = Math.min(floor, r[1] - pad)
+    }
+    const area: [number, number, number, number] = side ? [right + pad, y + band + pad, x + w - right - 2 * pad, y + h - (y + band) - 2 * pad] : [x + pad, bottom + pad, w - 2 * pad, Math.max(y + h - pad, floor) - bottom - pad]
+    const cols = side ? 1 : Math.max(1, Math.floor((area[2] + pad) / (E.col + pad)))
+    const colW = side ? area[2] : (area[2] - (cols - 1) * pad) / cols
+    if (area[3] < headH + rowH || colW < E.col * 0.8) return
+    const vis = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= this.cam.w && r[1] + r[3] <= this.cam.h
+    if (!vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) return
+    const g = this.lines, a = this.settle(1)
+    // A hairline sets the group apart from the cards: beside them a rule down, under them a rule across.
+    if (side) g.moveTo(area[0] - pad / 2, area[1]).lineTo(area[0] - pad / 2, area[1] + area[3]); else g.moveTo(area[0], area[1] - pad / 2).lineTo(area[0] + area[2], area[1] - pad / 2)
+    g.stroke({ width: 1, color: COLORS.edge, alpha: 0.6 * a })
+    let cy = area[1], shown = 0
+    const room = area[1] + area[3]
+    for (const { s, items } of groups) {
+      if (cy + headH + rowH > room) break
+      const tone = COLORS[horizonTone(s.horizon)], head = `${horizonName(s.horizon)} · ${items.length}`
+      this.icon(P, `ehicon${s.horizon}`, (isQuarter(s.horizon) ? 'quarter' : s.horizon) as Glyph, iconColor(tone), { k: 1, x: area[0], y: cy, lx: 0, ly: (E.head * 1.2 - E.head * ICON) / 2, size: E.head * ICON, alpha: 1 })
+      const lead = E.head * (ICON + ICON_GAP)
+      this.text(P, 'ehead', head, { k: 1, x: area[0] + lead, y: cy, lx: 0, ly: 0, size: E.head, color: iconColor(tone), bold: true, wrap: colW - lead, whole: true, alpha: 1, slot: s.horizon })
+      const hr: [number, number, number, number] = [area[0], cy, colW, E.head * 1.2]
+      this.spreadHits.push({ r: hr, node: s.node })
+      cy += headH
+      let col = 0, rowY = cy
+      for (const it of items) {
+        if (rowY + rowH > room) break
+        const dd = this.data[it], cx = area[0] + col * (colW + pad)
+        this.text(it, 'ename', dd.title, { k: 1, x: cx, y: rowY, lx: 0, ly: 0, size: E.name, color: COLORS.title, bold: true, wrap: colW, whole: false, alpha: 1 })
+        const meta = dd.blockers ? `blocked by ${dd.blockers}` : dd.foot
+        if (meta) this.text(it, 'emeta', meta, { k: 1, x: cx, y: rowY + E.name * 1.2, lx: 0, ly: 0, size: E.meta, color: dd.blockers ? COLORS.warn : COLORS.dim, bold: !!dd.blockers, wrap: colW, whole: true, alpha: 1 })
+        this.spreadHits.push({ r: [cx, rowY, colW, rowH - E.gap], node: dd.id })
+        shown++
+        if (++col >= cols) { col = 0; rowY += rowH }
+      }
+      cy = col ? rowY + rowH : rowY
+    }
+    if (shown < n && cy + E.meta * 1.2 <= room) this.text(P, 'emore', `and ${n - shown} more in Details`, { k: 1, x: area[0], y: cy, lx: 0, ly: 0, size: E.meta, color: COLORS.dim, wrap: area[2], whole: true, alpha: 1 })
+  }
+
   private drawSpreads() {
     this.spreadHits = []
     // An epic's trajectory: its cards across the horizons, joined in time order by a line in its home's colour, from one
