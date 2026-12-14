@@ -224,7 +224,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
    the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
    next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
-   between, never over them): Astra 6.3 proposal C.
+   between, never over them): Astra 6.3 proposal C. Epic tracks on one continuous time axis (Astra 6.3 review 3, rank 3)
+   were prototyped from the program's real backlogs and not built: (A) a row per epic, its cards aligned in the time
+   columns, one track through them; (B) one axis to scale, each epic one bar from its first horizon to its last. In those
+   backlogs an epic lies in one horizon, two at most and then adjacent, so A is a staircase of one-cell rows (nine
+   columns, eight rows, eight cells filled; on a phone the later epics fall off its right edge) and B gives This week and
+   This month, the horizons acted on, 4 of 82 weeks' width, their names colliding. The grid with this trajectory says the
+   same in a third of the room.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
