@@ -320,6 +320,7 @@ try {
   await shot('07-change-log')
 
   // ---- move to another horizon through the details panel (an item that is not in an epic)
+  const searchedFrom = await here()
   await page.keyboard.press('/')
   await page.locator('#search input').fill('dark theme')
   await page.keyboard.press('Enter')
@@ -333,14 +334,15 @@ try {
 
   // ---- back
   const sel = () => page.evaluate(() => window.__zb.selected())
-  // The move flew to the card in its new place (a step of its own); Back climbs from there, never sideways to where it was
-  // before the move (round twenty N1: every Back press is a step up).
+  // The move flew to the card in its new place (a step of its own); Back from there is never sideways to where it was
+  // before the move (round twenty N1). The search that found it was an investigation step from the queue: Back climbs
+  // back to where the search was made, never past it (Astra 6.3 review 3, flaw 2: an investigation is never skipped).
   await page.locator('#canvas').focus()
   const moved = await here()
   await page.keyboard.press('Backspace')
   await settle()
   const climbed = await here()
-  check('Back from the moved card climbs a level or more, never sideways to where it was before the move', climbed.length < moved.length, `${moved.join('/')} > ${climbed.join('/')}`)
+  check('Back from the moved card returns to where the search was made, never sideways to where the card was before the move', climbed.join('/') === searchedFrom.join('/') && climbed.at(-1) !== 'i:dark-flash', `${moved.join('/')} > ${climbed.join('/')} (searched from ${searchedFrom.join('/')})`)
   await page.keyboard.press('Backspace')
   await settle()
   check('Back leaves the searched card', (await sel()) !== 'i:dark-flash' && (await here()).length < climbed.length, `${String(await sel())} ${(await here()).join('/')}`)
@@ -848,7 +850,10 @@ try {
   })
 
   // ---- E22: the Portfolio crumb flies home like Fit, a step up: Back is spent there and Forward comes down again
-  // (round nineteen N3: Back only climbs).
+  // (round nineteen N3: Back only climbs). The search is made from the portfolio with nothing up, so it is travel: a search
+  // made from an investigation is a step, and Back from anywhere after it returns there (nine-continuity covers that).
+  await page.locator('#crumbs .crumb').first().click()
+  await settle()
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())
   await page.locator('#crumbs .crumb').first().click()

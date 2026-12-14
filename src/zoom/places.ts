@@ -1,5 +1,6 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
+import type { Lit } from '../ui/dom.ts'
 
 /**
  * The portfolio's word for `in`: the place when a card is selected on the portfolio itself (?in=all&at=p:harbor). A card's
@@ -35,6 +36,29 @@ export type PlacePath = string
 /** How deep a place is: 1 the portfolio, 2 a product, one more for each card further in. */
 export const pathDepth = (p: PlacePath) => (p ? p.split('/').length + 1 : 1)
 
+/**
+ * What an investigation was, beyond its view (Astra 6.3 review 3, rank 1 and barrier 1): the route up, the reader's line
+ * and the pane in front when a step left it. An investigation step (a link's chip, a citation's Open on map, a route's
+ * destination, a search pick) keeps it on the entry it left, and Back puts it back with the view. `name` is what Back is
+ * called while it is the way back there: "Design slotting preview", "Instrument login flow".
+ */
+export interface Inquiry {
+  name: string
+  /**
+   * The route scene up, on item card `node`: What opens up? (`picked`, the card picked in it) or Follow blockers; `from`
+   * the view, phone sheet and pane it was entered from, where its Exit returns.
+   */
+  route?: { kind: 'opens' | 'follow'; node: string; picked: string | null; from: { view: View; sheet: string | null; pane: string } }
+  /** The reader open at a line: the address's #cite=…. */
+  cite?: string
+  /** The pane in front of the map (a phone's Plan, a 200% Details), 'map' where none. */
+  pane: string
+  /** The brief's blocked commitments open at the portfolio (ui/population.ts), where a row of it was followed. */
+  population?: true
+  /** A footprint pinned on the map (a citation's Open on map lit the cards its line shaped). */
+  lit?: Lit
+}
+
 /** A view a step up left, for Forward to come down to, and how deep its entry had climbed before that step (its floor). */
 interface Down { view: View; floor: number | undefined }
 
@@ -45,7 +69,15 @@ interface Down { view: View; floor: number | undefined }
  * did) and how deep this one was arrived at (`arrive`); and the views a step up left while this entry was current
  * (`downs`, the last on top), for Forward.
  */
-interface Entry extends View { k: number; top: number; trail?: (PlacePath | undefined)[]; floors?: (number | undefined)[]; arrive?: number; downs?: Down[] }
+interface Entry extends View {
+  k: number; top: number; trail?: (PlacePath | undefined)[]; floors?: (number | undefined)[]; arrive?: number; downs?: Down[]
+  /** Which of the visit's entries up to this one an investigation step arrived at. */
+  steps?: boolean[]
+  /** What was being investigated here when a step, our Back or our Forward left it: returning puts it back. */
+  inquiry?: Inquiry
+  /** Arrived at by a step: the investigation it left, which Back returns to and is named for. */
+  came?: Inquiry
+}
 
 /**
  * The entry Back goes to from entry k, in place `here`, of a visit whose places are `trail` and whose entries climbed to
@@ -55,14 +87,21 @@ interface Entry extends View { k: number; top: number; trail?: (PlacePath | unde
  * the Harbor Notes crumb, then Back: back into Persist), never below where travel climbed to since (after wheel travel
  * out to the portfolio Back left it again for Payments Q3 2027); and it is spent at the portfolio. -1 where none is: Back
  * then steps up a level.
+ *
+ * An investigation is never skipped (`steps`: the entries an investigation step arrived at; Astra 6.3 review 3, flaw 2):
+ * from an entry a step arrived at, Back returns to the entry the step left, whatever its depth and wherever the view has
+ * climbed to since; and an entry a step left is where any press reaching it stops: travel on from a step's destination
+ * (a double-click across, a move's landing) climbs back to the investigation the step left, never past it to the
+ * portfolio above both.
  */
-export function backTarget(trail: readonly (PlacePath | undefined)[], floors: readonly (number | undefined)[], k: number, here: PlacePath): number {
+export function backTarget(trail: readonly (PlacePath | undefined)[], floors: readonly (number | undefined)[], k: number, here: PlacePath, steps: readonly (boolean | undefined)[] = []): number {
+  if (steps[k] && k > 0 && trail[k - 1] !== undefined) return k - 1
   if (here === '') return -1
   let bound = pathDepth(here) - 1
   for (let j = Math.min(k, trail.length) - 1; j >= 0; j--) {
     bound = Math.min(bound, floors[j + 1] ?? Infinity)
     const p = trail[j]
-    if (p !== undefined && pathDepth(p) <= bound) return j
+    if (p !== undefined && (pathDepth(p) <= bound || steps[j + 1])) return j
   }
   return -1
 }
@@ -74,8 +113,12 @@ export function backTarget(trail: readonly (PlacePath | undefined)[], floors: re
  * live in the entry's state; the address holds only words (a card's id, a file, a line, a lens).
  */
 export class Places {
-  /** Called when the browser moves to another entry, or Forward returns from a step up: fly there. */
-  onGo: (v: View) => void = () => {}
+  /**
+   * Called when the browser moves to another entry, or Forward returns from a step up: fly there. Moving to another entry
+   * also says what was being investigated there (`inquiry`: put back the route, the reader's line and the pane; null:
+   * none, so a route or the reader left up belongs to the entry left and goes); a step up's return says nothing (undefined).
+   */
+  onGo: (v: View, inquiry?: Inquiry | null) => void = () => {}
 
   private words: (v: View) => PlaceWords
   private viewportW: () => number
@@ -90,6 +133,9 @@ export class Places {
     this.floors = [...(s?.floors ?? [])]
     this.arrive = s?.arrive
     this.downs = [...(s?.downs ?? [])]
+    this.steps = [...(s?.steps ?? [])]
+    this.inquiry = s?.inquiry
+    this.came = s?.came
     addEventListener('popstate', e => {
       const s = e.state as Entry | null
       if (!s || typeof s.z !== 'number') return
@@ -97,11 +143,17 @@ export class Places {
       // This session's trail is the newer; an entry from before a reload fills what it has not seen.
       ;(s.trail ?? []).forEach((h, j) => { if (this.trail[j] === undefined) this.trail[j] = h })
       ;(s.floors ?? []).forEach((f, j) => { if (this.floors[j] === undefined) this.floors[j] = f })
+      ;(s.steps ?? []).forEach((f, j) => { if (this.steps[j] === undefined) this.steps[j] = f })
       if (s.trail?.[s.k] !== undefined) this.trail[s.k] = s.trail[s.k]
       this.arrive = s.arrive
       this.downs = [...(s.downs ?? [])]
+      this.inquiry = s.inquiry
+      this.came = s.came
       this.fresh = null
-      this.onGo(s)
+      // The browser's own Back or Forward, not ours: the entries our Back left ahead are no longer what Forward means.
+      if (!this.going) this.ahead = []
+      this.going = false
+      this.onGo(s, s.inquiry ?? null)
     })
   }
 
@@ -117,10 +169,45 @@ export class Places {
   private downs: Down[]
   /** A minimap drag let go, its place named by its first rest: that rest drops the visits at or below it (record). */
   private dropAtRest = false
+  /** Which entries an investigation step arrived at, for Back (backTarget). */
+  private steps: (boolean | undefined)[]
+  /** What the current entry was investigating when a step left it (put back by Back), and the investigation a step to it left. */
+  private inquiry: Inquiry | undefined
+  private came: Inquiry | undefined
+  /** The investigation the next record leaves by a step (step), taken before the step put its surfaces away. */
+  private pending: Inquiry | null = null
+  /** The entries our Back left, the last on top: Forward returns to the one it left, not to the entry after where it landed. */
+  private ahead: number[] = []
+  /** Our Back or Forward is moving the browser (popstate then keeps `ahead`). */
+  private going = false
 
-  private entry(v: View, k: number, downs: Down[], arrive: number | undefined): Entry {
-    return { ...v, k, top: this.top, trail: this.trail.slice(0, k + 1), floors: this.floors.slice(0, k + 1), arrive, downs }
+  private entry(v: View, k: number, downs: Down[], arrive: number | undefined, own: { inquiry?: Inquiry; came?: Inquiry } = { inquiry: this.inquiry, came: this.came }): Entry {
+    const e: Entry = { ...v, k, top: this.top, trail: this.trail.slice(0, k + 1), floors: this.floors.slice(0, k + 1), arrive, downs, steps: this.steps.slice(0, k + 1).map(Boolean) }
+    if (own.inquiry) e.inquiry = own.inquiry
+    if (own.came) e.came = own.came
+    return e
   }
+
+  /**
+   * The next go-to is an investigation step from `inquiry` (a link's chip, a citation's Open on map, a route's destination,
+   * a search pick): the entry it leaves keeps the investigation for Back, and the entry it arrives at is named for it.
+   * Null takes back a step that went nowhere (its card was the place already).
+   */
+  step(inquiry: Inquiry | null) { this.pending = inquiry }
+
+  /** What is being investigated now, taken as Back or Forward leaves an entry so returning to it finds it as it was. */
+  inquire: (() => Inquiry) | null = null
+
+  /** The current entry keeps what is being investigated, as Back or Forward leaves it. */
+  private keep() {
+    if (!this.inquire) return
+    this.inquiry = this.inquire()
+    const s = history.state as Entry | null
+    if (s) history.replaceState({ ...s, inquiry: this.inquiry }, '', (location.pathname ?? '') + location.search + (this.inquiry.cite ?? ''))
+  }
+
+  /** What Back is named for: the investigation a step to this entry left, null where Back is no such return. */
+  get backName(): string | null { return this.steps[this.k] && this.came?.name ? this.came.name : null }
 
   /** The current entry becomes this view, without adding one; a place above where the entry was arrived at is a climb. */
   update(v: View) {
@@ -148,7 +235,10 @@ export class Places {
    * the visits at or below the level it lands on are behind it: Back from there climbs above that level (backTarget).
    */
   record(from: View, to: View = from, drop = false) {
-    if (this.fresh && same(this.fresh, from, this.viewportW())) {
+    const inquiry = this.pending
+    this.pending = null
+    // A step always leaves its own entry: the investigation it leaves is one Back returns to, however fresh.
+    if (!inquiry && this.fresh && same(this.fresh, from, this.viewportW())) {
       if (drop && to !== from) this.floors[this.k] = Math.min(this.floors[this.k] ?? Infinity, pathDepth(this.path(to.here ?? null)) - 1)
       else if (drop) { this.arrive = undefined; this.dropAtRest = true }
       return
@@ -162,13 +252,20 @@ export class Places {
     this.trail.length = k + 2
     this.floors[k + 1] = drop && to !== from ? pathDepth(this.trail[k + 1]!) - 1 : undefined
     this.floors.length = k + 2
+    this.steps[k + 1] = !!inquiry
+    this.steps.length = k + 2
     this.dropAtRest = drop && to === from
     const left = this.arrive
     // Where the view goes next (a drag let go), the first rest says how deep it arrived.
     this.arrive = to === from ? undefined : pathDepth(this.trail[k + 1]!)
     // Gone on from here, the steps up taken in this entry are behind: Forward from it goes to the new place.
     this.downs = []
-    history.replaceState(this.entry(from, k, [], left), '', placeUrl(location.search, this.words(from)))
+    this.ahead = []
+    // The entry left keeps what a step left it investigating (its reader's line in its address too); left by travel, it
+    // is a place again, and Back to it puts back no route or reader the view went on from.
+    history.replaceState(this.entry(from, k, [], left, { inquiry: inquiry ?? undefined, came: this.came }), '', placeUrl(location.search, this.words(from)) + (inquiry?.cite ?? ''))
+    this.inquiry = undefined
+    this.came = inquiry ?? undefined
     history.pushState(this.entry(to, k + 1, [], this.arrive), '', placeUrl(location.search, this.words(to)))
     this.fresh = to === from ? from : null
   }
@@ -181,8 +278,11 @@ export class Places {
    * level (climbed).
    */
   back(here: string | null): boolean {
-    const j = backTarget(this.trail, this.floors, this.k, this.path(here))
+    const j = backTarget(this.trail, this.floors, this.k, this.path(here), this.steps)
     if (j < 0) return false
+    this.keep()
+    this.ahead.push(this.k)
+    this.going = true
     history.go(j - this.k)
     return true
   }
@@ -195,16 +295,23 @@ export class Places {
 
   /**
    * Forward: down again to the place the last step up left, the entry's floor as it was there (after Fit and Forward, Back
-   * skipped This week), else the entry Back left ahead.
+   * skipped This week), else the entry our last Back left (one Forward undoes one Back, however many entries it passed
+   * over), else the next entry.
    */
   forward() {
     const d = this.downs.pop()
     if (d) { this.floors[this.k] = d.floor; this.onGo(d.view); return }
-    if (this.k < this.top) history.forward()
+    const k = this.k
+    while (this.ahead.length && (this.ahead.at(-1)! <= k || this.ahead.at(-1)! > this.top)) this.ahead.pop()
+    const j = this.ahead.pop() ?? (k < this.top ? k + 1 : k)
+    if (j === k) return
+    this.keep()
+    this.going = true
+    history.go(j - k)
   }
 
   /** The furthest entry of this visit: going Back leaves it ahead, a new place cuts it to the new one. */
   private top = 0
-  canBack(here: string | null) { return backTarget(this.trail, this.floors, this.k, this.path(here)) >= 0 }
+  canBack(here: string | null) { return backTarget(this.trail, this.floors, this.k, this.path(here), this.steps) >= 0 }
   get canForward() { return this.downs.length > 0 || this.k < this.top }
 }

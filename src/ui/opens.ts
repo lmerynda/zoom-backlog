@@ -247,6 +247,12 @@ function card(o: Open, x: Opens, s: Stop, picked: boolean) {
     h('span', { class: 'opens-fate' }, h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, s.fate === 'ready' ? tick(x.finished && s.tier > 0) : lock()), h('span', null, fateWords(x, s))))
 }
 
+/** Picks item card `node`'s card in the composition up, as a click on it does (Back putting an investigation back). */
+export function opensPick(node: string) {
+  const key = open?.content.querySelector<HTMLElement>(`.opens-card[data-node="${CSS.escape(node)}"]`)?.dataset.key
+  if (open && key) pick(open, key)
+}
+
 /** Selects item `key` in the composition (null: the whole picture again); Details shows it beside, the map unmoved. */
 function pick(o: Open, key: string | null) {
   o.picked = key
@@ -334,7 +340,7 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
       h('div', { class: 'opens-actions' },
         h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
         h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
-        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => { closeOpens(true); ctx.fly(itemId(d.it.id)) } }, 'Show on map')))
+        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it.id)) }, 'Show on map')))
     return
   }
   // Mark done as the completion policy allows (core/finish.ts): the forecast becomes what is, in place, with Undo.

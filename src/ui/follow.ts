@@ -185,7 +185,7 @@ function fill(o: Open) {
         h('span', { class: 'follow-state' }, stopWords(route, k), ` · ${horizonName(s.dep.it.horizon)}`)))))
   // A link leaving the product: a named destination, one click to travel there; and what opens up across teams, item by item.
   const beyond = route.beyond.map(b => h('li', null, h('button', { type: 'button', class: 'follow-beyond', 'data-node': itemId(b.other.it.id), 'data-way': b.way,
-    onclick: () => { closeFollow(true); ctx.fly(itemId(b.other.it.id)) } },
+    onclick: () => ctx.step(itemId(b.other.it.id)) },
     h('span', { class: 'follow-way' }, `${b.stop.it.title} ${b.way === 'waits' ? 'waits on' : 'blocks'}`), h('span', { class: 'follow-dest' }, `${b.other.st.product.name}: ${b.other.it.title}`), h('span', { 'aria-hidden': 'true' }, ' ↗'))))
   o.panel.replaceChildren(
     h('div', { class: 'follow-top' },
