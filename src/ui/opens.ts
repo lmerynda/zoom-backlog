@@ -314,6 +314,8 @@ function fill(o: Open, landing: boolean) {
   o.root.dataset.node = itemId(focal.it.id)
   foot(o, x, focal, picked)
   draw(o)
+  // The forecast just became real: attention goes to the work it released, which a small window reads below the item.
+  if (landing) o.content.querySelector<HTMLElement>('.opens-tier[data-tier="1"]')?.scrollIntoView({ block: 'nearest' })
 }
 
 /**

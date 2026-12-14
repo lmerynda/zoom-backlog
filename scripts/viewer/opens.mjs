@@ -51,6 +51,8 @@ export default async function (t) {
     const counted = await page.evaluate(() => ({ cards: document.querySelectorAll('.opens-card[data-fate="ready"], .opens-card[data-fate="waiting"]').length, commitments: document.querySelectorAll('.opens-card.commitment:not(.up)').length }))
     t.check(`opens ${size} step 2: the tally states its populations and reconciles with the cards drawn (3 of 4 near-term commitments, 4 later roadmap items, 8 cards)`, tally === '3 of 4 near-term commitments ready at once 4 later roadmap items also wait on it' && counted.cards === 8 && counted.commitments === 4, `${tally} | ${JSON.stringify(counted)}`)
     t.check(`opens ${size} step 2: the map under it did not move`, (await t.here(page)).join() === here.join(), (await t.here(page)).join())
+    // A short window reads the item and its sentence first (r5-continuity, Astra review 4 flaw 9): the release is under it.
+    if (size === 'z200') await scrollTo(page, '.opens-tier[data-tier="1"]')
     const heroes = await seen(page, '.opens-card[data-fate="ready"]')
     t.check(`opens ${size} step 2: the three released commitments are in sight together, nothing over them`, heroes.length === 3 && heroes.every(Boolean), JSON.stringify(heroes))
     t.check(`opens ${size} step 2: Mark done is in sight`, (await seen(page, '[data-act="opens-done"]')).every(Boolean))
@@ -67,7 +69,7 @@ export default async function (t) {
     t.check(`opens ${size} step 3: selecting it says why it must still wait`, why.includes(`${LOCKED} still waits on Automate pick lists, which is ready the moment Design slotting is finished.`) && /Linked by the groomer \d+ \w+ · “Q1 2027 from the roadmap offsite”/.test(why), why)
     const path = await page.evaluate(() => [...document.querySelectorAll('#opens .on-path .opens-card-title, #opens .opens-focal.on-path .opens-focal-title')].map(e => e.textContent))
     t.check(`opens ${size} step 3: its path back to Design slotting stands out, the rest recedes`, path.join() === ['Design slotting', 'Automate pick lists', LOCKED].join() || path.sort().join() === ['Automate pick lists', 'Design slotting', LOCKED].sort().join(), path.join())
-    t.check(`opens ${size} step 3: the locked card and its reason are both in sight`, (await seen(page, '.opens-card.picked')).every(Boolean) && (await seen(page, '.opens-why h3')).every(Boolean))
+    t.check(`opens ${size} step 3: the locked card and its reason are both in sight`, (await seen(page, '.opens-card.picked')).every(Boolean) && (await seen(page, '.opens-why-words')).every(Boolean))
     await shot(page, size, '3-why')
 
     // 4. The sentence that justified the upstream work, in its meeting.
