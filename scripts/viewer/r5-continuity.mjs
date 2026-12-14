@@ -31,7 +31,7 @@ export default async function (t) {
   const state = p => p.evaluate(() => {
     const zb = window.__zb, reader = document.getElementById('reader'), picked = reader.hidden ? null : reader.querySelector('li.picked')
     const dock = document.getElementById('dock'), panel = document.getElementById('panel-details')
-    const hist = document.querySelector('#details .history'), pr = panel.getBoundingClientRect(), hr = hist?.getBoundingClientRect()
+    const hist = document.querySelector('#details .timeline .moment.step'), pr = panel.getBoundingClientRect(), hr = hist?.getBoundingClientRect()
     const shown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
     return {
       sel: zb.selected(), here: zb.here().at(-1) ?? '', scene: document.documentElement.dataset.scene ?? 'map',
@@ -103,7 +103,7 @@ export default async function (t) {
       await press(p, size, p.locator('#line-6 [data-act="open-on-map"]').first()); await rest(p, 1500)
       // Inspect its recorded action: Details in sight, scrolled to the history that records it.
       await details(p, size)
-      await p.locator('#details .history').first().evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await p.locator('#details .timeline .moment.step').first().evaluate(el => el.scrollIntoView({ block: 'center' }))
       await p.waitForTimeout(400)
       const inspect = await state(p)
       check(`r5-continuity ${size} 1: Automate pick lists, its recorded action in sight in Details`, inspect.sel === PICK && inspect.history && inspect.back === 'Back to Design slotting preview', JSON.stringify(inspect))
