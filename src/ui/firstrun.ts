@@ -1,11 +1,10 @@
 // First run (Astra 6.3 proposal J, rank 13): a product with nothing planned yet opens on "Start with a conversation",
 // a panel over its empty map where a meeting's words go in, then on the material's real state while it waits for a groom
-// pass; and once the first pass lands, the sentences the plan came from stand for a while beside the cards they made.
-import type { Evidence, Horizon, ProductId, ProductState, SourceKind, SourceMeta } from '../core/types.ts'
-import { horizonOrder, today } from '../core/horizon.ts'
+// pass. Once the first pass lands, the story of what its words became takes the map (ui/story.ts).
+import type { ProductId, ProductState, SourceKind, SourceMeta } from '../core/types.ts'
+import { today } from '../core/horizon.ts'
 import type { NewSource } from '../api.ts'
 import { isSample } from '../sample.ts'
-import { quiet, speak, voice } from './stage.ts'
 import { h } from './dom.ts'
 
 /** What a product with no plan yet shows: nothing added ("empty"), or its material waiting for a groom pass. */
@@ -178,127 +177,3 @@ export function firstWords(text: string): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 20)).trim()}…`
 }
 
-/** One sentence beside the card it made: the card (node id), the quote and where it is from. */
-export interface Origin { node: string; ev: Evidence; source: string; label: string }
-
-/**
- * What a first pass made, each with the sentence it came from, in the order the map reads them: the week's goal and the
- * month's (their columns), then each column's top cards in time order and rank. Only cards citing a line; at most `most`.
- */
-export function originsOf(st: ProductState, most = 3): Origin[] {
-  const title = new Map(st.sources.map(s => [s.id, s.title]))
-  const out: Origin[] = []
-  const pid = st.product.id
-  for (const hz of ['week', 'month'] as const) {
-    const p = st.plans[hz]
-    if (p?.evidence[0]) out.push({ node: `h:${pid}:${hz}`, ev: p.evidence[0], source: title.get(p.evidence[0].sourceId) ?? '', label: `${hz === 'week' ? 'This week' : 'This month'}: ${p.goal}` })
-  }
-  const open = st.items.filter(i => i.status === 'open')
-  const top = open.filter(i => !i.parentId || !open.some(e => e.id === i.parentId && e.kind === 'epic'))
-  const order = (a: { horizon: Horizon; rank: number }, b: { horizon: Horizon; rank: number }) => horizonOrder(a.horizon, b.horizon) || a.rank - b.rank
-  for (const it of [...top].sort(order)) if (it.evidence[0]) out.push({ node: `i:${it.id}`, ev: it.evidence[0], source: title.get(it.evidence[0].sourceId) ?? '', label: it.title })
-  return out.slice(0, most)
-}
-
-/** How long the sentences stay beside their cards, in ms: long enough to read three, then the map is the map again. */
-export const ORIGIN_MS = 14000
-
-/** The first plan in words, counted from the product as the whole pass left it: "2 goals, 1 open item and 1 recorded done". */
-export function planWords(st: ProductState): string {
-  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
-  const goals = (st.plans.week ? 1 : 0) + (st.plans.month ? 1 : 0)
-  const open = st.items.filter(i => i.status === 'open' && i.kind !== 'epic').length, epics = st.items.filter(i => i.status === 'open' && i.kind === 'epic').length
-  const done = st.items.filter(i => i.status === 'done').length
-  const parts = [goals && n(goals, 'goal'), epics && n(epics, 'epic'), open && n(open, 'open item'), done && `${done} recorded done`].filter((x): x is string => !!x)
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'Nothing yet'
-}
-
-/**
- * The story of a first plan (Astra 6.3 proposal J; review 2, rank 7 and flaw 4): told once the whole pass has landed,
- * never on its first change, and only on the map it describes. A line over the map's foot says what the conversation
- * became, counted from the product as the pass left it, with Review on map (the pass replayed) and Got it; the sentences
- * it came from stand beside the cards they made for ORIGIN_MS, each a button that opens the meeting at its line. It is
- * the loudest live voice (ui/stage.ts): the pass chip and a live notice give way to it, and history or a route ends it.
- * Each sentence is placed on every frame (place) beside its card where that card is drawn large enough to point at,
- * right of it where there is room, else left, else under it; hidden while it is not.
- */
-export class Origins {
-  private items: { o: Origin; el: HTMLButtonElement }[] = []
-  private head: HTMLElement | null = null
-  private pid: ProductId | null = null
-  private until = 0
-
-  private stage: HTMLElement
-  private open: (pid: ProductId, ev: Evidence, from: HTMLElement) => void
-
-  constructor(stage: HTMLElement, open: (pid: ProductId, ev: Evidence, from: HTMLElement) => void) {
-    this.stage = stage; this.open = open
-    voice('story', () => this.stop())
-  }
-
-  get on() { return this.items.length > 0 }
-
-  /**
-   * Tells product `st`'s first plan, as the whole pass left it; `sample` says the plan is the sample's, `review` replays
-   * the pass. Refused while a louder voice speaks or history shows (ui/stage.ts).
-   */
-  start(st: ProductState, sample: boolean, review: (() => void) | null = null) {
-    this.stop()
-    // A phone's map has room beside its cards for two sentences, not three.
-    const origins = originsOf(st, this.stage.clientWidth < 560 ? 2 : 3)
-    if (!origins.length || !speak('story')) return
-    this.pid = st.product.id
-    this.until = performance.now() + ORIGIN_MS
-    this.head = h('div', { class: 'origin-head', role: 'status' },
-      h('b', null, sample ? 'The sample meeting became a plan' : 'Your first plan is ready'),
-      h('span', { class: 'origin-what' }, `${planWords(st)}, each citing the line it came from${sample ? '. Made ahead of time, not a live pass.' : '.'}`),
-      h('span', { class: 'origin-acts' },
-        review ? h('button', { type: 'button', class: 'act', 'data-act': 'origins-review', onclick: () => { this.stop(); review() } }, 'Review on map') : null,
-        h('button', { type: 'button', class: 'quiet', 'data-act': 'origins-done', onclick: () => this.stop() }, 'Got it')))
-    this.stage.append(this.head)
-    this.items = origins.map(o => {
-      const el = h('button', { type: 'button', class: 'origin', 'data-node': o.node, title: `Read it in ${o.source}`, onclick: () => { if (this.pid) this.open(this.pid, o.ev, el) } },
-        h('span', { class: 'origin-quote' }, o.ev.quote.replace(/^[\p{L}][\p{L} .'-]{0,30}:\s+/u, '')),
-        h('span', { class: 'origin-cite' }, `${o.source} · ${o.ev.from === o.ev.to ? `line ${o.ev.from}` : `lines ${o.ev.from} to ${o.ev.to}`} ›`)) as HTMLButtonElement
-      el.hidden = true
-      this.stage.append(el)
-      return { o, el }
-    })
-  }
-
-  stop() {
-    for (const { el } of this.items) el.remove()
-    this.head?.remove()
-    if (this.head) quiet('story')
-    this.items = []; this.head = null; this.pid = null
-  }
-
-  /**
-   * Places each sentence beside its card (`rect`: the card's screen rect where it is drawn as itself, else null), clear
-   * of the rects in `avoid`; ends them once their time is up or the view has left the product (`here`).
-   */
-  place(rect: (node: string) => [number, number, number, number] | null, here: ProductId | null, w: number, hgt: number) {
-    if (!this.items.length) return
-    if (performance.now() > this.until || here !== this.pid) { this.stop(); return }
-    const taken: [number, number, number, number][] = this.head ? [[this.head.offsetLeft, this.head.offsetTop, this.head.offsetWidth, this.head.offsetHeight]] : []
-    for (const { el, o } of this.items) {
-      const r = rect(o.node)
-      if (!r || r[2] < 60 || r[0] + r[2] < 0 || r[0] > w || r[1] + r[3] < 0 || r[1] > hgt) { el.hidden = true; continue }
-      el.hidden = false
-      const bw = el.offsetWidth, bh = el.offsetHeight, gap = 10
-      const spots: [number, number, string][] = [
-        [r[0] + r[2] + gap, r[1] + 6, 'right'],
-        [r[0] - bw - gap, r[1] + 6, 'left'],
-        // under or over the whole card, never on it (a narrow map has no room at its sides)
-        [r[0] + 12, r[1] + r[3] + gap, 'below'],
-        [r[0] + 12, r[1] - bh - gap, 'above'],
-      ]
-      const free = (x: number, y: number) => x >= 4 && y >= 4 && x + bw <= w - 4 && y + bh <= hgt - 4 && !taken.some(t => x < t[0] + t[2] && x + bw > t[0] && y < t[1] + t[3] && y + bh > t[1])
-      const at = spots.find(([x, y]) => free(x, y)) ?? spots.map(([x, y, s]): [number, number, string] => [Math.min(Math.max(4, x), w - bw - 4), Math.min(Math.max(4, y), hgt - bh - 4), s]).find(([x, y]) => free(x, y))
-      if (!at) { el.hidden = true; continue }
-      el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`
-      el.dataset.side = at[2]
-      taken.push([at[0], at[1], bw, bh])
-    }
-  }
-}

@@ -16,7 +16,7 @@ import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
 import { cardsTouched, renderLog, rowOf, type LogEntry } from './ui/changes.ts'
 import { LiveMarks, quietCards } from './ui/livemark.ts'
 import { PassWatch, type Run } from './ui/passlive.ts'
-import { passOf, replayOf, rewindReplay } from './ui/passes.ts'
+import { passOf, passReading, replayOf, rewindReplay } from './ui/passes.ts'
 import { ReplayDeck, rewindControl } from './ui/replay.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
@@ -26,7 +26,7 @@ import { renderReader } from './ui/reader.ts'
 import { citations, citeHash, readCite, saidOf } from './trail.ts'
 import { saidStop } from './ui/trail.ts'
 import { inHistory, leaveScene, enterScene, onScene, sceneNow, speak, stageHost, voice } from './ui/stage.ts'
-import { lineLit, litNow, setLitState } from './ui/footprint.ts'
+import { footprintLit, lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { SearchBox, type SearchHost } from './ui/search.ts'
 import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
 import { renderPlan, wirePlan } from './ui/plan.ts'
@@ -35,7 +35,8 @@ import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
 import { cueJump } from './ui/jump.ts'
 import { CompareView } from './ui/compare.ts'
 import { bySlot } from './core/portfolio.ts'
-import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
+import { FirstRunPanel, firstRunOf } from './ui/firstrun.ts'
+import { StoryView } from './ui/story.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
 import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
@@ -156,9 +157,9 @@ class App implements Ctx {
   private quiet = new Set<string>()
   /** The products whose Done is unfolded on the map: a history layer, folded to its one line until asked for (model.ts). */
   private history = new Set<ProductId>()
-  /** A new product's first-run panel, and the sentences its first plan came from beside their cards (ui/firstrun.ts). */
+  /** A new product's first-run panel (ui/firstrun.ts), and the story of what its material became (ui/story.ts). */
   private firstRun!: FirstRunPanel
-  private origins!: Origins
+  private story!: StoryView
   /** The desktop portfolio's head: the weekly brief over the map (ui/briefband.ts). */
   private briefBand!: BriefBand
   /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
@@ -204,11 +205,21 @@ class App implements Ctx {
       states: () => this.model.states.values(),
       graph: () => this.model.deps,
       show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
-      goProduct: pid => this.fly(productNodeId(pid)),
+      place: async (pid, always) => {
+        // History names one product: the one replayed is the place, landed as going into it lands (its read layout first,
+        // whole in the room the bar and the deck leave: overlays holds the scene's parts), no step in Back.
+        const id = productNodeId(pid)
+        if (this.backlog.tree.byId.has(id) && (always || this.productHere() !== pid)) {
+          this.ensureFor(this.backlog.tree.byId.get(id)!)
+          const i = this.backlog.tree.byId.get(id)
+          if (i != null) { const { node } = this.landing(i); this.aimAt(node, this.landed(node)) }
+        }
+        for (let n = 0; this.cam.flying && n < 120; n++) await new Promise(r => requestAnimationFrame(r))
+      },
       rectOf: node => this.marks.rectOf(node),
-      reveal: (r, top, foot) => {
-        // The least pan, at this zoom, that brings the step's card whole onto the map between the history bar and the deck.
-        const [dx, dy] = coverPan([r[0], r[1] - top, r[2], r[3]], this.cam.w, foot - top), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
+      reveal: (r, [x, y, w, h]) => {
+        // The least pan, at this zoom, that brings the step's card whole into the map's room.
+        const [dx, dy] = coverPan([r[0] - x, r[1] - y, r[2], r[3]], w, h), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
         if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([cx - dx / z, cy - dy / z, z])
       },
       quote: (pid, ev) => { const st = this.model.states.get(pid), said = st ? saidOf(st.sources, ev).at(-1) : undefined; return said ? saidStop(this, pid, said, { 'data-act': 'replay-evidence' }) : null },
@@ -267,7 +278,21 @@ class App implements Ctx {
       products: () => bySlot(this.model.products).map(p => ({ id: p.id, name: p.name })),
       go: node => this.fly(node),
     })
-    this.origins = new Origins(this.stageEl, (pid, ev, el) => void this.openReader(pid, ev, el))
+    this.story = new StoryView({
+      stage: this.stageEl,
+      read: (pid, ev, el) => void this.openReader(pid, ev, el),
+      source: (pid, sid) => void this.openSource(pid, sid),
+      go: node => this.fly(node),
+      explore: (pid, sids) => {
+        const st = this.model.states.get(pid)
+        this.fly(productNodeId(pid))
+        if (st && sids[0]) this.light(footprintLit(st, sids[0], true))
+      },
+      review: (pid, sids) => {
+        const seqs = this.model.states.get(pid) ? passReading(this.model.states.get(pid)!, sids) : []
+        return seqs.length ? () => this.replay(pid, seqs) : null
+      },
+    })
     this.briefBand = new BriefBand(this.stageEl, this)
     this.search = new SearchBox(this.searchHost())
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
@@ -478,13 +503,13 @@ class App implements Ctx {
     const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it.id), this.drawnAt(itemId(u.blocker.it.id))]))
     await this.relayout(false)
     marked?.()
-    // A new product's first plan has landed: its story is told once whole (ui/firstrun.ts Origins), the sentences it came
-    // from beside the cards they made. A pass still arriving tells it as it ends (passEnded), never on its first change;
+    // A new product's first plan has landed: its story is told once whole (ui/story.ts), a page of
+    // what each sentence became. A pass still arriving tells it as it ends (passEnded), never on its first change;
     // one that ended in this batch has told it already; a plan made in one change is told now.
     const firstPlan = !!prior && !!firstRunOf(prior) && !firstRunOf(st) && this.productHere() === id
     if (firstPlan) this.firstPlans.add(id)
     this.passWatch.see(id, fresh)
-    if (firstPlan && this.firstPlans.has(id) && !fresh.some(c => passOf(c) && this.passWatch.arriving(id, c.seq))) { this.firstPlans.delete(id); this.origins.start(st, false) }
+    if (firstPlan && this.firstPlans.has(id) && !fresh.some(c => passOf(c) && this.passWatch.arriving(id, c.seq))) { this.firstPlans.delete(id); this.story.open(st, 'first') }
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
     // What opens up? reads the same item again: Mark done turns its forecast into what is, in place (ui/opens.ts).
@@ -596,7 +621,8 @@ class App implements Ctx {
    */
   private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null; desk: DeskArea | null } {
     const s = this.stageEl.getBoundingClientRect()
-    const areas = clearAreas(s.width, s.height, this.overlays())
+    // The live map's overlays, never history's bar and deck: a replay shows the map laid out as live, its fits leaving the scene clear.
+    const areas = clearAreas(s.width, s.height, this.overlays([$('minimap'), $('zoomctl'), this.dock]))
     const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
     // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
     const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)
@@ -1350,8 +1376,7 @@ class App implements Ctx {
     if (!this.firstPlans.delete(r.productId)) return false
     const st = this.model.states.get(r.productId)
     if (!st || this.productHere() !== r.productId || sceneNow() !== 'map') return false
-    this.origins.start(st, false, () => this.replay(r.productId, [...r.seqs].sort((a, b) => a - b)))
-    return this.origins.on
+    return this.story.open(st, 'first')
   }
 
   /** Replays a product's changes `seqs` (a groom pass) on the map, from the log folded to just before them. */
@@ -1399,6 +1424,17 @@ class App implements Ctx {
     const t = this.backlog.tree, folded = !!lit?.finished.some(id => !t.byId.has(id))
     this.renderer.setLit(lit ? new Set([...lit.ids, ...(folded ? [lit.shelf] : [])]) : null)
     this.dirty = true
+  }
+
+  /** What source `sourceId` became, the first plan's page (ui/story.ts), from Material at any time. */
+  tellStory(productId: ProductId, sourceId: string) {
+    const st = this.model.states.get(productId)
+    if (!st) return
+    // The story takes the map: a phone's sheet folds, a 200% pane gives way to the map, and the view goes to the product.
+    if (matchMedia(PHONE).matches && sheetState().open) snapSheet('peek')
+    if (pane() !== 'map') setPane('map')
+    if (this.productHere() !== productId) this.fly(productNodeId(productId), false)
+    this.story.open(st, 'again', [sourceId])
   }
 
   /**
@@ -1722,20 +1758,13 @@ class App implements Ctx {
     if (this.cam.settled) this.refreshBar()
     const pid = this.productHere()
     this.firstRun.show(pid && !this.deck?.active ? this.backlog.states.get(pid) ?? null : null)
-    if (this.origins.on) this.origins.place(id => this.drawnRect(id), pid, this.cam.w, this.cam.h)
+    this.story.keep(pid)
   }
 
   /** The product the view is in, or null at the portfolio. */
   private productHere(): ProductId | null {
     const p = this.where()[1]
     return p ? this.backlog.data[p]?.productId ?? null : null
-  }
-
-  /** Card `id`'s rect on screen where it is drawn as itself (the card holding it is open), else null. */
-  private drawnRect(id: string): [number, number, number, number] | null {
-    const t = this.renderer.tree, i = t.byId.get(id)
-    if (i == null || i <= 0 || this.renderer.inner(t.parent[i]) <= 0.5) return null
-    return this.renderer.screenRect(i) as [number, number, number, number]
   }
 
   /** The sample refuses every change: nothing in it is saved. Says so, and returns true, for the sample's id. */
@@ -1756,7 +1785,7 @@ class App implements Ctx {
     if (!on) { this.notice('The sample is off the map. Explore a sample meeting brings it back.'); return }
     this.fly(`p:${SAMPLE_ID}`)
     const st = this.model.states.get(SAMPLE_ID)
-    if (st) this.origins.start(st, true)
+    if (st) this.story.open(st, 'sample')
   }
 
   /**

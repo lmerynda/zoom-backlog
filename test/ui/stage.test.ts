@@ -91,21 +91,3 @@ describe('one live voice at a time, loudest first', () => {
     expect(stage.speak('notice')).toBe(true)
   })
 })
-
-describe('a first plan in words, counted from the whole pass', () => {
-  const plan = { goal: 'g', from: '2026-12-01', to: '2026-12-07', evidence: [] }
-  const item = (status: 'open' | 'done', kind: 'item' | 'epic' = 'item') => ({ status, kind })
-  const words = async (week: boolean, month: boolean, items: { status: 'open' | 'done'; kind: 'item' | 'epic' }[]) =>
-    (await import('../../src/ui/firstrun.ts')).planWords({ plans: { week: week ? plan : null, month: month ? plan : null }, items } as never)
-  it('says each kind, singular and plural, joined with "and"', async () => {
-    expect(await words(true, true, [item('open'), item('done')])).toBe('2 goals, 1 open item and 1 recorded done')
-    expect(await words(true, false, [item('open', 'epic'), item('open'), item('open'), item('done'), item('done')])).toBe('1 goal, 1 epic, 2 open items and 2 recorded done')
-  })
-  it('one part alone has no "and"; nothing at all says so', async () => {
-    expect(await words(false, true, [])).toBe('1 goal')
-    expect(await words(false, false, [])).toBe('Nothing yet')
-  })
-  it('counts past ten in figures', async () => {
-    expect(await words(false, false, Array.from({ length: 12 }, () => item('open')))).toBe('12 open items')
-  })
-})

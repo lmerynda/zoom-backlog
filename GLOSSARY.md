@@ -20,8 +20,8 @@
 - **History layer**: a product's Done, folded by default to its count ("3 items and 1 epic finished") and unfolded in
   place when gone into, or when a finished card is asked for.
 - **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
-  state while it waits for a groom pass, then, once the whole first pass has landed, its **story**: what the plan holds
-  and the sentences it came from beside the cards they made.
+  state while it waits for a groom pass, then, once the whole first pass has landed, its **story**: a page over the map
+  reading each cited sentence beside what it became, told again from Material's What it became at any time.
 - **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, kept apart from your
   own work (search, Recent changes and the portfolio's risk leave it out unless you are in it), shown in this browser
   only and removable; never sent to the server, never groomed live.

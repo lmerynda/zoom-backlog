@@ -355,16 +355,24 @@ card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under 
 end and holds.
 
 Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
-order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
-a callout beside the changed card where one fits clear of it, between the bar and the deck. History is a scene of its
+order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), the deck saying each
+step's change (no callout lies over the map: it covered the cards beside the one it named). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
 what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
-what, when) and, unfolded (Why; folded at first on a phone and at 200%, so the map keeps its room), what it did, the
+what, when) and, unfolded (Why), what it did, the
 groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
 "in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
-play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The map's fits and a step's pan
-leave the bar and the deck clear. Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
+play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The explanation never lies over
+the map it explains (Astra 6.3 review 3, rank 8, flaws 8 and 9): on a map at least 1000 × 600 px it unfolds at once as a
+column docked at the stage's right, its full height (the bar a band across the map to it), transport at its foot, the summaries in it; elsewhere (a phone, 200%) it
+starts folded to the deck's line, and Why opens it as a page of its own over the whole map under the bar, with Map to
+fold it back. The product replayed is the place throughout, whatever its size at each step: on a wide map it is framed
+whole (as going into it lands, in the live map's layout: the scene's parts never lay the map out again) in the room the bar
+and the deck leave after every step and fold; on
+a narrow one it is framed again once it stopped being the place, and a step's card off the map is brought in by the
+least pan. So the history bar's heading, the crumbs and the address name the same product, never a neighbour (the
+sample beside it once took the crumbs). Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
 every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
 change to the product in the last 7 days and ends in a short sequence (Astra 6.3 review 2, rank 16): what the week
 finished, what it committed to This week and This month, what became possible (commitments that waited on open work
@@ -598,13 +606,19 @@ the reader, Add another the form again. The first plan is told as a story once t
 review 2, rank 7 and flaw 4): a pass still arriving (changes with its run id and no `source.groomed` yet) is counted by the
 pass chip alone, and the story waits for its end; a plan made in one change is told at once. Told only on the map it
 describes (the view in that product, no route or history up; else the chip offers the pass's review as for any pass),
-the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
-cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each
-one a button to its meeting at its line, under a line over the map's foot counted from the product as the pass left it:
-"Your first plan is ready · 2 goals, 1 open item and 1 recorded done, each citing the line it came from", with Review on
-map (the pass replayed) and Got it. The line is a heading, its words as running text and its two actions beside them
-(under them on a narrow map), never a column one word wide. It is the loudest live voice (see One stage): the pass chip
-and a live notice give way to it, and a route or history ends it.
+the story is a page of its own over the whole map (`src/ui/story.ts`; Astra 6.3 review 3, proposal J, rank 7, flaw 7),
+never quotations over the cards: they covered the goals, Later, Done and the product's header. "Your first plan is
+ready", what the material made counted once per card ("2 goals, 1 open item and 1 recorded done"), then each source with
+Read the transcript, and its cited lines in line order: the line's number, its speaker, the words (a button to the
+reader at that line), and what it became, each a button to that card on the map: "This week's goal", "Commitment · This
+week", "Epic · Q2 2027", "Recorded complete" (made done by the change that made it), "Finished", "Dropped". A wide map
+reads each sentence left of what it became, a line drawn between them in reading order; under 760 px it is one column,
+each outcome under its sentence. Under the lines: "All 4 lines became the plan." or "3 of 12 lines became the plan; the
+rest stay in the material." Its foot holds Explore my roadmap (the page goes, the product is the place and the cards
+the material made are lit where they stand, the footprint's pill naming them) and Review changes (the pass that read
+the material, replayed). It is never timed away: Escape or Close puts it away, and every source in Material has What it
+became, which tells the same page again at any time. It is the loudest live voice (see One stage): the pass chip and a
+live notice give way to it, and a route, history or leaving the product ends it.
 
 The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of
 time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival
