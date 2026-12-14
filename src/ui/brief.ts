@@ -11,6 +11,9 @@ import { riskList } from './population.ts'
 const KEY = 'zb.visit'
 /** Whether Details' risk row is open to its population. */
 let riskOpen = false
+/** Details' risk row open (a phone's sheet, 200%), as history keeps it: Back to a step from its population reopens it. */
+export const riskOpenNow = () => riskOpen
+export function setRiskOpen(on: boolean) { riskOpen = on }
 let since: string | null | undefined
 
 /**
@@ -74,7 +77,7 @@ function toTop(el: HTMLElement) {
 
 /** Goes to a row's card; one the map does not draw as its own (folded inside its epic) is reached through its product. */
 export function goToRow(ctx: Ctx, target: string) {
-  ctx.fly(ctx.backlog.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
+  ctx.step(ctx.backlog.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
 }
 
 /** The product an item is in, by its id; '' for none. */

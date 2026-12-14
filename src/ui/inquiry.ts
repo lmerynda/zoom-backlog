@@ -30,6 +30,9 @@ export interface InquiryHost {
   sceneFrom: SceneFrom | null
   opens(node: string): void
   follow(node: string): void
+  /** Whether the brief's blocked commitments are open at the portfolio (the inspector, or Details' risk row). */
+  population(): boolean
+  setPopulation(on: boolean): void
   /** The footprint pinned on the map, null where none is. */
   pinned(): Lit | null
   /** Pins footprint `lit` on the map; null puts away one pinned (it belongs to the entry left). */
@@ -65,8 +68,11 @@ export function inquiryNow(host: InquiryHost): Inquiry {
   const from = host.sceneFrom
   const route = r && from ? { kind: o ? 'opens' as const : 'follow' as const, node: r.node, picked: o?.picked ?? null, from } : undefined
   // The portfolio with nothing up is no investigation to name: Back is plain Back there.
-  const name = r && title ? (o ? `${title} preview` : `${title} blockers`) : host.title(host.focus()) ?? ''
+  // The blocked commitments read at the portfolio are an investigation of their own: Back to Blocked commitments.
+  const population = !r && host.focus() == null && host.population()
+  const name = r && title ? (o ? `${title} preview` : `${title} blockers`) : population ? 'Blocked commitments' : host.title(host.focus()) ?? ''
   const inq: Inquiry = { name, pane: pane() }
+  if (population) inq.population = true
   if (route) inq.route = route
   if (cite) inq.cite = cite
   const lit = host.pinned()
@@ -78,6 +84,7 @@ export function inquiryNow(host: InquiryHost): Inquiry {
 export function putAway(host: InquiryHost) {
   if (sceneNow() === 'route') endScene(true)
   if (host.cite() != null) host.closeReader()
+  if (host.population()) host.setPopulation(false)
 }
 
 /** Arrived at an entry by Back or Forward: its investigation (`inq`) is put back, and only it. */
@@ -86,6 +93,7 @@ export function putBack(host: InquiryHost, inq: Inquiry | null) {
   const same = !!r && !!up && up.node === r.node && (r.kind === 'opens') === !!opensOn()
   if (sceneNow() === 'route' && !same) endScene(true)
   if (host.cite() != null && host.cite() !== inq?.cite) host.closeReader()
+  if (host.population() !== !!inq?.population) host.setPopulation(!!inq?.population)
   if (!inq) return
   if (inq.lit || host.pinned()) host.pin(inq.lit ?? null)
   if (r) {

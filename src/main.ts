@@ -43,7 +43,9 @@ import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
-import { setPopulation } from './ui/population.ts'
+import { populationShown, setPopulation } from './ui/population.ts'
+import { riskOpenNow, setRiskOpen } from './ui/brief.ts'
+import { DESK } from './ui/desk.ts'
 import { BriefBand } from './ui/briefband.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
@@ -1007,6 +1009,9 @@ class App implements Ctx {
     follow: node => app.follow(node),
     pinned: () => (litNow()?.pinned ? litNow() : null),
     pin: lit => app.light(lit),
+    population: () => populationShown() || riskOpenNow(),
+    // A desktop reads them in the inspector; a phone and 200% in Details' risk row, open in place.
+    setPopulation: on => { if (matchMedia(DESK).matches) app.population(on); else { setRiskOpen(on); app.refreshPanels() } },
   }))(this)
 
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */

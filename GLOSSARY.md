@@ -69,8 +69,8 @@
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Investigation step**: a go-to that follows a reference rather than the map's nesting: a link's chip or row, a
-  citation's Open on map, a route's destination, a search pick. It keeps the **investigation** it left (the place and
-  selection, the route or forecast up, the reader's line, the pane in front) on the history entry it leaves: one Back
+  citation's Open on map, a route's destination, a search pick, a brief row or a blocked commitment. It keeps the **investigation** it left (the place and
+  selection, the route or forecast up, the reader's line, the pane in front, the blocked commitments open) on the history entry it leaves: one Back
   returns to all of it, Back named for it meanwhile ("Back to Design slotting preview"), and one Forward returns to where
   the step went (`src/zoom/places.ts`, `src/ui/inquiry.ts`). Moving about the map itself (going in, out, across) is
   **travel**, and Back climbs.

@@ -642,7 +642,9 @@ front) and keeps it on the entry it leaves. From the step's destination one Back
 it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
 ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
 phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
-to but the place. Travel on from a step's destination climbs back to the investigation the step left, never past it
+to but the place. The brief's blocked commitments open at the portfolio (the inspector, or Details' risk row) are an
+investigation of their own: a commitment followed from them is a step, Back is named "Back to Blocked commitments" and
+reopens the list, and Forward returns to the commitment. Travel on from a step's destination climbs back to the investigation the step left, never past it
 and never sideways. Back and Forward keep what is up on the entry they leave, so one Forward returns to the
 destination as it was left (its footprint pinned) and Back again to the origin as last seen; one Forward returns to the
 entry the last Back left, however many it passed over. Arriving at an entry by Back or Forward shows that entry's

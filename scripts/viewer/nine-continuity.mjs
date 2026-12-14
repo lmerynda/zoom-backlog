@@ -176,5 +176,28 @@ export default async function (t) {
       check(`nine-continuity ${size} across: Exit returns to the pane and place Follow blockers was opened from`, out.scene === 'map' && out.pane === was.pane && out.here === was.here && out.sel === PILOT, JSON.stringify({ was, out }))
       await p.context().close()
     }
+
+    // ---- population: the brief's blocked commitments are an investigation origin. A row followed from them is a step:
+    // one Back reopens the list where it was, named for it; one Forward returns to the card.
+    {
+      const p = await t.open(size)
+      const desk = size === 'd1440'
+      if (!desk) await t.details(p)
+      await press(p, size, p.locator(desk ? '.bb-row.k-risk' : '#details .brief-row.k-risk')); await p.waitForTimeout(400)
+      const row = p.locator('.risk-item').first(), node = await row.getAttribute('data-node')
+      const listed = async () => (await p.locator('.risk-list:visible').count()) === 1
+      await row.evaluate(el => el.scrollIntoView({ block: 'nearest' }))
+      await press(p, size, row); await rest(p, 1000)
+      const dest = await state(p)
+      check(`nine-continuity ${size} population: a listed commitment is a step, Back named for the list`, dest.sel === node && dest.back === 'Back to Blocked commitments', JSON.stringify(dest))
+      await press(p, size, p.locator('#btn-back')); await rest(p, 1000)
+      const back = await state(p)
+      check(`nine-continuity ${size} population: one Back reopens the blocked commitments at the portfolio`, back.here === '' && back.sel === null && await listed(), JSON.stringify(back))
+      await shot(p, size, 'population-back')
+      await forward(p, size); await rest(p, 1000)
+      const fwd = await state(p)
+      check(`nine-continuity ${size} population: one Forward returns to the commitment`, fwd.sel === node && near(fwd.rect, dest.rect), JSON.stringify({ dest, fwd }))
+      await p.context().close()
+    }
   }
 }
