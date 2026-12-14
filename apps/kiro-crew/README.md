@@ -36,8 +36,9 @@ the URL the page stores.
 ## Install
 
 1. Run a Zoom Backlog server the gateway can reach (see the repository README).
-2. Allow third-party app code in Kiro Crew: Settings → Security → Trusted apps. The backend is executable code, so
-   without this the install reports `app_execution_denied`.
+2. Trust the app's code: its name in both `agent.apps_trusted` and `agent.apps_trusted_local`
+   (see `INSTALL.md`, step 2). The backend is executable code; without both, the install
+   reports `app_execution_denied` or "execution trust predates repository binding".
 3. Build the page bundle, then install and enable the app:
 
    ```bash
