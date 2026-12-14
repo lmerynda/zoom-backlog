@@ -1,5 +1,6 @@
 import type { Change, ChangeRequest, Evidence, ProductId } from '../core/types.ts'
 import type { Backlog } from '../model.ts'
+import type { Aggregate } from '../brief.ts'
 
 type Kid = Node | string | null | false | undefined
 
@@ -47,8 +48,8 @@ export interface Ctx {
    * up are put away, and one Back returns to them as they were (zoom/places.ts Inquiry).
    */
   step(nodeId: string): void
-  /** A desktop's inspector reads the brief's blocked commitments at the portfolio (on), or the products again (ui/population.ts). */
-  population(on: boolean): void
+  /** A desktop's inspector reads a population of the brief at the portfolio (an aggregate row's), or the products again (null; ui/population.ts). */
+  population(kind: Aggregate | null): void
   /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
   leave(nodeId: string): () => void
   /** Opens the reader at a quote's lines; `from`, the quote it was opened from: the cited line opens where that quote was. */

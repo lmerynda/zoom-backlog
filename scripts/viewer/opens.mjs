@@ -49,7 +49,7 @@ export default async function (t) {
     t.check(`opens ${size} step 2: the verdict names the release by team and what still waits`, verdict.startsWith('Finishing Design slotting makes three commitments ready at once, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API.') && verdict.includes(`${LOCKED} still waits on Automate pick lists.`), verdict)
     const tally = await text(page, '[data-act="opens-tally"]')
     const counted = await page.evaluate(() => ({ cards: document.querySelectorAll('.opens-card[data-fate="ready"], .opens-card[data-fate="waiting"]').length, commitments: document.querySelectorAll('.opens-card.commitment:not(.up)').length }))
-    t.check(`opens ${size} step 2: the tally reconciles with the cards drawn (3 ready, 5 waiting, 8 downstream, 4 commitments)`, tally === '3 ready at once 5 still waiting 8 items downstream, 4 commitments' && counted.cards === 8 && counted.commitments === 4, `${tally} | ${JSON.stringify(counted)}`)
+    t.check(`opens ${size} step 2: the tally states its populations and reconciles with the cards drawn (3 of 4 near-term commitments, 4 later roadmap items, 8 cards)`, tally === '3 of 4 near-term commitments ready at once 4 later roadmap items also wait on it' && counted.cards === 8 && counted.commitments === 4, `${tally} | ${JSON.stringify(counted)}`)
     t.check(`opens ${size} step 2: the map under it did not move`, (await t.here(page)).join() === here.join(), (await t.here(page)).join())
     const heroes = await seen(page, '.opens-card[data-fate="ready"]')
     t.check(`opens ${size} step 2: the three released commitments are in sight together, nothing over them`, heroes.length === 3 && heroes.every(Boolean), JSON.stringify(heroes))

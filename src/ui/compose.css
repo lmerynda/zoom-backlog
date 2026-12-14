@@ -15,6 +15,8 @@
 .bb-day { margin: 0 0 8px; font: 500 12.5px/1.2 var(--mono); color: var(--dim); }
 .bb-head { margin: 0 0 14px; max-width: 32em; font-size: 23px; line-height: 1.28; font-weight: 600; letter-spacing: -0.01em; color: var(--title); text-wrap: pretty; }
 .bb-head.calm { font-weight: 500; color: var(--text); }
+/* What the ranking rests on and the plans it cannot vouch for: quiet, under the headline, never a second headline. */
+.bb-basis { margin: -6px 0 14px; max-width: 46em; font-size: 13px; line-height: 1.45; color: var(--dim); text-wrap: pretty; }
 .bb-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 14px; font-weight: 600; }
 .bb-follow:hover { background: var(--focus); }
 .bb-rows { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }

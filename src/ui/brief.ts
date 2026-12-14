@@ -1,19 +1,18 @@
-// The weekly brief in Details at the portfolio with nothing selected (src/brief.ts says what it holds): its headline,
-// "Follow the dependency →" to the first item the top chain waits on, the other things that need attention as rows
-// that go to their cards (the risk, an aggregate, opens to the commitments it counts), and the products as a disclosure
-// (Inside), so the map's directory stays one step away.
-import { brief, parseVisits, visit } from '../brief.ts'
-import { today } from '../core/horizon.ts'
+// The weekly brief in Details at the portfolio with nothing selected (src/brief.ts says what it holds): its kicker (what
+// the move is ranked by), headline and basis, "Follow the dependency →" to the first item the top chain waits on, the
+// other things that need attention as rows (a move goes to its card; an aggregate opens in place to everything it
+// counts, ui/population.ts), and the products as a disclosure (Inside), so the map's directory stays one step away.
+import { MOVE_KICKER, parseVisits, visit, type Aggregate } from '../brief.ts'
 import { h, type Ctx } from './dom.ts'
 import { isSample } from '../sample.ts'
-import { riskList } from './population.ts'
+import { briefNow, populationList } from './population.ts'
 
 const KEY = 'zb.visit'
-/** Whether Details' risk row is open to its population. */
-let riskOpen = false
-/** Details' risk row open (a phone's sheet, 200%), as history keeps it: Back to a step from its population reopens it. */
-export const riskOpenNow = () => riskOpen
-export function setRiskOpen(on: boolean) { riskOpen = on }
+/** Which of Details' aggregate rows is open to its population, null for none. */
+let rowOpen: Aggregate | null = null
+/** Details' open aggregate row (a phone's sheet, 200%), as history keeps it: Back to a step from its population reopens it. */
+export const rowOpenNow = () => rowOpen
+export function setRowOpen(kind: Aggregate | null) { rowOpen = kind }
 let since: string | null | undefined
 
 /**
@@ -43,27 +42,31 @@ export function productsLabel(products: readonly { id: string }[]): string {
 export const KIND_WORD = { risk: 'Blocked', move: 'Also frees work', ended: 'Plan ended', changes: 'Changed', material: 'New material' } as const
 
 /** The brief's section, the products' list (`insideList`, a field) folded under it. */
-export function briefSection(ctx: Ctx, insideList: HTMLElement | null, date = today()): HTMLElement {
+export function briefSection(ctx: Ctx, insideList: HTMLElement | null): HTMLElement {
   const bl = ctx.backlog
   // The sample (sample.ts) is no product of yours: the brief never names it.
-  const b = brief(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps, date, visitSince())
+  const b = briefNow(ctx, visitSince())
   const go = (target: string) => goToRow(ctx, target)
+  const shows: (() => void)[] = []
   const rows = b.rows.length ? h('ol', { class: 'plain brief-rows' }, ...b.rows.map(r => {
     const words = [h('span', { class: 'i-meta' }, KIND_WORD[r.kind]), h('span', { class: 'i-title' }, r.text)]
     if (r.target != null) { const to = r.target; return h('li', null, h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-node': to, 'data-kind': r.kind, onclick: () => go(to) }, ...words)) }
-    // The risk is an aggregate: it opens in place to the commitments it counts (ui/population.ts), kept open across redraws.
-    const li = h('li', null)
-    const show = () => { btn.setAttribute('aria-expanded', String(riskOpen)); li.replaceChildren(btn, ...(riskOpen ? [riskList(ctx, b.risk, go)] : [])) }
-    const btn = h('button', { class: `row-link brief-row k-${r.kind}`, type: 'button', 'data-kind': r.kind, 'data-act': 'risk-open', onclick: () => { riskOpen = !riskOpen; show(); if (riskOpen) toTop(btn) } }, ...words)
+    // An aggregate opens in place to everything it counts (ui/population.ts), one at a time, kept open across redraws.
+    const kind = r.kind, li = h('li', null)
+    const show = () => { btn.setAttribute('aria-expanded', String(rowOpen === kind)); li.replaceChildren(btn, ...(rowOpen === kind ? [populationList(ctx, b, kind, go)] : [])) }
+    const btn = h('button', { class: `row-link brief-row k-${kind}`, type: 'button', 'data-kind': kind, 'data-act': 'population-open', onclick: () => { rowOpen = rowOpen === kind ? null : kind; for (const f of shows) f(); if (rowOpen === kind) toTop(btn) } }, ...words)
+    shows.push(show)
     show()
     return li
   })) : null
   const inside = insideList ? h('details', { class: 'brief-inside' }, h('summary', null, productsLabel(bl.products)), insideList) : null
   return h('section', { class: `brief${b.calm ? ' calm' : ''}`, 'aria-label': 'Weekly brief', 'data-short': b.short },
-    b.follow && h('div', { class: 'label brief-kicker' }, 'Best move today'),
-    h('p', { class: 'brief-head' }, b.headline),
-    // The chain on the map (ui/follow.ts): its cards lit, the rest faded, what to unblock first named; across teams too.
-    b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency →'),
+    h('div', { class: 'brief-lead' },
+      b.follow && h('div', { class: 'label brief-kicker' }, MOVE_KICKER),
+      h('p', { class: 'brief-head' }, b.headline),
+      b.basis && h('p', { class: 'brief-basis', 'data-act': 'brief-basis' }, b.basis),
+      // The chain on the map (ui/follow.ts): its cards lit, the rest faded, what to unblock first named; across teams too.
+      b.follow && h('button', { type: 'button', class: 'brief-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency →')),
     rows && h('div', { class: 'label' }, b.calm ? 'For when you have a minute' : 'Also needs attention'),
     rows,
     inside)
