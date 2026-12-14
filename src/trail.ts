@@ -25,8 +25,10 @@ export interface Reading { phrase: string; literal: boolean }
 /** One logged change to the item: what moved and who moved it, with the reason they gave. */
 export interface Step {
   seq: number; at: string; actor: Actor; reason: string
-  /** Undone later (its row in the log is struck); an undo itself is a step too. */
+  /** Undone later (its row in the log is struck); an undo itself is a step too, `undo`. */
   undone: boolean
+  /** An undo (or redo) of an earlier change: the log's row, which the trail reads as the strike on the step it undid. */
+  undo: boolean
   what: 'created' | 'moved' | 'status' | 'renamed' | 'reworded' | 'cited'
   /** In words: "Q1 2027", "Open", the old title; null for a creation. */
   from: string | null
@@ -100,7 +102,7 @@ export function saidOf(sources: SourceMeta[], evidence: Evidence[]): Said[] {
 export function stepsOf(st: ProductState, id: string): Step[] {
   const out: Step[] = []
   for (const c of st.changes) {
-    const base = { seq: c.seq, at: c.at, actor: c.actor, reason: c.reason, undone: c.undoneBy != null }
+    const base = { seq: c.seq, at: c.at, actor: c.actor, reason: c.reason, undone: c.undoneBy != null, undo: c.undoes != null }
     for (const op of c.ops) {
       if (op.op === 'item.create' && op.item.id === id) out.push({ ...base, what: 'created', from: null, to: where(op.item), horizon: op.item.status === 'open' ? op.item.horizon : null })
       if (op.op !== 'item.update' || op.id !== id) continue
@@ -122,10 +124,59 @@ export function trailOf(st: ProductState, it: Item): Trail {
   const commitments: Commitment[] = [
     ...said.filter(s => s.says && s.reading).map(s => ({ horizon: s.says!, on: s.source?.occurredOn ?? '', by: s.reading!.literal ? 'said' as const : 'interpreted' as const,
       label: s.source ? meetingName(s.source.title, s.source.occurredOn) : s.evidence.sourceId, who: s.speaker, phrase: s.reading!.phrase })),
-    ...steps.filter(s => s.horizon && !s.undone).map(s => ({ horizon: s.horizon!, on: localDay(s.at), by: 'recorded' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You', phrase: null })),
+    ...steps.filter(s => s.horizon && !s.undone && !s.undo).map(s => ({ horizon: s.horizon!, on: localDay(s.at), by: 'recorded' as const, label: s.reason, who: s.actor === 'groomer' ? 'Groomer' : 'You', phrase: null })),
   ]
   if (it.status === 'open') commitments.push({ horizon: it.horizon, on: '', by: 'now', label: 'Where it is now', who: null, phrase: null })
   return { said, steps, commitments, differs: new Set(commitments.map(c => c.horizon)).size > 1 }
+}
+
+/**
+ * One moment of an item's trail, in the order it happened (Astra 6.3 review 4, proposal E): a passage said in a meeting,
+ * a change the log recorded, or where the item is now. `on` is the day (a meeting's date, a change's local day).
+ */
+export type Moment =
+  | { k: 'said'; on: string; said: Said }
+  | { k: 'step'; on: string; step: Step }
+
+/** The trail as one chronology: what was said and what the log did, by day (a meeting before a change on its day); an undo is read as the strike on what it undid, not a row. */
+export function momentsOf(t: Pick<Trail, 'said' | 'steps'>): Moment[] {
+  const said: Moment[] = t.said.map(s => ({ k: 'said', on: s.source?.occurredOn ?? '', said: s }))
+  const steps: Moment[] = t.steps.filter(s => !s.undo).map(s => ({ k: 'step', on: localDay(s.at), step: s }))
+  // A stable sort keeps the said in the order they were said and the steps in the log's order.
+  return [...said, ...steps].sort((a, b) => a.on.localeCompare(b.on) || Number(a.k === 'step') - Number(b.k === 'step'))
+}
+
+/**
+ * How the timing of a commitment moved, in one plain account where the trail names more than one period (null where
+ * it names one): `changed` when the chronology carries it (each later word stands, and the log recorded the latest of
+ * them), else the evidence and the log simply differ. Where the recorded reason cites an older period it says so, as
+ * the reason's own words do (Astra 6.3 review 4, proposal E: "Recorded for This week. The groomer's explanation refers
+ * to Q1 2027.").
+ */
+export interface Timing { changed: boolean; head: string; text: string }
+
+export function timingOf(t: Trail, status: Status = 'open'): Timing | null {
+  if (!t.differs) return null
+  const said = t.commitments.filter(c => c.by === 'said' || c.by === 'interpreted').sort((a, b) => a.on.localeCompare(b.on))
+  const recorded = t.steps.filter(s => s.horizon && !s.undone && !s.undo).at(-1) ?? null
+  const now = t.commitments.find(c => c.by === 'now') ?? null
+  // Each period once, in the order the meetings named them: "Q1 2027 at the Roadmap offsite (20 Nov), then This week…".
+  const runs = said.filter((c, k) => k === 0 || c.horizon !== said[k - 1].horizon)
+  const at = (c: Commitment) => `${horizonName(c.horizon)} at ${c.label}${c.on ? ` (${dayMonth(c.on)})` : ''}`
+  const parts: string[] = []
+  if (runs.length) parts.push(`${runs.length > 1 ? `${at(runs[0])}, then ${runs.slice(1).map(at).join(', then ')}` : `Said for ${at(runs[0])}`}.`)
+  if (recorded) {
+    const cites = saysOf(recorded.reason)?.horizon
+    const who = recorded.actor === 'groomer' ? 'The groomer’s explanation' : 'Your note'
+    parts.push(`Recorded for ${horizonName(recorded.horizon!)}${cites && cites !== recorded.horizon ? `. ${who} refers to ${horizonName(cites)}` : ''}.`)
+  }
+  const last = recorded?.horizon ?? said.at(-1)?.horizon ?? null
+  if (status !== 'open') parts.push(`Now ${status === 'done' ? 'done' : 'dropped'}.`)
+  else if (now && now.horizon !== last) parts.push(`Now in ${horizonName(now.horizon)}.`)
+  // The timing changed where the latest words are what the log recorded (or, with none recorded, where the item is).
+  const latest = said.at(-1)?.horizon
+  const changed = runs.length > 1 && latest === (recorded?.horizon ?? now?.horizon)
+  return { changed, head: changed ? 'The timing changed' : 'The evidence and the log differ', text: parts.join(' ') }
 }
 
 /** The earliest commitment, said or logged, that differs from where the item is now; null when none does. */
