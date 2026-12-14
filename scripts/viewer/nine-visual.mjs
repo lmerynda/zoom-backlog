@@ -122,6 +122,36 @@ export default async function (t) {
     }
   }
 
+  // A folded epic past its name and summary names its items, set on its bar: no blank of more than 42 px between its words
+  // and its bar (legacy R11 F1: 390 Harbor This month "Search that finds things" 67 px, Payments Q3 52 px over a list).
+  for (const size of Object.keys(t.SIZES)) {
+    for (const q of ['?in=p:harbor', '?in=h:harbor:month', '?in=p:atlas-payments']) {
+      const page = await t.open(size, q)
+      const gaps = await page.evaluate(() => {
+        const s = document.querySelector('#stage').getBoundingClientRect(), words = window.__zbText().filter(l => l.alpha > 0.5), bars = window.__zbBars()
+        return window.__zbCards().filter(c => c.id.startsWith('i:') && window.__zb.children(c.id).length > 0 && window.__zbInside(c.id) <= 0.02 && c.box[1] >= 0 && c.box[1] + c.box[3] <= s.height).flatMap(c => {
+          const own = words.filter(w => w.id === c.id && ['title', 'summary', 'list'].includes(w.role)), bar = bars.find(b => b.id === c.id)?.box
+          if (!own.length || !bar) return []
+          const gap = bar[1] - Math.max(...own.map(w => w.box[1] + w.box[3]))
+          return gap > 42 ? [`${c.id} ${Math.round(gap)} px`] : []
+        })
+      })
+      t.check(`nine-visual ${size} ${q}: every folded epic's words end within 42 px over its bar`, gaps.length === 0, gaps.join(' | '))
+      await page.context().close()
+    }
+  }
+  // A link's "+1 link" in its card's corner keeps off its card's name, on the foot row where that has room (legacy C1: 200%
+  // Sync epic, "+1 link" inside "Persist the unsent edit queue to disk"'s name once its summary was drawn).
+  for (const size of Object.keys(t.SIZES)) {
+    const page = await t.open(size, '?in=i:e-sync&at=i:e-sync')
+    const on = await page.evaluate(() => {
+      const ws = window.__zbText().filter(l => l.alpha > 0.5), hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+      return ws.filter(w => w.role === 'chip').flatMap(c => ws.filter(w => w.role !== 'chip' && hit(c.box, w.box)).map(w => `"${c.text}" on ${w.id} ${w.role}`))
+    })
+    t.check(`nine-visual ${size} Sync epic: no link chip lies on a card's words`, on.length === 0, on.join(' | '))
+    await page.context().close()
+  }
+
   // The whole epic on entry (rank 9): Passkeys first in This week lists its This month item in its body.
   for (const size of Object.keys(t.SIZES)) {
     const kids = await (async () => { const p = await t.open(size, '?in=i:it-iden-e1'); const k = await p.evaluate(() => window.__zb.children('i:it-iden-e1').map(c => c.id)); await p.context().close(); return k })()

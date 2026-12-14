@@ -295,6 +295,8 @@ export class Renderer {
   private labels = new Map<string, Label>()
   /** The best move drawn into the portfolio (zoom/atlas.ts), set with each new world by the app. */
   atlas: Atlas = NO_ATLAS
+  /** History shows one product: while true, products outside the place keep their closed faces, never open beside it. */
+  solo = false
   /** The card each label belongs to, for tests. */
   private labelNode = new Map<BitmapText, number>()
   /** Where the selection's ring was last drawn, and whether it stands in for a card drawn nowhere at this zoom, for tests. */
@@ -647,6 +649,9 @@ export class Renderer {
       if (this.tree.children[a].length) v = Math.min(v, this.open(a))
     }
     if (v > 0 && kind === 'product') v = Math.min(v, this.peerOpen(i))
+    // In history the product replayed is the only one drawn open: a neighbour as large on screen keeps its portfolio face,
+    // its words on the ground, rather than a second timeline of cards beside the one being read.
+    if (v > 0 && kind === 'product' && this.solo && this.outside(i)) v = 0
     this.openMemo[i] = v
     this.openStamp[i] = this.frameNo
     return v
@@ -778,9 +783,14 @@ export class Renderer {
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
     // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
     const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
-    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, TYPE.place / o.k), tally = at(LEAD.tally)
+    const top = LEAD.pad * u, tally = at(LEAD.tally)
     const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
-    titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
+    // Its name shrinks to the room beside the tally, to three fifths at most, rather than go: a narrow product at its
+    // landing (history at 1440, 416 px wide) drew a 189 px band round a 13 px pinned label.
+    const roomW = LW - 18 - tallyW - 24 * u, most = Math.min(LEAD.name * u, TYPE.place / o.k)
+    let name = most
+    while (name > most * 0.6 && (this.width(d.title, true) * name) / FONT_PX > roomW - name * (ICON + ICON_GAP)) name = Math.max(most * 0.6, name - most * 0.04)
+    titled(name, top, roomW, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
     if (!this.shows(i, 'htitle')) return true
     const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
@@ -1678,7 +1688,13 @@ export class Renderer {
     // ground set it apart, and its outline goes (Astra 6.3 review 3: too many similar rectangular enclosures). Cards that are
     // acted on, closed, keep their hairline.
     const tray = container && this.innerShown(i) > 0.02 ? 1 - Math.min(1, this.innerShown(i) * 2) : 1
-    const fillA = place, strokeA = place * tray
+    // At product and epic scale a closed epic or item is words on the ground, as a closed product is on the portfolio: no
+    // surface, no outline, until the pointer is on it or it is selected (Astra 6.3 review 3, barrier 3: a collection of
+    // miniature application windows). A closed column or Done keeps its band, without an outline.
+    const work = d.kind === 'epic' || d.kind === 'item' || d.kind === 'horizon' || d.kind === 'done'
+    const lit = hot || sel || flash > 0.02
+    const fillA = (d.kind === 'epic' || d.kind === 'item') && !this.isPlace(i) ? Math.max(open, lit ? 0.6 : 0) : place
+    const strokeA = work && open < 0.02 && !this.isPlace(i) ? (lit ? 1 : 0) : place * tray
     g.roundRect(x, y, w, h, r).fill({ color: cardFill(tone, { container, open, hot }), alpha: alpha * (dimmed ? 0.5 : 1) * fillA })
     if (tint) return
     // The edge reads at 3:1 against the tray the card sits in; it comes in faster than the card as a level opens.
@@ -2528,11 +2544,12 @@ export class Renderer {
           if (room(ss) >= 1) below('summary', top, ss, this.text(i, 'summary', d.summary, { ...base, size: ss, color: COLORS.body, ly: top, maxLines: room(ss), whole: true }))
           if (this.shows(i, 'summary') && d.kind === 'epic') this.sums.push(ss * o.k)
         }
-        // A lone folded epic, its column's only card, names its items in the room left over its bar, one a line at 12 px or
-        // more, the last saying how many more where they do not all fit (1440 Payments Q3: "Refunds without tickets" left
-        // 80 px blank between its goal and its bar under a 135 px band that said "1 epic, 5 items").
+        // A folded epic names its items in the room its card leaves over its bar, one a line at 12 px or more, the last saying
+        // how many more where they do not all fit, set on its bar (1440 Payments Q3: "Refunds without tickets" left 80 px blank
+        // between its goal and its bar under a 135 px band that said "1 epic, 5 items"; 390 Harbor This month: "Search that
+        // finds things" 67 px over its bar beside another epic, and Payments Q3's list 52 px over it).
         const kids = this.tree.children[i]
-        if (d.kind === 'epic' && kids.length && !cut && this.shows(i, 'title') && (this.tree.children[this.tree.parent[i]].length === 1 || capped)) {
+        if (d.kind === 'epic' && kids.length && !cut && this.shows(i, 'title')) {
           const fl = Math.ceil((this.footPxAt(i, size * o.k) / o.k) * 4) / 4, fs = Math.min(Math.max(footS, fl), size, Math.max(size * 0.75, fl)), by = fh - p.b - fs * 1.2 * this.twoRowFoot(i, d, fs, W).rows - 8
           // At its foot's size, stepping down toward 12 px until every name has its line.
           const n = kids.length, top = low + 8, fits = (s: number) => Math.floor((by - 8 - top) / (s * 1.2)), least = READ_FLOOR_PX / o.k
@@ -2542,7 +2559,8 @@ export class Renderer {
           if (shown > 0) {
             const lines = kids.slice(0, shown).map(k => `· ${this.data[k].title}`)
             if (shown < n) lines.push(`and ${n - shown} more`)
-            below('list', top, ls, this.text(i, 'list', lines.map(l => this.wrap(l, ls, false, W, 1)[0]).join('\n'), { ...base, size: ls, color: COLORS.body, ly: top, maxLines: lines.length, breaks: true }))
+            const ly = Math.max(top, by - 8 - lines.length * ls * 1.2)
+            below('list', ly, ls, this.text(i, 'list', lines.map(l => this.wrap(l, ls, false, W, 1)[0]).join('\n'), { ...base, size: ls, color: COLORS.body, ly, maxLines: lines.length, breaks: true }))
           }
         }
         tail(size, true)
@@ -3858,13 +3876,16 @@ export class Renderer {
       // its bar (200% Payments Q3: "blocks: Automate refund flow" beside "tickets" lay in the name's box and on the bar; it
       // goes on the foot row, right of "0 of 5 done").
       const epic = this.data[c.near].kind === 'epic', name = this.nameOf.get(c.near), words = name && !epic ? [...this.words.filter(b => b !== name.box), ...name.lines] : this.words
-      const clear = [...floating, ...this.frames, ...grow(words, epic ? 6 : 2), ...grow([...quotes, ...placed], 4), ...grow(this.bars.map(b => b.box), epic ? 6 : 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
+      const rest: [number, number, number, number][] = [...floating, ...this.frames, ...grow([...quotes, ...placed], 4), ...grow(this.bars.map(b => b.box), epic ? 6 : 4), ...grow(this.cards.filter(b => b.i !== c.near).map(b => b.r), CARD_CLEAR)]
+      // Clear of its name's whole box first, on its foot row too, before beside a short last line of it (200% Sync: with the
+      // queue's summary drawn, "+1 link" went beside "queue to disk", inside the name's box, while its foot row had room).
+      const strict = [...rest, ...grow(this.words, epic ? 6 : 2)], loose = [...rest, ...grow(words, epic ? 6 : 2)]
       // One link names its card, cut on a word ("blocks: Merge edits…"), where its card holds that; else, as for several,
       // how many ("+1 link"). Only where neither fits off the foot row does it sit on that row, at its right, past its words
       // (a card with no other room, as a link the map does not show says nothing).
       const lone = group.length === 1 && c.more === 0 ? chipLabel(c.prefix, c.title, 0, x1 - x0 - 2 * r - 2 * px, t => (this.width(t, false) * s) / FONT_PX) : null
       const labels = [...(lone ? [lone] : []), stubLabel(group.reduce((n, [, o]) => n + o.more + 1, 0))]
-      const found = [false, ...(foot ? [true] : [])].flatMap(onRow => labels.map(label => [onRow, label] as const)).flatMap(([onRow, label]) => {
+      const found = [strict, ...(words !== this.words ? [loose] : [])].flatMap(clear => [false, ...(foot ? [true] : [])].map(onRow => [clear, onRow] as const)).flatMap(([clear, onRow]) => labels.map(label => [clear, onRow, label] as const)).flatMap(([clear, onRow, label]) => {
         const blocks = onRow ? clear : [...clear, ...row]
         const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px
         // In a corner, its foot's first; it keeps off the card's rounded border: in from the side by 12 px, past the corner's

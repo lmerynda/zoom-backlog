@@ -6112,7 +6112,9 @@ try {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), epics = v.cards.filter(c => c.whole && c.kids > 0 && c.inside <= 0.02 && c.title), bad = []
       for (const c of epics) {
-        const end = Math.max(...c.own.filter(w => w.role === 'title' || w.role === 'summary').map(w => w.box[1] + w.box[3]))
+        // Its words: its name, its summary, and the list of its items set on its bar (Astra 6.3 review 3: a folded epic names
+        // its items in the room its card leaves).
+        const end = Math.max(...c.own.filter(w => ['title', 'summary', 'list'].includes(w.role)).map(w => w.box[1] + w.box[3]))
         if (!c.bar || !c.feet.length) bad.push(`${one11(c)} without its bar and count`)
         // (Round thirteen: 42 px. A card is sized for its product landing's 14 px name over a 12 px count; at 390's month
         // landing "Search that finds things" keeps 40 px under its name where its summary, too long to read whole, is left out;

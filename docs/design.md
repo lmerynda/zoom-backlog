@@ -213,7 +213,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
    edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
-   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
+   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). A card's "+1 link" stub is set clear of its name's whole box (on the foot row too) before it
+   may sit beside a short last line of the name. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
@@ -223,7 +224,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
    the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
    next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
-   between, never over them): Astra 6.3 proposal C.
+   between, never over them): Astra 6.3 proposal C. Epic tracks on one continuous time axis (Astra 6.3 review 3, rank 3)
+   were prototyped from the program's real backlogs and not built: (A) a row per epic, its cards aligned in the time
+   columns, one track through them; (B) one axis to scale, each epic one bar from its first horizon to its last. In those
+   backlogs an epic lies in one horizon, two at most and then adjacent, so A is a staircase of one-cell rows (nine
+   columns, eight rows, eight cells filled; on a phone the later epics fall off its right edge) and B gives This week and
+   This month, the horizons acted on, 4 of 82 weeks' width, their names colliding. The grid with this trajectory says the
+   same in a third of the room.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
@@ -376,7 +383,9 @@ order at about a second each (ten changes in ten seconds; a long replay faster, 
 step's change (no callout lies over the map: it covered the cards beside the one it named). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
-what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
+what is replayed, "Change 3 of 4" and Return to live. The product replayed is the only one drawn open (a neighbour as large on screen keeps
+its portfolio face). A product's name over its timeline shrinks to the room beside its tally, to three fifths at most, rather than
+leave its band to a small pinned label (history at 1440 lands a narrow product). The deck over its foot says the step's change in one line (who,
 what, when) and, unfolded (Why), what it did, the
 groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
 "in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
@@ -522,7 +531,11 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   6.3 review 3, rank 4): whatever the zoom, the product's name over its timeline and an open item's own name are at most 30 px, a column's or an open
   epic's heading and a year on the axis 24, a closed card's name 20, a goal 20, dates and notes 15; past them a card grows
   its room, not its words. An open container (the product's frame, a column, Done, an open epic) is a tray with a band and
-  no outline; only closed cards, the things acted on, keep their hairline.
+  no outline. No box at portfolio, product or epic scale (Astra 6.3 review 3, barrier 3): a closed product, epic or item
+  is its words on the ground, its surface and hairline drawn only under the pointer or selected, and a closed column or
+  Done keeps its band without an outline. A folded epic with room lists its open items ("· " lines) set on its progress
+  bar, so its words end on the bar, not in a gap above it. The minimap draws the same places: each product a soft patch
+  with a dot in its accent, no column or card inside it.
 - Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
   (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
