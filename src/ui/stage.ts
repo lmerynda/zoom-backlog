@@ -41,15 +41,16 @@ function set(s: Scene) {
 
 /**
  * Scene `s` takes the map. The scene up before it ends first (its `exit` with keep: the new scene decides the view), so
- * two never lie over each other. `onExit(keep)` is how this scene ends from outside.
+ * two never lie over each other. The new one takes the surface over as it is, and returns, when it ends by its own hand,
+ * to where the first was entered from: nothing comes forward between them (Astra 6.3 review 3, flaw 4: at 200% Follow
+ * blockers' Details pane came back over What opens up across teams). `onExit(keep)` is how this scene ends from outside.
  */
 export function enterScene(s: Exclude<Scene, 'map'>, onExit: (keep: boolean) => void) {
   if (scene !== 'map') {
-    const was = scene, e = exit
+    const e = exit
     exit = null
     set('map')
     e?.(true)
-    host?.left(was, true)
   } else host?.entering(s)
   exit = onExit
   set(s)
