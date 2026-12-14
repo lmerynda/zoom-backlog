@@ -11,8 +11,8 @@ import { productNodeId } from '../model.ts'
 export interface AtlasMark {
   /** The move's item, where this product holds it, and how many commitments finishing it lets start. */
   frees: { id: string; title: string; n: number } | null
-  /** How many of this product's commitments could start the moment the move's item is done. */
-  couldStart: number
+  /** This product's commitments that could start the moment the move's item is done, by title (the map names them). */
+  couldStart: string[]
 }
 
 /** The portfolio's recommendation on the map: each product node id's mark, and the move's product and beneficiaries. */
@@ -34,14 +34,25 @@ export function portfolioAtlas(products: readonly Product[], states: ReadonlyMap
   const mark = (pid: ProductId) => {
     const id = productNodeId(pid)
     let m = marks.get(id)
-    if (!m) { m = { frees: null, couldStart: 0 }; marks.set(id, m) }
+    if (!m) { m = { frees: null, couldStart: [] }; marks.set(id, m) }
     return m
   }
   const from = productNodeId(best.upstream.productId)
   mark(best.upstream.productId).frees = { id: best.upstream.id, title: best.upstream.title, n: best.opens.length }
-  for (const o of best.opens) mark(o.productId).couldStart++
+  for (const o of best.opens) mark(o.productId).couldStart.push(o.title)
   const to = [...new Set(best.opens.map(o => productNodeId(o.productId)))].filter(id => id !== from)
   return { marks, from, to }
+}
+
+/**
+ * The word every product's name starts with, where three or more share it and each has more after it ("Atlas " of "Atlas
+ * Identity", "Atlas Payments", ...): the map says the program once, not on every face (Astra 6.3 review 4, flaw 10 and
+ * proposal A). Null where any name does not start with it.
+ */
+export function sharedPrefix(names: readonly string[]): string | null {
+  if (names.length < 3) return null
+  const first = /^(\S+\s+)\S/u.exec(names[0])?.[1]
+  return first && names.every(n => n.startsWith(first) && n.length > first.length && n.slice(first.length).trim().length > 0) ? first : null
 }
 
 /** A move's item named short enough for a product's face: whole up to `most` characters, else cut at a word with "…". */
