@@ -2382,8 +2382,9 @@ try {
     {
       const p = await open4({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
-      const done = w.filter(t => t.role === 'hfoot')
-      check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      // Done is folded on purpose (Astra 6.3 review 2): its body names what was finished, or counts it (render.ts drawTimeline).
+      const tally = w.filter(t => t.role === 'hfoot' && t.id === 'p:atlas-payments'), done = w.filter(t => t.role === 'donenote' && t.id === 'd:atlas-payments')
+      check('C2 program 1440 Atlas Payments: the product\'s tally is whole and its folded Done says what was finished, whole', tally.length === 1 && /^\d+ of \d+ (items )?done$/.test(tally[0].text) && done.length === 1 && !done[0].text.includes('…') && /^· |finished$/.test(done[0].text), [...tally, ...done].map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
       // C5: the program's product uses its card: its columns run across nine tenths of it, hung from its band, their cards'
       // names at 10.5 px or more and every card's foot drawn.
       const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments').map(c => window.__zb.cardRect(c.id)))
@@ -2391,7 +2392,8 @@ try {
       const span = Math.max(...cols.map(r => r[0] + r[2])) - Math.min(...cols.map(r => r[0]))
       check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
       const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
-      const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
+      // Card names only: a column's own name (a folded Done's included) is not one of its cards'.
+      const ids = new Set(kids.map(k => k.id)), names = w.filter(t => t.role === 'title' && ids.has(t.id)), feet = w.filter(t => t.role === 'foot' && ids.has(t.id))
       // A name longer than two lines wraps into its foot's room rather than be cut (round six C2).
       check('C5 program 1440 Atlas Payments: every card\'s name whole at 10.5 px or more, and its foot drawn under a name of two lines or fewer', names.length === kids.length && names.every(t => t.px >= 10.5 && !t.text.includes('…')) && names.filter(t => t.text.split('\n').length <= 2).every(t => feet.some(f => f.id === t.id)) && feet.length >= kids.length - 2, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
       await goalsAgree(p, 'program 1440 Atlas Payments')
@@ -3000,6 +3002,8 @@ try {
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
   await section("Round six camera", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -3039,7 +3043,7 @@ try {
 
     // K1: the first tap of a first visit selects the product under the finger. The line stays as it was (Astra 6.3 J: only
     // a zoom or its own close takes it away), shown where the map is 600 px tall or more; under that the line's place
-    // teaches the tap's next step instead ("Double-tap Harbor Notes to go into it.", src/ui/teach.ts).
+    // teaches the tap's next step instead ("Double-tap “Harbor Notes” to go into it.", src/ui/teach.ts).
     for (const [vp, id] of [[{ width: 390, height: 844 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:harbor']]) {
       const p = await open6(vp, '', { touch: true, dpr: 2, welcomed: false })
       const c = await at6(p, id)
@@ -3047,7 +3051,8 @@ try {
       const line = await said()
       await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(400); await rest6(p)
       const s = await p.evaluate(() => ({ sel: window.__zb.selected(), mapH: document.getElementById('stage').clientHeight })), now = await said()
-      const ok = s.mapH >= 600 ? !!line && now === line : !line && /^Double-tap .+ to go into it\.$/.test(now)
+      // The hint quotes the name it teaches ("Double-tap “Harbor Notes” to go into it."), its close (×) after it.
+      const ok = s.mapH >= 600 ? !!line && now === line : !line && /^Double-tap “[^”]+” to go into it\.×?$/.test(now)
       check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it, the line as it was (or, on a short map, the next step taught)`, s.sel === id && ok, `${JSON.stringify(s)}, before "${line}", after "${now}"`)
       await p.context().close()
     }
