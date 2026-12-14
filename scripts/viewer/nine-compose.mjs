@@ -100,10 +100,17 @@ export default async function (t) {
     await tap(p, size, p.locator('#story [data-act="story-review"]'))
     await p.waitForSelector('#replay:not([hidden])', { timeout: 8000 }).catch(() => {})
     await t.settle(p)
+    // A wide map draws the product replayed open, at every step (it was drawn closed at 1:1 beside a neighbour drawn open).
+    const drawnOpen = async what => {
+      const o = await p.evaluate(pid => ({ inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent, place: window.__zbPlace(), here: window.__zb.here(), z: window.__zb.zoom() }), pid)
+      check(`nine-compose ${size}: ${what}: the product replayed is drawn open (a neighbour as large on screen may open beside it)`, o.inside > 0.5 && o.open.includes(`p:${pid}`), JSON.stringify(o))
+    }
+    if (size === 'd1440') await drawnOpen('before the pass')
     for (let k = 1; k <= 3; k++) {
       await tap(p, size, p.locator('#replay [data-act="step"]'))
       await p.waitForFunction(n => document.querySelector('.replay-count')?.textContent === `Change ${n} of 4`, k, { timeout: 8000 }).catch(() => {})
       await t.settle(p)
+      if (size === 'd1440') await drawnOpen(`change ${k}`)
     }
     await p.waitForTimeout(300)
     const feed = `i:dep-${size}-2`
@@ -112,7 +119,7 @@ export default async function (t) {
       const product = m.card(`p:${pid}`), card = m.card(feed)
       const clip = r => r && [Math.max(r[0], stage[0]), Math.max(r[1], stage[1]), Math.min(r[0] + r[2], stage[0] + stage[2]) - Math.max(r[0], stage[0]), Math.min(r[1] + r[3], stage[1] + stage[3]) - Math.max(r[1], stage[1])]
       return { title: document.querySelector('.replay-title')?.textContent ?? '', crumb: crumbs.at(-1), crumbs, here: window.__zb.here(), address: decodeURIComponent(location.search),
-        cls: document.getElementById('replay').className, z: window.__zb.zoom(), count: document.querySelector('.replay-count')?.textContent,
+        cls: document.getElementById('replay').className, z: window.__zb.zoom(), inside: window.__zbInside(`p:${pid}`), open: window.__zb.children('').map(c => c.id).filter(id => window.__zbInside(id) > 0.5), count: document.querySelector('.replay-count')?.textContent,
         product, card, deck, bar, stage,
         productClear: !m.hit(product, deck) && !m.hit(product, bar), productWhole: m.inside(product, stage),
         cardClear: !!card && !m.hit(card, deck) && !m.hit(card, bar) && m.inside(card, stage), cardShown: !!card && card[2] > 20 && m.inside(card, stage),
@@ -161,6 +168,7 @@ export default async function (t) {
     await t.settle(p); await p.waitForTimeout(300)
     h = await look()
     one(h, 'the last change')
+    if (size === 'd1440') await drawnOpen('the last change')
     if (size === 'd1440') check(`nine-compose ${size}: the last step's summary stands in the column, the product whole and clear beside it`, /has been updated/.test(h.text) && h.productWhole && h.productClear, JSON.stringify({ product: h.product, deck: h.deck }))
     else check(`nine-compose ${size}: the last step keeps the deck to its line, the map shown above it`, !/\bfull\b/.test(h.cls) && h.mapShown > 0.3 * h.stage[2] * h.stage[3] && !h.text.includes('has been updated'), JSON.stringify({ cls: h.cls, shown: h.mapShown, stage: h.stage }))
     await t.shot(p, `nine-compose-${size}-7-end`)
@@ -180,6 +188,7 @@ export default async function (t) {
       h = await look()
       check(`nine-compose ${size}: the week's rewind ends with its summary in the column, the product whole and clear`, /the last 7 days/.test(h.text) && /\bside\b/.test(h.cls) && h.productWhole && h.productClear, JSON.stringify({ count: h.count, cls: h.cls, product: h.product, deck: h.deck, text: h.text.slice(-300) }))
       one(h, 'the rewind')
+      await drawnOpen('the rewind\'s end')
       await t.shot(p, `nine-compose-${size}-8-rewind`)
       await p.locator('#replay-bar [data-act="exit"]').click()
     }

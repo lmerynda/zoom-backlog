@@ -65,6 +65,21 @@ describe('landing clear of what floats over the map', () => {
   it('offers a band across above the bottom overlays and a band down between them', () => {
     expect(stage.clear).toEqual([[0, 0, 1050, 706], [220, 0, 772, 848]])
   })
+  it('keeps the room left of a docked column and under a bar across to it (history at 1440)', () => {
+    // The column runs the whole height, the bar the whole width: each bounds one side only.
+    const clear = clearAreas(1440, 848, [[1040, 0, 400, 848], [0, 0, 1440, 45]])
+    expect(clear).toContainEqual([0, 53, 1032, 795])
+    const s: Stage = { w: 1440, h: 848, clear }, product: Rect = [0, 0, 240, 337]
+    const r = onScreen(product, diveView(product, s, 0.9), s)
+    expect(inside(r, [0, 53, 1032, 795])).toBe(true)
+    expect(r[3]).toBeCloseTo(795 * 0.9)
+    // Before, the column counted as a bottom overlay and the bar as a left one: no room at all, the product left at 1:1.
+    expect(clear.filter(a => a[2] > 0 && a[3] > 0)).toHaveLength(1)
+  })
+  it('lets a column alone keep its band down, and a sheet across the foot alone its band across', () => {
+    expect(clearAreas(1440, 848, [[1040, 0, 400, 848]])).toEqual([[0, 0, 1440, 0], [0, 0, 1032, 848], [0, 0, 1032, 848]])
+    expect(clearAreas(390, 700, [[0, 500, 390, 200]])).toEqual([[0, 0, 390, 492], [0, 0, 0, 700], [0, 0, 390, 492]])
+  })
   it('is the whole stage when nothing floats over it, or what floats is off the stage', () => {
     expect(clearAreas(400, 300, [])).toEqual([[0, 0, 400, 300]])
     expect(clearAreas(400, 300, [[500, 10, 40, 40], [0, 0, 0, 0]])).toEqual([[0, 0, 400, 300]])
