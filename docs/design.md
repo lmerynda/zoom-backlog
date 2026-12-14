@@ -331,9 +331,12 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   its line), then by tier what waits on it, joined by thin routes (none on a phone, where the cards stand in one
   column). Its **immediate release**, the open items that wait on nothing else open once it is finished, says "Ready if
   finished" with a hollow tick in the done colour; the rest of its downstream keeps a lock in the blocker colour and
-  names what it still waits on. A tally counts them as the brief does ("3 ready at once · 5 still waiting · 8 items
-  downstream, 4 commitments"), and the foot says it in one sentence by team, with Mark done where the item waits on
-  nothing, and Mark done anyway… where it waits (the completion policy below). Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
+  names what it still waits on. A tally states its populations in the brief's words ("3 of 4 near-term commitments ready at
+  once · 4 later roadmap items also wait on it"), and the foot says it in one sentence by team, with Mark done where the item waits on
+  nothing, and Mark done anyway… where it waits (the completion policy below). An item that waits says its open
+  prerequisites as what normally comes first, never "cannot be finished" above a way to finish it anyway; while Mark done
+  anyway… asks, its question replaces the verdict as one bounded reading column (at most 620 px) with its two choices
+  and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
   wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
   slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
   here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
@@ -346,9 +349,11 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   prerequisite is binding. One function, `finishing`, says whether an item can be finished and what finishing it
   releases, and every place that finishes an item asks it: Details (its Edit pane at 200%; a phone's Plan sends you there)
   and What opens up?. An item that waits on nothing open has Mark done. One that waits on open work, in any product, has
-  no Mark done anywhere: only **Mark done anyway…**, which first names the open prerequisites ("Pilot token exchange still
-  waits on Document passkeys and Atlas Payments: Document ledger, all open. Marking it done anyway goes past them; the
-  change log records that you did.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
+  no Mark done anywhere: only **Mark done anyway…**, which first asks one question, the same component and words wherever it is asked
+  (Astra 6.3 review 4, flaw 2): "Two prerequisites are still open. Document passkeys and Document ledger (Atlas
+  Payments) normally come first. If the work is already complete, you can record it now.", then what recording does
+  ("Recording it makes Roll out job scheduler (Atlas Platform Core) ready at once; the change log keeps it as an
+  exception, and Undo reverses it.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
   reason records the override ("Marked "Pilot token exchange" done anyway, while it still waited on …"), so the change
   log and the item's trail show it. After it, every view agrees with the state: the unlock line names the release and
   what the item went past ("Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done

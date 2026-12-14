@@ -6,6 +6,7 @@
 // thin routes. Selecting an item says why it is ready or must wait, with the link as the log recorded it. Mark done
 // makes the forecast real in place: the ticks fill ("Ready now"), the locks stay, attention stays on the released work,
 // and Undo turns it back into a forecast. Nothing is changed until Mark done. Read from core/opens.ts.
+import type { Change } from '../core/types.ts'
 import { depKey, linkRecord, refTo, type Dep, type Deps } from '../core/deps.ts'
 import { horizonName } from '../core/horizon.ts'
 import { hasOpens, openWaiters, opensOf, type Opens, type Stop } from '../core/opens.ts'
@@ -15,7 +16,8 @@ import { dayMonth, saidOf } from '../trail.ts'
 import { h, type Ctx } from './dom.ts'
 import { readingNote, saidStop } from './trail.ts'
 import { leaveScene } from './stage.ts'
-import { finishControl } from './finish.ts'
+import { finishControl, overrideAsk, sendFinish } from './finish.ts'
+import { finishing } from '../core/finish.ts'
 
 /** What the composition needs from the app. */
 export interface OpensHost {
@@ -36,6 +38,8 @@ interface Open {
   picked: string | null
   /** The Mark done this composition sent, for its Undo. */
   done: { pid: string; seq: number } | null
+  /** Mark done anyway… was chosen: the question stands where the verdict was, until it is answered or Escape. */
+  asking: boolean
   /** The focal item was finished at the last reading: a change to finished plays the forecast becoming real. */
   finished: boolean
   root: HTMLElement
@@ -72,20 +76,21 @@ export function opensWords(o: Opens): string {
   const still = waits.length === 1
     ? `${named(home, waits[0].dep)} still waits on ${names(waits[0].stillOn.map(d => named(home, d)))}.`
     : waits.length ? `${Count(waits.length)} more commitments still wait on other work.` : ''
-  const after = [still, later ? `${plural(later, 'later item')} further on ${later === 1 ? 'waits' : 'wait'} too.` : ''].filter(Boolean).join(' ')
+  const after = [still, later ? `${plural(later, 'later roadmap item')} further on ${later === 1 ? 'waits' : 'wait'} too.` : ''].filter(Boolean).join(' ')
   if (o.finished) {
     const lead = o.overrode.length
-      ? `${title} was marked done anyway: ${names(o.overrode.map(d => named(home, d)))} ${o.overrode.length === 1 ? 'is' : 'are'} still open.`
+      ? `${title} was marked done anyway: ${names(o.overrode.map(d => named(home, d)))} ${o.overrode.length === 1 ? 'is' : 'are'} still open. The change log keeps it as an exception.`
       : `${title} is done.`
     if (!ready.length) return [lead, 'Nothing can start yet because of it.', after].filter(Boolean).join(' ')
     return [lead, `${Count(ready.length)} ${ready.length === 1 ? noun : `${noun}s`} can start now, in ${teams}.`, after].filter(Boolean).join(' ')
   }
+  // Open prerequisites are said as what normally comes first, never as "cannot be finished" above a way to finish it
+  // anyway (Astra 6.3 review 4, section 0): the same words as the override's question (ui/finish.ts).
   const first = o.before.filter(s => s.tier === -1).map(s => named(home, s.dep))
-  const lead = first.length ? `${title} cannot be finished yet: it waits on ${names(first)}${first.length > 1 ? ', all of them' : ''}. Once it is,` : `Finishing ${title}`
-  if (!o.after.length) return `${lead}${first.length ? ' nothing else waits on it.' : ' opens nothing: no open work waits on it.'}`
+  const held = first.length ? `${first.length === 1 ? 'One prerequisite is' : `${Count(first.length)} prerequisites are`} still open. ${names(first)} normally ${first.length === 1 ? 'comes' : 'come'} first.` : ''
+  if (!o.after.length) return held ? `${held} Nothing else waits on ${title}.` : `Finishing ${title} opens nothing: no open work waits on it.`
   const what = ready.length ? `${Count(ready.length).toLowerCase()} ${ready.length === 1 ? noun : `${noun}s`}` : 'nothing'
-  const release = first.length ? `${what} ${ready.length > 1 ? 'are' : 'is'} ready at once` : `makes ${what} ready at once`
-  return `${lead} ${release}${ready.length ? `, in ${teams}` : ''}. ${after}`.trim()
+  return [held, `Finishing ${title}${held ? ' then' : ''} makes ${what} ready at once${ready.length ? `, in ${teams}` : ''}.`, after].filter(Boolean).join(' ')
 }
 
 /** How one item stands, in a few words: "Ready if finished", "Ready now", "Still waits on Automate pick lists". */
@@ -181,7 +186,7 @@ export function openOpens(host: OpensHost, d: Dep): boolean {
   else host.stage.append(root)
   document.documentElement.classList.add('opens-open')
   const ro = new ResizeObserver(() => { if (open?.root === root) draw(open) })
-  open = { host, pid: now.st.product.id, id: now.it.id, picked: null, done: null, finished: now.it.status !== 'open', root, scroll, content, lines, foot, ro, back }
+  open = { host, pid: now.st.product.id, id: now.it.id, picked: null, done: null, asking: false, finished: now.it.status !== 'open', root, scroll, content, lines, foot, ro, back }
   fill(open, false)
   ro.observe(content)
   root.querySelector<HTMLElement>('#opens-title')?.focus({ preventScroll: true })
@@ -198,8 +203,9 @@ export function refreshOpens() {
   if (!now) { closeOpens(); return }
   const was = o.finished
   o.finished = now.it.status !== 'open'
-  // Undone or reopened elsewhere: the Undo this composition offered is spent.
+  // Undone or reopened elsewhere: the Undo this composition offered is spent. Finished: nothing is left to ask.
   if (!o.finished) o.done = null
+  else o.asking = false
   fill(o, !was && o.finished)
 }
 
@@ -299,10 +305,7 @@ function fill(o: Open, landing: boolean) {
   const head = h('header', { class: 'opens-head' },
     h('div', { class: 'opens-kicker' }, x.finished ? 'What opened up' : 'What opens up?'),
     h('h2', { id: 'opens-title', tabindex: -1 }, x.finished ? `${focal.it.title} is done` : `If ${focal.it.title} is finished`),
-    h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
-      h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${x.ready.length} ready ${x.finished ? 'now' : 'at once'}`),
-      h('span', { class: 'opens-tally-locked' }, h('span', { 'aria-hidden': 'true' }, lock()), ` ${x.waiting.length} still waiting`),
-      h('span', { class: 'opens-tally-all' }, `${plural(x.after.length, 'item')} downstream, ${plural(x.commitments, 'commitment')}`)))
+    tally(x))
   o.content.replaceChildren(head, ...order.filter(t => t < 0).map(row), focalCard, ...order.filter(t => t > 0).map(row))
   o.root.classList.toggle('finished', x.finished)
   o.root.classList.toggle('picking', !!picked)
@@ -310,6 +313,21 @@ function fill(o: Open, landing: boolean) {
   o.root.dataset.node = itemId(focal.it.id)
   foot(o, x, focal, picked)
   draw(o)
+}
+
+/**
+ * The forecast's populations, each said for what it is (Astra 6.3 review 4, flaw 4): how many of the near-term
+ * commitments downstream are ready at once, then the later roadmap items it also holds, as the brief counts them
+ * ("3 of 4 near-term commitments ready at once · 4 later roadmap items also wait on it").
+ */
+function tally(x: Opens) {
+  const when = x.finished ? 'now' : 'at once'
+  const near = x.after.filter(s => s.commitment).length, nearReady = x.ready.filter(s => s.commitment).length
+  const later = x.after.length - near, laterReady = x.ready.length - nearReady
+  return h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
+    h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)),
+      near ? ` ${nearReady} of ${plural(near, 'near-term commitment')} ready ${when}` : ' No near-term commitment waits on it'),
+    later ? h('span', { class: 'opens-tally-all' }, `${plural(later, 'later roadmap item')} also ${later === 1 ? 'waits' : 'wait'} on it${laterReady ? `, ${laterReady} ready ${when}` : ''}`) : null)
 }
 
 /** The tier the focal item releases: how many are ready, and how many of them still wait on other work. */
@@ -345,13 +363,33 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
   }
   // Mark done as the completion policy allows (core/finish.ts): the forecast becomes what is, in place, with Undo.
   // An item that still waits on open work offers only Mark done anyway, which names what it goes past first.
-  const finish = x.finished ? null : finishControl(ctx, ctx.backlog.deps, focal, c => { if (c && open === o) { o.done = { pid: focal.st.product.id, seq: c.seq }; refreshOpens() } }, 'opens')
+  const done = (c: Change | null) => { if (c && open === o) { o.done = { pid: focal.st.product.id, seq: c.seq }; refreshOpens() } }
+  const f = finishing(ctx.backlog.deps, focal)
+  o.root.classList.toggle('asking', o.asking && f.kind === 'held')
+  // Mark done anyway… asked: one bounded reading column in the verdict's place, its two choices and the way out.
+  if (o.asking && f.kind === 'held') {
+    const q = overrideAsk(focal, f, a => `opens-${a}`, () => sendFinish(ctx, focal, f, true, done), () => opensCancelAsk(), exit)
+    o.foot.replaceChildren(h('div', { class: 'opens-ask' }, q))
+    q.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    return
+  }
+  const finish = x.finished ? null : finishControl(ctx, ctx.backlog.deps, focal, done, 'opens', () => { o.asking = true; fill(o, false) })
   o.foot.replaceChildren(
     h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x)),
     h('div', { class: 'opens-actions' },
       finish,
       x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
       exit))
+}
+
+/** Escape or Keep waiting while Mark done anyway… asks: the verdict again, nothing sent; false when nothing was asked. */
+export function opensCancelAsk(): boolean {
+  if (!open?.asking) return false
+  const o = open
+  o.asking = false
+  fill(o, false)
+  o.foot.querySelector<HTMLElement>('[data-act="opens-done-anyway"]')?.focus({ preventScroll: true })
+  return true
 }
 
 /** The thin routes between the cards, drawn from where the layout put them; none where cards stand in one column. */

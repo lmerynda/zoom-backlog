@@ -40,7 +40,7 @@ import { StoryView } from './ui/story.ts'
 import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
-import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
+import { closeOpens, openOpens, opensCancelAsk, opensOn, refreshOpens } from './ui/opens.ts'
 import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
@@ -3677,7 +3677,8 @@ class App implements Ctx {
       // The route Follow blockers laid out goes, the view returning to where it was opened; then what is kept lit, each
       // before the selection or the place.
       else if (closeFollow()) { /* exited */ }
-      // What opens up? goes; the map under it never moved.
+      // Mark done anyway… asking in What opens up? is answered Keep waiting first; then What opens up? goes, the map under it never moved.
+      else if (opensCancelAsk()) { /* the verdict again */ }
       else if (closeOpens()) { /* put away */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
