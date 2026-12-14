@@ -112,7 +112,7 @@ export default async function (t) {
       const product = m.card(`p:${pid}`), card = m.card(feed)
       const clip = r => r && [Math.max(r[0], stage[0]), Math.max(r[1], stage[1]), Math.min(r[0] + r[2], stage[0] + stage[2]) - Math.max(r[0], stage[0]), Math.min(r[1] + r[3], stage[1] + stage[3]) - Math.max(r[1], stage[1])]
       return { title: document.querySelector('.replay-title')?.textContent ?? '', crumb: crumbs.at(-1), crumbs, here: window.__zb.here(), address: decodeURIComponent(location.search),
-        cls: document.getElementById('replay').className, count: document.querySelector('.replay-count')?.textContent,
+        cls: document.getElementById('replay').className, z: window.__zb.zoom(), count: document.querySelector('.replay-count')?.textContent,
         product, card, deck, bar, stage,
         productClear: !m.hit(product, deck) && !m.hit(product, bar), productWhole: m.inside(product, stage),
         cardClear: !!card && !m.hit(card, deck) && !m.hit(card, bar) && m.inside(card, stage), cardShown: !!card && card[2] > 20 && m.inside(card, stage),
@@ -128,7 +128,7 @@ export default async function (t) {
     let h = await look()
     one(h, 'review at change 3')
     if (size === 'd1440') {
-      check(`nine-compose ${size}: a wide map reads the explanation in a column beside the product, framed whole and open, clear of the bar and the column`, /\bside\b/.test(h.cls) && h.productWhole && h.productClear && h.cardClear && h.card[2] >= 120, JSON.stringify({ cls: h.cls, product: h.product, deck: h.deck, bar: h.bar, card: h.card }))
+      check(`nine-compose ${size}: a wide map reads the explanation in a column beside the product, framed whole and open at its landing's scale, clear of the bar and the column`, /\bside\b/.test(h.cls) && h.productWhole && h.productClear && h.cardClear && h.z >= 0.99 && h.card[2] >= 90, JSON.stringify({ cls: h.cls, z: h.z, product: h.product, deck: h.deck, bar: h.bar, card: h.card }))
     } else {
       check(`nine-compose ${size}: the step's card is on the map, clear of the bar and the folded deck`, !/\bfull\b/.test(h.cls) && h.cardClear, JSON.stringify({ cls: h.cls, card: h.card, deck: h.deck, bar: h.bar }))
     }

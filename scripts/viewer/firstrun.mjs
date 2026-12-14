@@ -105,7 +105,7 @@ export default async function (t) {
 
     // ---- Compare: a second product pinned beneath, one calendar; Exit returns to the same view
     p = await fresh(size, '?in=p:harbor')
-    await sheet(p, size)
+    await sheet(p, size); await t.settle(p)
     const before = await p.evaluate(() => window.__zb.view())
     await tap(p, size, p.locator('#details [data-act="compare"]'))
     await p.waitForSelector('#compare', { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(400)
