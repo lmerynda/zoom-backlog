@@ -5,20 +5,21 @@
 // History, where in it the map stands and Return to live; a compact deck over its foot says the step's change in one line,
 // unfolds to its reasoning and the words it cites, and holds the transport and the playhead. The live inspector, the
 // change log and every global action are out of reach meanwhile; the one live act left, a step's Undo, says it acts on
-// the live plan. A phone and 200% start with the reasoning folded, so the map keeps its room. Under reduced motion
-// nothing travels: Play steps through, slower, each card marked where it landed.
+// the live plan. Under reduced motion nothing travels: Play steps through, slower, each card marked where it landed.
+// The map keeps its room (Astra 6.3 review 3, rank 8, flaws 8 and 9): the product replayed is the place throughout,
+// framed whole in the room the bar and the deck leave, never a neighbour; a wide map reads the explanation in a column
+// beside it, a phone and 200% read it as a page of its own with Map to go back, so it never lies over the map it explains.
 // State is a fold of the log (core/fold.ts): every frame of a replay is the product exactly as the log stood then.
 import type { Change, Evidence, ProductId, ProductState } from '../core/types.ts'
-import { horizonName } from '../core/horizon.ts'
 import { itemId } from '../model.ts'
 import { cardsTouched, headline, undoWords } from './changes.ts'
 import { h, when } from './dom.ts'
-import { factsOf, plusLine, rewindSummary, statesBefore, summarize, undoEffect, type Replay } from './passes.ts'
+import { plusLine, rewindSummary, statesBefore, summarize, undoEffect, type Replay } from './passes.ts'
 import { enterScene, leaveScene } from './stage.ts'
 import { Deps } from '../core/deps.ts'
 
-/** Where height or width is scarce (a phone, 200%): the step's reasoning starts folded. */
-const SMALL = '(max-width: 699px), (max-height: 599px)'
+/** A map wide and tall enough to read the explanation in a column beside it (stage px); smaller maps give it a page. */
+export const SIDE_W = 1000, SIDE_H = 600
 
 /** What the replay needs from the page. */
 export interface ReplayHost {
@@ -33,12 +34,15 @@ export interface ReplayHost {
    * their cards are marked as they land; resolves once it is drawn.
    */
   show(pid: ProductId, st: ProductState | null, changes: Change[], was: ProductState | null): Promise<void>
-  /** Goes to the product, whole, as the place. */
-  goProduct(pid: ProductId): void
+  /**
+   * Keeps product `pid` the place: the view goes to it as going into it lands, in the room the scene leaves, when it is not
+   * the place or `always`; resolves once the view rests.
+   */
+  place(pid: ProductId, always: boolean): Promise<void>
   /** The card's drawn rect on screen now (itself or the card holding it at this zoom), or null. */
   rectOf(node: string): [number, number, number, number] | null
-  /** Pans the map the least way that brings `rect` (screen px) whole onto it between `top` and `foot` px. */
-  reveal(rect: [number, number, number, number], top: number, foot: number): void
+  /** Pans the map the least way that brings `rect` (stage px) whole into `room` (stage px: x, y, w, h). */
+  reveal(rect: [number, number, number, number], room: [number, number, number, number]): void
   /** The words evidence `ev` cites, as the trail's quote (a click opens the reader at its line), or null. */
   quote(pid: ProductId, ev: Evidence[]): HTMLElement | null
   undo(pid: ProductId, seq: number): Promise<void>
@@ -75,7 +79,7 @@ export function evidenceOf(c: Change): Evidence[] {
   return []
 }
 
-/** The node a change's callout stands beside: the first item card it touched, else the first card at all. */
+/** The card a change is about: the first item card it touched, else the first card at all. */
 const nodeOf = (pid: string, c: Change) => {
   for (const op of c.ops) if (op.op === 'item.create') return itemId(op.item.id); else if (op.op === 'item.update') return itemId(op.id)
   return cardsTouched(pid, [c])[0] ?? null
@@ -85,7 +89,6 @@ export class ReplayDeck {
   /** The scene's two parts: its bar over the map's top (what, where in it, the way back) and its deck over the foot. */
   private bar: HTMLElement
   private el: HTMLElement
-  private callout: HTMLElement
   private r: Replay | null = null
   private rewind = false
   /** The step shown: 0 the product before, k after the k-th change. */
@@ -94,8 +97,7 @@ export class ReplayDeck {
   private want = 0
   private drawing = false
   private playing = 0
-  private raf = 0
-  /** Whether the step's reasoning and evidence are unfolded (a phone and 200% start folded: the map keeps its room). */
+  /** Whether the step's reasoning and evidence are unfolded: beside the map where it is wide, else as a page over it. */
   private more = true
   private onKey = (e: KeyboardEvent) => {
     if (!this.r || (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable], #reader') && e.key !== 'Escape') return
@@ -115,33 +117,36 @@ export class ReplayDeck {
     this.host = host
     this.el = h('section', { id: 'replay', class: 'float', 'aria-label': 'History: the change and its evidence', hidden: true })
     this.bar = h('div', { id: 'replay-bar', class: 'float', role: 'region', 'aria-label': 'History', hidden: true })
-    this.callout = h('div', { class: 'replay-callout', 'aria-hidden': 'true', hidden: true })
-    host.stage.append(this.callout, this.bar, this.el)
+    host.stage.append(this.bar, this.el)
   }
 
   get active() { return !!this.r }
 
-  /** The scene's parts on the stage, for the map's fits to leave clear. */
-  get parts(): HTMLElement[] { return [this.bar, this.el] }
+  /** The scene's parts on the stage, for the map's fits to leave clear; a page over the whole map hides it, it does not shrink it. */
+  get parts(): HTMLElement[] { return this.full ? [this.bar] : [this.bar, this.el] }
+
+  /** Whether the map is wide enough for the explanation in a column beside it. */
+  private get wide() { return this.host.stage.clientWidth >= SIDE_W && this.host.stage.clientHeight >= SIDE_H }
+  /** The explanation unfolded as a page over the map (a phone, 200%). */
+  private get full() { return !!this.r && this.more && !this.wide }
 
   /** Starts a replay: history takes the map (ui/stage.ts), which goes to the product as it stood before the first change. */
   async start(r: Replay, rewind = false) {
     if (this.r) await this.exit(false)
     if (!r.steps.length) return
     this.r = r; this.rewind = rewind; this.at = 0; this.want = 0
-    this.more = !matchMedia(SMALL).matches
+    this.more = this.wide
     enterScene('review', () => void this.exit(false))
     addEventListener('keydown', this.onKey, true)
     this.render()
     this.bar.hidden = false
     this.el.hidden = false
-    this.host.goProduct(r.productId)
     await this.host.show(r.productId, r.before, [], null)
     this.render()
+    await this.keep(null, true)
     this.el.querySelector<HTMLElement>('[data-act="play"]')?.focus({ preventScroll: true })
-    this.follow()
-    // A rewind plays at once: it is the thing asked for. A pass's review waits on its first step.
-    if (rewind) this.play()
+    // A rewind plays at once: it is the thing asked for, unless a step was asked for while it opened. A pass's review waits on its first step.
+    if (rewind && this.r === r && this.want === 0) this.play()
   }
 
   /** Back to the live map, where history was opened from (`restore`), else where the scene that replaced it decides. */
@@ -150,9 +155,9 @@ export class ReplayDeck {
     const pid = this.r.productId
     this.stop()
     this.r = null
-    cancelAnimationFrame(this.raf); this.raf = 0
     removeEventListener('keydown', this.onKey, true)
-    this.el.hidden = true; this.bar.hidden = true; this.callout.hidden = true
+    this.el.hidden = true; this.bar.hidden = true
+    this.el.classList.remove('side', 'full'); this.bar.classList.remove('side'); this.el.style.top = ''
     await this.host.show(pid, null, [], null)
     leaveScene('review', restore)
   }
@@ -177,10 +182,7 @@ export class ReplayDeck {
         await this.host.show(this.r.productId, this.stateAt(k), step, was)
         this.at = k
         this.render()
-        // A step whose card is off the map (a phone shows one column) pans to it, clear of the bar and the deck; the
-        // camera stays otherwise.
-        const node = step[0] ? nodeOf(this.r.productId, step[0]) : null, rect = node ? this.host.rectOf(node) : null
-        if (rect) this.host.reveal(rect, this.bar.offsetTop + this.bar.offsetHeight + 8, this.host.stage.clientHeight - this.el.offsetHeight - 16)
+        await this.keep(step[0] ? nodeOf(this.r.productId, step[0]) : null, false)
       }
     } finally { this.drawing = false }
   }
@@ -202,28 +204,34 @@ export class ReplayDeck {
   private stop() { clearTimeout(this.playing); this.playing = 0; if (this.r) this.render() }
   private toggle() { if (this.playing) this.stop(); else this.play() }
 
-  /** Places the step's reason beside the card it changed, each frame, while the replay is on, between the bar and the deck. */
-  private follow() {
-    const place = () => {
-      this.raf = 0
-      if (!this.r) return
-      const c = this.at > 0 ? this.r.steps[this.at - 1].change : null, node = c ? nodeOf(this.r.productId, c) : null
-      const rect = node ? this.host.rectOf(node) : null, stage = this.host.stage.getBoundingClientRect()
-      if (!c || !rect || rect[2] < 8) this.callout.hidden = true
-      else {
-        this.callout.hidden = false
-        const w = this.callout.offsetWidth, hh = this.callout.offsetHeight, foot = stage.height - this.el.offsetHeight - 20, top = this.bar.offsetTop + this.bar.offsetHeight + 8
-        // Right of the card, else left of it, else under it, else over it: wherever it is whole on the map between the bar
-        // and the deck and off the card it explains. Where none is (a phone's card spans the map), the deck alone says it.
-        const clampY = (y: number) => Math.min(Math.max(top, y), foot - hh), clampX = (x: number) => Math.min(Math.max(8, x), stage.width - w - 8)
-        const spot = [[rect[0] + rect[2] + 10, clampY(rect[1])], [rect[0] - w - 10, clampY(rect[1])], [clampX(rect[0]), rect[1] + rect[3] + 8], [clampX(rect[0]), rect[1] - hh - 8]]
-          .find(([x, y]) => x >= 8 && x + w <= stage.width - 8 && y >= top && y + hh <= foot && (x + w <= rect[0] || x >= rect[0] + rect[2] || y + hh <= rect[1] || y >= rect[1] + rect[3]))
-        if (!spot) this.callout.hidden = true
-        else this.callout.style.transform = `translate(${Math.round(spot[0])}px, ${Math.round(spot[1])}px)`
-      }
-      this.raf = requestAnimationFrame(place)
-    }
-    this.raf = requestAnimationFrame(place)
+  /**
+   * The map's room: the stage left of the column (wide), else between the bar and the deck at its foot (stage px).
+   */
+  private room(): [number, number, number, number] {
+    const s = this.host.stage, top = this.bar.offsetTop + this.bar.offsetHeight + 8
+    if (this.el.classList.contains('side')) return [8, top, Math.max(0, this.el.offsetLeft - 16), s.clientHeight - top - 8]
+    return [8, top, s.clientWidth - 16, Math.max(0, this.el.offsetTop - 8 - top)]
+  }
+
+  /**
+   * The product stays the place, framed whole where the map is wide (its card is then whole too); where the map shows a
+   * part of it (a phone, 200%) it is framed again only once it stopped being the place, and the step's card `node` is
+   * brought into the room by the least pan. Nothing moves while the explanation is a page over the map.
+   */
+  private async keep(node: string | null, always: boolean) {
+    if (!this.r || this.full) return
+    await this.host.place(this.r.productId, always || this.wide)
+    const rect = node && !this.wide ? this.host.rectOf(node) : null
+    if (rect && this.r) this.host.reveal(rect, this.room())
+  }
+
+  /** Why, Less and Map: the explanation unfolds beside the map or as a page over it, and folds back to the deck's line. */
+  private fold() {
+    this.more = !this.more
+    this.render()
+    const c = this.at > 0 && this.r ? this.r.steps[this.at - 1].change : null
+    void this.keep(c && this.r ? nodeOf(this.r.productId, c) : null, true)
+    this.el.querySelector<HTMLElement>('[data-act="replay-why"]')?.focus({ preventScroll: true })
   }
 
   /**
@@ -249,6 +257,8 @@ export class ReplayDeck {
     const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }, ...r.steps.map((s, j) => h('span', { class: `tick ${s.change.actor}${j < k ? ' past' : ''}${j === k - 1 ? ' now' : ''}${live.changes.find(x => x.seq === s.change.seq)?.undoneBy != null ? ' undone' : ''}`, style: `left:${n === 1 ? 50 : (j / (n - 1)) * 100}%` })))
     const end = k === n
     const name = r.title.split(':')[0]
+    const side = this.wide && this.more, full = this.full
+    this.el.classList.toggle('side', side); this.el.classList.toggle('full', full); this.bar.classList.toggle('side', side)
     this.bar.replaceChildren(
       h('span', { class: 'replay-tag' }, h('span', { class: 'replay-clock', 'aria-hidden': 'true' }), this.rewind ? 'History · the week' : 'History'),
       h('b', { class: 'replay-title' }, r.title),
@@ -269,7 +279,7 @@ export class ReplayDeck {
     this.el.replaceChildren(
       c && lc ? h('div', { class: 'replay-step' },
         h('p', { class: 'replay-reason' }, h('span', { class: `actor ${c.actor}` }, c.actor === 'groomer' ? 'Groomer' : 'You'), ' ', h('span', { class: 'replay-head-words' }, headline(c, live)), h('span', { class: 'muted' }, ` #${c.seq}, ${when(c.at)}`)),
-        h('button', { type: 'button', class: 'quiet small replay-why', 'data-act': 'replay-why', 'aria-expanded': String(this.more), 'aria-controls': 'replay-more', onclick: () => { this.more = !this.more; this.render() } }, this.more ? 'Less' : 'Why'))
+        h('button', { type: 'button', class: 'quiet small replay-why', 'data-act': 'replay-why', 'aria-expanded': String(this.more), 'aria-controls': 'replay-more', title: full ? 'Back to the map' : this.more ? 'Fold the explanation to one line' : 'Why: what it did, its reasoning and the words it cites', onclick: () => this.fold() }, full ? 'Map' : this.more ? 'Less' : 'Why'))
         : h('p', { class: 'replay-step muted' }, `${name} as it stood before ${this.rewind ? 'the week' : 'the pass'}. Play, step or drag the playhead.`),
       detail ?? '',
       h('div', { class: 'transport' },
@@ -281,10 +291,8 @@ export class ReplayDeck {
         h('div', { class: 'scrub' }, ticks, range)))
     const play = this.el.querySelector<HTMLElement>('[data-act="play"]')
     play?.classList.toggle('on', !!this.playing)
-    // The callout beside the card: the change's reason, and where the card went.
-    this.callout.replaceChildren(...(c && pl ? [h('b', null, pl.label), h('span', null, c.reason)] : []))
-    const moved = c?.ops.flatMap(op => factsOf(op, live)).find(f => f.k === 'move')
-    if (moved && moved.k === 'move') this.callout.append(h('span', { class: 'to' }, `now in ${horizonName(moved.to)}`))
+    // The column and the page start under the bar.
+    this.el.style.top = side || full ? `${this.bar.offsetTop + this.bar.offsetHeight + 8}px` : ''
   }
 
   /** The closing summary: a pass's editorial lines, or a rewind's finished work, new commitments and what is outstanding. */

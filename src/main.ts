@@ -204,11 +204,21 @@ class App implements Ctx {
       states: () => this.model.states.values(),
       graph: () => this.model.deps,
       show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
-      goProduct: pid => this.fly(productNodeId(pid)),
+      place: async (pid, always) => {
+        // History names one product: the one replayed is the place, landed as going into it lands (its read layout first,
+        // whole in the room the bar and the deck leave: overlays holds the scene's parts), no step in Back.
+        const id = productNodeId(pid)
+        if (this.backlog.tree.byId.has(id) && (always || this.productHere() !== pid)) {
+          this.ensureFor(this.backlog.tree.byId.get(id)!)
+          const i = this.backlog.tree.byId.get(id)
+          if (i != null) { const { node } = this.landing(i); this.aimAt(node, this.landed(node)) }
+        }
+        for (let n = 0; this.cam.flying && n < 120; n++) await new Promise(r => requestAnimationFrame(r))
+      },
       rectOf: node => this.marks.rectOf(node),
-      reveal: (r, top, foot) => {
-        // The least pan, at this zoom, that brings the step's card whole onto the map between the history bar and the deck.
-        const [dx, dy] = coverPan([r[0], r[1] - top, r[2], r[3]], this.cam.w, foot - top), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
+      reveal: (r, [x, y, w, h]) => {
+        // The least pan, at this zoom, that brings the step's card whole into the map's room.
+        const [dx, dy] = coverPan([r[0] - x, r[1] - y, r[2], r[3]], w, h), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
         if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([cx - dx / z, cy - dy / z, z])
       },
       quote: (pid, ev) => { const st = this.model.states.get(pid), said = st ? saidOf(st.sources, ev).at(-1) : undefined; return said ? saidStop(this, pid, said, { 'data-act': 'replay-evidence' }) : null },
@@ -610,7 +620,8 @@ class App implements Ctx {
    */
   private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null; desk: DeskArea | null } {
     const s = this.stageEl.getBoundingClientRect()
-    const areas = clearAreas(s.width, s.height, this.overlays())
+    // The live map's overlays, never history's bar and deck: a replay shows the map laid out as live, its fits leaving the scene clear.
+    const areas = clearAreas(s.width, s.height, this.overlays([$('minimap'), $('zoomctl'), this.dock]))
     const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
     // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
     const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)

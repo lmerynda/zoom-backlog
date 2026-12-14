@@ -334,16 +334,24 @@ card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under 
 end and holds.
 
 Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
-order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
-a callout beside the changed card where one fits clear of it, between the bar and the deck. History is a scene of its
+order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), the deck saying each
+step's change (no callout lies over the map: it covered the cards beside the one it named). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
 what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
-what, when) and, unfolded (Why; folded at first on a phone and at 200%, so the map keeps its room), what it did, the
+what, when) and, unfolded (Why), what it did, the
 groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
 "in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
-play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The map's fits and a step's pan
-leave the bar and the deck clear. Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
+play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The explanation never lies over
+the map it explains (Astra 6.3 review 3, rank 8, flaws 8 and 9): on a map at least 1000 × 600 px it unfolds at once as a
+column docked at the stage's right, its full height (the bar a band across the map to it), transport at its foot, the summaries in it; elsewhere (a phone, 200%) it
+starts folded to the deck's line, and Why opens it as a page of its own over the whole map under the bar, with Map to
+fold it back. The product replayed is the place throughout, whatever its size at each step: on a wide map it is framed
+whole (as going into it lands, in the live map's layout: the scene's parts never lay the map out again) in the room the bar
+and the deck leave after every step and fold; on
+a narrow one it is framed again once it stopped being the place, and a step's card off the map is brought in by the
+least pan. So the history bar's heading, the crumbs and the address name the same product, never a neighbour (the
+sample beside it once took the crumbs). Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
 every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
 change to the product in the last 7 days and ends in a short sequence (Astra 6.3 review 2, rank 16): what the week
 finished, what it committed to This week and This month, what became possible (commitments that waited on open work

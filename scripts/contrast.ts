@@ -158,7 +158,7 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   // Plan: a solid page; a neighbour's tile
   words('Plan\'s page', solid, ['text', 'title', 'dim', 'warn', 'quote'])
   words('a neighbour\'s tile in Plan', over(backgroundOf(plan, '.plan-tile'), solid), ['title'])
-  // A groom pass: its card in the log, the changes under it, a word as it lands; the deck replaying it; its callout
+  // A groom pass: its card in the log, the changes under it, a word as it lands; the deck replaying it, and its page
   const pass = over(backgroundOf(replay, 'li.pass'), ground)
   words('a pass card', pass, ['text', 'title', 'dim', 'warn'])
   words('a change in a pass card', over(backgroundOf(replay, 'ol.pass-changes .change'), pass))
@@ -166,7 +166,7 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   const deck = over(backgroundOf(replay, '#replay'), stage)
   words('the replay deck', deck, ['text', 'title', 'dim', 'month'])
   words('the replay deck\'s summary', over(backgroundOf(replay, '.replay-sum'), deck))
-  words('a replay callout', over(backgroundOf(replay, '.replay-callout'), stage), ['text', 'title'])
+  words('the replay\'s explanation page', over(backgroundOf(replay, '#replay.full'), stage), ['text', 'title', 'dim', 'month'])
   for (const t of ['week', 'month', 'quarter', 'later', 'done']) {
     const ghost = over(colorMix(over(c(t), 0), 0.16, replay.match(/\.ghost \{[^}]*color-mix\(in srgb, var\(--to\) 16%, (rgba\([^)]*\))\)/)![1]).color, stage)
     add(`a moving card's name over the stage (going to ${t})`, c('title'), ghost, 4.5)
