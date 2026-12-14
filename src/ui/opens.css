@@ -127,16 +127,34 @@
 }
 /* 200%: height is the scarce thing. A compact head, smaller cards, one line of foot where it fits. */
 /*
- * Where the window cannot hold the item and its release together (a phone, a short window at 200%), the answer comes
- * first: what finishing it releases right under the tally, then the item itself with its quote, then what it waits on.
- * The routes would run upwards in that order, so they are not drawn; each card says its fate in words.
+ * Where the window cannot hold the item and its release together (a phone, a short window at 200%), one column of
+ * reading in the order of the investigation (Astra 6.3 review 4, flaw 9): under the heading the item and the sentence
+ * that justified it, with what it still waits on; then the work it waits on; then what finishing it releases; then the
+ * verdict, closing the page rather than standing over it. The foot is only the actions. A picked card's reason opens
+ * under it (opens.ts reason). The routes would run upwards in that order, so they are not drawn; each card says its
+ * fate in words.
  */
 @media (max-width: 699px), (max-height: 599px) {
   .opens-content > .opens-head { order: 0; }
-  .opens-content > .opens-tier { order: 1; }
-  .opens-content > .opens-focal { order: 2; }
-  .opens-content > .opens-tier[data-tier^="-"] { order: 3; }
+  .opens-content > .opens-focal { order: 1; }
+  .opens-content > .opens-tier[data-tier^="-"] { order: 2; }
+  .opens-content > .opens-tier:not([data-tier^="-"]) { order: 3; }
+  .opens-content > .opens-verdict { order: 4; }
   .opens-lines { display: none; }
+  .opens-focal { gap: 5px; padding: 11px 13px 12px; }
+  .opens-focal-title { font-size: 17px; }
+  .opens-content > .opens-verdict { justify-self: stretch; max-width: 60ch; margin: 0 auto; padding: 12px 2px 0; border-top: 1px solid var(--line); color: var(--text); font-size: 13.5px; }
+  .opens-foot { justify-content: flex-end; }
+  .opens-reason { box-sizing: border-box; width: 100%; max-width: 640px; display: grid; gap: 10px; padding: 11px 13px 12px; border-radius: 12px;
+    background: var(--raised); border: 1px solid rgba(238, 243, 250, 0.4); animation: opens-rise 220ms ease-out both; }
+  .opens-reason .opens-actions { justify-content: flex-start; max-width: none; }
+  /* The card right above names the item and its team: under it the reason starts with why, its name kept for a reader. */
+  .opens-reason .opens-why-top { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .opens-reason .opens-actions button { flex: 0 1 auto; min-height: 36px; }
+  .opens-row > .opens-reason { margin-top: -4px; }
+}
+@media (max-width: 699px) {
+  .opens-reason .opens-actions button { flex: 1 1 auto; min-height: 44px; }
 }
 @media (min-width: 700px) and (max-height: 599px) {
   .opens-scroll { padding: 12px 16px 16px; }

@@ -286,8 +286,14 @@ function shownNode(ctx: PlanCtx): NodeData | null {
   return i != null ? ctx.backlog.data[i] : null
 }
 
-/** Ctx for what Plan reuses from Details (the brief's rows): its way to a card is Plan's, which keeps focus in Plan. */
-const asPlan = (ctx: PlanCtx): PlanCtx => Object.create(ctx, { fly: { value: (id: string) => ctx.planGo(id) } })
+/**
+ * Ctx for what Plan reuses from Details (the brief's rows): its way to a card is Plan's, which keeps focus in Plan.
+ * Everything else is the app itself, what its methods write included: an object made on the app (Object.create) took
+ * those writes as its own, so a reader opened from Plan wrote its line where the app's history never read it, and a
+ * phone's Back from Maya's commitment found the forecast without line 6 (Astra 6.3 review 4, flaw 1).
+ */
+export const asPlan = <T extends Pick<PlanCtx, 'planGo'>>(ctx: T): T =>
+  new Proxy(ctx, { get: (t, k, r) => (k === 'fly' ? (id: string) => t.planGo(id) : Reflect.get(t, k, r)) })
 
 /** The column beside the one Plan shows, `dir` 1 the next in time and -1 the one before: a swipe's way. Null where there is none. */
 export function besideColumn(ctx: PlanCtx, d: NodeData | null, dir: 1 | -1): string | null {

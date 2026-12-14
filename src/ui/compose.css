@@ -31,6 +31,16 @@
   .bb-rows { margin-top: 10px; }
   .bb-head { font-size: 20px; }
 }
+/* 200%: the recommendation and its invitation on one band over the map; its other rows are in Details. */
+#brief-band.compact { padding: 8px 18px 16px; }
+#brief-band.compact::after { left: 18px; right: 18px; bottom: 7px; }
+#brief-band.compact .bb-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 16px; }
+#brief-band.compact .bb-day { display: none; }
+#brief-band.compact .bb-head { grid-column: 1; margin: 0; font-size: 14px; line-height: 1.3; }
+#brief-band.compact .bb-basis { grid-column: 1; margin: 0; font-size: 12px; line-height: 1.35; }
+#brief-band.compact .bb-follow { grid-column: 2; grid-row: 1 / span 2; padding: 5px 12px; }
+/* A pane over the 200% map (Details, Changes) covers the band: it is out of reach there, not a control under the page. */
+:root[data-pane]:not([data-pane="map"]) #brief-band.compact { visibility: hidden; }
 
 /*
  * A phone's Plan names where it is in its own title, and Back and Map in the bottom bar step out: the crumbs row over it

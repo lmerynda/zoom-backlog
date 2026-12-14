@@ -28,7 +28,7 @@ import { saidStop } from './ui/trail.ts'
 import { inHistory, leaveScene, enterScene, onScene, sceneNow, speak, stageHost, voice } from './ui/stage.ts'
 import { footprintLit, lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { SearchBox, type SearchHost } from './ui/search.ts'
-import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
+import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, ZOOMED, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
 import { renderPlan, wirePlan } from './ui/plan.ts'
 import { Teacher } from './ui/teach.ts'
 import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
@@ -41,7 +41,8 @@ import { ItemPage } from './ui/itempage.ts'
 import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
-import { closeOpens, openOpens, opensCancelAsk, opensOn, refreshOpens } from './ui/opens.ts'
+import { closeOpens, openOpens, opensCancelAsk, opensOn, opensPick, refreshOpens } from './ui/opens.ts'
+import { anchorOf, scrollToAnchor } from './ui/anchor.ts'
 import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
@@ -928,6 +929,9 @@ class App implements Ctx {
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
+    // A card chosen on a route up (a forecast's card, a stop) is part of its entry's investigation as soon as it is chosen,
+    // so leaving by any way (its Exit too, which puts the route away first) finds it again (zoom/places.ts note).
+    if (sceneNow() === 'route' && !this.restoring) this.places.note(inquiryNow(this.inq))
   }
 
   compare(pid: ProductId) { this.comparing.show(pid) }
@@ -1067,6 +1071,16 @@ class App implements Ctx {
     population: () => populationShown() ?? rowOpenNow(),
     // A desktop reads them in the inspector; a phone and 200% in Details' risk row, open in place.
     setPopulation: kind => { if (matchMedia(DESK).matches) app.population(kind); else { setRowOpen(kind); app.refreshPanels() } },
+    pick: node => { if (opensOn()) opensPick(node); else app.select(node, false, false, false) },
+    sheet: () => { const s = sheetState(); return matchMedia(PHONE).matches && s.open && s.snap !== 'peek' ? s.snap : null },
+    setSheet: snap => snapSheet(snap ?? 'peek'),
+    // Details is read in a phone's open sheet, a 200% Details pane or a desktop's inspector: where it is out of sight, nowhere.
+    anchor: () => {
+      const panel = $('panel-details'), phone = matchMedia(PHONE).matches
+      const seen = phone ? sheetState().open && pane() !== 'plan' : matchMedia(ZOOMED).matches ? ['details', 'evidence', 'edit'].includes(pane()) : inspectorShown()
+      return seen && panel.clientHeight > 40 ? anchorOf(panel) : null
+    },
+    anchorTo: a => scrollToAnchor($('panel-details'), a),
   }))(this)
 
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
@@ -1567,9 +1581,13 @@ class App implements Ctx {
     if (!shown) leaveScene('route')
   }
 
-  /** A route drawn: its entry keeps it as it is, for Back and Forward to return to (zoom/places.ts note). */
+  /**
+   * A route drawn: its entry keeps it as it is, for Back and Forward to return to (zoom/places.ts note). One put back by
+   * Back or Forward is that entry's kept investigation already, its picked card still to come: noting it bare would lose
+   * the card for the next return (Exit, then Forward, after a Back and Forward over the forecast).
+   */
   private routeShown(shown: boolean) {
-    if (shown) this.places.note(inquiryNow(this.inq))
+    if (shown && !this.restoring) this.places.note(inquiryNow(this.inq))
     return shown
   }
 

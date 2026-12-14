@@ -170,11 +170,11 @@ export default async function (t) {
       await press(p, size, p.locator('[data-act="follow-across"]')); await rest(p, 1000)
       const across = await state(p)
       const front = await p.evaluate(() => {
-        const b = document.querySelector('[data-act="opens-exit"]')?.getBoundingClientRect(), v = document.querySelector('[data-act="opens-verdict"]')?.getBoundingClientRect()
+        const b = document.querySelector('[data-act="opens-exit"]')?.getBoundingClientRect(), v = document.querySelector('#opens-title')?.getBoundingClientRect()
         const top = r => { if (!r || !r.width) return false; const el = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 10)); return !!el?.closest('#opens') }
-        return { exit: top(b), verdict: top(v) }
+        return { exit: top(b), heading: top(v) }
       })
-      check(`nine-continuity ${size} across: the composition across teams is in front, its Exit and verdict pressable`, across.opens?.node === PILOT && across.scene === 'route' && across.pane === 'map' && front.exit && front.verdict, JSON.stringify({ across, front }))
+      check(`nine-continuity ${size} across: the composition across teams is in front, its Exit and heading on top`, across.opens?.node === PILOT && across.scene === 'route' && across.pane === 'map' && front.exit && front.heading, JSON.stringify({ across, front }))
       await shot(p, size, 'across')
       await press(p, size, p.locator('[data-act="opens-exit"]')); await rest(p)
       const out = await state(p)

@@ -77,9 +77,13 @@
 - **Investigation step**: a go-to that follows a reference rather than the map's nesting: a link's chip or row, a
   citation's Open on map, a route's destination, a search pick, a brief row or a blocked commitment; opening a route
   is one too, its destination the route itself. It keeps the **investigation** it left (the place and
-  selection, the route or forecast up, the reader's line, the pane in front, the blocked commitments open) on the history entry it leaves: one Back
+  selection, the route or forecast up and the card chosen on it, the reader's line, the pane in front, the blocked
+  commitments open, a phone sheet's height and the **reading anchor** in Details) on the history entry it leaves: one Back
   returns to all of it, Back named for it meanwhile ("Back to Design slotting preview"), and one Forward returns to where
   the step went (`src/zoom/places.ts`, `src/ui/inquiry.ts`). Moving about the map itself (going in, out, across) is
   **travel**, and Back climbs.
+- **Reading anchor**: where a scrolled reading surface was being read, as an object rather than an offset: the first
+  row, step or section in sight at its top and how far below the top it stood (`src/ui/anchor.ts`). Returning to an
+  investigation puts it back there.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view
   rests, a selection outside the place's column (or product) is let go, and the address is written from both.

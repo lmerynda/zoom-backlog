@@ -151,7 +151,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    On a desktop the brief is the head of the map, not a panel: the **brief band** (`ui/briefband.ts`) runs across the
    top of the portfolio, its headline and Follow the dependency on its left, its rows on its right, and the portfolio's
    fit leaves its room, so no product lies under it; it steps aside when the view goes into a product. Details then lists
-   the products. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
+   the products. At 200% the band is one statement, the headline and Follow the dependency, so the opening map's
+   consequence marks come with the recommendation they belong to (Astra 6.3 review 4, flaw 9); its rows stay in
+   Details. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
    derived only from the backlogs, every count read from the one dependency graph (Astra 6.3 review 2, flaw 10). A
    commitment (a **near-term commitment**) is an open This week or This month item. Its headline, under "Frees the most
    near-term work" (never "Best move today": the ranking knows release, not value or urgency; Astra 6.3 review 4, flaw
@@ -378,7 +380,11 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
   wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
   slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
-  here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
+  here and Show on map, and Exit stays in the foot. Where the window cannot hold the item and its release together (a
+  phone, 200%), the composition is one column read in the order of the investigation (Astra 6.3 review 4, flaw 9):
+  under the heading the item with its sentence and what it still waits on, then that work, then the release; the foot
+  is only Mark done and Exit, the reason for a selected card opens under the card, and the one-sentence verdict closes
+  the page. Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
   ("Ready now"), the locks stay, the map does not fly to Done and the disappearing lock does not play over it; Undo in
   the foot turns it back into a forecast. Any live change reads it again where it is. Escape, O again or Exit puts it
   away, back to the view, sheet and pane it was opened over: it is a route scene (`src/ui/stage.ts`), so entering it ends
@@ -734,8 +740,13 @@ visit shallower than this one, never down again into one stepped out of, spent a
 (`src/zoom/places.ts` backTarget). A go-to that follows a
 reference is an **investigation step**: a link's chip or Details row, a citation's Open on map, a route's destination,
 a search pick (`step`, `src/ui/inquiry.ts`). It takes what was being investigated before it puts anything away (the
-route or forecast up with the card picked in it and the place it was opened over, the reader's line, the pane in
-front) and keeps it on the entry it leaves. From the step's destination one Back returns to that entry and puts all of
+route or forecast up with the card picked in it or the stop chosen on it and the place it was opened over, the
+reader's line, the pane in front, the height a phone's sheet was open to, and where Details was being read) and keeps
+it on the entry it leaves. Where Details was read is a **reading anchor** (`src/ui/anchor.ts`): the first object in
+sight at its top (a row of the blocked population, a step of an item's history, a section) and how far below the top
+it stood, so returning puts the twenty-eighth commitment or the recorded action back where the person left it, not the
+list's top (Astra 6.3 review 4, flaws 1 and 7, acceptance test 1). A card chosen on a route is noted on its entry the
+moment it is chosen, so leaving by its own Exit, which puts the route away first, still finds it on Forward. From the step's destination one Back returns to that entry and puts all of
 it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
 ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
 phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
