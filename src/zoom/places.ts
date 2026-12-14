@@ -1,6 +1,7 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
 import type { Lit } from '../ui/dom.ts'
+import type { Anchor } from '../ui/anchor.ts'
 
 /**
  * The portfolio's word for `in`: the place when a card is selected on the portfolio itself (?in=all&at=p:harbor). A card's
@@ -37,15 +38,17 @@ export type PlacePath = string
 export const pathDepth = (p: PlacePath) => (p ? p.split('/').length + 1 : 1)
 
 /**
- * What an investigation was, beyond its view (Astra 6.3 review 3, rank 1 and barrier 1): the route up, the reader's line
- * and the pane in front when a step left it. An investigation step (a link's chip, a citation's Open on map, a route's
+ * What an investigation was, beyond its view (Astra 6.3 review 3, rank 1 and barrier 1): the route up and the card picked
+ * in it, the reader's line, the pane in front, a phone sheet's height and where Details was being read (review 4,
+ * acceptance test 1: "remembering what somebody was actually reading completes it"). An investigation step (a link's chip, a citation's Open on map, a route's
  * destination, a search pick) keeps it on the entry it left, and Back puts it back with the view. `name` is what Back is
  * called while it is the way back there: "Design slotting preview", "Instrument login flow".
  */
 export interface Inquiry {
   name: string
   /**
-   * The route scene up, on item card `node`: What opens up? (`picked`, the card picked in it) or Follow blockers; `from`
+   * The route scene up, on item card `node`: What opens up? or Follow blockers, `picked` the card picked in the forecast
+   * or the stop chosen on the route (Astra 6.3 review 4: Exit, then Forward, returned the route to its start); `from`
    * the view, phone sheet and pane it was entered from, where its Exit returns.
    */
   route?: { kind: 'opens' | 'follow'; node: string; picked: string | null; from: { view: View; sheet: string | null; pane: string } }
@@ -57,6 +60,10 @@ export interface Inquiry {
   population?: true
   /** A footprint pinned on the map (a citation's Open on map lit the cards its line shaped). */
   lit?: Lit
+  /** The height a phone's sheet was open to (Astra 6.3 review 4, flaw 1: Forward found Details folded); folded where none. */
+  sheet?: 'half' | 'full'
+  /** Where Details was being read (ui/anchor.ts): the recorded action of an item, the final row of the blocked population. */
+  anchor?: Anchor
 }
 
 /** A view a step up left, for Forward to come down to, and how deep its entry had climbed before that step (its floor). */

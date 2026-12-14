@@ -1,14 +1,16 @@
 // An investigation, as history keeps it (Astra 6.3 review 3, rank 1, flaws 2 and 3, barriers 1 and 10). The view is a
 // history entry's own; this is the rest of what was being looked at when an investigation step left it: the route up
-// (What opens up? and the card picked in it, or Follow blockers, with the place it was opened over), the reader's line
-// and the pane in front. A step (a link's chip, a citation's Open on map, a route's destination, a search pick) takes it
+// (What opens up? and the card picked in it, or Follow blockers and the stop chosen on it, with the place it was opened
+// over), the reader's line, the pane in front, a phone sheet's height and where Details was being read (its reading
+// anchor, ui/anchor.ts; Astra 6.3 review 4, acceptance test 1). A step (a link's chip, a citation's Open on map, a route's destination, a search pick) takes it
 // before putting the route and the reader away; Back puts it back, and Back is named for it while it is the way back
 // ("Back to Design slotting preview"). Arriving at an entry by Back or Forward shows that entry's investigation and no
 // other: a route or reader left up belongs to the entry left.
 import type { Inquiry } from '../zoom/places.ts'
 import type { View } from '../zoom/logic.ts'
 import type { Lit } from './dom.ts'
-import { opensOn, opensPick } from './opens.ts'
+import type { Anchor } from './anchor.ts'
+import { opensOn } from './opens.ts'
 import { followOn } from './follow.ts'
 import { endScene, sceneNow } from './stage.ts'
 import { pane, setPane, type Pane, type Snap } from './layout.ts'
@@ -37,6 +39,16 @@ export interface InquiryHost {
   pinned(): Lit | null
   /** Pins footprint `lit` on the map; null puts away one pinned (it belongs to the entry left). */
   pin(lit: Lit | null): void
+  /** Chooses card `node` on the route up (a stop of Follow blockers, a card of What opens up?). */
+  pick(node: string): void
+  /** The height a phone's sheet is open to; null where it is folded or there is no sheet. */
+  sheet(): 'half' | 'full' | null
+  /** Opens a phone's sheet to a height, or folds it (null). */
+  setSheet(snap: 'half' | 'full' | null): void
+  /** Where Details is being read while it is in sight (ui/anchor.ts); null where it is not, or does not scroll. */
+  anchor(): Anchor | null
+  /** Puts Details back where anchor `a` was read. */
+  anchorTo(a: Anchor): void
 }
 
 /**
@@ -66,7 +78,9 @@ export function inquiryNow(host: InquiryHost): Inquiry {
   const o = opensOn(), f = followOn(), cite = host.cite() ?? undefined
   const r = o ?? f, title = r ? host.title(r.node) : null
   const from = host.sceneFrom
-  const route = r && from ? { kind: o ? 'opens' as const : 'follow' as const, node: r.node, picked: o?.picked ?? null, from } : undefined
+  // The card chosen on the route: picked in the forecast, or the stop of Follow blockers selected (its start is none).
+  const chosen = o ? o.picked : f && host.focus() !== f.node ? host.focus() : null
+  const route = r && from ? { kind: o ? 'opens' as const : 'follow' as const, node: r.node, picked: chosen, from } : undefined
   // The portfolio with nothing up is no investigation to name: Back is plain Back there.
   // The blocked commitments read at the portfolio are an investigation of their own: Back to Blocked commitments.
   const population = !r && host.focus() == null && host.population()
@@ -77,6 +91,12 @@ export function inquiryNow(host: InquiryHost): Inquiry {
   if (cite) inq.cite = cite
   const lit = host.pinned()
   if (lit) inq.lit = lit
+  // What is being read beside a place: the sheet's height and Details' anchor. A route takes the map: it has neither.
+  if (!route) {
+    const sheet = host.sheet(), anchor = host.anchor()
+    if (sheet) inq.sheet = sheet
+    if (anchor) inq.anchor = anchor
+  }
   return inq
 }
 
@@ -100,7 +120,12 @@ export function putBack(host: InquiryHost, inq: Inquiry | null) {
     if (!same) { if (r.kind === 'opens') host.opens(r.node); else host.follow(r.node) }
     // Its Exit returns to the place it was opened over, not to where Back put the view.
     host.sceneFrom = r.from as SceneFrom
-    if (r.picked) opensPick(r.picked)
-  } else if (inq.pane !== pane()) setPane(inq.pane as Pane)
+    if (r.picked) host.pick(r.picked)
+  } else {
+    if (inq.pane !== pane()) setPane(inq.pane as Pane)
+    if ((inq.sheet ?? null) !== host.sheet()) host.setSheet(inq.sheet ?? null)
+  }
   if (inq.cite && inq.cite !== host.cite()) host.readAt(inq.cite)
+  // Last, once the population, the pane and the sheet are up: Details where it was being read.
+  if (inq.anchor) host.anchorTo(inq.anchor)
 }
