@@ -16,14 +16,17 @@ const summaryOf = (r: { body: any }, id: string) => r.body.find((s: any) => s.pr
 describe('products and sources', () => {
   it('creates a product with a slug id and lists it with a summary', async () => {
     const r = await api.call('POST', '/api/products', { name: 'Łódź Racer', vision: 'Fast cars.' })
-    expect(r).toEqual({ status: 200, body: { id: 'lodz-racer', name: 'Łódź Racer', vision: 'Fast cars.' } })
+    expect(r).toEqual({ status: 200, body: { id: 'lodz-racer', name: 'Łódź Racer', vision: 'Fast cars.', slot: 0 } })
     const mine = summaryOf(await api.call('GET', '/api/products'), 'lodz-racer')
     expect(mine).toMatchObject({ weekGoal: null, monthGoal: null, openItems: 0, ungroomedSources: 0, lastChangeAt: null })
   })
 
   it('refuses a duplicate product and a blank vision', async () => {
     expect((await api.call('POST', '/api/products', { name: 'Łódź Racer', vision: 'again' })).status).toBe(409)
-    expect((await api.call('POST', '/api/products', { name: 'Nameless', vision: '  ' })).status).toBe(422)
+    // Refused in the words the form uses, never "name and vision must be non-empty strings" (review 2, rank 18).
+    expect(await api.call('POST', '/api/products', { name: 'Nameless', vision: '  ' })).toMatchObject({ status: 422, body: { error: 'Say in a sentence what the product is for.' } })
+    expect(await api.call('POST', '/api/products', { name: ' ', vision: 'Fast cars.' })).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
+    expect(await api.call('POST', '/api/products', {})).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
   })
 
   it('adds pasted text, keeping non-ASCII intact', async () => {
@@ -173,6 +176,72 @@ describe('changes', () => {
     const self = await api.change(id, [{ op: 'item.create', item: newItem(id, 'it-c00003', { blockedBy: ['it-c00003'] }) }])
     expect(self.status).toBe(422)
     expect(self.body.error).toContain('cycle')
+  })
+
+  it('links an item to another product\'s item as <product>/<item>, and undoes the link', async () => {
+    const a = await api.product('Cross Identity'), b = await api.product('Cross Payments')
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-ledger1') }])
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-token01') }])
+    const r = await api.change(a, [{ op: 'item.update', id: 'it-token01', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-ledger1`] } }])
+    expect(r.status).toBe(200)
+    expect((await api.state(a)).items[0].blockedBy).toEqual([`${b}/it-ledger1`])
+    const undo = await api.undo(a, r.body.seq)
+    expect(undo.status).toBe(200)
+    expect((await api.state(a)).items[0].blockedBy).toEqual([])
+  })
+
+  it('refuses a cross-product link to no item, to no product, a self-qualified one and a bad shape, with reasons', async () => {
+    const a = await api.product('Refuse Links A'), b = await api.product('Refuse Links B')
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00001') }])
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001') }])
+    const link = (ref: string) => api.change(a, [{ op: 'item.update', id: 'it-a00001', before: { blockedBy: [] }, after: { blockedBy: [ref] } }])
+    const none = await link(`${b}/it-nothere`)
+    expect(none).toMatchObject({ status: 422 })
+    expect(none.body.error).toContain(`blockedBy ${b}/it-nothere does not exist in ${b}`)
+    const noProduct = await link('no-such-team/it-b00001')
+    expect(noProduct.body.error).toContain('there is no product no-such-team')
+    const self = await link(`${a}/it-a00001`)
+    expect(self.body.error).toContain('name it it-a00001')
+    const shape = await link('Bad Ref/Ü')
+    expect(shape.status).toBe(422)
+    expect(shape.body.error).toContain('<product>/<item id>')
+    expect((await api.state(a)).changes).toHaveLength(1)
+  })
+
+  it('refuses a cycle of blockers across products and names it', async () => {
+    const a = await api.product('Loop A'), b = await api.product('Loop B')
+    await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00001') }])
+    await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001', { blockedBy: [`${a}/it-a00001`] }) }])
+    const r = await api.change(a, [{ op: 'item.update', id: 'it-a00001', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00001`] } }])
+    expect(r.status).toBe(422)
+    expect(r.body.error).toContain(`cycle it-a00001 -> ${b}/it-b00001 -> it-a00001`)
+  })
+
+  it('lets only one of two links written at once to different products close a cycle', async () => {
+    // Each product has its own write queue: both links were once checked against the other product as it stood before
+    // the other's write landed, and both were kept, a cycle nobody could see coming.
+    for (let round = 0; round < 5; round++) {
+      const a = await api.product(`Race A ${round}`), b = await api.product(`Race B ${round}`)
+      // a3 -> b3 and b3 -> a3, written at the same moment to the two products
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00003') }])
+      await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00003') }])
+      const both = await Promise.all([
+        api.change(a, [{ op: 'item.update', id: 'it-a00003', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00003`] } }]),
+        api.change(b, [{ op: 'item.update', id: 'it-b00003', before: { blockedBy: [] }, after: { blockedBy: [`${a}/it-a00003`] } }]),
+      ])
+      expect(both.map(r => r.status).sort()).toEqual([200, 422])
+      expect(both.find(r => r.status === 422)!.body.error).toContain('cycle')
+      // With b2 -> a4 standing, a link inside b (b1 -> b2) and one across (a4 -> b1) at once close a4 -> b1 -> b2 -> a4:
+      // a link that names no other product races too.
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00001') }])
+      await api.change(a, [{ op: 'item.create', item: newItem(a, 'it-a00004') }])
+      await api.change(b, [{ op: 'item.create', item: newItem(b, 'it-b00002', { blockedBy: [`${a}/it-a00004`] }) }])
+      const mixed = await Promise.all([
+        api.change(a, [{ op: 'item.update', id: 'it-a00004', before: { blockedBy: [] }, after: { blockedBy: [`${b}/it-b00001`] } }]),
+        api.change(b, [{ op: 'item.update', id: 'it-b00001', before: { blockedBy: [] }, after: { blockedBy: ['it-b00002'] } }]),
+      ])
+      expect(mixed.map(r => r.status).sort()).toEqual([200, 422])
+    }
   })
 
   it('refuses evidence whose quote differs from the source lines, and out-of-range lines', async () => {
@@ -407,5 +476,19 @@ describe('events and static files', () => {
     expect(await js.text()).toBe('console.log(1)')
     expect(await (await fetch(`${api.url}/p/some-product/epic`)).text()).toBe('<h1>viewer</h1>')
     expect(await (await fetch(`${api.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
+  })
+
+  it('serves dist named with forward slashes and a trailing one, as a deployment writes BACKLOG_DIST', async () => {
+    const other = new Backlog()
+    other.distDir = `${api.distDir.replace(/\\/g, '/')}/`
+    await other.start()
+    try {
+      const js = await fetch(`${other.url}/assets/app.js`)
+      expect(js.headers.get('content-type')).toContain('javascript')
+      expect(await js.text()).toBe('console.log(1)')
+      expect(await (await fetch(`${other.url}/..%2f..%2fpackage.json`)).text()).toBe('<h1>viewer</h1>')
+    } finally {
+      await other.stopKeepingDist()
+    }
   })
 })

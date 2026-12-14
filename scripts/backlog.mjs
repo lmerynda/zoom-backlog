@@ -13,9 +13,12 @@ const USAGE = `backlog.mjs <command>
   source <product> <sourceId>              numbered lines, to quote evidence from
   apply <product> <change.json|->          refusals print their reason and exit 1
   undo <product> <seq>
-  add-product <name> <vision>
+  add-product <name> <vision>              takes the next free slot
+  move <product> <slot>                    its place on the portfolio (0 first, in reading order); a taken slot swaps
   add-source <product> <file> [--kind transcript|notes|document] [--title T] [--on YYYY-MM-DD]
-  new-id item|source                       a fresh id for an item.create op`
+  new-id item|source                       a fresh id for an item.create op
+  find <words>                             items in every product whose title has the words, each with the ref
+                                           another product's blockedBy names it by (<product>/<item id>)`
 
 function fail(message) {
   console.error(message)
@@ -68,7 +71,7 @@ const need = (n, what) => { if (rest.length < n) fail(`usage: ${what}\n\n${USAGE
 switch (command) {
   case 'products': {
     for (const s of await call('GET', '/api/products')) {
-      console.log(`${s.product.id}  open ${s.openItems}  ungroomed ${s.ungroomedSources}  week: ${s.weekGoal ?? '-'}  month: ${s.monthGoal ?? '-'}`)
+      console.log(`slot ${s.product.slot}  ${s.product.id}  open ${s.openItems}  ungroomed ${s.ungroomedSources}  week: ${s.weekGoal ?? '-'}  month: ${s.monthGoal ?? '-'}`)
     }
     break
   }
@@ -118,6 +121,11 @@ switch (command) {
     print(await call('POST', '/api/products', { json: { name: rest[0], vision: rest[1] } }))
     break
   }
+  case 'move': {
+    need(2, 'move <product> <slot>')
+    for (const p of await call('POST', `/api/products/${rest[0]}/slot`, { json: { slot: Number(rest[1]) } })) console.log(`slot ${p.slot}  ${p.id}  ${p.name}`)
+    break
+  }
   case 'add-source': {
     need(2, 'add-source <product> <file> [--kind K --title T --on YYYY-MM-DD]')
     const form = new FormData()
@@ -129,6 +137,21 @@ switch (command) {
     const done = await call('POST', `/api/products/${rest[0]}/sources`, { form })
     const id = done.ops[0].source.id
     console.log(`added source ${id} (${done.ops[0].source.lines.length} lines) as change ${done.seq}`)
+    break
+  }
+  case 'find': {
+    need(1, 'find <words>')
+    const words = rest.join(' ').toLowerCase().split(/\s+/).filter(Boolean)
+    let found = 0
+    for (const s of await call('GET', '/api/products')) {
+      const st = await call('GET', `/api/products/${s.product.id}`)
+      for (const it of st.items) {
+        if (!words.every(w => it.title.toLowerCase().includes(w))) continue
+        console.log(`${s.product.id}/${it.id}  ${it.status}  ${it.horizon}  ${it.title}`)
+        found++
+      }
+    }
+    if (!found) fail(`no item's title has "${rest.join(' ')}"`)
     break
   }
   case 'new-id': {

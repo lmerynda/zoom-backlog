@@ -2,9 +2,10 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, join, normalize, resolve, sep } from 'node:path'
 import { summarize } from '../src/core/fold.ts'
 import { newId } from '../src/core/ids.ts'
+import { MAX_SLOT, slotFrom } from '../src/core/portfolio.ts'
 import { textToLines } from '../src/core/sources.ts'
 import type { Actor, Source, SourceKind } from '../src/core/types.ts'
 import { invert, undoReason } from '../src/core/undo.ts'
@@ -90,7 +91,9 @@ function sourceFrom(productId: string, form: SourceForm): Source {
   return { id: newId('src'), productId, kind: kind as SourceKind, title, occurredOn, addedAt: new Date().toISOString(), lines }
 }
 
-async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<boolean> {
+async function serveStatic(dist: string, pathname: string, res: ServerResponse): Promise<boolean> {
+  // The folder as the platform writes it (BACKLOG_DIST may use forward slashes or end in one), so a file in it is seen inside.
+  const root = resolve(dist)
   const rel = normalize(decodeURIComponent(pathname)).replace(/^[/\\]+/, '')
   const target = join(root, rel)
   const inside = target.startsWith(root + sep)
@@ -166,9 +169,11 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
       res.write(': connected\n\n')
       const onChange = (e: { productId: string; seq: number }) => res.write(`data: ${JSON.stringify(e)}\n\n`)
+      const onProducts = () => res.write(`data: ${JSON.stringify({ products: true })}\n\n`)
       const beat = setInterval(() => res.write(': ping\n\n'), 25000)
       store.events.on('change', onChange)
-      req.on('close', () => { clearInterval(beat); store.events.off('change', onChange) })
+      store.events.on('products', onProducts)
+      req.on('close', () => { clearInterval(beat); store.events.off('change', onChange); store.events.off('products', onProducts) })
       return
     }
 
@@ -179,7 +184,7 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
       if (method === 'POST') {
         const o = await readJson(req) as Record<string, unknown> | null
         const name = field(o?.name), vision = field(o?.vision)
-        if (!name || !vision) throw new HttpError(422, 'name and vision must be non-empty strings')
+        if (!name || !vision) throw new HttpError(422, !name ? 'Give the product a name.' : 'Say in a sentence what the product is for.')
         return respond(res, await store.createProduct(name.trim(), vision.trim()))
       }
     }
@@ -189,6 +194,12 @@ export function createApp(store: Store, distDir: string, listenHost: string, pub
     if (!state) throw new HttpError(404, `unknown product ${id}`)
 
     if (parts.length === 3 && method === 'GET') return send(res, 200, state)
+
+    if (parts[3] === 'slot' && parts.length === 4 && method === 'POST') {
+      const slot = slotFrom((await readJson(req) as Record<string, unknown> | null)?.slot)
+      if (slot === null) throw new HttpError(422, `slot must be a whole number from 0 to ${MAX_SLOT}`)
+      return respond(res, await store.moveProduct(id, slot))
+    }
 
     if (parts[3] === 'sources') {
       if (parts.length === 5 && method === 'GET') {

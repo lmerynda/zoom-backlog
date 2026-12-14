@@ -3,6 +3,8 @@
 export type ProductId = string
 export type SourceId = string
 export type ItemId = string
+/** A blockedBy entry: an item id of the same product, or `<productId>/<itemId>` for another product's item. */
+export type ItemRef = string
 
 /** A calendar quarter of a roadmap, such as '2027-Q3'. */
 export type Quarter = `${number}-Q${1 | 2 | 3 | 4}`
@@ -11,7 +13,12 @@ export type Status = 'open' | 'done' | 'dropped'
 export type SourceKind = 'transcript' | 'notes' | 'document'
 export type Actor = 'groomer' | 'user'
 
-export interface Product { id: ProductId; name: string; vision: string }
+/**
+ * `slot`: where the product sits on the portfolio, a place in reading order (core/portfolio.ts). Kept in products.json,
+ * not in the product's log: it is the portfolio's arrangement, set when the product is created (the slot after the last
+ * taken) and changed only by a move (POST /api/products/:id/slot).
+ */
+export interface Product { id: ProductId; name: string; vision: string; slot: number }
 
 export interface Source {
   id: SourceId; productId: ProductId
@@ -30,7 +37,8 @@ export interface Item {
   kind: 'epic' | 'item'
   title: string; summary: string
   horizon: Horizon; status: Status; rank: number
-  blockedBy: ItemId[]
+  /** What it waits on: an item of this product by its id, or another product's as `<productId>/<itemId>` (core/deps.ts). */
+  blockedBy: ItemRef[]
   evidence: Evidence[]
 }
 
@@ -42,9 +50,11 @@ export interface HorizonPlan {
 }
 
 export type ItemFields = Omit<Item, 'id' | 'productId'>
+/** What a product.update may change: its words. Its slot is the portfolio's, moved through its own call. */
+export type ProductFields = Omit<Product, 'id' | 'slot'>
 
 export type Op =
-  | { op: 'product.update'; before: Partial<Omit<Product, 'id'>>; after: Partial<Omit<Product, 'id'>> }
+  | { op: 'product.update'; before: Partial<ProductFields>; after: Partial<ProductFields> }
   | { op: 'source.add'; source: Source }
   | { op: 'item.create'; item: Item }
   | { op: 'item.update'; id: ItemId; before: Partial<ItemFields>; after: Partial<ItemFields> }
@@ -92,4 +102,9 @@ export interface ProductSummary {
 //   POST /api/products/:id/changes  ChangeRequest   -> Change   (409 when a `before` no longer matches: re-read;
 //                                                                 422 with a reason when anything else is invalid)
 //   POST /api/products/:id/changes/:seq/undo        -> Change   (409 if already undone)
-//   GET  /api/events                                -> text/event-stream; `data: {"productId":..,"seq":..}` per change
+//   POST /api/products/:id/slot   {slot}            -> Product[] (every product, in reading order: the product moved to
+//                                                                 the slot, and one that held it, if any, moved to the
+//                                                                 product's old slot; 422 for a slot that is not a whole
+//                                                                 number from 0 to 255)
+//   GET  /api/events                                -> text/event-stream; `data: {"productId":..,"seq":..}` per change,
+//                                                      and `data: {"products":true}` when a product is created or moved

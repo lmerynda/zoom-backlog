@@ -1,16 +1,25 @@
 // The canvas palette and the colours each card state draws with, kept apart from the renderer so a test can
-// check every small text against every fill it can sit on (WCAG 2.1 AA: 4.5:1 for text, 3:1 for a bar's track).
+// check every text and mark against every fill it can sit on (WCAG 2.1 AA: 4.5:1 for text, 3:1 for an edge, a mark or
+// a bar's track).
 
 /**
- * The palette, as numbers for the canvas; the page's CSS carries the same values as custom properties.
- * One colour per place work sits (week, month, a roadmap quarter, later, done) and one for products. Amber says out (what the
- * selection blocks) and wait (blocked, new material); cyan says in (what blocks the selection); violet is a
- * quote; white is focus.
+ * Precision cartography: a transport map seen in a dark observatory. The ground is midnight ink, cards are blue-black
+ * surfaces told apart by depth (an open card is a tray a step darker than the cards it holds), and colour is spent only
+ * where it means something: a thin tinted edge and the small icon say which horizon a card is in, the brightest ink is
+ * kept for names.
+ *
+ * The page's CSS carries the same values as custom properties (src/style.css). One meaning per colour:
+ * - turquoise: this week; periwinkle: this month; cool blue-grey: a roadmap quarter; slate: later; mint: finished;
+ *   steel: a product.
+ * - saffron: an obstacle, only: blocked work and the dependency routes (`in`, the saffron route to what blocks the
+ *   selection; `out`, a paler saffron to what the selection holds up).
+ * - lilac: the human voice: a quote, the transcript lines it cites, and new material not read yet (`source`).
+ * - white: focus and the selection; `fresh`, the bright ink of a change you have not looked at yet.
  */
 export const COLORS = {
-  stage: 0x04060c, base: 0x0b0f17, title: 0xf1f5f9, body: 0xcbd5e1, dim: 0x8a99b0, grid: 0x8193bd,
-  week: 0x2dd4bf, month: 0x818cf8, quarter: 0xf472b6, later: 0x94a3b8, done: 0x4ade80, product: 0x60a5fa, root: 0x60a5fa,
-  edge: 0x8193bd, out: 0xfbbf24, in: 0x22d3ee, warn: 0xfbbf24, focus: 0xffffff, quote: 0xc4b5fd,
+  stage: 0x090e18, base: 0x111b2a, raised: 0x182438, title: 0xeef3fa, body: 0xb7c2d4, dim: 0x8a98ae, grid: 0x8aa0c8,
+  week: 0x55dfcb, month: 0xa6acff, quarter: 0x93a6c4, later: 0x959dac, done: 0x7fcfa4, product: 0x9fb4d3, root: 0x9fb4d3,
+  edge: 0x60749a, out: 0xf3d7a6, in: 0xffbd59, warn: 0xffbd59, focus: 0xffffff, quote: 0xc9b5ff, source: 0xc9b5ff, fresh: 0xeef3fa,
 } as const
 
 export type Tone = 'week' | 'month' | 'quarter' | 'later' | 'done' | 'product' | 'root'
@@ -32,28 +41,57 @@ export function contrast(a: number, b: number) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-/** A card's state: hovered, how far it is open (containers), and how lit a live change has left it (0..1). */
-export interface CardState { container: boolean; open: number; hot: boolean; flash: number }
+/** A card's state: hovered, and how far it is open (containers). */
+export interface CardState { container: boolean; open: number; hot: boolean }
+
+/** How much of a card's own colour its surface carries: a breath of it, so the surface reads as depth, not as a fill. */
+const SURFACE_TINT = 0.06, TRAY_TINT = 0.03
+/** A leaf's surface under the pointer: a step up from `raised`. */
+const RAISED_HOT = 0x1f2d45
 
 /**
- * A card's body. A leaf lightens a little when hovered or lit by a change; a selected one keeps its fill
- * (its white ring says selected). A container darkens as it opens, to tray its children.
+ * A card's surface. A closed card is a raised blue-black surface with a breath of its colour, a step lighter under the
+ * pointer; a selected one keeps its surface (its white ring says selected). A container sinks toward the darker tray as it
+ * opens, so the cards it holds stand on it a step lighter than it.
  */
 export function cardFill(tone: number, s: CardState): number {
-  if (s.container) return mix(mix(tone, COLORS.base, 0.86 - 0.04 * s.open), tone, 0.12 * s.flash)
-  return mix(tone, COLORS.base, 0.66 - 0.04 * Math.max(s.hot ? 1 : 0, s.flash))
+  if (s.container) return mix(mix(COLORS.raised, COLORS.base, s.open), tone, SURFACE_TINT + (TRAY_TINT - SURFACE_TINT) * s.open)
+  return mix(s.hot ? RAISED_HOT : COLORS.raised, tone, SURFACE_TINT)
 }
 
-/** An open container's header band. */
-export const bandFill = (tone: number) => mix(tone, COLORS.base, 0.62)
+/** An open container's header band: the tray with a little more of its colour, so the band is read as the card's own. */
+export const bandFill = (tone: number) => mix(COLORS.base, tone, 0.1)
 
-/** Small text on a card or band: a foot line, a window, a count. A light mix of the card's own colour. */
-export const metaColor = (tone: number) => mix(tone, 0xffffff, 0.72)
+/**
+ * A card's edge: a thin line in its own colour, eased into the surface as far as it can go and still read at 3:1 against
+ * the darkest tray it can stand on (the plain tray, or its own colour's): as quiet as an edge may be, never quieter.
+ */
+export function edgeColor(tone: number): number {
+  const trays = [COLORS.base, mix(COLORS.base, tone, TRAY_TINT)]
+  let t = 0.6
+  while (t > 0 && trays.some(b => contrast(mix(tone, COLORS.raised, t), b) < EDGE_MIN)) t -= 0.02
+  return mix(tone, COLORS.raised, Math.max(0, t))
+}
+const EDGE_MIN = 3.1
 
-/** A quote card inside an open item: violet edge, a dark violet body. */
-export const quoteFill = mix(COLORS.quote, COLORS.base, 0.8)
-/** A quote card under the pointer: its body a step lighter (its violet edge thickens), its words still at AA. */
-export const quoteHotFill = mix(quoteFill, 0xffffff, 0.07)
+/** Small text on a card or band: a foot line, a window, a count. Half the card's colour, half the body's ink: tinted, never loud. */
+export const metaColor = (tone: number) => mix(tone, COLORS.body, 0.5)
 
-/** A progress bar's track: dark inside, its outline the card's meta colour, so the empty bar reads as a bar. */
-export const trackEdge = (tone: number) => mix(tone, 0xffffff, 0.35)
+/** A card's icon: its colour itself, the one identifying mark it carries. */
+export const iconColor = (tone: number) => mix(tone, COLORS.title, 0.15)
+
+/** A quote card inside an open item: a lilac rule at its left on a surface with a breath of lilac. */
+export const quoteFill = mix(COLORS.raised, COLORS.quote, 0.07)
+/** A quote card under the pointer: its surface a step lighter (its lilac edge thickens), its words still at AA. */
+export const quoteHotFill = mix(quoteFill, COLORS.quote, 0.08)
+/** A quote card's thin outline: lilac eased into its surface, 3:1 on the face it sits on. */
+export const quoteEdge = mix(COLORS.quote, COLORS.raised, 0.35)
+
+/** A progress bar's track: dark inside, outlined in the card's colour, so the empty bar reads as a bar. */
+export const trackEdge = (tone: number) => mix(tone, COLORS.raised, 0.18)
+
+/**
+ * A plan whose window is over ("Plan ended 6 Dec: …"): the names' bright ink, not a colour. Saffron is kept for what
+ * blocks; an ended plan asks to be looked at, and its words say why.
+ */
+export const staleColor = COLORS.title

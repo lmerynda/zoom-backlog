@@ -1,23 +1,39 @@
 // The details panel: what the selected card is, in full, and the simple edits (move, done, drop, rename).
-import type { Change, Evidence, Horizon, Item, ProductState } from '../core/types.ts'
+import type { Change, Horizon, HorizonPlan, Item, ProductId, ProductState } from '../core/types.ts'
 import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
-import { horizonName, isQuarter, moveTargets, quarterMonths, today } from '../core/horizon.ts'
+import { endedText, horizonName, horizonOrder, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
+import { briefSection } from './brief.ts'
+import { DESK } from './desk.ts'
+import { planTrail, whyThisExists } from './trail.ts'
+import { footprintList } from './footprint.ts'
+import { isSample } from '../sample.ts'
+import { hasRoute, refTo, targetOf } from '../core/deps.ts'
+import { opensLine } from './opens.ts'
 
 const STATUS_WORD = { open: 'Open', done: 'Done', dropped: 'Dropped' } as const
 
-function quotes(ctx: Ctx, st: ProductState, list: Evidence[]) {
-  if (!list.length) return h('p', { class: 'muted' }, 'No quotes cite this yet.')
-  return h('ul', { class: 'quotes' }, ...list.map(ev => {
-    const src = st.sources.find(s => s.id === ev.sourceId)
-    return h('li', null, h('button', { class: 'quote', type: 'button', 'data-product': st.product.id, 'data-source': ev.sourceId, 'data-lines': `${ev.from}-${ev.to}`, onclick: () => ctx.openReader(st.product.id, ev) },
-      h('span', { class: 'quote-text' }, ev.quote),
-      h('span', { class: 'quote-where' }, `${src?.title ?? ev.sourceId}, ${ev.from === ev.to ? `line ${ev.from}` : `lines ${ev.from} to ${ev.to}`}`)))
-  }))
+/**
+ * A plan's window: "30 Nov–6 Dec"; once its last day is past, a warning before it ("Plan ended 6 Dec"), so an expired plan
+ * never reads as the current one.
+ */
+export function planWindow(plan: HorizonPlan, date = today()) {
+  return planEnded(plan, date)
+    ? h('p', { class: 'plan-ended' }, h('span', { class: 'chip ended' }, endedText(plan.to)), ` ${windowText(plan.from, plan.to)}`)
+    : h('p', { class: 'muted' }, windowText(plan.from, plan.to))
 }
 
 function field(label: string, ...kids: (Node | string)[]) { return h('div', { class: 'field' }, h('div', { class: 'label' }, label), ...kids) }
+
+/**
+ * Marks a part of Details as evidence (quotes, the trail, material) or edit (its controls): a 200% window shows each as
+ * a pane of its own (ui/layout.ts setPane, style.css).
+ */
+function tag<T extends HTMLElement>(el: T, part: 'evidence' | 'edit'): T { el.dataset.part = part; return el }
+
+/** A phone (ui/layout.ts PHONE), where Details is the sheet that extends the card. */
+const phone = () => matchMedia('(max-width: 699px)').matches
 
 const KIND_WORD: Record<string, string> = { product: 'Product', horizon: 'Horizon', done: 'Done', epic: 'Epic', item: 'Item' }
 
@@ -68,25 +84,37 @@ function inside(ctx: Ctx, d: NodeData) {
 }
 
 /**
- * An epic's open items that sit in other horizons than its home, drawn there under the epic's part: one row each,
- * like Inside, that flies to the item where it is. The map's foot counts them ("1 elsewhere").
+ * An epic as one body of work (Astra 6.3 review 2, proposal C, rank 9), on every card of it, home or copy: all its items
+ * in groups by where they are, in time order, then what is finished, so none is missing and none is said twice. The group
+ * this card holds is marked "here"; each row goes to the item where it is drawn.
  */
-function elsewhere(ctx: Ctx, st: ProductState, epic: Item) {
-  const bl = ctx.backlog
-  const away = st.items.filter(c => c.parentId === epic.id && c.status === 'open' && c.horizon !== epic.horizon)
-    .map(c => bl.tree.byId.get(itemId(c.id))).filter((i): i is number => i != null).map(i => bl.data[i])
-  if (!away.length) return null
-  return field(`Elsewhere · ${away.length}`, h('ul', { class: 'plain inside' }, ...away.map(k =>
-    h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': k.id, onclick: () => ctx.fly(k.id) },
-      h('span', { class: 'i-title' }, k.title),
-      h('span', { class: 'i-meta' }, cardWords(k)))))))
+function epicWork(ctx: Ctx, st: ProductState, epic: Item, here: Horizon) {
+  const kids = st.items.filter(c => c.parentId === epic.id && c.status !== 'dropped').sort((a, b) => a.rank - b.rank)
+  if (!kids.length) return null
+  const open = kids.filter(c => c.status === 'open'), done = kids.filter(c => c.status === 'done')
+  const hs = [...new Set(open.map(c => c.horizon))].sort(horizonOrder)
+  const row = (c: Item) => {
+    const id = itemId(c.id), i = ctx.backlog.tree.byId.get(id)
+    return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': id, onclick: () => ctx.fly(id) },
+      h('span', { class: 'i-title' }, c.title),
+      i != null ? h('span', { class: 'i-meta' }, cardWords(ctx.backlog.data[i])) : null))
+  }
+  const group = (label: string, cls: string, items: Item[]) => h('section', { class: `work-group ${cls}` },
+    h('h4', { class: 'work-head' }, label, h('span', { class: 'work-n' }, String(items.length))), h('ul', { class: 'plain inside' }, ...items.map(row)))
+  return field(`Its work · ${done.length} of ${kids.length} done`,
+    ...hs.map(hz => group(hz === here ? `${horizonName(hz)}, here` : horizonName(hz), `tone-${horizonTone(hz)}${hz === here ? ' here' : ''}`, open.filter(c => c.horizon === hz))),
+    ...(done.length ? [group('Finished', 'tone-done', done)] : []))
 }
 
-function itemLink(ctx: Ctx, st: ProductState, id: string) {
-  const it = st.items.find(i => i.id === id)
-  if (!it) return h('span', { class: 'muted' }, id)
-  const inTree = ctx.backlog.tree.byId.has(`i:${id}`)
-  return h('button', { class: 'link', type: 'button', 'data-node': `i:${id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${id}`) }, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+/** A link to the item `ref` names from `st` (core/deps.ts): one in another product says whose it is first. */
+function itemLink(ctx: Ctx, st: ProductState, ref: string) {
+  const t = targetOf(st.product.id, ref), other = ctx.backlog.states.get(t.productId)
+  const it = other?.items.find(i => i.id === t.id)
+  if (!other || !it) return h('span', { class: 'muted' }, ref)
+  const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
+  const foreign = other.product.id !== st.product.id
+  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${t.id}`) },
+    foreign ? h('span', { class: 'link-product' }, `${other.product.name}: `) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -103,7 +131,9 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const title = h('h2', { class: 'title', tabindex: -1 }, it.title)
   const note = h('p', { class: 'muted', role: 'status' })
   // Rename, or while editing Save and Cancel in its place: no control stays on screen that drops the draft on a second tap.
-  const controls = h('div', { class: 'row' })
+  const controls = h('div', { class: 'row', 'data-part': 'edit' })
+  // Where a phone's Rename waits under the evidence, kept while its Save and Cancel stand under the field.
+  const home = document.createComment('rename')
   const openEditor = (ed: Editing, focus: boolean) => {
     editing = ed
     const input = h('input', { class: 'title-input', type: 'text', value: ed.draft, 'aria-label': 'Title', 'data-act': 'title-input' })
@@ -122,9 +152,11 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
       offerUndo({ did: 'Renamed', tail: 'to', next })(c)
     }
     // Leaving the editor gives focus back to Rename, not to the page.
-    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); edit.focus() }
+    const cancel = () => { editing = null; note.textContent = ''; title.replaceChildren(it.title); controls.replaceChildren(edit); home.replaceWith(controls); edit.focus() }
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } })
     title.replaceChildren(input)
+    // On a phone Rename waits under the evidence; while renaming, Save and Cancel stand under the field, in sight with it.
+    if (phone() && controls.isConnected && !home.isConnected) { controls.replaceWith(home); note.after(controls) }
     controls.replaceChildren(h('div', { class: 'actions' },
       h('button', { type: 'button', 'data-act': 'save-title', onclick: () => void save() }, 'Save'),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'cancel-title', onclick: cancel }, 'Cancel')))
@@ -137,7 +169,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   if (editing?.itemId === it.id && editing.saving !== it.title) openEditor(editing, false)
   else editing = null
 
-  const actions = h('div', { class: 'actions' })
+  const actions = h('div', { class: 'actions', 'data-part': 'edit' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
   const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
   if (it.status === 'open') {
@@ -164,28 +196,36 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     void send(why, { horizon: it.horizon, rank: it.rank }, { horizon: to, rank }).then(moved)
   } }, ...moveTargets(st.items.filter(i => i.status === 'open').map(i => i.horizon), today()).map(hz => h('option', { value: hz, selected: hz === it.horizon }, horizonName(hz))))
 
-  const blocks = st.items.filter(i => i.blockedBy.includes(it.id) && i.status === 'open')
+  // What waits on it, in this product and in others (core/deps.ts).
+  const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
+  const blocks = standing.holds
+  // Follow blockers (ui/follow.ts): the chain this item is in, on the map, with what to unblock first.
+  if (self && hasRoute(deps, self)) actions.append(h('button', { type: 'button', class: 'quiet follow-btn', 'data-act': 'follow', title: 'Follow blockers on the map (B)', onclick: () => ctx.follow(d.copyOf ?? d.id) }, 'Follow blockers', h('kbd', null, 'B')))
   return [
     h('div', { class: 'chips' },
       copy ? h('span', { class: `chip tone-${horizonTone(copy.here)}` }, horizonName(copy.here)) : h('span', { class: `chip tone-${it.status === 'done' ? 'done' : horizonTone(it.horizon)}` }, it.status === 'open' ? horizonName(it.horizon) : STATUS_WORD[it.status]),
       h('span', { class: 'chip' }, it.kind === 'epic' ? 'Epic' : 'Item')),
     title,
     note,
-    controls,
+    // On a phone Rename waits under the evidence: the sheet extends the card, words first (Astra 6.3, flaw 6).
+    (!phone() || editing) && controls,
     // "Epic in This month, 3 of 5 here in This week": where the epic lives (a link there), then this part of it.
     copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
       `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
     h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
-    inside(ctx, d),
-    !copy && it.kind === 'epic' && elsewhere(ctx, st, it),
+    // What finishing it releases, before anything is done (ui/opens.ts): the way into What opens up?.
+    self && opensLine(ctx, deps, self, d.copyOf ?? d.id),
+    // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
+    tag(whyThisExists(ctx, st, it), 'evidence'),
+    phone() && (editing ? home : controls),
+    it.kind === 'epic' ? epicWork(ctx, st, it, copy?.here ?? it.horizon) : inside(ctx, d),
     actions,
-    it.status === 'open' && field(copy ? 'Move epic home' : 'Horizon', move),
+    it.status === 'open' && tag(field(copy ? 'Move epic home' : 'Horizon', move), 'edit'),
     parent && field('Epic', itemLink(ctx, st, parent.id)),
     // Each row knows its sentence ("Design fraud rules blocks"), which it says when a stub lights it (focusLink).
-    it.blockedBy.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...it.blockedBy.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, b))))),
-    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, b.id))))),
-    field('Where this comes from', quotes(ctx, st, it.evidence)),
+    standing.named.length > 0 && field('Blocked by', h('ul', { class: 'plain links' }, ...standing.named.map(b => h('li', { 'data-says': `${it.title} is blocked by` }, itemLink(ctx, st, refTo(st.product.id, { productId: b.st.product.id, id: b.it.id })))))),
+    blocks.length > 0 && field('Blocks', h('ul', { class: 'plain links' }, ...blocks.map(b => h('li', { 'data-says': `${it.title} blocks` }, itemLink(ctx, st, refTo(st.product.id, { productId: b.st.product.id, id: b.it.id })))))),
   ]
 }
 
@@ -271,7 +311,7 @@ function parts(root: Element, row: Element, fine: boolean): DOMRect[] {
 
 /**
  * Pins Details' heading at its panel's top and scrolls the panel (only the panel) so `row`, which holds `el`, is whole
- * under it: with its field's heading ("Blocks", "Where this comes from") 8 px under it where the row fits so, the row
+ * under it: with its field's heading ("Blocks", "Why this exists") 8 px under it where the row fits so, the row
  * itself in any case, clear of the fading foot and the viewport's foot. No field is left cut by the pinned heading's foot
  * (390 Payments Q3: a strip of the Horizon select showed under the sheet's tabs): it goes out of sight where the row stays
  * whole, else it comes whole into sight where the row stays clear of the fade. A phone's heading takes two lines where
@@ -400,10 +440,10 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   clear(root)
   const bl = ctx.backlog
   if (!d || d.kind === 'root') {
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'),
-      h('p', { class: 'muted' }, 'Scroll to zoom into a product, a horizon, an epic, an item. Select a card to read it here.'),
-      ...nodes([inside(ctx, bl.data[0])]))
-    if (!bl.products.length) root.append(h('p', null, 'No products yet. Create one with New product.'))
+    // The weekly brief in place of a directory: what needs attention first, the products folded under it.
+    if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
+    // A desktop's brief heads the map (ui/briefband.ts): its Details, opened from the bar, list the products.
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), matchMedia(DESK).matches ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0])))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined
@@ -418,16 +458,16 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     root.append(
       ...nodes([h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.horizon}` }, 'Horizon')),
       h('h2', { class: 'title', tabindex: -1 }, d.title),
-      plan ? h('p', { class: 'muted' }, windowText(plan.from, plan.to)) : null,
-      h('p', { class: 'summary' }, d.goal),
+      plan ? planWindow(plan) : null,
+      h('p', { class: 'summary' }, plan?.goal ?? d.goal),
       inside(ctx, d),
-      field('Where this comes from', plan ? quotes(ctx, st, plan.evidence) : h('p', { class: 'muted' }, 'No plan yet.'))]),
+      tag(field('Why this exists', planTrail(ctx, st, d.horizon)), 'evidence')]),
     )
     return
   }
   if (d.kind === 'horizon' || d.kind === 'done') {
     const q = quarterOf(d)
-    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([inside(ctx, d)]))
+    root.append(h('div', { class: 'chips' }, h('span', { class: `chip tone-${d.tone}` }, q ? 'Quarter' : 'Horizon')), h('h2', { class: 'title', tabindex: -1 }, d.title), h('p', { class: 'summary' }, d.kind === 'done' ? 'Finished work stays readable here; select an item to reopen it.' : d.horizon && isQuarter(d.horizon) ? `The roadmap for ${quarterMonths(d.horizon)}: open work scheduled in this quarter.` : 'Open work that is wanted but not scheduled.'), h('p', { class: 'muted' }, q ? d.goal : d.foot), ...nodes([d.kind === 'done' ? historyToggle(ctx, d.productId!) : null, inside(ctx, d)]))
     return
   }
   // Product
@@ -435,11 +475,25 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
   root.append(
     h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Product')),
     h('h2', { class: 'title', tabindex: -1 }, pr.name),
-    h('p', { class: 'summary' }, pr.vision),
-    h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material')),
+    isSample(pr.id) ? sampleNote(ctx) : h('p', { class: 'summary' }, pr.vision),
+    ...(['week', 'month'] as const).flatMap(hz => { const plan = st.plans[hz]; return plan ? [field(horizonName(hz), h('p', { class: 'summary' }, plan.goal), planWindow(plan))] : [] }),
+    ...nodes([isSample(pr.id) ? null : h('div', { class: 'actions', 'data-part': 'edit' }, h('button', { type: 'button', 'data-act': 'add-material', onclick: () => ctx.addMaterial(pr.id) }, 'Add material'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'move-product', onclick: () => ctx.moveProduct(pr.id) }, 'Move product'))]),
+    ...nodes([ctx.backlog.products.length > 1 ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', 'data-act': 'compare', onclick: () => ctx.compare(pr.id) }, 'Compare with another product')) : null]),
     ...nodes([inside(ctx, d)]),
-    field('Material', st.sources.length ? h('ul', { class: 'plain sources' }, ...[...st.sources].reverse().map(s =>
-      h('li', null, h('button', { class: 'link', type: 'button', 'data-source': s.id, onclick: () => ctx.openSource(pr.id, s.id) }, s.title),
-        h('span', { class: 'muted' }, ` ${s.kind}, ${s.occurredOn}`), s.groomed ? null : h('span', { class: 'chip warn' }, 'not groomed')))) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')),
+    tag(field('Material', st.sources.length ? footprintList(ctx, st) : h('p', { class: 'muted' }, 'Nothing added yet. Paste a transcript or notes with Add material.')), 'evidence'),
   )
+}
+
+/** Done is a history layer, folded to its one line by default: one button unfolds it in place, and folds it again. */
+function historyToggle(ctx: Ctx, pid: ProductId) {
+  const open = ctx.historyOpen(pid)
+  return h('div', { class: 'actions' }, h('button', { type: 'button', 'data-act': 'history', 'aria-expanded': open, onclick: () => ctx.setHistory(pid, !open) }, open ? 'Fold the history' : 'Unfold the history'))
+}
+
+/** The sample says what it is where its vision would be, and how to take it off the map. */
+function sampleNote(ctx: Ctx) {
+  return h('div', { class: 'sample-note' },
+    h('p', null, h('b', null, 'A sample, in this browser only. '), 'A short meeting and the plan a groom pass would make of it, written ahead of time: nothing here was groomed live, and nothing in it is saved. Your own material is read when you run the groomer, a Claude Code skill on this computer.'),
+    h('button', { type: 'button', class: 'quiet', 'data-act': 'remove-sample', onclick: () => ctx.sample(false) }, 'Remove sample'))
 }

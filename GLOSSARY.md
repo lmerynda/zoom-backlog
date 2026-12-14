@@ -1,15 +1,69 @@
 # Glossary
 
 - **Product**: one thing with its own backlog (a game, an app, a tool).
+- **Slot**: a product's place on the portfolio, a whole number in reading order (0 first). It keeps its slot until it is
+  moved; a new product takes the next free one. Its **mark** is its symbol and accent, fixed by the order products were created.
 - **Source**: material added to a product: a meeting transcript, notes or a document. Immutable; cited by line.
 - **Evidence**: a quote from a source, by line range, that a backlog item or plan rests on.
 - **Item**: a unit of backlog work. An **epic** is an item that groups other items.
 - **Horizon**: where open work sits: **week** (the next 7 days), **month** (the next 30 days), a **quarter** of the
   roadmap (a calendar quarter such as `2027-Q3`, read "Q3 2027"), or **later** (wanted, not scheduled).
+- **Decision trail**: why a card exists: the quotes it rests on in the order they were said, with their speakers, then
+  what the change log did with it. Read backwards, a cited line's **references**: every item and goal it supports.
+- **Commitment**: where an item is planned (a horizon). The trail compares what each quote said with what each change
+  set and where the item is now, each in its own voice: **said** (a quote naming its quarter outright), **interpreted**
+  (a horizon read out of a quote's relative words, "this sprint" as This week) and **recorded** (set by a change).
+- **Footprint**: every item and goal citing one source, lit on the map from the product's Material.
+- **Timeline**: a product's columns as the map draws them, time left to right: the **Now group** (This week and This
+  month), the **quarter axis** (every quarter from the next to the last scheduled; an empty one between is a **gap**,
+  drawn narrow and labelled "Nothing planned"), and the **shelf** under it (Later and Done).
+- **History layer**: a product's Done, folded by default to its count ("3 items and 1 epic finished") and unfolded in
+  place when gone into, or when a finished card is asked for.
+- **First run**: what a product with nothing planned in it opens on: "Start with a conversation", then its material's
+  state while it waits for a groom pass, then, once the whole first pass has landed, its **story**: what the plan holds
+  and the sentences it came from beside the cards they made.
+- **Sample**: a bundled meeting and the plan a groom pass would make of it, written ahead of time, kept apart from your
+  own work (search, Recent changes and the portfolio's risk leave it out unless you are in it), shown in this browser
+  only and removable; never sent to the server, never groomed live.
+- **Lesson**: a one-line tip over the map's top teaching a gesture the first time it is useful, shown once.
+- **Compare**: a second product's roadmap pinned under a product's, under one calendar, over the map.
+- **Travel**: the motion to somewhere far: up to a view that holds both ends, then down into the destination.
+- **Blocker**: an open item another item waits on (its `blockedBy`), in the same product or, named
+  `<product>/<item>`, in another: a **cross-product link**. The waiting item is **locked** while any blocker is open.
 - **Plan**: the goal statement for the week or month horizon, with the window it covers.
+- **Plan view** ("Plan" in a phone's bottom bar): the place the map shows, read as a page that scrolls down, in step
+  with the map both ways. Not a plan in the sense above, though a product's Plan view leads with its This week plan.
+  A phone's **front door**: a first visit opens on it.
+- **Pane**: what a phone or a 200% window shows at a time, from its bottom bar: the map, a phone's Plan view, or at
+  200% Details, Evidence, Edit or Changes laid over the map. A phone's **sheet** (Details and Changes under the map)
+  is folded, half or full.
 - **Change**: one logged, undoable edit to a product's backlog, made by the user or the groomer.
 - **Groomer**: the Claude Code skill that reads new sources and keeps items and plans crisp.
-- **Groom pass**: one run of the groomer over a product; its changes share a run id.
+- **Groom pass**: one run of the groomer over a product; its changes share a run id. The change log shows one as a
+  **pass card**: a summary of the pass, a "+" line per change and its changes, each with its own Undo, on Expand.
+- **Review chip**: the chip over the map that says a groom pass is arriving, then that it has landed, with Review on map.
+- **Replay**: the map folded to before a set of changes, then stepped through them in order with each reason, a
+  playhead and an Undo per step, as **history**: a scene of its own, read only, left by Return to live. Review on map
+  replays a pass; **Rewind** replays the last 7 days of a product and ends in what it finished, committed to, made
+  possible and left waiting; work first recorded as already done is named apart.
+- **Scene**: what owns the map besides the map itself: a route (Follow blockers, What opens up?) or history, one at a time (`src/ui/stage.ts`).
+- **Route**: what Follow blockers lays out on the map from an item: the first items to unblock and every open item
+  waiting on them, upstream first, within the item's product. Across products the chain is What opens up?.
+- **What opens up?**: the consequence of finishing one item, shown before anything changes: the map recedes and the
+  items concerned stand out of it by name, each with its team's mark. Its **immediate release** is the open items that
+  wait on nothing else open once it is finished ("Ready if finished", then "Ready now" once it is done); the rest of
+  its **downstream** still waits, each naming on what.
+- **Brief**: what the portfolio says first with nothing selected: the best move today, then the week's risk, the next
+  moves, ended plans, the groomer's changes since the last visit and material not yet groomed. Its commitments are the
+  open This week and This month items; one is **blocked** while it waits on open work in any product. On a desktop it is
+  the **brief band** across the top of the portfolio's map.
+- **Move**: an open item that waits on nothing open, read as the work to start: the commitments that **can start at
+  once** when it is done (it is the only open thing they wait on) and those that **wait on it in all**, through any
+  number of links.
+- **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
+  "N blocked" add up to its This week count.
+- **Inspector**: a desktop's Details beside the map, shown by itself only for a card deeper than a product; the panel
+  button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and
   by the address's `in`.
 - **Settle**: the one step every move of the view ends in once nothing moves it: the place is read from where the view

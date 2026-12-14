@@ -48,3 +48,22 @@ export function moveTargets(inUse: Horizon[], date: string): Horizon[] {
   const ahead = Array.from({ length: 8 }, (_, k) => addQuarters(now, k))
   return [...new Set<Horizon>(['week', 'month', ...ahead, ...inUse, 'later'])].sort(horizonOrder)
 }
+
+/** Whether a plan's window is over: its last day (`to`, an ISO date) is before `date`. The plan stays until the groomer sets the next one. */
+export const planEnded = (plan: { to: string }, date: string) => plan.to < date
+
+/** "6 Dec" from an ISO date. */
+export const dayText = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+
+/** What a plan whose window is over says wherever it is shown: "Plan ended 6 Dec". */
+export const endedText = (to: string) => `Plan ended ${dayText(to)}`
+
+/**
+ * The days on which two or more of `plans` ended before `date` (Astra 6.3 review 2, rank 20): a programme whose plans ran
+ * out on one day is said once, by the portfolio's brief, not again on every product's face.
+ */
+export function sharedEnds(plans: readonly ({ to: string } | null | undefined)[], date: string): Set<string> {
+  const n = new Map<string, number>()
+  for (const p of plans) if (p && planEnded(p, date)) n.set(p.to, (n.get(p.to) ?? 0) + 1)
+  return new Set([...n].filter(([, k]) => k > 1).map(([d]) => d))
+}

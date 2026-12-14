@@ -29,10 +29,14 @@ export interface LayoutJob {
   cells?: [number, number][]
   /** Each child's size in local units, in `children` order: the base card unless it has a cell and a size of its own. */
   sizes: [number, number][]
+  /** The portfolio's products in their slots' cells (slotPlace): an empty slot keeps its room, so nothing shifts into it. */
+  slots?: true
   /** Width over height the level aims for: its parent's content box. */
   aspect: number
   /** Space between cards and around them, in local units; edges run along its centre line. */
   gap: number
+  /** A product's timeline (placeCells): its Now group stacked as a block, or in one row; null for any other container. */
+  timeline: TimelineShape | null
 }
 
 export interface SiblingRoute {
@@ -107,7 +111,7 @@ export function toLocal(w: World, i: number, v: number, x: boolean) {
   return v < w0 ? l0 + (v - w0) / p : v > w1 ? l1 + (v - w1) / p : l0 + (v - w0) / s
 }
 
-/** Up to this many cards, a column stacks them in lanes (model.ts columnLanes); more are packed by ELK as base cards. */
+/** Up to this many cards, a column stacks them in lanes (timeline.ts slotLanes); more are packed by ELK as base cards. */
 export const STACK_MAX = 15
 /** A stacked column's cards are row cards: as wide as a base card and this tall, so more of them fit at the column's width. */
 export const ROW_H = 110
@@ -125,11 +129,11 @@ export const stackSize = (lanes: number, rows: number, band: number): [number, n
  * taller: epicCard), filled row by row in `lanes` lanes, each row as tall as its tallest card (gridPlace); an empty
  * column a row card's room. stackSize where every card is a row card.
  */
-export function stackedSize(lanes: number, heights: number[], band: number): [number, number] {
+export function stackedSize(lanes: number, heights: number[], band: number, cardW: number): [number, number] {
   const rows: number[] = []
   heights.forEach((h, k) => { const r = Math.floor(k / lanes); rows[r] = Math.max(rows[r] ?? 0, h) })
   if (!rows.length) rows.push(ROW_H)
-  return [2 * STACK_IN + lanes * CARD_W + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows.reduce((s, h) => s + h, 0) + (rows.length - 1) * STACK_GAP]
+  return [2 * STACK_IN + lanes * cardW + (lanes - 1) * STACK_GAP, band + 2 * STACK_IN + rows.reduce((s, h) => s + h, 0) + (rows.length - 1) * STACK_GAP]
 }
 
 /** An epic's band, in units: its header share (0.16) of a base card, as on a row card. */
@@ -168,15 +172,15 @@ export function epicCard(n: number, read: ReadShape): { size: [number, number]; 
   return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
 }
 
-/** Bold glyph widths in ems of the map's face (Bahnschrift, render.ts FAMILY), measured in Chromium; any other glyph EM_OTHER. */
+/** Bold glyph widths in ems of the map's face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
 const EM: Record<string, number> = {
-  a: 0.53, b: 0.54, c: 0.5, d: 0.54, e: 0.54, f: 0.32, g: 0.54, h: 0.56, i: 0.25, j: 0.27, k: 0.53, l: 0.29, m: 0.86, n: 0.56, o: 0.54, p: 0.54, q: 0.54, r: 0.43, s: 0.52, t: 0.33, u: 0.56, v: 0.5, w: 0.77, x: 0.52, y: 0.48, z: 0.49,
-  A: 0.65, B: 0.65, C: 0.62, D: 0.66, E: 0.6, F: 0.56, G: 0.65, H: 0.68, I: 0.28, J: 0.51, K: 0.64, L: 0.57, M: 0.78, N: 0.7, O: 0.65, P: 0.62, Q: 0.66, R: 0.65, S: 0.62, T: 0.48, U: 0.66, V: 0.59, W: 0.85, X: 0.57, Y: 0.5, Z: 0.54,
-  '0': 0.55, '1': 0.33, '2': 0.52, '3': 0.53, '4': 0.57, '5': 0.54, '6': 0.51, '7': 0.5, '8': 0.56, '9': 0.51, ' ': 0.27, '.': 0.23, ',': 0.23, ':': 0.23, '-': 0.48, '/': 0.38, '(': 0.34, ')': 0.34, '&': 0.65, "'": 0.18, '’': 0.18,
+  a: 0.56, b: 0.6, c: 0.51, d: 0.6, e: 0.56, f: 0.35, g: 0.55, h: 0.59, i: 0.28, j: 0.28, k: 0.56, l: 0.29, m: 0.89, n: 0.59, o: 0.56, p: 0.6, q: 0.6, r: 0.39, s: 0.5, t: 0.37, u: 0.59, v: 0.52, w: 0.82, x: 0.54, y: 0.52, z: 0.5,
+  A: 0.67, B: 0.66, C: 0.64, D: 0.69, E: 0.6, F: 0.58, G: 0.71, H: 0.72, I: 0.42, J: 0.55, K: 0.68, L: 0.52, M: 0.82, N: 0.72, O: 0.71, P: 0.64, Q: 0.71, R: 0.66, S: 0.61, T: 0.58, U: 0.69, V: 0.64, W: 0.95, X: 0.66, Y: 0.63, Z: 0.6,
+  '0': 0.6, '1': 0.6, '2': 0.6, '3': 0.6, '4': 0.6, '5': 0.6, '6': 0.6, '7': 0.6, '8': 0.6, '9': 0.6, ' ': 0.24, '.': 0.3, ',': 0.3, ':': 0.32, '-': 0.4, '/': 0.44, '(': 0.34, ')': 0.34, '&': 0.71, "'": 0.26, '’': 0.29,
 }
-const EM_OTHER = 0.7
-/** A text's width in ems, set in the map's bold face. */
-export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM_OTHER), 0)
+const EM_OTHER = 0.87
+/** A text's width in ems, set in the map's bold face; an accented letter (Ü, ë) as wide as its base letter. */
+export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM[ch.normalize('NFD')[0]] ?? EM_OTHER), 0)
 
 /** The name size (CSS px) an epic's landing read by width draws the items beside the epic at (render.ts columnName). */
 export const BESIDE_NAME_PX = 16
@@ -186,11 +190,11 @@ export const BESIDE_NAME_PX = 16
  * is read in (model.ts buildBacklog, epics 'open'): as tall as its open face there needs (render.ts facePlan: its name,
  * its status, its summary and the line counting its quotes, at a name of BESIDE_NAME_PX on a card PRODUCT_FILL of the
  * map wide), so it ends a pad under its last line, never a row card of 110 units with half of it empty (170 px at 390).
- * Glyphs are taken at half an em (Bahnschrift's); never taller than a row card.
+ * Glyphs are taken at 0.55 em (IBM Plex Sans's mean); never taller than a row card.
  */
 export function besideHeight(title: string, summary: string, quotes: number, blockers: number, read: ReadShape): number {
   const s = (PRODUCT_FILL * read.width) / CARD_W, kk = BESIDE_NAME_PX / 24, wrap = (CARD_W * s) / kk - 2 * 22
-  const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.5 * size) / room)))
+  const lines = (text: string, size: number, room: number, most: number) => Math.max(1, Math.min(most, Math.ceil((text.length * 0.55 * size) / room)))
   // Its small words at 12 px (render.ts faceSizes).
   const small = (u: number) => Math.max(u, 12 / kk)
   const face = 18 + lines(title, 24, wrap - 24 * 1.45, 3) * 24 * 1.2 + 8 + (blockers ? small(14.5) * 1.2 + 8 : 0) + lines(summary || 'No summary yet.', small(16), wrap, 6) * small(16) * 1.2 + 16 + (quotes ? small(13.5) * 1.2 + 6 + 16 : 0) + 22
@@ -205,6 +209,15 @@ export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
  * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
  * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
  */
+/**
+ * Cards of one `size` in grid cells (column, row), `gap` apart and round them, each at its cell's own place: an empty cell
+ * keeps its room (the portfolio's free slots), unlike gridPlace, which closes a row up.
+ */
+export function slotPlace(cells: [number, number][], [w, h]: [number, number], gap: number) {
+  const cols = Math.max(0, ...cells.map(c => c[0])) + 1, rows = Math.max(0, ...cells.map(c => c[1])) + 1
+  return { pos: cells.flatMap(([c, r]) => [gap + c * (w + gap), gap + r * (h + gap)]), w: gap + cols * (w + gap), h: gap + rows * (h + gap) }
+}
+
 export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
   const rows: number[] = [], xs: number[] = [], ends: number[] = []
   cells.forEach(([, r], k) => { rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
@@ -219,20 +232,40 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
 }
 
 /**
- * A product's columns in time order, wrapped into rows that read like text (left to right, then the next row): the
- * row length at which the columns are largest in the product's content box, whose width over height `aspect` gives
- * for that many rows. Fewer rows win a tie.
+ * Where a product's timeline puts its columns (timeline.ts timelineCells) with its Now group as a block: the cells in
+ * column 0 stacked down the left (This week over This month), the rest placed as gridPlace places them (the axis in a
+ * row, the shelf in the row under it) to the block's right. So the axis starts at the product's top beside the block,
+ * however tall This week is, and the shelf hangs under the axis, not under the block. The axis sits `strip` units down,
+ * under the strip its years and quarter ticks are drawn in (render.ts drawTimeline). An axis wrapped into two rows
+ * (timeline.ts timelineCells) has a strip over each: every row but the last (the shelf) is axis.
  */
-export function wrapColumns(sizes: [number, number][], aspect: (rows: number) => number): { cells: [number, number][]; scale: number } {
-  let best: [number, number][] = [], scale = -1
-  for (let per = sizes.length; per >= 1; per--) {
-    const cells = sizes.map((_, k): [number, number] => [k % per, Math.floor(k / per)])
-    const g = gridPlace(cells, sizes, COLUMN_GAP)
-    // As placeWorld fits a product: the cards' box with half a gap around it, in a box `aspect` wide and 1 tall.
-    const s = Math.min(aspect(Math.ceil(sizes.length / per)) / (g.w - COLUMN_GAP), 1 / (g.h - COLUMN_GAP))
-    if (s > scale * 1.0001) { best = cells; scale = s }
-  }
-  return { cells: best, scale }
+export function blockPlace(cells: [number, number][], sizes: [number, number][], gap: number, strip: number) {
+  const block = cells.map((c, k) => k).filter(k => cells[k][0] === 0).sort((a, b) => cells[a][1] - cells[b][1])
+  const rest = cells.map((c, k) => k).filter(k => cells[k][0] !== 0)
+  const pos: number[] = Array(cells.length * 2).fill(0)
+  let y = gap, bw = 0
+  for (const k of block) { pos[k * 2] = gap; pos[k * 2 + 1] = y; y += sizes[k][1] + gap; bw = Math.max(bw, sizes[k][0]) }
+  const g = rest.length ? gridPlace(rest.map(k => cells[k]), rest.map(k => sizes[k]), gap) : { pos: [], w: gap, h: gap }
+  const dx = block.length ? bw + gap : 0
+  const axisRows = Math.max(1, ...rest.map(k => cells[k][1])), strips = (row: number) => strip * Math.min(row + 1, axisRows)
+  rest.forEach((k, n) => { pos[k * 2] = g.pos[n * 2] + dx; pos[k * 2 + 1] = g.pos[n * 2 + 1] + strips(cells[k][1]) })
+  return { pos, w: Math.max(block.length ? gap + bw + gap : gap, g.w + dx), h: Math.max(y, g.h + (rest.length ? strip * axisRows : 0)) }
+}
+
+/** How a product lays its timeline out: its Now group stacked as a block left of the axis (a desktop), or all in one row. */
+export type TimelineShape = 'block' | 'row'
+/** The strip over a timeline's axis (units of its columns) its year markers and quarter ticks are drawn in. */
+export const AXIS_STRIP = 48
+
+/**
+ * Where fixed cells put their cards: a product's timeline as a block (blockPlace) or in its row with the strip over it,
+ * anything else by gridPlace.
+ */
+export function placeCells(cells: [number, number][], sizes: [number, number][], gap: number, timeline: TimelineShape | null) {
+  if (timeline === 'block') return blockPlace(cells, sizes, gap, AXIS_STRIP)
+  const g = gridPlace(cells, sizes, gap)
+  if (!timeline || !cells.length) return g
+  return { pos: g.pos.map((v, k) => (k % 2 ? v + AXIS_STRIP : v)), w: g.w, h: g.h + AXIS_STRIP }
 }
 
 /** A column's name (render.ts COLUMN_TITLE) and a row card's name (render.ts NAME_UNITS.item), in a column's own units. */
@@ -241,7 +274,7 @@ export const COLUMN_NAME_UNITS = 26, CARD_NAME_UNITS = 23
 export const COLUMN_NAME_PX = 14, CARD_NAME_PX = 12
 /** The share of the clear width a product read by width spans (main.ts landing). */
 export const PRODUCT_FILL = 0.94
-/** From this clear width (CSS px) a landscape map reads a product whole, its columns in rows across its card (wrapColumns). */
+/** From this clear width (CSS px) a landscape map reads a product whole, its Now group stacked left of its axis (blockPlace). */
 export const WIDE_MAP_PX = 1000
 
 /**
@@ -261,41 +294,46 @@ export function readShape(stageW: number, stageH: number, clearW: number): ReadS
   return landscape && clearW >= WIDE_MAP_PX ? null : { width: clearW, across: landscape && stageW >= 640 ? Infinity : 2 }
 }
 
-/**
- * A product's columns (their sizes, in time order) as a map `width` px across reads them: in rows of as many across,
- * up to `most`, as draw their names at COLUMN_NAME_PX and their cards' names at CARD_NAME_PX or more when the product
- * spans PRODUCT_FILL of that width, filled left to right and then down; one across where even that is too small.
- */
-export function stackColumns(sizes: [number, number][], width: number, most: number): [number, number][] {
-  const cells = (n: number) => sizes.map((_, k): [number, number] => [k % n, Math.floor(k / n)])
-  for (let n = Math.min(most, sizes.length); n > 1; n--) {
-    const s = stackScale(sizes, cells(n), width)
-    if (s * COLUMN_NAME_UNITS >= COLUMN_NAME_PX && s * CARD_NAME_UNITS >= CARD_NAME_PX) return cells(n)
-  }
-  return cells(1)
-}
-
-/**
- * CSS px per unit of a product's columns (and the cards stacked in them) at its landing read `width` px wide, its columns
- * in `cells`: as placeWorld fits a product read by width, its cards' box with half a gap each side across its content
- * width, the product spanning PRODUCT_FILL of the width. Only the columns' widths count.
- */
-export const stackScale = (sizes: [number, number][], cells: [number, number][], width: number) =>
-  (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
-
 /** The least a product read by width draws its cards' feet at its landing, CSS px (render.ts footPxAt). */
 export const READ_FOOT_PX = 12
 /** The name size (CSS px) a card in a product read by width is sized to hold at its landing, up to its 23 units: no larger, so one across on a 320 phone, at 0.95 px a unit, keeps its cards short. */
 export const READ_NAME_PX = 16
 
+/** Vowels, for where a word breaks (hyphenParts): between two letters that are not. */
+const VOWEL = /[aeiouyàáâäãåæèéêëìíîïòóôöõøœùúûüý]/i
+
+/**
+ * A word of letters wider than its line (`fits` says whether a piece fits it) in pieces that do, each but the last
+ * ending in a hyphen, every piece three letters or more, broken between two consonants where the line's second half has
+ * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is not all
+ * letters or no piece of three letters and a hyphen fits: the line then cuts it.
+ */
+export function hyphenParts(word: string, fits: (s: string) => boolean): string[] {
+  const ch = [...word]
+  if (!/^\p{L}+$/u.test(word) || ch.length < 6 || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
+  const out: string[] = []
+  let rest = ch
+  while (!fits(rest.join('')) && rest.length >= 6) {
+    let n = 3
+    while (n + 1 <= rest.length - 3 && fits(`${rest.slice(0, n + 1).join('')}-`)) n++
+    // Between two consonants where one lies in the line's second half ("dash-boards", "proces-sor", not "dashboa-rds").
+    for (let m = n; m >= Math.max(3, Math.ceil(n / 2)); m--) if (!VOWEL.test(rest[m - 1]) && !VOWEL.test(rest[m])) { n = m; break }
+    out.push(`${rest.slice(0, n).join('')}-`)
+    rest = rest.slice(n)
+  }
+  return [...out, rest.join('')]
+}
+
 /**
  * How many lines `text` takes set bold at `size` units in lines `room` units wide (emWidth), each word whole on a line,
- * save a word longer than the line: that one breaks after its hyphens, as render.ts wrap breaks it.
+ * save a word longer than the line: that one breaks after its hyphens, then where the line ends (hyphenParts), as
+ * render.ts wrap breaks it.
  */
 export function boldLines(text: string, size: number, room: number): number {
   let lines = 1, at = 0
+  const fits = (s: string) => emWidth(s) * size <= room
   for (const w of text.split(/\s+/).filter(Boolean)) {
-    const bits = w.includes('-') && emWidth(w) * size > room ? w.split(/(?<=-)(?=.)/) : [w]
+    const bits = (w.includes('-') && !fits(w) ? w.split(/(?<=-)(?=.)/) : [w]).flatMap(b => (fits(b) ? [b] : hyphenParts(b, fits)))
     bits.forEach((b, n) => {
       const ww = emWidth(b) * size, sp = at && !n ? emWidth(' ') * size : 0
       if (at > 0 && at + sp + ww > room) { lines++; at = ww } else at += sp + ww
@@ -313,8 +351,8 @@ export function boldLines(text: string, size: number, room: number): number {
  * white flash of the dark theme at launch"). Never shorter than before (an epic's foldedHeight, else a row card's ROW_H):
  * a card grows where its face needs it, and a 320 phone's column landings keep the frames their links are drawn for.
  */
-export function rowCardHeight(title: string, footLines: 0 | 1 | 2, bar: boolean, scale: number): number {
-  const n = Math.min(CARD_NAME_UNITS, READ_NAME_PX / Math.max(scale, 1e-6)), pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (CARD_W - 32 - n * 1.45) * 0.96))
+export function rowCardHeight(title: string, footLines: 0 | 1 | 2, bar: boolean, scale: number, cardW: number): number {
+  const n = Math.min(CARD_NAME_UNITS, READ_NAME_PX / Math.max(scale, 1e-6)), pads = 14 + 8, lines = Math.min(4, boldLines(title, n, (cardW - 32 - n * 1.45) * 0.96))
   // The foot's size as the face rounds it, up to a quarter unit, and ROW_SLACK for the face's own measure.
   const fs = Math.ceil(Math.max(15.5, READ_FOOT_PX / Math.max(scale, 1e-6)) * 4) / 4
   return Math.max(bar ? foldedHeight(title) : ROW_H, pads + lines * n * 1.2 + (footLines ? 4 + fs * 1.2 * footLines : 2) + (bar ? 8 : 0) + ROW_SLACK)
@@ -336,17 +374,11 @@ const ROW_SLACK = 4
 export const READ_BAND_PX = 44
 
 /**
- * The band of a product read by `read`, in units: a landscape product's (`band`), or more where that would draw it under
- * READ_BAND_PX when the product spans PRODUCT_FILL of the read width (a phone: else its name is under its floor).
- */
-export const readBand = (read: ReadShape, band: number) => Math.max(band, (READ_BAND_PX * CARD_W) / Math.max(1, read.width * PRODUCT_FILL))
-
-/**
  * The card of a product read by width: the base card's width, and as tall as its columns in `cells` need at that width
- * with a band `band` units tall (readBand); the band as a share of that height.
+ * with a band `band` units tall; the band as a share of that height.
  */
-export function readCard(sizes: [number, number][], cells: [number, number][], band: number): { size: [number, number]; header: number } {
-  const g = gridPlace(cells, sizes, COLUMN_GAP), pad = PRODUCT_PAD * CARD_W
+export function readCard(sizes: [number, number][], cells: [number, number][], band: number, timeline: TimelineShape): { size: [number, number]; header: number } {
+  const g = placeCells(cells, sizes, COLUMN_GAP, timeline), pad = PRODUCT_PAD * CARD_W
   // placeWorld's contentBox: the band, then half an inset, the columns at the width's scale, an inset and a half below.
   const h = band + 1.5 * pad + ((CARD_W - 2 * pad) / (g.w - COLUMN_GAP)) * (g.h - COLUMN_GAP)
   return { size: [CARD_W, h], header: band / h }
@@ -378,50 +410,43 @@ const BY_WIDTH = 1.1
 export const ROW_MAX = 3
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
+/** The most columns the portfolio takes, on a wide map. */
+export const PORTFOLIO_COLS = 4
 
 /**
- * How the portfolio lays out its products: in `cols` columns, row by row, `gap` units apart; `byWidth` when the grid is
- * taller than the map at the width it is read at, so the view fits its width, top first, and pans down for the rest.
+ * How the portfolio lays out its products: in `cols` columns, each product in the cell of its slot (core/portfolio.ts:
+ * slot s in column s mod cols, row s div cols), `gap` units apart; `byWidth` when the grid is taller than the map at the
+ * width it is read at, so the view fits its width, top first, and pans down for the rest.
  */
 export interface PortfolioGrid { cols: number; gap: number; byWidth: boolean }
 
 /**
- * The portfolio's grid for `n` products on a map whose clear areas (logic.ts clearAreas) are `areas` (width, height in
- * CSS px). Whole, in the column count that draws its cards largest, where that draws them NAME_READ_PX wide; else (a
- * dozen products on a phone or at 200%) in the most columns whose cards are PORTFOLIO_NAME_PX wide when the grid fits
- * the map's width (two on a phone), its later rows below the view, unless the whole grid already draws its cards that
- * wide and the width would draw them less than a quarter larger. A narrow map (under 640 px) keeps half a gutter
- * between products, so its cards take the width; on a portrait one three or fewer products go one across.
+ * The portfolio's grid for products whose slots run up to `extent` - 1, on a map whose clear areas (logic.ts clearAreas)
+ * are `areas` (width, height in CSS px). Its columns follow the map's width alone, never how many products there are,
+ * so a new product (the slot after the last) never moves one already there: as many columns, up to PORTFOLIO_COLS, as
+ * draw a card PORTFOLIO_NAME_PX wide when the grid spans the map's width (four at 1440, three at 200%, two on a phone),
+ * and no more than the slots fill (three products on a desktop are one row). Its gap: half a gutter on a narrow map
+ * (under 640 px) and on a desktop of three rows or more (a board that takes the stage), a third of one between three or
+ * fewer products in a row, else a gutter. It is read by width, top first, where its whole fit draws cards under
+ * NAME_READ_PX and the width draws them a tenth larger (a dozen on a phone: 146 px across, 125 whole).
  */
-export function portfolioGrid(n: number, areas: [number, number][]): PortfolioGrid {
-  const narrow = Math.max(0, ...areas.map(a => a[0])) < 640
-  if (narrow) return gridAt(n, areas, true, GUTTER / 2)
-  // Three or fewer products on a landscape map read as one row across it, a third of a gutter apart: a 2 x 2 grid left a blank
-  // fourth slot and half the 1440 stage empty, and so close their cards draw large enough for the line of what each holds.
-  if (n > 0 && n <= ROW_MAX && areas.some(([aw, ah]) => aw > ah && aw >= 640)) return { cols: n, gap: GUTTER / 3, byWidth: false }
-  // A desktop's products in three rows or more read as one board, half a gutter apart, so the grid takes the stage (a dozen at 1440 drew
-  // 880 x 440 of 1050 x 848 a gutter apart); a few products in a row or two keep their gutters.
-  const one = gridAt(n, areas, false, GUTTER)
-  return Math.ceil(n / one.cols) >= 3 ? gridAt(n, areas, false, GUTTER / 2) : one
-}
-
-function gridAt(n: number, areas: [number, number][], narrow: boolean, gap: number): PortfolioGrid {
-  const size = (cols: number) => [cols * CARD_W + (cols + 1) * gap, Math.ceil(n / cols) * CARD_H + (Math.ceil(n / cols) + 1) * gap]
-  /** A card's width on screen when the grid fits an area whole, or across its width alone. */
-  const whole = (cols: number) => { const [gw, gh] = size(cols); return Math.max(0, ...areas.map(([aw, ah]) => Math.min(aw / gw, ah / gh))) * PORTFOLIO_FILL * CARD_W }
-  const wide = (cols: number) => Math.max(0, ...areas.map(([aw]) => aw / size(cols)[0])) * PORTFOLIO_FILL * CARD_W
-  // Three or fewer products on a portrait phone take its width, one across, read top first where that draws them a
-  // good deal larger than whole: not three small cards in the middle of the screen.
-  if (narrow && n <= 3 && areas.some(([aw, ah]) => ah > aw)) return { cols: 1, gap, byWidth: wide(1) >= whole(1) * 1.15 }
-  let best = 1
-  for (let c = 1; c <= Math.max(1, n); c++) if (whole(c) > whole(best) * 1.0001) best = c
-  if (whole(best) >= NAME_READ_PX) return { cols: best, gap, byWidth: false }
-  let cols = 1
-  for (let c = Math.max(1, n); c >= 1; c--) if (wide(c) >= PORTFOLIO_NAME_PX) { cols = c; break }
-  // Below NAME_READ_PX whole, a tenth larger by width is worth reading top first: a dozen products on a 390 phone fill its
-  // width at 153 px with their goals (137 whole), and at 200% their names reach 12 px.
-  if (whole(best) >= PORTFOLIO_NAME_PX && wide(cols) < BY_WIDTH * whole(best)) return { cols: best, gap, byWidth: false }
-  return { cols, gap, byWidth: wide(cols) >= whole(cols) * BY_WIDTH }
+export function portfolioGrid(extent: number, areas: [number, number][]): PortfolioGrid {
+  const aw = Math.max(0, ...areas.map(a => a[0]))
+  const narrow = aw < 640
+  const span = (cols: number, gap: number) => cols * CARD_W + (cols + 1) * gap
+  /** A card's width on screen when the grid spans an area's width alone, or fits it whole. */
+  const wide = (cols: number, gap: number) => Math.max(0, ...areas.map(([w]) => w / span(cols, gap))) * PORTFOLIO_FILL * CARD_W
+  const whole = (cols: number, gap: number) => {
+    const rows = Math.ceil(extent / cols), gh = rows * CARD_H + (rows + 1) * gap
+    return Math.max(0, ...areas.map(([w, h]) => Math.min(w / span(cols, gap), h / gh))) * PORTFOLIO_FILL * CARD_W
+  }
+  let most = 1
+  for (let c = PORTFOLIO_COLS; c >= 1; c--) if (wide(c, GUTTER / 2) >= PORTFOLIO_NAME_PX) { most = c; break }
+  const cols = Math.max(1, Math.min(most, extent))
+  const rows = Math.ceil(extent / cols)
+  const gap = narrow ? GUTTER / 2 : extent <= ROW_MAX && rows === 1 ? GUTTER / 3 : rows >= 3 ? GUTTER / 2 : GUTTER
+  const fit = whole(cols, gap)
+  return { cols, gap, byWidth: extent > 0 && fit < NAME_READ_PX && wide(cols, gap) >= fit * BY_WIDTH }
 }
 
 /**
@@ -444,15 +469,19 @@ export function layoutJobs(tree: Tree, portfolio: PortfolioGrid): LayoutJob[] {
     const own = i === 0 ? [CARD_W, CARD_H] : cardSize(tree, i)
     // A column with a few cards stacks them in rank order as row cards, in as many lanes as it is cards wide, filled row by row.
     const stack = stacked(tree, i)
-    const lanes = Math.max(1, Math.round((own[0] - 2 * STACK_IN + STACK_GAP) / (CARD_W + STACK_GAP)))
+    const lanes = Math.max(1, Math.round((own[0] - 2 * STACK_IN + STACK_GAP) / (cardSize(tree, c[0])[0] + STACK_GAP)))
     const fixed = c.every(k => tree.nodes[k].cell)
     // An epic read by width fills its lanes the same way (epicCard).
     const grid = stack ? lanes : tree.nodes[i].lanes ?? 0
-    const cells = i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
+    // The portfolio: each product in its slot's cell, holes kept (slotPlace); products read by width (each its own
+    // height, one column) stack in reading order.
+    const slotted = i === 0 && c.every(k => !tree.nodes[k].size && tree.nodes[k].slot != null)
+    const cells = slotted ? c.map((k): [number, number] => [tree.nodes[k].slot! % portfolio.cols, Math.floor(tree.nodes[k].slot! / portfolio.cols)])
+      : i === 0 ? c.map((_, r): [number, number] => [r % portfolio.cols, Math.floor(r / portfolio.cols)])
       : fixed ? c.map(k => tree.nodes[k].cell!) : grid ? c.map((_, r): [number, number] => [r % grid, Math.floor(r / grid)]) : undefined
     const sizes = c.map(k => cardSize(tree, k))
     const aspect = contentAspect(headerShare(tree, i), own[0], own[1])
-    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER })
+    jobs.push({ id: i, children: c, headed: c.map(k => tree.children[k].length > 0), edges: [...pairs.values()], cells, sizes, aspect, gap: i === 0 ? portfolio.gap : fixed ? COLUMN_GAP : grid ? STACK_GAP : GUTTER, timeline: tree.nodes[i].timeline ?? null, ...(slotted ? { slots: true as const } : {}) })
   }
   return jobs
 }

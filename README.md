@@ -3,7 +3,13 @@
 A zoomable backlog for several products. Meeting transcripts and notes go in; a Claude Code groomer on this PC keeps
 each product's items crisp and its plan for the next week and month clear. Zoom from all products to a product's
 This week / This month / Later, into epics and items, and down to the transcript lines each one came from. Every
-change, the groomer's or yours, is in the change log with one-click Undo.
+change, the groomer's or yours, is in the change log with one-click Undo; a groom pass reads as one card you can replay
+on the map. Every commitment shows why it exists: the quotes it rests on in the order they were said, and what the log
+did with it since; W lays that trail out on the map, and in a transcript each cited line shows the items and goals it
+shaped. An item can wait on another product's item; B (or Follow blockers) lays a dependency chain out on the map with
+what to unblock first, and finishing a blocker opens the locks of what was waiting on it. On a phone a bottom bar under
+the thumb holds Back, Map, Plan (the place as a page to scroll, in step with the map) and Changes; at 200% zoom one
+pane at a time (Map, Details, Evidence, Edit, Changes) gives reading the room.
 
 - Run: `npm install`, `npx vite build`, then `BACKLOG_DATA=<data folder> node server/main.ts` (port 5190, or `PORT`).
   The data folder lives outside the repo: transcripts are private. This repo holds source only; how and where it is
@@ -14,11 +20,17 @@ change, the groomer's or yours, is in the change log with one-click Undo.
   the browser's Host (an HTTPS front on another port), name the page in `PUBLIC_ORIGINS`, comma-separated full origins
   such as `PUBLIC_ORIGINS=https://name.example:8450`: a request addressed to that host and port is accepted, and its
   Origin, when sent, must be that exact origin. None by default; a malformed entry stops the server at start.
+- Upgrade: a data folder from before products had slots (their fixed places on the portfolio) stops the server with
+  a message; `node scripts/migrate-slots.mjs <data folder>` gives each product its slot in its current order, once,
+  after keeping `products.json.before-slots`.
 - Develop: the server as above plus `npx vite` (port 5191, proxies /api).
 - Groom: in a Claude Code session in this folder, `/groom-backlog <product>` or `/groom-backlog all`
   (`.claude/skills/groom-backlog/SKILL.md`). It works through `node scripts/backlog.mjs`.
 - Test: `npx vitest run` (API, against a real server process) and `node scripts/viewer-test.mjs` (browser, against
-  the fake server in `scripts/fake-server.mjs`).
+  the fake server in `scripts/fake-server.mjs`). Per-feature browser suites live in `scripts/viewer/`, one file each on
+  a shared harness: `node scripts/viewer/run.mjs [suite ...]` (ports from `VIEWER_TEST_PORTS`, as above).
+  Both browser runners need `CHROME_LOCK`: a folder every browser run on the machine waits for, so only one headless
+  Chromium runs at a time, or `CHROME_LOCK=none` to run without one (`scripts/chrome-lock.mjs`).
 - Stress: a two-year program of 12 teams (about 670 items) through the real API, into an empty data folder of its
   own: `PORT=5290 BACKLOG_DATA=<empty folder> node server/main.ts`, then
   `BACKLOG_URL=http://127.0.0.1:5290 node scripts/seed-program.mjs`. What it found:

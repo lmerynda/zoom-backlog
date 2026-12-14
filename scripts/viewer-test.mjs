@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { holdChromeLock } from './chrome-lock.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
@@ -29,18 +30,43 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 
 let failures = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
+/** A foot's tally as read on its line: after the card's blocked count it opens with that count's separator. */
+const tallyOf = (words, t) => (words.some(b => b.id === t.id && b.role === 'block') ? t.text.replace(/^·\s+/, '') : t.text)
+/**
+ * One part of the suite, named by its heading: a step that throws is one FAIL naming where, and the parts after it still
+ * run. LEGACY_ONLY (a regular expression over the names, as the "== <name>" lines print them) runs only the parts it
+ * matches, each after the opening walk, so a failing part reruns alone in minutes.
+ */
+const only = process.env.LEGACY_ONLY ? new RegExp(process.env.LEGACY_ONLY, 'i') : null
+const section = async (name, run) => {
+  if (only && !only.test(name)) return
+  console.log(`== ${name}`)
+  try { await run() } catch (e) { check(`section crashed: ${String(e.message ?? e).split(String.fromCharCode(10))[0]}`, false, (e.stack ?? '').split(String.fromCharCode(10)).find(l => l.includes('viewer-test.mjs'))?.trim() ?? '') }
+}
 
+await holdChromeLock()
 let browser
 try {
   await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
   await start(['node_modules/vite/bin/vite.js', '--port', String(WEB), '--strictPort', '--bypass-lock'], 'ready in', { BACKLOG_API: `http://127.0.0.1:${API}` })
   browser = await chromium.launch()
+  // Every page here tests the map: a phone opens on it, as a returning visitor's who left it there does (ui/front.ts; a
+  // first visit's Plan is scripts/viewer/compose.mjs's to check).
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = async o => { const c = await newContext(o); await c.addInitScript(() => { try { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') } catch { /* none */ } }); return c }
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
 
-  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, init)).json()
+  // These checks read one change's row in the log; the log draws a groom pass of two or more changes as one card
+  // (scripts/viewer/replay.mjs checks those), so each change posted here is a pass of its own.
+  let passes = 0
+  const onePass = init => {
+    const b = typeof init?.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : null
+    return b?.actor === 'groomer' && b.runId ? { ...init, body: JSON.stringify({ ...b, runId: `${b.runId}-${++passes}` }) } : init
+  }
+  const api = async (path, init) => (await fetch(`http://127.0.0.1:${API}${path}`, onePass(init))).json()
   const shot = name => page.screenshot({ path: `${SHOTS}/${name}.png` })
   const settle = async () => { await page.waitForFunction(() => window.__zb.settled()); await page.waitForTimeout(250); await page.waitForFunction(() => window.__zb.settled()) }
   const here = () => page.evaluate(() => window.__zb.here())
@@ -110,10 +136,10 @@ try {
 
   // ======== Round four camera: landings on phones, the product as a place, the sheet, keys, chips
   // (Before the checks below change the seeded backlog: these read its first state.)
-  {
+  await section("Round four camera", async () => {
     const open4 = async (viewport, q = '', touch = false) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -158,11 +184,13 @@ try {
 
     // K2: a double-click on an open container's header band goes into that container (an epic open in its column).
     {
-      const p = await open4({ width: 1920, height: 1080 }, '?in=h:harbor:week')
-      const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
-      const open = await p.evaluate(() => window.__zb.open('i:e-sync'))
+      // Every card of a product is one size across its timeline (Astra 6.3 flaw 3), so a column landed on no longer opens
+      // its epics; the open container here is This week, open in its product.
+      const p = await open4({ width: 1920, height: 1080 }, '?in=p:harbor')
+      const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
+      const open = await p.evaluate(() => window.__zb.open('h:harbor:week'))
       await p.mouse.dblclick(box.x + r[0] + r[2] / 2, box.y + r[1] + 10); await rest(p)
-      check('K2 a double-click on an open epic\'s header band goes into the epic', open > 0.9 && (await p.evaluate(() => window.__zb.here())).at(-1) === 'i:e-sync', `open ${open.toFixed(2)}, here ${(await p.evaluate(() => window.__zb.here())).join(' > ')}`)
+      check('K2 a double-click on an open column\'s header band goes into the column', open > 0.9 && (await p.evaluate(() => window.__zb.here())).at(-1) === 'h:harbor:week', `open ${open.toFixed(2)}, here ${(await p.evaluate(() => window.__zb.here())).join(' > ')}`)
       await p.context().close()
     }
 
@@ -222,7 +250,10 @@ try {
       await p.locator('#btn-search').click(); await p.locator('#search input').fill('harbor notes'); await p.keyboard.press('Enter')
       const landed = await p.waitForFunction(() => window.__zb.settled() && window.__zb.here().at(-1) === 'p:harbor', null, { timeout: 4000 }).then(() => true, () => false)
       const n = await p.evaluate(() => window.__resizes)
-      check('K7 320: a product picked in Search lands read by width, the stage resized a few times, not on every frame', landed && n <= 6 && (await atProduct(p, 'p:harbor')).wide, `${landed} after ${n} resizes`)
+      // Read by width, a product lands on its leading window (Astra 6.3 flaw 3, design.md "leadWidth"): its left edge
+      // and top on the map, This week whole across it, the rest of the timeline past the right edge (at 320, This week alone).
+      const lead = await p.evaluate(() => { const r = window.__zb.cardRect('p:harbor'), w = window.__zb.cardRect('h:harbor:week'), s = document.getElementById('stage'); return { ok: r[0] >= -0.5 && r[1] >= -0.5 && r[1] <= 40 && w[0] >= 0 && w[0] + w[2] <= s.clientWidth + 0.5 && w[2] >= 0.7 * s.clientWidth, r: r.map(Math.round), w: w.map(Math.round) } })
+      check('K7 320: a product picked in Search lands on its leading window, the stage resized a few times, not on every frame', landed && n <= 6 && lead.ok, `${landed} after ${n} resizes ${JSON.stringify(lead)}`)
       await p.context().close()
     }
     {
@@ -246,7 +277,7 @@ try {
       check('K8 320: the sheet folded again, the item is back where it landed', r0.every((v, k) => Math.abs(v - r2[k]) < 2), `${r0.map(Math.round)} vs ${r2.map(Math.round)}`)
       await p.context().close()
     }
-  }
+  })
 
   // ---- reader
   await page.locator('#details .quote').first().click()
@@ -491,8 +522,11 @@ try {
   })
   check('P6 the keyboard row has a leading bar of 3:1 against the list; the hovered row has none and a different fill', !rows6.hover.on && rows6.on.bar && rows6.on.ratio >= 3 && !rows6.hover.bar && rows6.hover.bg !== rows6.on.bg, JSON.stringify(rows6))
   await shot('p6-search-key-vs-hover')
+  // Search (Astra proposal F): Tab moves through the search's own controls (scope, tabs, the preview's buttons); Escape closes.
   await page.keyboard.press('Tab')
-  check('B8 Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
+  check('B8 Tab stays inside the search, on one of its controls', (await page.locator('#search').isVisible()) && await page.evaluate(() => !!document.activeElement?.closest('#search')), await active())
+  await page.keyboard.press('Escape')
+  check('B8 Escape after Tab closes the search and gives focus back to its opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
   await page.locator('#btn-search').click()
   await page.keyboard.press('Escape')
   check('B8 Escape gives focus back to the opener', (await page.locator('#search').isHidden()) && (await active()) === 'button#btn-search', await active())
@@ -530,7 +564,7 @@ try {
   const undoLabels = await page.locator('#log [data-act="undo"]').evaluateAll(bs => bs.map(b => `${b.textContent}|${b.getAttribute('aria-label')}`))
   check('B9 every Undo is named by its change', undoLabels.length > 3 && undoLabels.every(l => /^(Undo|Redo)\|(Undo|Redo) #\d+: ./.test(l)) && new Set(undoLabels).size === undoLabels.length, undoLabels.slice(0, 3).join(' ; '))
   check('B9 undoing an undo is labelled Redo', undoLabels.some(l => l.startsWith('Redo|Redo #')), undoLabels.filter(l => l.startsWith('Redo')).join(' ; '))
-  {
+  await section("interaction stream", async () => {
     const cold = await page.context().newPage()
     await cold.goto(BASE)
     await cold.waitForFunction(() => window.__zb?.ready())
@@ -550,7 +584,7 @@ try {
     check('B9 Forward returns to Harbor, the place gone into with nothing selected (round ten K6), and is disabled again', (await dis()) === 'false,true' && (await cold.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && (await cold.evaluate(() => window.__zb.selected())) === null, await dis())
     await cold.screenshot({ path: `${SHOTS}/b9-back-forward.png` })
     await cold.close()
-  }
+  })
 
   // ---- E19: a live change never discards a rename in progress
   const groom = (reason, ops) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r-e19', reason, ops }) })
@@ -627,7 +661,7 @@ try {
   await page.waitForTimeout(300)
 
   // ---- E21: with reduced motion, instant flights are still steps Back returns from (search, Fit, Up)
-  {
+  await section("interaction stream", async () => {
     const rm = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage()
     rm.on('pageerror', e => errors.push(e.message))
     await rm.goto(BASE)
@@ -660,10 +694,10 @@ try {
     const back = await v()
     check('E21 Forward after Up comes down to the product', back.here === 'p:harbor' && Math.abs(Math.log(back.z / atHarbor.z)) < 1e-6, JSON.stringify(back))
     await rm.context().close()
-  }
+  })
 
   // ---- E23: no Undo on a change that only adds material; the fake server refuses it as the real one does
-  {
+  await section("interaction stream", async () => {
     const st = await api('/api/products/harbor')
     const srcOnly = st.changes.find(c => c.ops.length && c.ops.every(o => o.op === 'source.add' || o.op === 'source.groomed'))
     await searchTo('harbor notes')
@@ -671,7 +705,7 @@ try {
     check('E23 a source-only change offers no Undo and says the material is kept', (await row.locator('[data-act="undo"]').count()) === 0 && (await row.innerText()).includes('Material is kept'), await row.innerText())
     const res = await fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${srcOnly.seq}/undo`, { method: 'POST' })
     check('E23 the fake server refuses to undo it with 422, as server/app.ts does', res.status === 422, String(res.status))
-  }
+  })
 
   // ---- E24: a moved item is flown to in its new place, where it glows
   await searchTo('dark theme')
@@ -707,7 +741,7 @@ try {
   await settle()
 
   // ---- E25: the address follows the view; the browser's Back goes there; a link opens there
-  {
+  await section("interaction stream", async () => {
     const ad = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
     ad.on('pageerror', e => errors.push(e.message))
     await ad.goto(BASE)
@@ -719,7 +753,9 @@ try {
     await ad.mouse.move(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2)
     for (let k = 0; k < 40 && !(await ad.evaluate(() => window.__zb.here())).includes('p:harbor'); k++) { await ad.mouse.wheel(0, -200); await ad.waitForTimeout(100) }
     await ad.waitForFunction(() => window.__zb.settled()); await ad.waitForTimeout(600)
-    check('E25 a wheel zoom alone updates the address once it settles', (await search()).includes('in=p:harbor'), await search())
+    // The wheel may carry on past the product into the column under the pointer: the address names wherever it settled.
+    const wheeled = await ad.evaluate(() => window.__zb.here())
+    check('E25 a wheel zoom alone updates the address once it settles', wheeled.includes('p:harbor') && (await search()).includes(`in=${wheeled.at(-1)}`), `${await search()} at ${wheeled.join(' > ')}`)
     // Fit inside a product shows the product, then everything (K1).
     await ad.locator('#zoom-fit').click()
     await still()
@@ -746,10 +782,10 @@ try {
     await ln.waitForTimeout(500)
     check('E25 the address opens at its card', (await ln.evaluate(() => window.__zb.selected())) === 'i:export-menu', link)
     await ad.context().close()
-  }
+  })
 
   // ---- A3: two fingers pinch about their midpoint and select nothing; a double tap dives
-  {
+  await section("interaction stream", async () => {
     const tp = await (await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, deviceScaleFactor: 2 })).newPage()
     tp.on('pageerror', e => errors.push(e.message))
     await tp.goto(BASE)
@@ -787,10 +823,10 @@ try {
     check('A3 a double tap dives into the card', tapped.here.at(-1) === 'p:ledgerly' && tapped.sel === null, JSON.stringify(tapped))
     await tp.screenshot({ path: `${SHOTS}/a3-double-tap.png` })
     await tp.context().close()
-  }
+  })
 
   // ---- A4: the map follows a device-pixel-ratio change (browser zoom, another screen) and stays sharp
-  {
+  await section("interaction stream", async () => {
     const dp = await (await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 })).newPage()
     dp.on('pageerror', e => errors.push(e.message))
     await dp.goto(BASE)
@@ -809,7 +845,7 @@ try {
     const b3 = await backing()
     check('A4 and follows it again on the next change', Math.abs(b3.k - 1.5) < 0.01, JSON.stringify(b3))
     await dp.context().close()
-  }
+  })
 
   // ---- E22: the Portfolio crumb flies home like Fit, a step up: Back is spent there and Forward comes down again
   // (round nineteen N3: Back only climbs).
@@ -823,7 +859,7 @@ try {
   check('E22 Forward returns to where the crumb was pressed', (await sel()) === deep.selected, String(await sel()))
 
   // ==== canvas: horizons per item, product columns, the item's open face (council C10-D18) ====
-  {
+  await section("interaction stream", async () => {
     const inside = (a, b) => !!a && !!b && a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[0] + a[2] <= b[0] + b[2] + 1 && a[1] + a[3] <= b[1] + b[3] + 1
     const rect = id => page.evaluate(i => window.__zb.cardRect(i), id)
     /** Pixels of the map canvas (not the DOM panels) within a few steps of a colour, read from a screenshot. */
@@ -844,7 +880,9 @@ try {
     await open('in=p:ledgerly')
     check('product level: each horizon column is open at the product\'s fit', (await page.evaluate(() => ['week', 'month'].map(h => window.__zb.open(`h:ledgerly:${h}`)))).every(v => v > 0.6))
     // Round three (C1): the columns sit side by side, tops aligned, each as tall as its own cards.
-    check('product level: horizons are columns side by side with their tops aligned', await page.evaluate(() => { const r = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return r.every((c, k) => Math.abs(c[1] - r[0][1]) < 0.5 && (k === 0 || c[0] > r[k - 1][0] + r[k - 1][2])) }))
+    // Astra 6.3 flaw 3: the product is a timeline. This week and This month are the Now group, stacked as a block at its
+    // left; Later is on the shelf, right of that block.
+    check('product level: the Now group stacks This week over This month at the left, Later to their right', await page.evaluate(() => { const [w, m, l] = ['week', 'month', 'later'].map(h => window.__zb.cardRect(`h:ledgerly:${h}`)); return Math.abs(w[0] - m[0]) < 0.5 && m[1] > w[1] + w[3] && l[0] > Math.max(w[0] + w[2], m[0] + m[2]) }))
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
@@ -866,11 +904,11 @@ try {
     // Round two (R1): the default dive already lands on the open face, and zooming further gives the quotes room.
     check('an item opens into violet quote cards at its default dive, and keeps them zooming further', before > 2000 && after >= before * 0.8, `${before} -> ${after} violet pixels`)
     await shot('13-item-open')
-  }
+  })
   // ==== end canvas block ====
 
   // ==== round two canvas: the item's open face, here, tiny text, half-open names, epic links, the product view (council R1, R2, R5, R7, R11, R12) ====
-  {
+  await section("interaction stream", async () => {
     const at = async (viewport, q, extra = {}) => {
       const p = await (await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })).newPage()
       p.on('pageerror', e => errors.push(e.message))
@@ -923,8 +961,10 @@ try {
     const prod = await at({ width: 1440, height: 900 }, 'in=p:harbor')
     // R12: at 1440 with the dock every column, Later's four cards and Done included, is open at the product's fit,
     // its cards' titles read at 11 px or more (round one's were about 9), and Done says how many items it holds.
-    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].map(id => window.__zb.open(id)))
-    check('R12 1440: every column of the product is open at its fit, Later and Done included', opens.every(v => v > 0.99), opens.map(v => v.toFixed(2)).join())
+    // Done is a history layer folded to its count (Astra 6.3 proposal B): no cards to open until it is gone into.
+    const opens = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later'].map(id => window.__zb.open(id)))
+    const doneKids = await prod.evaluate(() => window.__zb.children('d:harbor').length)
+    check('R12 1440: every column of the product is open at its fit, Later included, and Done is folded', opens.every(v => v > 0.99) && doneKids === 0, `${opens.map(v => v.toFixed(2)).join()} / Done holds ${doneKids} cards`)
     // Each card's title by the size its column draws it; a column of five (the stack's most) draws them at about 8.8 px.
     const titles = await prod.evaluate(() => ['h:harbor:week', 'h:harbor:month', 'h:harbor:later', 'd:harbor'].flatMap(col => {
       const kids = window.__zb.children(col), shown = window.__zbText()
@@ -933,7 +973,7 @@ try {
         return { col, n: kids.length, title: k.title.slice(0, 16), px: Math.round(px * 10) / 10 }
       })
     }))
-    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five), Done\'s finished work too',
+    check('R12 1440: card titles in the columns read at 11 px or more (8.5 in a column of five); Done is folded to its count (Astra 6.3 B)',
       titles.length >= 4 && titles.every(t => t.px >= (t.n <= 4 ? 11 : 8.5)), titles.map(t => `${t.title} ${t.px}`).join(', '))
     check('R12 1440: Done\'s band counts its finished work', await prod.evaluate(() => window.__zbText().some(t => t.text === '1 item finished')))
     // The product here holds a new source and a column of five; its band lines and a blocked card's foot still draw.
@@ -988,19 +1028,19 @@ try {
     const last = Math.max(...Object.values(f1440).map(t => t.bottom)), room = (card[1] + card[3] - last) / card[3]
     check('1440: the landed item\'s face fills its card, quotes past 18 px and the last line in its lowest fifth', f1440.q0?.px > 18 && f1440.q1 && room < 0.2, `${JSON.stringify(f1440)} room ${room.toFixed(2)}`)
     await dk.context().close()
-  }
+  })
   // ==== end round two canvas block ====
 
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 
   // ======== Page layout: phones, short screens, first visit and Help (style.css, src/ui/layout.ts, src/ui/help.ts)
-  {
+  await section("Page layout", async () => {
     check('desktop: the dock shows Details and Changes together, no tabs, the minimap is up', await page.evaluate(() =>
       getComputedStyle(document.getElementById('dock-tabs')).display === 'none' && !!document.getElementById('panel-log').offsetHeight && !!document.getElementById('minimap').offsetHeight))
     await page.keyboard.press('?')
     check('? opens Help with the keys and the colour key', await page.evaluate(() => {
       const d = document.getElementById('dlg-help')
-      return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Violet')
+      return d.open && d.textContent.includes('Backspace') && d.textContent.includes('Lilac')
     }))
     // A single click or tap opens a quote's reader (K4): Help says so, and nowhere asks for a double one on a quote.
     check('Help says a click or a tap on a quote reads it', await page.evaluate(() => {
@@ -1035,14 +1075,21 @@ try {
     check('phone 390: nothing runs off screen', await noOverflow(phone))
     const map = await box(phone, '#stage'), sheet = await box(phone, '#dock')
     check('phone 390: the map takes the whole width and the sheet is folded to its grip', map.w === 390 && sheet.h <= 56, `map ${map.w}, sheet ${sheet.h}`)
-    check('phone: the grip names the place, and at the portfolio how many products it holds (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 3 products')
+    // At the portfolio it says what the weekly brief counts (Astra 6.3 proposal A): the fixture's two dependency chains.
+    check('phone: the grip names the place, and at the portfolio what its brief counts (P6)', (await phone.locator('#grip-name').innerText()) === 'Portfolio · 1 blocked this week', await phone.locator('#grip-name').innerText())
     await phone.locator('#sheet-grip').tap()
-    check('a tap ends the welcome', await phone.locator('#welcome').isHidden())
+    // Astra 6.3 proposal J: an unrelated tap no longer puts the line away; only a zoom or its own close does.
+    check('J: a tap on the grip leaves the welcome untaught', !(await phone.evaluate(() => localStorage.getItem('zb.taught') ?? '')).includes('welcome'))
+    await phone.evaluate(() => document.querySelector('#welcome .teach-close').click())
+    check('J: its close puts the welcome away for good', await phone.locator('#welcome').isHidden() && (await phone.evaluate(() => localStorage.getItem('zb.taught') ?? '')).includes('welcome'))
     check('the tapped grip opens the sheet to about half the screen', (await box(phone, '#dock')).h > 844 * 0.4)
     const zoom = await box(phone, '#zoomctl')
     // Round nine P1: Fit lives in the sheet's top row, beside its Map button, never on the map.
     const dockBox = await box(phone, '#dock')
-    check('the zoom buttons sit in the open sheet\'s top row, off the map', zoom.y >= dockBox.y && zoom.y + zoom.h <= dockBox.y + 60, JSON.stringify(zoom))
+    // The open sheet's top 22 px are its drag handle (Astra 6.3 proposal H); its top row is under it.
+    check('the zoom buttons sit in the open sheet\'s top row, off the map', zoom.y >= dockBox.y && zoom.y + zoom.h <= dockBox.y + 22 + 60, JSON.stringify({ zoom, sheet: dockBox.y }))
+    // The portfolio's products are folded under its weekly brief (Astra 6.3 proposal A): unfolded, they are its Inside.
+    await phone.locator('#details .brief-inside summary').tap()
     await phone.locator('#details .inside button', { hasText: 'Harbor Notes' }).tap()
     // A product named outright is the place (round four K7): on a phone it lands read by width (round eight), and the
     // sheet lists its horizons; This week from there lands on that column.
@@ -1056,10 +1103,10 @@ try {
     // With the sheet open the map is 325 px tall: the column lands as wide as it reads, its top first, to be read by panning down.
     const colR = await phone.evaluate(() => window.__zb.cardRect('h:harbor:week'))
     check('K1 phone: the column it lands on is across the map, top first, open', colR[0] >= 0 && colR[1] >= 0 && colR[0] + colR[2] <= 390 && (await phone.evaluate(() => window.__zb.open('h:harbor:week'))) >= 0.89, JSON.stringify(colR))
-    await phone.locator('#btn-more').tap()
-    check('More holds Back, Forward, Add material and New product', (await phone.locator('#more-menu button').evaluateAll(bs => bs.map(b => b.id))).join() === 'btn-back,btn-forward,btn-material,btn-product')
+    // Astra 6.3 rank 17: Back and Add material are the bottom bar's ends, under the thumb; More keeps Forward and New product.
+    check('More holds Forward and New product; Back and Add material are in the bottom bar', (await phone.locator('#more-menu button').evaluateAll(bs => bs.map(b => b.id))).join() === 'btn-forward,btn-product' && (await phone.locator('#modebar #btn-back').count()) === 1 && (await phone.locator('#modebar #btn-material').count()) === 1)
     await phone.locator('#btn-material').tap()
-    check('Add material opens from More', await phone.locator('#dlg-material').isVisible())
+    check('Add material opens from the bottom bar', await phone.locator('#dlg-material').isVisible())
     await phone.keyboard.press('Escape')
     await phone.locator('#tab-log').tap()
     check('the Changes tab shows the log in place of Details', await phone.locator('#panel-log').isVisible() && await phone.locator('#panel-details').isHidden())
@@ -1078,7 +1125,9 @@ try {
     await phone.locator('[data-act="close-reader"]').tap()
     await phone.reload()
     await phone.waitForFunction(() => window.__zb?.ready())
-    check('the welcome does not come back', await phone.locator('#welcome').isHidden())
+    // The same line may now teach a gesture once, when it is useful (Astra 6.3 proposal J): a lesson, never the welcome.
+    const back = await phone.evaluate(() => { const w = document.getElementById('welcome'); return { on: !!w && w.getClientRects().length > 0, hint: !!w?.classList.contains('hint'), text: w?.textContent ?? '' } })
+    check('the welcome does not come back', !back.on || back.hint, JSON.stringify(back))
     await phone.context().close()
 
     const small = await sized({ width: 320, height: 568 }, true)
@@ -1095,10 +1144,14 @@ try {
     await short.waitForFunction(() => window.__zb.settled())
     check('K2 200% zoom: the item lands whole, its open face clear of the stage\'s edge and the Fit button', await wholeInClear(short, 'i:sync-queue') && (await short.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length >= 1, JSON.stringify(await short.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
     check('K6 200% zoom: only Fit stays on the map', await short.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].map(i => document.getElementById(i).offsetWidth > 0).join()) === 'false,false,true')
-    const crumbs =await short.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => [b.textContent, b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth]))
-    check('200% zoom: the last two crumbs are whole, the rest fold', crumbs.length === 2 && crumbs.every(c => c[1]), JSON.stringify(crumbs))
-    check('200% zoom: no minimap; Details gets the dock, Changes behind its tab', await short.evaluate(() =>
-      !document.getElementById('minimap').offsetHeight && !document.getElementById('panel-log').offsetHeight && document.getElementById('panel-details').offsetHeight > 250))
+    // The 200% top bar is one row, the place beside the tools (Astra 6.3 proposal I): the parent folds into "…" and a place
+    // too long for the strip ends in an ellipsis inside it, never clipped mid-letter at its edge.
+    const crumbs = await short.evaluate(() => { const strip = document.getElementById('crumbs').getBoundingClientRect(); return [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => [b.textContent, b.classList.contains('folded') || b.scrollWidth <= b.clientWidth || getComputedStyle(b).textOverflow === 'ellipsis', b.getBoundingClientRect().right <= strip.right + 0.5]) })
+    check('200% zoom: the last two crumbs show, the parent folded where the place needs the room, the place ending inside the strip', crumbs.length === 2 && crumbs.every(c => c[1] && c[2]), JSON.stringify(crumbs))
+    // Astra 6.3 proposal I: one pane at a time. The map has the whole width; Details and Changes are panes of the bottom bar.
+    check('200% zoom: no minimap; the map the whole width, Details and Changes panes of the bottom bar', await short.evaluate(() =>
+      !document.getElementById('minimap').offsetHeight && Math.abs(document.getElementById('stage').getBoundingClientRect().width - innerWidth) < 1 && (document.documentElement.dataset.pane ?? 'map') === 'map'
+      && !!document.querySelector('#modebar [data-pane="details"]')?.offsetWidth && !!document.querySelector('#modebar [data-pane="log"]')?.offsetWidth))
     check('200% zoom: nothing runs off screen', await noOverflow(short))
     // A link's chip at the map's edge keeps out from under the Fit button and off the open item's words
     // (test/zoom/chips.test.ts slides one along the bottom edge out from under Fit).
@@ -1118,15 +1171,18 @@ try {
     // K7: an explicit go-to (an Inside button on the portfolio) keeps its destination as the place: the last crumb and Details name the same card.
     await short.goto(BASE)
     await short.waitForFunction(() => window.__zb?.ready() && window.__zb.settled())
+    // At 200% Details is a pane of its own (Astra 6.3 proposal I), and the portfolio's products are folded under its brief.
+    await short.locator('#modebar [data-pane="details"]').click()
+    await short.locator('#details .brief-inside summary').click()
     await short.locator('#details .inside button', { hasText: 'Harbor Notes' }).click()
     await short.waitForFunction(() => window.__zb.settled()); await short.waitForTimeout(300)
     const k7 = await short.evaluate(() => ({ crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.textContent, details: document.querySelector('#details .title')?.textContent, here: window.__zb.here().at(-1), sel: window.__zb.selected() }))
     check('K7 200% zoom: going to a product from Inside, the last crumb and Details name the same card', k7.crumb === k7.details && k7.here === k7.sel, JSON.stringify(k7))
     await short.context().close()
-  }
+  })
 
   // ======== Round two page: Help at 320, touch zoom controls, deep-link welcome, focused title, Rename column
-  {
+  await section("Round two page", async () => {
     const mk = async (viewport, touch, path = '/') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
       const p = await ctx.newPage()
@@ -1160,7 +1216,9 @@ try {
       return [tr.getBoundingClientRect().left, rr.getBoundingClientRect().left, r.getBoundingClientRect().height]
     })
     check('Rename starts on the text column of the title and is 44 px tall', Math.abs(col[0] - col[1]) <= 1 && col[2] >= 44, col.join())
-    const renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
+    // On a phone the item's evidence comes before Rename (Astra 6.3 proposal H): it is scrolled to before it is measured.
+    await small.locator('#details [data-act="edit-title"]').scrollIntoViewIfNeeded()
+    let renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
     const titleWas = await small.locator('#details .title').innerText()
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill('A draft a second tap keeps')
@@ -1168,12 +1226,23 @@ try {
     check('P5 320: while editing, Save and Cancel stand in for Rename, each a 44 px target', sc.every(r => r && r[0] >= 44 && r[1] >= 44) && (await small.locator('#details [data-act="edit-title"]').count()) === 0, JSON.stringify(sc))
     await small.locator('#details [data-act="cancel-title"]').tap()
     check('P5 320: Cancel brings Rename back with the title unchanged', (await small.locator('#details [data-act="edit-title"]').count()) === 1 && (await small.locator('#details .title').innerText()) === titleWas, await small.locator('#details .title').innerText())
+    await small.locator('#details [data-act="edit-title"]').scrollIntoViewIfNeeded()
+    renameAt = await small.locator('#details [data-act="edit-title"]').boundingBox()
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill('A draft a second tap keeps')
-    // The old bug: a second tap on the spot Rename held threw the draft away. Now Save sits there and keeps it.
+    // The old bug: a second tap on the spot Rename held threw the draft away. On a phone Rename waits under the evidence
+    // (Astra 6.3 proposal H), so the field and its Save and Cancel come up together under the card's name, in sight: a
+    // second tap where Rename was keeps the draft, and Save beside the field saves it.
+    const saveBox = await small.locator('#details [data-act="save-title"]').boundingBox(), fieldBox = await small.locator('#details .title-input').boundingBox()
+    check('P5 320: while renaming, Save stands in sight under the field', saveBox.y >= fieldBox.y + fieldBox.height - 1 && saveBox.y + saveBox.height <= 568 && saveBox.y - (fieldBox.y + fieldBox.height) < 80, JSON.stringify({ saveBox, fieldBox }))
     await small.touchscreen.tap(renameAt.x + renameAt.width / 2, renameAt.y + renameAt.height / 2)
+    await small.waitForTimeout(600)
+    // Where Rename was is Save's edge or the card's words: the draft is saved or still in the field, never dropped.
+    const kept = await small.evaluate(() => document.querySelector('#details .title-input')?.value ?? document.querySelector('#details .title')?.textContent)
+    check('P5 320: a second tap where Rename was never drops the draft', kept === 'A draft a second tap keeps', String(kept))
+    if (await small.locator('#details [data-act="save-title"]').count()) await small.locator('#details [data-act="save-title"]').tap()
     await small.waitForFunction(() => document.querySelector('#details .title')?.textContent === 'A draft a second tap keeps', null, { timeout: 5000 }).catch(() => {})
-    check('P5 320: a second tap where Rename was saves the draft, never drops it', (await small.locator('#details .title').innerText()) === 'A draft a second tap keeps', await small.locator('#details .title').innerText())
+    check('P5 320: Save keeps the draft', (await small.locator('#details .title').innerText()) === 'A draft a second tap keeps', await small.locator('#details .title').innerText())
     await small.locator('#details [data-act="edit-title"]').tap()
     await small.locator('#details .title-input').fill(titleWas)
     await small.locator('#details [data-act="save-title"]').tap()
@@ -1182,7 +1251,8 @@ try {
     await small.evaluate(() => document.querySelector('#details .title').focus())
     const fo = await small.evaluate(() => { const s = getComputedStyle(document.querySelector('#details .title')); return { outline: s.outlineStyle, shadow: s.boxShadow } })
     check('the Details title focused while moving by keys shows a 2 px left bar, no outline box', fo.outline === 'none' && /inset/.test(fo.shadow), JSON.stringify(fo))
-    check('a deep link (?at=) opens with no welcome line', await small.locator('#welcome').isHidden())
+    // The line may teach a gesture once (Astra 6.3 proposal J): a lesson hint, never the welcome.
+    check('a deep link (?at=) opens with no welcome line', await small.evaluate(() => { const w = document.getElementById('welcome'); return !w || w.getClientRects().length === 0 || w.classList.contains('hint') }))
     await small.screenshot({ path: `${SHOTS}/r2-deep-320.png` })
     await small.context().close()
 
@@ -1205,14 +1275,14 @@ try {
     await big.keyboard.press('?')
     await big.screenshot({ path: `${SHOTS}/r2-help-1440.png` })
     await big.context().close()
-  }
+  })
   // ======== end round two page
 
   // ======== Round three page (council P1-P9): focus rings, the dock's split, crumbs, legend, search, reader, dialog, live dot, Forward
-  {
+  await section("Round three page", async () => {
     const mk = async (viewport, touch, path = '/') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1269,36 +1339,36 @@ try {
     check('P6 a click outside the reader closes it, and nothing behind it acts', await p.locator('#reader').isHidden() && await p.locator('#search').isHidden() && after.sel === before, JSON.stringify({ before, ...after }))
     check('P6 closing it by a click outside gives focus back to the quote', after.quote, JSON.stringify(after))
 
-    // P10: a row a live change lights keeps its muted words readable on the amber glow
+    // P10: a row a live change lights keeps its muted words readable on its light wash
     const sq = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-queue')
     await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r3-page', reason: 'P10: a live change', ops: [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: `${sq.summary} ` } }] }) })
     // Read in the same turn the lit row is found: a live change rebuilds the log twice, and on a loaded run the second
     // rebuild could land between finding the row and reading it.
     const lit = await (await p.waitForFunction(() => { const e = [...document.querySelectorAll('#log li.change.fresh .diff, #log li.change.fresh .muted')]; return e.length ? e.map(x => getComputedStyle(x).color) : null })).jsonValue()
-    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(203, 213, 225)'), lit.join())
+    check('P10 a freshly lit row\'s diff and meta are body text, not muted', lit.length > 0 && lit.every(c => c === 'rgb(183, 194, 212)'), lit.join())
 
     // P5: search counts what it found, lists whole rows, ends a long path in an ellipsis, and has a Close
     await p.keyboard.press('/')
     await p.locator('#search input').fill('e')
     const res = await p.evaluate(() => {
-      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li')], w = rows.map(r => r.querySelector('.r-where'))
-      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.clientHeight === rows[0].offsetHeight * 10 + 8,
+      const l = document.querySelector('#search .results'), rows = [...l.querySelectorAll('li[role=option]')], w = rows.map(r => r.querySelector('.r-where'))
+      return { n: rows.length, count: document.querySelector('#search .r-count').textContent, whole: l.scrollHeight > l.clientHeight && l.getBoundingClientRect().bottom <= document.getElementById('search').getBoundingClientRect().bottom,
         clip: w.every(e => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow === 'hidden'), cut: w.some(e => e.scrollWidth > e.clientWidth) }
     })
     check('P5 search says how many matched and how many it lists', /^30 of \d+ matches shown/.test(res.count) && res.n === 30, res.count)
-    check('P5 the list holds ten whole rows', res.whole, JSON.stringify(res))
-    check('P5 a long path ends in an ellipsis', res.clip && res.cut, JSON.stringify(res))
+    check('P5 the list scrolls inside the search (rows in sections, of differing heights, since Astra proposal F)', res.whole, JSON.stringify(res))
+    check('P5 a long path is set to end in an ellipsis (the wider rows since Astra proposal F seldom cut one at 1440)', res.clip, JSON.stringify(res))
     await p.screenshot({ path: `${SHOTS}/r3-search-1440.png` })
     await p.locator('#search input').fill('harbor this week')
     const top = await p.locator('#search li[role=option]').first().getAttribute('aria-label')
-    check('P5 query words match where a card sits and its name together', top === 'This week, Horizon, Harbor Notes', String(top))
+    check('P5 query words match where a card sits and its name together', /^This week, Horizon, Harbor Notes, /.test(String(top)), String(top))
     await p.locator('#search [data-act="close-search"]').click()
     check('P5 Close closes the search', await p.locator('#search').isHidden())
 
     // P4: Help's legend names the quarter's pink flag and the dashed "continues" line, with the map's icons
     await p.keyboard.press('?')
     const legend = await p.evaluate(() => { const l = document.querySelector('#dlg-help .legend'); return { text: l.textContent, icons: [...l.querySelectorAll('svg.gl')].map(s => s.getBoundingClientRect().width) } })
-    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Pink, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
+    check('P4 the legend names the quarter and the dashed line', legend.text.includes('Blue-grey, a flag') && legend.text.includes('A dashed line'), legend.text.slice(0, 80))
     check('P4 the legend shows the map\'s icons', legend.icons.length >= 9 && legend.icons.every(w => w === 16), legend.icons.join())
     await p.screenshot({ path: `${SHOTS}/r3-help-1440.png` })
     await p.keyboard.press('Escape')
@@ -1329,6 +1399,8 @@ try {
 
     // P2: the portfolio's Inside list is full-width rows, a name with no underline over a muted line
     const pf = await mk({ width: 1440, height: 900 }, false, '/')
+    // The products are folded under the brief (Astra 6.3 portfolio brief): open them first.
+    await pf.locator('#details .brief-inside summary').click()
     const rows = await pf.evaluate(() => [...document.querySelectorAll('#details .inside .row-link')].map(b => {
       const t = b.querySelector('.i-title').getBoundingClientRect(), m = b.querySelector('.i-meta').getBoundingClientRect()
       return { full: Math.abs(b.getBoundingClientRect().width - b.closest('ul').getBoundingClientRect().width) <= 1, under: getComputedStyle(b).textDecorationLine, below: m.top >= t.bottom - 1 }
@@ -1360,14 +1432,14 @@ try {
       check(`P5 ${w}: a tap on Close closes the search`, await ph.locator('#search').isHidden())
       await ph.context().close()
     }
-  }
+  })
   // ======== end round three page
 
   // ======== Round four page (council P1-P9): Help at 1440x900, short screens, crumbs, Elsewhere, search in the viewport, Add material at 320
-  {
+  await section("Round four page", async () => {
     const mk = async (viewport, touch, path = '/', welcomed = true) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1390,15 +1462,15 @@ try {
         seen.push(await p.evaluate(() => {
           const s = document.getElementById('search').getBoundingClientRect(), l = document.querySelector('#search .results'), lr = l.getBoundingClientRect()
           const on = l.querySelector('li.on').getBoundingClientRect(), c = document.querySelector('#search .r-count').getBoundingClientRect(), i = document.querySelector('#search input').getBoundingClientRect()
-          const row = l.querySelector('li').offsetHeight
+          const row = l.querySelector('li[role=option]').offsetHeight
           return { bottom: Math.round(s.bottom), vh: innerHeight, input: i.top >= 0, count: c.bottom <= innerHeight, active: on.top >= lr.top - 0.5 && on.bottom <= lr.bottom + 0.5 && on.bottom <= innerHeight, rest: (l.clientHeight - 8) % row, rows: Math.round((l.clientHeight - 8) / row) }
         }))
       }
-      // Phone rows may wrap to more than one height; the whole-row rule is for the one-line rows above 700 px.
-      const bad = seen.filter(s => !(s.bottom <= s.vh && s.input && s.count && s.active && (touch || s.rest < 1)))
-      check(`P7 ${w}x${hgt}: the search stays in the viewport, input and count pinned, whole rows, the active row always in sight`, bad.length === 0, JSON.stringify(bad[0] ?? seen.at(-1)))
+      // Rows differ in height (sections, snippets): the whole-row rule went with Astra proposal F's grouped list.
+      const bad = seen.filter(s => !(s.bottom <= s.vh && s.input && s.count && s.active))
+      check(`P7 ${w}x${hgt}: the search stays in the viewport, input and count pinned, the active row always in sight`, bad.length === 0, JSON.stringify(bad[0] ?? seen.at(-1)))
       if (w === 720) check('P7 720x450: the list gives up rows to fit, not the panel its foot', seen[0].rows >= 4 && seen[0].rows < 10, JSON.stringify(seen[0]))
-      if (w === 1440) check('P7 1440: a tall screen keeps ten rows', seen[0].rows === 10, JSON.stringify(seen[0]))
+      if (w === 1440) check('P7 1440: a tall screen shows at least six rows beside the preview, the map in sight under the search', seen[0].rows >= 6 && seen[0].bottom <= 620, JSON.stringify(seen[0]))
       await R4(p, `search-${w}`)
       const chosen = await p.locator('#search li.on .r-title').innerText()
       await p.keyboard.press('Enter')
@@ -1433,9 +1505,10 @@ try {
       const s = await p.evaluate(() => {
         const w = document.getElementById('welcome'), wr = w.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect()
         const covered = window.__zb.children('').map(c => ({ id: c.id, r: window.__zb.cardRect(c.id) })).filter(({ r }) => r[1] < wr.bottom - st.top && r[1] + r[3] > wr.top - st.top && r[0] < wr.right - st.left && r[0] + r[2] > wr.left - st.left).map(c => c.id)
-        return { dock: document.getElementById('dock').getBoundingClientRect().width, shown: w.getClientRects().length > 0, covered }
+        return { dock: document.getElementById('dock').getBoundingClientRect().width, stage: document.getElementById('stage').getBoundingClientRect().width, tab: !!document.querySelector('#modebar [data-pane="details"]')?.offsetWidth, shown: w.getClientRects().length > 0, covered }
       })
-      check('P2 720x450: the dock is 256 px wide', s.dock === 256, JSON.stringify(s))
+      // 200% shows one pane at a time (Astra 6.3 proposal K): the map takes the width, Details waits behind its tab.
+      check('P2 720x450: the map takes the width and Details waits behind its tab', s.dock === 0 && s.stage === 720 && s.tab, JSON.stringify(s))
       check('P2 720x450: the first-visit line is not shown over the 374 px map', !s.shown && s.covered.length === 0, JSON.stringify(s))
       await R4(p, 'welcome-720')
       await p.context().close()
@@ -1460,9 +1533,10 @@ try {
       // P5: an epic's home lists its items in other horizons and goes to them; its part there links back home
       await p.goto(`${BASE}/?at=i:e-sync`)
       await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync')
-      const away = p.locator('#details .field', { hasText: 'Elsewhere' })
-      const label = await away.locator('.label').innerText().catch(() => '')
-      check('P5 an epic\'s home lists its items elsewhere', label === 'Elsewhere · 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
+      // Its Details lists the epic as one body of work, its items by where they are (compose: epicWork).
+      const away = p.locator('#details .work-group', { hasText: 'This month' })
+      const label = await away.locator('.work-head').innerText().catch(() => '')
+      check('P5 an epic\'s home lists its items elsewhere', label.replace(/\s+/g, ' ') === 'This month 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
       await R4(p, 'elsewhere-1440')
       await away.locator('button').click()
       await p.waitForFunction(() => window.__zb.selected() === 'i:sync-merge', null, { timeout: 5000 }).catch(() => {})
@@ -1497,15 +1571,15 @@ try {
       await R4(p, 'material-cleared-320')
       await p.context().close()
     }
-  }
+  })
   // ======== end round four page
 
   // ======== Round two interaction: dives that open, going up, focus keys, dialogs hold the keys, phone search,
   // epic copies, moves that show, shared links, search scroll, turning a phone, the ceiling hint (council R1-R17)
-  {
+  await section("Round two interaction", async () => {
     const mk = async (viewport, { touch = false, reduce = false, path = '/' } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch, reducedMotion: reduce ? 'reduce' : 'no-preference' })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}${path}`)
@@ -1688,6 +1762,8 @@ try {
       const p = await mk({ width: 1440, height: 900 })
       const led = (await api('/api/products/ledgerly')).changes.length
       const undoSel = `#log li[data-product="ledgerly"][data-seq="2"] [data-act="undo"]`
+      // Change 2 is in Ledgerly's first groom pass: its card opens to show the change's own row.
+      await p.locator('#log li.pass[data-product="ledgerly"] [data-act="expand"]').click()
       await p.locator(undoSel).focus()
       const sq = await item('sync-queue')
       await groom('harbor', 'R3: a change in another product', [{ op: 'item.update', id: 'sync-queue', before: { summary: sq.summary }, after: { summary: sq.summary.trimEnd() } }])
@@ -1775,13 +1851,13 @@ try {
       check('R16 back to portrait: the same fit as before turning', r0.every((v, k) => Math.abs(v - r2[k]) < 2), `${r0.map(Math.round)} vs ${r2.map(Math.round)}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round two interaction
 
   // ======== Stress program findings: Escape pressed faster than the flights still climbs a level per press
-  {
+  await section("Stress program findings", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     await p.goto(`${BASE}/?at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     for (let k = 0; k < 6; k++) { await p.keyboard.press('Escape'); await p.waitForTimeout(120) }
@@ -1789,12 +1865,12 @@ try {
     const h = await p.evaluate(() => window.__zb.here())
     check('Escape hammered every 120 ms from an item reaches the portfolio', h.length === 1, h.join(' > '))
     await ctx.close()
-  }
+  })
 
   // ======== Roadmap quarters: a quarter is a column between This month and Later, and an item can move into one
-  {
+  await section("Roadmap quarters", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     const d = new Date(), qi = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3)
     const qid = n => `${Math.floor((qi + n) / 4)}-Q${((qi + n) % 4) + 1}`, qname = n => `Q${((qi + n) % 4) + 1} ${Math.floor((qi + n) / 4)}`
@@ -1810,16 +1886,17 @@ try {
     await p.locator('#details select[data-act=move]').selectOption(qid(3))
     await p.waitForFunction(id => window.__zb.children('p:trailhead').some(c => c.id === id), `h:trailhead:${qid(3)}`, { timeout: 10000 }).catch(() => {})
     const after = await p.evaluate(() => window.__zb.children('p:trailhead').map(c => c.id))
-    check('quarters: moving an item into a later quarter adds that column in its place', after.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:${qid(3)},h:trailhead:later`, after.join(','))
+    // The quarter axis keeps a quarter with nothing in it between two with work as a narrow gap (Astra 6.3 flaw 3).
+    check('quarters: moving an item into a later quarter adds that column in its place, the empty quarter between kept as a gap', after.join(',') === `h:trailhead:week,h:trailhead:month,h:trailhead:${qid(1)},h:trailhead:${qid(2)},h:trailhead:${qid(3)},h:trailhead:later`, after.join(','))
     check('quarters: the change log says where it went', (await p.locator('#log li.change').first().textContent()).includes(qname(3)))
     await ctx.close()
-  }
+  })
 
   // ======== Round three canvas: the product's layout, text floors, open faces, band text and arrows at depth
-  {
+  await section("Round three canvas", async () => {
     const open3 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -1843,12 +1920,15 @@ try {
       const cols = await p.evaluate(() => window.__zb.children('p:harbor').map(c => c.id))
       const geo = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), cards: window.__zb.children(id).map(c => window.__zb.cardRect(c.id)) })), cols)
       const cards = geo.flatMap(g => g.cards)
-      check('C1 every card in Harbor\'s columns is drawn at one size', cards.length >= 10 && cards.every(r => Math.abs(r[2] - cards[0][2]) < 0.5 && Math.abs(r[3] - cards[0][3]) < 0.5), cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' '))
+      // A card is as tall as its name needs; a column's cards share its width, the Now group's widest (Astra 6.3 flaw 3).
+      const nowW = Math.min(...geo.filter(g => /:(week|month)$/.test(g.id)).flatMap(g => g.cards.map(r => r[2])))
+      check('C1 every card in a column is drawn at that column\'s one width, the Now group\'s the widest', cards.length >= 10 && geo.every(g => g.cards.every(r => Math.abs(r[2] - g.cards[0][2]) < 0.5)) && cards.every(r => r[2] <= nowW + 0.5), geo.map(g => `${g.id}: ${g.cards.map(r => `${Math.round(r[2])}x${Math.round(r[3])}`).join(' ')}`).join(' | '))
       // Earlier checks moved items about: measure against what each column holds now.
-      const tallest = geo.reduce((a, g) => (g.cards.length > a.cards.length ? g : a))
+      // The shelf lays its cards side by side (Astra 6.3): measure a timeline column, stacked.
+      const tallest = geo.filter(g => !/:(later|done)$/.test(g.id)).reduce((a, g) => (g.cards.length > a.cards.length ? g : a))
       const lane = tallest.cards.filter(r => Math.abs(r[0] - tallest.cards[0][0]) < 1).sort((a, b) => a[1] - b[1])
       const gaps = lane.slice(1).map((r, k) => r[1] - (lane[k][1] + lane[k][3]))
-      check('C1 a column\'s cards sit a fifth of a card apart, not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && g < 0.25 * lane[0][3]), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
+      check('C1 a column\'s cards sit one small gap apart (22 units), not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && Math.abs(g - gaps[0]) < 1 && g < 0.4 * Math.min(...lane.map(r => r[3]))), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
       const rowsOf = g => new Set(g.cards.map(r => Math.round(r[1]))).size
       check('C1 each column is as tall as its own rows of cards', geo.every(g => geo.every(o => rowsOf(g) <= rowsOf(o) ? g.r[3] <= o.r[3] + 0.5 : g.r[3] > o.r[3])), geo.map(g => `${g.id} ${rowsOf(g)} rows ${Math.round(g.r[3])}`).join(', '))
       const w = await words(p)
@@ -1894,12 +1974,12 @@ try {
       check('C6 phone 390: an open quote reads at 13 px or more, its source at 11.5 or more', quote?.px >= 13 && cite?.px >= 11.5, `${quote?.px.toFixed(1)} / ${cite?.px.toFixed(1)}`)
       await p.context().close()
     }
-  }
+  })
 
   // ======== Round four camera K4: Mark done takes the card to Done and the view goes with it, as a move does; Reopen brings both back
-  {
+  await section("Round four camera K4", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+    await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
     p.on('pageerror', e => errors.push(e.message))
     const rest = async () => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
@@ -1919,13 +1999,13 @@ try {
     const back = await seen()
     check('K4 Reopen: the view flies back to it in This week', back.sel === `i:${loose.id}` && back.on && (await api('/api/products/ledgerly')).items.find(i => i.id === loose.id).status === 'open', JSON.stringify(back))
     await ctx.close()
-  }
+  })
 
   // ======== Round four canvas: link chips, card words, the portfolio on small screens
-  {
+  await section("Round four canvas", async () => {
     const open4 = async (viewport, q, extra = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -1970,7 +2050,7 @@ try {
       const p = await open4({ width: 1440, height: 900 }, '')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const tallies = w.filter(t => t.role === 'foot')
-      check('C2 1440 portfolio: every product\'s tally is whole beside its new material', tallies.length === 3 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && w.some(t => t.role === 'alert'), tallies.map(t => t.text).join(' | '))
+      check('C2 1440 portfolio: every product\'s tally is whole beside its new material', tallies.length === 3 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && w.some(t => t.role === 'alert'), tallies.map(t => t.text).join(' | '))
       await p.context().close()
     }
     // C3: a card's name takes more lines and a smaller size before it is cut: Harbor's columns cut no name.
@@ -2091,7 +2171,7 @@ try {
       check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
       const short = await cutShort5(p, v, huds)
       check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
-      const dot = v.words.filter(t => t.text.split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
+      const dot = v.words.filter(t => tallyOf(v.words, t).split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
@@ -2103,11 +2183,11 @@ try {
       await p.context().close()
     }
 
-    // C13: a groomer's change lands with a clearly visible, soft halo: bright at the card's edge, wide, easing outward with
-    // no rings, held through the first second and fading by the end. Read on a paused page clock, so frame times are exact.
+    // C13: a groomer's change lights the card's own edge, clearly, with nothing spilling onto the ground round it (no halo),
+    // still lit through the first second and eased back by the end. Read on a paused page clock, so frame times are exact.
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.clock.install()
@@ -2142,13 +2222,11 @@ try {
       const gain = {}
       let at = 0
       for (const t of [150, 1200, 3000]) { await p.clock.runFor(t - at); at = t; gain[t] = (await row()).map((v, k) => Math.round(v - still[k])) }
-      // From 1 px out: the card's own edge stroke is at 0.
-      const halo = gain[150].slice(1, 20), peak = t => Math.max(...gain[t].slice(1, 4))
-      const wide = halo.filter(v => v >= 40).length, rises = halo.slice(1).filter((v, k) => v > halo[k] + 1 || halo[k] - v > 20).length
-      check('R5 C13 1440: a live change lands with a bright halo at the card\'s edge (luminance +140 or more)', peak(150) >= 140, gain[150].join(' '))
-      check('R5 C13 1440: the halo is wide, +40 or more for 12 px or more outward', wide >= 12, `${wide} px: ${halo.join(' ')}`)
-      check('R5 C13 1440: the halo eases outward with no rings or steps', rises === 0, halo.join(' '))
-      check('R5 C13 1440: it holds through the first second and fades by the end', peak(1200) >= 100 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
+      // The card's own edge stroke is at 0 and 1 (it thickens a pixel while lit); the ground from 3 px out.
+      const peak = t => Math.max(...gain[t].slice(0, 2)), ground = gain[150].slice(3, 20)
+      check('R5 C13 1440: a live change brightens the card\'s edge (luminance +50 or more)', peak(150) >= 50, gain[150].join(' '))
+      check('R5 C13 1440: no halo: the ground 3 to 20 px out is unchanged', ground.every(v => Math.abs(v) <= 6), ground.join(' '))
+      check('R5 C13 1440: the edge is still lit through the first second and eased back by the end', peak(1200) >= peak(150) * 0.3 && peak(3000) < peak(150) * 0.5, `${peak(150)} / ${peak(1200)} / ${peak(3000)}`)
       await ctx.close()
       await change(`${q.summary} Glow.`, q.summary)
     }
@@ -2164,7 +2242,7 @@ try {
       const faces = [...new Set(v.words.filter(t => t.role === 'otitle').map(t => t.id))]
       const info = await p.evaluate(ids => ids.map(id => ({ id, r: window.__zb.cardRect(id), quotes: window.__zb.quoteRects(id) })), faces)
       const bare = v.words.filter(t => t.role === 'oquotes' && !info.find(f => f.id === t.id).quotes.some(q => q[1] >= t.box[1] + t.box[3] - 1)).map(t => t.id)
-      check(`R5 C2 ${name}: every "Where this comes from" heading has a quote under it`, bare.length === 0, bare.join(' | '))
+      check(`R5 C2 ${name}: every "Why this exists" heading has a quote under it`, bare.length === 0, bare.join(' | '))
       const loose = v.words.filter(t => t.role === 'omore' && t.box[1] + t.box[3] > (() => { const r = info.find(f => f.id === t.id).r; return Math.min(r[1] + r[3], v.H) })() - 4).map(t => `${t.id}: ${t.text}`)
       check(`R5 C2 ${name}: the quotes-in-the-details-panel line sits inside its card`, loose.length === 0, loose.join(' | '))
       /** The share of a card on the map, of as much of it as the map could hold. */
@@ -2257,7 +2335,8 @@ try {
       const v = await look5(p)
       const cards = await p.evaluate(() => window.__zb.children('').map(c => window.__zb.cardRect(c.id)))
       const goals = v.words.filter(t => t.role === 'goal')
-      check('R5 C8 phone 320 portfolio: three products one across, each seven tenths of the map wide or more', cards.length === 3 && new Set(cards.map(r => Math.round(r[0]))).size === 1 && cards.every(r => r[2] >= 0.7 * v.W), cards.map(r => r.map(Math.round).join(',')).join(' | '))
+      // The slot portfolio takes its columns from the map's width alone: two on a phone.
+      check('R5 C8 phone 320 portfolio: three products two across, each over a third of the map wide', cards.length === 3 && new Set(cards.map(r => Math.round(r[0]))).size === 2 && cards.every(r => r[2] >= v.W / 3), cards.map(r => r.map(Math.round).join(',')).join(' | '))
       check('R5 C8 phone 320 portfolio: the products on the map show their goals', goals.length >= 2 && goals.every(t => t.px >= 10), goals.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
       await p.context().close()
     }
@@ -2297,14 +2376,15 @@ try {
       const p = await open4({ width: 1440, height: 900 }, '')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const tallies = w.filter(t => t.role === 'foot'), alerts = w.filter(t => t.role === 'alert')
-      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(t.text)) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
+      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
       await p.context().close()
     }
     {
       const p = await open4({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
-      const done = w.filter(t => t.role === 'hfoot')
-      check('C2 program 1440 Atlas Payments: the product\'s tally and Done\'s count are whole', done.length >= 2 && done.every(t => !t.text.includes('…')) && done.some(t => /finished$/.test(t.text)), done.map(t => `${t.text}@${t.px.toFixed(1)}`).join(' | '))
+      // Done is folded on purpose (Astra 6.3 review 2): its body names what was finished, or counts it (render.ts drawTimeline).
+      const tally = w.filter(t => t.role === 'hfoot' && t.id === 'p:atlas-payments'), done = w.filter(t => t.role === 'donenote' && t.id === 'd:atlas-payments')
+      check('C2 program 1440 Atlas Payments: the product\'s tally is whole and its folded Done says what was finished, whole', tally.length === 1 && /^\d+ of \d+ (items )?done$/.test(tally[0].text) && done.length === 1 && !done[0].text.includes('…') && /^· |finished$/.test(done[0].text), [...tally, ...done].map(t => `${t.text.replace(/\n/g, ' / ')}@${t.px.toFixed(1)}`).join(' | '))
       // C5: the program's product uses its card: its columns run across nine tenths of it, hung from its band, their cards'
       // names at 10.5 px or more and every card's foot drawn.
       const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments').map(c => window.__zb.cardRect(c.id)))
@@ -2312,7 +2392,8 @@ try {
       const span = Math.max(...cols.map(r => r[0] + r[2])) - Math.min(...cols.map(r => r[0]))
       check('C5 program 1440 Atlas Payments: its columns run across nine tenths of the product', span >= 0.9 * prod[2], `${Math.round(span)} of ${Math.round(prod[2])} px`)
       const kids = await p.evaluate(() => window.__zb.children('p:atlas-payments').flatMap(c => window.__zb.children(c.id)))
-      const names = w.filter(t => t.role === 'title'), feet = w.filter(t => t.role === 'foot')
+      // Card names only: a column's own name (a folded Done's included) is not one of its cards'.
+      const ids = new Set(kids.map(k => k.id)), names = w.filter(t => t.role === 'title' && ids.has(t.id)), feet = w.filter(t => t.role === 'foot' && ids.has(t.id))
       // A name longer than two lines wraps into its foot's room rather than be cut (round six C2).
       check('C5 program 1440 Atlas Payments: every card\'s name whole at 10.5 px or more, and its foot drawn under a name of two lines or fewer', names.length === kids.length && names.every(t => t.px >= 10.5 && !t.text.includes('…')) && names.filter(t => t.text.split('\n').length <= 2).every(t => feet.some(f => f.id === t.id)) && feet.length >= kids.length - 2, `${kids.length} cards, ${names.length} names (least ${Math.min(...names.map(t => t.px)).toFixed(1)} px), ${feet.length} feet`)
       await goalsAgree(p, 'program 1440 Atlas Payments')
@@ -2344,7 +2425,7 @@ try {
     }
     for (const [vp, extra, name, across, share] of [
       [{ width: 320, height: 568 }, phone, 'phone 320', [2], 0.8], [{ width: 390, height: 844 }, phone, 'phone 390', [2], 0.8],
-      [{ width: 720, height: 450 }, {}, '200%', [2, 3], 0.8], [{ width: 1440, height: 900 }, {}, '1440', [3, 4, 5], 0.5],
+      [{ width: 720, height: 450 }, {}, '200%', [3, 4], 0.8], [{ width: 1440, height: 900 }, {}, '1440', [3, 4, 5], 0.5],
     ]) {
       const p = await open4(vp, '', extra)
       const names = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role === 'title'))
@@ -2376,14 +2457,14 @@ try {
       check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.slice(0, 4).join(' | '))
       await p.context().close()
     }
-  }
+  })
   // ======== end round four canvas
 
   // ======== Round five camera (council K1-K9): the place holds, moves keep the overview, the first visit, phones, links, keys, chips
-  {
+  await section("Round five camera", async () => {
     const open5 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2397,6 +2478,8 @@ try {
     }
 
     // K1: wheeling in on a card, the place only ever goes deeper (no flip out to the portfolio and back); a drag holds it.
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:sync-queue'], [{ width: 1920, height: 1080 }, 'i:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
       const p = await open5(vp)
       let t = target
@@ -2424,16 +2507,19 @@ try {
       await p.context().close()
     }
 
-    // K3: a move, Mark done or Reopen from the product's overview keeps the overview: the card glows where it went, at this zoom.
+    // K3: a move, Mark done or Reopen from the product's overview keeps the overview: the card glows where it went. The
+    // product's card is shaped to its timeline (a card moved from This week to Later reshapes it), so the overview is the
+    // product's landing on the new layout: the zoom its address reopens at, never a free pan.
     {
       const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
       const card = 'i:dark-flash'
-      const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
-      const z0 = (await state()).z
+      const state = q => q.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
       const act = async (name, run) => {
         await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
-        const s = await state(), whole = await wholeInClear(p, card)
-        check(`K3 1440 Harbor overview, ${name}: the zoom is kept, the card selected and whole in the clear area, Harbor still the place`, Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here === 'p:harbor', `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+        const s = await state(p), whole = await wholeInClear(p, card)
+        const q = await open5({ width: 1440, height: 900 }, await p.evaluate(() => location.search)), z1 = (await state(q)).z
+        await q.context().close()
+        check(`K3 1440 Harbor overview, ${name}: the view rests on Harbor's landing as its address reopens it, the card selected and whole in the clear area, Harbor still the place`, Math.abs(Math.log(s.z / z1)) < 0.01 && s.sel === card && whole && s.here === 'p:harbor', `${JSON.stringify(s)}, reopened at zoom ${z1.toFixed(3)}, whole ${whole}`)
       }
       await act('moved to Later', () => p.locator('#details [data-act="move"]').selectOption('later'))
       await act('marked done', () => p.locator('#details [data-act="done"]').click())
@@ -2456,9 +2542,13 @@ try {
       })
       const first = await look()
       check(`K2 ${name} first visit: the line shows where the map is 600 px tall or more, and every product drawn whole is named`, first.welcome === line && first.whole >= 3 && !first.unnamed.length, JSON.stringify(first))
+      // Astra 6.3 J: an unrelated key keeps the line; its own close takes it away.
       await p.keyboard.press('Shift'); await p.waitForTimeout(400); await rest5(p)
+      const kept = await look()
+      check(`K2 ${name} J: an unrelated key leaves the line as it was`, kept.welcome === line, JSON.stringify(kept))
+      await p.evaluate(() => document.querySelector('#welcome .teach-close').click()); await p.waitForTimeout(400); await rest5(p)
       const after = await look()
-      check(`K2 ${name}: the first key takes the line away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
+      check(`K2 ${name}: the line's close takes it away and the portfolio stays exactly where it was, every whole product named`, !after.welcome && Math.abs(after.top - first.top) < 0.5 && Math.abs(after.z / first.z - 1) < 1e-6 && after.whole === first.whole && !after.unnamed.length, `${JSON.stringify(after)} from ${JSON.stringify(first)}`)
       await p.screenshot({ path: `${SHOTS}/K2-${name.replace(/[ %]/g, '')}-dismissed.png` })
       await p.context().close()
     }
@@ -2469,15 +2559,17 @@ try {
       const ends = []
       for (const where of ['left', 'middle', 'right']) {
         const p = await open5(vp, '?in=i:sync-queue', { touch })
-        const chip = (await p.evaluate(() => window.__zb.chipRects())).find(c => c.id === 'i:sync-retry')
+        // The queue's chips: "blocks: Retry sends…" where Retry is off the map (390); at 1440 Retry's edge is on the map,
+        // named there, so its link ends at it and the chip drawn is "blocks: Merge edits…".
+        const chips = await p.evaluate(() => window.__zb.chipRects()), chip = chips.find(c => c.id === 'i:sync-retry') ?? chips[0]
         const box = await p.locator('#canvas').boundingBox(), [x, y, w, h] = chip.box
         const at = { x: box.x + (where === 'left' ? x + 4 : where === 'middle' ? x + w / 2 : x + w - 4), y: box.y + y + h / 2 }
         if (touch) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y)
         await rest5(p)
-        ends.push(`${where}: ${await p.evaluate(() => window.__zb.selected())}, reader ${await p.evaluate(() => !document.getElementById('reader').hidden)}`)
+        ends.push(`${where} of ${chip.id}: ${await p.evaluate(() => window.__zb.selected())}, reader ${await p.evaluate(() => !document.getElementById('reader').hidden)}`)
         await p.context().close()
       }
-      check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => e.endsWith('i:sync-retry, reader false')), ends.join(' | '))
+      check(`K8 ${vp.width}: a click on either end or the middle of a chip goes to the card it names, never a quote under it`, ends.every(e => { const [, id] = e.match(/ of (\S+):/); return e.endsWith(`${id}, reader false`) }), ends.join(' | '))
     }
 
     // K5: an epic or item lands with no more than 48 px of the band of the card holding it above it (1440: a 150 px slab).
@@ -2554,10 +2646,15 @@ try {
       await rest5(p)
       const w1 = (await p.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]
       check(`K4 ${vp.width}: a wheel over the tall item's lower part stops at the item's ceiling`, w1 <= Math.max(w0, 520) * 1.05, `${Math.round(w0)} then ${Math.round(w1)} px wide`)
+      // Astra 6.3 flaw 6: over an open item the grip opens the sheet full, laid over the map at its size, nothing under it
+      // fitted again; folded, the item is exactly as it was.
       await p.goto(`${BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest5(p)
+      const shut = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
       await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
-      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
-      check(`K4 ${vp.width}: with the sheet open the item is fitted whole to the map left above it`, await wholeInClear(p, 'i:sync-queue') && open.r[1] + open.r[3] <= open.h, JSON.stringify(open))
+      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight, full: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true' }))
+      await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
+      const folded = await p.evaluate(() => window.__zb.cardRect('i:sync-queue').map(Math.round))
+      check(`K4 ${vp.width}: the grip opens the sheet full over the open item, which keeps its frame, and folding it shows the item as it was`, open.full && open.r.join() === shut.r.join() && open.h === shut.h && folded.join() === shut.r.join(), `${JSON.stringify(shut)} then ${JSON.stringify(open)} then ${folded}`)
       await p.context().close()
     }
 
@@ -2565,26 +2662,27 @@ try {
     // the map short) brings the sheet's Details forward with focus on its first quote.
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       const p = await open5(vp, '?in=i:sync-queue', { touch: true })
-      // The sheet opened on Changes: the tap brings Details forward.
-      await p.locator('#sheet-grip').click(); await p.locator('#tab-log').click(); await p.waitForTimeout(400); await rest5(p)
+      // The sheet opened on Changes (the bottom bar's Changes: half, the map short; the grip opens it full over an open
+      // item, which keeps every quote: Astra 6.3 flaw 6): the tap brings Details forward.
+      await p.locator('#modebar [data-pane="log"]').click(); await p.waitForTimeout(400); await rest5(p)
       const more = (await p.evaluate(() => window.__zb.moreRects())).find(m => m.id === 'i:sync-queue')
       const box = await p.locator('#canvas').boundingBox()
       if (more) await p.touchscreen.tap(box.x + more.box[0] + more.box[2] / 2, box.y + more.box[1] + more.box[3] / 2)
       await p.waitForTimeout(500)
       const s = await p.evaluate(() => ({ open: document.getElementById('sheet-grip').getAttribute('aria-expanded'), tab: document.getElementById('dock').dataset.tab, focus: document.activeElement?.className, inDetails: !!document.activeElement?.closest('#details'), sel: window.__zb.selected() }))
-      check(`K9 ${vp.width}: a tap on the "quotes in the details panel" line opens Details with focus on its first quote`, !!more && s.open === 'true' && s.tab === 'details' && s.focus === 'quote' && s.inDetails && s.sel === 'i:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
+      check(`K9 ${vp.width}: a tap on the "quotes in the details panel" line opens Details with focus on its first quote`, !!more && s.open === 'true' && s.tab === 'details' && String(s.focus).split(' ').includes('quote') && s.inDetails && s.sel === 'i:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
       await p.screenshot({ path: `${SHOTS}/K9-${vp.width}-quotes.png` })
       await p.context().close()
     }
-  }
+  })
   // ======== end round five camera
 
   // ======== Round six page (council P1-P5): the crumbs' row, the first-visit line, material to the reader, the change log
-  {
+  await section("Round six page", async () => {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       await ctx.addInitScript(w => {
-        if (w) try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ }
+        if (w) try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ }
         // Every size the stage takes from the first paint on.
         window.__stageSizes = []
         addEventListener('DOMContentLoaded', () => new ResizeObserver(es => { for (const e of es) window.__stageSizes.push([Math.round(e.contentRect.width), Math.round(e.contentRect.height)]) }).observe(document.getElementById('stage')))
@@ -2621,14 +2719,20 @@ try {
       const p = await open6(vp, '', { ...opts, welcomed: false })
       const look = () => p.evaluate(() => {
         const w = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = w.getBoundingClientRect()
-        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: localStorage.getItem('zb.welcomed') }
+        return { float: w.classList.contains('float'), shown: w.getClientRects().length > 0, top: Math.round(r.top - s.top), bottom: Math.round(r.bottom - s.top), lines: Math.round((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / parseFloat(getComputedStyle(w).lineHeight)), map: Math.round(s.height), seen: (localStorage.getItem('zb.taught') ?? '').includes('welcome') }
       })
       const s = await look()
       await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
       check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      // Astra 6.3 J: an unrelated key never counts; a zoom gesture (here +, on the map) teaches the line.
       await p.keyboard.press('Shift'); await p.waitForTimeout(200)
-      const t = await look()
-      check(`P1 ${vp.width}x${vp.height}: the first key ${shown ? 'takes the line away for good' : 'leaves the unseen line for a taller map'}`, !t.shown && t.seen === (shown ? '1' : null), JSON.stringify(t))
+      const k = await look()
+      check(`P1 ${vp.width}x${vp.height} J: an unrelated key leaves the line ${shown ? 'shown' : 'unseen'}`, k.shown === shown && !k.seen, JSON.stringify(k))
+      if (shown) {
+        await p.locator('#canvas').focus(); await p.keyboard.press('+'); await p.waitForTimeout(200)
+        const t = await look()
+        check(`P1 ${vp.width}x${vp.height} J: zooming takes the line away for good`, !t.shown && t.seen, JSON.stringify(t))
+      }
       await p.context().close()
     }
 
@@ -2655,17 +2759,17 @@ try {
       check(`P3 ${vp.width}x${vp.height}: Close gives focus to its button in Details, the whole row in sight`, back.focus === 'Planning call, 24 Nov' && !!back.row && back.row[0] >= back.panel[0] && back.row[1] <= back.panel[1] - 24 && back.panel[1] <= back.vh && (vp.width >= 700 || back.sheet === 'true'), JSON.stringify(back))
       await p.context().close()
     }
-  }
+  })
   // ======== end round six page
 
   // ======== Round seven page (council P1-P6): word diffs that never run together, the notice after Drop and Mark done,
   // the undone row in sight, focus back to More, the folded sheet's grip, and nits. Holds for whatever state the suite's
   // earlier steps leave Harbor in: each check picks an open item and puts it back as it was.
-  {
+  await section("Round seven page", async () => {
     const errors7 = errors.length
     const open7 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2733,7 +2837,8 @@ try {
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 1920, height: 1080 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
       const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
-      const tap = async sel => { if (vp.width < 700 && !(await p.locator(sel).isVisible())) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
+      // At 200% Details is a pane behind its tab (Astra 6.3 proposal K).
+      const tap = async sel => { if (!(await p.locator(sel).isVisible())) { await p.locator(vp.width < 700 ? '#sheet-grip' : '#modebar [data-pane="details"]').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
       await tap('#details [data-act="drop"]')
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
       // The keyboard on its Undo (a key, then its focus: a focus that shows) holds the notice while the landing settles and
@@ -2744,7 +2849,9 @@ try {
       await p.screenshot({ path: `${SHOTS}/R7-P3-${vp.width}-dropped.png` })
       const want = `Dropped "${[...it.title].length > 48 ? '' : it.title}`
       // Round ten L5: on a phone whose sheet was opened to reach Drop, the notice sits in the sheet, off the map.
-      const where = vp.width < 700 && n.sheet ? n.home === 'dock' && !n.inStage : n.inStage && n.hit.length === 0
+      // The phone's sheet now lies over the map (Astra 6.3 proposal K), so its notice is in the sheet wherever that lies; at
+      // 200% the Details pane is forward, and the notice stands at the pane's top, over it.
+      const where = vp.width < 700 && n.sheet ? n.home === 'dock' : vp.height < 600 ? n.inStage && n.hit.every(h => h === 'dock') : n.inStage && n.hit.length === 0
       check(`R7 P3 ${vp.width}x${vp.height}: Drop says 'Dropped "…" Undo' (no "·" before its button: round fifteen N5) over the map (in an open phone sheet), clear of the minimap, map buttons and dock`, n.shown && n.text.startsWith(want) && n.text.endsWith('" Undo') && n.float && where && n.button >= (vp.width < 700 ? 44 : 32) && (await status(it.id)) === 'dropped', JSON.stringify(n))
       await p.locator('#undo-note [data-act="undo-note"]').click()
       // Round nine P2: the notice then offers the Redo, never the Undo again.
@@ -2787,12 +2894,12 @@ try {
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
       const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
-      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) }
+      if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } else if (vp.height < 600) await p.locator('#modebar [data-pane="details"]').click()
       const since = await lastSeq()
       await p.locator('#details [data-act="done"]').click()
       const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
       await rest7(p)
-      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      if (vp.width < 700 || vp.height < 600) { await p.locator(vp.width < 700 ? '#tab-log' : '#modebar [data-pane="log"]').click(); await p.waitForTimeout(200) }
       // The row's head under the heading: the log scrolled to the row's reason line.
       await row.evaluate(r => { const panel = document.getElementById('panel-log'); panel.scrollTop += r.querySelector('.reason').getBoundingClientRect().top - document.getElementById('log-title').getBoundingClientRect().top })
       await p.waitForTimeout(100)
@@ -2814,7 +2921,7 @@ try {
       const p = await open7(vp, '?in=p:harbor', opts)
       const phone = vp.width < 700, got = []
       for (const [button, dlg, close] of [['#btn-material', '#dlg-material', 'Escape'], ['#btn-product', '#dlg-product', 'Cancel']]) {
-        if (phone) await p.locator('#btn-more').click()
+        if (phone && button === '#btn-product') await p.locator('#btn-more').click()
         await p.locator(button).click()
         await p.locator(dlg).waitFor()
         if (close === 'Escape') await p.keyboard.press('Escape')
@@ -2822,7 +2929,7 @@ try {
         await p.locator(dlg).waitFor({ state: 'detached' })
         got.push(await p.evaluate(() => { const a = document.activeElement; return `${a?.id || a?.localName}${a?.checkVisibility() ? '' : ' (hidden)'}` }))
       }
-      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-more,btn-more' : 'btn-material,btn-product'), got.join())
+      check(`R7 P4 ${vp.width}x${vp.height}: closing Add material (Escape) and New product (Cancel) gives focus to ${phone ? 'Add material in the bottom bar, then the visible More button' : 'the button that opened each'}`, got.join() === (phone ? 'btn-material,btn-more' : 'btn-material,btn-product'), got.join())
       await p.context().close()
     }
 
@@ -2889,15 +2996,17 @@ try {
       await p.context().close()
     }
     check('R7 page: no page errors in these steps', errors.length === errors7, errors.slice(errors7, errors7 + 3).join(' | '))
-  }
+  })
   // ======== end round seven page
 
   // ======== Round six camera (council K1-K8): the welcome line never changes the fit, no refit mid-gesture, the place
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
-  {
+  await section("Round six camera", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -2919,8 +3028,10 @@ try {
     })
 
     // K1: a first visit is fitted exactly as a return visit (the line is no part of the fit); at 200% (fifteen products, three
-    // rows whole under the reserved crumbs row) every product drawn whole is named, every name 12 px or more.
-    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 9], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 12], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 8], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
+    // rows whole under the reserved crumbs row) every product drawn whole is named, every name 12 px or more. A phone's map
+    // ends over the sheet's bar and the tab bar (Astra's bottom bar, about 190 px), so five rows of two show whole at 390
+    // and three at 320 (a 320 x 366 map).
+    for (const [vp, opts, name, least] of [[{ width: 720, height: 450 }, { dpr: 2 }, '200%', 9], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, 'phone 390', 10], [{ width: 320, height: 568 }, { touch: true }, 'phone 320', 6], [{ width: 1440, height: 900 }, {}, '1440', 15]]) {
       const back = await open6(vp, '', opts), again = await portfolio6(back)
       await back.context().close()
       const p = await open6(vp, '', { ...opts, welcomed: false }), first = await portfolio6(p)
@@ -2930,13 +3041,19 @@ try {
       await p.context().close()
     }
 
-    // K1: the first tap of a first visit selects the product under the finger (the line going at touch-down moves nothing).
+    // K1: the first tap of a first visit selects the product under the finger. The line stays as it was (Astra 6.3 J: only
+    // a zoom or its own close takes it away), shown where the map is 600 px tall or more; under that the line's place
+    // teaches the tap's next step instead ("Double-tap “Harbor Notes” to go into it.", src/ui/teach.ts).
     for (const [vp, id] of [[{ width: 390, height: 844 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:atlas-platform-core'], [{ width: 320, height: 568 }, 'p:harbor']]) {
       const p = await open6(vp, '', { touch: true, dpr: 2, welcomed: false })
       const c = await at6(p, id)
+      const said = () => p.evaluate(() => { const w = document.getElementById('welcome'); return w.getClientRects().length > 0 ? w.textContent.trim() : '' })
+      const line = await said()
       await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(400); await rest6(p)
-      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), welcome: document.getElementById('welcome').getClientRects().length > 0 }))
-      check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it`, s.sel === id && !s.welcome, JSON.stringify(s))
+      const s = await p.evaluate(() => ({ sel: window.__zb.selected(), mapH: document.getElementById('stage').clientHeight })), now = await said()
+      // The hint quotes the name it teaches ("Double-tap “Harbor Notes” to go into it."), its close (×) after it.
+      const ok = s.mapH >= 600 ? !!line && now === line : !line && /^Double-tap “[^”]+” to go into it\.×?$/.test(now)
+      check(`R6 K1 phone ${vp.width} first visit: the first tap on ${id} selects it, the line as it was (or, on a short map, the next step taught)`, s.sel === id && ok, `${JSON.stringify(s)}, before "${line}", after "${now}"`)
       await p.context().close()
     }
 
@@ -3063,7 +3180,9 @@ try {
     }
 
     // K6: an undo or redo of Mark done (Ctrl+Z, Ctrl+Shift+Z) follows the card as the Mark done itself did: from Harbor's
-    // overview it stays there, and from This week it pans at that zoom; it never dives into the item.
+    // overview it stays there, and from This week it goes to the card; it never dives into the item. Your own Mark done
+    // unfolds Done and the timeline reshapes Harbor's card, so the view rests on its place's landing as the address
+    // reopens it (round five K3), not on the zoom it had.
     for (const [q, from] of [['?in=p:harbor&at=i:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:dark-flash', 'This week']]) {
       const p = await open6({ width: 1440, height: 900 }, q)
       const card = 'i:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
@@ -3071,7 +3190,9 @@ try {
       const step = async (name, run, done) => {
         await run(); await p.waitForFunction(([id, d]) => window.__zb.children('d:harbor').some(c => c.id === id) === d, [card, done], { timeout: 5000 }).catch(() => {}); await rest6(p)
         const s = await state(), whole = await wholeInClear(p, card)
-        check(`R6 K6 1440 ${from}, ${name}: the zoom is kept, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z0)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, whole ${whole}`)
+        const again = await open6({ width: 1440, height: 900 }, await p.evaluate(() => location.search)), z1 = await again.evaluate(() => window.__zb.zoom())
+        await again.context().close()
+        check(`R6 K6 1440 ${from}, ${name}: the view rests on its place's landing as the address reopens it, the card selected and whole, the place not the item`, s.done === done && Math.abs(Math.log(s.z / z1)) < 0.01 && s.sel === card && whole && s.here !== card, `${JSON.stringify(s)} from zoom ${z0.toFixed(2)}, reopened at ${z1.toFixed(2)}, whole ${whole}`)
       }
       await step('Mark done', () => p.locator('#details [data-act="done"]').click(), true)
       await step('Ctrl+Z', async () => { await p.focus('#canvas'); await p.keyboard.press('Control+z') }, false)
@@ -3108,16 +3229,16 @@ try {
       check(`R6 K7 ${vp.width} ${q}: Fit says "the whole product in view", shows Harbor, then says "everything in view"`, a === `${product}: the whole product in view` && here === 'p:harbor' && b === `${all}: everything in view`, `${a} -> ${here}, ${b}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round six camera
 
   // ======== Round seven camera (council K1-K10): a zoom ceiling everywhere, the item at its limit is the place, a
   // product link reopens the product, Enter on the current item, one wheel step, arrows across columns, undo framing,
   // a pinch on the grip, Fit's words. (The program is seeded above.)
-  {
+  await section("Round seven camera", async () => {
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3335,15 +3456,15 @@ try {
       }
       await p.context().close()
     }
-  }
+  })
   // ======== end round seven camera
 
   // ======== Round six canvas (council C1-C11): cut cards as one stack, one name size per column, windows, epic feet, the
   // ring over children, chips in gutters, phone neighbours, the program's phone portfolio, parent bands, open faces, glow
-  {
+  await section("Round six canvas", async () => {
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3405,12 +3526,13 @@ try {
       await p.context().close()
     }
     {
-      // This week's landing on a desktop cuts This month at the dock: its middle card names itself in the part that shows.
+      // This week's landing on a desktop: the Now group stacks This month under This week (timeline slice), so This month's
+      // cards lie past the map's foot and draw nothing there, never a name cut by the edge.
       // (At 200% This week now lands across the map, This month below it: round nine K2.)
       const p = await open6({ width: 1440, height: 900 }, '?in=h:harbor:week', { dpr: 1 })
-      const v = await look6(p)
-      const t = v.words.find(w => w.id === 'i:tablet-crash' && w.role === 'title')
-      check('R6 C1 1440 This week: the cut card "Cap the image cache on older tablets" shows its whole name',!!t && one(t).replace(/ \/ /g, ' ') === 'Cap the image cache on older tablets' && t.px >= 9.5, t ? `${one(t)}@${t.px.toFixed(1)}` : 'not drawn')
+      const v = await look6(p), r = await p.evaluate(() => window.__zb.cardRect('i:tablet-crash'))
+      const t = v.words.filter(w => w.id === 'i:tablet-crash')
+      check('R6 C1 1440 This week: This month lies under it, its card "Cap the image cache on older tablets" past the map\'s foot drawing no words', !!r && r[1] >= v.H && t.length === 0, `${r?.map(Math.round)} in a map ${v.H} px tall; ${t.map(w => w.text).join(' | ')}`)
       await p.context().close()
     }
 
@@ -3475,7 +3597,7 @@ try {
       const p = await open6(vp, '?in=p:harbor')
       const v = await look6(p), band = await p.evaluate(() => window.__zbBand('h:harbor:week'))
       const t = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'htitle'), s = v.words.find(w => w.id === 'h:harbor:week' && w.role === 'hsub')
-      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= 6.5
+      const shown = !!s && /^\d{1,2}( [A-Z][a-z]{2})?–\d{1,2} [A-Z][a-z]{2}$/.test(s.text) && s.px >= 11 && s.px <= 0.6 * t.px + 0.05 && s.box[0] - (t.box[0] + t.box[2]) >= 5.5 && band[0] + band[2] - (s.box[0] + s.box[2]) >= Math.min(16, t.box[0] - band[0]) - 1
       check(`R6 C3 ${name} Harbor: This week's band shows its window ("30 Nov–6 Dec") where 0.6 of its name is 11 px or more, clear of its name, 16 px from its edge where the band has room, else as far in as its name`, !!t && (0.6 * t.px < 11 - 0.05 ? !s : shown), s ? `${s.text}@${s.px.toFixed(1)} at ${s.box.map(Math.round)}, name ${t.px.toFixed(1)} to ${Math.round(t.box[0] + t.box[2])}, band to ${Math.round(band[0] + band[2])}` : `no window beside a ${t?.px.toFixed(1)} px name`)
       await p.context().close()
     }
@@ -3485,11 +3607,13 @@ try {
       const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const v = await look6(p)
       const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
-      check('R6 C4 1440 Atlas Payments: the epics with items elsewhere count them as "N of M done", "· K elsewhere" where it fits', feet.every(t => /^\d+ of \d+ done( · \d+ elsewhere)?$/.test(t)), feet.join(' | '))
+      check('R6 C4 1440 Atlas Payments: the epics with items in other horizons count them as "N of M done", then where they are where it fits (timeline slice: spreadFoot)', feet.every(t => /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(t.replace(/\n/g, ' · '))), feet.join(' | '))
       await p.context().close()
     }
 
     // C9: an epic or item landing never opens under a wordless band: the strip of a parent's band on the map names it.
+    // An epic landed whole with room round it (1920, 200%) shows no strip of This week's band: none to name there.
+    let strips9 = 0
     for (const [vp, q, opt, name] of [
       [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'],
       [{ width: 1920, height: 1080 }, '?in=i:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
@@ -3499,15 +3623,19 @@ try {
       const strips = await p.evaluate(ids => ids.map(id => [id, window.__zbBand(id)]), v.here.slice(1, -1))
       const shown = strips.filter(([, b]) => Math.min(b[1] + b[3], v.H) - Math.max(b[1], 0) >= 22)
       const bare = shown.filter(([id]) => !v.words.some(t => t.id === id && t.role === 'hparent' && t.px >= 12)).map(([id]) => id)
-      check(`R6 C9 ${name}: every parent band strip on the map names its card`, shown.length >= 1 && bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
+      strips9 += shown.length
+      check(`R6 C9 ${name}: every parent band strip on the map names its card`, bare.length === 0, `strips ${shown.map(([id, b]) => `${id} ${b.map(Math.round)}`).join(', ')}; bare ${bare.join(', ')}`)
       await p.screenshot({ path: `${SHOTS}/R6-C9-${name.replace(/\W+/g, '-')}.png` })
       await p.context().close()
     }
+    check('R6 C9: the landings above drew parent band strips to check', strips9 >= 1, String(strips9))
 
     // C10: an open face uses its room: where everything fits its words grow past the old 1.45 cap (name 35 px, quotes 21),
     // a phone's quotes read near 19 px, and a face with no quotes, drawn to the map's height (R23 O4), never stands two thirds empty.
+    // Quotes are set in Source Serif 4 since the visual slice, wider than the sans they were sized in: 1440's fill its
+    // face to 92% at 20 px.
     for (const [vp, q, opt, name, id, least] of [
-      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 23],
+      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 20],
       [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
     ]) {
       const p = await open6(vp, q, opt)
@@ -3623,17 +3751,17 @@ try {
       await p.screenshot({ path: `${SHOTS}/R6-sliver-${name.replace(/\W+/g, '-')}.png` })
       await p.context().close()
     }
-  }
+  })
   // ======== end round six canvas
 
   // ======== Round seven canvas (council C1-C8): the place outshines its neighbours, closed names capped, open faces scaled
   // by one factor, chips never a bare dot, no stray rules at item landings, one count form, the portfolio grid, band rows
   // (Reads the samples and the program as round six canvas left them.)
-  {
+  await section("Round seven canvas", async () => {
     const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open7 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3914,15 +4042,15 @@ try {
       await shot7(p, 'C8-320-read')
       await p.context().close()
     }
-  }
+  })
   // ======== end round seven canvas
 
   // ======== Round eight shape: a product read by width on a phone and at 200%, the opening rule, epic links, whole rows
   // (The samples and the program, as round seven canvas left them.)
-  {
+  await section("Round eight shape", async () => {
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -3943,43 +4071,48 @@ try {
       return { W, H, here: window.__zb.here().at(-1), r, inside: window.__zbInside(i), week: band(week), month: band(month), weekCards: cards(week), monthCards: cards(month), others: others.map(o => ({ id: o.id, inside: o.inside, above: o.r[1] < r[1] + r[3] - 1 })) }
     }, id)
     /**
-     * A product landed as the place, open, fitted by its width, top first; This week's (and This month's, where it shows)
-     * name 14 px or more, its cards' names 10.5 px or more (round ten F3: the product's columns share one name size, the
-     * least of theirs, 11 px at 390, and a card keeps its foot a step under it); no other product beside or above it.
+     * A product landed as the place, open, top first, read by width: fitted by its width where its timeline fits the map
+     * (Harbor at 390), else on its leading window (timeline slice, leadWidth): its left edge in the map's margin, This
+     * week and the columns after it that read there, the rest past the right edge. This week's (and This month's, where
+     * it shows) name 14 px or more, its cards' names 10.5 px or more (round ten F3: the product's columns share one name
+     * size, the least of theirs, 11 px at 390, and a card keeps its foot a step under it); no other product beside or above it.
      */
     const byWidth8 = (s, id) => {
-      const ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && s.r[0] + s.r[2] <= s.W + 0.5 && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
+      const fitted = s.r[0] + s.r[2] <= s.W + 0.5, lead = s.r[0] + s.r[2] > s.W + 0.5 && s.r[0] <= 0.1 * s.W
+      const ok = s.here === id && s.inside === 1 && s.r[0] >= -0.5 && (fitted || lead) && s.r[2] >= 0.85 * s.W && s.r[1] >= -0.5 && s.r[1] <= 40
         && s.week.length > 0 && [...s.week, ...s.month].every(px => px >= 14 - 0.05) && s.weekCards.length >= 1 && [...s.weekCards, ...s.monthCards].every(px => px >= 10.5 - 0.05)
         && s.others.every(o => !o.above)
       return { ok, detail: `${s.here} ${s.r.map(Math.round)} in ${s.W}x${s.H}, inside ${s.inside}; This week ${s.week.map(v => v.toFixed(1))}, This month ${s.month.map(v => v.toFixed(1))}; week cards least ${Math.min(...s.weekCards).toFixed(1)}, month cards least ${Math.min(...s.monthCards).toFixed(1)}; others ${s.others.map(o => `${o.id}${o.above ? ' above' : ''}`).join(',')}` }
     }
     const sizes8 = [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
 
     // S1 (L1, K1): a product link, its address reloaded, a search pick, its crumb and Fit product all land on the product
-    // open and fitted by width, top first, This week and This month readable, nothing of another product above or beside.
+    // open and read by width (fitted, or on its leading window), top first, This week and This month readable, nothing of another product above or beside.
     for (const [vp, opt, name] of sizes8) {
       for (const [id, title] of [['p:harbor', 'Harbor Notes'], ['p:atlas-payments', 'Atlas Payments']]) {
         const p = await open8(vp, `?in=${id}`, opt)
         let s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ?in=${id}: the product lands open, fitted by width, top first, its first columns readable`, s.ok, s.detail)
+        check(`R8 S1 ${name} ?in=${id}: the product lands open, read by width, top first, its first columns readable`, s.ok, s.detail)
         await shot8(p, `S1-${name}-${id}-in`)
         await p.goto(`${BASE}/?at=${id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.reload(); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ?at=${id} reloaded: the product lands open, fitted by width`, s.ok && (await p.evaluate(() => window.__zb.selected())) === id, s.detail)
+        check(`R8 S1 ${name} ?at=${id} reloaded: the product lands open, read by width`, s.ok && (await p.evaluate(() => window.__zb.selected())) === id, s.detail)
         await p.goto(BASE); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator('#btn-search').click(); await p.locator('#search input').fill(title); await p.keyboard.press('Enter'); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} search to ${title}: the product lands open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} search to ${title}: the product lands open, read by width`, s.ok, s.detail)
         const week = (await p.evaluate(i => window.__zb.children(i), id))[0].id, item = (await p.evaluate(w => window.__zb.children(w), week))[0].id
         await p.goto(`${BASE}/?in=${week}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator(`#crumbs .crumb[data-node="${id}"]`).click(); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} ${title}'s crumb: the product lands open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} ${title}'s crumb: the product lands open, read by width`, s.ok, s.detail)
         await p.goto(`${BASE}/?in=${item}`); await p.waitForFunction(() => window.__zb?.ready()); await rest8(p)
         await p.locator('#zoom-fit').click(); await rest8(p)
         s = byWidth8(await landed8(p, id), id)
-        check(`R8 S1 ${name} Fit from a card in ${title}: Fit product lands on it open, fitted by width`, s.ok, s.detail)
+        check(`R8 S1 ${name} Fit from a card in ${title}: Fit product lands on it open, read by width`, s.ok, s.detail)
         await p.context().close()
       }
     }
@@ -4028,16 +4161,16 @@ try {
       }
     }
 
-  }
+  })
   // ======== end round eight shape
 
   // ======== Round eight interaction (council K4-K9, P1-P3): a spreading pinch never zooms out, undo and edits keep the
   // place, arrows stay in the product, a crumb only moves the map, ceilings and wheel-out ease, undo focus, the notice
-  {
+  await section("Round eight interaction", async () => {
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4195,7 +4328,7 @@ try {
       await p.locator('#details [data-act="done"]').click(); await status(it.id, 'done')(p)
       await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
       const seq = (await harbor()).changes.find(c => c.seq > since && c.reason.startsWith('Marked')).seq
-      if (vp.width < 700 || vp.height < 600) { await p.locator('#tab-log').click(); await p.waitForTimeout(200) }
+      if (vp.width < 700 || vp.height < 600) { await p.locator(vp.width < 700 ? '#tab-log' : '#modebar [data-pane="log"]').click(); await p.waitForTimeout(200) }
       const r = await p.locator(`#log li.change[data-seq="${seq}"]`).evaluate(li => {
         const p = li.querySelector('.reason'), t = p.querySelector(':scope > span:first-child'), s = p.querySelector('.state'), sr = s.getBoundingClientRect(), pr = p.getBoundingClientRect()
         // The title's words line by line (the pill's left out), from the text's own boxes.
@@ -4238,17 +4371,19 @@ try {
       check('R8 K8 1440: eight wheel notches out past the portfolio\'s fit ease back to the fit', Math.abs(z / z0 - 1) < 0.01, `fit ${z0.toFixed(3)}, rests at ${z.toFixed(3)}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round eight interaction
 
   // ======== Round eight canvas (council L3-L9): no card laid out round Fit, names sized by their cards and never by where
   // the map's edge is, chips for the place's own links, one card layout per portfolio grid, band dates and sticky names,
   // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
-  {
+  await section("Round eight canvas", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4322,7 +4457,7 @@ try {
         if (['title', 'htitle', 'otitle'].includes(t.role) && /· \d+ of \d+$/.test(text)) bad.push(`name "${text}"`)
         if (['foot', 'hfoot'].includes(t.role) && /^\d+ of \d+ · /.test(text)) bad.push(`foot "${text}"`)
         // Round twelve F5: a copy's foot says its home ("epic in This week", round twenty-two P5: never "in This week"), never "K here".
-        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · epic in .+)?$/.test(text)) bad.push(`copy's foot "${text}"`)
+        if (['foot', 'hfoot'].includes(t.role) && t.id.includes('@') && !/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(text.replace(/\n/g, ' · '))) bad.push(`copy's foot "${text}"`)
       }
       const away = new Set(v.words.filter(t => ['foot', 'hfoot'].includes(t.role) && / elsewhere$/.test(t.text)).map(t => (/^\d+ of \d+ done/.test(t.text) ? 'long' : 'short')))
       const copies = v.words.filter(t => t.role === 'foot' && t.id.includes('@')).length
@@ -4546,19 +4681,19 @@ try {
       }
       check(`R8 L6 ${name}: a tap anywhere on a chip's pill goes to the card it names`, miss.length === 0 && labels.length >= 1, miss.join(' | '))
     }
-  }
+  })
   // ======== end round eight canvas
 
   // ======== Round nine camera (council K1-K6): on a narrow map (a phone, 200%) a pan never changes the zoom, the place or
   // the layout; a zoom gesture rests on the nearest landing; every landing inside a product is in its read-by-width layout,
   // fitted by width, top first, never smaller than the one above it; edits rest framed; a keyboard selection survives reload.
-  {
+  await section("Round nine camera", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4769,18 +4904,20 @@ try {
       check('R9 K6 1440: the ceiling\'s notice goes at the next gesture', said && await p.locator('#notice').isHidden(), `said ${said}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round nine camera
 
   // ======== Round ten camera (council K1-K8): every route to a landing ends on the link's frame for it; a zoom gesture
   // at rest goes on to the next landing the way it moved (past 8%), else eases back, so + / - and a lone notch step one
   // landing; the address and Undo reopen the place they recorded; an arrow pans only the axis it needs; desktop's wheel
   // goes into a product by how large its card has grown.
-  {
+  await section("Round ten camera", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async ([viewport, opt], q = '') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -4860,7 +4997,6 @@ try {
       }
       // + from the portfolio lands the product under the map's centre in one press; - takes it back to the fit in one.
       for (const [base, name] of [['', 'samples'], ['', 'program']]) {
-        if (name === 'program' && !(await api('/api/products')).some(s => s.product.id === 'atlas-payments')) continue
         const p = await open10(vp, base)
         const fit = await look10(p)
         await key10(p, '+')
@@ -4997,19 +5133,19 @@ try {
       check(`R10 K8 1440: ${id} is gone into by lone wheel notches in four or five, resting on its link's frame`, n >= 4 && n <= 5 && near10(v.r[id], l.r), `${n} notches, ${JSON.stringify(v.r[id])} link ${JSON.stringify(l.r)}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round ten camera
 
   // ======== Round nine canvas (council C1-C9): a band's name over what it says and over its columns, counts that keep
   // "of N", goals inside their bands, windows, chips sized to the place, quote footers, phone epics.
   // (Reads the samples and the program as round eight canvas left them.)
-  {
+  await section("Round nine canvas", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5084,7 +5220,7 @@ try {
       const v = await look9(p)
       const counts = v.words.filter(w => w.id.startsWith('i:') && ['foot', 'hfoot'].includes(w.role) && /\d+ (done|here|elsewhere)/.test(w.text))
       // Round twelve F5: a copy's foot says its home, in a shorter form before none.
-      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · \d+ elsewhere| · epic in .+)?$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
+      const bad = counts.filter(w => !/^(·  )?\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(w.text.replace(/\n/g, ' · ')) || w.text.includes('…')).map(one9)
       check(`R9 C2 ${name} ${q}: every epic's count says "N of M done", a copy's with its home, whole`, counts.length >= 1 && bad.length === 0, `${counts.length} counts; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
     }
@@ -5193,16 +5329,16 @@ try {
       await shot9(p, `C7-${name}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round nine canvas
 
   // ======== Round nine page (council P1-P4): Fit off a narrow map, the Undo notice ends with the undo, the log's pill
   // ends its title, chips clear of the notice
-  {
+  await section("Round nine page", async () => {
     const rest9 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5218,7 +5354,7 @@ try {
       const home = ctl.closest('#stage') ? 'map' : ctl.closest('#dock') ? 'sheet' : ctl.closest('#bar') ? 'bar' : 'none'
       const text = window.__zbText(), W = s[2], H = s[3]
       const noCount = window.__zbCards().filter(c => c.id.startsWith('p:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
-        .filter(c => !text.some(t => /^\d+ of \d+ (items )?done/.test(t.text) && t.box[0] >= c.box[0] - 1 && t.box[0] + t.box[2] <= c.box[0] + c.box[2] + 1 && t.box[1] >= c.box[1] - 1 && t.box[1] + t.box[3] <= c.box[1] + c.box[3] + 1)).map(c => c.id)
+        .filter(c => !text.some(t => /^(·\s+)?\d+ of \d+ (items )?done/.test(t.text) && t.box[0] >= c.box[0] - 1 && t.box[0] + t.box[2] <= c.box[0] + c.box[2] + 1 && t.box[1] >= c.box[1] - 1 && t.box[1] + t.box[3] <= c.box[1] + c.box[3] + 1)).map(c => c.id)
       return { home, words: f.textContent, name: f.getAttribute('aria-label'), onMap: hit(fb, s), h: Math.round(fb[3]), gripRow: Math.abs(fb[1] + fb[3] / 2 - (g[1] + g[3] / 2)) <= 4 && fb[0] >= g[0] + g[2], inBar: hit(fb, box(document.getElementById('bar'))) && fb[1] + fb[3] <= s[1], plusMinus: ['zoom-in', 'zoom-out'].map(i => document.getElementById(i).offsetWidth > 0), noCount, x: window.scrollX + document.documentElement.scrollWidth - innerWidth }
     })
 
@@ -5325,18 +5461,20 @@ try {
       await p.keyboard.press('Enter'); await until9(p, async () => (await status9('export-menu')) === 'open', 'open')
       await p.context().close()
     }
-  }
+  })
   // ======== end round nine page
 
   // ======== Round ten links (council L1-L6): a chip names its card with its verb and 14 letters or more, or is a "+1 link"
   // stub; a link reads the same at every size; chips and leaders keep 12 px inside a wide map; Redo has its notice; the
   // notice sits in an open phone sheet; the 320 grip says the whole portfolio. (The server holds the samples and the
   // 12-team program from round nine page.)
-  {
+  await section("Round ten links", async () => {
+    // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5475,28 +5613,28 @@ try {
       await s.context().close()
     }
 
-    // L6: at 320 the folded grip says "Portfolio · N products" whole beside Details and Fit all, on the samples and the program.
+    // L6: at 320 the folded grip says "Portfolio · 11 blocked this week" (the weekly brief's first figure) whole beside Details and Fit all, on the samples and the program.
     for (const [vp, opt, name] of [p320, p390]) {
       const p = await open10(vp, '', opt)
       const g = await p.evaluate(() => { const n = document.getElementById('grip-name'); return { text: n.textContent, scroll: n.scrollWidth, client: n.clientWidth } })
       await shot10(p, `L6-${name}-grip`)
-      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · \d+ products$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
+      check(`R10 L6 ${name}: the grip says "${g.text}" whole`, /^Portfolio · (\d+ blocked this (week|month)|\d+ plans? ended|All clear)$/.test(g.text) && g.scroll <= g.client, JSON.stringify(g))
       await p.context().close()
     }
-  }
+  })
   // ======== end round ten links
 
   // ======== Round eleven links (council L1-L6): chips keep 12 px inside a narrow map too, docked on the card their line
   // leaves, their lines and leaders in the middle of its 12 px gutter and never along a card; a stub in its own card has no
   // leader and a tap on it opens the link in Details; a chip naming an item says how they are tied, "continues" names the
   // epic's horizon; a groomer's change is said on a phone; Details says a quarter once and its links are 24 px targets.
-  {
+  await section("Round eleven links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5645,19 +5783,19 @@ try {
       check('R11 L6 1440 the queue selected: Rename, Epic and Blocks links are 24 px tall or more', sizes.length >= 3 && sizes.every(s => s.h >= 24 - 0.01), sizes.map(s => `${s.t} ${s.h.toFixed(1)}`).join(' | '))
       await p.context().close()
     }
-  }
+  })
   // ======== end round eleven links
   // ======== Round twelve links (council L1-L3): on a narrow map a link's chip docks beside the card its line leaves, within
   // 20 px of it, off every face (its own too), band and edge, 8 px off the selected card's ring and 12 px inside the map,
   // or that card says "+1 link" itself with no line; desktop chips keep 8 px off the ring; a stub's first tap shows the
   // link in Details on the card that really leaves it, its heading in view, and the second goes on.
-  {
+  await section("Round twelve links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest12 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -5766,19 +5904,19 @@ try {
       check(`R12 L3 ${name} ${q}: the first tap stays on the link, the second goes on to ${far}`, st.sel === src && next === far, `${st.sel} then ${next}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round twelve links
 
   // ======== Round ten faces (council F1-F7): every visible card named and sized as its siblings, closed epics and
   // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items
   // as its column landing does, counts that never read like progress, no blank card at a map's edge.
-  {
+  await section("Round ten faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -5836,7 +5974,7 @@ try {
         if (id === 'i:sync-retry' && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
       }
       const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
-      if (!count || !/^0 of 3 done( · 1 elsewhere)?$/.test(count.text) || (epic === 'i:e-sync' && count.text !== '0 of 3 done · 1 elsewhere')) bad.push(`band count "${count?.text}"`)
+      if (!count || !/^0 of 3 done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(count.text.replace(/\n/g, ' · '))) bad.push(`band count "${count?.text}"`)
       const names = v.cards.filter(c => c.title && items.includes(c.id)).map(c => c.title.px)
       if (title && names.some(px => title.px < 1.15 * px - 0.05)) bad.push(`band name ${title.px.toFixed(1)} not over its items' ${Math.max(...names).toFixed(1)}`)
       const sides = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && !items.includes(c.id) && c.box[2] > 0.8 * v.W && c.box[3] > 120 && c.title && !c.otitle)
@@ -5865,7 +6003,7 @@ try {
       for (const c of copies) {
         // (Round thirteen F2: a phone's count may break onto a second line where its dot was; round twenty-two P8 drops the dot.)
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot)) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
         if (!c.bar) bad.push(`${c.id} without its bar`)
       }
       check(`R10 F4 ${name} ${q}: every continuation says "N of M done" and its home over its home's bar`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
@@ -5916,20 +6054,20 @@ try {
       await shot10(q, 'F7-1440-portfolio')
       await q.context().close()
     }
-  }
+  })
   // ======== end round ten faces
 
   // ======== Round eleven faces (council F1-F8): a closed epic sized to its name, bar and count at a product's and a
   // column's landing and opened at its own, the items beside it sized to their faces, 12 px text on phones and feet on
   // desktops, one name size per product, a named part on every visible card, a wide program's columns in rows on a small
   // desktop, a continuation that drops "here" first, and a desktop column's neighbours dimmed.
-  {
+  await section("Round eleven faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6034,7 +6172,7 @@ try {
       const v = await faces11(p), copies = v.cards.filter(c => c.id.includes('@') && c.whole), bad = []
       for (const c of copies) {
         const foot = c.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')
-        if (!/^\d+ of \d+ done( · epic in .+)?$/.test(foot) || (home && !foot.includes('epic in'))) bad.push(`${c.id} says "${foot}"`)
+        if (!/^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(foot.replace(/\n/g, ' · '))) bad.push(`${c.id} says "${foot}"`)
       }
       check(`R11 F7 ${name} ${q}: a continuation keeps its home, never "N here"`, copies.length >= 1 && bad.length === 0, `${copies.length} copies; ${bad.slice(0, 4).join(' | ')}`)
       await p.context().close()
@@ -6051,7 +6189,7 @@ try {
       await shot11(p, `F8-${name}-${q}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round eleven faces
 
   // ======== Round eleven camera (council K1-K8): every rest is a landing, after a change too. Mark done, Drop, Undo and
@@ -6059,7 +6197,7 @@ try {
   // link frames it; every Undo and Redo of a change (after a reload too) returns to where it was made; reduced motion
   // repaints at once; a lone notch steps at once; the desktop place follows the picture; + goes into the card pointed at;
   // - returns to the frame left; close landings count a pinch as one.
-  {
+  await section("Round eleven camera", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
@@ -6067,7 +6205,7 @@ try {
     const open11 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V11[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6287,20 +6425,20 @@ try {
       }
       check('R11 K1 a groomer moving Export to This month leaves the view on its landing, framed as its link frames it', bad.length === 0, bad.join(' | '))
     }
-  }
+  })
   // ======== end round eleven camera
 
   // ======== Round twelve faces (council F1-F6): every visible thing says what it is. One rule over every landing at five
   // sizes: a card or band with 40 x 22 px or more of it clear on the map (the minimap and map buttons hide what they span)
   // shows its name, cut at its top, a side or its foot; an item's or epic's foot keeps pace with its name (11 px under 13, 12 under
   // 14); a product's and a column's card keep their 10 px feet, which leave room for new material and a goal.
-  {
+  await section("Round twelve faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes12 = { 'phone 320': [{ width: 320, height: 568 }, { touch: true }], 'phone 390': [{ width: 390, height: 844 }, { touch: true }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -6364,7 +6502,7 @@ try {
       await p.screenshot({ path: `${SHOTS}/R12F-F4-1920-week.png` })
       await p.context().close()
     }
-  }
+  })
   // ======== end round twelve faces
 
   // ======== Round twelve page (council P1-P5): every change you make has a notice with Undo that says where the card
@@ -6372,13 +6510,13 @@ try {
   // sheet keeps the selection in the strip it leaves and closes onto the link's frame; reduced motion zooms in one frame;
   // a groomer's change keeps the view where the place stays; + at the portfolio enters its first product; Redo of a Drop
   // rests where the Drop did.
-  {
+  await section("Round twelve page", async () => {
     const rest12 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V12 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open12 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V12[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -6531,14 +6669,14 @@ try {
       await change12(p, () => p.keyboard.press('Control+z'))
       await p.context().close()
     }
-  }
+  })
   // ======== end round twelve page
 
   // ======== Round thirteen links (council L1-L6): a link's two ends are named together, and every line drawn ends in a
   // chip or a card. A stub's first tap lights its link in Details as one sentence ("Design fraud rules blocks Automate
   // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
   // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
-  {
+  await section("Round thirteen links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -6546,7 +6684,7 @@ try {
     const open13 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch = touch
@@ -6683,19 +6821,19 @@ try {
       check(`R13 L6 ${size} ?in=i:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
       await p.context().close()
     }
-  }
+  })
   // ======== end round thirteen links
 
   // ======== Round thirteen page (council P1-P6): wherever a gesture leaves the map, cards and words are on the stage and
   // the place named is one you see; a notice's Show always goes somewhere, and a change made elsewhere that moves the
   // selection says so.
-  {
+  await section("Round thirteen page", async () => {
     const rest13 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V13 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open13 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch13 = !!opt.touch
@@ -6914,19 +7052,19 @@ try {
       await shot13(p, 'P6-320-sheet')
       await p.context().close()
     }
-  }
+  })
   // ======== end round thirteen page
 
   // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
   // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
-  {
+  await section("Round thirteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
     const open13 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -7034,18 +7172,18 @@ try {
       check('R13 F5 1440: while a change glows the page keeps its frame rate and a click goes out at once; the glow still ends', glowing && gaps.length >= 45 && wait < 60 && after.length === 0, `${gaps.length} frames in 2 s, ${mean.toFixed(1)} ms each; click to request ${wait} ms; lit after ${after.join(',')}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end round thirteen faces
 
   // ======== Round fourteen camera (council C1-C6): wherever a gesture or a change leaves the view, it shows a name you can
   // read, the place it names is the one you see, and it is the frame a fresh load of the address gives.
-  {
+  await section("Round fourteen camera", async () => {
     const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '', extra = {}) => {
       const [viewport, opt] = V14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, ...extra })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch14 = !!opt.touch
@@ -7198,18 +7336,18 @@ try {
       check(`R14 C6 ${size}: + on the item says "Nothing further in here" and moves nothing`, said.at(-1)?.startsWith('Nothing further in here') && zs.every(z => Math.abs(z / a.z - 1) < 1e-6) && b.z === a.z, `${a.z.toFixed(2)} -> ${Math.max(...zs).toFixed(2)}; "${said.join(' | ')}"`)
       await p.context().close()
     }
-  }
+  })
   // ======== end Round fourteen camera
 
   // ======== Round fifteen camera (council C1-C5): a request to go somewhere never goes backwards, and ends with the thing
   // asked for drawn on the map.
-  {
+  await section("Round fifteen camera", async () => {
     const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open15 = async (size, q = '') => {
       const [viewport, opt] = V15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go15(p, q)
@@ -7397,7 +7535,7 @@ try {
       await shot15(p, `C5-${size}-stub-tap`)
       await p.context().close()
     }
-  }
+  })
   // ======== end Round fifteen camera
 
   // ======== Round fourteen links (council L1-L3): a card reached by a link's chip names its links as a fresh load of its
@@ -7405,7 +7543,7 @@ try {
   // line up with their card 8 px inside its container, their ticks a few px into flat edges; a stub sits off the ring as
   // far as its card's words allow; a lit relation is one sentence, every other relation a sentence too, one row lit at a
   // time, and no field is left cut under the sheet's tabs.
-  {
+  await section("Round fourteen links", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest14 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
@@ -7413,7 +7551,7 @@ try {
     const open14 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       p.touch = touch
@@ -7553,17 +7691,17 @@ try {
       check('R14 L3 1440 the queue\'s two relations lit in turn: one row lit, the last, and one element with the id link-says', v.a && v.b && v.lit.length === 1 && v.lit[0].endsWith('Merge edits from two devices') && v.ids === 1 && v.buttons === 1 && v.described.length === 1, JSON.stringify(v))
       await p.context().close()
     }
-  }
+  })
   // ======== end round fourteen links
 
   // ======== Round fourteen faces (council F1-F3): a long name never shrinks its siblings or the product's shared size,
   // the program's names read, and a card the map's edge cuts keeps what it says.
-  {
+  await section("Round fourteen faces", async () => {
     const sizes14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -7698,18 +7836,18 @@ try {
       await shot14(p, 'F3-p320-week')
       await p.context().close()
     }
-  }
+  })
   // ======== end round fourteen faces
 
   // ======== Round fourteen notices (council N1-N7): a notice says which product it is about and its Show goes there,
   // to the very change, with focus on it; a batch names the selected card; the words fit; forms answer the user.
-  {
+  await section("Round fourteen notices", async () => {
     const rest14 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V14 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open14 = async (size, q = '') => {
       const [viewport, opt] = V14[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go14(p, q)
@@ -7855,7 +7993,8 @@ try {
       if (size === 'p320') await shot14(p, 'N6-320-material')
       await p.locator('#dlg-material button.quiet').click()
       out.push(`material ${JSON.stringify([e1, e2, e3, e4, e5, e6, e7])}`)
-      if (phone) await p.locator('#btn-more').click()
+      // New product waits in More on a phone and at 200% (the place shares the top bar's row there).
+      if (size !== 'd1440') await p.locator('#btn-more').click()
       await p.locator('#btn-product').click(); await p.locator('#dlg-product').waitFor()
       const n = await small('#dlg-product')
       await p.locator('#dlg-product input[name="name"]').pressSequentially(' ')
@@ -7893,19 +8032,19 @@ try {
       await shot14(p, 'N7-1440-search-goal')
       await p.context().close()
     }
-  }
+  })
   // ======== end round fourteen notices
 
   // ======== Round fifteen notices (council N1-N5): a request to go somewhere ends with the thing asked for in sight and in
   // focus: Show's heading, a log Undo's Redo, a searched quote, whole in the visible panel; a rename's names tell apart.
-  {
+  await section("Round fifteen notices", async () => {
     const rest15 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
     const open15 = async (size, q = '') => {
       const [viewport, opt] = V15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go15(p, q)
@@ -8103,19 +8242,19 @@ try {
       check('R15 N5 390: Changes\' "undone" pills are 12 px or more', px.length > 0 && px.every(x => x >= 12), JSON.stringify(px.slice(0, 4)))
       await p.context().close()
     }
-  }
+  })
   // ======== end round fifteen notices
 
   // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
   // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.
-  {
+  await section("Round fifteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open15 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes15[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -8178,19 +8317,19 @@ try {
       if (q === '?in=i:e-sync') await shot15(p, 'F3-390-sync')
       await p.context().close()
     }
-  }
+  })
   // ======== end round fifteen faces
 
   // ======== Round sixteen camera (council C1-C5): every way of moving (the minimap, the wheel, a drag) ends somewhere
   // true: a place with something readable on it, a selection that belongs to it, and a hint that tells the truth.
-  {
+  await section("Round sixteen camera", async () => {
     const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go16 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p) }
     const open16 = async (size, q = '') => {
       const [viewport, opt] = V16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go16(p, q)
@@ -8382,19 +8521,19 @@ try {
       }
       check(`R16 C5 ${size}: a drag on the portfolio rests with product cards over half the map`, !bad.length, bad.join(' | '))
     }
-  }
+  })
   // ======== end Round sixteen camera
 
   // ======== Round sixteen faces (council F1-F4): nothing on the map is an empty outline, a cut band names itself at a
   // size its slab warrants, only what is painted keeps chips off, and lines and the first-visit line keep clear.
-  {
+  await section("Round sixteen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open16 = async (size, q = '', welcomed = true) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -8511,19 +8650,19 @@ try {
       await shot16(p, 'F4-390-welcome')
       await p.context().close()
     }
-  }
+  })
   // ======== end round sixteen faces
 
   // ======== Round sixteen notices (council N1-N4): a name cut for its room is cut at whole words, "…" standing for three
   // words or more, the new name of a rename whole where it fits; every route that focuses a row of Details keeps the card's
   // heading pinned over it; a phone's crumbs keep the place's name whole before any parent's.
-  {
+  await section("Round sixteen notices", async () => {
     const rest16 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open16 = async (size, q = '') => {
       const [viewport, opt] = V16[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest16(p)
@@ -8678,19 +8817,19 @@ try {
       }
       check('R16 N4 320, 390: the crumbs show the place\'s name whole, its parent whole or folded to "…", never two cut names', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
-  }
+  })
   // ======== end round sixteen notices
 
   // ======== Round seventeen notices (council N1-N4): a notice never shows a form of its words that does not fit, a rename
   // reads 'renamed "…" to "…"' everywhere, using the room the stage has; the second citation keeps the card's heading on two
   // lines; a phone's map notices sit under the crumbs, off the map's cards, and the grip cuts a name at a word.
-  {
+  await section("Round seventeen notices", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p)
@@ -8859,7 +8998,7 @@ try {
       }
       check('R17 N4 320, 390: the grip cuts a long name at a word ("Persist the…", never "Persist the unse…"), drawn whole in its room, and is named by the whole name', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
-  }
+  })
   // ======== end round seventeen notices
 
   // ======== Round eighteen notices (council T1-T4): a desktop notice says itself at the map's foot between the minimap and
@@ -8867,13 +9006,13 @@ try {
   // and with both of a rename's names whole where two lines hold them (1440 cut the old name in a 1050 px stage); a phone
   // notice takes three lines before a name is cut (390 cut the new name to "…at start" with a line free); under 360 px
   // the grip names the card on two lines ("Persist the…").
-  {
+  await section("Round eighteen notices", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
@@ -8985,19 +9124,19 @@ try {
       }
       check('R18 T4 320: the grip names the card on two lines, whole or cut at a word after its first words ("Persist the unsent edit…", never "Persist the…")', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
     }
-  }
+  })
   // ======== end Round eighteen notices
 
   // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
   // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
-  {
+  await section("Round seventeen faces", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open17 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -9105,21 +9244,21 @@ try {
       await shot17(p, 'F3-d1440-dragged')
       await p.context().close()
     }
-  }
+  })
   // ======== end round seventeen faces
 
   // ======== Round seventeen wheel (council W1-W4): a zoom in resolves what it goes into once, before it moves, at every
   // size: a card inside the place, or nothing, where it holds at its zoom and says so. A notch never pages to a
   // neighbour at the same zoom, a gap or band at 200% holds as at 1440, a pinch says only what is true where it rests,
   // and the ceiling's notice goes at the next key.
-  {
+  await section("Round seventeen wheel", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go17(p, q)
@@ -9250,20 +9389,20 @@ try {
       check('R17 W4 1440: the "Nothing further" notice + says at an item goes at the next - or Escape', steps.every(s => s.said.startsWith('Nothing further') && !s.after), JSON.stringify(steps))
       await p.context().close()
     }
-  }
+  })
   // ======== end round seventeen wheel
 
   // ======== Round seventeen drag (council D1-D5): every move ends in one settle step. Wherever the view comes to rest, by
   // whatever moved it (a drag, a flick, the minimap clicked or dragged, the wheel, a pinch, a key), the place is read off
   // the stage, the crumb names it, the address carries it, and a selection outside it is let go.
-  {
+  await section("Round seventeen drag", async () => {
     const rest17 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go17 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest17(p) }
     const open17 = async (size, q = '') => {
       const [viewport, opt] = V17[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go17(p, q)
@@ -9455,20 +9594,20 @@ try {
       check('R17 D5 1440: 36 seeded drags from This week, the queue and the Sync epic each rest with cards over 30% of the stage, the place, crumb and address agreeing', !low.length, low.join(' | '))
       await p.context().close()
     }
-  }
+  })
   // ======== end Round seventeen drag
 
   // ======== Round eighteen FACES (council F1-F4): a cut card names itself in its first whole words before it is an icon
   // alone; a link ends at a card that says its name, else at a chip naming it; one link's chip names its card, cut on a
   // word, never on a card's foot row; an epic whose items would be named small stays folded at its product's landing.
-  {
+  await section("Round eighteen FACES", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open18 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -9584,20 +9723,20 @@ try {
       await shot18(p, 'F4-1440-ledgerly')
       await p.context().close()
     }
-  }
+  })
   // ======== end Round eighteen FACES
 
   // ======== Round eighteen GESTURE (council G1-G5): a phone swipe rests like a carousel on one whole column; a pinch
   // holds and speaks as the wheel does; a held notice stays while the wheel holds; a minimap drag follows the pointer 1:1
   // and lands the same at any speed; a desktop drag rests on cards, not on bare ground.
-  {
+  await section("Round eighteen GESTURE", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go18 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p) }
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await go18(p, q)
@@ -9803,18 +9942,18 @@ try {
       check('R21 G5 200%: a drag up and a drag left within This month each rest in it, whole across the stage, its foot at or below the stage\'s (whole where it is no taller)', seen.every(s => s.ok), `${JSON.stringify(seen)} stage ${Math.round(b.width)}x${Math.round(b.height)}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end Round eighteen GESTURE
 
   // ======== Round eighteen NAV (council N1-N4): Back climbs and is spent at the portfolio, whatever moved the view; every
   // address the app writes after a click or an arrow reopens the same place and selection; an empty link word is no word.
-  {
+  await section("Round eighteen NAV", async () => {
     const rest18 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }] }
     const open18 = async (size, q = '') => {
       const [viewport, opt] = V18[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest18(p)
@@ -9997,21 +10136,21 @@ try {
       check(`R18 N5 ${size}: at ${q || 'the portfolio'} a click on ${id} selects it on the portfolio, and its address reopens the same`, a.sel === id && a.place === '' && b.place === '' && b.sel === id, `${JSON.stringify(a)} reload ${JSON.stringify(b)}`)
       await p.context().close()
     }
-  }
+  })
   // ======== end Round eighteen NAV
 
   // ======== Round nineteen MOVE (council M1-M5): a small touch on a phone keeps you where you are. Every small drag from
   // every column, item and portfolio landing at 390 and 320 keeps the place and rests at the landing's x; a swipe that
   // rests on one item makes it the place; a desktop drag rests with a card whole in the clear map; a second pinch over the
   // same band says its notice again.
-  {
+  await section("Round nineteen MOVE", async () => {
     const rest19 = async p => { for (const ms of [450, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V19 = { d1440: [{ width: 1440, height: 900 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const go19 = async (p, q) => { await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest19(p) }
     const open19 = async size => {
       const [viewport, opt] = V19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -10151,20 +10290,20 @@ try {
       check('R19 M5 p390: two spreads over Harbor\'s band each say "Point at a card…" when the fingers lift', said.every(s => s.startsWith('Point at a card')), said.map(s => s || '(nothing)').join(' / '))
       await p.context().close()
     }
-  }
+  })
   // ======== end Round nineteen MOVE
 
   // ======== Round nineteen PAINT (council P1-P6): a notice never leaves the map's foot unpainted; chips keep 6 px off every
   // card's edge; a lone folded epic names its items; a narrow map's peeking neighbour band is a tint, not a slab; an empty
   // column says "Nothing here yet"; an epic selected round the whole map is ringed where it shows.
-  {
+  await section("Round nineteen PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes19 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const open19 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -10280,14 +10419,14 @@ try {
       if (size === 'd1440') check('R19 P6 1440: there its ring runs round the strip that names it', seen && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
       await p.context().close()
     }
-  }
+  })
   // ======== end Round nineteen PAINT
 
   // ======== Round nineteen NAV (council N1-N5): every place the user can reach has one place, one picture and one
   // address. The place holds its selection at every depth; a double-click on the place you are in records nothing; Back
   // only climbs and is spent at the portfolio, Forward comes down again; the view a click or an arrow leaves is the view
   // its address reopens; a portfolio address reveals its product.
-  {
+  await section("Round nineteen NAV", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
@@ -10295,7 +10434,7 @@ try {
     const open19 = async (size, q = '', reducedMotion = 'no-preference') => {
       const [viewport, opt] = V19[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch, reducedMotion })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest19(p)
@@ -10511,13 +10650,13 @@ try {
       check(`R19 fuzz d1440, p390 and z200: after each of ${n} seeded clicks, double-clicks, keys, wheel or pinch turns, drags and minimap clicks, reload restores the same place and selection, and the same zoom after each of ${navs} clicks and keys from a view that reopened the same`, !badReload.length && n === 90 && navs >= 30, badReload.join(' | ') || `${n} moves, ${navs} with the zoom`)
       check('R19 fuzz d1440, p390 and z200: after those moves from each of 5 starts, every Back press changes the place and Back ends disabled at the portfolio', !badBack.length && runs.length === 15, badBack.join(' | ') || runs.join(' | '))
     }
-  }
+  })
   // ======== end Round nineteen NAV
 
   // ======== Round twenty PAINT (council P1-P6): a notice never covers the place's name; a desktop "+1 link" keeps 6 px off
   // every card; a folded epic's link chip is off its foot row; a phone names the epic selected behind its open item under
   // the crumbs, or draws nothing; an empty Later says so once; a column keeps one text size from rest to rest.
-  {
+  await section("Round twenty PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], w1000: [{ width: 1000, height: 640 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -10525,7 +10664,7 @@ try {
     const open20 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -10674,7 +10813,7 @@ try {
     const one = seen => { const later = seen.filter(s => s.place === 'h:harbor:later'); return later.length >= 3 && later.every(s => s.px.length > 0) && new Set(later.flatMap(s => s.px)).size === 1 }
     check("R20 P6 390 and 320 Harbor Later: at its landing and each rest of four finger scrolls in it the open faces' names are one size", Object.values(runs).every(one), JSON.stringify(runs))
     }
-  }
+  })
   // ======== end Round twenty PAINT
 
   // ======== Round twenty NAV (council N1-N3): every Back press is a step up. An ancestor's crumb steps up in place as
@@ -10682,7 +10821,7 @@ try {
   // the visits at or below where it lands; a jump across (a double-click into the next column, a chip) is never undone
   // sideways; Forward after a step up restores how far the entry had climbed; an arrow at a place's own zoom rests where
   // its address reopens.
-  {
+  await section("Round twenty NAV", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const rest20 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
@@ -10690,7 +10829,7 @@ try {
     const open20 = async (size, q = '') => {
       const [viewport, opt] = V20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest20(p)
@@ -10878,7 +11017,7 @@ try {
       }
       check(`R20 fuzz d1440, p390 and z200: after 7 seeded clicks, double-clicks, keys, ancestor crumbs (${crumbsClicked}), minimap clicks (${minis}), wheel turns and drags from each of 6 starts, each Back press is strictly shallower and Back ends disabled at the portfolio`, !bad.length && runs.length === 18 && crumbsClicked >= 18 && minis >= 6, bad.join(' | ') || runs.join(' | '))
     }
-  }
+  })
   // ======== end Round twenty NAV
 
   // ======== Round twenty MOVE (council M1-M4): one phone touch model (camera.ts TOUCH), a row per kind of place. From every
@@ -10886,13 +11025,13 @@ try {
   // place and its landing x, upward swipes go down a product to its foot and never throw it back up, and random drags from
   // wherever the last one rested never rest further back than where they began nor past their page's top or foot. A flick
   // needs 48 px; a desktop drag from an open item rests on an item's face or the epic's landing; a spread over a band holds.
-  {
+  await section("Round twenty MOVE", async () => {
     const rest20 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V20 = { d1440: [{ width: 1440, height: 900 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 1, true], p320: [{ width: 320, height: 568 }, 1, true] }
     const open20 = async size => {
       const [viewport, deviceScaleFactor, touch] = V20[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       return p
@@ -11114,19 +11253,19 @@ try {
       await p.context().close()
     }
     check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place at its zoom and says "Point at a card…", the view moved only to make the notice's room, the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
-  }
+  })
   // ======== end Round twenty MOVE
 
   // ======== Round twenty-one MOVE (council M1-M6): a desktop or 200% drag that leaves the place it began in, or its zoom,
   // rests on a landing, a card whole and the address reopening what is seen; a phone flick from a product's foot goes on;
   // a sideways phone swipe never glides down; a live change under a finger moves nothing.
-  {
+  await section("Round twenty-one MOVE", async () => {
     const rest21 = async p => { for (const ms of [250, 100, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const V21 = { d1440: [{ width: 1440, height: 900 }, 1, false], d1920: [{ width: 1920, height: 1080 }, 1, false], z200: [{ width: 720, height: 450 }, 2, false], p390: [{ width: 390, height: 844 }, 2, true] }
     const open21 = async (size, q) => {
       const [viewport, deviceScaleFactor, touch] = V21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`, { timeout: 90000 }); await p.waitForFunction(() => window.__zb?.ready(), null, { timeout: 90000 }); await rest21(p)
@@ -11321,14 +11460,14 @@ try {
       }
       check('R21 M6 p390: a groomer change laid out mid-touch, moving the products under Harbor, leaves four touches on Trailhead and Ledgerly resting on the place and spot they rest on with no change', !bad.length, bad.join(' | ') || got.join(' | '))
     }
-  }
+  })
   // ======== end Round twenty-one MOVE
 
   // ======== Round twenty-one PAINT (council P1-P4): a phone column scrolled a little keeps its icon and name at its band size
   // on one line, its band shrunk to that line; a card the map's foot cuts keeps its whole card's name size, icon and lines; a
   // long name steps down to four fifths before it leaves a line blank under "…"; a column's names keep one size at every rest
   // of a scroll down it.
-  {
+  await section("Round twenty-one PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes21 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -11336,7 +11475,7 @@ try {
     const open21 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11428,19 +11567,19 @@ try {
       const top = Math.max(...r.map(c => c.px))
       check('R21 P3 390 Sync: every item\'s name is whole over its foot, none cut with "…", at nine tenths of the largest or more', r.length >= 2 && r.every(c => !c.text.includes('…') && c.px >= top * 0.9 - 0.05 && c.foot != null && c.bottom <= c.foot), JSON.stringify(r))
     }
-  }
+  })
   // ======== end Round twenty-one PAINT
 
   // ======== Round twenty-one PAINT P4 guard (passes on the round-twenty tree too: the seeded columns never showed the change):
   // a phone column scrolled by a finger 20 px at a time keeps every name of its cards, open faces and closed, at one size at
   // every rest (render.ts closedNames and columnName read items that open by size as open wherever the map's edge is).
-  {
+  await section("Round twenty-one PAINT P4 guard", async () => {
     const sizesP4 = { p390: { width: 390, height: 844 }, p320: { width: 320, height: 568 } }
     const restP4 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const runs = []
     for (const [size, q] of [['p390', '?in=h:harbor:week'], ['p390', '?in=h:harbor:later'], ['p320', '?in=h:harbor:week'], ['p320', '?in=h:harbor:month']]) {
       const ctx = await browser.newContext({ viewport: sizesP4[size], deviceScaleFactor: 2, hasTouch: true, isMobile: true })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await restP4(p)
@@ -11463,14 +11602,14 @@ try {
       runs.push({ size, q, ok: places.size === 1 && ys.size >= 2 && sizes.size >= 2 && !varying.length, rests: ys.size, names: sizes.size, varying })
     }
     check('R21 P4 390 and 320: a column scrolled by a finger 20 px at a time keeps each card\'s name at one size at every rest', runs.every(r => r.ok), JSON.stringify(runs))
-  }
+  })
   // ======== end Round twenty-one PAINT P4 guard
 
   // ======== Round twenty-one NOTICE (council N1-N5): the map's notice docked over its top (200%, a phone) has its room on
   // every path: a wheel held at the ceiling, a pinch, a zoom held back by a flight; a tap that dismisses it gives the room
   // back. No word lies under it. The ceiling's notice says how a finger steps out truly, lasts 4 s and goes at the next
   // touch anywhere. A groomer's notice goes when its change is undone; an undo's notice never covers the card it restored.
-  {
+  await section("Round twenty-one NOTICE", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes21 = { z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -11478,7 +11617,7 @@ try {
     const open21 = async (size, q) => {
       const [viewport, { touch = false }] = sizes21[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11617,7 +11756,7 @@ try {
       const seen = {}
       for (const size of ['z200', 'p390']) {
         const p = await open21(size, '?in=h:harbor:week&at=i:export-menu')
-        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#tab-details').click()
+        if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first()
         await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest21(p)
         if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
@@ -11631,11 +11770,11 @@ try {
       const clear = ({ note: n, card: c }) => !!n && !!c && c[1] >= 0 && (c[0] >= n[0] + n[2] || c[0] + c[2] <= n[0] || c[1] + c[3] <= n[1] - 6)
       check('R21 N4 200% and 390: after Mark done and Undo the restored card rests whole, 6 px or more above the "Undone: … Redo" notice', Object.values(seen).every(s => s.sel === 'i:export-menu' && /^Undone: /.test(s.words) && clear(s)), JSON.stringify(seen))
     }
-  }
+  })
   // ======== end Round twenty-one NOTICE
 
   // ======== Round twenty-two PAINT (council P1-P8): what the map paints keeps clear of itself at every size.
-  {
+  await section("Round twenty-two PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
@@ -11643,7 +11782,7 @@ try {
     const open22 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -11758,10 +11897,10 @@ try {
       const seen = []
       for (const [size, q] of [['d1920', '?in=p:atlas-payments'], ['d1440', '?in=p:atlas-payments'], ['z200', '?in=p:atlas-payments'], ['p390', '?in=p:atlas-payments'], ['d1920', '?in=p:harbor'], ['d1440', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p320', '?in=p:atlas-payments']]) {
         const p = await open22(size, q)
-        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done · epic in \S/.test(t.text) })
+        for (const t of await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id.includes('@') && (t.role === 'foot' || t.role === 'hfoot')).map(t => ({ id: t.id, text: t.text.replace(/ ·\n|\n/g, ' · ') })))) seen.push({ size, q, ...t, ok: /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)+$/.test(t.text) })
         await p.context().close()
       }
-      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot says "epic in <home>", never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text.replace(/epic in /g, ''))), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
+      check('R22 P5 1920, 1440, 200%, 390 and 320: every epic copy\'s foot names the horizons its items are in (timeline slice), never "· in <home>"', seen.length >= 8 && seen.every(s => s.ok && !/ in /.test(s.text)), JSON.stringify(seen.filter(s => !s.ok).slice(0, 6)) + ` ${seen.length} feet`)
     }
 
     // P6: on the 390 program a link from Payments Q3's epic to Q4's ran 24 px down each column's border, 1.8 px inside it
@@ -11847,14 +11986,14 @@ try {
       }
       check('R22 P8 1440 and 1920 landings: every epic summary on the map is drawn at one size', runs.every(r => r.ok), JSON.stringify(runs))
     }
-  }
+  })
   // ======== end Round twenty-two PAINT
 
   // ======== Round twenty-two LAYOUT (council Y1-Y3): three products or fewer on a landscape desktop lie in one row across the
   // map, each card saying in one line what its columns hold; the program keeps its grid. An item no quote cites says so
   // in its open face, not 180 px of blank. A phone column shows its neighbours as dots in the grip row; the column a
   // desktop landing's side cuts recedes as a neighbour.
-  {
+  await section("Round twenty-two LAYOUT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -11863,7 +12002,7 @@ try {
     const open22 = async (size, q, samples = false) => {
       const [viewport, { touch = false }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
@@ -11941,20 +12080,20 @@ try {
       const later = v.filter(c => c.parent === 'h:harbor:later'), month = v.filter(c => c.parent === 'h:harbor:month')
       check('R22 Y3 d1440 This week: the Later column the map\'s side cuts recedes as a neighbour (its cards faint), This month beside it only a tenth, and no grip dots off a phone', later.length > 0 && later.every(c => c.aside && c.cut) && month.length > 0 && month.every(c => c.aside && !c.cut) && !grip, JSON.stringify({ later, month: month.slice(0, 2), grip }))
     }
-  }
+  })
   // ======== end Round twenty-two LAYOUT
 
   // ======== Round twenty-two PLACE (council L1-L4): where the view rests is one thing, however it got there (a go-to, a
   // drag, a swipe, a held scroll). A live change keeps that place; a docked notice makes its room there; the room an Undo
   // notice took is given back as it goes; your own notice lasts 8 s where the change log is out of sight, and a groomer's
   // waits behind it.
-  {
+  await section("Round twenty-two PLACE", async () => {
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }] }
     const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open22 = async (size, q) => {
       const [viewport, { touch = false }] = sizes22[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -12054,7 +12193,7 @@ try {
       const seen = {}
       const words22 = p => p.evaluate(() => document.getElementById('undo-note').innerText.replace(/\s+/g, ' ').trim())
       const markDone22 = async (p, size) => {
-        if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first()
         await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest22(p)
         if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
@@ -12093,7 +12232,7 @@ try {
       check('R22 L4: your own change\'s notice shows 7.8 to 8.6 s at 200% and 390, 4.8 to 5.6 s at 1440', ['z200', 'p390'].every(s => seen[s].lasted >= 7800 && seen[s].lasted <= 8600) && seen.d1440.lasted >= 4800 && seen.d1440.lasted <= 5600, JSON.stringify(seen))
       check('R22 L4 200% and 390: a groomer\'s change arriving while your own notice shows waits for it to go, then says itself', ['z200', 'p390'].every(s => /^Marked done/.test(seen[s].during) && /^Groomer moved/.test(seen[s].next)), JSON.stringify(seen))
     }
-  }
+  })
   // ======== end Round twenty-two PLACE
 
   // ======== Round twenty-three NAV (council A1, A2, A4, N1, N3, O1, O2): a go-to names its card by id, so a live change laid
@@ -12101,14 +12240,14 @@ try {
   // room a notice takes is given back after a live change under it; a live change laid out never stops the frame loop; your
   // own change's Undo notice makes its room on every path; a groomer's notice keeps an item landing clear; an Undo notice
   // whose change was undone elsewhere says so.
-  {
+  await section("Round twenty-three NAV", async () => {
     const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const touch23 = size => !!sizes23[size][1].touch
     const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open23 = async (size, q) => {
       const [viewport] = sizes23[size], touch = touch23(size)
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready())
@@ -12309,7 +12448,7 @@ try {
       const runs = [], bad = []
       // Mark done on Export (it goes to Done), or a move of the dark-theme flash to Later (the foot of a long column).
       const act23 = async (p, size, act) => {
-        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         if (act === 'done') { const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click() }
         else { const m = p.locator('#details [data-act="move"]'); await m.scrollIntoViewIfNeeded(); await m.selectOption('later') }
         await p.waitForTimeout(600); await rest23(p)
@@ -12404,7 +12543,7 @@ try {
       const runs = [], bad = []
       for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1680, 1050], [1920, 1080]]) {
         const ctx = await browser.newContext({ viewport: { width: w, height: h } })
-        await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+        await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
         const p = await ctx.newPage()
         p.on('pageerror', e => errors.push(e.message))
         const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(2), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
@@ -12430,7 +12569,7 @@ try {
     // notice shows first and the view makes its room, the card clear of it.
     {
       const p = await open23('z200', '?in=p:harbor&at=i:dark-flash')
-      await p.locator('#tab-details').click()
+      await p.locator('#modebar [data-pane="details"]').click()
       const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
       await p.waitForTimeout(600); await rest23(p); await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
       const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:dark-flash'))
@@ -12448,7 +12587,7 @@ try {
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
         const p = await open23(size, '?in=h:harbor:week&at=i:export-menu')
         const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
-        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#tab-details').click()
+        if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
         await p.waitForFunction(() => /^Marked done/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
         const undo = p.locator('#undo-note [data-act="undo-note"]'), keys = size === 'd1440'
@@ -12466,13 +12605,13 @@ try {
       }
       check('R23 F4 390, 320, 200%, 1440: "Undone … Redo" goes in its time after a tap or a click on Undo, and stays while the keyboard is on it', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
-  }
+  })
   // ======== end Round twenty-three NAV
 
   // ======== Round twenty-three PAINT (council N2/A3, N5, A5, O3-O8, F5-F9): the program's grip names beside their dots, the
   // minimap faded only under a drawn name, the no-quotes line on narrow faces, portfolio cards that use their room, quiet
   // neighbours of a column or epic that is the place, and the map buttons counted in a landing's inset.
-  {
+  await section("Round twenty-three PAINT", async () => {
     const { execFileSync } = await import('node:child_process')
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
     const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
@@ -12481,7 +12620,7 @@ try {
     const open23 = async (size, q, samples = false) => {
       const [viewport, { touch = false }] = sizes23[size]
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch })
-      await ctx.addInitScript(() => { try { localStorage.setItem('zb.welcomed', '1') } catch { /* none */ } })
+      await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
       const p = await ctx.newPage()
       p.on('pageerror', e => errors.push(e.message))
       if (samples) await p.route(/\/api\/products$/, async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: (await res.json()).filter(s => !s.product.id.startsWith('atlas-')) }) })
@@ -12553,7 +12692,7 @@ try {
         await p.context().close()
       }
       check('R23 A5 390, 320 and 200%: the open face of an item no quote cites says "No quotes cite this yet." under its summary, at 12 px or more, 8 px or more inside its card', ['p390', 'p320', 'z200'].every(s => seen[s].none && seen[s].none.px >= 12 && seen[s].none.top >= seen[s].sumFoot && seen[s].none.foot >= 8), JSON.stringify(seen))
-      check('R23 A5 1440: there it keeps its heading "Where this comes from" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
+      check('R23 A5 1440: there it keeps its heading "Why this exists" over the line', !!seen.d1440.none && seen.d1440.head, JSON.stringify(seen.d1440))
     }
 
     // O4: on a phone an item no quote cites, gone into, takes the map's height as one with quotes does: no 155 px strip of
@@ -12668,7 +12807,7 @@ try {
       }
       check('R23 O7 200%, 1440 and 390: on the whole portfolio Fit is off; moved, it is on; a click on it fits the portfolio and turns it off', Object.values(seen).every(s => s.home && !s.moved && s.back && s.here === ''), JSON.stringify(seen))
     }
-  }
+  })
   // ======== end Round twenty-three PAINT
 
   // The check above covers the suite's first steps; every later page reports its errors into the same list.

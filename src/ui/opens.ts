@@ -1,0 +1,388 @@
+// What opens up? (Astra 6.3 review 2: big idea I, proposal D, ranks 4 and 12). Before acting, a person sees exactly what
+// finishing an item releases and what stays blocked, and why. The map recedes and the items concerned stand out of it
+// as one composition, each by its name and its team's symbol, never as numbered stops on product cards: what the item
+// still waits on above it, the item and the sentence that justified it, then what is ready the moment it is finished
+// (a hollow tick, "Ready if finished") and what still waits (a lock, "Still waits on Automate pick lists"), joined by
+// thin routes. Selecting an item says why it is ready or must wait, with the link as the log recorded it. Mark done
+// makes the forecast real in place: the ticks fill ("Ready now"), the locks stay, attention stays on the released work,
+// and Undo turns it back into a forecast. Nothing is changed until Mark done. Read from core/opens.ts.
+import { depKey, linkRecord, refTo, type Dep, type Deps } from '../core/deps.ts'
+import { horizonName } from '../core/horizon.ts'
+import { hasOpens, openWaiters, opensOf, type Opens, type Stop } from '../core/opens.ts'
+import { itemId, horizonTone } from '../model.ts'
+import { markOf, symbolEl } from '../symbols.ts'
+import { dayMonth, saidOf } from '../trail.ts'
+import { h, type Ctx } from './dom.ts'
+import { readingNote, saidStop } from './trail.ts'
+import { leaveScene } from './stage.ts'
+
+/** What the composition needs from the app. */
+export interface OpensHost {
+  stage: HTMLElement
+  ctx: Ctx
+  /** On a phone it lies over the page from the map's top down, the sheet too. */
+  cover: boolean
+  /** It went or changed: the map is drawn again. */
+  changed(): void
+}
+
+interface Open {
+  host: OpensHost
+  /** The focal item, by product and id: it is read again from the live backlog on every change. */
+  pid: string
+  id: string
+  /** The item selected inside the composition (depKey), whose reason the foot gives. */
+  picked: string | null
+  /** The Mark done this composition sent, for its Undo. */
+  done: { pid: string; seq: number } | null
+  /** The focal item was finished at the last reading: a change to finished plays the forecast becoming real. */
+  finished: boolean
+  root: HTMLElement
+  scroll: HTMLElement
+  content: HTMLElement
+  lines: SVGSVGElement
+  foot: HTMLElement
+  ro: ResizeObserver
+  back: HTMLElement | null
+}
+let open: Open | null = null
+
+const SVG = 'http://www.w3.org/2000/svg'
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const Count = (n: number) => NUMBER[n] ?? String(n)
+/** An item named from the focal item's product: bare at home, with its team elsewhere. */
+const named = (home: string, d: Dep) => (d.st.product.id === home ? d.it.title : `${d.it.title} (${d.st.product.name})`)
+
+/** The focal item and what is selected in the composition, or null when none is shown. */
+export const opensOn = () => (open ? { node: itemId(open.id), picked: open.picked ? itemId(open.picked.slice(open.picked.indexOf('/') + 1)) : null } : null)
+
+/**
+ * The composition's verdict, in one or two sentences: the immediate release by teams, then what still waits. Forecast
+ * ("Finishing Design slotting makes three commitments ready at once…") or, once it is done, what is ("Design slotting is
+ * done. Three commitments can start now…").
+ */
+export function opensWords(o: Opens): string {
+  const home = o.focal.st.product.id, title = o.focal.it.title
+  const ready = o.ready, noun = ready.length && ready.every(s => s.commitment) ? 'commitment' : 'item'
+  const teams = names(o.teams.map(p => ready.find(s => s.dep.st.product.id === p)!.dep.st.product.name))
+  const waits = o.waiting.filter(s => s.commitment), later = o.waiting.length - waits.length
+  const still = waits.length === 1
+    ? `${named(home, waits[0].dep)} still waits on ${names(waits[0].stillOn.map(d => named(home, d)))}.`
+    : waits.length ? `${Count(waits.length)} more commitments still wait on other work.` : ''
+  const after = [still, later ? `${plural(later, 'later item')} further on ${later === 1 ? 'waits' : 'wait'} too.` : ''].filter(Boolean).join(' ')
+  if (o.finished) {
+    const lead = `${title} is done.`
+    if (!ready.length) return [lead, 'Nothing can start yet because of it.', after].filter(Boolean).join(' ')
+    return [lead, `${Count(ready.length)} ${ready.length === 1 ? noun : `${noun}s`} can start now, in ${teams}.`, after].filter(Boolean).join(' ')
+  }
+  const first = o.before.filter(s => s.tier === -1).map(s => named(home, s.dep))
+  const lead = first.length ? `${title} cannot be finished yet: it waits on ${names(first)}${first.length > 1 ? ', all of them' : ''}. Once it is,` : `Finishing ${title}`
+  if (!o.after.length) return `${lead}${first.length ? ' nothing else waits on it.' : ' opens nothing: no open work waits on it.'}`
+  const what = ready.length ? `${Count(ready.length).toLowerCase()} ${ready.length === 1 ? noun : `${noun}s`}` : 'nothing'
+  const release = first.length ? `${what} ${ready.length > 1 ? 'are' : 'is'} ready at once` : `makes ${what} ready at once`
+  return `${lead} ${release}${ready.length ? `, in ${teams}` : ''}. ${after}`.trim()
+}
+
+/** How one item stands, in a few words: "Ready if finished", "Ready now", "Still waits on Automate pick lists". */
+export function fateWords(o: Opens, s: Stop): string {
+  const home = o.focal.st.product.id
+  if (s.tier < 0) return s.fate === 'ready' ? 'Ready to start' : `Waits on ${names(s.stillOn.map(d => named(home, d)))}`
+  if (s.fate === 'ready') return o.finished ? 'Ready now' : 'Ready if finished'
+  return `Still waits on ${names(s.stillOn.map(d => named(home, d)))}`
+}
+
+/**
+ * Why a selected item is ready or must wait, read from the graph: each thing it still waits on and where that stands,
+ * so a lock is never unexplained ("Harden cycle counts for APAC still waits on Automate pick lists, which is ready the
+ * moment Design slotting is finished.").
+ */
+export function whyWords(o: Opens, s: Stop): string {
+  const home = o.focal.st.product.id, focal = o.focal.it.title, me = s.dep.it.title
+  if (s.tier < 0) {
+    if (s.fate === 'ready') return `${me} waits on nothing open: it can start now, and ${focal} waits on it.`
+    return `${me} waits on ${names(s.stillOn.map(d => named(home, d)))} before it can start; ${focal} waits on it.`
+  }
+  if (s.fate === 'ready') {
+    return o.finished ? `${me} waited only on ${focal}, which is done: it can start now.`
+      : `${me} waits only on ${focal}: it can start the moment ${focal} is done.`
+  }
+  const where = new Map(o.after.map(x => [depKey(x.dep), x]))
+  const parts = s.stillOn.map(b => {
+    const x = where.get(depKey(b))
+    const n = named(home, b)
+    if (x?.fate === 'ready') return `${n}, which is ${o.finished ? 'ready to start now' : `ready the moment ${focal} is finished`}`
+    if (x) return `${n}, which itself still waits on ${names(x.stillOn.map(d => named(home, d)))}`
+    return `${n}, which ${focal} does not finish (${horizonName(b.it.horizon)})`
+  })
+  return `${me} still waits on ${parts.length > 1 ? `${parts.slice(0, -1).join('; ')}; and ${parts.at(-1)}` : parts[0]}.`
+}
+
+/** The line Details gives an item that open work waits on: what finishing it releases, with the way into the composition. */
+export function opensLine(ctx: Ctx, deps: Deps, self: Dep, node: string) {
+  if (!openWaiters(deps, self).length) return null
+  const o = opensOf(deps, self)
+  const n = o.ready.length
+  const lead = o.finished ? (n ? `${Count(n)} opened when it was done` : 'Done; what waited still waits')
+    : o.before.length ? `Waits itself; then ${n ? `${n} ready at once` : 'nothing ready at once'}`
+    : n ? `Finishing it makes ${Count(n).toLowerCase()} ready at once` : 'Finishing it makes nothing ready at once'
+  return h('button', { type: 'button', class: 'opens-line', 'data-act': 'opens', title: 'What opens up if this is finished (O)', 'aria-keyshortcuts': 'O', onclick: () => ctx.opens(node) },
+    h('span', { class: 'opens-line-mark', 'aria-hidden': 'true' }, tick(false)),
+    h('span', { class: 'opens-line-words' }, h('b', null, lead), h('span', { class: 'muted' }, ` · ${o.after.length} downstream`)),
+    h('span', { class: 'opens-line-go' }, 'What opens up? →'))
+}
+
+/** Takes composition `o` off the screen. */
+function teardown(o: Open) {
+  o.ro.disconnect()
+  o.root.remove()
+  document.documentElement.classList.remove('opens-open')
+}
+
+/**
+ * Puts the composition away and ends its route scene (ui/stage.ts): unless `keep` (a go-to elsewhere decides the view),
+ * back to the view, sheet and pane it was opened over; false when none was shown.
+ */
+export function closeOpens(keep = false): boolean {
+  if (!open) return false
+  const o = open
+  open = null
+  teardown(o)
+  leaveScene('route', !keep)
+  o.host.changed()
+  if (!keep && o.back?.isConnected) o.back.focus({ preventScroll: true })
+  return true
+}
+
+/**
+ * Opens the composition for item `d` (the same item again puts it away); false when it is not shown after. Says so when
+ * nothing waits on it and it waits on nothing.
+ */
+export function openOpens(host: OpensHost, d: Dep): boolean {
+  if (open && open.pid === d.st.product.id && open.id === d.it.id) { closeOpens(); return false }
+  const back = open ? open.back : document.activeElement as HTMLElement | null
+  if (open) { teardown(open); open = null }
+  const deps = host.ctx.backlog.deps
+  const now = deps.find(d.st.product.id, d.it.id)
+  if (!now || !hasOpens(deps, now)) { host.ctx.notice(`"${d.it.title}" waits on nothing open, and nothing open waits on it.`); return false }
+  const lines = document.createElementNS(SVG, 'svg')
+  lines.setAttribute('class', 'opens-lines')
+  lines.setAttribute('aria-hidden', 'true')
+  const content = h('div', { class: 'opens-content' })
+  const scroll = h('div', { class: 'opens-scroll' }, h('div', { class: 'opens-canvas' }, lines, content))
+  const foot = h('footer', { class: 'opens-foot' })
+  const root = h('section', { id: 'opens', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'opens-title', class: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : '' },
+    h('div', { class: 'opens-veil' }), h('div', { class: 'opens-sheet' }, scroll, foot))
+  if (host.cover) { root.classList.add('cover'); root.style.top = `${host.stage.getBoundingClientRect().top}px`; document.body.append(root) }
+  else host.stage.append(root)
+  document.documentElement.classList.add('opens-open')
+  const ro = new ResizeObserver(() => { if (open?.root === root) draw(open) })
+  open = { host, pid: now.st.product.id, id: now.it.id, picked: null, done: null, finished: now.it.status !== 'open', root, scroll, content, lines, foot, ro, back }
+  fill(open, false)
+  ro.observe(content)
+  root.querySelector<HTMLElement>('#opens-title')?.focus({ preventScroll: true })
+  host.changed()
+  return true
+}
+
+/** The backlog changed (Mark done, its Undo, a groomer's change): the same item is read again where the composition is. */
+export function refreshOpens() {
+  if (!open) return
+  const o = open
+  const deps = o.host.ctx.backlog.deps
+  const now = deps.find(o.pid, o.id)
+  if (!now) { closeOpens(); return }
+  const was = o.finished
+  o.finished = now.it.status !== 'open'
+  // Undone or reopened elsewhere: the Undo this composition offered is spent.
+  if (!o.finished) o.done = null
+  fill(o, !was && o.finished)
+}
+
+/** Marks the focal item done from the composition: the forecast becomes what is, in place, with Undo. */
+async function markDone(o: Open, d: Dep) {
+  const c = await o.host.ctx.send(d.st.product.id, { actor: 'user', runId: null, reason: `Marked "${d.it.title}" done`, ops: [{ op: 'item.update', id: d.it.id, before: { status: 'open' }, after: { status: 'done' } }] })
+  if (c && open === o) { o.done = { pid: d.st.product.id, seq: c.seq }; refreshOpens() }
+}
+
+/** An open tick (the forecast) or a filled one (what is). */
+function tick(filled: boolean): SVGSVGElement {
+  const s = document.createElementNS(SVG, 'svg')
+  s.setAttribute('viewBox', '0 0 20 20')
+  s.setAttribute('class', `opens-tick${filled ? ' filled' : ''}`)
+  const c = document.createElementNS(SVG, 'circle')
+  c.setAttribute('cx', '10'); c.setAttribute('cy', '10'); c.setAttribute('r', '8.25')
+  const p = document.createElementNS(SVG, 'path')
+  p.setAttribute('d', 'M6 10.4l2.7 2.7L14.2 7.4')
+  s.append(c, p)
+  return s
+}
+function lock(): SVGSVGElement {
+  const s = document.createElementNS(SVG, 'svg')
+  s.setAttribute('viewBox', '0 0 20 20')
+  s.setAttribute('class', 'opens-lock')
+  const body = document.createElementNS(SVG, 'rect')
+  body.setAttribute('x', '4.5'); body.setAttribute('y', '9'); body.setAttribute('width', '11'); body.setAttribute('height', '8'); body.setAttribute('rx', '1.6')
+  const shackle = document.createElementNS(SVG, 'path')
+  shackle.setAttribute('d', 'M7 9V6.6a3 3 0 0 1 6 0V9')
+  s.append(shackle, body)
+  return s
+}
+
+/** The product's symbol and name: where the item lives, as the portfolio draws it. */
+function team(ctx: Ctx, d: Dep) {
+  const k = ctx.backlog.products.findIndex(p => p.id === d.st.product.id)
+  const m = markOf(Math.max(0, k))
+  return h('span', { class: 'opens-team' }, symbolEl(m.symbol, m.accent), h('span', { class: 'opens-team-name' }, d.st.product.name))
+}
+
+/** One item of the composition, as a button: its team, its name, its horizon and how it stands. */
+function card(o: Open, x: Opens, s: Stop, picked: boolean) {
+  const key = depKey(s.dep)
+  // A card that still waits wears the lock, by name: saffron is for obstacles only (test/palette.test.ts).
+  const look = s.fate === 'waiting' ? 'locked' : 'ready', state = s.tier < 0 ? `up ${look}` : look
+  return h('button', { type: 'button', class: `opens-card ${state}${s.commitment ? ' commitment' : ''}${picked ? ' picked' : ''}${Math.abs(s.tier) > 1 ? ' far' : ''}`,
+    'data-key': key, 'data-node': itemId(s.dep.it.id), 'data-fate': s.tier < 0 ? `up-${s.fate}` : s.fate, 'aria-pressed': String(picked),
+    onclick: () => pick(o, picked ? null : key) },
+    h('span', { class: 'opens-card-top' }, team(o.host.ctx, s.dep), h('span', { class: `opens-hz tone-${horizonTone(s.dep.it.horizon)}` }, horizonName(s.dep.it.horizon))),
+    h('span', { class: 'opens-card-title' }, s.dep.it.title),
+    h('span', { class: 'opens-fate' }, h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, s.fate === 'ready' ? tick(x.finished && s.tier > 0) : lock()), h('span', null, fateWords(x, s))))
+}
+
+/** Selects item `key` in the composition (null: the whole picture again); Details shows it beside, the map unmoved. */
+function pick(o: Open, key: string | null) {
+  o.picked = key
+  fill(o, false)
+  if (key) {
+    const node = itemId(key.slice(key.indexOf('/') + 1))
+    o.host.ctx.select(node, false)
+    o.foot.querySelector<HTMLElement>('.opens-why h3')?.focus({ preventScroll: true })
+    // The picked card stays in sight above the foot that now explains it (a short window, a phone).
+    o.content.querySelector<HTMLElement>('.opens-card.picked')?.scrollIntoView({ block: 'nearest' })
+  } else o.host.ctx.select(itemId(o.id), false)
+}
+
+/** Builds the composition from the live backlog: header, upstream, the focal item, downstream by tier, and the foot. */
+function fill(o: Open, landing: boolean) {
+  const { host } = o, ctx = host.ctx
+  const deps = ctx.backlog.deps
+  const focal = deps.find(o.pid, o.id)
+  if (!focal) { closeOpens(); return }
+  const x = opensOf(deps, focal)
+  const all = [...x.before, ...x.after]
+  if (o.picked && !all.some(s => depKey(s.dep) === o.picked)) o.picked = null
+  const picked = all.find(s => depKey(s.dep) === o.picked) ?? null
+  const tiers = new Map<number, Stop[]>()
+  for (const s of all) tiers.set(s.tier, [...(tiers.get(s.tier) ?? []), s])
+  const order = [...tiers.keys()].sort((a, b) => a - b)
+  const row = (t: number) => {
+    const ss = tiers.get(t)!
+    const label = t === -1 ? (ss.length > 1 ? `It waits on these · all ${ss.length} required` : 'It waits on')
+      : t < -1 ? 'Before them'
+      : t === 1 ? labelOne(x, ss) : t === 2 ? 'Further on · still waiting' : null
+    return h('div', { class: `opens-tier t${t < 0 ? 'u' : ''}${Math.abs(t)}`, 'data-tier': t, style: `--i: ${order.indexOf(t)}` },
+      label ? h('div', { class: 'opens-tier-label' }, label) : null,
+      h('div', { class: 'opens-row' }, ...ss.map(s => card(o, x, s, depKey(s.dep) === o.picked))))
+  }
+  const said = saidOf(focal.st.sources, focal.it.evidence).at(-1)
+  const focalCard = h('div', { class: `opens-focal${x.finished ? ' finished' : ''}`, 'data-key': depKey(focal), 'data-node': itemId(focal.it.id), style: `--i: ${order.filter(t => t < 0).length}` },
+    h('span', { class: 'opens-card-top' }, team(ctx, focal), h('span', { class: `opens-hz tone-${x.finished ? 'done' : horizonTone(focal.it.horizon)}` }, x.finished ? 'Done' : horizonName(focal.it.horizon))),
+    h('span', { class: 'opens-focal-title' }, focal.it.title),
+    h('span', { class: 'opens-fate' }, x.finished ? h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, tick(true)) : null,
+      h('span', null, x.finished ? 'Finished' : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
+    // The sentence that justified the work, one click from its meeting (the reader at its line).
+    said ? saidStop(ctx, focal.st.product.id, said, { 'data-act': 'opens-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'), said ? readingNote(said) : null)
+  const head = h('header', { class: 'opens-head' },
+    h('div', { class: 'opens-kicker' }, x.finished ? 'What opened up' : 'What opens up?'),
+    h('h2', { id: 'opens-title', tabindex: -1 }, x.finished ? `${focal.it.title} is done` : `If ${focal.it.title} is finished`),
+    h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
+      h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${x.ready.length} ready ${x.finished ? 'now' : 'at once'}`),
+      h('span', { class: 'opens-tally-locked' }, h('span', { 'aria-hidden': 'true' }, lock()), ` ${x.waiting.length} still waiting`),
+      h('span', { class: 'opens-tally-all' }, `${plural(x.after.length, 'item')} downstream, ${plural(x.commitments, 'commitment')}`)))
+  o.content.replaceChildren(head, ...order.filter(t => t < 0).map(row), focalCard, ...order.filter(t => t > 0).map(row))
+  o.root.classList.toggle('finished', x.finished)
+  o.root.classList.toggle('picking', !!picked)
+  if (landing) { o.root.classList.remove('landing'); void o.root.offsetWidth; o.root.classList.add('landing') }
+  o.root.dataset.node = itemId(focal.it.id)
+  foot(o, x, focal, picked)
+  draw(o)
+}
+
+/** The tier the focal item releases: how many are ready, and how many of them still wait on other work. */
+function labelOne(x: Opens, ss: Stop[]): string {
+  const r = ss.filter(s => s.fate === 'ready').length, w = ss.length - r
+  const lead = r ? `${x.finished ? 'Ready now' : 'Ready if finished'} · ${r}` : 'Waits on it'
+  return w && r ? `${lead} · ${w} still waiting on more` : lead
+}
+
+/** The foot: the verdict and the actions, or for a selected item why it is ready or waits, with its link as recorded. */
+function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
+  const ctx = o.host.ctx
+  const exit = h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-exit', onclick: () => closeOpens() }, 'Exit', h('kbd', null, 'Esc'))
+  if (picked) {
+    const d = picked.dep
+    // The link the selected item waits on through, as the log recorded it: the change that made it wait, and why.
+    const names = (w: Dep, b: Dep) => ctx.backlog.deps.standing(w.st.product.id, w.it.id).named.some(n => depKey(n) === depKey(b))
+    const via = picked.tier > 0 ? [focal, ...x.after.map(s => s.dep)].find(b => names(d, b))
+      : [...x.before.map(s => s.dep), focal].find(w => names(w, d))
+    const rec = via ? (picked.tier > 0 ? linkRecord(d.st, d.it.id, refTo(d.st.product.id, { productId: via.st.product.id, id: via.it.id }))
+      : linkRecord(via.st, via.it.id, refTo(via.st.product.id, { productId: d.st.product.id, id: d.it.id }))) : null
+    o.foot.replaceChildren(h('div', { class: 'opens-why', 'data-act': 'opens-why' },
+      h('div', { class: 'opens-why-top' },
+        h('h3', { tabindex: -1 }, d.it.title),
+        h('span', { class: 'muted' }, `${d.st.product.name} · ${horizonName(d.it.horizon)}`)),
+      h('p', { class: 'opens-why-words' }, whyWords(x, picked)),
+      rec ? h('p', { class: 'opens-record' }, h('span', { class: 'step-label' }, rec.actor === 'groomer' ? 'Linked by the groomer' : 'Linked by you'), ` ${dayMonth(rec.at)} · “${rec.reason}”`) : null),
+      h('div', { class: 'opens-actions' },
+        h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
+        h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
+        h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => { closeOpens(true); ctx.fly(itemId(d.it.id)) } }, 'Show on map')))
+    return
+  }
+  const canFinish = !x.finished && focal.it.status === 'open' && !x.before.length
+  o.foot.replaceChildren(
+    h('p', { class: 'opens-verdict', 'data-act': 'opens-verdict', role: 'status' }, opensWords(x)),
+    h('div', { class: 'opens-actions' },
+      canFinish ? h('button', { type: 'button', class: 'primary', 'data-act': 'opens-done', onclick: () => void markDone(o, focal) }, 'Mark done') : null,
+      x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
+      exit))
+}
+
+/** The thin routes between the cards, drawn from where the layout put them; none where cards stand in one column. */
+function draw(o: Open) {
+  const box = (o.lines.parentElement ?? o.content).getBoundingClientRect()
+  o.lines.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
+  o.lines.style.width = `${box.width}px`
+  o.lines.style.height = `${box.height}px`
+  const at = new Map<string, DOMRect>()
+  for (const el of o.content.querySelectorAll<HTMLElement>('[data-key]')) at.set(el.dataset.key!, el.getBoundingClientRect())
+  const deps = o.host.ctx.backlog.deps
+  const focal = deps.find(o.pid, o.id)
+  if (!focal) return
+  const x = opensOf(deps, focal)
+  const fate = new Map([...x.before, ...x.after].map(s => [depKey(s.dep), s]))
+  // The path to the selected item: what it waits on inside the composition, back to the focal item.
+  const lit = new Set<string>()
+  if (o.picked) {
+    const up = (k: string) => { lit.add(k); for (const [b, w] of x.links) if (depKey(w) === k && !lit.has(depKey(b))) up(depKey(b)) }
+    const down = (k: string) => { lit.add(k); for (const [b, w] of x.links) if (depKey(b) === k && !lit.has(depKey(w))) down(depKey(w)) }
+    up(o.picked)
+    if (fate.get(o.picked)!.tier < 0) down(o.picked)
+  }
+  for (const el of o.content.querySelectorAll<HTMLElement>('[data-key]')) el.classList.toggle('on-path', lit.has(el.dataset.key!))
+  const paths: SVGPathElement[] = []
+  for (const [b, w] of x.links) {
+    const p = at.get(depKey(b)), q = at.get(depKey(w))
+    if (!p || !q || q.top - p.bottom < 8) continue
+    const x1 = p.left + p.width / 2 - box.left, y1 = p.bottom - box.top, x2 = q.left + q.width / 2 - box.left, y2 = q.top - box.top
+    const my = (y1 + y2) / 2
+    const path = document.createElementNS(SVG, 'path')
+    path.setAttribute('d', `M${x1.toFixed(1)},${y1.toFixed(1)} C${x1.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${(y2 - 3).toFixed(1)}`)
+    const s = fate.get(depKey(w))
+    const kind = s && s.tier > 0 && s.fate === 'ready' ? 'ready' : 'waiting'
+    path.setAttribute('class', `opens-route ${kind}${o.picked ? (lit.has(depKey(b)) && lit.has(depKey(w)) ? ' lit' : ' faint') : ''}`)
+    paths.push(path)
+  }
+  o.lines.replaceChildren(...paths)
+}

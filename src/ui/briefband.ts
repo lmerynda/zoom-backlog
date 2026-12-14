@@ -1,0 +1,65 @@
+// The portfolio's first screen on a desktop (Astra 6.3 review 2, proposal A, rank 6): the weekly brief is the head of the
+// map, not a sidebar. One arresting sentence and its invitation on the left, what else needs attention on the right, the
+// products in their slots under it at the whole width. What it says is src/brief.ts's, unchanged: this is its layout.
+// A phone and a 200% window keep the brief in Plan and in Details, where their height goes further.
+import { brief } from '../brief.ts'
+import { today } from '../core/horizon.ts'
+import { isSample } from '../sample.ts'
+import { goToRow, KIND_WORD, visitSince } from './brief.ts'
+import { DESK } from './desk.ts'
+import { h, type Ctx } from './dom.ts'
+
+export class BriefBand {
+  readonly el = h('section', { id: 'brief-band', 'aria-label': 'Weekly brief', hidden: true })
+  private shownKey = ''
+  private ctx: Ctx
+  constructor(stage: HTMLElement, ctx: Ctx) {
+    this.ctx = ctx
+    stage.append(this.el)
+  }
+
+  /** Whether the band belongs on this screen: a desktop with products of yours. */
+  applies(): boolean {
+    return matchMedia(DESK).matches && this.ctx.backlog.products.some(p => !isSample(p.id))
+  }
+
+  /**
+   * The band's height on the stage (CSS px) while it applies, shown or not, so the portfolio's fit leaves its room before
+   * the band has come back (a flight home from a product); 0 where it does not apply.
+   */
+  room(): number {
+    this.fill()
+    return this.applies() ? this.el.offsetHeight : 0
+  }
+
+  /** Draws the band from the backlog now, and shows it while `here` (the portfolio is the place). */
+  update(here: boolean) {
+    this.fill()
+    this.el.classList.toggle('away', !here)
+    this.el.inert = !here
+    // What sits at the stage's top (the lesson tip) sits under the band while it shows, not beneath it.
+    this.el.parentElement?.style.setProperty('--band-h', here && !this.el.hidden ? `${this.el.offsetHeight}px` : '0px')
+  }
+
+  /** Writes what the brief says now into the band, and takes it off the page where it does not apply. */
+  private fill() {
+    const bl = this.ctx.backlog
+    const date = today(), mine = bl.products.filter(p => !isSample(p.id))
+    const b = brief(mine, bl.states, bl.deps, date, visitSince())
+    const key = JSON.stringify([b, date])
+    if (key !== this.shownKey) {
+      this.shownKey = key
+      const go = (target: string) => goToRow(this.ctx, target)
+      const day = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+      this.el.replaceChildren(
+        h('div', { class: 'bb-lead' },
+          h('p', { class: 'bb-day' }, b.follow ? `${day} · Best move today` : day),
+          h('p', { class: `bb-head${b.calm ? ' calm' : ''}` }, b.headline),
+          b.follow && h('button', { type: 'button', class: 'bb-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => this.ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency')),
+        b.rows.length ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r =>
+          h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-node': r.target, 'data-kind': r.kind, onclick: () => go(r.target) },
+            h('span', { class: 'bb-kind' }, KIND_WORD[r.kind]), h('span', { class: 'bb-text' }, r.text))))) : '')
+    }
+    this.el.hidden = !this.applies()
+  }
+}
