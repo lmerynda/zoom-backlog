@@ -2008,14 +2008,21 @@ class App implements Ctx {
    * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(els = [$('minimap'), $('zoomctl'), this.dock, ...(inHistory() ? this.deck.parts : [])]): Rect[] {
-    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
+  private overlays(only?: Element[]): Rect[] {
+    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = [], els = only ?? [$('minimap'), $('zoomctl'), this.dock]
+    const rect = (el: Element): Rect | null => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.left - s.left, r.top - s.top, r.width, r.height] : null }
     for (const el of els) {
       // A sheet or a pane laid over the whole map (ui/layout.ts dockOverMap) is no part of a fit: it hides the map, it
       // does not shrink it, and going back shows the map as it was.
       if (this.dock.contains(el) && dockOverMap()) continue
-      const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
+      const r = rect(el)
+      if (r) out.push(r)
+    }
+    // History's bar and deck are bands across the map or down its side, edge to edge along their length (logic.ts
+    // clearAreas): the bar beside a docked column is no overlay at the map's left.
+    if (!only) for (const el of inHistory() ? this.deck.parts : []) {
+      const r = rect(el)
+      if (r) out.push(r[2] / s.width >= r[3] / s.height ? [0, r[1], s.width, r[3]] : [r[0], 0, r[2], s.height])
     }
     return out
   }
