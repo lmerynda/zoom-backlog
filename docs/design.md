@@ -132,15 +132,20 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    ("1 new source") or that its week plan has ended. Its face is the portfolio's own representation, not a small copy of
    the product (Astra 6.3 review 3, proposal A, flaw 5): no lifetime progress bar and no outline (its band and frame come
    in as it opens), and under its name and goal at most two **status lines** (render.ts productStatus), its phrases by
-   priority: what is blocked (saffron), what the best move frees ("Design slotting frees 3") or lets start here ("1 could
-   start", mint, after a hollow ring: a release that waits on one thing), new material or an ended plan, then how much is
+   priority: what is blocked (saffron), what the best move frees ("Design slotting frees 3") or lets start here, by name where the line holds it
+   ("Pilot webhooks can start", else "1 could start"; mint, after a hollow ring: a release that waits on one thing; a named
+   phrase takes a line of its own rather than shrink to a count beside "2 blocked"), new material or an ended plan, then how much is
    done (dim). Each phrase takes its longest form that fits the line it lands on, else the next line, else is left out, so
    no two phrases ever share a place (13 products at 1440 drew "2 blocked" across "1 new source" on 129 x 81 px cards).
    The best move (brief.ts moves, the headline's) is drawn into the geography (`zoom/atlas.ts`, rank 5): a dashed mint
    route along the grid's gutters from its product to each product it frees work in, under the faces and never across
    one, while the portfolio is the view. Each product keeps its **slot** (`products.json`): slot s sits in
-   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
-   keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
+   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (as many as keep a card
+   readable, up to four; on a wide desktop up to six while each card stays 180 px across, so six at 1440, five at 1280,
+   three at 200%, two on a phone: Astra 6.3 review 4, flaw 10, where four columns of 13 products drew 129 px cards in the
+   middle 560 px of 1440). Product names on the map drop a first word every product shares ("Atlas Identity" reads
+   "Identity" when all are "Atlas ...": zoom/atlas.ts sharedPrefix); the brief, Details and search keep the full name.
+   The column count never comes from how many products there are, so a
    new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
    a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
    On a desktop the brief is the head of the map, not a panel: the **brief band** (`ui/briefband.ts`) runs across the
@@ -183,7 +188,12 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    card unfolds its product's Done first: a search pick (search reads every Done unfolded), a link, Back, a notice's Show,
    a quote's Open on map, and your own Mark done, so the card is seen arriving; a groomer's does not. On a desktop the product's band states the product over its timeline (`leadBand`, Astra 6.3 review 2 proposal B):
    its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
-   ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. The Now group stacks as a block at the
+   ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. Once a wheel
+   step takes its name's line past the map's top, the band folds to a compact line at the top of the part that shows
+   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, painted only
+   to them, its rule under them; the Now columns then say their own goals, so no step shows a vacant band. A band's
+   progress rule is never over 4 px thick at any zoom, and the axis's years and "Now" sit between the product's band and
+   the axis rule, smaller where that strip is short, never across the rule. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
    right with the shelf hung under it, or, where one row would draw its cards under 140 px across (1440 Atlas Payments'
    nine quarters drew 79 px cards), in two rows in time order, each under its own strip of years and ticks; the product's card is shaped to that timeline once it is gone into (the
@@ -217,14 +227,19 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    may sit beside a short last line of the name. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
-   items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
-   foot: its progress, then where its open items are in time order ("0 of 4 done · This week 3 · This month 1":
-   `spreadFoot`), the horizon this card is in drawn bright, the others muted and underlined, each a click or tap to that
-   horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
-   elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
-   the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
-   next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
-   between, never over them): Astra 6.3 proposal C. Epic tracks on one continuous time axis (Astra 6.3 review 3, rank 3)
+   items sits here). Each card holds only the items in its horizon. One epic, one identity (Astra 6.3 review 4, flaw 5
+   and proposal B): every card of it says first what of it is in its own column, then where its other open items are
+   (`spreadFoot`): its home leads with the whole epic's tally ("0 of 4 done · This month 1 · This week 3"), a continuation
+   says only its share ("This week 3 · This month 1"), so a shortened foot keeps the column's own count, never another
+   column's. The horizon this card is in is drawn bright, the others muted and underlined, each a click or tap to that
+   horizon's card of the epic (`pickSpread`); it never says "3 elsewhere" or "epic in This week". Every card of it draws
+   the same bar, a mark an item (one run a kind where marks would be under two bar-heights long): finished in the done
+   mint, open ones in time order, those in this card's column filled, the rest hollow. At the product's and a column's
+   zoom a trajectory joins the epic's cards drawn on the map in time order, in its home's colour, as a row of beads
+   (`zoom/beads.ts`), never a line: a line with an arrow says one card waits on another. It runs out of one card's side
+   along the gutter past its column and into the next (straight down where they stack in one column, outside the columns'
+   edge past a column's band, never over its words or cards). Hovering or selecting any card of the epic brightens its
+   whole trajectory. Epic tracks on one continuous time axis (Astra 6.3 review 3, rank 3)
    were prototyped from the program's real backlogs and not built: (A) a row per epic, its cards aligned in the time
    columns, one track through them; (B) one axis to scale, each epic one bar from its first horizon to its last. In those
    backlogs an epic lies in one horizon, two at most and then adjacent, so A is a staircase of one-cell rows (nine

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { HorizonPlan, Item, ProductState } from '../../src/core/types.ts'
 import { Deps } from '../../src/core/deps.ts'
 import { moves } from '../../src/brief.ts'
-import { NO_ATLAS, portfolioAtlas, shortTitle } from '../../src/zoom/atlas.ts'
+import { NO_ATLAS, portfolioAtlas, sharedPrefix, shortTitle } from '../../src/zoom/atlas.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
   id, productId: pid, parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f,
@@ -22,8 +22,8 @@ describe('portfolioAtlas', () => {
     const best = moves([ops, mob, api], new Deps([ops, mob, api]))[0]
     expect(best.upstream.title).toBe('Design slotting')
     expect(a.from).toBe('p:ops')
-    expect(a.marks.get('p:ops')).toEqual({ frees: { id: 'slot', title: 'Design slotting', n: 3 }, couldStart: 1 })
-    expect(a.marks.get('p:mob')).toEqual({ frees: null, couldStart: 2 })
+    expect(a.marks.get('p:ops')).toEqual({ frees: { id: 'slot', title: 'Design slotting', n: 3 }, couldStart: ['pick'] })
+    expect(a.marks.get('p:mob')).toEqual({ frees: null, couldStart: ['scan', 'route'] })
     // Waiting on two open things, api's commitment is not freed by the move alone: no mark, no route.
     expect(a.marks.has('p:api')).toBe(false)
     expect(a.to).toEqual(['p:mob'])
@@ -42,5 +42,22 @@ describe('shortTitle', () => {
     expect(shortTitle('Harden cycle counts for APAC warehouses')).toBe('Harden cycle counts for…')
     expect(shortTitle('Überprüfungsverfahrenszertifizierung', 12)).toBe('Überprüfung…')
     expect(shortTitle('')).toBe('')
+  })
+})
+
+describe('sharedPrefix', () => {
+  it('finds the word every product name starts with, from three products up', () => {
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments', 'Atlas Data Pipeline'])).toBe('Atlas ')
+    expect(sharedPrefix(['Ölwerk Nord', 'Ölwerk Süd', 'Ölwerk Ost'])).toBe('Ölwerk ')
+  })
+  it('finds none under three products, where one differs, or where a name would be left empty', () => {
+    expect(sharedPrefix([])).toBeNull()
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments'])).toBeNull()
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments', 'Harbor'])).toBeNull()
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments', 'Atlas'])).toBeNull()
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments', 'Atlas '])).toBeNull()
+    expect(sharedPrefix(['Atlas', 'Atlas', 'Atlas'])).toBeNull()
+    // Only a whole word: "Atlantic" is not "Atlas".
+    expect(sharedPrefix(['Atlas Identity', 'Atlas Payments', 'Atlantic Ops'])).toBeNull()
   })
 })
