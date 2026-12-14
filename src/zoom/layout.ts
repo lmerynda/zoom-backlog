@@ -236,7 +236,8 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
  * column 0 stacked down the left (This week over This month), the rest placed as gridPlace places them (the axis in a
  * row, the shelf in the row under it) to the block's right. So the axis starts at the product's top beside the block,
  * however tall This week is, and the shelf hangs under the axis, not under the block. The axis sits `strip` units down,
- * under the strip its years and quarter ticks are drawn in (render.ts drawTimeline).
+ * under the strip its years and quarter ticks are drawn in (render.ts drawTimeline). An axis wrapped into two rows
+ * (timeline.ts timelineCells) has a strip over each: every row but the last (the shelf) is axis.
  */
 export function blockPlace(cells: [number, number][], sizes: [number, number][], gap: number, strip: number) {
   const block = cells.map((c, k) => k).filter(k => cells[k][0] === 0).sort((a, b) => cells[a][1] - cells[b][1])
@@ -246,8 +247,9 @@ export function blockPlace(cells: [number, number][], sizes: [number, number][],
   for (const k of block) { pos[k * 2] = gap; pos[k * 2 + 1] = y; y += sizes[k][1] + gap; bw = Math.max(bw, sizes[k][0]) }
   const g = rest.length ? gridPlace(rest.map(k => cells[k]), rest.map(k => sizes[k]), gap) : { pos: [], w: gap, h: gap }
   const dx = block.length ? bw + gap : 0
-  rest.forEach((k, n) => { pos[k * 2] = g.pos[n * 2] + dx; pos[k * 2 + 1] = g.pos[n * 2 + 1] + strip })
-  return { pos, w: Math.max(block.length ? gap + bw + gap : gap, g.w + dx), h: Math.max(y, g.h + (rest.length ? strip : 0)) }
+  const axisRows = Math.max(1, ...rest.map(k => cells[k][1])), strips = (row: number) => strip * Math.min(row + 1, axisRows)
+  rest.forEach((k, n) => { pos[k * 2] = g.pos[n * 2] + dx; pos[k * 2 + 1] = g.pos[n * 2 + 1] + strips(cells[k][1]) })
+  return { pos, w: Math.max(block.length ? gap + bw + gap : gap, g.w + dx), h: Math.max(y, g.h + (rest.length ? strip * axisRows : 0)) }
 }
 
 /** How a product lays its timeline out: its Now group stacked as a block left of the axis (a desktop), or all in one row. */

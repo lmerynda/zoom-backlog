@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
@@ -18,6 +18,8 @@ import { horizonName, isQuarter } from './core/horizon.ts'
 import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
 
 /** A blocked card's words: an item "blocked by 2" (what it waits on); a product "2 blocked" (its This week items waiting). */
+/** Which of a blocked count and new material stay on a foot line beside its tally (render foot). */
+type FootOn = { blocked: boolean; alert: boolean }
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
 import { citeText, footNotes, isEndedAlert, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
@@ -39,6 +41,10 @@ const OPEN_A = 105, OPEN_B = 165
  * A desktop product's open band (leadBand), in its timeline's units: its padding, name, tally, the gap under a line, its
  * vision, the air before its plans, a plan's label and its goal. model.ts DESK_BAND_UNITS is the height they need.
  */
+/** The least a desktop product band's words (leadBand) are drawn at, CSS px. */
+const LEAD_FLOOR_PX = 12
+/** The least a folded Done's list of what was finished (drawTimeline) is drawn at, CSS px. */
+const DONE_NOTE_PX = 12
 const LEAD = { pad: 16, name: 44, tally: 24, gap: 5, vision: 25, air: 14, label: 24, goal: 31 }
 /** A closed face's name in its card's units, by kind (face): the size the name caps (nameCap) scale the face by. */
 const NAME_UNITS: Record<string, number> = { root: 30, product: 30, horizon: 26, done: 26, epic: 23, item: 23 }
@@ -759,7 +765,9 @@ export class Renderer {
     const n = this.tree.nodes[i]
     if (n.timeline !== 'block' || !n.size || !d.lead) return false
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
-    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = LEAD.tally * u
+    // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
+    const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
+    const top = LEAD.pad * u, name = Math.min(LEAD.name * u, BAND_TITLE_PX * 1.15 / o.k), tally = at(LEAD.tally)
     const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
     titled(name, top, LW - 18 - tallyW - 24 * u, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
@@ -767,17 +775,19 @@ export class Renderer {
     const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
     this.text(i, 'hfoot', tallyNote, { ...base, size: tally, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: top + (name - tally) * 0.8, right: true, lx: LW - 9, wrap: LW / 2 })
     let y = top + name * 1.2 + LEAD.gap * u
-    this.text(i, 'hvision', d.lead.vision, { ...base, size: LEAD.vision * u, color: COLORS.body, ly: y, lx: 9, wrap: LW - 18, maxLines: 1, whole: true })
-    y += LEAD.vision * 1.3 * u + LEAD.air * u
+    const vs = at(LEAD.vision)
+    this.text(i, 'hvision', d.lead.vision, { ...base, size: vs, color: COLORS.body, ly: y, lx: 9, wrap: LW - 18, maxLines: 1, whole: true })
+    y += vs * 1.3 + LEAD.air * u
     const plans = d.lead.plans, gutter = 40 * u, colW = (LW - 18 - gutter * (plans.length - 1)) / Math.max(1, plans.length)
     plans.forEach((p, k) => {
-      const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = LEAD.label * u
+      const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = at(LEAD.label)
       this.text(i, `hplan${k}`, label, { ...base, size: ls, bold: true, color: COLORS[p.horizon], ly: y, lx, wrap: colW, maxLines: 1, whole: true })
       const lw = (this.width(label, true) * ls) / FONT_PX + 12 * u
       this.text(i, `hwhen${k}`, p.when, { ...base, size: ls, face: 'mono', color: p.ended ? staleColor : COLORS.dim, ly: y + ls * 0.06, lx: lx + lw, wrap: colW - lw, maxLines: 1, whole: true })
       // The goal whole: one line at its size, else two, else smaller until it fits its two lines.
-      let gs = LEAD.goal * u
-      while (gs > LEAD.goal * u * 0.72 && this.fitsLines(p.goal, gs, colW) > 2) gs -= LEAD.goal * u * 0.04
+      const g0 = at(LEAD.goal), least = Math.max(g0 * 0.72, LEAD_FLOOR_PX / o.k)
+      let gs = g0
+      while (gs > least && this.fitsLines(p.goal, gs, colW) > 2) gs = Math.max(least, gs - g0 * 0.04)
       this.text(i, `hgoal${k}`, p.goal, { ...base, size: gs, color: p.ended ? COLORS.body : COLORS.title, ly: y + ls * 1.2 + LEAD.gap * u, lx, wrap: colW, maxLines: 2, whole: true })
     })
     return true
@@ -1868,7 +1878,7 @@ export class Renderer {
     const footS = this.footSize(i, k, foot)
     const fs = Math.min(footS, size, Math.max(size * 0.75, Math.ceil((foot / k) * 4) / 4)), fy = lh - p.b - fs * 1.2, gap = Math.min(4, 4 / k)
     let bottom = fy - 8 - gap
-    if (d.alert && !this.footFit(i, d, fs, k, W, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
+    if ((d.alert || d.blockers) && !this.footFit(i, d, fs, k, W, { blocked: true, alert: true }, foot)) bottom = Math.min(bottom, fy - 11 - fs * 1.2 - gap)
     return { size, two, top, gy, gs, room: bottom - gy, lines: Math.max(0, Math.floor((bottom - gy) / (gs * 1.2))) }
   }
 
@@ -2164,7 +2174,7 @@ export class Renderer {
    */
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined; long: (s: number) => boolean } {
     const d = this.data[i]
-    const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
+    const W = lw - p.l - p.r, fh = this.faceH(i, lh)
     const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
@@ -2331,9 +2341,19 @@ export class Renderer {
    * fit under the words above with 4 px between, the foot never larger than the name. A card the map's edge
    * cuts is laid out in the part that shows (`lw` x `lh` units), inset only CUT_PAD_PX on a cut side (`p`).
    */
+  /**
+   * The height (units) card i's closed face is laid out in: a column's reads as a base card's at its top, save a folded
+   * Done, whose body lists what was finished (drawTimeline) and whose count sits at its own foot under that list (1440
+   * Harbor drew "1 item finished" over the list's "1 finished").
+   */
+  private faceH(i: number, lh: number): number {
+    const folded = this.data[i].kind === 'done' && !this.tree.children[i].length
+    return this.tree.nodes[i].cell && !folded ? Math.min(lh, CARD_H) : lh
+  }
+
   private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, p: Pads) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
-    const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh, cut = p.cut
+    const W = lw - p.l - p.r, fh = this.faceH(i, lh), cut = p.cut
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
@@ -2521,11 +2541,10 @@ export class Renderer {
           const d = this.data[c], notes = footNotes(d.progress, d.foot), part = notes.length > 1 ? this.facePart(c, true) : null
           if (!part || this.footRows(c) === 2) continue
           const full = Math.min(15.5 * 1.3, Math.max(15.5, Math.ceil((this.footPxAt(c) / part.k) * 4) / 4)), W = part.lw - part.p.l - part.p.r
-          const blocked = d.blockers ? this.width(`${blockText(d)}  ·  `, true) : 0, alert = d.alert ? this.width(`${d.alert}  `, true) : 0
           // An epic's longer form says more (how many of its items are elsewhere, or here): it shrinks to three quarters
           // before it is shortened (shrinkFirst). A product's says only "items": it is shortened first.
           const s = shrinkFirst(d) ? Math.max(Math.ceil((this.footPxAt(c) / part.k) * 4) / 4, full * 0.75) : full
-          const at = notes.findIndex(n => ((blocked + this.width(n, false) + alert) * s) / FONT_PX <= W)
+          const at = notes.findIndex(n => this.footLine(d, n, s, W, { blocked: true, alert: true }).fits)
           levels.set(footKind(d), Math.max(levels.get(footKind(d)) ?? 0, at < 0 ? notes.length - 1 : at))
         }
       }
@@ -2561,17 +2580,30 @@ export class Renderer {
 
   /**
    * The foot line's tally and size where it fits on one line `wrap` units wide with what goes beside it (a blocked card's
-   * "blocked by N", new material), at `full` or shrunk to three quarters, in its shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened);
-   * null where it does not (the alert then needs the line above the bar).
+   * "blocked by N", new material: `on` says which of them stay on it), at `full` or shrunk to three quarters, in its
+   * shorter forms (footNotes from footLevel; an epic's shrinks before it is shortened); null where it does not (what is
+   * left off then needs the line above the bar).
    */
-  private footFit(i: number, d: NodeData, full: number, k: number, wrap: number, floor = this.footPxAt(i)): { note: string; size: number; above: false } | null {
-    const blocked = d.blockers ? blockText(d) : ''
+  private footFit(i: number, d: NodeData, full: number, k: number, wrap: number, on: FootOn, floor = this.footPxAt(i)): { note: string; size: number } | null {
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
-    const need = (note: string, s: number) => ((blocked ? this.width(`${blocked}  ·  `, true) : 0) + this.width(note, false) + (d.alert ? this.width(`${d.alert}  `, true) : 0)) * s / FONT_PX
     const least = Math.max(Math.ceil((floor / k) * 4) / 4, full * 0.75)
     const sizes = [full, ...[0.9, 0.8, 0.75].map(f => Math.max(least, full * f))]
-    const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size, above: false as const }))) : sizes.flatMap(size => notes.map(note => ({ note, size, above: false as const })))
-    return tries.find(c => need(c.note, c.size) <= wrap) ?? null
+    const tries = shrinkFirst(d) ? notes.flatMap(note => sizes.map(size => ({ note, size }))) : sizes.flatMap(size => notes.map(note => ({ note, size })))
+    return tries.find(c => this.footLine(d, c.note, c.size, wrap, on).fits) ?? null
+  }
+
+  /**
+   * One foot line at `size` in a line `wrap` units wide, as foot() draws it: "blocked by N" in bold where `on.blocked`, then
+   * the tally after its dot ("·  3 of 5 done", `lead` units in, in `room` units), new material on the right where
+   * `on.alert`. `fits` is whether the tally is drawn whole there, read off the same wrap text() draws it with, so the
+   * measure and the drawing never disagree (the program's "2 blocked" cards were measured to fit and drew no tally at all).
+   */
+  private footLine(d: NodeData, note: string, size: number, wrap: number, on: FootOn) {
+    const blocked = d.blockers && on.blocked ? blockText(d) : ''
+    const lead = blocked ? (this.width(`${blocked}  `, true) * size) / FONT_PX : 0
+    const room = wrap - lead - (on.alert && d.alert ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0)
+    const text = blocked ? `·  ${note}` : note
+    return { blocked, lead, room, text, fits: room > 0 && !this.wrap(text, size, false, room, 1).some(l => l.includes('…')) }
   }
 
   /**
@@ -2589,21 +2621,23 @@ export class Renderer {
     // of its kind on the map says its tally in the same form (footLevel): never "3 of 52 done" beside "3 of 53 items done".
     const all = footNotes(d.progress, d.foot), notes = all.slice(Math.min(this.footLevel(footKind(d)), all.length - 1))
     const least = Math.max(Math.ceil((floor / base.k) * 4) / 4, full * 0.75)
-    // The alert goes above only where it clears the words over it (`top`); else the line keeps the tally alone.
-    const pick: { note: string; size: number; above: boolean; alone?: boolean } = this.footFit(i, d, full, base.k, base.wrap, floor)
-      ?? (d.alert && ly - 11 - full * 1.2 >= top ? { note: notes[0], size: full, above: true } : { note: notes.at(-1)!, size: least, above: false, alone: !!d.alert })
-    const { note, size, above } = pick, alert = pick.alone ? '' : d.alert
-    let lx = base.lx
-    if (blocked) {
-      this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly, bold: true })
-      lx += (this.width(`${blocked}  ·  `, true) * size) / FONT_PX
-    }
-    // The note ends short of the new-material alert on the right, so the two never run into each other.
-    const alertW = alert && !above ? (this.width(`${d.alert}  `, true) * size) / FONT_PX : 0
+    // Each of these in turn: everything on the foot line; the alert on the line above the bar; the blocked count there too,
+    // the tally alone on its line (the program's 240-unit cards hold "2 blocked · 3 of 51 done" at no size over its 12 px
+    // floor). What goes above goes only where that line clears the words over it (`top`); else the foot line keeps
+    // the blocked count and drops the alert, as it always did.
+    const ways: FootOn[] = [{ blocked: true, alert: true }, ...(d.alert ? [{ blocked: true, alert: false }] : []), ...(d.blockers ? [{ blocked: false, alert: false }] : [])]
+    const fit = ways.flatMap(on => { const p = this.footFit(i, d, full, base.k, base.wrap, on, floor); return p ? [{ ...p, on }] : [] })[0]
+    const roomAbove = (size: number) => ly - 11 - size * 1.2 >= top
+    const pick = fit && (fit.on.blocked && fit.on.alert || roomAbove(fit.size)) ? fit
+      : { ...(this.footFit(i, d, full, base.k, base.wrap, { blocked: true, alert: false }, floor) ?? { note: notes.at(-1)!, size: least }), on: { blocked: true, alert: false } }
+    const { note, size, on } = pick, above = ly - 11 - size * 1.2, aboveOk = roomAbove(size)
+    // The note ends short of the new-material alert on the right, so the two never run into each other (footLine).
+    const line = this.footLine(d, note, size, base.wrap, on)
+    if (blocked) this.text(i, 'block', blocked, { ...base, size, color: COLORS.warn, ly: on.blocked ? ly : above, bold: true })
     // The note is whole or not drawn: never "blocked by 1 · 2…".
-    if (note) this.text(i, 'foot', blocked ? `·  ${note}` : note, { ...base, lx: lx - (blocked ? (this.width('·  ', true) * size) / FONT_PX : 0), wrap: base.wrap - (lx - base.lx) - alertW, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
+    if (note) this.text(i, 'foot', line.text, { ...base, lx: base.lx + line.lead, wrap: line.room, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
     // New material is routine, not risk: a quiet lilac mark (the voice not read yet), never the saffron of a blocker.
-    if (alert) this.text(i, 'alert', alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: above ? ly - 11 - size * 1.2 : ly, right: true, lx: right })
+    if (d.alert && (on.alert || aboveOk)) this.text(i, 'alert', d.alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: on.alert ? ly : above, right: true, lx: right })
   }
 
   /**
@@ -2966,20 +3000,23 @@ export class Renderer {
       const [px, py, pw, ph] = this.screenRect(p)
       if (px > this.cam.w || py > this.cam.h || px + pw < 0 || py + ph < 0) continue
       const top = t.children[p].filter(c => t.nodes[c].cell?.[1] === 0 || (shape === 'block' && t.nodes[c].cell?.[0] === 0))
-      const axis = top.filter(c => isQuarter(this.data[c].horizon ?? 'later')).map(c => ({ c, r: this.screenRect(c) }))
+      // Every quarter column, in whichever row of a wrapped axis (timeline.ts timelineCells) it is.
+      const axis = t.children[p].filter(c => isQuarter(this.data[c].horizon ?? 'later')).map(c => ({ c, r: this.screenRect(c), row: t.nodes[c].cell?.[1] ?? 0 }))
       const now = top.filter(c => this.data[c].horizon === 'week' || this.data[c].horizon === 'month').map(c => ({ c, r: this.screenRect(c) }))
       const first = axis[0] ?? now[0]
       if (!first) continue
-      const k = first.r[2] / t.nodes[first.c].size![0], strip = AXIS_STRIP * k, y = Math.min(...axis.map(c => c.r[1]), Infinity)
-      const label = y - strip + Math.max(2 * k, (strip - 10 * k - COLUMN_TITLE * 1.2 * k) / 2)
+      const k = first.r[2] / t.nodes[first.c].size![0], strip = AXIS_STRIP * k, y = Math.min(...axis.filter(c => c.row === 0).map(c => c.r[1]), Infinity)
+      const labelAt = (y: number) => y - strip + Math.max(2 * k, (strip - 10 * k - COLUMN_TITLE * 1.2 * k) / 2), label = labelAt(y)
       const line = (w: number, alpha: number) => g.stroke({ width: Math.min(2, Math.max(1, w * k)), color: COLORS.edge, alpha: alpha * a, cap: 'round' })
-      if (axis.length) {
-        const left = Math.min(...axis.map(c => c.r[0])), right = Math.max(...axis.map(c => c.r[0] + c.r[2])), rule = y - 10 * k
+      // Each row of the axis has its rule, ticks and years over it in its own strip: a wrapped row opens on its year.
+      for (const row of new Set(axis.map(c => c.row))) {
+        const cols = axis.filter(c => c.row === row), ry = Math.min(...cols.map(c => c.r[1]))
+        const left = Math.min(...cols.map(c => c.r[0])), right = Math.max(...cols.map(c => c.r[0] + c.r[2])), rule = ry - 10 * k
         g.moveTo(left, rule).lineTo(right, rule); line(2, 0.55)
-        for (const m of axisMarks(axis.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
+        for (const m of axisMarks(cols.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
           const up = m.kind === 'year' ? strip - 6 * k : 12 * k
           g.moveTo(m.x, rule).lineTo(m.x, rule - up); line(m.kind === 'year' ? 2.5 : 2, m.kind === 'year' ? 0.8 : 0.55)
-          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: m.label })
+          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: labelAt(ry), alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: `${row}|${m.label}` })
         }
       }
       // A gap quarter's body says it holds nothing where its goal does not, open (hgoal) or on its closed face (goal): the
@@ -2994,9 +3031,13 @@ export class Renderer {
       for (const c of t.children[p]) {
         const dd = this.data[c]
         if (dd.kind !== 'done' || t.children[c].length) continue
-        const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch, size = 20
-        // Each name whole, on up to two lines, while they fit with a line left for how many more.
-        const names = dd.summary.split('\n').filter(Boolean), room = Math.floor((ch - band - 24) / (size * 1.2))
+        const r = this.screenRect(c), [cw, ch] = t.nodes[c].size!, kc = r[2] / cw, band = headerShare(t, c) * ch
+        // At 20 units, and never under DONE_NOTE_PX (1440 Harbor drew it at 9.4 px, under its floor: so not at all).
+        const size = Math.max(20, Math.ceil((DONE_NOTE_PX / kc) * 4) / 4)
+        // Each name whole, on up to two lines, while they fit with a line left for how many more, over the card's own foot
+        // ("1 item finished") where that is drawn.
+        const foot = this.footOf.get(c), above = foot ? (foot[1] - r[1]) / kc - 6 : ch - 12
+        const names = dd.summary.split('\n').filter(Boolean), room = Math.floor((above - band - 12) / (size * 1.2))
         const lines: string[] = []
         let n = 0
         for (const s of names) {
@@ -3403,22 +3444,27 @@ export class Renderer {
     }
     // No room anywhere on either edge for its verb and enough of the name: a stub where the line leaves, a small pill in
     // the edge strip saying how many links leave there ("+1 link", never "Automate r…"), slid along its edge off every word,
-    // quote, overlay and open card's band; where the edge has no such room the line goes on alone (a chip is never drawn
-    // over words: 320 with Details open, "Retry send…" lay over the item's summary). Its hit area is the painted pill and
-    // 44 px square inside the map; a tap there selects the card at the link's far end, which Details then shows.
-    for (const [far, c] of left) {
+    // quote, overlay and open card's band; where the edge has no such room the card says it in a corner of its own
+    // (cornerStubs; a chip is never drawn over words: 320 with Details open, "Retry send…" lay over the item's summary). Its
+    // hit area is the painted pill and 44 px square inside the map; a tap there selects the card at the link's far end,
+    // which Details then shows.
+    // On a map read by width (200%) a link's card names it in its own corner before the map's edge strip does (an item landing
+    // fills the map: its "+1 link" at the edge lay over the item's face); on a wide map the edge strip comes first.
+    const cornered: [number, Chip][] = []
+    for (const [far, c] of W < WIDE_MAP_PX ? this.cornerStubs(left, quotes, floats(0), placed) : left) {
       // At 12 px, as every chip's words are at least.
       const s = 12, px = 6, py = 2, m = inset.chip, label = stubLabel(c.more + 1)
       const ink = this.inkOf(label, s), bw = ink[1] - ink[0] + 2 * px, bh = s * 1.2 + 2 * py
       const x0 = Math.min(W - m - bw, Math.max(m, c.x - bw / 2)), y0 = Math.min(H - m - bh, Math.max(m, c.y - bh / 2))
       const floating = floats(1)
       // Nor within CARD_CLEAR px of a card its line does not leave, as every chip keeps (with chipSpot's 1 px, 6 px off it:
-      // 1000 x 640 Harbor, a "+1 link" 1 px over Move Export's top). It may sit on the edge of the card it leaves, where its
-      // line leaves it. Where the edge strip has no such room the line left the map with no label at all.
-      const others = this.cards.filter(b => b.i !== c.near).map(({ r: [bx, by, bw2, bh2] }): [number, number, number, number] => [bx - (CARD_CLEAR - 1), by - (CARD_CLEAR - 1), bw2 + 2 * (CARD_CLEAR - 1), bh2 + 2 * (CARD_CLEAR - 1)])
+      // 1000 x 640 Harbor, a "+1 link" 1 px over Move Export's top), the card it leaves included: on that card it is a
+      // corner stub inside it, clear of its words and with no leader (cornerStubs; 200% item landings drew "+1 link" at the
+      // map's edge over the item's face and its ring).
+      const others = this.cards.map(({ r: [bx, by, bw2, bh2] }): [number, number, number, number] => [bx - (CARD_CLEAR - 1), by - (CARD_CLEAR - 1), bw2 + 2 * (CARD_CLEAR - 1), bh2 + 2 * (CARD_CLEAR - 1)])
       const blocks = [...placed, ...this.words, ...quotes, ...floating, ...others, ...this.frames]
       const at = chipSpot(x0, y0, bw, bh, W, H, [blocks], Infinity, m, 1)
-      if (!at) { c.draw(c.part); c.rest(); continue }
+      if (!at) { cornered.push([far, c]); continue }
       const [x, y] = at
       this.stubs++
       placed.push([x, y, bw, bh])
@@ -3441,6 +3487,8 @@ export class Renderer {
       this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
       this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: !!leader, stub: true, path: leader, tick: null, pill: [x, y, bw, bh] })
     }
+    // Where neither holds it the line runs off the map alone.
+    for (const [, c] of W < WIDE_MAP_PX ? cornered : this.cornerStubs(cornered, quotes, floats(0), placed)) { c.draw(c.part); c.rest() }
   }
 
   /**
@@ -3578,13 +3626,26 @@ export class Renderer {
     }
     // On a desktop the rest go to the map's edge (drawChips).
     if (!stubs) return placed
+    // A narrow map's link whose card has no such corner either draws nothing here (Details lists it).
+    for (const [, c] of this.cornerStubs(left, quotes, floating, placed)) this.undrawn(c)
+    return placed
+  }
+
+  /**
+   * "+1 link" in the card's own corner, with no line, for links with no chip spot near their card: so a link leaving the
+   * map is named somewhere (200% Sync epic: its 22 px gutter held no stub and the line left unnamed). Returns the links
+   * whose card has no such corner either, their lines not drawn: the caller says what they do.
+   */
+  private cornerStubs(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], placed: [number, number, number, number][]): [number, Chip][] {
+    const unplaced: [number, Chip][] = []
+    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip
+    const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
     // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
     // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
     const byCard = new Map<number, [number, Chip][]>()
     for (const l of left) byCard.set(l[1].near, [...(byCard.get(l[1].near) ?? []), l])
     for (const group of byCard.values()) {
       const [far, c] = group[0]
-      for (const [, o] of group) this.undrawn(o)
       // Whole pixels tall, its words centred: 17 px fits 6 px off a card and its epic's border in a 29.9 px row (390 reminders
       // epic: 18.4 px left its link unnamed).
       const s = 12, px = 6, bh = Math.floor(s * 1.2 + 3), py = (bh - s * 1.2) / 2
@@ -3627,7 +3688,8 @@ export class Renderer {
         const at = spots.find(([x, y, e]) => x >= x0 + e - 1e-9 && y >= y0 + e - 1e-9 && x + bw <= x1 - e + 1e-9 && y + bh <= y1 - e + 1e-9 && !blocks.some(b => overlap([x, y, bw, bh], b)))
         return at ? [{ label, ink, bw, at }] : []
       })[0]
-      if (!found) continue
+      if (!found) { unplaced.push(...group); continue }
+      for (const [, o] of group) this.undrawn(o)
       const { label, ink, bw, at: [x, y] } = found
       this.stubs++
       placed.push([x, y, bw, bh])
@@ -3638,7 +3700,7 @@ export class Renderer {
       this.pills.push([x - 5, y - 5, bw + 10, bh + 10])
       this.chips.push({ x: Math.min(hx, x), y: Math.min(hy, y), w: hx1 - Math.min(hx, x), h: hy1 - Math.min(hy, y), id: c.id, src: c.src, text: label, near: this.data[c.near].id, exit: [c.x, c.y], from: c.from, leader: false, stub: true, path: null, tick: null, pill: [x, y, bw, bh] })
     }
-    return placed
+    return unplaced
   }
 
   /**
