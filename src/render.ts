@@ -2174,7 +2174,7 @@ export class Renderer {
    */
   private nameFit(i: number, k: number, [lw, lh]: [number, number], p: Pads): { size: number; lines: (s: number) => number; whole: (s: number) => boolean; overFoot: (s: number) => boolean; footed: number | undefined; long: (s: number) => boolean } {
     const d = this.data[i]
-    const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh
+    const W = lw - p.l - p.r, fh = this.faceH(i, lh)
     const footS = this.footSize(i, k), footY = fh - p.b - footS * 1.2 * this.twoRowFoot(i, d, footS, W).rows, BAR_Y = footY - 8
     const room = (d.progress ? BAR_Y - 4 : d.foot || d.blockers ? footY - 4 : fh - p.b - 2) - p.t, all = fh - p.b - p.t
     // A name shrinks no smaller than 11 px on screen (SHRUNK_TITLE_PX), 12 on a map WIDE_FOOT_W or wider (READ_FLOOR_PX: its
@@ -2341,9 +2341,19 @@ export class Renderer {
    * fit under the words above with 4 px between, the foot never larger than the name. A card the map's edge
    * cuts is laid out in the part that shows (`lw` x `lh` units), inset only CUT_PAD_PX on a cut side (`p`).
    */
+  /**
+   * The height (units) card i's closed face is laid out in: a column's reads as a base card's at its top, save a folded
+   * Done, whose body lists what was finished (drawTimeline) and whose count sits at its own foot under that list (1440
+   * Harbor drew "1 item finished" over the list's "1 finished").
+   */
+  private faceH(i: number, lh: number): number {
+    const folded = this.data[i].kind === 'done' && !this.tree.children[i].length
+    return this.tree.nodes[i].cell && !folded ? Math.min(lh, CARD_H) : lh
+  }
+
   private face(i: number, d: NodeData, tone: number, o: Box, lw: number, lh: number, p: Pads) {
     // A column's closed face reads as a base card's at its top; a row card's foot sits at its own bottom.
-    const W = lw - p.l - p.r, fh = this.tree.nodes[i].cell ? Math.min(lh, CARD_H) : lh, cut = p.cut
+    const W = lw - p.l - p.r, fh = this.faceH(i, lh), cut = p.cut
     // The foot line is 15.5 units, grown up to 30% where that lifts it to its floor (a row card of a product at its whole
     // fit, which would otherwise leave its foot blank), on the card's bottom padding; a progress bar sits 8 units over it.
     // A face its cap draws smaller (facePart) lets its foot grow by as much, so the foot stays at its floor.
