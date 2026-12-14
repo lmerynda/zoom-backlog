@@ -40,14 +40,15 @@ import { StoryView } from './ui/story.ts'
 import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
-import { closeOpens, openOpens, opensOn, opensPick, refreshOpens } from './ui/opens.ts'
+import { closeOpens, openOpens, opensCancelAsk, opensOn, opensPick, refreshOpens } from './ui/opens.ts'
 import { anchorOf, scrollToAnchor } from './ui/anchor.ts'
 import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
 import { populationShown, setPopulation } from './ui/population.ts'
-import { riskOpenNow, setRiskOpen } from './ui/brief.ts'
+import { rowOpenNow, setRowOpen } from './ui/brief.ts'
+import type { Aggregate } from './brief.ts'
 import { DESK } from './ui/desk.ts'
 import { BriefBand } from './ui/briefband.ts'
 import { frontPane, keepFront } from './ui/front.ts'
@@ -1052,9 +1053,9 @@ class App implements Ctx {
     follow: node => app.follow(node),
     pinned: () => (litNow()?.pinned ? litNow() : null),
     pin: lit => app.light(lit),
-    population: () => populationShown() || riskOpenNow(),
+    population: () => populationShown() ?? rowOpenNow(),
     // A desktop reads them in the inspector; a phone and 200% in Details' risk row, open in place.
-    setPopulation: on => { if (matchMedia(DESK).matches) app.population(on); else { setRiskOpen(on); app.refreshPanels() } },
+    setPopulation: kind => { if (matchMedia(DESK).matches) app.population(kind); else { setRowOpen(kind); app.refreshPanels() } },
     pick: node => { if (opensOn()) opensPick(node); else app.select(node, false, false, false) },
     sheet: () => { const s = sheetState(); return matchMedia(PHONE).matches && s.open && s.snap !== 'peek' ? s.snap : null },
     setSheet: snap => snapSheet(snap ?? 'peek'),
@@ -1706,13 +1707,14 @@ class App implements Ctx {
     return null
   }
 
-  /** The brief's blocked commitments in a desktop's inspector at the portfolio (on), or its products again (ui/population.ts). */
-  population(on: boolean) {
-    setPopulation(on)
+  /** A population of the brief in a desktop's inspector at the portfolio (an aggregate row's), or its products again (null; ui/population.ts). */
+  population(kind: Aggregate | null) {
+    const on = kind != null
+    setPopulation(kind)
     if (on && !inspectorShown()) toggleInspector()
     this.refreshPanels()
     this.briefBand.update(this.where().length === 1)
-    if (on) this.details.querySelector<HTMLElement>('.risk-item')?.focus({ preventScroll: true })
+    if (on) this.details.querySelector<HTMLElement>('.population-item')?.focus({ preventScroll: true })
   }
 
   refreshPanels() {
@@ -3695,7 +3697,8 @@ class App implements Ctx {
       // The route Follow blockers laid out goes, the view returning to where it was opened; then what is kept lit, each
       // before the selection or the place.
       else if (closeFollow()) { /* exited */ }
-      // What opens up? goes; the map under it never moved.
+      // Mark done anyway… asking in What opens up? is answered Keep waiting first; then What opens up? goes, the map under it never moved.
+      else if (opensCancelAsk()) { /* the verdict again */ }
       else if (closeOpens()) { /* put away */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()

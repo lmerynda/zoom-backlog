@@ -1,10 +1,11 @@
 // The portfolio's first screen on a desktop (Astra 6.3 review 2, proposal A, rank 6): the weekly brief is the head of the
 // map, not a sidebar. One arresting sentence and its invitation on the left, what else needs attention on the right, the
-// products in their slots under it at the whole width. What it says is src/brief.ts's, unchanged: this is its layout.
+// products in their slots under it at the whole width: the kicker says what the move is ranked by, the basis what the
+// ranking cannot know (plans that ended). What it says is src/brief.ts's, unchanged: this is its layout.
 // A 200% window has it too, as one statement and its invitation over the map (Astra 6.3 review 4, flaw 9 and acceptance
 // test 7: the opening map showed the recommendation's consequence marks with the recommendation itself only in Details);
 // its other rows stay in Details, where a short window's height goes further. A phone keeps the brief in Plan.
-import { brief } from '../brief.ts'
+import { brief, MOVE_KICKER } from '../brief.ts'
 import { today } from '../core/horizon.ts'
 import { isSample } from '../sample.ts'
 import { goToRow, KIND_WORD, visitSince } from './brief.ts'
@@ -59,14 +60,16 @@ export class BriefBand {
       const day = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
       this.el.replaceChildren(
         h('div', { class: 'bb-lead' },
-          h('p', { class: 'bb-day' }, b.follow ? `${day} · Best move today` : day),
+          h('p', { class: 'bb-day' }, b.follow ? `${day} · ${MOVE_KICKER}` : day),
           h('p', { class: `bb-head${b.calm ? ' calm' : ''}` }, b.headline),
+          b.basis && h('p', { class: 'bb-basis', 'data-act': 'brief-basis' }, b.basis),
           b.follow && h('button', { type: 'button', class: 'bb-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => this.ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency')),
         b.rows.length && !compact ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r => {
           const words = [h('span', { class: 'bb-kind' }, KIND_WORD[r.kind]), h('span', { class: 'bb-text' }, r.text)]
           if (r.target != null) { const to = r.target; return h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-node': to, 'data-kind': r.kind, onclick: () => go(to) }, ...words)) }
-          // The risk is an aggregate: it opens its population in the inspector beside the map (ui/population.ts).
-          return h('li', null, h('button', { type: 'button', class: `bb-row k-${r.kind}`, 'data-kind': r.kind, 'data-act': 'risk-open', 'aria-expanded': String(populationShown()), onclick: () => this.ctx.population(!populationShown()) }, ...words))
+          // An aggregate opens its population in the inspector beside the map (ui/population.ts), never one of what it counts.
+          const kind = r.kind, open = populationShown() === kind
+          return h('li', null, h('button', { type: 'button', class: `bb-row k-${kind}`, 'data-kind': kind, 'data-act': 'population-open', 'aria-expanded': String(open), onclick: () => this.ctx.population(open ? null : kind) }, ...words))
         })) : '')
     }
     this.el.hidden = !this.applies()
