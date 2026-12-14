@@ -2982,20 +2982,23 @@ export class Renderer {
       const [px, py, pw, ph] = this.screenRect(p)
       if (px > this.cam.w || py > this.cam.h || px + pw < 0 || py + ph < 0) continue
       const top = t.children[p].filter(c => t.nodes[c].cell?.[1] === 0 || (shape === 'block' && t.nodes[c].cell?.[0] === 0))
-      const axis = top.filter(c => isQuarter(this.data[c].horizon ?? 'later')).map(c => ({ c, r: this.screenRect(c) }))
+      // Every quarter column, in whichever row of a wrapped axis (timeline.ts timelineCells) it is.
+      const axis = t.children[p].filter(c => isQuarter(this.data[c].horizon ?? 'later')).map(c => ({ c, r: this.screenRect(c), row: t.nodes[c].cell?.[1] ?? 0 }))
       const now = top.filter(c => this.data[c].horizon === 'week' || this.data[c].horizon === 'month').map(c => ({ c, r: this.screenRect(c) }))
       const first = axis[0] ?? now[0]
       if (!first) continue
-      const k = first.r[2] / t.nodes[first.c].size![0], strip = AXIS_STRIP * k, y = Math.min(...axis.map(c => c.r[1]), Infinity)
-      const label = y - strip + Math.max(2 * k, (strip - 10 * k - COLUMN_TITLE * 1.2 * k) / 2)
+      const k = first.r[2] / t.nodes[first.c].size![0], strip = AXIS_STRIP * k, y = Math.min(...axis.filter(c => c.row === 0).map(c => c.r[1]), Infinity)
+      const labelAt = (y: number) => y - strip + Math.max(2 * k, (strip - 10 * k - COLUMN_TITLE * 1.2 * k) / 2), label = labelAt(y)
       const line = (w: number, alpha: number) => g.stroke({ width: Math.min(2, Math.max(1, w * k)), color: COLORS.edge, alpha: alpha * a, cap: 'round' })
-      if (axis.length) {
-        const left = Math.min(...axis.map(c => c.r[0])), right = Math.max(...axis.map(c => c.r[0] + c.r[2])), rule = y - 10 * k
+      // Each row of the axis has its rule, ticks and years over it in its own strip: a wrapped row opens on its year.
+      for (const row of new Set(axis.map(c => c.row))) {
+        const cols = axis.filter(c => c.row === row), ry = Math.min(...cols.map(c => c.r[1]))
+        const left = Math.min(...cols.map(c => c.r[0])), right = Math.max(...cols.map(c => c.r[0] + c.r[2])), rule = ry - 10 * k
         g.moveTo(left, rule).lineTo(right, rule); line(2, 0.55)
-        for (const m of axisMarks(axis.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
+        for (const m of axisMarks(cols.map(c => ({ horizon: this.data[c.c].horizon as Quarter, x: c.r[0] })))) {
           const up = m.kind === 'year' ? strip - 6 * k : 12 * k
           g.moveTo(m.x, rule).lineTo(m.x, rule - up); line(m.kind === 'year' ? 2.5 : 2, m.kind === 'year' ? 0.8 : 0.55)
-          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: label, alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: m.label })
+          if (m.kind === 'year') this.text(p, 'axisyear', m.label, { k, x: m.x + 8 * k, y: labelAt(ry), alpha: a, lx: 0, ly: 0, size: COLUMN_TITLE, wrap: 200, color: COLORS.body, bold: true, slot: `${row}|${m.label}` })
         }
       }
       // A gap quarter's body says it holds nothing where its band's goal does not: the distance in time is drawn, not dropped.

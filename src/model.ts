@@ -10,7 +10,7 @@ import { markOf } from './symbols.ts'
 import { isSample } from './sample.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
 import { dayText, endedText, horizonName, horizonOrder, isQuarter, planEnded, quarterMonths, quarterOf, sharedEnds } from './core/horizon.ts'
-import { AT_UNITS, cardWidth, deskCardHeight, deskType, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
+import { AT_UNITS, AXIS_CARD_PX, AXIS_CARD_W, cardWidth, deskCardHeight, deskType, GAP_ROOM, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from './zoom/timeline.ts'
 import type { Tone } from './palette.ts'
 
 export type NodeKind = 'root' | 'product' | 'horizon' | 'done' | 'epic' | 'item'
@@ -303,12 +303,23 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // A desktop stacks its Now group as a block left of the axis; a map read by width keeps every column in the row, so a
     // swipe pages through them in time order.
     const block = !read, shape: TimelineShape = block ? 'block' : 'row'
-    const cells = timelineCells(slots, block)
+    let cells = timelineCells(slots, block, 1)
     let sizes = columnSizes()
     // On a desktop the product gone into lands whole (main.ts landing): its cards are sized for the scale it draws them at,
     // which their heights change in turn, so that is worked out a few times over (1440 Atlas Payments drew its names at
     // 11 px, over their 23 units, in cards sized for 23: "Fix ledger docs" was cut to "Fix ledger…").
-    if (desk && fitted && block) for (let k = 0; k < 3; k++) { type = deskType(desk.stageW, deskScale(sizes, cells, desk)); sizes = columnSizes() }
+    const settle = () => { for (let k = 0; k < 3; k++) { type = deskType(desk!.stageW, deskScale(sizes, cells, desk!)); sizes = columnSizes() } }
+    if (desk && fitted && block) {
+      settle()
+      // An axis whose one row would draw its cards under AXIS_CARD_PX wraps into two rows where that draws them larger.
+      if (deskScale(sizes, cells, desk) * AXIS_CARD_W < AXIS_CARD_PX && slots.filter(s => s.kind === 'quarter' || s.kind === 'gap').length >= 2) {
+        const one = { cells, sizes, type, scale: deskScale(sizes, cells, desk) }
+        cells = timelineCells(slots, block, 2)
+        sizes = columnSizes()
+        settle()
+        if (deskScale(sizes, cells, desk) <= one.scale) ({ cells, sizes, type } = one)
+      }
+    }
     // A product's band reads at READ_BAND_PX at its landing on a map read by width, at DESK_BAND_UNITS on a desktop.
     const band = bandFor(sizes, cells, shape, read ? READ_BAND_PX / Math.max(scale, 1e-6) : DESK_BAND_UNITS)
     const ended = (plan: HorizonPlan | null) => (plan && planEnded(plan, today) ? plan.to : null)

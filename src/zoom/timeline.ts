@@ -1,5 +1,5 @@
-// A product's roadmap as a timeline (docs/design.md, zoom levels, Product): time runs left to right in one row and never
-// wraps. Week and month, the rolling plans, are the Now group; then the calendar quarters on an axis, every quarter from
+// A product's roadmap as a timeline (docs/design.md, zoom levels, Product): time runs left to right in one row, and
+// wraps into a second only on a desktop whose one row would be too narrow to read (timelineCells). Week and month, the rolling plans, are the Now group; then the calendar quarters on an axis, every quarter from
 // the next one (or the first scheduled) to the last scheduled, an empty one between them kept as a narrow labelled gap;
 // then the shelf under the axis: Later, wanted but not scheduled, and Done, the history.
 import { addQuarters, horizonOrder, isQuarter, quarterOf } from '../core/horizon.ts'
@@ -52,16 +52,27 @@ export const cardWidth = (kind: SlotKind) => (kind === 'now' ? NOW_CARD_W : AXIS
 /**
  * The grid cells of a product's timeline columns (`slots`): the Now group and the axis in one row in time order, the
  * shelf (Later, Done) in the row under it. With `block` (a desktop: layout.ts blockPlace) the Now group stacks in
- * column 0, This week over This month, and the axis and shelf start in column 1 beside it.
+ * column 0, This week over This month, and the axis and shelf start in column 1 beside it. With `axisRows` 2 (a desktop
+ * whose axis in one row would draw its cards too narrow to read: model.ts) the axis wraps in time order, its first half
+ * in row 0 and the rest in row 1, the shelf under both.
  */
-export function timelineCells(slots: Slot[], block: boolean): [number, number][] {
-  let x0 = block ? 1 : 0, x1 = block ? 1 : 0, now = 0
+export function timelineCells(slots: Slot[], block: boolean, axisRows: 1 | 2): [number, number][] {
+  const axis = slots.filter(s => s.kind === 'quarter' || s.kind === 'gap').length, first = axisRows === 2 ? Math.ceil(axis / 2) : axis
+  let x0 = block ? 1 : 0, x1 = block ? 1 : 0, now = 0, seen = 0
   return slots.map((s): [number, number] => {
     if (block && s.kind === 'now') return [0, now++]
-    if (s.kind === 'later' || s.kind === 'done') return [x1++, 1]
-    return [x0++, 0]
+    if (s.kind === 'later' || s.kind === 'done') return [x1++, axisRows]
+    if (s.kind === 'now') return [x0++, 0]
+    if (seen++ === first) x0 = block ? 1 : 0
+    return [x0++, seen > first ? 1 : 0]
   })
 }
+
+/**
+ * The least CSS px an axis card (AXIS_CARD_W units) is drawn across at a desktop product's landing before its axis wraps
+ * into two rows: 1440 Atlas Payments' nine quarters in one row drew 79 px cards, a word a line, and no column goals.
+ */
+export const AXIS_CARD_PX = 140
 
 /** A column's width (units) for `cards` cards: its lanes of its kind's row cards and its insets; a gap's GAP_W. */
 export function slotWidth(kind: SlotKind, cards: number, block: boolean): number {

@@ -37,10 +37,17 @@ describe('axisYears', () => {
 describe('timelineCells', () => {
   const slots = timelineSlots(['2027-Q1', '2027-Q2'], true, TODAY)
   it('on a desktop stacks the Now group in column 0, the axis in row 0 beside it, the shelf in row 1 under the axis', () => {
-    expect(timelineCells(slots, true)).toEqual([[0, 0], [0, 1], [1, 0], [2, 0], [1, 1], [2, 1]])
+    expect(timelineCells(slots, true, 1)).toEqual([[0, 0], [0, 1], [1, 0], [2, 0], [1, 1], [2, 1]])
+  })
+  it('on a desktop wraps the axis into two rows in time order, its first half on top, the shelf under both', () => {
+    const five = timelineSlots(['2027-Q1', '2027-Q2', '2027-Q3', '2027-Q4', '2028-Q1'], true, TODAY)
+    expect(five.map(s => s.kind)).toEqual(['now', 'now', 'quarter', 'quarter', 'quarter', 'quarter', 'quarter', 'later', 'done'])
+    expect(timelineCells(five, true, 2)).toEqual([[0, 0], [0, 1], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1], [1, 2], [2, 2]])
+    // Two quarters wrap one to a row.
+    expect(timelineCells(slots, true, 2)).toEqual([[0, 0], [0, 1], [1, 0], [1, 1], [1, 2], [2, 2]])
   })
   it('read by width keeps Now and the axis in one row in time order, the shelf under it', () => {
-    expect(timelineCells(slots, false)).toEqual([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1]])
+    expect(timelineCells(slots, false, 1)).toEqual([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1]])
   })
 })
 
@@ -64,6 +71,12 @@ describe('blockPlace', () => {
     // Any other container's cells are gridPlace's, and an empty timeline takes no strip.
     expect(placeCells(cells, sizes, 10, null)).toEqual(g)
     expect(placeCells([], [], 10, 'row')).toEqual(gridPlace([], [], 10))
+  })
+  it('leaves a strip over each row of a wrapped axis, none more over the shelf', () => {
+    const cells: [number, number][] = [[0, 0], [1, 0], [1, 1], [1, 2]], sizes: [number, number][] = [[100, 100], [50, 40], [50, 30], [50, 20]]
+    const b = blockPlace(cells, sizes, 10, 48)
+    expect([b.pos[3], b.pos[5], b.pos[7]]).toEqual([10 + 48, 10 + 40 + 10 + 96, 10 + 40 + 10 + 30 + 10 + 96])
+    expect(b.h).toBe(10 + 40 + 10 + 30 + 10 + 20 + 10 + 96)
   })
   it('places nothing for no cells', () => {
     expect(blockPlace([], [], 10, 0)).toEqual({ pos: [], w: 10, h: 10 })

@@ -171,7 +171,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
    ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
-   right with the shelf hung under it; the product's card is shaped to that timeline once it is gone into (the
+   right with the shelf hung under it, or, where one row would draw its cards under 140 px across (1440 Atlas Payments'
+   nine quarters drew 79 px cards), in two rows in time order, each under its own strip of years and ticks; the product's card is shaped to that timeline once it is gone into (the
    `inside` build: the portfolio keeps its 240 x 150 cards). On a map read by width (a phone, 200%) every column is in
    one row in time order, the shelf in the row under it, so a swipe pages through time. Every column stacks its cards
    22 units apart at one size across the whole product, so a fourth or fifth card never shrinks a column; more than
