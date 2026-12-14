@@ -1,0 +1,19 @@
+/* The risk row's population (ui/population.ts): every blocked commitment it counts, by team, in a desktop's inspector
+   beside the map or, in Details, in place under the row. Never over the map. */
+.brief-rows .risk-list { margin: 4px 0 10px; padding: 10px 0 4px 10px; border-left: 2px solid var(--line); }
+.risk-list-head { margin: 0 0 8px; font-size: 13px; color: var(--dim); }
+.risk-group + .risk-group { margin-top: 10px; }
+.risk-group-head { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-size: 13.5px; font-weight: 600; color: var(--title); }
+.risk-group-n { margin-left: auto; font: 500 12px/1.2 var(--mono); color: var(--dim); }
+.risk-team { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.risk-team .sym-mark { flex: none; width: 15px; height: 15px; display: grid; }
+.risk-team .sym-mark svg { width: 15px; height: 15px; }
+.risk-items { list-style: none; margin: 0; padding: 0; }
+.risk-item {
+  display: grid; grid-template-columns: 6.6em minmax(0, 1fr); column-gap: 10px; width: calc(100% + 16px); min-height: 32px;
+  padding: 4px 8px; margin: 0 -8px; text-align: left; background: none; border: 0; border-radius: 7px; color: var(--text); line-height: 1.35;
+}
+.risk-item:hover, .risk-item:focus-visible { background: rgba(150, 170, 200, 0.1); color: var(--title); }
+.risk-hz { grid-row: span 2; align-self: start; justify-self: start; margin-top: 1px; padding: 1px 7px; border: 1px solid; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+.risk-title { font-size: 13.5px; color: var(--title); }
+.risk-waits { font-size: 12.5px; color: var(--dim); }

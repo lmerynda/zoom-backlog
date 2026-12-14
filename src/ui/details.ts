@@ -4,7 +4,8 @@ import { horizonTone, itemId, windowText, type NodeData } from '../model.ts'
 import { endedText, horizonName, horizonOrder, isQuarter, moveTargets, planEnded, quarterMonths, today } from '../core/horizon.ts'
 import { clear, h, nodes, type Ctx } from './dom.ts'
 import { undoNotice } from './undonote.ts'
-import { briefSection } from './brief.ts'
+import { briefSection, goToRow } from './brief.ts'
+import { populationPanel, populationShown } from './population.ts'
 import { DESK } from './desk.ts'
 import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
@@ -115,7 +116,7 @@ function itemLink(ctx: Ctx, st: ProductState, ref: string) {
   const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
   const foreign = other.product.id !== st.product.id
   return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.fly(`i:${t.id}`) },
-    foreign ? h('span', { class: 'link-product' }, `${other.product.name}: `) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
+    foreign ? h('span', { class: 'link-product' }, `${other.product.name}:\u00a0`) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
@@ -177,7 +178,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   if (it.status === 'open') {
     // Mark done as the completion policy allows (core/finish.ts): one that waits on open work offers only Mark done anyway.
-    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo({ did: anyway ? 'Marked done anyway' : 'Marked done' })(c); goTo(c) }, 'details')
+    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo(anyway ? { did: 'Marked', tail: 'done anyway' } : { did: 'Marked done' })(c); goTo(c) }, 'details')
     actions.append(
       ...(finish ? [finish] : []),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),
@@ -446,7 +447,8 @@ function fillDetails(root: HTMLElement, ctx: Ctx, d: NodeData | null) {
     // The weekly brief in place of a directory: what needs attention first, the products folded under it.
     if (!bl.products.length) { root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), h('p', null, 'No products yet. Create one with New product.')); return }
     // A desktop's brief heads the map (ui/briefband.ts): its Details, opened from the bar, list the products.
-    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), matchMedia(DESK).matches ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0])))
+    const desk = matchMedia(DESK).matches
+    root.append(h('h2', { class: 'title', tabindex: -1 }, 'Portfolio'), ...(desk && populationShown() ? populationPanel(ctx, node => goToRow(ctx, node)) : [desk ? inside(ctx, bl.data[0]) ?? '' : briefSection(ctx, inside(ctx, bl.data[0]))]))
     return
   }
   const st = d.productId ? bl.states.get(d.productId) : undefined

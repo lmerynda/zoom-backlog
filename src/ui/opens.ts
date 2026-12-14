@@ -287,7 +287,7 @@ function fill(o: Open, landing: boolean) {
     h('span', { class: 'opens-card-top' }, team(ctx, focal), h('span', { class: `opens-hz tone-${x.finished ? 'done' : horizonTone(focal.it.horizon)}` }, x.finished ? 'Done' : horizonName(focal.it.horizon))),
     h('span', { class: 'opens-focal-title' }, focal.it.title),
     h('span', { class: 'opens-fate' }, x.finished ? h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, tick(true)) : null,
-      h('span', null, x.finished ? 'Finished' : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
+      h('span', null, x.finished ? (x.overrode.length ? 'Finished anyway' : 'Finished') : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
     // The sentence that justified the work, one click from its meeting (the reader at its line).
     said ? saidStop(ctx, focal.st.product.id, said, { 'data-act': 'opens-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'), said ? readingNote(said) : null)
   const head = h('header', { class: 'opens-head' },

@@ -41,7 +41,8 @@ import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/
 import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
-import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
+import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
+import { setPopulation } from './ui/population.ts'
 import { BriefBand } from './ui/briefband.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
@@ -1572,6 +1573,15 @@ class App implements Ctx {
     const here = this.where()
     for (let k = here.length - 1; k >= 0; k--) if (d[here[k]].productId) return d[here[k]].productId
     return null
+  }
+
+  /** The brief's blocked commitments in a desktop's inspector at the portfolio (on), or its products again (ui/population.ts). */
+  population(on: boolean) {
+    setPopulation(on)
+    if (on && !inspectorShown()) toggleInspector()
+    this.refreshPanels()
+    this.briefBand.update(this.where().length === 1)
+    if (on) this.details.querySelector<HTMLElement>('.risk-item')?.focus({ preventScroll: true })
   }
 
   refreshPanels() {
