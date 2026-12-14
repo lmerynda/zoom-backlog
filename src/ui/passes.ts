@@ -219,6 +219,16 @@ export function undoEffect(tip: Change, st: ProductState): string[] {
   return out
 }
 
+/**
+ * The groom pass that read sources `sourceIds` most recently (a change of a run that marks one of them groomed): its
+ * changes' seqs in log order, what the story's Review changes replays; [] when no pass read them.
+ */
+export function passReading(st: ProductState, sourceIds: string[]): number[] {
+  const read = [...st.changes].reverse().find(c => passOf(c) && c.undoneBy == null && c.ops.some(op => op.op === 'source.groomed' && op.sourceIds.some(s => sourceIds.includes(s))))
+  const run = read ? passOf(read) : null
+  return run ? st.changes.filter(c => passOf(c) === run).map(c => c.seq).sort((a, b) => a - b) : []
+}
+
 /** A replay: the product as it stood before, then one step per change, each with the product as that change left it. */
 export interface Replay { productId: string; title: string; before: ProductState; steps: { change: Change; state: ProductState }[] }
 

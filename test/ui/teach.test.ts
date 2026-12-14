@@ -1,7 +1,7 @@
 // Progressive teaching: what is kept as taught, and what each lesson says on each kind of screen.
 import { describe, expect, it } from 'vitest'
 import { lessonText, LESSONS, parseTaught } from '../../src/ui/teach.ts'
-import { firstWords, kindOf, savedText, firstRunOf, originsOf } from '../../src/ui/firstrun.ts'
+import { firstWords, kindOf, savedText, firstRunOf } from '../../src/ui/firstrun.ts'
 import { sampleState } from '../../src/sample.ts'
 import type { ProductState } from '../../src/core/types.ts'
 
@@ -51,12 +51,5 @@ describe('first run', () => {
     expect(firstWords('\n\n  notes on the board  ')).toBe('notes on the board')
     expect(firstWords('Tom: This week we show the next shuttle at Gate 4, that is where the complaints come from.')).toMatch(/…$/)
     expect(firstWords('Tom: This week we show the next shuttle at Gate 4, that is where the complaints come from.').length).toBeLessThanOrEqual(41)
-  })
-  it('lays a first plan\'s sentences beside its goals first, then its cards in time order, at most three', () => {
-    const o = originsOf(sampleState(0, '2026-12-13'))
-    expect(o.map(x => x.node)).toEqual(['h:~sample:week', 'h:~sample:month', 'i:s-board'])
-    expect(o[0].ev.quote).toContain('Gate 4')
-    expect(originsOf(sampleState(0, '2026-12-13'), 10).map(x => x.node)).toEqual(['h:~sample:week', 'h:~sample:month', 'i:s-board', 'i:s-feed', 'i:s-sms'])
-    expect(originsOf(blank())).toEqual([])
   })
 })

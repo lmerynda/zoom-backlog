@@ -33,7 +33,7 @@ export default async function (t) {
     await esc(p); const f3 = await layers(p)
     check('seams d1440: over a followed route, Escape closes the search, then the route, then the selection', f0.search && f0.follow === ITEM && !f1.search && f1.follow === ITEM && !f2.follow && f2.sel === ITEM && f3.sel === null, JSON.stringify([f0, f1, f2, f3]))
     // The type on every panel the slices added: Plex for the interface, the serif for what people said
-    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #replay-bar, #pass-chip, .origin-head')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
+    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #replay-bar, #pass-chip, #story')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
     check('seams d1440: every panel is set in IBM Plex Sans', fonts.length >= 3 && fonts.every(([, f]) => f.startsWith('"IBM Plex Sans"')), JSON.stringify(fonts))
     await p.keyboard.press('/'); await p.waitForTimeout(200)
     await p.locator('#search input').fill('persist'); await p.waitForTimeout(500)

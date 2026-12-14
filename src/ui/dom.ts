@@ -72,6 +72,8 @@ export interface Ctx {
   follow(nodeId: string, across?: boolean): void
   /** What opens up? (src/ui/opens.ts): what finishing item card `nodeId` releases and what stays blocked; again, puts it away. */
   opens(nodeId: string): void
+  /** What source `sourceId` became (ui/story.ts): each cited line beside the goals and items made from it, over the map. */
+  tellStory(productId: ProductId, sourceId: string): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

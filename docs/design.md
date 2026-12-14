@@ -577,13 +577,19 @@ the reader, Add another the form again. The first plan is told as a story once t
 review 2, rank 7 and flaw 4): a pass still arriving (changes with its run id and no `source.groomed` yet) is counted by the
 pass chip alone, and the story waits for its end; a plan made in one change is told at once. Told only on the map it
 describes (the view in that product, no route or history up; else the chip offers the pass's review as for any pass),
-the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
-cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each
-one a button to its meeting at its line, under a line over the map's foot counted from the product as the pass left it:
-"Your first plan is ready · 2 goals, 1 open item and 1 recorded done, each citing the line it came from", with Review on
-map (the pass replayed) and Got it. The line is a heading, its words as running text and its two actions beside them
-(under them on a narrow map), never a column one word wide. It is the loudest live voice (see One stage): the pass chip
-and a live notice give way to it, and a route or history ends it.
+the story is a page of its own over the whole map (`src/ui/story.ts`; Astra 6.3 review 3, proposal J, rank 7, flaw 7),
+never quotations over the cards: they covered the goals, Later, Done and the product's header. "Your first plan is
+ready", what the material made counted once per card ("2 goals, 1 open item and 1 recorded done"), then each source with
+Read the transcript, and its cited lines in line order: the line's number, its speaker, the words (a button to the
+reader at that line), and what it became, each a button to that card on the map: "This week's goal", "Commitment · This
+week", "Epic · Q2 2027", "Recorded complete" (made done by the change that made it), "Finished", "Dropped". A wide map
+reads each sentence left of what it became, a line drawn between them in reading order; under 760 px it is one column,
+each outcome under its sentence. Under the lines: "All 4 lines became the plan." or "3 of 12 lines became the plan; the
+rest stay in the material." Its foot holds Explore my roadmap (the page goes, the product is the place and the cards
+the material made are lit where they stand, the footprint's pill naming them) and Review changes (the pass that read
+the material, replayed). It is never timed away: Escape or Close puts it away, and every source in Material has What it
+became, which tells the same page again at any time. It is the loudest live voice (see One stage): the pass chip and a
+live notice give way to it, and a route, history or leaving the product ends it.
 
 The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of
 time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival

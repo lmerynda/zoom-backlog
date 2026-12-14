@@ -1,5 +1,5 @@
 // Astra 6.3 rank 13 and proposals J, K, B: first run (a new product's "Start with a conversation", its material's real
-// state, the sentences beside the cards they made after the first pass), the sample meeting, teaching each gesture once,
+// state, the story of what each sentence became after the first pass), the sample meeting, teaching each gesture once,
 // the motion vocabulary (travel, reduced motion), Compare, and Done as a folded history layer. At 1440, 390 touch, 200%.
 const TAUGHT = '["welcome","go-in","step-out","read-quote"]'
 const LINES = ['Maya: We keep missing the shuttle at gate four, the board shows it late.', 'Dev: The feed from the operator lags by two minutes.', 'Maya: This week, get the live feed onto the board.', 'Dev: This month, every gate shows its next shuttle.']
@@ -46,7 +46,7 @@ export default async function (t) {
     check(`firstrun ${size}: View original transcript opens it in the reader`, await p.locator('#reader').isVisible())
     await p.keyboard.press('Escape'); await p.waitForTimeout(300)
 
-    // ---- The first groom pass: the sentences stand beside the cards they made
+    // ---- The first groom pass: the story of what each sentence became, a page of its own over the map
     const st = await t.api(`/api/products/${pid}`), src = st.sources[0].id
     const ev = (n, quote) => [{ productId: pid, sourceId: src, from: n, to: n, quote }]
     const today = new Date().toISOString().slice(0, 10), plus = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10)
@@ -57,14 +57,13 @@ export default async function (t) {
       { op: 'source.groomed', sourceIds: [src] },
     ] })
     check(`firstrun ${size}: the simulated groom pass is accepted with its runId`, pass.runId === `firstrun-${size}`, JSON.stringify(pass).slice(0, 200))
-    await p.waitForSelector('.origin', { timeout: 8000 }).catch(() => {})
+    await p.waitForSelector('#story:not([hidden]) .story-line', { timeout: 8000 }).catch(() => {})
     await t.settle(p)
-    const o = await p.evaluate(() => ({ panel: !document.getElementById('firstrun') || document.getElementById('firstrun').hidden, head: document.querySelector('.origin-head')?.textContent, n: document.querySelectorAll('.origin').length,
-      whole: [...document.querySelectorAll('.origin, .origin-head')].every(b => { const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }),
-      apart: (() => { const rs = [...document.querySelectorAll('.origin')].map(b => b.getBoundingClientRect()); return rs.every((a, i) => rs.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)) })() }))
-    check(`firstrun ${size}: after the first pass the panel goes, and each sentence stands beside the card it made, whole and apart`, o.panel && /Your first plan is ready/.test(o.head ?? '') && o.n >= 2 && o.whole && o.apart, JSON.stringify(o))
-    await t.shot(p, `firstrun-${size}-3-origins`)
-    await tap(p, size, p.locator('.origin').first())
+    const o = await p.evaluate(() => ({ panel: !document.getElementById('firstrun') || document.getElementById('firstrun').hidden, head: document.getElementById('story-title')?.textContent, n: document.querySelectorAll('#story .story-line').length,
+      kinds: [...document.querySelectorAll('#story .story-kind')].map(k => k.textContent) }))
+    check(`firstrun ${size}: after the first pass the panel goes, and the story reads each cited sentence with what it became`, o.panel && o.head === 'Your first plan is ready' && o.n === 3 && o.kinds.join('|') === 'Commitment · This week|This week’s goal|This month’s goal', JSON.stringify(o))
+    await t.shot(p, `firstrun-${size}-3-story`)
+    await tap(p, size, p.locator('#story [data-act="story-line"]').first())
     await p.waitForSelector('#reader:not([hidden]) li.cited', { timeout: 5000 }).catch(() => {})
     check(`firstrun ${size}: a sentence opens its evidence, its line marked in the reader`, await p.locator('#reader li.cited').count() >= 1)
     await p.context().close()
@@ -76,10 +75,10 @@ export default async function (t) {
     await tap(p, size, p.locator('#firstrun [data-act="sample"]'))
     await p.waitForFunction(() => window.__zb.here().includes('p:~sample'), null, { timeout: 8000 }).catch(() => {})
     await t.settle(p)
-    const s = await p.evaluate(() => ({ here: window.__zb.here(), head: document.querySelector('.origin-head')?.textContent, n: document.querySelectorAll('.origin').length }))
-    check(`sample ${size}: Explore a sample meeting goes into it and lays its sentences beside its cards, saying it was made ahead of time`, s.here.includes('p:~sample') && /ahead of time/.test(s.head ?? '') && s.n >= 2, JSON.stringify(s))
-    await t.shot(p, `sample-${size}-1-origins`)
-    await p.locator('[data-act="origins-done"]').click().catch(() => {})
+    const s = await p.evaluate(() => ({ here: window.__zb.here(), head: document.getElementById('story')?.textContent, n: document.querySelectorAll('#story .story-line').length }))
+    check(`sample ${size}: Explore a sample meeting goes into it and tells what its sentences became, saying it was made ahead of time`, s.here.includes('p:~sample') && /ahead of time/.test(s.head ?? '') && s.n >= 2, JSON.stringify(s))
+    await t.shot(p, `sample-${size}-1-story`)
+    await p.locator('[data-act="story-close"]').click().catch(() => {})
     await sheet(p, size)
     const note = await p.locator('#details .sample-note').innerText().catch(() => '')
     check(`sample ${size}: its Details say it is a sample and that nothing in it is saved`, /sample/i.test(note) && /saved/i.test(note), note)
