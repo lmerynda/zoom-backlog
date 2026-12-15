@@ -13,7 +13,7 @@ import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, 
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
-import type { Evidence, ProductId, Quarter } from './core/types.ts'
+import type { Evidence, Horizon, ProductId, Quarter } from './core/types.ts'
 import { horizonName, isQuarter } from './core/horizon.ts'
 import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
 import { NO_ATLAS, sharedPrefix, shortTitle, type Atlas } from './zoom/atlas.ts'
@@ -3374,9 +3374,8 @@ export class Renderer {
     const area: [number, number, number, number] = side ? [right + pad, y + band + pad, x + w - right - 2 * pad, y + h - (y + band) - 2 * pad] : [x + pad, bottom + pad, w - 2 * pad, Math.max(y + h - pad, floor) - bottom - pad]
     const cols = side ? 1 : Math.max(1, Math.floor((area[2] + pad) / (E.col + pad)))
     const colW = side ? area[2] : (area[2] - (cols - 1) * pad) / cols
-    if (area[3] < headH + rowH || colW < E.col * 0.8) return
     const vis = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= this.cam.w && r[1] + r[3] <= this.cam.h
-    if (!vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) return
+    if (area[3] < headH + rowH || colW < E.col * 0.8 || !vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) { this.elsewhereInBand(P, groups, [x, y, w, band]); return }
     const g = this.lines, a = this.settle(1)
     // A hairline sets the group apart from the cards: beside them a rule down, under them a rule across.
     if (side) g.moveTo(area[0] - pad / 2, area[1]).lineTo(area[0] - pad / 2, area[1] + area[3]); else g.moveTo(area[0], area[1] - pad / 2).lineTo(area[0] + area[2], area[1] - pad / 2)
@@ -3406,6 +3405,28 @@ export class Renderer {
       cy = col ? rowY + rowH : rowY
     }
     if (shown < n && cy + E.meta * 1.2 <= room) this.text(P, 'emore', `and ${n - shown} more in Details`, { k: 1, x: area[0], y: cy, lx: 0, ly: 0, size: E.meta, color: COLORS.dim, wrap: area[2], whole: true, alpha: 1 })
+  }
+
+  /**
+   * Where an open epic's body has no room on the map for the rest of it (drawElsewhere; 200%: three items across fill
+   * its landing), its band names it under its count, a line a horizon: that horizon's icon, "This month · Document
+   * passkeys", each a click to that horizon's card of the epic. The foot's "This month 1" no longer stands for an item
+   * the map never names (Astra 6.3 review 5, flaw 9). Only where the band holds the line under its words, on the map.
+   */
+  private elsewhereInBand(P: number, groups: { s: { node: string; horizon: Horizon }; items: number[] }[], [x, y, w, band]: [number, number, number, number]) {
+    const E = ELSEWHERE, size = E.meta, lineH = size * 1.3, pad = 12
+    // Under the band's words, at their left edge.
+    let under = y, left = Infinity
+    for (const [t, n] of this.labelNode) if (n === P && t.visible && t.alpha > 0.5) { const b = t.getBounds(); if (b.y < y + band) { under = Math.max(under, b.y + b.height); left = Math.min(left, b.x) } }
+    const x0 = Math.max(left === Infinity ? x + pad : left, 8), x1 = Math.min(x + w - pad, this.cam.w - 8), top = under + 4
+    if (top + lineH * groups.length > Math.min(y + band - 2, this.cam.h) || top < 0 || x1 - x0 < E.col * 0.8) return
+    groups.forEach(({ s, items }, k) => {
+      const tone = COLORS[horizonTone(s.horizon)], ly = top + k * lineH, lead = size * (ICON + ICON_GAP)
+      const names = items.map(c => this.data[c].title).join(', ')
+      this.icon(P, `ebicon${s.horizon}`, (isQuarter(s.horizon) ? 'quarter' : s.horizon) as Glyph, iconColor(tone), { k: 1, x: x0, y: ly, lx: 0, ly: (size * 1.2 - size * ICON) / 2, size: size * ICON, alpha: 1 })
+      this.text(P, 'eband', `${horizonName(s.horizon)} · ${names}`, { k: 1, x: x0 + lead, y: ly, lx: 0, ly: 0, size, color: iconColor(tone), bold: true, wrap: x1 - x0 - lead, maxLines: 1, whole: false, alpha: 1, slot: s.horizon })
+      this.spreadHits.push({ r: [x0, ly, x1 - x0, lineH], node: s.node })
+    })
   }
 
   /** The epics whose trajectory the last frame drew, and whether it was brightened, for the browser test (__zbTrails). */

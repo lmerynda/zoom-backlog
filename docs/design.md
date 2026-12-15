@@ -235,7 +235,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    also sit in other horizons shows the whole epic (Astra 6.3 review 3, rank 9): beside or under its cards, in its body's
    spare room, the rest of it grouped by horizon in time order under that horizon's icon and name ("This month · 1"), each
    item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere); where
-   the body has no room for it at 15 px (a phone, 200%), the foot's horizons say it. A closed epic whose name has stopped
+   the body has no room for it at 15 px (a phone, 200%), its band names it under its count, a line a horizon ("This month
+   · Document passkeys", a click to that horizon's card of it; `elsewhereInBand`), so no commitment of the epic is only a
+   number at its landing (Astra 6.3 review 5, flaw 9). A closed epic whose name has stopped
    growing at the type scale lists its items under its summary, and a closed item says its summary: a card changes what
    it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
