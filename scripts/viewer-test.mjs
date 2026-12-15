@@ -3261,6 +3261,14 @@ try {
       return p
     }
     const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    // K9 and K5 Mark done "Stop the white flash…" from This week's landing. The opening walk leaves it in This month and
+    // only Round five moves it back, so a part rerun alone (LEGACY_ONLY) puts it in This week itself, as the groomer would.
+    const darkInWeek7 = async () => {
+      const it = (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash')
+      if (it.horizon !== 'week') await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r7-week', reason: 'Test: back to This week', ops: [{ op: 'item.update', id: 'dark-flash', before: { horizon: it.horizon }, after: { horizon: 'week' } }] }) })
+      const now = (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash')
+      check('R7 premise: "Stop the white flash…" is open in This week', now.horizon === 'week' && now.status === 'open', `${now.horizon} ${now.status}`)
+    }
     const at7 = async (p, id) => {
       const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
       return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r, box }
@@ -3366,6 +3374,7 @@ try {
     // K9: Ctrl+Z and Ctrl+Shift+Z of a Mark done fold into the change's own log row, and focus goes to that row's button
     // (Redo after an undo, Undo after a redo), scrolled into view.
     {
+      await darkInWeek7()
       const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:dark-flash')
       const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
       await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
@@ -3427,6 +3436,7 @@ try {
 
     // K5: Ctrl+Z of a Mark done made from the ?in=h:harbor:week landing comes back to that very framing, This week the place.
     for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      await darkInWeek7()
       const p = await open7(vp, '?in=h:harbor:week&at=i:dark-flash')
       const view = () => p.evaluate(() => ({ ...window.__zb.view(), week: window.__zb.cardRect('h:harbor:week').map(Math.round), here: window.__zb.here().at(-1) }))
       const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
@@ -3435,7 +3445,7 @@ try {
       await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
       const v1 = await view()
       await p.screenshot({ path: `${SHOTS}/R7-K5-${vp.width}-undone.png` })
-      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v1.here}`)
+      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v0.here} then ${v1.here}`)
       await p.context().close()
     }
 
