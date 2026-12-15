@@ -13,7 +13,7 @@ import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, 
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
-import type { Evidence, ProductId, Quarter } from './core/types.ts'
+import type { Evidence, Horizon, ProductId, Quarter } from './core/types.ts'
 import { horizonName, isQuarter } from './core/horizon.ts'
 import { axisMarks, DESK_WIDE_W } from './zoom/timeline.ts'
 import { NO_ATLAS, sharedPrefix, shortTitle, type Atlas } from './zoom/atlas.ts'
@@ -40,6 +40,8 @@ const faceOf = (f: Face): FaceName => (f === true ? 'bold' : f === false ? 'regu
 const BITMAP: Record<FaceName, string> = { regular: 'BL-Regular', bold: 'BL-Bold', serif: 'BL-Serif', mono: 'BL-Mono' }
 
 const OPEN_A = 105, OPEN_B = 165
+/** A neighbour product with less than this share of its width, and fewer CSS px, on the map is a sliver (sliver). */
+const SLIVER_SHARE = 0.35, SLIVER_PX = 280
 /**
  * A desktop product's open band (leadBand), in its timeline's units: its padding, name, tally, the gap under a line, its
  * vision, the air before its plans, a plan's label and its goal. model.ts DESK_BAND_UNITS is the height they need.
@@ -448,7 +450,7 @@ export class Renderer {
    * "Atlas Identity", Astra 6.3 review 4, flaw 10), the same at every zoom; the page around the map (breadcrumb, Details,
    * search) keeps the whole name. Every other card's title as it is.
    */
-  private mapName(i: number): string {
+  mapName(i: number): string {
     const d = this.data[i]
     return d.kind === 'product' && this.prefix && d.title.startsWith(this.prefix) ? d.title.slice(this.prefix.length) : d.title
   }
@@ -699,6 +701,18 @@ export class Renderer {
     return Math.min(1, ...this.peers(i).map(q => this.productOpen(q)))
   }
 
+  /**
+   * Whether product i is a neighbour the map's side cuts to a sliver: off the place's line, under SLIVER_SHARE of its
+   * width and under SLIVER_PX on the map. At rest it keeps its closed face, its name pinned in the part that shows as a
+   * sign at that edge, never its band and columns cut to fragments (Astra 6.3 review 5, rank 13: at 1440 Payments' landing
+   * drew 142 px of Identity, a 136 px band round its name alone).
+   */
+  private sliver(i: number): boolean {
+    if (this.data[i]?.kind !== 'product' || this.placeLine().includes(i)) return false
+    const [x, , w] = this.screenRect(i), seen = Math.min(x + w, this.cam.w) - Math.max(x, 0)
+    return seen > 0 && seen < w * SLIVER_SHARE && seen < SLIVER_PX
+  }
+
   /** The products on screen drawn the size of product i (within a pixel), it included; none for one holding the place. */
   private peers(i: number): number[] {
     if (this.peerStamp !== this.frameNo) {
@@ -860,12 +874,25 @@ export class Renderer {
     this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : iconColor(tone), { ...at1, x: x0, y: lineA + (C.name * 1.2 - C.name * ICON) / 2, size: C.name * ICON })
     this.text(i, 'hfoot', tallyNote, { ...at1, x: x1, y: lineA + (C.name - C.meta) * 0.8, size: C.meta, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, right: true, wrap: tw + 4 })
     let end = lineA + C.name * 1.2
-    // What the product is for under its name, where the band's part on the map holds it. Its plans are not repeated here:
-    // its columns' bands say them, under their names, once this band no longer does (header's `stated`).
+    // What the product is for under its name, where the band's part on the map holds it.
     const lineB = end + C.gap
     if (lineB + C.goal * 1.2 + C.pad <= bottom) {
       this.text(i, 'hvision', d.lead!.vision, { ...at1, x: x0, y: lineB, size: C.goal, color: COLORS.body, wrap: x1 - x0, whole: true })
       if (this.shows(i, 'hvision')) end = lineB + C.goal * 1.2
+    }
+    // Then its week and month plans side by side, where the band's part on the map holds them whole (1440 Identity, a wheel
+    // step in from its landing: the folded line sat over 120 px of empty band, Astra 6.3 review 5, flaw 8); its columns'
+    // bands then leave them unsaid (header's `stated`), else say them under their names.
+    const plans = d.lead!.plans, lineC = end + C.gap * 2, colGap = 28, colW = (x1 - x0 - colGap * (plans.length - 1)) / Math.max(1, plans.length)
+    const goalLines = plans.map(p => Math.min(2, this.fitsLines(p.goal, C.goal, colW)))
+    if (plans.length && this.shows(i, 'hvision') && lineC + C.goal * 1.2 * (1 + Math.max(...goalLines)) + C.gap + C.pad <= bottom) {
+      plans.forEach((p, k) => {
+        const lx = x0 + k * (colW + colGap), label = horizonName(p.horizon), lw = (this.width(label, true) * C.goal) / FONT_PX + 10
+        this.text(i, `hplan${k}`, label, { ...at1, x: lx, y: lineC, size: C.goal, bold: true, color: COLORS[p.horizon], wrap: colW, maxLines: 1, whole: true })
+        this.text(i, `hwhen${k}`, p.when, { ...at1, x: lx + lw, y: lineC + 1, size: C.meta, face: 'mono', color: p.ended ? staleColor : COLORS.dim, wrap: colW - lw, maxLines: 1, whole: true })
+        this.text(i, `hgoal${k}`, p.goal, { ...at1, x: lx, y: lineC + C.goal * 1.2 + C.gap / 2, size: C.goal, color: p.ended ? COLORS.body : COLORS.title, wrap: colW, maxLines: 2, whole: true })
+      })
+      if (this.shows(i, 'hgoal0')) end = lineC + C.goal * 1.2 * (1 + Math.max(...goalLines)) + C.gap / 2
     }
     // Painted to its words; where that leaves under COMPACT.slack px of band, to the band's foot (no sliver of band).
     const stop = bottom - (end + C.pad) < C.slack ? frame.y + hh * o.k : end + C.pad
@@ -1040,6 +1067,7 @@ export class Renderer {
     // A card holding the place is drawn open at rest whenever its inside is drawn at all: the place is shown in it, never
     // under its closed face (Harbor's over Later at 320).
     if (this.place > 0 && i !== this.place && this.tree.isAncestor(i, this.place)) return v > 0.02 ? 1 : 0
+    if (this.sliver(i)) return 0
     return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && this.bandNamed(i) && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
   }
 
@@ -3347,9 +3375,8 @@ export class Renderer {
     const area: [number, number, number, number] = side ? [right + pad, y + band + pad, x + w - right - 2 * pad, y + h - (y + band) - 2 * pad] : [x + pad, bottom + pad, w - 2 * pad, Math.max(y + h - pad, floor) - bottom - pad]
     const cols = side ? 1 : Math.max(1, Math.floor((area[2] + pad) / (E.col + pad)))
     const colW = side ? area[2] : (area[2] - (cols - 1) * pad) / cols
-    if (area[3] < headH + rowH || colW < E.col * 0.8) return
     const vis = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= this.cam.w && r[1] + r[3] <= this.cam.h
-    if (!vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) return
+    if (area[3] < headH + rowH || colW < E.col * 0.8 || !vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) { this.elsewhereInBand(P, groups, [x, y, w, band]); return }
     const g = this.lines, a = this.settle(1)
     // A hairline sets the group apart from the cards: beside them a rule down, under them a rule across.
     if (side) g.moveTo(area[0] - pad / 2, area[1]).lineTo(area[0] - pad / 2, area[1] + area[3]); else g.moveTo(area[0], area[1] - pad / 2).lineTo(area[0] + area[2], area[1] - pad / 2)
@@ -3379,6 +3406,28 @@ export class Renderer {
       cy = col ? rowY + rowH : rowY
     }
     if (shown < n && cy + E.meta * 1.2 <= room) this.text(P, 'emore', `and ${n - shown} more in Details`, { k: 1, x: area[0], y: cy, lx: 0, ly: 0, size: E.meta, color: COLORS.dim, wrap: area[2], whole: true, alpha: 1 })
+  }
+
+  /**
+   * Where an open epic's body has no room on the map for the rest of it (drawElsewhere; 200%: three items across fill
+   * its landing), its band names it under its count, a line a horizon: that horizon's icon, "This month · Document
+   * passkeys", each a click to that horizon's card of the epic. The foot's "This month 1" no longer stands for an item
+   * the map never names (Astra 6.3 review 5, flaw 9). Only where the band holds the line under its words, on the map.
+   */
+  private elsewhereInBand(P: number, groups: { s: { node: string; horizon: Horizon }; items: number[] }[], [x, y, w, band]: [number, number, number, number]) {
+    const E = ELSEWHERE, size = E.meta, lineH = size * 1.3, pad = 12
+    // Under the band's words, at their left edge.
+    let under = y, left = Infinity
+    for (const [t, n] of this.labelNode) if (n === P && t.visible && t.alpha > 0.5) { const b = t.getBounds(); if (b.y < y + band) { under = Math.max(under, b.y + b.height); left = Math.min(left, b.x) } }
+    const x0 = Math.max(left === Infinity ? x + pad : left, 8), x1 = Math.min(x + w - pad, this.cam.w - 8), top = under + 4
+    if (top + lineH * groups.length > Math.min(y + band - 2, this.cam.h) || top < 0 || x1 - x0 < E.col * 0.8) return
+    groups.forEach(({ s, items }, k) => {
+      const tone = COLORS[horizonTone(s.horizon)], ly = top + k * lineH, lead = size * (ICON + ICON_GAP)
+      const names = items.map(c => this.data[c].title).join(', ')
+      this.icon(P, `ebicon${s.horizon}`, (isQuarter(s.horizon) ? 'quarter' : s.horizon) as Glyph, iconColor(tone), { k: 1, x: x0, y: ly, lx: 0, ly: (size * 1.2 - size * ICON) / 2, size: size * ICON, alpha: 1 })
+      this.text(P, 'eband', `${horizonName(s.horizon)} · ${names}`, { k: 1, x: x0 + lead, y: ly, lx: 0, ly: 0, size, color: iconColor(tone), bold: true, wrap: x1 - x0 - lead, maxLines: 1, whole: false, alpha: 1, slot: s.horizon })
+      this.spreadHits.push({ r: [x0, ly, x1 - x0, lineH], node: s.node })
+    })
   }
 
   /** The epics whose trajectory the last frame drew, and whether it was brightened, for the browser test (__zbTrails). */

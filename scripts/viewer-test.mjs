@@ -3302,8 +3302,9 @@ try {
       check('R7 K1 phone 390: four pinches in stop at the ceiling with cards named on the stage', deep / fit < 40 && names >= 1, `zoom ${fit.toFixed(2)} to ${deep.toFixed(2)}, ${names} names`)
       for (let k = 0; k < 6; k++) await pinch7(p, cdp, 195, 420, 180, 20)
       await p.waitForTimeout(900); await rest7(p)
-      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join() }))
-      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit', Math.abs(out.z / fit - 1) < 0.01 && out.here === '', `fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
+      // Or on its Overview, every team whole, where that is nearer: Fit then offers Read teams (Astra 6.3 review 5, flaw 6).
+      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join(), fit: document.getElementById('zoom-fit')?.textContent }))
+      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit or its Overview', out.here === '' && (Math.abs(out.z / fit - 1) < 0.01 || (out.z < fit && out.fit === 'Read teams')),`fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
       await p.context().close()
     }
 

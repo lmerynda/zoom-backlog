@@ -17,6 +17,8 @@ import { h, type Ctx } from './dom.ts'
 export class BriefBand {
   readonly el = h('section', { id: 'brief-band', 'aria-label': 'Weekly brief', hidden: true })
   private shownKey = ''
+  /** The item the brief recommends finishing, and its title, while it recommends one (ui/overview.ts names its team). */
+  lead: { target: string; title: string } | null = null
   private ctx: Ctx
   constructor(stage: HTMLElement, ctx: Ctx) {
     this.ctx = ctx
@@ -52,6 +54,7 @@ export class BriefBand {
     const date = today(), mine = bl.products.filter(p => !isSample(p.id))
     const b = brief(mine, bl.states, bl.deps, date, visitSince())
     const compact = matchMedia(ZOOMED).matches
+    this.lead = b.follow ? { target: b.follow.target, title: b.follow.title } : null
     const key = JSON.stringify([b, date, populationShown(), compact])
     this.el.classList.toggle('compact', compact)
     if (key !== this.shownKey) {

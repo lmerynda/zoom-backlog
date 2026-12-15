@@ -207,8 +207,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
    ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. Once a wheel
    step takes its name's line past the map's top, the band folds to a compact line at the top of the part that shows
-   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, painted only
-   to them, its rule under them; the Now columns then say their own goals, so no step shows a vacant band. A band's
+   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, then its
+   week and month plans where the part that shows holds them whole, painted only to them, its rule under them; the Now
+   columns say their own goals only where the band does not, so no step shows a vacant band. A band's
    progress rule is never over 4 px thick at any zoom, and the axis's years and "Now" sit between the product's band and
    the axis rule, smaller where that strip is short, never across the rule. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
@@ -224,18 +225,27 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    line ends with a hyphen ("Reconci-" over "liation"), never cut with "…"; only a word of twelve letters or more
    (`BREAK_LETTERS`): a shorter one is never broken, its name stepping down a size to hold it whole (Astra 6.3 review 3,
    flaw 12: "everyw-here"). Each column is as tall as its own cards (an empty one a card's room). A
-   column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
+   column's band is 80 of its units: its name at 26, its goal at 22. A column landed on a short map that is no phone
+   (200%) draws its band at most 120 px deep, its cards right under it: a column of one epic drew a 202 px band round a
+   24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8). Every column opens by its cards' width on screen,
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
    at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,
-   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
+   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. A neighbour
+   product the map's side cuts to a sliver (under 35% of its width and 280 px on the map) stays a closed face at
+   rest, its name pinned in the part that shows, a sign at that edge, never its band and columns cut to fragments
+   (Astra 6.3 review 5, rank 13: Payments' landing drew 142 px of Identity, a 136 px band round its name alone). The
+   folded band (`compactLead`) says the week and month plans side by side under the vision where the band's part on
+   the map holds them, so a wheel step in from the landing never leaves a broad empty band (flaw 8). The product's
    sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items
    also sit in other horizons shows the whole epic (Astra 6.3 review 3, rank 9): beside or under its cards, in its body's
    spare room, the rest of it grouped by horizon in time order under that horizon's icon and name ("This month · 1"), each
    item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere); where
-   the body has no room for it at 15 px (a phone, 200%), the foot's horizons say it. A closed epic whose name has stopped
+   the body has no room for it at 15 px (a phone, 200%), its band names it under its count, a line a horizon ("This month
+   · Document passkeys", a click to that horizon's card of it; `elsewhereInBand`), so no commitment of the epic is only a
+   number at its landing (Astra 6.3 review 5, flaw 9). A closed epic whose name has stopped
    growing at the type scale lists its items under its summary, and a closed item says its summary: a card changes what
    it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
@@ -679,7 +689,13 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
   grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
   toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
-  map is ever under it.
+  map is ever under it. On a portfolio read by width (a phone, 200%: the cards at the size their names read at, top
+  first) Fit is two deliberately different acts (Astra 6.3 review 5, flaw 6, proposal I): **Overview**, every product
+  whole as small named faces (the brief's band stands aside), and from there **Read teams**, back to reading size; a pinch or wheel out
+  past the portfolio's fit rests on the Overview where it is nearer (`ui/overview.ts`). At 200%, while products lie
+  below the map's foot, a marker at that edge names them ("Warehouse Ops (Design slotting) and 4 more below"): the
+  brief's recommended team first, lit, its mark beside the others', and a tap moves the portfolio down, at the same
+  zoom, until that team's row stands where the first row stood.
 - Short or narrow screens (phones, 200% zoom, below 600 px tall): no minimap, and the breadcrumbs keep the last two
   names on one line, a long one ending in "…", and fold the rest into "…". The map's fits leave out a dock laid over
   the whole map (a phone's full or dragged sheet, a 200% pane: `dockOverMap`).

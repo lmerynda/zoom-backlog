@@ -52,6 +52,7 @@ import { rowOpenNow, setRowOpen } from './ui/brief.ts'
 import type { Aggregate } from './brief.ts'
 import { DESK } from './ui/desk.ts'
 import { BriefBand } from './ui/briefband.ts'
+import { fitWords, MoreBelow, type Below } from './ui/overview.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
 import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteRelease, noteUndid, reviseRelease, say, undoNotice } from './ui/undonote.ts'
@@ -115,6 +116,8 @@ interface Aim {
 }
 /** Where a finger came down on a phone's pages (pageStart): the pages, the one the view was on, the place and the view's centre (world). */
 type PageStart = { pages: Page[]; from: Page; place: number; x: number; y: number }
+/** The deepest a column's band lands, CSS px, on a short map that is no phone (landing). */
+const COLUMN_BAND_MAX_PX = 120
 /** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
 const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
@@ -170,6 +173,7 @@ class App implements Ctx {
   private itemPage!: ItemPage
   /** The desktop portfolio's head: the weekly brief over the map (ui/briefband.ts). */
   private briefBand!: BriefBand
+  private below!: MoreBelow
   /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
   private teach!: Teacher
   /** Two roadmaps under one calendar, over the map (ui/compare.ts). */
@@ -326,6 +330,7 @@ class App implements Ctx {
       },
     })
     this.briefBand = new BriefBand(this.stageEl, this)
+    this.below = new MoreBelow(this.stageEl, id => this.showRow(id))
     this.search = new SearchBox(this.searchHost())
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
     Object.assign(canvas, { tabIndex: 0 })
@@ -1767,7 +1772,7 @@ class App implements Ctx {
     setPopulation(kind)
     if (on && !inspectorShown()) toggleInspector()
     this.refreshPanels()
-    this.briefBand.update(this.where().length === 1)
+    this.briefBand.update(this.bandHere())
     if (on) this.details.querySelector<HTMLElement>('.population-item')?.focus({ preventScroll: true })
   }
 
@@ -1779,7 +1784,7 @@ class App implements Ctx {
     renderDetails(this.details, this, shown)
     // The desktop's dock shows by itself for a card deeper than a product (ui/inspector.ts).
     inspectorFor(shown)
-    this.briefBand.update(this.where().length === 1)
+    this.briefBand.update(this.bandHere())
     // A phone's Plan reads the same card (ui/plan.ts), so it and the map never disagree.
     renderPlan($('plan'), this, shown)
     // An open reader names each card a line supports as it is now (a live rename, move or undo), its words untouched.
@@ -1877,14 +1882,17 @@ class App implements Ctx {
     // the open sheet's top row, beside the tabs and Map, it keeps to "Fit".
     if (this.world) {
       const fit = $('zoom-fit'), product = !!this.fitTarget(), home = document.documentElement.dataset.zoom
-      const words = home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      // On a portfolio read by width it is two deliberately different acts (fitWords): Overview, every product whole, and
+      // from there Read teams, back to the cards at the size they read at.
+      const turn = product || this.where().length > 1 ? null : this.overviewView()
+      const said = turn ? fitWords(this.viewAt(turn)) : null
+      const words = said ? said.words : home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
       // Never "show" in its name: voice control and getByRole('button', { name: 'Show' }) took it for a notice's Show.
-      const say = `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
+      const say = said ? said.say : `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
       // Where it would do nothing (the whole portfolio shown, nothing selected) it is off, as Back is (council R23 O7).
-      const v = this.portfolioView(), now = this.view()
-      ;(fit as HTMLButtonElement).disabled = !product && !now.selected && Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
+      ;(fit as HTMLButtonElement).disabled = !turn && !product && !this.view().selected && this.viewAt(this.portfolioView())
     }
   }
 
@@ -1893,7 +1901,7 @@ class App implements Ctx {
     const path = this.where().join(',')
     if (path !== this.herePath) {
       this.herePath = path
-      this.briefBand.update(this.where().length === 1)
+      this.briefBand.update(this.bandHere())
       const at = this.where(), last = r.data[at.at(-1)!]
       this.teach.placed(at.length - 1)
       if (last?.kind === 'item' && last.quotes.length) this.teach.opened()
@@ -1912,6 +1920,11 @@ class App implements Ctx {
     const here = this.where().at(-1) ?? 0, t = r.tree
     showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
+    this.below.show(this.belowNow())
+    if (this.cam.settled) {
+      const ov = this.where().length === 1 ? this.overviewView() : null, on = !!ov && this.viewAt(ov)
+      if (on !== this.overviewShown) { this.overviewShown = on; this.briefBand.update(this.bandHere()) }
+    }
     const pid = this.productHere()
     this.firstRun.show(pid && !this.deck?.active ? this.backlog.states.get(pid) ?? null : null)
     this.story.keep(pid)
@@ -2062,6 +2075,31 @@ class App implements Ctx {
   }
 
   /**
+   * Where the portfolio is read by width (200%, a phone), its overview: every product whole on the map, as small
+   * named faces (Astra 6.3 review 5, flaw 6 and proposal I: Fit all was off on a home that showed eight of thirteen);
+   * null where the portfolio's fit already shows it whole.
+   */
+  private overviewView(): [number, number, number] | null {
+    // The whole map: the brief stands aside while the overview shows (bandHere), so a 200% overview's cards are 100 px
+    // across with every name, not 70 px under the band with three names left out.
+    return this.grid.byWidth ? portfolioZoom(this.rectOf(0), this.stage(), false) : null
+  }
+
+  /** Whether the view rests on the overview (afterDraw). */
+  private overviewShown = false
+
+  /** Whether the brief's band shows: at the portfolio, unless the view rests on its overview. */
+  private bandHere(): boolean {
+    return this.where().length === 1 && !this.overviewShown
+  }
+
+  /** Whether the view rests on frame `v`: the same zoom, and within 2 px of it. */
+  private viewAt(v: [number, number, number]): boolean {
+    const now = this.view()
+    return Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
+  }
+
+  /**
    * Home: the whole portfolio, nothing selected (Fit, Up from a product, the Portfolio crumb). A step up like any other:
    * the current entry moves up with it, Back is spent there and Forward comes down again (Places.climbed); `climb` false
    * where the caller has said so already (goUp).
@@ -2070,6 +2108,56 @@ class App implements Ctx {
     if (climb && this.where().length > 1) this.places.climbed(this.view())
     this.upTo = 0
     this.fitAll(false)
+    this.select(null)
+  }
+
+  /**
+   * A zoom gesture at the portfolio come to rest out past its fit (`fit`, the flat build's zoom) and nearer its overview's
+   * zoom: the view rests on the overview, so a pinch out from a portfolio read by width shows every product.
+   */
+  private outPastFit(fit: number): boolean {
+    const whole = this.overviewView()
+    if (!whole || this.cam.z >= Math.sqrt(whole[2] * fit)) return false
+    this.overview()
+    return true
+  }
+
+  /**
+   * The teams whose cards lie mostly below the map's foot on a 200% portfolio read by width (ui/overview.ts MoreBelow);
+   * none elsewhere. Null while the view moves: the marker keeps what it says until the view rests.
+   */
+  private belowNow(): Below[] | null {
+    const r = this.renderer, t = r.tree
+    if (!t || !this.world || !this.grid.byWidth || this.where().length > 1 || !matchMedia(ZOOMED).matches || inHistory()) return []
+    if (!this.cam.settled) return null
+    const clear = this.stage().clear, foot = clear.length ? Math.max(...clear.map(a => a[1] + a[3])) : this.cam.h
+    const lead = this.briefBand.lead, at = lead ? t.byId.get(lead.target) : undefined, leadP = at != null ? this.chain(at)[1] : -1
+    return t.children[0].flatMap(c => {
+      const [, y, , hh] = r.screenRect(c), pid = r.data[c].productId
+      return y + hh / 2 > foot ? [{ id: r.data[c].id, name: r.mapName(c), mark: Math.max(0, this.backlog.products.findIndex(p => p.id === pid)), lead: c === leadP ? lead!.title : null }] : []
+    })
+  }
+
+  /**
+   * The portfolio read by width moved down so product `id`'s row stands where its first row stands at home, or as far
+   * as its last row stays at the map's foot (ui/overview.ts MoreBelow). The zoom and the place stay.
+   */
+  private showRow(id: string) {
+    const t = this.backlog.tree, i = t.byId.get(id), first = t.children[0][0]
+    if (i == null || first == null) return
+    this.aimAt(0, () => {
+      const [x, y, z] = this.portfolioView(), [, py, , ph] = this.rectOf(0), clear = this.stage().clear
+      const foot = clear.length ? Math.max(...clear.map(a => a[1] + a[3])) : this.cam.h
+      const most = Math.max(y, py + ph - (foot - this.cam.h / 2) / z)
+      return [x, Math.min(y + this.rectOf(i)[1] - this.rectOf(first)[1], most), z]
+    })
+    this.select(null)
+  }
+
+  /** The portfolio's overview (overviewView), nothing selected; the place stays the portfolio. */
+  private overview() {
+    this.upTo = 0
+    this.aimAt(0, () => this.overviewView() ?? this.portfolioView())
     this.select(null)
   }
 
@@ -2177,7 +2265,9 @@ class App implements Ctx {
       const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
       if (t.nodes[i].cell && a && !matchMedia(PHONE).matches) {
         const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
-        const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
+        // Nor is its band ever over COLUMN_BAND_MAX_PX deep: its words stop growing at their cap, so across the map a column
+        // of one epic drew a 202 px band round a 24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8).
+        const zc = Math.min(shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8), COLUMN_BAND_MAX_PX / (headerShare(t, i) * card[3]))
         if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }
       }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
@@ -3218,7 +3308,7 @@ class App implements Ctx {
     const tall = this.renderer.tallAt(sx, sy)
     const line = this.chain(tall > 0 ? tall : ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
     const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
-    if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
+    if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; if (!this.outPastFit(fit)) this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
     const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
     // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
@@ -3254,6 +3344,7 @@ class App implements Ctx {
     const k = this.zoomPlace.indexOf(to.node), innerId = k >= 0 && k + 1 < this.zoomPlace.length ? this.backlog.data[this.zoomPlace[k + 1]].id : null
     const back = (node: number) => (innerId ? this.leftView(node, this.backlog.tree.byId.get(innerId) ?? -1) : null)
     if (to.node === 0) {
+      if (!inside && this.outPastFit(fit)) return true
       // The portfolio as the view left it; else, read by width (a dozen products two across), keeping the gesture's spot at its fit's zoom and x.
       this.ensureFor(0)
       const wy = this.cam.toWorld(sx, sy)[1]
@@ -3703,7 +3794,8 @@ class App implements Ctx {
 
   /** Fit: the whole product the view is in, then the whole portfolio; a step up, as Escape's (Places.climbed). */
   private fit() {
-    const p = this.fitTarget()
+    const p = this.fitTarget(), whole = this.where().length > 1 ? null : this.overviewView()
+    if (!p && whole && !this.viewAt(whole)) { this.overview(); return }
     if (!p) { this.home(); return }
     if (this.where().at(-1) !== p.node) this.places.climbed(this.view())
     this.flyToPlace(p.node, this.upAim(p.node), false)
