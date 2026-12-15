@@ -205,11 +205,6 @@ export function besideHeight(title: string, summary: string, quotes: number, blo
 export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
 
 /**
- * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
- * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
- * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
- */
-/**
  * Cards of one `size` in grid cells (column, row), `gap` apart and round them, each at its cell's own place: an empty cell
  * keeps its room (the portfolio's free slots), unlike gridPlace, which closes a row up.
  */
@@ -218,6 +213,11 @@ export function slotPlace(cells: [number, number][], [w, h]: [number, number], g
   return { pos: cells.flatMap(([c, r]) => [gap + c * (w + gap), gap + r * (h + gap)]), w: gap + cols * (w + gap), h: gap + rows * (h + gap) }
 }
 
+/**
+ * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
+ * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
+ * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
+ */
 export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
   const rows: number[] = [], xs: number[] = [], ends: number[] = []
   cells.forEach(([, r], k) => { rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
@@ -229,6 +229,23 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
   }
   const at = (n: number) => { let v = gap; for (let q = 0; q < n; q++) v += (rows[q] ?? 0) + gap; return v }
   return { pos: cells.flatMap(([, r], k) => [xs[k], at(r)]), w: Math.max(gap, ...ends.filter(e => e != null)), h: at(rows.length) }
+}
+
+/**
+ * Cells placed along their rows as gridPlace places them, but each card stacked right under the cards of the rows above
+ * that it lies below, `gap` under the lowest of them, not under its row's tallest card. So a short column leaves no gap
+ * under it: on a map read by width Later hangs under This week, not under the tallest column of the axis (390 Passkeys
+ * first drew 147 px of nothing between This week and Later).
+ */
+export function skylinePlace(cells: [number, number][], sizes: [number, number][], gap: number) {
+  const g = gridPlace(cells, sizes, gap), pos = g.pos.slice(), bottoms: number[] = []
+  const order = cells.map((_, k) => k).sort((a, b) => cells[a][1] - cells[b][1] || cells[a][0] - cells[b][0])
+  for (const k of order) {
+    const x0 = pos[k * 2], x1 = x0 + sizes[k][0]
+    pos[k * 2 + 1] = order.filter(q => cells[q][1] < cells[k][1] && pos[q * 2] < x1 && pos[q * 2] + sizes[q][0] > x0).reduce((y, q) => Math.max(y, bottoms[q] + gap), gap)
+    bottoms[k] = pos[k * 2 + 1] + sizes[k][1]
+  }
+  return { pos, w: g.w, h: Math.max(gap, ...bottoms.filter(b => b != null).map(b => b + gap)) }
 }
 
 /**
@@ -259,12 +276,13 @@ export const AXIS_STRIP = 48
 
 /**
  * Where fixed cells put their cards: a product's timeline as a block (blockPlace) or in its row with the strip over it,
- * anything else by gridPlace.
+ * each column stacked in its own lane (skylinePlace); anything else by gridPlace.
  */
 export function placeCells(cells: [number, number][], sizes: [number, number][], gap: number, timeline: TimelineShape | null) {
   if (timeline === 'block') return blockPlace(cells, sizes, gap, AXIS_STRIP)
-  const g = gridPlace(cells, sizes, gap)
-  if (!timeline || !cells.length) return g
+  if (!timeline) return gridPlace(cells, sizes, gap)
+  const g = skylinePlace(cells, sizes, gap)
+  if (!cells.length) return g
   return { pos: g.pos.map((v, k) => (k % 2 ? v + AXIS_STRIP : v)), w: g.w, h: g.h + AXIS_STRIP }
 }
 
