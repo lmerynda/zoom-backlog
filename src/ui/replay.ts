@@ -270,7 +270,8 @@ export class ReplayDeck {
     this.bar.replaceChildren(
       h('span', { class: 'replay-tag' }, h('span', { class: 'replay-clock', 'aria-hidden': 'true' }), this.rewind ? 'History · the week' : 'History'),
       h('b', { class: 'replay-title' }, r.title),
-      h('span', { class: 'replay-count', 'aria-live': 'polite' }, k === 0 ? `Before, ${n} ${n === 1 ? 'change' : 'changes'} to play` : `Change ${k} of ${n}`),
+      // A phone's bar drops the start's "Before," and "changes" (replay.css), never its way out (Astra 6.3 review 5, flaw 11).
+      h('span', { class: 'replay-count', 'aria-live': 'polite' }, ...(k === 0 ? [h('span', { class: 'count-long' }, 'Before, '), `${n} `, h('span', { class: 'count-long' }, n === 1 ? 'change ' : 'changes '), 'to play'] : [`Change ${k} of ${n}`])),
       h('button', { type: 'button', class: 'live-return', 'data-act': 'exit', 'aria-label': 'Return to live: leave history for the live roadmap', title: 'Return to the live roadmap (Esc)' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), 'Return to live'))
     this.bar.querySelector<HTMLButtonElement>('[data-act="exit"]')!.onclick = () => void this.exit()
     const evidence = c ? evidenceOf(c) : []
