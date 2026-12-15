@@ -4,7 +4,7 @@ import type { Item, ProductState } from '../src/core/types.ts'
 import { Deps, unlocks } from '../src/core/deps.ts'
 import { finishRequest, finishing, overrideReason } from '../src/core/finish.ts'
 import { opensOf } from '../src/core/opens.ts'
-import { stillTrue, unlockWords } from '../src/ui/unlock.ts'
+import { releaseWords, stillTrue, unlockWords } from '../src/ui/unlock.ts'
 import { opensWords } from '../src/ui/opens.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
@@ -52,14 +52,14 @@ describe('whether an item can be finished', () => {
     expect(f.kind).toBe('held')
     expect(f.kind === 'held' && titles(f.waitsOn)).toEqual(['Document passkeys'])
     expect(finishRequest(d, f, false)).toBeNull()
-    expect(finishRequest(d, f, true)?.reason).toBe('Marked "Pilot token exchange" done anyway, while it still waited on Document passkeys')
+    expect(finishRequest(d, f, true)?.reason).toBe('Recorded "Pilot token exchange" complete with open prerequisites: Document passkeys')
   })
 
   it('holds an item on an open prerequisite in another product, named with its product', () => {
     const { deps, d } = of(atlas({ status: 'done' }), 'idn', 'pilot')
     const f = finishing(deps, d)
     expect(f.kind === 'held' && titles(f.waitsOn)).toEqual(['Document ledger'])
-    expect(finishRequest(d, f, true)?.reason).toBe('Marked "Pilot token exchange" done anyway, while it still waited on Atlas Payments: Document ledger')
+    expect(finishRequest(d, f, true)?.reason).toBe('Recorded "Pilot token exchange" complete with open prerequisites: Atlas Payments: Document ledger')
   })
 
   it('names every open prerequisite of the override, its own product first as the item names them', () => {
@@ -110,7 +110,7 @@ describe('whether an item can be finished', () => {
   it('names many prerequisites as a list', () => {
     const { deps, d } = of([st('a', 'A', [item('a', 'x', { blockedBy: ['p1', 'p2', 'p10'] }), item('a', 'p1'), item('a', 'p2'), item('a', 'p10')])], 'a', 'x')
     const f = finishing(deps, d)
-    expect(f.kind === 'held' && overrideReason(d, f.waitsOn)).toBe('Marked "x" done anyway, while it still waited on p1, p2 and p10')
+    expect(f.kind === 'held' && overrideReason(d, f.waitsOn)).toBe('Recorded "x" complete with open prerequisites: p1, p2 and p10')
   })
 })
 
@@ -122,7 +122,12 @@ describe('what the views say once an item is marked done anyway', () => {
   }
   it('the unlock line names the release and the prerequisites still open, never the release alone', () => {
     const { was, now, after } = overridden()
-    expect(unlockWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done anyway: Document passkeys and Atlas Payments: Document ledger are still open.')
+    expect(unlockWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler is ready now. Pilot token exchange is recorded complete with open prerequisites: Document passkeys and Atlas Payments: Document ledger are still open.')
+  })
+  it('the Undo notice, which names the item and how it was recorded, says the release and what it went past without naming it again', () => {
+    const { was, now, after } = overridden()
+    expect(releaseWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler is ready now. Document passkeys and Atlas Payments: Document ledger are still open.')
+    expect(releaseWords([])).toBeNull()
   })
   it('the line stops being true once a prerequisite it names as open is finished', () => {
     const { was, now, after } = overridden()
@@ -133,8 +138,8 @@ describe('what the views say once an item is marked done anyway', () => {
   })
   it('What opens up? says it was marked done anyway, with one prerequisite as with two', () => {
     const { now } = overridden()
-    expect(opensWords(opensOf(now, now.find('idn', 'pilot')!))).toBe('Pilot token exchange was marked done anyway: Document passkeys and Document ledger (Atlas Payments) are still open. The change log keeps it as an exception. One commitment can start now, in Platform Core. Gate the scheduler (Platform Core) still waits on Roll out job scheduler (Platform Core) and Document passkeys.')
+    expect(opensWords(opensOf(now, now.find('idn', 'pilot')!))).toBe('Pilot token exchange is recorded complete with open prerequisites: Document passkeys and Document ledger (Atlas Payments) are still open. The change log keeps it as an exception. One commitment is ready now, in Platform Core. Gate the scheduler (Platform Core) still waits on Roll out job scheduler (Platform Core) and Document passkeys.')
     const one = new Deps(atlas({}, { status: 'done' }).map(s => (s.product.id === 'idn' ? { ...s, items: s.items.map(i => (i.id === 'pilot' ? { ...i, status: 'done' as const } : i)) } : s)))
-    expect(opensWords(opensOf(one, one.find('idn', 'pilot')!))).toMatch(/^Pilot token exchange was marked done anyway: Document passkeys is still open\./)
+    expect(opensWords(opensOf(one, one.find('idn', 'pilot')!))).toMatch(/^Pilot token exchange is recorded complete with open prerequisites: Document passkeys is still open\./)
   })
 })

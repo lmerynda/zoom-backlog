@@ -187,7 +187,7 @@ describe('one chronology and how the timing moved (Astra 6.3 review 4, proposal 
   it('says the timing changed when the later words stand and the log recorded them, and what the recorded reason cites', () => {
     const t = trailOf(state([login], [created('Q1 2027 from the roadmap offsite')]), login)
     expect(timingOf(t)).toEqual({ changed: true, head: 'The timing changed',
-      text: 'Q1 2027 at Roadmap offsite (20 Nov), then This week at Sprint planning (30 Nov). Recorded for This week. The groomer’s explanation refers to Q1 2027.' })
+      text: 'from Q1 2027 at Roadmap offsite (20 Nov) to This week at Sprint planning (30 Nov). Recorded for This week. The groomer’s explanation refers to Q1 2027.' })
   })
   it('says nothing more of a reason that cites the period it recorded, or none, and names your own note as yours', () => {
     expect(timingOf(trailOf(state([login], [created('Pulled into this week')]), login))!.text).toMatch(/Recorded for This week\.$/)
@@ -197,8 +197,8 @@ describe('one chronology and how the timing moved (Astra 6.3 review 4, proposal 
   it('calls it a difference, not a change, when the log records other than the latest words, and says where it is now', () => {
     const later = item('login', { ...login, horizon: 'later' })
     const t = trailOf(state([later], [created('Q1 2027 from the roadmap offsite', '2027-Q1')]), later)
-    expect(timingOf(t)).toEqual({ changed: false, head: 'The evidence and the log differ',
-      text: 'Q1 2027 at Roadmap offsite (20 Nov), then This week at Sprint planning (30 Nov). Recorded for Q1 2027. Now in Later.' })
+    expect(timingOf(t)).toEqual({ changed: false, head: 'The evidence and the log differ.',
+      text: 'Said for Q1 2027 at Roadmap offsite (20 Nov), then for This week at Sprint planning (30 Nov). Recorded for Q1 2027. Now in Later.' })
   })
   it('says a finished item is done rather than where it was', () => {
     const done = item('login', { ...login, status: 'done' })

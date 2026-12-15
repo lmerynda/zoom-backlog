@@ -2,7 +2,7 @@
 // 200%. Covers the weekly brief and its "Follow the dependency", ended plans, products keeping their slots through a
 // move and its Undo, and the header's main action. The page's clock is fixed from the fixture's week plan (it runs from
 // this Monday): on its last day it is current, the day after it has ended.
-const HEADLINE = 'Finish "Persist the unsent edit queue to disk" in Harbor Notes. Both near-term commitments waiting on it could start at once, in Harbor Notes.'
+const HEADLINE = 'Finish "Persist the unsent edit queue to disk" in Harbor Notes. Both near-term commitments waiting on it would become ready, in Harbor Notes.'
 
 export default async function (t) {
   /** Where the brief is read: a desktop's head band over the map (ui/briefband.ts), else Details (ui/brief.ts). */

@@ -133,7 +133,7 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    the product (Astra 6.3 review 3, proposal A, flaw 5): no lifetime progress bar and no outline (its band and frame come
    in as it opens), and under its name and goal at most two **status lines** (render.ts productStatus), its phrases by
    priority: what is blocked (saffron), what the best move frees ("Design slotting frees 3") or lets start here, by name where the line holds it
-   ("Pilot webhooks can start", else "1 could start"; mint, after a hollow ring: a release that waits on one thing; a named
+   ("Pilot webhooks would become ready", else "1 would become ready": a forecast, never a start that has happened; mint, after a hollow ring: a release that waits on one thing; a named
    phrase takes a line of its own rather than shrink to a count beside "2 blocked"), new material or an ended plan, then how much is
    done (dim). Each phrase takes its longest form that fits the line it lands on, else the next line, else is left out, so
    no two phrases ever share a place (13 products at 1440 drew "2 blocked" across "1 new source" on 129 x 81 px cards).
@@ -160,19 +160,23 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    4), is the **move** that lets the most commitments start at once: an open item waiting on nothing open, the
    commitments it alone holds, and every commitment waiting on it through any number of links, with each population
    stated as What opens up? states it ("Finish "Design slotting" in Atlas Warehouse Ops. Three of four near-term
-   commitments could start at once, in three products. Four later roadmap items are also affected."). Under it, quietly,
-   its **basis**: what it is ranked by and which of its commitments sit in plans whose window ended ("Ranked by the
-   near-term work it frees, not by value or urgency. Two of them sit in plans that ended 6 Dec: confirm they still
-   hold."). Moves rank by how many can start at once, then how many of those are This week, then how many wait in
+   commitments would become ready, in three products. Four later roadmap items are also affected."). Under it, quietly,
+   its **basis**: what it is ranked by and, by name, the move's own item and each of its commitments whose plan's window
+   ended (Astra 6.3 review 5, flaw 5: "which two?"): "Ranked by the near-term work it frees, not by value or urgency.
+   Timing needs confirmation: Design slotting itself, Automate pick lists and Harden cycle counts for APAC sit in plans
+   that ended 6 Dec." The forecast it leads to marks the same items "Timing needs confirmation · plan ended 6 Dec". A 200% window's
+   band, whose height is the map's, says it in one line ("Timing needs confirmation for three of these: plans that ended 6
+   Dec.") and leaves the names to that forecast. Moves rank by how many can start at once, then how many of those are This week, then how many wait in
    all. "Follow the dependency →" goes to that item on the map. Below it come at most six rows: the week's **risk**,
    whole and never a remainder after the moves ("11
-   This week items are blocked, in six products, and 17 This month items. They trace back to 18 items that can start
-   now."; the 11 is what the products' "N blocked" add up to), an aggregate that opens its population, never one of
+   This week items are blocked, in six products, and 17 This month items. They trace back to 18 items that wait on nothing
+   open."; the 11 is what the products' "N blocked" add up to), an aggregate that opens its population, never one of
    its items (review 3, flaw 11; `src/ui/population.ts`): every commitment it counts by team, where most is blocked This
    week first, each with its horizon and what it waits on and one click from its card (on a desktop the band's row opens
    it in the inspector beside the map, never over it, with Back to the products; in Details it opens in place under the
    row); then up to two more moves, each going to its card ('"Harden tokens" in Atlas Design System: one of five
-   near-term commitments could start at once.'), one line per horizon of ended plans, the groomer's changes since the
+   near-term commitments would become ready.'), one line per horizon of ended plans ("The This week plans in 12 products
+   ended 6 Dec, and each needs a new one."), the groomer's changes since the
    last visit, and material not yet groomed. Every one of those last three is an aggregate too and opens its population
    the same way, never a representative of it (review 4, flaw 8): every ended plan by horizon with its goal, each
    going to its horizon; the groomer's changes from the visit it names ("since your last visit (14 Dec, 08:41)"), a
@@ -289,9 +293,9 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   names its quarter outright, **Said** for that quarter; under one whose horizon is read out of relative words,
   **Interpreted** as This week, from “this sprint”, in a dashed tag; the log's rows are **Recorded**. Where the trail
   names more than one period, one plain account heads it (`timingOf`): "The timing changed" when each later word stands
-  and the log recorded the latest ("Q1 2027 at Roadmap offsite (20 Nov), then This week at Sprint planning (30 Nov).
-  Recorded for This week. The groomer's explanation refers to Q1 2027."), where the recorded reason itself names an older
-  period saying so; "The evidence and the log differ" when the log recorded other than the latest words; "Now in …",
+  and the log recorded the latest, read on as one sentence ("The timing changed from Q1 2027 at Roadmap offsite (20 Nov)
+  to This week at Sprint planning (30 Nov). Recorded for This week. The groomer's explanation refers to Q1 2027."), where the recorded reason itself names an older
+  period saying so; "The evidence and the log differ. Said for …, then for …" when the log recorded other than the latest words; "Now in …",
   "Now done" where the item has moved on since. Where they agree, nothing is said. What opens up? marks an
   interpretation under its item's quote the same way. A week or month column's Details shows its plan's quotes as a
   trail. **One date rule** (review 3, flaw 10; `src/core/horizon.ts` `today`, `localDay`): a meeting's date is a
@@ -363,11 +367,15 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
 - **The disappearing lock** (`src/ui/unlock.ts`): when a blocker is marked done (by you, the groomer or any client), a
   line in the blocker colour traces forward from it to each open item that waited on it; the lock on one with no other
   open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
-  quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
-  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
+  quiet line at the map's top says what became actionable ("Automate pick lists is ready now.", "… still waits on …")
+  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line. A completion you make here says its
+  release in its own Undo notice instead, under what was done and beside Undo and Show, for at least seven seconds: one
+  result surface, never a second notice that can lie over the first (Astra 6.3 review 5, rank 1, barrier 1: at 200% the
+  line covered Details' Undo). The map then only traces and opens the locks.
 - **What opens up?** (Astra 6.3 review 2, big idea I and proposal D, rank 4; `src/core/opens.ts`, `src/ui/opens.ts`):
   before acting, what finishing an item releases at once and what stays blocked, and why. Details gives an item that
-  open work waits on one line under its summary ("Finishing it makes three ready at once · 8 downstream", What opens
+  open work waits on one line under its summary ("If it is finished, three would become ready · 8 downstream"; once done "Done: three ready now"; one that waits
+  itself "Still waiting on two prerequisites; then one would become ready"), What opens
   up? →); O on a selected item does the same. The map recedes under a veil and never moves; the items concerned stand
   out of it as one composition, each a card with its team's mark and name, its own name and horizon: what the item still
   waits on above it (all of it required), the item with the sentence that justified it (one click opens the reader at
@@ -380,9 +388,10 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   prerequisites as what normally comes first, never "cannot be finished" above a way to finish it anyway; while Mark done
   anyway… asks, its question replaces the verdict as one bounded reading column (at most 620 px) with its two choices
   and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
-  wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
-  slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
-  here and Show on map, and Exit stays in the foot. Where the window cannot hold the item and its release together (a
+  wait, down to the work that releases it ("… still waits on Automate pick lists, which would become ready the moment
+  Design slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up
+  from here and Show on map, and Exit stays in the foot. Read again (a pick, Mark done, its Undo), the composition does
+  not rise in again: only the reason and the landing move, so a picked card stays where it was scrolled to. Where the window cannot hold the item and its release together (a
   phone, 200%), the composition is one column read in the order of the investigation (Astra 6.3 review 4, flaw 9):
   under the heading the item with its sentence and what it still waits on, then that work, then the release; the foot
   is only Mark done and Exit, the reason for a selected card opens under the card, and the one-sentence verdict closes
@@ -392,6 +401,11 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   away, back to the view, sheet and pane it was opened over: it is a route scene (`src/ui/stage.ts`), so entering it ends
   Follow blockers or history and folds a phone's sheet. A reader's Open on map or Show on map leaves the view to them.
   Reduced motion: nothing animates.
+- **Release vocabulary** (Astra 6.3 review 5, flaw 4, rank 4, barrier 3): one set of words on every surface (the map,
+  the brief, Details, What opens up?, the notices, the log). A forecast **would become ready**; a release that has
+  happened is **ready now**; what still has open work before it **still waits on …**; an item whose plan's window has
+  closed says **Timing needs confirmation**; an item finished past open prerequisites is **recorded complete with open
+  prerequisites**. Nothing says "can start" or "could start" of work that only would.
 - **Completion policy** (Astra 6.3 review 3, flaw 1, rank 2, barrier 2; `src/core/finish.ts`, `src/ui/finish.ts`): a
   prerequisite is binding. One function, `finishing`, says whether an item can be finished and what finishing it
   releases, and every place that finishes an item asks it: Details (its Edit pane at 200%; a phone's Plan sends you there)
@@ -399,13 +413,14 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   no Mark done anywhere: only **Mark done anyway…**, which first asks one question, the same component and words wherever it is asked
   (Astra 6.3 review 4, flaw 2): "Two prerequisites are still open. Document passkeys and Document ledger (Atlas
   Payments) normally come first. If the work is already complete, you can record it now.", then what recording does
-  ("Recording it makes Roll out job scheduler (Atlas Platform Core) ready at once; the change log keeps it as an
+  ("If you record it, Roll out job scheduler (Atlas Platform Core) would become ready. The change log keeps it as an
   exception, and Undo reverses it.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
-  reason records the override ("Marked "Pilot token exchange" done anyway, while it still waited on …"), so the change
+  reason records the override ("Recorded "Pilot token exchange" complete with open prerequisites: …"), so the change
   log and the item's trail show it. After it, every view agrees with the state: the unlock line names the release and
-  what the item went past ("Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done
-  anyway: Document passkeys and Atlas Payments: Document ledger are still open."), What opens up? says the same, and a
-  phone's Plan heads its prerequisites "Done anyway · 2 still open". The server accepts a groomer's record of finished
+  what the item went past ("Platform Core: Roll out job scheduler is ready now. Document passkeys and Atlas Payments:
+  Document ledger are still open.", in the notice that says 'Recorded "Pilot token exchange" complete with open
+  prerequisites' beside its Undo), What opens up? says the same, and a
+  phone's Plan heads its prerequisites "Recorded complete · 2 still open". The server accepts a groomer's record of finished
   work as it stands: a meeting may say work is done whatever the graph says, and the trail shows who recorded it.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone

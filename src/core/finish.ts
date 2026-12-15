@@ -39,7 +39,7 @@ export const prerequisiteNames = (d: Dep, waitsOn: Dep[]) => names(waitsOn.map(b
 
 /** The words the log keeps for finishing an item anyway: the override, by the prerequisites it went past. */
 export const overrideReason = (d: Dep, waitsOn: Dep[]) =>
-  `Marked "${d.it.title}" done anyway, while it still waited on ${prerequisiteNames(d, waitsOn)}`
+  `Recorded "${d.it.title}" complete with open prerequisites: ${prerequisiteNames(d, waitsOn)}`
 
 /**
  * The change that finishes `d` as `f` allows: Mark done for a free item; for a held one only when `anyway`, with the
