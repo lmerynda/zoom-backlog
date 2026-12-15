@@ -51,10 +51,10 @@ describe('the route on the map', () => {
 })
 
 describe('the disappearing lock says', () => {
-  it('what can start now, and what still waits on other open work', () => {
+  it('what is ready now, and what still waits on other open work', () => {
     const was = new Deps([wh, pay])
     const now = st('wh', 'Warehouse Ops', wh.items.map(i => (i.id === 'design' ? { ...i, status: 'done' as const } : i)))
-    expect(unlockWords(unlocks(was, new Deps([now, pay]), [now]))).toBe('Automate pick lists can start now.')
+    expect(unlockWords(unlocks(was, new Deps([now, pay]), [now]))).toBe('Automate pick lists is ready now.')
     const later = st('wh', 'Warehouse Ops', now.items.map(i => (i.id === 'pick' ? { ...i, status: 'done' as const } : i)))
     expect(unlockWords(unlocks(new Deps([now, pay]), new Deps([later, pay]), [later]))).toBe('Harden cycle counts for APAC still waits on Atlas Payments: Ledger API.')
     expect(unlockWords([])).toBeNull()
@@ -62,7 +62,7 @@ describe('the disappearing lock says', () => {
   it('names the blocker\'s own team\'s items first, other teams\' with their product', () => {
     const mob = st('mob', 'Atlas Mobile', [item('mob', 'push', { title: 'Automate push permissions', blockedBy: ['wh/design'] })])
     const now = st('wh', 'Warehouse Ops', wh.items.map(i => (i.id === 'design' ? { ...i, status: 'done' as const } : i)))
-    expect(unlockWords(unlocks(new Deps([wh, pay, mob]), new Deps([now, pay, mob]), [now]))).toBe('Automate pick lists and Atlas Mobile: Automate push permissions can start now.')
+    expect(unlockWords(unlocks(new Deps([wh, pay, mob]), new Deps([now, pay, mob]), [now]))).toBe('Automate pick lists and Atlas Mobile: Automate push permissions are ready now.')
   })
 })
 

@@ -164,7 +164,12 @@ export function timingOf(t: Trail, status: Status = 'open'): Timing | null {
   const runs = said.filter((c, k) => k === 0 || c.horizon !== said[k - 1].horizon)
   const at = (c: Commitment) => `${horizonName(c.horizon)} at ${c.label}${c.on ? ` (${dayMonth(c.on)})` : ''}`
   const parts: string[] = []
-  if (runs.length) parts.push(`${runs.length > 1 ? `${at(runs[0])}, then ${runs.slice(1).map(at).join(', then ')}` : `Said for ${at(runs[0])}`}.`)
+  // The timing changed is read on into its periods as one sentence ("The timing changed from Q1 2027 at Roadmap offsite
+  // (20 Nov) to This week at Sprint planning (30 Nov).", Astra 6.3 review 5, flaw 12: "The timing changed Q1 2027 at…").
+  const latest = said.at(-1)?.horizon
+  const changed = runs.length > 1 && latest === (recorded?.horizon ?? now?.horizon)
+  if (changed) parts.push(`from ${at(runs[0])} to ${runs.slice(1).map(at).join(', then to ')}.`)
+  else if (runs.length) parts.push(`Said for ${runs.map(at).join(', then for ')}.`)
   if (recorded) {
     const cites = saysOf(recorded.reason)?.horizon
     const who = recorded.actor === 'groomer' ? 'The groomer’s explanation' : 'Your note'
@@ -174,9 +179,7 @@ export function timingOf(t: Trail, status: Status = 'open'): Timing | null {
   if (status !== 'open') parts.push(`Now ${status === 'done' ? 'done' : 'dropped'}.`)
   else if (now && now.horizon !== last) parts.push(`Now in ${horizonName(now.horizon)}.`)
   // The timing changed where the latest words are what the log recorded (or, with none recorded, where the item is).
-  const latest = said.at(-1)?.horizon
-  const changed = runs.length > 1 && latest === (recorded?.horizon ?? now?.horizon)
-  return { changed, head: changed ? 'The timing changed' : 'The evidence and the log differ', text: parts.join(' ') }
+  return { changed, head: changed ? 'The timing changed' : 'The evidence and the log differ.', text: parts.join(' ') }
 }
 
 /** The earliest commitment, said or logged, that differs from where the item is now; null when none does. */
