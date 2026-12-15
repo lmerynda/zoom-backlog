@@ -323,7 +323,10 @@ function fill(o: Open, landing: boolean) {
     h('div', { class: 'opens-kicker' }, x.finished ? 'What opened up' : 'What opens up?'),
     h('h2', { id: 'opens-title', tabindex: -1 }, x.finished ? `${focal.it.title} is done` : `If ${focal.it.title} is finished`),
     tally(x))
-  o.content.replaceChildren(head, ...order.filter(t => t < 0).map(row), focalCard, ...order.filter(t => t > 0).map(row))
+  // A reading again (a pick, Mark done, its Undo) does not rise in again: an 8 px rise under a picked card's scroll left
+  // its top under the scroller's edge once it settled (200%, a card with a "Timing needs confirmation" line).
+  if (o.content.childElementCount) o.root.classList.add('settled')
+  o.content.replaceChildren(head,...order.filter(t => t < 0).map(row), focalCard, ...order.filter(t => t > 0).map(row))
   o.root.classList.toggle('finished', x.finished)
   o.root.classList.toggle('picking', !!picked)
   if (landing) { o.root.classList.remove('landing'); void o.root.offsetWidth; o.root.classList.add('landing') }

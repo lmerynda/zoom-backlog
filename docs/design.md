@@ -386,9 +386,10 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
   prerequisites as what normally comes first, never "cannot be finished" above a way to finish it anyway; while Mark done
   anyway… asks, its question replaces the verdict as one bounded reading column (at most 620 px) with its two choices
   and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
-  wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
-  slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
-  here and Show on map, and Exit stays in the foot. Where the window cannot hold the item and its release together (a
+  wait, down to the work that releases it ("… still waits on Automate pick lists, which would become ready the moment
+  Design slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up
+  from here and Show on map, and Exit stays in the foot. Read again (a pick, Mark done, its Undo), the composition does
+  not rise in again: only the reason and the landing move, so a picked card stays where it was scrolled to. Where the window cannot hold the item and its release together (a
   phone, 200%), the composition is one column read in the order of the investigation (Astra 6.3 review 4, flaw 9):
   under the heading the item with its sentence and what it still waits on, then that work, then the release; the foot
   is only Mark done and Exit, the reason for a selected card opens under the card, and the one-sentence verdict closes

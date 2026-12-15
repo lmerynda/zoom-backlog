@@ -94,6 +94,8 @@
 #opens.landing .opens-card.ready { animation: opens-glow 1400ms ease-out both; }
 #opens.landing .opens-focal.finished { animation: opens-glow 1400ms ease-out both; }
 #opens.still *, #opens.still { animation: none !important; transition: none !important; }
+/* Read again (a pick, Mark done, its Undo): the page stays where it is; only what is new (the reason, the landing) moves. */
+#opens.settled :is(.opens-head, .opens-tier, .opens-focal, .opens-route) { animation: none; }
 
 /* Details' line: what finishing the item releases, the way into the composition. */
 .opens-line { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; width: 100%; margin: 4px 0 2px; padding: 9px 11px;
