@@ -48,10 +48,10 @@ export default async function (t) {
     const page = await t.open(size, `?in=i:${design.id}`)
     const done = await t.post('atlas-warehouse-ops', { actor: 'user', runId: null, reason: 'Marked done', ops: [{ op: 'item.update', id: design.id, before: { status: 'open' }, after: { status: 'done' } }] })
     const said = await page.waitForSelector('.unlock-note', { timeout: 5000 }).then(() => page.locator('.unlock-note-words').innerText()).catch(() => '')
-    t.check(`trust ${size}: Mark done says what can start now`, /can start now/.test(said), said)
+    t.check(`trust ${size}: Mark done says what is ready now`, /are ready now/.test(said), said)
     await t.api(`/api/products/atlas-warehouse-ops/changes/${done.seq}/undo`, { method: 'POST' })
     const gone = await page.waitForFunction(() => !document.querySelector('.unlock-note'), null, { timeout: 2000 }).then(() => true).catch(() => false)
-    t.check(`trust ${size}: Undo takes the "can start now" line down at once`, gone, await page.locator('.unlock-note-words').innerText().catch(() => ''))
+    t.check(`trust ${size}: Undo takes the "ready now" line down at once`, gone, await page.locator('.unlock-note-words').innerText().catch(() => ''))
     await t.shot(page, `trust-${size}-undone`)
     await page.context().close()
   }

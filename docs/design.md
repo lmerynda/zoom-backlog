@@ -361,8 +361,11 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
 - **The disappearing lock** (`src/ui/unlock.ts`): when a blocker is marked done (by you, the groomer or any client), a
   line in the blocker colour traces forward from it to each open item that waited on it; the lock on one with no other
   open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
-  quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
-  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
+  quiet line at the map's top says what became actionable ("Automate pick lists is ready now.", "… still waits on …")
+  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line. A completion you make here says its
+  release in its own Undo notice instead, under what was done and beside Undo and Show, for at least seven seconds: one
+  result surface, never a second notice that can lie over the first (Astra 6.3 review 5, rank 1, barrier 1: at 200% the
+  line covered Details' Undo). The map then only traces and opens the locks.
 - **What opens up?** (Astra 6.3 review 2, big idea I and proposal D, rank 4; `src/core/opens.ts`, `src/ui/opens.ts`):
   before acting, what finishing an item releases at once and what stays blocked, and why. Details gives an item that
   open work waits on one line under its summary ("Finishing it makes three ready at once · 8 downstream", What opens

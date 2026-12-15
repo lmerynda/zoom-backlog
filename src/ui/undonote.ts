@@ -8,9 +8,13 @@
 // or the keyboard is on it, and a newer one replaces it; a groomer's waits for your own to go.
 // It floats (.float in index.html): the map's landings and fits never make room for it. On a phone with the sheet open
 // it sits in the sheet instead (ui/layout.ts), Details scrolled to its top under it.
+// A completion of yours that releases work says the release in the same notice, under what was done, beside its Undo:
+// one result surface (Astra 6.3 review 5, rank 1 and barrier 1: a separate release line lay over the Undo at 200%).
 import type { Change, Op, ProductState } from '../core/types.ts'
 import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
+import type { Deps, Unlock } from '../core/deps.ts'
+import { releaseWords, stillTrue } from './unlock.ts'
 import { horizonNodeId } from '../model.ts'
 import { h } from './dom.ts'
 import { cutsOf, renameCuts } from './cut.ts'
@@ -39,6 +43,16 @@ type Step = 'did' | 'undone' | 'redone'
 type Did = { did: string; title: string; tail: string; next: string | null }
 /** What the notice offers: to undo change `seq` of a product (which, after an undo, redoes). */
 type Offer = Did & { productId: string; seq: number; step: Step; undo: (productId: string, seq: number) => void }
+
+/**
+ * What a completion of yours released (core/deps.ts unlocks), said under the notice's words: `seqs`, the product's
+ * changes it came from, so it joins the notice of one of them, whether that notice is up first or comes after;
+ * `show` goes to the first item released.
+ */
+export type Release = { productId: string; seqs: number[]; us: Unlock[]; show: (() => void) | null }
+/** The release read last, kept for the notice of its change should that notice come after it. */
+let release: Release | null = null
+const releaseOf = (o: Offer | null) => (o && o.step !== 'undone' && release && release.productId === o.productId && release.seqs.includes(o.seq) ? release : null)
 
 let timer = 0, held = { pointer: false, focus: false }, showMs = ownMs(false)
 const note = () => document.getElementById('undo-note') as HTMLElement
@@ -126,20 +140,27 @@ export function fitNote() {
   el.classList.add('over')
 }
 
-/** Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it). */
-function put(words: Words, word: string, act: string, label: string, onclick: () => void, ms: number) {
+/**
+ * Puts words and one button in the notice for `ms` (longer while the pointer or the keyboard is on it); with `freed`,
+ * what the change released under the words and its Show after the button, up at least as long as a release is said.
+ */
+function put(words: Words, word: string, act: string, label: string, onclick: () => void, ms: number, freed: Release | null = null) {
   const el = note()
   shown = words
   wire(el)
   const kept = el.contains(document.activeElement)
   held = { pointer: mouse && el.matches(':hover'), focus: keyed(el) }
-  showMs = ms
+  const said = freed && releaseWords(freed.us)
+  showMs = said ? Math.max(ms, RELEASE_MS) : ms
+  const what = h('span', { class: 'what' }, ...noticeForms(words)[0].map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t))))
+  el.classList.toggle('released', !!said)
   el.replaceChildren(
-    h('span', { class: 'what' }, ...noticeForms(words)[0].map(p => (typeof p === 'string' ? p : h('span', { class: 't', 'data-full': p.full }, p.t)))),
-    h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word))
+    said ? h('span', { class: 'say' }, what, h('span', { class: 'release', 'data-act': 'release' }, said)) : what,
+    h('button', { type: 'button', 'data-act': act, 'aria-label': label, onclick }, word),
+    said && freed!.show ? h('button', { type: 'button', class: 'quiet', 'data-act': 'release-show', onclick: freed!.show }, 'Show') : '')
   el.hidden = false
   // A step taken from the notice (Undo, then Redo) keeps focus on its button, which takes the next step.
-  if (kept) el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  if (kept) el.querySelector<HTMLElement>(`[data-act="${act}"]`)?.focus({ preventScroll: true })
   // Your own change's notice docked in a phone's open sheet, over Details: Details starts at its top under it, never cut
   // under its edge. A groomer's notice leaves Details where you are reading it (a live re-render keeps its scroll).
   if (act === 'undo-note' && el.parentElement?.id === 'dock') document.getElementById('panel-details')?.scrollTo({ top: 0 })
@@ -150,10 +171,36 @@ function put(words: Words, word: string, act: string, label: string, onclick: ()
 /** Your own change the notice offers to undo (or redo) now; null while it says a groomer's change or nothing. */
 let offered: Offer | null = null
 
+/** How long a notice that says a release shows at least, in ms: as long as the release line over the map is up. */
+const RELEASE_MS = 7000
+
 function show(o: Offer) {
   offered = o
   const { what, words, word } = noticeText(o)
-  put(words, word, 'undo-note', `${word}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, () => o.undo(o.productId, o.seq), ownMs(matchMedia(SHORT).matches))
+  put(words, word, 'undo-note', `${word}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, () => o.undo(o.productId, o.seq), ownMs(matchMedia(SHORT).matches), releaseOf(o))
+}
+
+/** Whether the notice is up with your own change's Undo (or Redo). */
+const ownUp = () => !note().hidden && !!note().querySelector('[data-act="undo-note"]')
+
+/**
+ * What a completion of yours released, read as its product was refreshed: said in the notice of that change, now if it
+ * is up (a Redo from the notice), else as it comes (Details' Mark done says its notice after the refresh).
+ */
+export function noteRelease(r: Release) {
+  release = r
+  if (ownUp() && releaseOf(offered)) show(offered!)
+}
+
+/**
+ * The portfolio changed under the notice (a reopen by the groomer, a new blocker): a release it says that is no longer
+ * true goes from it, its Undo kept (Astra 6.3 review 2, flaw 9: never say locked work is ready).
+ */
+export function reviseRelease(deps: Deps) {
+  if (!release || stillTrue(release.us, deps)) return
+  const said = ownUp() && !!releaseOf(offered)
+  release = null
+  if (said) show(offered!)
 }
 
 /**

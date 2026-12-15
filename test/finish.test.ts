@@ -4,7 +4,7 @@ import type { Item, ProductState } from '../src/core/types.ts'
 import { Deps, unlocks } from '../src/core/deps.ts'
 import { finishRequest, finishing, overrideReason } from '../src/core/finish.ts'
 import { opensOf } from '../src/core/opens.ts'
-import { stillTrue, unlockWords } from '../src/ui/unlock.ts'
+import { releaseWords, stillTrue, unlockWords } from '../src/ui/unlock.ts'
 import { opensWords } from '../src/ui/opens.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
@@ -122,7 +122,12 @@ describe('what the views say once an item is marked done anyway', () => {
   }
   it('the unlock line names the release and the prerequisites still open, never the release alone', () => {
     const { was, now, after } = overridden()
-    expect(unlockWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler can start now. Pilot token exchange was marked done anyway: Document passkeys and Atlas Payments: Document ledger are still open.')
+    expect(unlockWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler is ready now. Pilot token exchange is recorded complete with open prerequisites: Document passkeys and Atlas Payments: Document ledger are still open.')
+  })
+  it('the Undo notice, which names the item and how it was recorded, says the release and what it went past without naming it again', () => {
+    const { was, now, after } = overridden()
+    expect(releaseWords(unlocks(was, now, after))).toBe('Platform Core: Roll out job scheduler is ready now. Document passkeys and Atlas Payments: Document ledger are still open.')
+    expect(releaseWords([])).toBeNull()
   })
   it('the line stops being true once a prerequisite it names as open is finished', () => {
     const { was, now, after } = overridden()

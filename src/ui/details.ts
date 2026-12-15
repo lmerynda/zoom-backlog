@@ -178,7 +178,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
   const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   if (it.status === 'open') {
     // Mark done as the completion policy allows (core/finish.ts): one that waits on open work offers only Mark done anyway.
-    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo(anyway ? { did: 'Marked', tail: 'done anyway' } : { did: 'Marked done' })(c); goTo(c) }, 'details')
+    const finish = self && finishControl(ctx, deps, self, (c, anyway) => { offerUndo(anyway ? { did: 'Recorded', tail: 'complete with open prerequisites' } : { did: 'Marked done' })(c); goTo(c) }, 'details')
     actions.append(
       ...(finish ? [finish] : []),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'drop', onclick: () => { const away = ctx.leave(d.id); void send(`Dropped "${it.title}"`, { status: 'open' }, { status: 'dropped' }).then(c => { offerUndo({ did: 'Dropped' })(c); if (c) away() }) } }, 'Drop'),

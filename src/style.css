@@ -298,6 +298,13 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #undo-note button:hover { background: var(--focus); }
 /* no way of saying it fits its lines: all of it on more lines, never clipped */
 #undo-note.over .what { max-height: none; }
+/* a completion that released work (src/ui/undonote.ts noteRelease): what was done, then what is ready now under it, in
+   the release's mint, beside its Undo and Show; one surface, never a second notice over the first */
+#undo-note.released { align-items: center; padding-top: 7px; padding-bottom: 7px; }
+#undo-note .say { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#undo-note .release { color: var(--done); font-size: 13px; line-height: 18px; }
+#undo-note button.quiet { background: none; color: var(--title); border-color: rgba(150, 170, 200, 0.45); font-weight: 500; }
+#undo-note button.quiet:hover { background: rgba(150, 170, 200, 0.16); }
 
 /* the dock's tabs, the phone's sheet grip and More menu: only on narrow or short screens (src/ui/layout.ts) */
 .grip, .tabs, .more { display: none; }

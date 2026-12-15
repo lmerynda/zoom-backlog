@@ -125,7 +125,7 @@ export default async function (t) {
     await page.waitForSelector('.unlock-note', { timeout: 5000 }).catch(() => null)
     await page.waitForTimeout(reduced ? 200 : 900)
     const note = await page.evaluate(() => document.querySelector('.unlock-note-words')?.textContent ?? '')
-    t.check(`deps unlock${reduced ? ' (reduced motion)' : ''}: a quiet line says what became actionable`, note === 'Retry sends with backoff and Merge edits from two devices can start now.', note)
+    t.check(`deps unlock${reduced ? ' (reduced motion)' : ''}: a quiet line says what became actionable`, note === 'Retry sends with backoff and Merge edits from two devices are ready now.', note)
     const locks = await page.evaluate(() => document.querySelectorAll('.unlock-lock.opens').length)
     t.check(`deps unlock${reduced ? ' (reduced motion)' : ''}: ${reduced ? 'no lock is animated' : 'each waiting card\'s lock opens'}`, reduced ? locks === 0 : locks === 2, String(locks))
     if (!reduced) await t.shot(page, 'deps-d1440-unlock')
