@@ -448,7 +448,7 @@ export class Renderer {
    * "Atlas Identity", Astra 6.3 review 4, flaw 10), the same at every zoom; the page around the map (breadcrumb, Details,
    * search) keeps the whole name. Every other card's title as it is.
    */
-  private mapName(i: number): string {
+  mapName(i: number): string {
     const d = this.data[i]
     return d.kind === 'product' && this.prefix && d.title.startsWith(this.prefix) ? d.title.slice(this.prefix.length) : d.title
   }

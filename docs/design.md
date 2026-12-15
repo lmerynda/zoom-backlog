@@ -662,7 +662,13 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
   grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
   toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
-  map is ever under it.
+  map is ever under it. On a portfolio read by width (a phone, 200%: the cards at the size their names read at, top
+  first) Fit is two deliberately different acts (Astra 6.3 review 5, flaw 6, proposal I): **Overview**, every product
+  whole as small named faces (the brief's band stands aside), and from there **Read teams**, back to reading size; a pinch or wheel out
+  past the portfolio's fit rests on the Overview where it is nearer (`ui/overview.ts`). At 200%, while products lie
+  below the map's foot, a marker at that edge names them ("Warehouse Ops (Design slotting) and 4 more below"): the
+  brief's recommended team first, lit, its mark beside the others', and a tap moves the portfolio down, at the same
+  zoom, until that team's row stands where the first row stood.
 - Short or narrow screens (phones, 200% zoom, below 600 px tall): no minimap, and the breadcrumbs keep the last two
   names on one line, a long one ending in "…", and fold the rest into "…". The map's fits leave out a dock laid over
   the whole map (a phone's full or dragged sheet, a 200% pane: `dockOverMap`).
