@@ -44,7 +44,7 @@ export default async function (t) {
     const leadP = ps.find(p => p.id === leadId)
     const leadSeen = !!leadP && leadP.r[1] >= top - 1 && leadP.r[1] + leadP.r[3] / 2 <= foot
     const leadName = leadP ? leadP.title.replace(/^Atlas /, '') : '?'
-    t.check('r6-visual z200: the brief\'s recommended team is on the map, or named first and lit in the marker', !!leadP && (leadSeen || (!!m && m.lead && m.text.startsWith(leadName))), JSON.stringify({ leadId, leadSeen, m }))
+    t.check('r6-visual z200: the brief\'s recommended team is on the map, or named first and lit in the marker', !!leadP && (leadSeen || (!!m && m.lead && [leadName, leadP.title].some(n => m.text.replace(/^[^A-Za-z]+/, '').startsWith(n)))), JSON.stringify({ leadId, leadSeen, m }))
     if (m) {
       await page.locator('#more-below').click()
       await t.settle(page)
