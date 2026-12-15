@@ -656,8 +656,9 @@ class App implements Ctx {
     const s = this.stageEl.getBoundingClientRect()
     // The live map's overlays, never history's bar and deck: a replay shows the map laid out as live, its fits leaving the scene clear.
     const live = this.overlays([$('minimap'), $('zoomctl'), this.dock]), areas = clearAreas(s.width, s.height, live)
-    // The portfolio is fitted under the brief's room (portfolioView), so its grid is chosen for that map, not the whole stage.
-    const band = this.briefBand.room(), home = band ? clearAreas(s.width, s.height, [...live, [0, 0, s.width, band]]) : areas
+    // A 200% window's portfolio is fitted under the brief's compact band (portfolioView), a third of its short map, so its grid
+    // is chosen for the map under it; a desktop's grid was tuned for its whole stage and keeps it.
+    const band = matchMedia(ZOOMED).matches ? this.briefBand.room() : 0, home = band ? clearAreas(s.width, s.height, [...live, [0, 0, s.width, band]]) : areas
     const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
     // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
     const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)
@@ -715,10 +716,12 @@ class App implements Ctx {
         if (bl !== this.shownModel()) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
         this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, inside: build(inside, insideLocal), read: build(tall, tallLocal), open: build(open, openLocal) }, first)
+        const loaded = first
         first = false
-        // The shape can follow what was just swapped in: the brief's room counts once there are products of yours, so the
-        // first load's grid, chosen before them, is chosen again for the map under the brief (200%: 92 px cards, not 144).
-        if (this.reshaped()) this.rebuildAgain = true
+        // The first load's grid was chosen before the products were in, when the brief took no room: it is chosen again for
+        // the map under the brief (200%: 92 px cards, not 144). Later layouts keep the grid until the width changes.
+        // Laid out again as the first load, so the address's place lands as it would have.
+        if (loaded && this.reshaped()) { this.rebuildAgain = true; first = true }
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
     return this.building
