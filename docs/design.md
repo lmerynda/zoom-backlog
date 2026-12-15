@@ -219,7 +219,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    line ends with a hyphen ("Reconci-" over "liation"), never cut with "…"; only a word of twelve letters or more
    (`BREAK_LETTERS`): a shorter one is never broken, its name stepping down a size to hold it whole (Astra 6.3 review 3,
    flaw 12: "everyw-here"). Each column is as tall as its own cards (an empty one a card's room). A
-   column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
+   column's band is 80 of its units: its name at 26, its goal at 22. A column landed on a short map that is no phone
+   (200%) draws its band at most 120 px deep, its cards right under it: a column of one epic drew a 202 px band round a
+   24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8). Every column opens by its cards' width on screen,
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
    at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,

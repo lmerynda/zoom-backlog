@@ -116,6 +116,8 @@ interface Aim {
 }
 /** Where a finger came down on a phone's pages (pageStart): the pages, the one the view was on, the place and the view's centre (world). */
 type PageStart = { pages: Page[]; from: Page; place: number; x: number; y: number }
+/** The deepest a column's band lands, CSS px, on a short map that is no phone (landing). */
+const COLUMN_BAND_MAX_PX = 120
 /** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
 const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
@@ -2228,7 +2230,9 @@ class App implements Ctx {
       const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
       if (t.nodes[i].cell && a && !matchMedia(PHONE).matches) {
         const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
-        const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
+        // Nor is its band ever over COLUMN_BAND_MAX_PX deep: its words stop growing at their cap, so across the map a column
+        // of one epic drew a 202 px band round a 24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8).
+        const zc = Math.min(shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8), COLUMN_BAND_MAX_PX / (headerShare(t, i) * card[3]))
         if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }
       }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
