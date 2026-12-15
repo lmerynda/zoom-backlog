@@ -40,6 +40,8 @@ const faceOf = (f: Face): FaceName => (f === true ? 'bold' : f === false ? 'regu
 const BITMAP: Record<FaceName, string> = { regular: 'BL-Regular', bold: 'BL-Bold', serif: 'BL-Serif', mono: 'BL-Mono' }
 
 const OPEN_A = 105, OPEN_B = 165
+/** A neighbour product with less than this share of its width, and fewer CSS px, on the map is a sliver (sliver). */
+const SLIVER_SHARE = 0.35, SLIVER_PX = 280
 /**
  * A desktop product's open band (leadBand), in its timeline's units: its padding, name, tally, the gap under a line, its
  * vision, the air before its plans, a plan's label and its goal. model.ts DESK_BAND_UNITS is the height they need.
@@ -699,6 +701,18 @@ export class Renderer {
     return Math.min(1, ...this.peers(i).map(q => this.productOpen(q)))
   }
 
+  /**
+   * Whether product i is a neighbour the map's side cuts to a sliver: off the place's line, under SLIVER_SHARE of its
+   * width and under SLIVER_PX on the map. At rest it keeps its closed face, its name pinned in the part that shows as a
+   * sign at that edge, never its band and columns cut to fragments (Astra 6.3 review 5, rank 13: at 1440 Payments' landing
+   * drew 142 px of Identity, a 136 px band round its name alone).
+   */
+  private sliver(i: number): boolean {
+    if (this.data[i]?.kind !== 'product' || this.placeLine().includes(i)) return false
+    const [x, , w] = this.screenRect(i), seen = Math.min(x + w, this.cam.w) - Math.max(x, 0)
+    return seen > 0 && seen < w * SLIVER_SHARE && seen < SLIVER_PX
+  }
+
   /** The products on screen drawn the size of product i (within a pixel), it included; none for one holding the place. */
   private peers(i: number): number[] {
     if (this.peerStamp !== this.frameNo) {
@@ -1040,6 +1054,7 @@ export class Renderer {
     // A card holding the place is drawn open at rest whenever its inside is drawn at all: the place is shown in it, never
     // under its closed face (Harbor's over Later at 320).
     if (this.place > 0 && i !== this.place && this.tree.isAncestor(i, this.place)) return v > 0.02 ? 1 : 0
+    if (this.sliver(i)) return 0
     return v > 0.02 && smooth(HAND_A, HAND_B, this.open(i)) >= 0.5 && this.bandNamed(i) && (this.here.includes(i) || this.nameable(i)) ? 1 : 0
   }
 

@@ -222,7 +222,10 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
    at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,
-   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
+   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. A neighbour
+   product the map's side cuts to a sliver (under 35% of its width and 280 px on the map) stays a closed face at
+   rest, its name pinned in the part that shows, a sign at that edge, never its band and columns cut to fragments
+   (Astra 6.3 review 5, rank 13: Payments' landing drew 142 px of Identity, a 136 px band round its name alone). The product's
    sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items
