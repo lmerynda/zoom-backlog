@@ -35,6 +35,20 @@ export interface ReaderOpts {
   returnTo?: string | null
   /** Forward from here, named for where it returns (a phone's bars are under the reader: it offers Forward itself). */
   forward?: { name: string; go: () => void } | null
+  /** The line being inspected when the reader opens, where it is not the citation it was opened from (history's Back). */
+  inspect?: number | null
+}
+
+/**
+ * The reader's note on its lines (Astra 6.3 review 5, flaw 10: it said "Cited: line 5" while line 6 was inspected): the
+ * citation it was opened from, and the line being inspected where that is another: "Opened from line 5 · Inspecting
+ * line 6". Null where nothing is cited.
+ */
+export function citedNote(cited: readonly { from: number; to: number }[], said: 'Cited' | 'Found', picked: number | null): string | null {
+  if (!cited.length) return null
+  const lines = cited.length === 1 ? (cited[0].from === cited[0].to ? `line ${cited[0].from}` : `lines ${cited[0].from} to ${cited[0].to}`) : `${cited.length} passages`
+  const inside = picked == null || cited.some(e => picked >= e.from && picked <= e.to)
+  return inside ? `${said}: ${lines}` : `${said === 'Cited' ? 'Opened from' : 'Found at'} ${lines} · Inspecting line ${picked}`
 }
 
 const KIND_MARK: Record<Ref['kind'], string> = { item: '◇', epic: '◈', goal: '◎' }
@@ -47,6 +61,8 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
   for (const ev of cited) for (let n = ev.from; n <= ev.to; n++) marked.add(n)
   const first = cited.length ? Math.min(...cited.map(e => e.from)) : 0
   let picked: number | null = null
+  const noteText = citedNote(cited, said, null)
+  const note = noteText ? h('p', { class: 'muted', 'data-act': 'reader-cited' }, noteText) : null
   const pick = (n: number | null, focus = false) => {
     if (picked != null) {
       const was = lines.querySelector<HTMLElement>(`#line-${picked}`)
@@ -65,6 +81,7 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       const box = li.getBoundingClientRect(), view = lines.getBoundingClientRect()
       if (box.bottom > view.bottom - 8) lines.scrollTop += Math.min(box.bottom - view.bottom + 8, box.top - view.top - 8)
     }
+    if (note) note.textContent = citedNote(cited, said, picked)
     opts.onPick?.(picked, picked != null ? refs.get(picked) ?? [] : [])
   }
   const refsBlock = (n: number, list: Ref[]) => {
@@ -133,7 +150,7 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
       h('div', null, h('div', { class: 'chips' }, h('span', { class: 'chip' }, src.kind)), h('h2', { class: 'title', id: 'reader-title', tabindex: -1 }, src.title),
         h('p', { class: 'muted' }, `${src.occurredOn}, ${src.lines.length} lines`)),
       h('button', { class: 'quiet', type: 'button', 'data-act': 'close-reader', onclick: onClose }, 'Close')),
-    cited.length ? h('p', { class: 'muted' }, cited.length === 1 ? (cited[0].from === cited[0].to ? `${said}: line ${cited[0].from}` : `${said}: lines ${cited[0].from} to ${cited[0].to}`) : `${said}: ${cited.length} passages`) : null,
+    note,
     anyRefs ? h('p', { class: 'muted reader-hint' }, h('span', { class: 'ref-sample', 'aria-hidden': 'true' }, '◇'), ' marks a line the backlog cites: select it to see what it shaped.') : null,
     lines,
     // On a phone, the way back to the card it was opened from stays under the thumb at the foot (Astra 6.3, proposal H).
@@ -161,12 +178,13 @@ export function renderReader(root: HTMLElement, src: Source, cited: Evidence[], 
   // from it; with reduced motion they are simply there. Else it opens in the middle of the text.
   if (opts.anchorY != null && !still) lines.classList.add('expand')
   requestAnimationFrame(() => {
-    const li = root.querySelector<HTMLElement>(`#line-${first}`)
+    // The line being inspected where history returns to one other than the citation, else the citation itself.
+    const li = root.querySelector<HTMLElement>(`#line-${opts.inspect ?? first}`)
     if (!li) return
     // A cited line the backlog refers to opens picked, its references under it, before it is placed, so the placing
     // knows how tall the line and its references stand.
-    const cite = cited.find(e => refs.has(e.from))
-    if (cite) pick(cite.from)
+    const cite = opts.inspect ?? cited.find(e => refs.has(e.from))?.from
+    if (cite != null) pick(cite)
     // Where the quote was, held inside the text's own area (a quote scrolled out of its panel opens at the text's top)
     // and high enough that the line and its references show whole.
     const box = lines.getBoundingClientRect()

@@ -1,15 +1,16 @@
 // An investigation, as history keeps it (Astra 6.3 review 3, rank 1, flaws 2 and 3, barriers 1 and 10). The view is a
 // history entry's own; this is the rest of what was being looked at when an investigation step left it: the route up
 // (What opens up? and the card picked in it, or Follow blockers and the stop chosen on it, with the place it was opened
-// over), the reader's line, the pane in front, a phone sheet's height and where Details was being read (its reading
-// anchor, ui/anchor.ts; Astra 6.3 review 4, acceptance test 1). A step (a link's chip, a citation's Open on map, a route's destination, a search pick) takes it
+// over), the reader's line, the pane in front, a phone sheet's height, the item's page open over the map, the groups of
+// Recent changes listed, and where the person was reading on whichever surface was in front: Details, a phone's Plan or
+// the item's page (its reading anchor, ui/anchor.ts; Astra 6.3 review 4, acceptance test 1; review 5, barriers 2 and 4). A step (a link's chip, a citation's Open on map, a route's destination, a search pick) takes it
 // before putting the route and the reader away; Back puts it back, and Back is named for it while it is the way back
 // ("Back to Design slotting preview"). Arriving at an entry by Back or Forward shows that entry's investigation and no
 // other: a route or reader left up belongs to the entry left.
 import type { Inquiry } from '../zoom/places.ts'
 import type { View } from '../zoom/logic.ts'
 import type { Lit } from './dom.ts'
-import type { Anchor } from './anchor.ts'
+import type { Reading } from './anchor.ts'
 import { opensOn } from './opens.ts'
 import { followOn } from './follow.ts'
 import { endScene, sceneNow } from './stage.ts'
@@ -23,8 +24,10 @@ export interface SceneFrom { view: View; sheet: Snap | null; pane: Pane }
 export interface InquiryHost {
   /** The reader's line as the address says it (#cite=…), null with the reader shut. */
   cite(): string | null
-  /** Opens the reader at the line a #cite=… names. */
-  readAt(cite: string): void
+  /** The citation the reader was opened from (its #cite=…), null with the reader shut. */
+  opened(): string | null
+  /** Opens the reader at the line a #cite=… names, from the citation `opened` names where that is another line. */
+  readAt(cite: string, opened?: string): void
   closeReader(): void
   /** The title of card `node`, null where it is not on the map. */
   title(node: string | null): string | null
@@ -47,10 +50,18 @@ export interface InquiryHost {
   sheet(): 'half' | 'full' | null
   /** Opens a phone's sheet to a height, or folds it (null). */
   setSheet(snap: 'half' | 'full' | null): void
-  /** Where Details is being read while it is in sight (ui/anchor.ts); null where it is not, or does not scroll. */
-  anchor(): Anchor | null
-  /** Puts Details back where anchor `a` was read. */
-  anchorTo(a: Anchor): void
+  /** Where the surface in front (the item's page, a phone's Plan, Details in sight) is being read; null where none scrolls. */
+  anchor(): Reading | null
+  /** Puts the surface reading `a` names back where it was read. */
+  anchorTo(a: Reading): void
+  /** The item card whose page is open over the map, null where none is. */
+  page(): string | null
+  openPage(node: string): void
+  closePage(): void
+  /** The products whose groomer changes Recent changes lists. */
+  groups(): string[]
+  /** Lists the changes of products `ids` and no others; false where those were listed already. */
+  setGroups(ids: string[]): boolean
 }
 
 /**
@@ -89,10 +100,16 @@ export function inquiryNow(host: InquiryHost): Inquiry {
   const name = r && title ? (o ? `${title} preview` : `${title} blockers`) : population ? POPULATION_TITLE[population] : host.title(host.focus()) ?? ''
   const inq: Inquiry = { name, pane: pane() }
   if (population) inq.population = population
+  const groups = population === 'changes' ? host.groups() : []
+  if (groups.length) inq.groups = groups
   if (route) inq.route = route
   if (cite) inq.cite = cite
+  const opened = cite ? host.opened() : null
+  if (opened && opened !== cite) inq.opened = opened
   const lit = host.pinned()
   if (lit) inq.lit = lit
+  const page = host.page()
+  if (page) inq.page = page
   // What is being read beside a place: the sheet's height and Details' anchor. A route takes the map: it has neither.
   if (!route) {
     const sheet = host.sheet(), anchor = host.anchor()
@@ -107,6 +124,7 @@ export function putAway(host: InquiryHost) {
   if (sceneNow() === 'route') endScene(true)
   if (host.cite() != null) host.closeReader()
   if (host.population()) host.setPopulation(null)
+  if (host.page()) host.closePage()
 }
 
 /** Arrived at an entry by Back or Forward: its investigation (`inq`) is put back, and only it. */
@@ -115,7 +133,8 @@ export function putBack(host: InquiryHost, inq: Inquiry | null) {
   const same = !!r && !!up && up.node === r.node && (r.kind === 'opens') === !!opensOn()
   if (sceneNow() === 'route' && !same) endScene(true)
   if (host.cite() != null && host.cite() !== inq?.cite) host.closeReader()
-  if (host.population() !== (inq?.population ?? null)) host.setPopulation(inq?.population ?? null)
+  const regrouped = host.setGroups(inq?.groups ?? [])
+  if (host.population() !== (inq?.population ?? null) || (regrouped && inq?.population === 'changes')) host.setPopulation(inq?.population ?? null)
   if (!inq) return
   if (inq.lit || host.pinned()) host.pin(inq.lit ?? null)
   if (r) {
@@ -126,8 +145,10 @@ export function putBack(host: InquiryHost, inq: Inquiry | null) {
   } else {
     if (inq.pane !== pane()) setPane(inq.pane as Pane)
     if ((inq.sheet ?? null) !== host.sheet()) host.setSheet(inq.sheet ?? null)
+    // The item's page over the place, once the pane and the sheet under it are back.
+    if ((inq.page ?? null) !== host.page()) { if (inq.page) host.openPage(inq.page); else host.closePage() }
   }
-  if (inq.cite && inq.cite !== host.cite()) host.readAt(inq.cite)
-  // Last, once the population, the pane and the sheet are up: Details where it was being read.
+  if (inq.cite && inq.cite !== host.cite()) host.readAt(inq.cite, inq.opened)
+  // Last, once the population, the pane, the sheet and the page are up: the surface in front where it was being read.
   if (inq.anchor) host.anchorTo(inq.anchor)
 }

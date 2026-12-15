@@ -85,9 +85,6 @@ export class ItemPage {
     return st && it ? { st, it } : null
   }
 
-  /** Leaves the page for the map, then does `then` there (a card's link, Follow blockers, What opens up?). */
-  private away(then: () => void) { return () => { this.close(false); then() } }
-
   private render(st: ProductState, it: Item) {
     const ctx = this.ctx, pid = st.product.id, deps = ctx.backlog.deps
     const self = deps.find(pid, it.id), standing = deps.standing(pid, it.id)
@@ -95,11 +92,12 @@ export class ItemPage {
     const waiting = it.status === 'open' && standing.named.length > 0
     const where = it.status === 'open' ? horizonName(it.horizon) : STATUS_WORD[it.status]
     const node = this.node!
-    // A relation row: the far card by name (another team's says whose), one tap away on the map.
+    // A relation row: the far card by name (another team's says whose), one tap away on the map. A link, Follow blockers
+    // and the forecast leave the page as an investigation step (ui/inquiry.ts), which notes the page and where it was read
+    // before putting it away: Back opens it again at the same place (Astra 6.3 review 5, flaw 3).
     const rows = (label: string, act: string, list: typeof standing.named) => list.length ? h('div', { class: act === 'item-page-needs' ? 'ip-rel blockers' : 'ip-rel', 'data-act': act },
       h('h4', { class: 'ip-rel-head' }, label),
-      h('ul', { class: 'plain' }, ...list.map(b => h('li', null, away(itemLink(ctx, st, refTo(pid, { productId: b.st.product.id, id: b.it.id }))))))) : null
-    const away = (b: HTMLElement) => { const go = b.onclick; if (go) b.onclick = e => { this.close(false); go.call(b, e) }; return b }
+      h('ul', { class: 'plain' }, ...list.map(b => h('li', null, itemLink(ctx, st, refTo(pid, { productId: b.st.product.id, id: b.it.id })))))) : null
     this.el.replaceChildren(h('div', { class: 'ip-page' },
       h('header', { class: 'ip-head' },
         h('p', { class: 'ip-eyebrow' }, [st.product.name, epic?.title, where].filter(Boolean).join(' / ')),
@@ -118,12 +116,12 @@ export class ItemPage {
         h('aside', { class: 'ip-side', 'aria-label': 'What it needs and what it releases' },
           rows('Needs', 'item-page-needs', standing.named),
           rows('Releases', 'item-page-releases', standing.holds),
-          epic ? h('div', { class: 'ip-rel' }, h('h4', { class: 'ip-rel-head' }, 'Epic'), h('ul', { class: 'plain' }, h('li', null, away(itemLink(ctx, st, epic.id))))) : null,
+          epic ? h('div', { class: 'ip-rel' }, h('h4', { class: 'ip-rel-head' }, 'Epic'), h('ul', { class: 'plain' }, h('li', null, itemLink(ctx, st, epic.id)))) : null,
           // The ways to act: beside the relations on a desktop, after the trail where the page reads in one column.
           h('div', { class: 'ip-do' },
-            self && opensLine(ctx, deps, self, node) ? away(opensLine(ctx, deps, self, node)!) : null,
+            self && opensLine(ctx, deps, self, node) ? opensLine(ctx, deps, self, node) : null,
             h('div', { class: 'ip-acts' },
               h('button', { type: 'button', class: 'ip-map', 'data-act': 'item-page-map', onclick: () => this.close() }, 'Show on map'),
-              self && hasRoute(deps, self) ? h('button', { type: 'button', class: 'quiet', 'data-act': 'item-page-follow', onclick: this.away(() => ctx.follow(node)) }, 'Follow blockers') : null))))))
+              self && hasRoute(deps, self) ? h('button', { type: 'button', class: 'quiet', 'data-act': 'item-page-follow', onclick: () => ctx.follow(node) }, 'Follow blockers') : null))))))
   }
 }

@@ -29,7 +29,7 @@ import { inHistory, leaveScene, enterScene, onScene, sceneNow, speak, stageHost,
 import { footprintLit, lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { SearchBox, type SearchHost } from './ui/search.ts'
 import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, ZOOMED, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
-import { renderPlan, wirePlan } from './ui/plan.ts'
+import { planReadAt, planReading, renderPlan, wirePlan } from './ui/plan.ts'
 import { Teacher } from './ui/teach.ts'
 import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
 import { cueJump } from './ui/jump.ts'
@@ -47,7 +47,7 @@ import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
 import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
-import { populationShown, setPopulation } from './ui/population.ts'
+import { changesOpen, populationShown, setChangesOpen, setPopulation } from './ui/population.ts'
 import { rowOpenNow, setRowOpen } from './ui/brief.ts'
 import type { Aggregate } from './brief.ts'
 import { DESK } from './ui/desk.ts'
@@ -1061,7 +1061,14 @@ class App implements Ctx {
   private readonly inq: InquiryHost = (app => ({
     // The reader's own line, not the address's: Back and Forward have changed the address before they ask.
     cite: () => (app.reader.hidden ? null : app.readerCite),
-    readAt: cite => { const c = readCite(cite); if (c && app.backlog.states.has(c.productId)) void app.openReader(c.productId, { sourceId: c.sourceId, from: c.from, to: c.to, quote: '' }) },
+    opened: () => (app.reader.hidden ? null : app.readerOpened || null),
+    // Opened again from the citation it was first opened from, at the line inspected where that is another (flaw 10).
+    readAt: (cite, opened) => {
+      const c = readCite(cite), o = opened ? readCite(opened) : null
+      if (!c || !app.backlog.states.has(c.productId)) return
+      const from = o && o.productId === c.productId && o.sourceId === c.sourceId ? o : c
+      void app.showSource(c.productId, c.sourceId, [{ sourceId: c.sourceId, from: from.from, to: from.to, quote: '' }], 'Cited', null, from === c ? null : c.from)
+    },
     closeReader: () => app.closeReader(),
     title: node => { const i = node ? app.backlog.tree.byId.get(node) : undefined; return i != null && i > 0 ? app.backlog.data[i].title : null },
     // Previewing a search result moved the selection: the investigation is where the preview began.
@@ -1082,13 +1089,28 @@ class App implements Ctx {
     pick: node => { if (opensOn()) opensPick(node); else app.select(node, false, false, false) },
     sheet: () => { const s = sheetState(); return matchMedia(PHONE).matches && s.open && s.snap !== 'peek' ? s.snap : null },
     setSheet: snap => snapSheet(snap ?? 'peek'),
-    // Details is read in a phone's open sheet, a 200% Details pane or a desktop's inspector: where it is out of sight, nowhere.
+    // The surface in front: the item's page over everything, a phone's Plan, else Details where it is in sight (a phone's
+    // open sheet, a 200% Details pane, a desktop's inspector).
     anchor: () => {
-      const panel = $('panel-details'), phone = matchMedia(PHONE).matches
-      const seen = phone ? sheetState().open && pane() !== 'plan' : matchMedia(ZOOMED).matches ? ['details', 'evidence', 'edit'].includes(pane()) : inspectorShown()
-      return seen && panel.clientHeight > 40 ? anchorOf(panel) : null
+      const page = app.itemPage.on
+      if (page) { const at = anchorOf(app.itemPage.el); return at && { ...at, surface: 'page', of: page } }
+      const phone = matchMedia(PHONE).matches
+      if (phone && pane() === 'plan') { const r = planReading($('plan')); return r && { ...r.at, surface: 'plan', of: r.of } }
+      const panel = $('panel-details')
+      const seen = phone ? sheetState().open : matchMedia(ZOOMED).matches ? ['details', 'evidence', 'edit'].includes(pane()) : inspectorShown()
+      const at = seen && panel.clientHeight > 40 ? anchorOf(panel) : null
+      return at && { ...at, surface: 'details', of: '' }
     },
-    anchorTo: a => scrollToAnchor($('panel-details'), a),
+    anchorTo: a => {
+      if (a.surface === 'page') { if (app.itemPage.on === a.of) scrollToAnchor(app.itemPage.el, a) }
+      else if (a.surface === 'plan') planReadAt($('plan'), a.of, a)
+      else scrollToAnchor($('panel-details'), a)
+    },
+    page: () => app.itemPage.on,
+    openPage: node => app.why(node),
+    closePage: () => app.itemPage.close(false),
+    groups: () => changesOpen(),
+    setGroups: ids => setChangesOpen(ids),
   }))(this)
 
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
@@ -1150,7 +1172,7 @@ class App implements Ctx {
   async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, [], 'Cited', null) }
 
   /** `said` Found: the lines marked are a search's find, not a citation. */
-  async showSource(productId: ProductId, sourceId: string, cited: Evidence[], said: 'Cited' | 'Found', anchorY: number | null) {
+  async showSource(productId: ProductId, sourceId: string, cited: Evidence[], said: 'Cited' | 'Found', anchorY: number | null, inspect: number | null = null) {
     const key = `${productId}/${sourceId}`
     this.teach.read()
     let src = isSample(productId) ? sampleSource(today()) : this.sources.get(key)
@@ -1185,8 +1207,10 @@ class App implements Ctx {
       linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
       returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
       forward: (name => (name ? { name, go: () => this.places.forward() } : null))(this.places.forwardName),
+      inspect,
     })
     this.citeAddress(productId, sourceId, cited[0]?.from ?? null, cited[0]?.to)
+    this.readerOpened = this.readerCite
     this.reader.hidden = false
     document.body.classList.add('reading')
     // On a desktop the selected card (else the place) eases out from under the reader, whole left of it, smaller where
@@ -1216,11 +1240,14 @@ class App implements Ctx {
 
   /** The line the reader shows, as its #cite=… ('' with none). */
   private readerCite = ''
+  /** The citation the reader was opened from, as its #cite=… ('' with none): history keeps it beside the line inspected. */
+  private readerOpened = ''
   /** The source the reader shows: its references follow the backlog live (refreshPanels). */
   private readerOf: { productId: ProductId; sourceId: string } | null = null
 
   closeReader() {
     this.readerCite = ''
+    this.readerOpened = ''
     this.readerOf = null
     if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
     // What a line lit while it was read goes with the reader, unless it was opened on the map.

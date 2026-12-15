@@ -7,6 +7,15 @@
 /** An object in a scrolled surface: the selector that names it, which of its matches it is, and its height below the top. */
 export interface Anchor { sel: string; i: number; dy: number }
 
+/**
+ * The surfaces a person reads a place on (Astra 6.3 review 5, barrier 2: the anchor covered Details, not the person):
+ * Details (a phone's sheet, a 200% pane, a desktop's inspector), a phone's Plan page, and the item's page over the map.
+ */
+export type Surface = 'details' | 'plan' | 'page'
+
+/** Where a person was reading: the surface in front, the card it showed (its node id, '' the portfolio) and the object at its top. */
+export interface Reading extends Anchor { surface: Surface; of: string }
+
 /** The objects an anchor may name, most telling first: cards and steps by their ids, then rows, headings and sections. */
 const OBJECTS = '[data-node], [data-seq], li, h2, h3, h4, section, p'
 
