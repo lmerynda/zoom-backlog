@@ -21,7 +21,14 @@ export default async function (t) {
     t.check(`timeline ${size}: the quarters run left to right in time, the empty ones kept as gaps`, xs.every((x, k) => x != null && (k === 0 || x > xs[k - 1])), JSON.stringify(xs))
     const gapW = rects[qs[1]][2], fullW = rects[qs[0]][2]
     t.check(`timeline ${size}: a gap quarter is narrower than a quarter with work`, gapW < fullW, `${gapW} vs ${fullW}`)
-    t.check(`timeline ${size}: Later hangs under the axis, never in its row`, rects['h:trailhead:later'][1] > rects[qs[0]][1] + rects[qs[0]][3] - 1)
+    const later = rects['h:trailhead:later']
+    if (size === 'd1440') t.check(`timeline ${size}: Later hangs under the axis, never in its row`, later[1] > rects[qs[0]][1] + rects[qs[0]][3] - 1)
+    else {
+      // Read by width each column stacks in its own lane: Later hangs right under what lies over it (This week), below
+      // the axis row's top, never beside it nor under the axis's tallest column.
+      const over = Object.entries(rects).filter(([id, r]) => id !== 'h:trailhead:later' && r && r[0] < later[0] + later[2] && r[0] + r[2] > later[0])
+      t.check(`timeline ${size}: Later hangs under the columns over it, never in the axis's row`, over.length > 0 && over.every(([, r]) => later[1] > r[1] + r[3] - 1) && later[1] > rects[qs[0]][1], JSON.stringify({ later, over }))
+    }
     if (size === 'd1440') {
       t.check('timeline d1440: the Now group stacks This week over This month, left of the axis', rects['h:trailhead:month'][1] > rects['h:trailhead:week'][1] && rects[qs[0]][0] > rects['h:trailhead:week'][0] + rects['h:trailhead:week'][2])
     } else {

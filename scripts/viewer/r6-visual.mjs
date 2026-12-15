@@ -165,6 +165,14 @@ export default async function (t) {
       return { all: [...new Set(all)], missing: [...new Set(all)].filter(n => !shown.includes(n) && !shown.includes(n.split(' ').slice(0, 2).join(' '))) }
     })
     t.check(`r6-visual ${size}: Passkeys first's landing names every one of its open commitments`, names.all.length >= 4 && names.missing.length === 0, JSON.stringify(names))
+    if (size === 'd1440') {
+      // The fourth, in This month, is named at its three siblings' size, with its summary under it (review 5, flaw 9).
+      const w = await page.evaluate(() => {
+        const ws = window.__zbText().filter(w => w.alpha > 0.5), kids = window.__zb.children('i:it-iden-e1@week').map(k => k.id)
+        return { three: ws.filter(w => ['title', 'otitle'].includes(w.role) && kids.includes(w.id)).map(w => Math.round(w.px)), fourth: ws.filter(w => w.role === 'ename').map(w => Math.round(w.px)), summary: ws.filter(w => w.role === 'esummary').map(w => w.text) }
+      })
+      t.check('r6-visual d1440: Passkeys first\'s fourth commitment is named as large as the other three, its summary under it', w.three.length >= 3 && w.fourth.length === 1 && Math.abs(w.fourth[0] - Math.min(...w.three)) <= 1 && w.summary.length === 1, JSON.stringify(w))
+    }
     await t.shot(page, `r6-visual-${size}-epic`)
     await page.context().close()
   }
