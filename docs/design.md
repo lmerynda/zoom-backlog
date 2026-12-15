@@ -201,8 +201,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
    ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. Once a wheel
    step takes its name's line past the map's top, the band folds to a compact line at the top of the part that shows
-   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, painted only
-   to them, its rule under them; the Now columns then say their own goals, so no step shows a vacant band. A band's
+   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, then its
+   week and month plans where the part that shows holds them whole, painted only to them, its rule under them; the Now
+   columns say their own goals only where the band does not, so no step shows a vacant band. A band's
    progress rule is never over 4 px thick at any zoom, and the axis's years and "Now" sit between the product's band and
    the axis rule, smaller where that strip is short, never across the rule. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
@@ -225,7 +226,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    with the axis in one line. The portfolio's products stay closed faces until one fills half the view. A neighbour
    product the map's side cuts to a sliver (under 35% of its width and 280 px on the map) stays a closed face at
    rest, its name pinned in the part that shows, a sign at that edge, never its band and columns cut to fragments
-   (Astra 6.3 review 5, rank 13: Payments' landing drew 142 px of Identity, a 136 px band round its name alone). The product's
+   (Astra 6.3 review 5, rank 13: Payments' landing drew 142 px of Identity, a 136 px band round its name alone). The
+   folded band (`compactLead`) says the week and month plans side by side under the vision where the band's part on
+   the map holds them, so a wheel step in from the landing never leaves a broad empty band (flaw 8). The product's
    sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items

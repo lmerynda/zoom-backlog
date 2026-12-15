@@ -874,12 +874,25 @@ export class Renderer {
     this.icon(i, 'hicon', this.glyph(d), d.blockers ? COLORS.warn : iconColor(tone), { ...at1, x: x0, y: lineA + (C.name * 1.2 - C.name * ICON) / 2, size: C.name * ICON })
     this.text(i, 'hfoot', tallyNote, { ...at1, x: x1, y: lineA + (C.name - C.meta) * 0.8, size: C.meta, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, right: true, wrap: tw + 4 })
     let end = lineA + C.name * 1.2
-    // What the product is for under its name, where the band's part on the map holds it. Its plans are not repeated here:
-    // its columns' bands say them, under their names, once this band no longer does (header's `stated`).
+    // What the product is for under its name, where the band's part on the map holds it.
     const lineB = end + C.gap
     if (lineB + C.goal * 1.2 + C.pad <= bottom) {
       this.text(i, 'hvision', d.lead!.vision, { ...at1, x: x0, y: lineB, size: C.goal, color: COLORS.body, wrap: x1 - x0, whole: true })
       if (this.shows(i, 'hvision')) end = lineB + C.goal * 1.2
+    }
+    // Then its week and month plans side by side, where the band's part on the map holds them whole (1440 Identity, a wheel
+    // step in from its landing: the folded line sat over 120 px of empty band, Astra 6.3 review 5, flaw 8); its columns'
+    // bands then leave them unsaid (header's `stated`), else say them under their names.
+    const plans = d.lead!.plans, lineC = end + C.gap * 2, colGap = 28, colW = (x1 - x0 - colGap * (plans.length - 1)) / Math.max(1, plans.length)
+    const goalLines = plans.map(p => Math.min(2, this.fitsLines(p.goal, C.goal, colW)))
+    if (plans.length && this.shows(i, 'hvision') && lineC + C.goal * 1.2 * (1 + Math.max(...goalLines)) + C.gap + C.pad <= bottom) {
+      plans.forEach((p, k) => {
+        const lx = x0 + k * (colW + colGap), label = horizonName(p.horizon), lw = (this.width(label, true) * C.goal) / FONT_PX + 10
+        this.text(i, `hplan${k}`, label, { ...at1, x: lx, y: lineC, size: C.goal, bold: true, color: COLORS[p.horizon], wrap: colW, maxLines: 1, whole: true })
+        this.text(i, `hwhen${k}`, p.when, { ...at1, x: lx + lw, y: lineC + 1, size: C.meta, face: 'mono', color: p.ended ? staleColor : COLORS.dim, wrap: colW - lw, maxLines: 1, whole: true })
+        this.text(i, `hgoal${k}`, p.goal, { ...at1, x: lx, y: lineC + C.goal * 1.2 + C.gap / 2, size: C.goal, color: p.ended ? COLORS.body : COLORS.title, wrap: colW, maxLines: 2, whole: true })
+      })
+      if (this.shows(i, 'hgoal0')) end = lineC + C.goal * 1.2 * (1 + Math.max(...goalLines)) + C.gap / 2
     }
     // Painted to its words; where that leaves under COMPACT.slack px of band, to the band's foot (no sliver of band).
     const stop = bottom - (end + C.pad) < C.slack ? frame.y + hh * o.k : end + C.pad
