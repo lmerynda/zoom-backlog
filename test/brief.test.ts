@@ -39,12 +39,12 @@ describe('the weekly brief', () => {
     ] })
     const b = run([ops])
     // zones and pack wait on slotting alone; pick waits on it through zones.
-    expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops. Two of three near-term commitments could start at once, in Warehouse Ops.')
+    expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops. Two of three near-term commitments would become ready, in Warehouse Ops.')
     expect(b.basis).toBe('Ranked by the near-term work it frees, not by value or urgency.')
     expect(b.follow).toEqual({ target: 'i:slotting', title: 'Design slotting', across: false })
     expect(b.rows).toEqual([
-      { kind: 'risk', text: 'Three This week items are blocked, in one product, and one This month item. They trace back to two items that can start now.', target: null },
-      { kind: 'move', text: '"Löschen" in Warehouse Ops: its one near-term commitment could start at once.', target: 'i:x' },
+      { kind: 'risk', text: 'Three This week items are blocked, in one product, and one This month item. They trace back to two items that wait on nothing open.', target: null },
+      { kind: 'move', text: '"Löschen" in Warehouse Ops: its one near-term commitment would become ready.', target: 'i:x' },
     ])
     expect(b.risk.week.map(r => r.id)).toEqual(['pick', 'pack', 'other'])
     expect(b.short).toBe('3 blocked this week')
@@ -90,11 +90,11 @@ describe('the weekly brief', () => {
   it('names several products in one sentence, and a move that frees nothing yet', () => {
     const r = (product: string, id: string) => ({ productId: product, product, id, title: id, horizon: 'week' as const })
     const m = { upstream: { productId: 'd', product: 'Design', id: 'u', title: 'Tokens', horizon: 'month' as const }, opens: [r('A', 'a'), r('B', 'b'), r('C', 'c')], waiting: [r('A', 'a'), r('B', 'b'), r('C', 'c')], later: 0 }
-    expect(moveText(m, true)).toBe('Finish "Tokens" in Design. All three near-term commitments waiting on it could start at once, in three products.')
+    expect(moveText(m, true)).toBe('Finish "Tokens" in Design. All three near-term commitments waiting on it would become ready, in three products.')
     expect(moveText({ ...m, opens: [] }, false)).toBe('"Tokens" in Design: three near-term commitments wait on it, though each waits on other open work too.')
     expect(moveText({ ...m, opens: [] }, true)).toBe('Start "Tokens" in Design. Three near-term commitments wait on it, though each waits on other open work too.')
-    expect(moveText({ ...m, opens: [r('A', 'a'), r('B', 'b')] }, false)).toBe('"Tokens" in Design: two of three near-term commitments could start at once.')
-    expect(moveText({ ...m, opens: [r('A', 'a'), r('B', 'b')], waiting: [r('A', 'a'), r('B', 'b')] }, false)).toBe('"Tokens" in Design: both near-term commitments waiting on it could start at once.')
+    expect(moveText({ ...m, opens: [r('A', 'a'), r('B', 'b')] }, false)).toBe('"Tokens" in Design: two of three near-term commitments would become ready.')
+    expect(moveText({ ...m, opens: [r('A', 'a'), r('B', 'b')], waiting: [r('A', 'a'), r('B', 'b')] }, false)).toBe('"Tokens" in Design: both near-term commitments waiting on it would become ready.')
   })
   it('states the later roadmap items apart from the near-term commitments, as What opens up? counts them', () => {
     // Review 4, flaw 4: "four wait on it in all" and "8 downstream" described two populations without saying so.
@@ -103,41 +103,47 @@ describe('the weekly brief', () => {
       item('wh', 'push', { horizon: 'month', blockedBy: ['design'] }), item('wh', 'q2', { horizon: '2027-Q2', blockedBy: ['count'] }), item('wh', 'q3', { horizon: '2027-Q3', blockedBy: ['push'] }),
     ] })
     const b = run([wh])
-    expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops. Two of three near-term commitments could start at once, in Warehouse Ops. Two later roadmap items are also affected.')
+    expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops. Two of three near-term commitments would become ready, in Warehouse Ops. Two later roadmap items are also affected.')
     expect(moves([wh], new Deps([wh]))[0].later).toBe(2)
     expect(moveText({ ...moves([wh], new Deps([wh]))[0], later: 1 }, true).endsWith('One later roadmap item is also affected.')).toBe(true)
   })
-  it('says what the ranking rests on, and which of its commitments sit in plans that ended', () => {
-    const r = (product: string, horizon: 'week' | 'month') => ({ productId: product, product, id: product + horizon, title: 't', horizon })
+  it('says what the ranking rests on, and names the move itself and each of its commitments that sit in plans that ended', () => {
+    const r = (product: string, horizon: 'week' | 'month') => ({ productId: product, product, id: product + horizon, title: `${product.toUpperCase()} ${horizon}`, horizon })
     const m = { upstream: r('a', 'month'), opens: [r('a', 'week')], waiting: [r('a', 'week'), r('b', 'week'), r('b', 'month'), r('c', 'week')], later: 0 }
     const states = new Map([
       ['a', st('a', 'A', { plans: { week: plan('week', '2026-12-06'), month: plan('month', '2026-12-31') } })],
       ['b', st('b', 'B', { plans: { week: plan('week', '2026-12-05'), month: plan('month', '2026-12-31') } })],
       ['c', st('c', 'C', { plans: { week: null, month: null } })],
     ])
-    expect(basisText(m, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Two of them sit in plans that ended, the oldest 5 Dec: confirm they still hold.')
-    expect(basisText({ ...m, waiting: [r('a', 'week')] }, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. It sits in a plan that ended 6 Dec: confirm it still holds.')
-    expect(basisText({ ...m, waiting: [r('a', 'week'), r('a', 'week')] }, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Both sit in plans that ended 6 Dec: confirm they still hold.')
+    // Review 5, flaw 5: "two of them" made the reader work out which two; each is named, the current ones never.
+    expect(basisText(m, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation: A week and B week sit in plans that ended, the oldest 5 Dec.')
+    expect(basisText({ ...m, waiting: [r('a', 'week')] }, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation: A week sits in a plan that ended 6 Dec.')
+    // The move's own item in an ended plan is named first, as itself.
+    expect(basisText({ ...m, upstream: r('a', 'week') }, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation: A week itself, A week and B week sit in plans that ended, the oldest 5 Dec.')
+    expect(basisText({ ...m, upstream: r('b', 'week'), waiting: [r('b', 'month')] }, states, '2026-12-14')).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation: B week itself sits in a plan that ended 5 Dec.')
+    // A 200% band's one short line counts them, its first investigation naming each.
+    expect(basisText({ ...m, upstream: r('a', 'week') }, states, '2026-12-14', true)).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation for three of these: plans that ended, the oldest 5 Dec.')
+    expect(basisText({ ...m, waiting: [r('a', 'week')] }, states, '2026-12-14', true)).toBe('Ranked by the near-term work it frees, not by value or urgency. Timing needs confirmation for one of these: a plan that ended 6 Dec.')
     // On its last day a plan is current.
     expect(basisText(m, states, '2026-12-05')).toBe('Ranked by the near-term work it frees, not by value or urgency.')
   })
   it('says the risk whole, This month alone, and one item in the singular', () => {
     const w = (p: string) => ({ productId: p, product: p, id: p, title: p, horizon: 'week' as const }), m = (p: string) => ({ ...w(p), horizon: 'month' as const })
-    expect(riskText({ week: [], month: [m('A'), m('B')], moves: 1 })).toBe('No This week item is blocked; two This month items are, in two products. They trace back to one item that can start now.')
-    expect(riskText({ week: [w('A')], month: [], moves: 1 })).toBe('One This week item is blocked, in one product. It traces back to one item that can start now.')
+    expect(riskText({ week: [], month: [m('A'), m('B')], moves: 1 })).toBe('No This week item is blocked; two This month items are, in two products. They trace back to one item that waits on nothing open.')
+    expect(riskText({ week: [w('A')], month: [], moves: 1 })).toBe('One This week item is blocked, in one product. It traces back to one item that waits on nothing open.')
     expect(run([st('a', 'A', { items: [item('a', 'u', { horizon: 'later' }), item('a', 'm', { horizon: 'month', blockedBy: ['u'] })] })]).short).toBe('1 blocked this month')
   })
   it('groups ended plans into one line per horizon, going to the oldest', () => {
     const sts = ['a', 'b', 'c'].map((id, n) => st(id, id.toUpperCase(), { plans: { week: plan('week', n ? '2026-12-06' : '2026-12-05'), month: plan('month', '2026-12-31') } }))
     const b = run(sts)
     // An aggregate: it opens every ended plan, the oldest first, never one of them (review 4, flaw 8).
-    expect(b.rows).toEqual([{ kind: 'ended', text: 'This week plans in three products ended, the oldest 5 Dec: set the next.', target: null }])
+    expect(b.rows).toEqual([{ kind: 'ended', text: 'The This week plans in three products ended, the oldest 5 Dec, and each needs a new one.', target: null }])
     expect(b.populations.ended.map(e => [e.productId, e.horizon, e.to])).toEqual([['a', 'week', '2026-12-05'], ['b', 'week', '2026-12-06'], ['c', 'week', '2026-12-06']])
     expect(b.calm).toBe(false)
     expect(b.headline).toBe('Nothing is blocked today.')
     expect(b.short).toBe('3 plans ended')
     const one = run([st('a', 'Atlas', { plans: { week: null, month: plan('month', '2026-12-12') } })])
-    expect(one.rows[0].text).toBe("Atlas's This month plan ended 12 Dec: set the next.")
+    expect(one.rows[0].text).toBe("Atlas's This month plan ended 12 Dec, and it needs a new one.")
     expect(one.short).toBe('1 plan ended')
     // On its last day a plan is current.
     expect(run([st('a', 'A', { plans: { week: plan('week', '2026-12-13'), month: null } })]).calm).toBe(true)
@@ -167,7 +173,7 @@ describe('the weekly brief', () => {
     }))
     const b = run(sts, '2026-12-13', '2026-12-01T00:00:00Z')
     expect(b.rows.map(r => r.kind)).toEqual(['risk', 'move', 'move', 'ended', 'material'])
-    expect(b.rows[0].text).toBe('12 This week items are blocked, in 12 products. They trace back to 12 items that can start now.')
+    expect(b.rows[0].text).toBe('12 This week items are blocked, in 12 products. They trace back to 12 items that wait on nothing open.')
     expect(b.short).toBe('12 blocked this week')
     expect(b.rows.length).toBeLessThanOrEqual(MAX_ROWS)
   })

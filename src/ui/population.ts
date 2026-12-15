@@ -54,7 +54,7 @@ export function populationList(ctx: Ctx, b: Brief, kind: Aggregate, go: (node: s
   }
   if (kind === 'ended') {
     const ended = b.populations.ended
-    return list(`${plural(ended.length, 'plan')} whose window has ended: set the next from each`,
+    return list(`${plural(ended.length, 'plan')} whose window has ended: each needs a new one`,
       ...(['week', 'month'] as const).filter(hz => ended.some(e => e.horizon === hz)).map(hz => h('section', { class: 'risk-group', 'data-horizon': hz },
         h('h4', { class: 'risk-group-head' }, h('span', { class: `tone-${horizonTone(hz)}` }, `${horizonName(hz)} plans`), h('span', { class: 'risk-group-n' }, `${ended.filter(e => e.horizon === hz).length} ended`)),
         h('ul', { class: 'risk-items' }, ...ended.filter(e => e.horizon === hz).map(e => row(horizonNodeId(e.productId, e.horizon), `Ended ${dayText(e.to)}`, team(ctx, e.productId, e.product), `Goal: ${e.goal}`, () => go(horizonNodeId(e.productId, e.horizon))))))))

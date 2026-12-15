@@ -28,7 +28,7 @@ const readable = (page, find) => page.evaluate(src => {
   return { ok: inView && front, inView, front, at: [r.left, r.top, r.right, r.bottom].map(Math.round), over: hit.filter(e => e && e !== el && !el.contains(e)).map(e => e.className || e.id || e.tagName).slice(0, 2), text: el.textContent.replace(/\s+/g, ' ').trim().slice(0, 240) }
 }, find)
 
-/** The smallest visible element on screen that says the items named are released now ("… ready now", or before round 6 "… can start now"). */
+/** The smallest visible element on screen that says the items named are released now ("… ready now"; "… can start now" before round 6). */
 const RELEASE = names => `const all = [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && /ready now|can start now/i.test(e.textContent) && ${JSON.stringify(names)}.every(n => e.textContent.includes(n)))
   return all.filter(e => !all.some(x => x !== e && e.contains(x)))[0] ?? null`
 /** The Undo that takes the completion back: the notice's, or the forecast's own. */
@@ -77,5 +77,76 @@ export default async function (t) {
     await page.context().close()
     // A failed Undo leaves the item done: reopened through the API, so the next case starts where this one did.
     if (after.items.find(i => i.id === c.id).status !== 'open') await t.api(`/api/products/${c.pid}/changes/${done.seq}/undo`, { method: 'POST' }).catch(() => {})
+  }
+
+  // ---- Barrier 3: every representation of Design slotting says a forecast as a forecast and a release as a release,
+  // before completion, after it and after Undo, with twelve and thirteen products; the recommendation names the expired
+  // downstream commitments and the expired focal plan, and so does its first investigation.
+  const ACTUAL = /ready now|can start now|is ready\b|are ready\b|could start|can start\b|opened when/i
+  const FORECAST = /would become ready/i
+  /** What the screen says of Design slotting's release, surface by surface, as text. */
+  const surfaces = async (page, size) => {
+    const desk = size === 'd1440', out = {}
+    // The recommendation's marks on the products' faces (render.ts productStatus): what the move frees, what would become ready.
+    out.map = (await page.evaluate(() => window.__zbText().filter(x => x.role === 'frees' || x.role === 'could').map(x => x.text))).join(' | ')
+    out.brief = await text(page, desk || size === 'z200' ? '#brief-band .bb-lead' : '#details .brief-lead')
+    return out
+  }
+  for (const n of [12, 13]) {
+    if (n === 13) await t.api('/api/products', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Atlas Departures', vision: 'Every departure leaves on time with what it promised.' }) })
+    for (const size of Object.keys(t.SIZES)) {
+      const tag = `r6-trust ${size} ${n} products`
+      // Before completion: the portfolio's recommendation and the map's marks.
+      const home = await t.open(size)
+      if (size === 'p390') await t.details(home)
+      const s0 = await surfaces(home, size)
+      t.check(`${tag} before: the recommendation says its release as a forecast`, FORECAST.test(s0.brief) && !ACTUAL.test(s0.brief.replace(/that are ready to start/, '')), s0.brief)
+      // A 200% window's band says it in one line (its height is the map's); its first investigation names each, checked below.
+      t.check(`${tag} before: it names the two expired downstream commitments and the expired focal plan`, size === 'z200' ? /Timing needs confirmation for three of these: plans that ended \d+ \w{3}\./.test(s0.brief) : /Timing needs confirmation/.test(s0.brief) && /Design slotting itself/.test(s0.brief) && /Automate pick lists/.test(s0.brief) && /Harden cycle counts for APAC/.test(s0.brief) && /ended \d+ \w{3}/.test(s0.brief) && !/Automate push permissions[^.]*ended|Pilot webhooks[^.]*ended/.test(s0.brief), s0.brief)
+      // A desktop's and a 200% window's portfolio show every face; a phone's map is Plan's to check, its faces may be off screen.
+      // Only a desktop's first view reaches Atlas Warehouse Ops among twelve products; elsewhere what is in sight must not say ready now.
+      t.check(`${tag} before: the map says the recommendation's consequences as a forecast`, (size !== 'd1440' || /would (?:become|be) ready/.test(s0.map)) && !/could start|can start|ready now/i.test(s0.map), s0.map)
+      await t.shot(home, `r6-trust-${size}-${n}-before-brief`)
+      // Its first investigation: Follow the dependency opens the forecast, which marks the same ended plans.
+      await home.locator(`${size === 'p390' ? '#details' : '#brief-band'} [data-act="follow-dependency"]`).first().click()
+      await home.waitForSelector('[data-act="opens-tally"]', { timeout: 5000 }).catch(() => {})
+      const ended = await home.evaluate(() => [...document.querySelectorAll('#opens [data-ended]')].map(e => e.closest('[data-key]')?.querySelector('.opens-card-title, .opens-focal-title')?.textContent).sort())
+      t.check(`${tag} before: the first investigation marks the focal plan and the two downstream plans that ended`, ended.join('|') === 'Automate pick lists|Design slotting|Harden cycle counts for APAC', ended.join('|'))
+      const f0 = await text(home, '#opens')
+      t.check(`${tag} before: the forecast says would become ready, never ready now`, FORECAST.test(f0) && !/ready now|can start now|Ready if finished|ready at once/i.test(f0), f0.slice(0, 300))
+      await t.shot(home, `r6-trust-${size}-${n}-before-forecast`)
+      await home.context().close()
+
+      // Details of Design slotting before, after Mark done, after Undo.
+      const page = await t.open(size, `?in=i:${designId}`)
+      await t.details(page)
+      const line = () => text(page, '#details [data-act="opens"]')
+      const l0 = await line()
+      t.check(`${tag} Details before: its line says a forecast`, FORECAST.test(l0) && !ACTUAL.test(l0), l0)
+      await page.locator('#details [data-act="done"]').click()
+      await page.waitForFunction(() => !!document.querySelector('#undo-note [data-act="undo-note"]'), null, { timeout: 6000 }).catch(() => {})
+      await t.settle(page)
+      await t.details(page)
+      const l1 = await line(), note = await text(page, '#undo-note')
+      t.check(`${tag} Details after: its line says what is ready now`, /ready now/i.test(l1) && !FORECAST.test(l1), l1)
+      t.check(`${tag} after: the notice says ready now`, /are ready now/.test(note) && !FORECAST.test(note), note)
+      await t.map(page)
+      const m1 = (await page.evaluate(() => window.__zbText().map(x => x.text))).filter(s => /Design slotting|could start|can start/i.test(s))
+      t.check(`${tag} after: the map no longer offers Design slotting's release as a forecast`, !m1.some(s => /Design slotting frees|could start|can start/.test(s)), m1.join(' | '))
+      await t.shot(page, `r6-trust-${size}-${n}-after`)
+      await page.locator('#undo-note [data-act="undo-note"]').click()
+      await page.waitForTimeout(900); await t.settle(page)
+      await t.details(page)
+      const l2 = await line()
+      t.check(`${tag} Details after Undo: its line is a forecast again`, l2 === l0, `${l2} | ${l0}`)
+      const st = (await t.api(`/api/products/${WH}`)).items.find(i => i.id === designId)
+      if (st.status !== 'open') await t.api(`/api/products/${WH}/changes/${(await t.api(`/api/products/${WH}`)).changes.at(-1).seq}/undo`, { method: 'POST' }).catch(() => {})
+      await page.context().close()
+      const back = await t.open(size)
+      if (size === 'p390') await t.details(back)
+      const s2 = await surfaces(back, size)
+      t.check(`${tag} after Undo: the recommendation and the map say what they said before`, s2.brief === s0.brief && s2.map === s0.map, JSON.stringify([s2, s0]))
+      await back.context().close()
+    }
   }
 }

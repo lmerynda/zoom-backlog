@@ -18,6 +18,7 @@ import { readingNote, saidStop } from './trail.ts'
 import { leaveScene } from './stage.ts'
 import { finishControl, overrideAsk, sendFinish } from './finish.ts'
 import { finishing } from '../core/finish.ts'
+import { dayText, planEnded, today } from '../core/horizon.ts'
 
 /** What the composition needs from the app. */
 export interface OpensHost {
@@ -65,8 +66,8 @@ export const opensOn = () => (open ? { node: itemId(open.id), picked: open.picke
 
 /**
  * The composition's verdict, in one or two sentences: the immediate release by teams, then what still waits. Forecast
- * ("Finishing Design slotting makes three commitments ready at once…") or, once it is done, what is ("Design slotting is
- * done. Three commitments can start now…").
+ * ("If Design slotting is finished, three commitments would become ready…") or, once it is done, what is ("Design
+ * slotting is done. Three commitments are ready now…"): one vocabulary on every surface (Astra 6.3 review 5, flaw 4).
  */
 export function opensWords(o: Opens): string {
   const home = o.focal.st.product.id, title = o.focal.it.title
@@ -79,25 +80,25 @@ export function opensWords(o: Opens): string {
   const after = [still, later ? `${plural(later, 'later roadmap item')} further on ${later === 1 ? 'waits' : 'wait'} too.` : ''].filter(Boolean).join(' ')
   if (o.finished) {
     const lead = o.overrode.length
-      ? `${title} was marked done anyway: ${names(o.overrode.map(d => named(home, d)))} ${o.overrode.length === 1 ? 'is' : 'are'} still open. The change log keeps it as an exception.`
+      ? `${title} is recorded complete with open prerequisites: ${names(o.overrode.map(d => named(home, d)))} ${o.overrode.length === 1 ? 'is' : 'are'} still open. The change log keeps it as an exception.`
       : `${title} is done.`
-    if (!ready.length) return [lead, 'Nothing can start yet because of it.', after].filter(Boolean).join(' ')
-    return [lead, `${Count(ready.length)} ${ready.length === 1 ? noun : `${noun}s`} can start now, in ${teams}.`, after].filter(Boolean).join(' ')
+    if (!ready.length) return [lead, 'Nothing is ready now because of it.', after].filter(Boolean).join(' ')
+    return [lead, `${Count(ready.length)} ${ready.length === 1 ? `${noun} is` : `${noun}s are`} ready now, in ${teams}.`, after].filter(Boolean).join(' ')
   }
   // Open prerequisites are said as what normally comes first, never as "cannot be finished" above a way to finish it
   // anyway (Astra 6.3 review 4, section 0): the same words as the override's question (ui/finish.ts).
   const first = o.before.filter(s => s.tier === -1).map(s => named(home, s.dep))
   const held = first.length ? `${first.length === 1 ? 'One prerequisite is' : `${Count(first.length)} prerequisites are`} still open. ${names(first)} normally ${first.length === 1 ? 'comes' : 'come'} first.` : ''
   if (!o.after.length) return held ? `${held} Nothing else waits on ${title}.` : `Finishing ${title} opens nothing: no open work waits on it.`
-  const what = ready.length ? `${Count(ready.length).toLowerCase()} ${ready.length === 1 ? noun : `${noun}s`}` : 'nothing'
-  return [held, `Finishing ${title}${held ? ' then' : ''} makes ${what} ready at once${ready.length ? `, in ${teams}` : ''}.`, after].filter(Boolean).join(' ')
+  if (!ready.length) return [held, `If ${title} is finished${held ? ' then' : ''}, nothing would become ready yet.`, after].filter(Boolean).join(' ')
+  return [held, `If ${title} is finished${held ? ' then' : ''}, ${Count(ready.length).toLowerCase()} ${ready.length === 1 ? noun : `${noun}s`} would become ready, in ${teams}.`, after].filter(Boolean).join(' ')
 }
 
-/** How one item stands, in a few words: "Ready if finished", "Ready now", "Still waits on Automate pick lists". */
+/** How one item stands, in a few words: "Would become ready", "Ready now", "Still waits on Automate pick lists". */
 export function fateWords(o: Opens, s: Stop): string {
   const home = o.focal.st.product.id
   if (s.tier < 0) return s.fate === 'ready' ? 'Ready to start' : `Waits on ${names(s.stillOn.map(d => named(home, d)))}`
-  if (s.fate === 'ready') return o.finished ? 'Ready now' : 'Ready if finished'
+  if (s.fate === 'ready') return o.finished ? 'Ready now' : 'Would become ready'
   return `Still waits on ${names(s.stillOn.map(d => named(home, d)))}`
 }
 
@@ -109,18 +110,18 @@ export function fateWords(o: Opens, s: Stop): string {
 export function whyWords(o: Opens, s: Stop): string {
   const home = o.focal.st.product.id, focal = o.focal.it.title, me = s.dep.it.title
   if (s.tier < 0) {
-    if (s.fate === 'ready') return `${me} waits on nothing open: it can start now, and ${focal} waits on it.`
+    if (s.fate === 'ready') return `${me} waits on nothing open: it is ready now, and ${focal} waits on it.`
     return `${me} waits on ${names(s.stillOn.map(d => named(home, d)))} before it can start; ${focal} waits on it.`
   }
   if (s.fate === 'ready') {
-    return o.finished ? `${me} waited only on ${focal}, which is done: it can start now.`
-      : `${me} waits only on ${focal}: it can start the moment ${focal} is done.`
+    return o.finished ? `${me} waited only on ${focal}, which is done: it is ready now.`
+      : `${me} waits only on ${focal}: it would become ready the moment ${focal} is done.`
   }
   const where = new Map(o.after.map(x => [depKey(x.dep), x]))
   const parts = s.stillOn.map(b => {
     const x = where.get(depKey(b))
     const n = named(home, b)
-    if (x?.fate === 'ready') return `${n}, which is ${o.finished ? 'ready to start now' : `ready the moment ${focal} is finished`}`
+    if (x?.fate === 'ready') return `${n}, which ${o.finished ? 'is ready now' : `would become ready the moment ${focal} is finished`}`
     if (x) return `${n}, which itself still waits on ${names(x.stillOn.map(d => named(home, d)))}`
     return `${n}, which ${focal} does not finish (${horizonName(b.it.horizon)})`
   })
@@ -132,9 +133,12 @@ export function opensLine(ctx: Ctx, deps: Deps, self: Dep, node: string) {
   if (!openWaiters(deps, self).length) return null
   const o = opensOf(deps, self)
   const n = o.ready.length
-  const lead = o.finished ? (n ? `${Count(n)} opened when it was done` : 'Done; what waited still waits')
-    : o.before.length ? `Waits itself; then ${n ? `${n} ready at once` : 'nothing ready at once'}`
-    : n ? `Finishing it makes ${Count(n).toLowerCase()} ready at once` : 'Finishing it makes nothing ready at once'
+  // Said in the vocabulary every surface shares (Astra 6.3 review 5, flaws 4 and 12): a forecast would become ready, a
+  // release is ready now, an item still waiting says on how much.
+  const k = o.before.filter(s => s.tier === -1).length
+  const lead = o.finished ? (n ? `Done: ${Count(n).toLowerCase()} ready now` : 'Done; what waited is still waiting on other work')
+    : k ? `Still waiting on ${k === 1 ? 'one prerequisite' : `${Count(k).toLowerCase()} prerequisites`}; then ${n ? `${Count(n).toLowerCase()} would become ready` : 'nothing would become ready yet'}`
+    : n ? `If it is finished, ${Count(n).toLowerCase()} would become ready` : 'If it is finished, nothing would become ready yet'
   return h('button', { type: 'button', class: 'opens-line', 'data-act': 'opens', title: 'What opens up if this is finished (O)', 'aria-keyshortcuts': 'O', onclick: () => ctx.opens(node) },
     h('span', { class: 'opens-line-mark', 'aria-hidden': 'true' }, tick(false)),
     h('span', { class: 'opens-line-words' }, h('b', null, lead), h('span', { class: 'muted' }, ` · ${o.after.length} downstream`)),
@@ -233,6 +237,16 @@ function lock(): SVGSVGElement {
   return s
 }
 
+/**
+ * An open commitment whose plan's window has closed says so where it stands ("Timing needs confirmation · plan ended 6
+ * Dec"): the recommendation's first investigation names the expired focal plan and the expired downstream commitments
+ * (Astra 6.3 review 5, flaw 5 and barrier 3). Null for a current plan, or no plan.
+ */
+function endedNote(d: Dep) {
+  const hz = d.it.horizon, pl = d.it.status === 'open' && (hz === 'week' || hz === 'month') ? d.st.plans[hz] : null
+  return pl && planEnded(pl, today()) ? h('span', { class: 'opens-ended', 'data-ended': pl.to }, `Timing needs confirmation · plan ended ${dayText(pl.to)}`) : null
+}
+
 /** The product's symbol and name: where the item lives, as the portfolio draws it. */
 function team(ctx: Ctx, d: Dep) {
   const k = ctx.backlog.products.findIndex(p => p.id === d.st.product.id)
@@ -250,6 +264,7 @@ function card(o: Open, x: Opens, s: Stop, picked: boolean) {
     onclick: () => pick(o, picked ? null : key) },
     h('span', { class: 'opens-card-top' }, team(o.host.ctx, s.dep), h('span', { class: `opens-hz tone-${horizonTone(s.dep.it.horizon)}` }, horizonName(s.dep.it.horizon))),
     h('span', { class: 'opens-card-title' }, s.dep.it.title),
+    endedNote(s.dep),
     h('span', { class: 'opens-fate' }, h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, s.fate === 'ready' ? tick(x.finished && s.tier > 0) : lock()), h('span', null, fateWords(x, s))))
 }
 
@@ -299,8 +314,9 @@ function fill(o: Open, landing: boolean) {
   const focalCard = h('div', { class: `opens-focal${x.finished ? ' finished' : ''}`, 'data-key': depKey(focal), 'data-node': itemId(focal.it.id), style: `--i: ${order.filter(t => t < 0).length}` },
     h('span', { class: 'opens-card-top' }, team(ctx, focal), h('span', { class: `opens-hz tone-${x.finished ? 'done' : horizonTone(focal.it.horizon)}` }, x.finished ? 'Done' : horizonName(focal.it.horizon))),
     h('span', { class: 'opens-focal-title' }, focal.it.title),
+    x.finished ? null : endedNote(focal),
     h('span', { class: 'opens-fate' }, x.finished ? h('span', { class: 'opens-fate-mark', 'aria-hidden': 'true' }, tick(true)) : null,
-      h('span', null, x.finished ? (x.overrode.length ? 'Finished anyway' : 'Finished') : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
+      h('span', null, x.finished ? (x.overrode.length ? 'Recorded complete with open prerequisites' : 'Finished') : x.before.length ? `Waits on ${names(x.before.filter(s => s.tier === -1).map(s => named(o.pid, s.dep)))}` : 'Ready to start')),
     // The sentence that justified the work, one click from its meeting (the reader at its line).
     said ? saidStop(ctx, focal.st.product.id, said, { 'data-act': 'opens-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'), said ? readingNote(said) : null)
   const head = h('header', { class: 'opens-head' },
@@ -324,20 +340,24 @@ function fill(o: Open, landing: boolean) {
  * ("3 of 4 near-term commitments ready at once · 4 later roadmap items also wait on it").
  */
 function tally(x: Opens) {
-  const when = x.finished ? 'now' : 'at once'
+  const when = x.finished ? 'ready now' : 'would become ready'
   const near = x.after.filter(s => s.commitment).length, nearReady = x.ready.filter(s => s.commitment).length
   const later = x.after.length - near, laterReady = x.ready.length - nearReady
+  // Once it is done nothing waits on it: what waited is said as ready now or still waiting on other work (review 5,
+  // flaw 4: "1 later roadmap item also waits on it, 1 ready now" said an item waited on recorded work).
+  const laterWords = x.finished ? `${laterReady} of ${plural(later, 'later roadmap item')} ready now`
+    : `${plural(later, 'later roadmap item')} also ${later === 1 ? 'waits' : 'wait'} on it${laterReady ? `, ${laterReady} would become ready` : ''}`
   return h('p', { class: 'opens-tally', 'data-act': 'opens-tally' },
     // No commitment to release is no release: said plainly, without the tick a release wears.
-    near ? h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${nearReady} of ${plural(near, 'near-term commitment')} ready ${when}`)
-      : h('span', { class: 'opens-tally-all' }, 'No near-term commitment waits on it'),
-    later ? h('span', { class: 'opens-tally-all' }, `${plural(later, 'later roadmap item')} also ${later === 1 ? 'waits' : 'wait'} on it${laterReady ? `, ${laterReady} ready ${when}` : ''}`) : null)
+    near ? h('span', { class: 'opens-tally-ready' }, h('span', { 'aria-hidden': 'true' }, tick(x.finished)), ` ${nearReady} of ${plural(near, 'near-term commitment')} ${when}`)
+      : h('span', { class: 'opens-tally-all' }, x.finished ? 'No near-term commitment waited on it' : 'No near-term commitment waits on it'),
+    later ? h('span', { class: 'opens-tally-all' }, laterWords) : null)
 }
 
 /** The tier the focal item releases: how many are ready, and how many of them still wait on other work. */
 function labelOne(x: Opens, ss: Stop[]): string {
   const r = ss.filter(s => s.fate === 'ready').length, w = ss.length - r
-  const lead = r ? `${x.finished ? 'Ready now' : 'Ready if finished'} · ${r}` : 'Waits on it'
+  const lead = r ? `${x.finished ? 'Ready now' : 'Would become ready'} · ${r}` : 'Waits on it'
   return w && r ? `${lead} · ${w} still waiting on more` : lead
 }
 

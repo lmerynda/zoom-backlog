@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const MOVE = /^Finish "Design slotting" in Atlas Warehouse Ops\. Three of \w+ near-term commitments could start at once, in three products\. \w+ later roadmap items are also affected\.$/
+const MOVE = /^Finish "Design slotting" in Atlas Warehouse Ops\. Three of \w+ near-term commitments would become ready, in three products\. \w+ later roadmap items are also affected\.$/
 
 export default async function (t) {
   /** Where the brief is read: a desktop's head band over the map (ui/briefband.ts), else Details (ui/brief.ts). */

@@ -211,7 +211,7 @@ function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
         epic ? h('button', { class: 'link', type: 'button', 'data-node': itemId(epic.id), onclick: () => ctx.planGo(itemId(epic.id)) }, epic.title) : null),
       h('h2', { class: 'plan-title', tabindex: -1 }, it.title),
       h('p', { class: 'plan-summary' }, it.summary || 'No summary yet.')),
-    s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, it.status === 'done' && open.size ? `Done anyway · ${open.size} still open` : `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,
+    s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, it.status === 'done' && open.size ? `Recorded complete · ${open.size} still open` : `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,
     s.holds.length ? h('section', null, h('h3', { class: 'plan-label' }, `Blocks · ${s.holds.length}`), h('ul', { class: 'plan-rows' }, ...s.holds.map(b => link(b, false)))) : null,
     h('section', { class: 'plan-evidence' }, h('h3', { class: 'plan-label' }, `Evidence · ${it.evidence.length}`), saidTrail(ctx, st, saidOf(st.sources, it.evidence))),
     h('div', { class: 'plan-actions' },

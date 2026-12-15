@@ -60,10 +60,17 @@ export interface Brief {
   /** The one sentence said first: the move that frees the most, else the calm state. */
   headline: string
   /**
-   * What the headline's ranking rests on, and what it cannot know: "Ranked by the near-term work it frees, not by value
-   * or urgency. All four sit in plans that ended 6 Dec: confirm they still hold." Null without a move.
+   * What the headline's ranking rests on, and what it cannot know, each item in an ended plan by name: "Ranked by the
+   * near-term work it frees, not by value or urgency. Timing needs confirmation: Design slotting itself, … sit in plans
+   * that ended 6 Dec." Null without a move.
    */
   basis: string | null
+  /**
+   * The same in one short line, for a 200% window's band, whose height is the map's (review 5: three lines of names took
+   * the recommended team's status off its face): "… Timing needs confirmation for three of these: plans that ended 6 Dec."
+   * Its first investigation, What opens up?, names each of them.
+   */
+  basisShort: string | null
   /** The headline's action: the move's item, to follow its route; null when nothing is blocked. */
   follow: { target: string; title: string; across: boolean } | null
   risk: Risk
@@ -137,40 +144,52 @@ const whereOf = (xs: Ref[]) => { const ps = [...new Set(xs.map(x => x.product))]
 
 /**
  * A move with its populations stated (Astra 6.3 review 4, flaw 4): how many of the near-term commitments waiting on it
- * could start at once, and, in the headline, the later roadmap items it also holds. The headline: 'Finish "Design
- * slotting" in Atlas Warehouse Ops. Three of four near-term commitments could start at once, in three products. Four later
- * roadmap items are also affected.' A row: '"Harden tokens" in Atlas Design System: one of five near-term commitments
- * could start at once.'
+ * would become ready, said as the forecast it is (review 5, flaw 4), and, in the headline, the later roadmap items it
+ * also holds. The headline: 'Finish "Design slotting" in Atlas Warehouse Ops. Three of four near-term commitments would
+ * become ready, in three products. Four later roadmap items are also affected.' A row: '"Harden tokens" in Atlas Design
+ * System: one of five near-term commitments would become ready.'
  */
 export function moveText(m: Move, lead: boolean): string {
   const what = `"${m.upstream.title}" in ${m.upstream.product}`
   const n = m.opens.length, all = m.waiting.length
   if (!n) return `${lead ? `Start ${what}.` : `${what}:`} ${lead ? cap(count(all, 'near-term commitment')) : count(all, 'near-term commitment')} ${all === 1 ? 'waits' : 'wait'} on it, though each waits on other open work too.`
-  const near = n < all ? `${word(n)} of ${word(all)} near-term commitments could start`
-    : all === 1 ? 'its one near-term commitment could start' : all === 2 ? 'both near-term commitments waiting on it could start'
-    : `all ${word(all)} near-term commitments waiting on it could start`
-  if (!lead) return `${what}: ${near} at once.`
+  const near = n < all ? `${word(n)} of ${word(all)} near-term commitments would become ready`
+    : all === 1 ? 'its one near-term commitment would become ready' : all === 2 ? 'both near-term commitments waiting on it would become ready'
+    : `all ${word(all)} near-term commitments waiting on it would become ready`
+  if (!lead) return `${what}: ${near}.`
   const later = m.later ? ` ${cap(count(m.later, 'later roadmap item'))} ${m.later === 1 ? 'is' : 'are'} also affected.` : ''
-  return `Finish ${what}. ${cap(near)} at once, ${whereOf(m.opens)}.${later}`
+  return `Finish ${what}. ${cap(near)}, ${whereOf(m.opens)}.${later}`
 }
 
 /** The kicker the headline's move wears: what it is ranked by, never a claim to be the best thing to do. */
 export const MOVE_KICKER = 'Frees the most near-term work'
 
-/**
- * What the ranking rests on and the plans it cannot vouch for: its commitments whose product's plan for their horizon
- * ended before `date`. "Ranked by the near-term work it frees, not by value or urgency. All four sit in plans that ended
- * 6 Dec: confirm they still hold."
- */
-export function basisText(m: Move, states: ReadonlyMap<ProductId, ProductState>, date: string): string {
-  const ranked = 'Ranked by the near-term work it frees, not by value or urgency.'
-  const ends = m.waiting.map(w => states.get(w.productId)?.plans[w.horizon as 'week' | 'month']).filter(pl => !!pl && planEnded(pl, date)).map(pl => pl!.to).sort()
-  if (!ends.length) return ranked
-  const k = ends.length, all = m.waiting.length
-  const who = k === all ? (all === 1 ? 'It sits' : all === 2 ? 'Both sit' : `All ${word(all)} sit`) : `${cap(word(k))} of them ${k === 1 ? 'sits' : 'sit'}`
-  const when = new Set(ends).size === 1 ? `ended ${dayText(ends[0])}` : `ended, the oldest ${dayText(ends[0])}`
-  return `${ranked} ${who} in ${k === 1 ? 'a plan that' : 'plans that'} ${when}: confirm ${k === 1 ? 'it still holds' : 'they still hold'}.`
+/** Where a commitment's plan ended before `date`: the day its window closed; null for a current plan, or none. */
+export function endedOn(r: Pick<Ref, 'productId' | 'horizon'>, states: ReadonlyMap<ProductId, ProductState>, date: string): string | null {
+  const pl = r.horizon === 'week' || r.horizon === 'month' ? states.get(r.productId)?.plans[r.horizon] : null
+  return pl && planEnded(pl, date) ? pl.to : null
 }
+
+/**
+ * What the ranking rests on and the plans it cannot vouch for, each by name (Astra 6.3 review 5, flaw 5 and barrier 3:
+ * "which two?"): the move's own item, then its commitments, whose plan for their horizon ended before `date`. "Ranked by
+ * the near-term work it frees, not by value or urgency. Timing needs confirmation: Design slotting itself, Automate pick
+ * lists and Harden cycle counts for APAC sit in plans that ended 6 Dec."
+ */
+export function basisText(m: Move, states: ReadonlyMap<ProductId, ProductState>, date: string, short = false): string {
+  const ranked = 'Ranked by the near-term work it frees, not by value or urgency.'
+  const own = endedOn(m.upstream, states, date)
+  const them = m.waiting.map(w => ({ w, to: endedOn(w, states, date) })).filter(x => x.to != null)
+  const ends = [...(own ? [own] : []), ...them.map(x => x.to!)].sort()
+  if (!ends.length) return ranked
+  const who = [...(own ? [`${m.upstream.title} itself`] : []), ...them.map(x => x.w.title)]
+  const when = new Set(ends).size === 1 ? `ended ${dayText(ends[0])}` : `ended, the oldest ${dayText(ends[0])}`
+  if (short) return `${ranked} Timing needs confirmation for ${who.length === 1 ? 'one of these: a plan that' : `${word(who.length)} of these: plans that`} ${when}.`
+  return `${ranked} Timing needs confirmation: ${every(who)} ${who.length === 1 ? 'sits in a plan that' : 'sit in plans that'} ${when}.`
+}
+
+/** Every name in a sentence, none counted away: "A", "A and B", "A, B and C". */
+const every = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
 
 /** One blocked commitment of the risk and the open items it waits on, in any product. */
 export interface Blocked { ref: Ref; waitsOn: Ref[] }
@@ -201,7 +220,7 @@ export function riskText(r: Risk): string {
   const blocked = week
     ? `${cap(count(week, 'This week item'))} ${are(week)} blocked, in ${count(new Set(r.week.map(x => x.product)).size, 'product')}${month ? `, and ${count(month, 'This month item')}` : ''}.`
     : `No This week item is blocked; ${count(month, 'This month item')} ${are(month)}, in ${count(products, 'product')}.`
-  return r.moves ? `${blocked} ${week + month === 1 ? 'It traces' : 'They trace'} back to ${count(r.moves, 'item')} that can start now.` : blocked
+  return r.moves ? `${blocked} ${week + month === 1 ? 'It traces' : 'They trace'} back to ${count(r.moves, 'item')} that ${r.moves === 1 ? 'waits' : 'wait'} on nothing open.` : blocked
 }
 
 /**
@@ -227,8 +246,8 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
     ended.push(...these)
     const days = [...new Set(these.map(e => e.to))]
     const when = days.length === 1 ? `ended ${dayText(days[0])}` : `ended, the oldest ${dayText(these[0].to)}`
-    const whose = these.length === 1 ? `${these[0].product}'s ${horizonName(hz)} plan` : `${horizonName(hz)} plans in ${count(these.length, 'product')}`
-    rows.push({ kind: 'ended', text: `${whose} ${when}: set the next.`, target: null })
+    const whose = these.length === 1 ? `${these[0].product}'s ${horizonName(hz)} plan` : `The ${horizonName(hz)} plans in ${count(these.length, 'product')}`
+    rows.push({ kind: 'ended', text: `${whose} ${when}, and ${these.length === 1 ? 'it needs' : 'each needs'} a new one.`, target: null })
   }
   const calm = !blocked.length && !ended.length
   const changes: Fresh[] = []
@@ -250,6 +269,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   return {
     headline: top ? moveText(top, true) : !sts.length ? 'No products yet.' : blocked.length ? riskText(risk) : calm ? 'Nothing needs your attention today: nothing is blocked and every plan is current.' : 'Nothing is blocked today.',
     basis: top ? basisText(top, states, date) : null,
+    basisShort: top ? basisText(top, states, date, true) : null,
     follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     risk,
     populations: { ended, changes, material },

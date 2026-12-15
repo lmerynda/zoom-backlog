@@ -132,7 +132,7 @@ export default async function (t) {
       await shot(p, size, 'done')
       await press(p, size, p.locator('[data-act="opens-undo"]:visible').first()); await p.waitForTimeout(1600)
       const undone = await p.locator('#opens .opens-card[data-fate="ready"] .opens-fate').allTextContents()
-      check(`r5-continuity ${size} 7 step 8: Undo turns them back into a forecast`, undone.length === 3 && undone.every(w => w === 'Ready if finished'), undone.join(' | '))
+      check(`r5-continuity ${size} 7 step 8: Undo turns them back into a forecast`, undone.length === 3 && undone.every(w => w === 'Would become ready'), undone.join(' | '))
       await p.context().close()
     }
 
