@@ -3360,7 +3360,8 @@ export class Renderer {
     if (!groups.length || !kids.length) return
     const [x, y, w, h] = this.screenRect(P), band = headerShare(this.tree, P) * h
     const boxes = kids.map(c => this.screenRect(c)), right = Math.max(...boxes.map(b => b[0] + b[2])), bottom = Math.max(...boxes.map(b => b[1] + b[3]))
-    const E = ELSEWHERE, pad = 18, rowH = E.name * 1.2 + E.meta * 1.2 + E.gap, headH = E.head * 1.2 + 10
+    const E = ELSEWHERE, pad = 18
+    let rowH = E.name * 1.2 + E.meta * 1.2 + E.gap, headH = E.head * 1.2 + 10
     const n = groups.reduce((s, g) => s + g.items.length, 0)
     // Beside the cards where the body has a column's room to their right, else under them across its width, down to the
     // next card drawn below or what floats over the map (an epic's body fits its cards: 1440 Passkeys first left no room in
@@ -3376,6 +3377,17 @@ export class Renderer {
     const cols = side ? 1 : Math.max(1, Math.floor((area[2] + pad) / (E.col + pad)))
     const colW = side ? area[2] : (area[2] - (cols - 1) * pad) / cols
     const vis = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= this.cam.w && r[1] + r[3] <= this.cam.h
+    // Under cards whose names read larger than a listed row's (1440: 20 px to 15), an item is drawn as they are: its icon,
+    // its name and its summary at their sizes, so the fourth commitment weighs what the three over it do, never a small
+    // line under them (Astra 6.3 review 5, flaw 9). Where that does not fit, the short row.
+    const drawn = (...roles: string[]) => Math.max(0, ...kids.flatMap(c => roles.map(r => this.labels.get(`${c}|${r}`)?.t)).filter(t => !!t?.visible).map(t => t!.scale.x * FONT_PX))
+    const face = { name: drawn('title', 'otitle'), sum: drawn('summary', 'osummary') }
+    const faceH = (it: number) => {
+      const dd = this.data[it], lead = face.name * (ICON + ICON_GAP)
+      return this.wrap(dd.title, face.name, true, colW - lead, 3).length * face.name * 1.2 + 8 + (face.sum ? this.wrap(dd.summary || 'No summary yet.', face.sum, false, colW, 3).length * face.sum * 1.2 + 8 : 0) + E.meta * 1.2 + E.gap
+    }
+    const weighty = !side && face.name > E.name ? Math.max(...groups.flatMap(g => g.items.map(faceH))) : 0
+    if (weighty && area[3] >= headH + weighty && vis([area[0], area[1], Math.min(area[2], colW), headH + weighty])) rowH = weighty
     if (area[3] < headH + rowH || colW < E.col * 0.8 || !vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) { this.elsewhereInBand(P, groups, [x, y, w, band]); return }
     const g = this.lines, a = this.settle(1)
     // A hairline sets the group apart from the cards: beside them a rule down, under them a rule across.
@@ -3395,10 +3407,15 @@ export class Renderer {
       let col = 0, rowY = cy
       for (const it of items) {
         if (rowY + rowH > room) break
-        const dd = this.data[it], cx = area[0] + col * (colW + pad)
-        this.text(it, 'ename', dd.title, { k: 1, x: cx, y: rowY, lx: 0, ly: 0, size: E.name, color: COLORS.title, bold: true, wrap: colW, whole: false, alpha: 1 })
-        const meta = dd.blockers ? `blocked by ${dd.blockers}` : dd.foot
-        if (meta) this.text(it, 'emeta', meta, { k: 1, x: cx, y: rowY + E.name * 1.2, lx: 0, ly: 0, size: E.meta, color: dd.blockers ? COLORS.warn : COLORS.dim, bold: !!dd.blockers, wrap: colW, whole: true, alpha: 1 })
+        const dd = this.data[it], cx = area[0] + col * (colW + pad), meta = dd.blockers ? `blocked by ${dd.blockers}` : dd.foot
+        let my = rowY + E.name * 1.2
+        if (rowH === weighty) {
+          const lead = face.name * (ICON + ICON_GAP)
+          this.icon(it, 'eicon', this.glyph(dd), dd.blockers ? COLORS.warn : iconColor(COLORS[horizonTone(s.horizon)]), { k: 1, x: cx, y: rowY, lx: 0, ly: (face.name * 1.2 - face.name * ICON) / 2, size: face.name * ICON, alpha: 1 })
+          my = rowY + this.text(it, 'ename', dd.title, { k: 1, x: cx + lead, y: rowY, lx: 0, ly: 0, size: face.name, color: COLORS.title, bold: true, wrap: colW - lead, maxLines: 3, alpha: 1 }) * face.name * 1.2 + 8
+          if (face.sum) my += this.text(it, 'esummary', dd.summary || 'No summary yet.', { k: 1, x: cx, y: my, lx: 0, ly: 0, size: face.sum, color: COLORS.body, wrap: colW, maxLines: 3, alpha: 1 }) * face.sum * 1.2 + 8
+        } else this.text(it, 'ename', dd.title, { k: 1, x: cx, y: rowY, lx: 0, ly: 0, size: E.name, color: COLORS.title, bold: true, wrap: colW, whole: false, alpha: 1 })
+        if (meta) this.text(it, 'emeta', meta, { k: 1, x: cx, y: my, lx: 0, ly: 0, size: E.meta, color: dd.blockers ? COLORS.warn : COLORS.dim, bold: !!dd.blockers, wrap: colW, whole: true, alpha: 1 })
         this.spreadHits.push({ r: [cx, rowY, colW, rowH - E.gap], node: dd.id })
         shown++
         if (++col >= cols) { col = 0; rowY += rowH }
