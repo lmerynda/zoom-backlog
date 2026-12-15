@@ -65,7 +65,7 @@ export class BriefBand {
         h('div', { class: 'bb-lead' },
           h('p', { class: 'bb-day' }, b.follow ? `${day} · ${MOVE_KICKER}` : day),
           h('p', { class: `bb-head${b.calm ? ' calm' : ''}` }, b.headline),
-          b.basis && h('p', { class: 'bb-basis', 'data-act': 'brief-basis' }, b.basis),
+          b.basis && h('p', { class: 'bb-basis', 'data-act': 'brief-basis' }, compact ? b.basisShort : b.basis),
           b.follow && h('button', { type: 'button', class: 'bb-follow', 'data-act': 'follow-dependency', 'data-node': b.follow.target, title: `Follow the route to "${b.follow.title}"`, onclick: () => this.ctx.follow(b.follow!.target, b.follow!.across) }, 'Follow the dependency')),
         b.rows.length && !compact ? h('ol', { class: 'bb-rows', 'aria-label': b.calm ? 'For when you have a minute' : 'Also needs attention' }, ...b.rows.map(r => {
           const words = [h('span', { class: 'bb-kind' }, KIND_WORD[r.kind]), h('span', { class: 'bb-text' }, r.text)]

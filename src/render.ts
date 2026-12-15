@@ -2025,10 +2025,11 @@ export class Renderer {
     const phrases: { forms: string[]; color: number; bold: boolean; role: string; ring?: boolean }[] = []
     if (d.blockers) phrases.push({ forms: [blockText(d)], color: COLORS.warn, bold: true, role: 'block' })
     if (mark?.frees) phrases.push({ forms: [`${shortTitle(mark.frees.title)} frees ${mark.frees.n}`, `Frees ${mark.frees.n}`], color: COLORS.done, bold: true, role: 'frees', ring: true })
-    // What could start, by name where the line holds it ("Pilot webhooks could start", Astra 6.3 review 4 proposal A: the
+    // What would become ready, by name where the line holds it ("Pilot webhooks would become ready", Astra 6.3 review 4 proposal A: the
     // recommendation's commitments on the map), else how many.
     const starts = mark?.couldStart ?? [], n = starts.length
-    if (n) phrases.push({ forms: [...(n === 1 ? [`${shortTitle(starts[0])} could start`, `${shortTitle(starts[0])} can start`, `${shortTitle(starts[0], 16)} can start`] : []), `${n} could start`], color: COLORS.done, bold: false, role: 'could', ring: true })
+    // Said as the forecast it is, never as a start that has happened (Astra 6.3 review 5, flaw 4).
+    if (n) phrases.push({ forms: [...(n === 1 ? [`${shortTitle(starts[0])} would become ready`, `${shortTitle(starts[0], 16)} would become ready`, `${shortTitle(starts[0], 16)} would be ready`] : []), `${n} would become ready`, `${n} would be ready`], color: COLORS.done, bold: false, role: 'could', ring: true })
     if (d.alert) phrases.push({ forms: [d.alert], color: isEndedAlert(d) ? staleColor : COLORS.source, bold: false, role: 'alert' })
     // One form across the portfolio, its shortest ("3 of 48 done"): a narrow card's short tally beside a wide one's long one
     // read as two different measures (R7 C5).
@@ -2040,7 +2041,7 @@ export class Renderer {
     for (const p of phrases) {
       const on = (room: number) => p.forms.find(f => widthOf(p, f) <= room + 1e-6)
       // The best move's phrases name their commitment on a line of their own rather than say a count beside another
-      // phrase ("Pilot webhooks could start" under "2 blocked", not "2 blocked  1 could start").
+      // phrase ("Pilot webhooks would become ready" under "2 blocked", not "2 blocked  1 would become ready").
       const alone = on(W)
       const named = p.ring && lines.length && lines.length < STATUS_LINES && alone != null && alone !== p.forms.at(-1) && widthOf(p, alone) > W - used - gapW
       let text = lines.length && !named ? on(W - used - gapW) : undefined

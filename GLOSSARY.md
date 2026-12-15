@@ -54,22 +54,23 @@
   waiting on them, upstream first, within the item's product. Across products the chain is What opens up?.
 - **What opens up?**: the consequence of finishing one item, shown before anything changes: the map recedes and the
   items concerned stand out of it by name, each with its team's mark. Its **immediate release** is the open items that
-  wait on nothing else open once it is finished ("Ready if finished", then "Ready now" once it is done); the rest of
+  wait on nothing else open once it is finished ("Would become ready", then "Ready now" once it is done); the rest of
   its **downstream** still waits, each naming on what.
 - **Brief**: what the portfolio says first with nothing selected: the move that frees the most near-term work, then the week's risk, the next
   moves, ended plans, the groomer's changes since the last visit and material not yet groomed. Its commitments are the
   open This week and This month items; one is **blocked** while it waits on open work in any product. On a desktop it is
   the **brief band** across the top of the portfolio's map.
 - **Move**: an open item that waits on nothing open, read as the work to start: of the **near-term commitments** waiting
-  on it through any number of links, those that **could start at once** when it is done (it is the only open thing they
+  on it through any number of links, those that **would become ready** when it is done (it is the only open thing they
   wait on), and apart from them the **later roadmap items** (open, beyond This month) it also holds. Moves are ranked by
-  release, never by value or urgency; the headline's **basis** says so, and names its commitments whose plans ended.
+  release, never by value or urgency; the headline's **basis** says so, and names the move itself and each of its
+  commitments whose plans ended ("Timing needs confirmation: …").
 - **Population**: everything an aggregate row of the brief counts (blocked commitments, ended plans, the groomer's
   changes, ungroomed sources), listed in place of choosing one of them.
 - **Risk** (the week's): every blocked This week item, then every blocked This month item, counted whole; the products'
   "N blocked" add up to its This week count. Its row opens its population, those items listed by team.
 - **Mark done anyway**: finishing an item that still waits on open work: an override of its prerequisites, named before
-  it acts and recorded in the change's reason. An item that waits on nothing open has Mark done.
+  it acts and recorded in the change's reason; the item is then **recorded complete with open prerequisites**. An item that waits on nothing open has Mark done.
 - **Inspector**: a desktop's Details beside the map, shown by itself only for a card deeper than a product; the panel
   button over the map's zoom controls or I shows or hides it.
 - **Place**: the card the map view is in (the portfolio, a product, a column, an epic or an item), named by the crumbs and

@@ -29,10 +29,10 @@ export function overrideWords(d: Dep, f: Held): { head: string; body: string; th
   const head = n === 1 ? 'One prerequisite is still open.' : `${Count(n)} prerequisites are still open.`
   const body = `${names(f.waitsOn.map(b => named(home, b)))} normally ${n === 1 ? 'comes' : 'come'} first. If the work is already complete, you can record it now.`
   const r = f.releases.length
-  const release = !r ? 'Recording it releases nothing at once'
-    : r <= 2 ? `Recording it makes ${names(f.releases.map(x => named(home, x)))} ready at once`
-    : `Recording it makes ${Count(r).toLowerCase()} items ready at once`
-  return { head, body, then: `${release}; the change log keeps it as an exception, and Undo reverses it.` }
+  const release = !r ? 'If you record it, nothing else would become ready yet'
+    : r <= 2 ? `If you record it, ${names(f.releases.map(x => named(home, x)))} would become ready`
+    : `If you record it, ${Count(r).toLowerCase()} items would become ready`
+  return { head, body, then: `${release}. The change log keeps it as an exception, and Undo reverses it.` }
 }
 
 /**

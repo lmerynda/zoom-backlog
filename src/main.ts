@@ -55,7 +55,7 @@ import { BriefBand } from './ui/briefband.ts'
 import { fitWords, MoreBelow, type Below } from './ui/overview.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
-import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
+import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteRelease, noteUndid, reviseRelease, say, undoNotice } from './ui/undonote.ts'
 
 /** The product whose finished card node `id` names (`i:<id>`, or an epic's copy), or null for any other card. */
 function doneOwner(states: Map<ProductId, ProductState>, id: string): ProductId | null {
@@ -556,7 +556,15 @@ class App implements Ctx {
     // nor under What opens up?, which shows that moment itself. A line already up that this change made false (an Undo
     // of the Mark done) goes first (review 2, flaw 9).
     this.unlocker.revise(this.model.deps)
-    if (!opensOn()) this.unlocker.play(opened, blockersWere)
+    reviseRelease(this.model.deps)
+    // Your own completion says its release in its Undo notice, one result surface (ui/undonote.ts noteRelease); the map
+    // traces it without a line of its own. A groomer's, another tab's or the API's keeps the line over the map.
+    const yours = fresh.every(c => c.actor !== 'groomer' && (this.own.has(`${id}/${c.seq}`) || this.sending > 0))
+    if (opened.length && yours) {
+      const first = opened.flatMap(u => u.opened)[0] ?? opened[0].still[0]?.dep
+      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: first ? () => this.showCard(itemId(first.it.id)) : null })
+    }
+    if (!opensOn()) this.unlocker.play(opened, blockersWere, !yours)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).

@@ -63,7 +63,7 @@ export default async function (t) {
     t.check(`r5-evidence ${size} test 5: origin, later timing change and recorded action read as one line of time`,
       v.moments.length === 4 && v.moments[0] === `said ${offsiteEv.from} Said for Q1 2027` && v.moments[1] === `said ${sprintEv.from} Interpreted as This week, from “this sprint”` && v.moments[2] === 'step Created in This week', JSON.stringify(v.moments))
     t.check(`r5-evidence ${size} test 5: the timing change and the recorded reason are said plainly, not as a disagreement`,
-      v.timing === 'The timing changed Q1 2027 at Roadmap offsite (20 Nov), then This week at Sprint planning (30 Nov). Recorded for This week. The groomer’s explanation refers to Q1 2027.' && !v.disagree, v.timing)
+      v.timing === 'The timing changed from Q1 2027 at Roadmap offsite (20 Nov) to This week at Sprint planning (30 Nov). Recorded for This week. The groomer’s explanation refers to Q1 2027.' && !v.disagree, v.timing)
     t.check(`r5-evidence ${size} test 5: each human quotation is on screen once`, v.origin === 1 && v.later === 1, `origin ${v.origin}, later ${v.later}`)
     await t.shot(page, `r5-evidence-${size}-item-page`)
     if (size !== 'p390') {
