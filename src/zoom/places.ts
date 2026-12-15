@@ -1,7 +1,7 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
 import type { Lit } from '../ui/dom.ts'
-import type { Anchor } from '../ui/anchor.ts'
+import type { Reading } from '../ui/anchor.ts'
 import type { Aggregate } from '../brief.ts'
 
 /**
@@ -55,6 +55,8 @@ export interface Inquiry {
   route?: { kind: 'opens' | 'follow'; node: string; picked: string | null; from: { view: View; sheet: string | null; pane: string } }
   /** The reader open at a line: the address's #cite=…. */
   cite?: string
+  /** The citation the reader was opened from, where the line read (`cite`) is another (Astra 6.3 review 5, flaw 10). */
+  opened?: string
   /** The pane in front of the map (a phone's Plan, a 200% Details), 'map' where none. */
   pane: string
   /** A population of the brief open at the portfolio (ui/population.ts), where a row of it was followed. */
@@ -63,8 +65,15 @@ export interface Inquiry {
   lit?: Lit
   /** The height a phone's sheet was open to (Astra 6.3 review 4, flaw 1: Forward found Details folded); folded where none. */
   sheet?: 'half' | 'full'
-  /** Where Details was being read (ui/anchor.ts): the recorded action of an item, the final row of the blocked population. */
-  anchor?: Anchor
+  /**
+   * Where it was being read (ui/anchor.ts), on whichever surface was in front: Details at an item's recorded action, a
+   * phone's Plan at the final row of the blocked population, the item's page at its Needs.
+   */
+  anchor?: Reading
+  /** The item card whose page (ui/itempage.ts) was open over the map: Back from a link followed on it opens it again (Astra 6.3 review 5, flaw 3). */
+  page?: string
+  /** Products whose groomer changes were listed in Recent changes (ui/population.ts; Astra 6.3 review 5, flaw 7). */
+  groups?: string[]
 }
 
 /** A view a step up left, for Forward to come down to, and how deep its entry had climbed before that step (its floor). */

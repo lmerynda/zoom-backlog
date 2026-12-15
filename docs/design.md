@@ -179,7 +179,9 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    ended 6 Dec, and each needs a new one."), the groomer's changes since the
    last visit, and material not yet groomed. Every one of those last three is an aggregate too and opens its population
    the same way, never a representative of it (review 4, flaw 8): every ended plan by horizon with its goal, each
-   going to its horizon; each product the groomer changed with its count and latest change, each going to its product;
+   going to its horizon; the groomer's changes from the visit it names ("since your last visit (14 Dec, 08:41)"), a
+   group per product with its count and time range, each group opening to every change it counts, newest first, each
+   going to the card it changed (review 5, flaw 7);
    every source not yet groomed, each opening in the reader. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
    products' list (Inside) is folded under it as "Products · 12" (with the sample shown, "Products · 12, and the
@@ -772,14 +774,21 @@ visit shallower than this one, never down again into one stepped out of, spent a
 reference is an **investigation step**: a link's chip or Details row, a citation's Open on map, a route's destination,
 a search pick (`step`, `src/ui/inquiry.ts`). It takes what was being investigated before it puts anything away (the
 route or forecast up with the card picked in it or the stop chosen on it and the place it was opened over, the
-reader's line, the pane in front, the height a phone's sheet was open to, and where Details was being read) and keeps
-it on the entry it leaves. Where Details was read is a **reading anchor** (`src/ui/anchor.ts`): the first object in
-sight at its top (a row of the blocked population, a step of an item's history, a section) and how far below the top
-it stood, so returning puts the twenty-eighth commitment or the recorded action back where the person left it, not the
-list's top (Astra 6.3 review 4, flaws 1 and 7, acceptance test 1). A card chosen on a route is noted on its entry the
+reader's line, the pane in front, the height a phone's sheet was open to, the item's page open over the map, the
+groups of Recent changes opened, and where the person was reading) and keeps it on the entry it leaves. Where the
+person was reading is a **reading anchor** (`src/ui/anchor.ts`) on whichever surface was in front: the item's page,
+a phone's Plan, or Details. It is the first object in sight at the surface's top (a row of the blocked population, a
+change of Recent changes, a step of an item's history, a section) and how far below the top it stood, so returning
+puts the twenty-eighth commitment, the change or the recorded action back where the person left it, not the list's
+top (Astra 6.3 review 4, flaws 1 and 7; review 5, barriers 2 and 4). Plan waits for the card it was read on, since Back
+lands the view after the panels draw: the reading is put back when Plan next draws that card, within three seconds,
+unless the person touches Plan first. A link, Follow blockers or the forecast followed from the item's page is a step
+too: Back opens the page again where it was read ("Back to Automate pick lists"). A card chosen on a route is noted on its entry the
 moment it is chosen, so leaving by its own Exit, which puts the route away first, still finds it on Forward. From the step's destination one Back returns to that entry and puts all of
 it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
-ledger, Pilot token exchange where it was), and Back is named for it meanwhile ("Back to Design slotting preview"; on a
+ledger, Pilot token exchange where it was). The reader keeps both lines it knows: the citation it was opened from and
+the line inspected, saying "Opened from line 5 · Inspecting line 6" while they differ, before leaving and after Back
+(review 5, flaw 10). Back is named for it meanwhile ("Back to Design slotting preview"; on a
 phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
 to but the place. A population of the brief open at the portfolio (the inspector, or Details' aggregate row) is an
 investigation of its own: a row followed from it is a step, Back is named for it ("Back to Blocked commitments", "Back

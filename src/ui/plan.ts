@@ -14,6 +14,7 @@ import { symbolEl } from '../symbols.ts'
 import { briefSection, productsLabel } from './brief.ts'
 import { saidTrail } from './trail.ts'
 import { h, nodes, type Ctx } from './dom.ts'
+import { anchorOf, scrollToAnchor, type Anchor } from './anchor.ts'
 
 /** What Plan needs of the app beyond the panels' Ctx: to go to a card without the sheet's focus moves (main.ts planGo). */
 export interface PlanCtx extends Ctx {
@@ -224,6 +225,28 @@ function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
 let drawn: string | null = null
 
 /**
+ * Where Plan was read, waiting to be put back when Plan next draws the card it was read on (history's Back and Forward,
+ * ui/inquiry.ts; Astra 6.3 review 5, barrier 2: the phone's Plan reopened the blocked list at its top). Back lands the
+ * view after the panels draw, and the flight draws the places it passes on its way: the reading waits for its own card,
+ * a few seconds at most, and a touch, wheel or key of the person's own on Plan ends the wait.
+ */
+let waiting: { of: string; at: Anchor; until: number } | null = null
+const WAIT_MS = 3000
+
+/** Where Plan's page is being read: the card it shows ('' the portfolio) and the object at its top; null where it does not scroll. */
+export function planReading(root: HTMLElement): { of: string; at: Anchor } | null {
+  const page = root.hidden ? null : root.querySelector<HTMLElement>('.plan-page'), at = page ? anchorOf(page) : null
+  return page && at ? { of: page.dataset.node ?? '', at } : null
+}
+
+/** Puts Plan back where it was read on card `of`: now where it shows that card, and again when it next draws it. */
+export function planReadAt(root: HTMLElement, of: string, at: Anchor) {
+  waiting = { of, at, until: performance.now() + WAIT_MS }
+  const page = root.querySelector<HTMLElement>('.plan-page')
+  if (page && drawn === of) scrollToAnchor(page, at)
+}
+
+/**
  * Draws Plan for card `d` (the selection, else the place; null the portfolio) into `root`, when it is shown. Hidden, it
  * holds nothing, so its rows never double the Details panel's for a search or a screen reader.
  */
@@ -250,6 +273,8 @@ export function renderPlan(root: HTMLElement, ctx: PlanCtx, d: NodeData | null) 
   const here = root.querySelector<HTMLElement>('.plan-seg.here'), strip = here?.parentElement
   if (here && strip) strip.scrollLeft = Math.max(0, here.offsetLeft - strip.clientWidth / 2 + here.offsetWidth / 2)
   page.scrollTop = keep
+  if (waiting && performance.now() > waiting.until) waiting = null
+  if (waiting?.of === key) scrollToAnchor(page, waiting.at)
   const newPage = key !== drawn
   drawn = key
   if (focusKey && !newPage) root.querySelector<HTMLElement>(`[data-node="${CSS.escape(focusKey)}"], [data-act="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true })
@@ -263,6 +288,8 @@ export function renderPlan(root: HTMLElement, ctx: PlanCtx, d: NodeData | null) 
  */
 export function wirePlan(root: HTMLElement, ctx: PlanCtx) {
   let from: { id: number; x: number; y: number } | null = null
+  // The person reading on: no Back's reading is put back over their own.
+  for (const e of ['pointerdown', 'wheel', 'keydown'] as const) root.addEventListener(e, () => { waiting = null }, { passive: true })
   root.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && e.isPrimary) from = { id: e.pointerId, x: e.clientX, y: e.clientY } })
   root.addEventListener('pointercancel', () => { from = null })
   root.addEventListener('pointerup', e => {

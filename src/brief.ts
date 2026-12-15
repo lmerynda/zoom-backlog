@@ -8,7 +8,7 @@
 // population, never a representative of it (review 4, flaw 8). Every count is read from the one dependency graph
 // (core/deps.ts) and the forecast (core/opens.ts), so it agrees with the products' "N blocked", Plan, the cards and What
 // opens up?. Pure: the date and the last visit come in.
-import type { Item, Product, ProductId, ProductState } from './core/types.ts'
+import type { Change, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { dayText, horizonName, planEnded } from './core/horizon.ts'
 import { horizonNodeId, itemId } from './model.ts'
 import { depKey, type Dep, type Deps } from './core/deps.ts'
@@ -45,8 +45,8 @@ export type Row = { kind: Aggregate; text: string; target: null } | { kind: 'mov
 
 /** A plan whose window has ended, as the ended row counts it. */
 export interface EndedPlan { productId: ProductId; product: string; horizon: 'week' | 'month'; to: string; goal: string }
-/** A product the groomer changed since the last visit: how many changes, and the latest one's time and reason. */
-export interface Fresh { productId: ProductId; product: string; n: number; at: string; reason: string }
+/** A product the groomer changed since the last visit, and those changes, oldest first: what its group in Recent changes lists. */
+export interface Fresh { productId: ProductId; product: string; changes: Change[] }
 /** A source not yet groomed. */
 export interface Unread { productId: ProductId; product: string; sourceId: string; title: string; kind: string; occurredOn: string }
 
@@ -76,6 +76,8 @@ export interface Brief {
   risk: Risk
   /** What the ended, changes and material rows count, each in full. */
   populations: Populations
+  /** The last visit the groomer's changes are counted from (an ISO time), null on a first visit: Recent changes says it. */
+  since: string | null
   /** The other things that need attention, the risk first, at most `MAX_ROWS`. */
   rows: Row[]
   /** Nothing is blocked and no plan has ended: an ordinary day. */
@@ -254,10 +256,10 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   if (since) {
     for (const st of sts) {
       const mine = st.changes.filter(c => c.actor === 'groomer' && c.at > since)
-      if (mine.length) changes.push({ productId: st.product.id, product: st.product.name, n: mine.length, at: mine.at(-1)!.at, reason: mine.at(-1)!.reason })
+      if (mine.length) changes.push({ productId: st.product.id, product: st.product.name, changes: mine })
     }
-    changes.sort((a, b) => b.n - a.n || a.product.localeCompare(b.product, undefined, { numeric: true }))
-    const total = changes.reduce((n, x) => n + x.n, 0)
+    changes.sort((a, b) => b.changes.length - a.changes.length || a.product.localeCompare(b.product, undefined, { numeric: true }))
+    const total = changes.reduce((n, x) => n + x.changes.length, 0)
     if (total) rows.push({ kind: 'changes', text: `The groomer made ${count(total, 'change')} since your last visit${changes.length === 1 ? ` in ${changes[0].product}` : `, in ${count(changes.length, 'product')}`}.`, target: null })
   }
   const material: Unread[] = sts.flatMap(st => st.sources.filter(x => !x.groomed).map(x => ({ productId: st.product.id, product: st.product.name, sourceId: x.id, title: x.title, kind: x.kind, occurredOn: x.occurredOn })))
@@ -273,6 +275,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
     follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     risk,
     populations: { ended, changes, material },
+    since,
     rows: rows.slice(0, MAX_ROWS),
     calm,
     short,

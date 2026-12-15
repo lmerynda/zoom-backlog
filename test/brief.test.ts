@@ -153,7 +153,9 @@ describe('the weekly brief', () => {
     const b = st('b', 'Börse', { changes: [change(1, '2026-12-12T11:00:00Z'), change(2, '2026-12-12T12:00:00Z')] })
     const after = run([a, b], '2026-12-13', '2026-12-11T00:00:00Z')
     expect(after.rows).toEqual([{ kind: 'changes', text: 'The groomer made three changes since your last visit, in two products.', target: null }])
-    expect(after.populations.changes.map(f => [f.productId, f.n, f.at])).toEqual([['b', 2, '2026-12-12T12:00:00Z'], ['a', 1, '2026-12-12T09:00:00Z']])
+    // Each product lists the very changes it counts, oldest first, from the visit the brief says.
+    expect(after.populations.changes.map(f => [f.productId, f.changes.map(c => c.at)])).toEqual([['b', ['2026-12-12T11:00:00Z', '2026-12-12T12:00:00Z']], ['a', ['2026-12-12T09:00:00Z']]])
+    expect(after.since).toBe('2026-12-11T00:00:00Z')
     expect(run([a, b], '2026-12-13', null).rows).toEqual([])
     expect(run([a, b], '2026-12-13', null).populations.changes).toEqual([])
     // Changes and material alone leave the day calm: worth a look, not a worry.

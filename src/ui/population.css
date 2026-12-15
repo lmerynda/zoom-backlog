@@ -18,3 +18,13 @@
 .risk-hz { grid-row: span 2; align-self: start; justify-self: start; margin-top: 1px; background: none; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .risk-title { font-size: 13.5px; color: var(--title); }
 .risk-waits { font-size: 12.5px; color: var(--dim); }
+/* Recent changes: a product's group opens to every change it counts (Astra 6.3 review 5, flaw 7), the chevron saying so. */
+.population-group-head { position: relative; padding-right: 30px; }
+.population-group-head::after {
+  content: '›'; position: absolute; right: 10px; top: 5px; font-size: 17px; line-height: 1; color: var(--dim);
+  transition: transform 160ms ease;
+}
+.population-group-head[aria-expanded='true']::after { transform: rotate(90deg); }
+.population-changes { margin: 2px 0 8px 10px; padding-left: 6px; border-left: 1px solid var(--line); }
+.population-change .risk-hz { font: 500 11.5px/1.35 var(--mono); color: var(--dim); }
+@media (prefers-reduced-motion: reduce) { .population-group-head::after { transition: none; } }
