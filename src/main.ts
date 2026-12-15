@@ -655,11 +655,13 @@ class App implements Ctx {
   private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null; desk: DeskArea | null } {
     const s = this.stageEl.getBoundingClientRect()
     // The live map's overlays, never history's bar and deck: a replay shows the map laid out as live, its fits leaving the scene clear.
-    const areas = clearAreas(s.width, s.height, this.overlays([$('minimap'), $('zoomctl'), this.dock]))
+    const live = this.overlays([$('minimap'), $('zoomctl'), this.dock]), areas = clearAreas(s.width, s.height, live)
+    // The portfolio is fitted under the brief's room (portfolioView), so its grid is chosen for that map, not the whole stage.
+    const band = this.briefBand.room(), home = band ? clearAreas(s.width, s.height, [...live, [0, 0, s.width, band]]) : areas
     const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
     // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
     const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)
-    return { grid: portfolioGrid(nextSlot(this.model.products), areas.map(a => [a[2], a[3]])), read, desk: read || !big ? null : { w: big[2], h: big[3], stageW: s.width } }
+    return { grid: portfolioGrid(nextSlot(this.model.products), home.map(a => [a[2], a[3]])), read, desk: read || !big ? null : { w: big[2], h: big[3], stageW: s.width } }
   }
 
   /** Whether the map now wants another layout than the last (layoutShape): another grid, or another read shape. */
@@ -714,6 +716,9 @@ class App implements Ctx {
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
         this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, inside: build(inside, insideLocal), read: build(tall, tallLocal), open: build(open, openLocal) }, first)
         first = false
+        // The shape can follow what was just swapped in: the brief's room counts once there are products of yours, so the
+        // first load's grid, chosen before them, is chosen again for the map under the brief (200%: 92 px cards, not 144).
+        if (this.reshaped()) this.rebuildAgain = true
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
     return this.building
