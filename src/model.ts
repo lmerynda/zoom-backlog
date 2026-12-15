@@ -276,7 +276,8 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       if (cards > STACK_MAX || !e) return null
       const foot = epicFoot(e, h)
       if (!read) return deskOf(e.title, foot, true, h)
-      if (epics === 'open') return n ? epicCard(n, read) : null
+      // Open, it holds the list of its items in other horizons its body draws under its own (render.ts drawElsewhere).
+      if (epics === 'open') return n ? epicCard(n, read, (spreadOf(e) ?? []).filter(s => s.horizon !== h).map(s => openKids(epic, s.horizon).map(k => k.title)).filter(g => g.length)) : null
       // Folded, an epic is its name, bar and count; an epic with no items here yet as well ("Share a note by link" at 390
       // was a row card with its summary cut to fill it). A count that says where else the epic is keeps two lines where one
       // at READ_FOOT_PX does not hold it.

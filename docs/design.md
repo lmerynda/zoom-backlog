@@ -242,7 +242,10 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
 4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items
    also sit in other horizons shows the whole epic (Astra 6.3 review 3, rank 9): beside or under its cards, in its body's
    spare room, the rest of it grouped by horizon in time order under that horizon's icon and name ("This month · 1"), each
-   item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere); where
+   item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere). An
+   epic read by width keeps that list's room under its items in its own card (layout.ts epicCard, elsewhereHeight), so
+   the horizon stacked under it never lands on the list (Astra 6.3 review 6: 390 Later over "Build currency
+   conversion"); any other epic's list runs below its card down to the next card or band. Where
    the body has no room for it at 15 px (a phone, 200%), its band names it under its count, a line a horizon ("This month
    · Document passkeys", a click to that horizon's card of it; `elsewhereInBand`), so no commitment of the epic is only a
    number at its landing (Astra 6.3 review 5, flaw 9). A closed epic whose name has stopped

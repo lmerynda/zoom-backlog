@@ -177,6 +177,29 @@ export default async function (t) {
     await page.context().close()
   }
 
+  // ---- An epic's landing draws no words over one another: its list of commitments in other horizons stays clear of the
+  // next horizon's heading (Astra 6.3 review 6: 390 Payments drew Later over "Build currency conversion", 23 x 14 px).
+  for (const size of Object.keys(t.SIZES)) {
+    for (const ep of ['i:it-paym-e1@week', 'i:it-paym-e1', 'i:it-iden-e1@week', 'i:it-iden-e1']) {
+      const page = await t.open(size, `?in=${ep}`)
+      const s = await page.evaluate(() => {
+        const c = document.getElementById('canvas').getBoundingClientRect()
+        const ws = window.__zbText().filter(w => w.alpha > 0.1 && /^[ih]:/.test(w.id) && w.box[2] > 0 && w.box[0] < c.width && w.box[0] + w.box[2] > 0 && w.box[1] < c.height && w.box[1] + w.box[3] > 0)
+        const hit = []
+        for (let a = 0; a < ws.length; a++) for (let b = a + 1; b < ws.length; b++) {
+          const [p, q] = [ws[a].box, ws[b].box], ox = Math.min(p[0] + p[2], q[0] + q[2]) - Math.max(p[0], q[0]), oy = Math.min(p[1] + p[3], q[1] + q[3]) - Math.max(p[1], q[1])
+          if (ox > 1 && oy > 1) hit.push(`${ws[a].role} "${ws[a].text}" x ${ws[b].role} "${ws[b].text}" ${Math.round(ox)}x${Math.round(oy)}`)
+        }
+        return { place: window.__zbPlace(), words: ws.length, elsewhere: ws.filter(w => w.role === 'ename').map(w => w.text), hit }
+      })
+      t.check(`r6-visual ${size} ${ep}: the place is the epic`, s.place.startsWith(ep.split('@')[0]), s.place)
+      if (size === 'p390' && ep === 'i:it-paym-e1@week') t.check('r6-visual p390 Payments epic: its body lists both commitments in This month', ['Roll out refund flow', 'Build currency conversion'].every(n => s.elsewhere.some(e => e.replace(/\n/g, ' ').startsWith(n.split(' ').slice(0, 2).join(' ')))), JSON.stringify(s.elsewhere))
+      t.check(`r6-visual ${size} ${ep}: no two words of the epic, its commitments elsewhere and the horizons' headings overlap`, s.words > 0 && s.hit.length === 0, JSON.stringify(s))
+      if (size === 'p390' && ep === 'i:it-paym-e1@week') await t.shot(page, 'r6-visual-p390-paym-epic')
+      await page.context().close()
+    }
+  }
+
   // ---- A neighbour cut to a sliver at the map's side is its sign, not its band and columns (rank 13).
   {
     const page = await t.open('d1440', '?in=p:atlas-payments')

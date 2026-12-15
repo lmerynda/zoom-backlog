@@ -13,6 +13,8 @@ export interface TreeNode {
   size?: [number, number]
   /** An epic read by width (layout.ts epicCard): its items in this many lanes of row cards. */
   lanes?: number
+  /** With lanes: the units under its items its body keeps for its items in other horizons (layout.ts epicCard). */
+  rest?: number
   /** A product's slot on the portfolio (core/portfolio.ts): the cell the portfolio's grid puts it in (layout.ts layoutJobs). */
   slot?: number
   /** A product's timeline: its Now group stacked as a block left of its axis, or in one row (layout.ts placeCells). */
