@@ -164,12 +164,43 @@ const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CAR
  * one item is never taller than one of two. So an epic landed by width is never wider than the map, its items read as a
  * column's cards do, and at a product's landing it is a band and an item's height per row of its items.
  */
-export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number; lanes: number } {
+export function epicCard(n: number, read: ReadShape, elsewhere: string[][]): { size: [number, number]; header: number; lanes: number; rest: number } {
   const lanes = Math.max(1, Math.min(Math.max(n, 2), Math.floor(read.width / EPIC_ITEM_PX))), [w, h] = epicGrid(lanes, Math.max(1, Math.ceil(n / lanes)))
   const pad = PAD * CARD_W
-  // contentBox: the band, half an inset, the items' box at the card's inner width, an inset and a half below.
-  const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w
-  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
+  // Under its items, the list of its items in other horizons (elsewhereHeight) at its landing, across PRODUCT_FILL of the
+  // read width (main.ts landing), with ELSEWHERE.pad over and under it: the card holds what its body draws, so the next
+  // horizon stacked under it (skylinePlace) is never drawn over that list (390 Payments: Later over "Build currency
+  // conversion", Astra 6.3 review 6).
+  const px = read.width * PRODUCT_FILL, list = elsewhere.length ? elsewhereHeight(elsewhere, READ_NAME_PX, px) : 0
+  // Less what is already under its last row: its grid's gap there and the card's inset below its body (contentBox).
+  const rest = list ? Math.max(0, ((list + 2 * ELSEWHERE.pad + 2) * CARD_W) / px - pad - (STACK_GAP * (CARD_W - 2 * pad)) / w) : 0
+  // contentBox: the band, half an inset, the items' box at the card's inner width, the list's room, an inset and a half below.
+  const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w + rest
+  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes, rest }
+}
+
+/**
+ * The rest of an open epic listed in its body (render.ts drawElsewhere), CSS px: its horizon's heading, an item's name
+ * and its line under it, the air between items, the least column width, and the inset round the list.
+ */
+export const ELSEWHERE = { head: 15, name: 15, meta: 13, gap: 10, col: 220, pad: 18 }
+
+/** How many columns of ELSEWHERE.col px or more the list takes in an epic's body `width` px across, and their width. */
+export function elsewhereCols(width: number): { cols: number; colW: number } {
+  const E = ELSEWHERE, area = width - 2 * E.pad, cols = Math.max(1, Math.floor((area + E.pad) / (E.col + E.pad)))
+  return { cols, colW: (area - (cols - 1) * E.pad) / cols }
+}
+
+/**
+ * The height (CSS px) the list of an open epic's items in other horizons takes in its body `width` px across, `groups`
+ * the names of those items by horizon (render.ts drawElsewhere): each horizon's heading over its items in rows
+ * elsewhereCols across, each item named at `namePx` beside its icon on up to three lines, its line under its name.
+ */
+export function elsewhereHeight(groups: string[][], namePx: number, width: number): number {
+  const E = ELSEWHERE, { cols, colW } = elsewhereCols(width), lead = namePx * 1.45
+  const name = Math.max(E.name * 1.2, ...groups.flat().map(t => Math.min(3, boldLines(t, namePx, colW - lead)) * namePx * 1.2 + 8))
+  const row = name + E.meta * 1.2 + E.gap
+  return groups.reduce((s, g) => s + E.head * 1.2 + 10 + Math.ceil(g.length / cols) * row, 0)
 }
 
 /** Bold glyph widths in ems of the map's face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
@@ -541,8 +572,9 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
     } else if (laned(tree, i)) {
       // An epic read by width: its lanes of items at the card's inner width, as epicCard sized them; a row with fewer
-      // items than lanes (a lone item) keeps their size, centred.
+      // items than lanes (a lone item) keeps their size, centred; the room under them its list of items elsewhere's.
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
+      b.h -= ((tree.nodes[i].rest ?? 0) * rect[i * 4 + 2]) / CARD_W
       const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (CARD_H + STACK_GAP))))
       const u = Math.min(b.w / gw, b.h / gh)
       content.set([b.x + (b.w - L.w * u) / 2 + x0 * u, b.y + (b.h - L.h * u) / 2 + y0 * u, u, x0, y0, x1, y1, u, u, u], i * PLACE)

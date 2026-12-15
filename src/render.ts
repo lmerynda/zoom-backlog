@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
@@ -90,8 +90,6 @@ const FLASH_MS = 3200
 const CORNER = 0.7, CORNER_MAX = 14
 /** The least CSS px a closed product's name is shrunk to so its two lines stay whole (a 200% portfolio names every product at 12 px or more). */
 const NAME_MIN_PX = 12
-/** The rest of an open epic listed in its body (drawElsewhere), CSS px: its horizon's heading, an item's name and its line under it, the air between items, and the least column width. */
-const ELSEWHERE = { head: 15, name: 15, meta: 13, gap: 10, col: 220 }
 /** A closed product's status (productStatus): at most this many lines, its phrases this many of their size apart, a release's ring this wide, and this much air over them. */
 const STATUS_LINES = 2, STATUS_GAP = 0.9, STATUS_RING = 0.85, STATUS_AIR = 4
 const corner = (k: number) => Math.min(10 * CORNER * k, CORNER_MAX)
@@ -3360,26 +3358,27 @@ export class Renderer {
     if (!groups.length || !kids.length) return
     const [x, y, w, h] = this.screenRect(P), band = headerShare(this.tree, P) * h
     const boxes = kids.map(c => this.screenRect(c)), right = Math.max(...boxes.map(b => b[0] + b[2])), bottom = Math.max(...boxes.map(b => b[1] + b[3]))
-    const E = ELSEWHERE, pad = 18
+    const E = ELSEWHERE, pad = E.pad
     let rowH = E.name * 1.2 + E.meta * 1.2 + E.gap, headH = E.head * 1.2 + 10
     const n = groups.reduce((s, g) => s + g.items.length, 0)
-    // Beside the cards where the body has a column's room to their right, else under them across its width, down to the
-    // next card drawn below or what floats over the map (an epic's body fits its cards: 1440 Passkeys first left no room in
-    // it, with 220 px of empty map under it).
+    // Beside the cards where the body has a column's room to their right, else under them across its width. An epic read
+    // by width keeps the room for it under its items (layout.ts epicCard), so the list stays inside its card. Any other
+    // epic's body fits its cards (1440 Passkeys first left no room in it, with 220 px of empty map under it): the list runs
+    // down to the next card or band drawn below, or what floats over the map.
     const side = x + w - right - 2 * pad >= E.col
     let floor = this.cam.h - 8
     if (!side) {
       const across = (r: readonly number[]) => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > bottom
-      for (const c of this.cards) if (c.r[1] >= bottom - 0.5 && across(c.r) && !this.tree.isAncestor(P, c.i)) floor = Math.min(floor, c.r[1] - pad)
+      for (const c of [...this.cards, ...this.bands]) if (c.r[1] >= bottom - 0.5 && across(c.r) && !this.tree.isAncestor(P, c.i)) floor = Math.min(floor, c.r[1] - pad)
       for (const r of this.avoid) if (across(r)) floor = Math.min(floor, r[1] - pad)
     }
-    const area: [number, number, number, number] = side ? [right + pad, y + band + pad, x + w - right - 2 * pad, y + h - (y + band) - 2 * pad] : [x + pad, bottom + pad, w - 2 * pad, Math.max(y + h - pad, floor) - bottom - pad]
-    const cols = side ? 1 : Math.max(1, Math.floor((area[2] + pad) / (E.col + pad)))
-    const colW = side ? area[2] : (area[2] - (cols - 1) * pad) / cols
+    const end = laned(this.tree, P) ? Math.min(y + h - pad, floor) : Math.max(y + h - pad, floor)
+    const area: [number, number, number, number] = side ? [right + pad, y + band + pad, x + w - right - 2 * pad, y + h - (y + band) - 2 * pad] : [x + pad, bottom + pad, w - 2 * pad, end - bottom - pad]
+    const { cols, colW } = side ? { cols: 1, colW: area[2] } : elsewhereCols(w)
     const vis = (r: [number, number, number, number]) => r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= this.cam.w && r[1] + r[3] <= this.cam.h
     // Under cards whose names read larger than a listed row's (1440: 20 px to 15), an item is drawn as they are: its icon,
     // its name and its summary at their sizes, so the fourth commitment weighs what the three over it do, never a small
-    // line under them (Astra 6.3 review 5, flaw 9). Where that does not fit, the short row.
+    // line under them (Astra 6.3 review 5, flaw 9). Where the whole list does not fit so, the short row.
     const drawn = (...roles: string[]) => Math.max(0, ...kids.flatMap(c => roles.map(r => this.labels.get(`${c}|${r}`)?.t)).filter(t => !!t?.visible).map(t => t!.scale.x * FONT_PX))
     const face = { name: drawn('title', 'otitle'), sum: drawn('summary', 'osummary') }
     const faceH = (it: number) => {
@@ -3387,7 +3386,8 @@ export class Renderer {
       return this.wrap(dd.title, face.name, true, colW - lead, 3).length * face.name * 1.2 + 8 + (face.sum ? this.wrap(dd.summary || 'No summary yet.', face.sum, false, colW, 3).length * face.sum * 1.2 + 8 : 0) + E.meta * 1.2 + E.gap
     }
     const weighty = !side && face.name > E.name ? Math.max(...groups.flatMap(g => g.items.map(faceH))) : 0
-    if (weighty && area[3] >= headH + weighty && vis([area[0], area[1], Math.min(area[2], colW), headH + weighty])) rowH = weighty
+    const listH = (rh: number) => groups.reduce((s, g) => s + headH + Math.ceil(g.items.length / cols) * rh, 0)
+    if (weighty && area[3] >= listH(weighty) && vis([area[0], area[1], Math.min(area[2], colW), headH + weighty])) rowH = weighty
     if (area[3] < headH + rowH || colW < E.col * 0.8 || !vis([area[0], area[1], Math.min(area[2], colW), headH + rowH])) { this.elsewhereInBand(P, groups, [x, y, w, band]); return }
     const g = this.lines, a = this.settle(1)
     // A hairline sets the group apart from the cards: beside them a rule down, under them a rule across.
