@@ -11,7 +11,7 @@ import { horizonTone } from '../model.ts'
 import { hasRoute, refTo } from '../core/deps.ts'
 import { opensLine } from './opens.ts'
 import { decisionTrail } from './trail.ts'
-import { itemLink } from './details.ts'
+import { itemLink, summaryEl } from './details.ts'
 import { h, type Ctx } from './dom.ts'
 
 const STATUS_WORD = { done: 'Done', dropped: 'Dropped' } as const
@@ -109,7 +109,7 @@ export class ItemPage {
       // The lede, the column beside it and the trail: on a desktop the column stands right of both; narrower, it
       // comes between them, what it needs and releases read before how it came to be.
       h('div', { class: 'ip-body' },
-        h('p', { class: 'ip-lede' }, it.summary || 'No summary yet.'),
+        summaryEl(ctx, st, it, 'ip-lede'),
         h('section', { class: 'ip-entered', 'aria-labelledby': 'ip-entered-head' },
           h('h3', { class: 'ip-section', id: 'ip-entered-head' }, 'How it entered the plan'),
           ...decisionTrail(ctx, st, it)),

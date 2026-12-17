@@ -244,8 +244,9 @@ export function find(bl: Backlog, lines: Lines, ask: Ask): Result[] {
     }
     if (m) push({ ...base, key: `card\n${d.id}`, strength: m.strength }, WEIGHT.title, bonus + (m.strength === 'exact' && fold(d.title).s.trim() === q.phrase ? 30 : 0), m.strength === 'exact' && fold(d.title).s.trim() === q.phrase)
     else if (deep && item?.summary) {
-      const s = locateIn(item.summary, q)
-      if (s) push({ ...base, key: `card\n${d.id}`, strength: s.strength, said: { kind: 'summary', text: item.summary, at: s.at, len: s.len } }, WEIGHT.summary, status)
+      // The summary as every surface says it (core/recorded.ts): a dependency sentence the graph no longer bears out, as recorded.
+      const s = locateIn(d.summary, q)
+      if (s) push({ ...base, key: `card\n${d.id}`, strength: s.strength, said: { kind: 'summary', text: d.summary, at: s.at, len: s.len } }, WEIGHT.summary, status)
     }
     // A horizon's goal and a product's vision are Goals of their own.
     const goal = d.kind === 'horizon' ? d.goal : d.kind === 'product' ? st?.product.vision ?? '' : ''

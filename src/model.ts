@@ -6,6 +6,7 @@ import type { Evidence, Horizon, HorizonPlan, Item, Product, ProductId, ProductS
 import { Tree, type TreeNode } from './zoom/tree.ts'
 import { bySlot } from './core/portfolio.ts'
 import { Deps } from './core/deps.ts'
+import { summaryParts, summaryText } from './core/recorded.ts'
 import { markOf } from './symbols.ts'
 import { isSample } from './sample.ts'
 import { besideHeight, CARD_H, CARD_W, COLUMN_GAP, type TimelineShape, emWidth, epicCard, placeCells, PRODUCT_PAD, READ_BAND_PX, READ_FOOT_PX, readCard, ROW_H, rowCardHeight, STACK_IN, STACK_MAX, stackedSize, type ReadShape } from './zoom/layout.ts'
@@ -226,7 +227,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
   for (const product of bySlot(products)) {
     const st = states.get(product.id)
     if (!st) continue
-    const pid = product.id
+    const pid = product.id, here: ProductState = st
     const open = st.items.filter(i => i.status === 'open')
     const ungroomed = st.sources.filter(s => !s.groomed).length
     const sourceTitle = new Map(st.sources.map(s => [s.id, s.title]))
@@ -287,9 +288,10 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     // tall in units as a row card's.
     const besideOf = (it: Item, cards: number, h: Horizon) => {
       if (cards > STACK_MAX) return null
-      const blockers = deps.standing(pid, it.id).waitsOn.length
+      const standing = deps.standing(pid, it.id), blockers = standing.waitsOn.length
       if (!read) return deskOf(it.title, it.evidence.length + blockers > 0 ? 'quotes' : '', false, h)
-      return epics === 'open' ? rowCard(besideHeight(it.title, it.summary, it.evidence.length, blockers, read), widthAt(h)) : readOf(it.title, it.evidence.length + blockers > 0 ? 1 : 0, false, h)
+      // Sized for the summary its face draws: a dependency sentence the graph no longer bears out is said with what is true now.
+      return epics === 'open' ? rowCard(besideHeight(it.title, summaryText(summaryParts(st, it, standing)), it.evidence.length, blockers, read), widthAt(h)) : readOf(it.title, it.evidence.length + blockers > 0 ? 1 : 0, false, h)
     }
     // Done's cards are closed faces too: an epic's with its bar.
     const doneOf = (it: Item) => {
@@ -393,7 +395,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {
-      const blockers = deps.standing(pid, it.id).waitsOn.length
+      const standing = deps.standing(pid, it.id), blockers = standing.waitsOn.length
       const q = it.evidence.length
       let foot = q ? plural(q, 'quote') : ''
       let progress: [number, number] | null = null, spread: Spread[] | null = null
@@ -404,7 +406,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot = spread ? spreadFoot(progress, spread, it.horizon, true) : tallyText(progress, 'No items yet')
       }
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
-      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, spread, summary: it.summary, quotes }
+      return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, spread, summary: summaryText(summaryParts(here, it, standing)), quotes }
     }
     /** Adds an item or epic; `shape` is an epic's card read by width (epicCard), else null. */
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {

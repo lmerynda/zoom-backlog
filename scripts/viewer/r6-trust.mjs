@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const IDN = 'atlas-identity', WH = 'atlas-warehouse-ops'
+const IDN = 'atlas-identity', WH = 'atlas-warehouse-ops', PLATFORM = 'atlas-platform-core'
 
 /**
  * Whether the element is whole in the viewport and in front, so a click lands on it: nothing covers its corners or its
@@ -106,6 +106,8 @@ export default async function (t) {
       // A desktop's and a 200% window's portfolio show every face; a phone's map is Plan's to check, its faces may be off screen.
       // Only a desktop's first view reaches Atlas Warehouse Ops among twelve products; elsewhere what is in sight must not say ready now.
       t.check(`${tag} before: the map says the recommendation's consequences as a forecast`, (size !== 'd1440' || /would (?:become|be) ready/.test(s0.map)) && !/could start|can start|ready now/i.test(s0.map), s0.map)
+      // What finishing Design slotting would free is a forecast too: never "Design slotting frees 3" (review 6, flaw 1).
+      t.check(`${tag} before: the map says what Design slotting would free, never that it frees`, (size !== 'd1440' || /Design slotting would free 3|Would free 3/.test(s0.map)) && !/\bfrees\b/i.test(s0.map), s0.map)
       await t.shot(home, `r6-trust-${size}-${n}-before-brief`)
       // Its first investigation: Follow the dependency opens the forecast, which marks the same ended plans.
       await home.locator(`${size === 'p390' ? '#details' : '#brief-band'} [data-act="follow-dependency"]`).first().click()
@@ -148,5 +150,50 @@ export default async function (t) {
       t.check(`${tag} after Undo: the recommendation and the map say what they said before`, s2.brief === s0.brief && s2.map === s0.map, JSON.stringify([s2, s0]))
       await back.context().close()
     }
+  }
+
+  // ---- Review 6, flaw 1 and acceptance test 1: the release and the card Show opens agree. Pilot token exchange done
+  // anyway releases Roll out job scheduler, whose recorded summary says "Waits on Identity.": after Show, Details and the
+  // item page say that sentence as recorded, struck, by whom and when, then what is true now; after Undo, as written.
+  /** A summary's words as they read now: its struck recorded sentences left out. */
+  const current = (page, sel) => page.evaluate(s => {
+    const el = [...document.querySelectorAll(s)].find(e => e.getClientRects().length)
+    if (!el) return null
+    const c = el.cloneNode(true)
+    c.querySelectorAll('s').forEach(x => x.remove())
+    return { now: c.textContent.replace(/\s+/g, ' ').trim(), all: el.textContent.replace(/\s+/g, ' ').trim(), struck: [...el.querySelectorAll('s')].map(x => x.textContent) }
+  }, sel)
+  for (const size of Object.keys(t.SIZES)) {
+    const tag = `r6-trust ${size} review 6 flaw 1`
+    const page = await t.open(size, `?in=i:${pilotId}`)
+    await t.details(page)
+    await page.locator('#details [data-act="done-anyway"]').click(); await page.locator('#details [data-act="done-anyway-confirm"]').click()
+    await page.waitForSelector('#undo-note [data-act="release-show"]', { timeout: 6000 }).catch(() => {})
+    await page.locator('#undo-note [data-act="release-show"]').click()
+    await t.settle(page); await page.waitForTimeout(300)
+    const sel = await page.evaluate(() => window.__zb.selected())
+    const shown = (await t.api(`/api/products/${PLATFORM}`)).items.find(i => `i:${i.id}` === sel)
+    const said = /Waits on ([^.]+)\./.exec(shown?.summary ?? '')
+    t.check(`${tag}: Show opens the released card, whose recorded summary says what it waited on`, shown?.title === 'Roll out job scheduler' && !!said, `${sel} ${shown?.title}: ${shown?.summary}`)
+    await t.details(page)
+    const d = await current(page, '#details .summary')
+    t.check(`${tag}: Details says the recorded sentence struck, who recorded it and when, then that it waits on nothing open`,
+      !!d && !!said && d.struck.join() === said[0] && !d.now.includes(said[0]) && /Recorded by (the groomer|you), \d+ \w{3}: Now it waits on nothing open\./.test(d.now), JSON.stringify(d))
+    await t.shot(page, `r6-trust-${size}-flaw1-show`)
+    // The item page, the definitive commitment: the same words.
+    if (size === 'p390') await page.locator('#details [data-act="why-page"]').tap(); else await page.keyboard.press('w')
+    await page.waitForTimeout(700)
+    const ip = await current(page, '#item-page .ip-lede')
+    t.check(`${tag}: the item page says it the same way`, !!ip && !!d && ip.all === d.all, JSON.stringify([ip, d?.all]))
+    await t.shot(page, `r6-trust-${size}-flaw1-page`)
+    await page.context().close()
+    // Undo: the summary is as written again, the graph bearing it out.
+    const log = (await t.api(`/api/products/${IDN}`)).changes
+    await t.api(`/api/products/${IDN}/changes/${log.at(-1).seq}/undo`, { method: 'POST' })
+    const again = await t.open(size, `?in=${sel}`)
+    await t.details(again)
+    const u = await current(again, '#details .summary')
+    t.check(`${tag}: after Undo the summary reads as written, nothing struck`, !!u && !!shown && u.all === shown.summary && u.struck.length === 0, JSON.stringify(u))
+    await again.context().close()
   }
 }

@@ -1,6 +1,6 @@
 // The portfolio map's share of the opening recommendation (Astra 6.3 review 3, proposal A and rank 5): the brief's best
-// move is drawn into the geography. The product holding the move's item says what finishing it frees ("Design slotting
-// frees 3"), each product holding a commitment it alone holds says how many would become ready ("1 would become ready"), and the map
+// move is drawn into the geography. The product holding the move's item says what finishing it would free ("Design slotting
+// would free 3"), each product holding a commitment it alone holds says how many would become ready ("1 would become ready"), and the map
 // joins them (render.ts drawAtlas). Read from the same moves() the brief's headline is, so the two never disagree.
 import { moves } from '../brief.ts'
 import type { Deps } from '../core/deps.ts'

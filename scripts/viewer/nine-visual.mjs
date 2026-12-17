@@ -58,15 +58,15 @@ export default async function (t) {
         // The best move in the geography: its product says what it frees, each product it frees work in says how much.
         const frees = ws.filter(w => w.role === 'frees'), could = ws.filter(w => w.role === 'could')
         const head = await page.evaluate(() => document.querySelector('.bb-head, .brief-head')?.textContent ?? '')
-        t.check(`nine-visual ${size}: the best move's product says what finishing it frees`, frees.length === 1 && /frees \d|Frees \d/.test(frees[0].text), frees.map(f => `${f.id} ${f.text}`).join())
+        t.check(`nine-visual ${size}: the best move's product says what finishing it frees`, frees.length === 1 && /would free \d|Would free \d/.test(frees[0].text), frees.map(f => `${f.id} ${f.text}`).join())
         // By name where one commitment could start and the line holds it (Astra 6.3 review 4, proposal A), else how many.
         t.check(`nine-visual ${size}: the products it frees work in say what would become ready, as a forecast (review 5, flaw 4)`, could.length >= 1 && could.every(c => / would (?:become|be) ready$/.test(c.text)), could.map(c => `${c.id} ${c.text}`).join())
         // The same move: the brief names the product that says it frees work and each product that says some could start;
-        // where the card has room for the move's title it is the brief's (on a narrow card the phrase is "Frees 2").
+        // where the card has room for the move's title it is the brief's (on a narrow card the phrase is "Would free 2").
         const nameOf = id => ws.find(w => w.id === id && w.role === 'title')?.text.replace(/\n/g, ' ') ?? id
         const unnamed = [...frees, ...could].map(w => nameOf(w.id)).filter(nm => !head.includes(nm))
-        const title = frees[0]?.text.replace(/ frees \d+$/, '').replace(/…$/, '')
-        if (head) t.check(`nine-visual ${size}: the map and the brief name the same move`, frees.length === 1 && unnamed.length === 0 && (/^Frees \d+$/.test(frees[0].text) || head.includes(title)), `${head} / ${frees[0]?.text} / not in the brief: ${unnamed.join()}`)
+        const title = frees[0]?.text.replace(/ would free \d+$/, '').replace(/…$/, '')
+        if (head) t.check(`nine-visual ${size}: the map and the brief name the same move`, frees.length === 1 && unnamed.length === 0 && (/^Would free \d+$/.test(frees[0].text) || head.includes(title)), `${head} / ${frees[0]?.text} / not in the brief: ${unnamed.join()}`)
       }
       await t.shot(page, `nine-visual-${size}-${n}`)
       await page.context().close()

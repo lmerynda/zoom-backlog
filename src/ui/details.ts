@@ -11,6 +11,7 @@ import { planTrail, whyThisExists } from './trail.ts'
 import { footprintList } from './footprint.ts'
 import { isSample } from '../sample.ts'
 import { hasRoute, refTo, targetOf } from '../core/deps.ts'
+import { summaryParts } from '../core/recorded.ts'
 import { opensLine } from './opens.ts'
 import { finishControl } from './finish.ts'
 
@@ -119,6 +120,17 @@ export function itemLink(ctx: Ctx, st: ProductState, ref: string) {
     foreign ? h('span', { class: 'link-product' }, `${other.product.name}:\u00a0`) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
+/**
+ * Item `it`'s summary as a paragraph of class `cls` (core/recorded.ts): a dependency sentence the live graph no longer
+ * bears out is said as recorded, struck, by whom and when, then what is true now; Details, the item page and Plan all
+ * say it so (Astra 6.3 review 6, flaw 1).
+ */
+export function summaryEl(ctx: Ctx, st: ProductState, it: Item, cls: string) {
+  if (!it.summary) return h('p', { class: cls }, 'No summary yet.')
+  return h('p', { class: cls }, ...summaryParts(st, it, ctx.backlog.deps.standing(st.product.id, it.id)).map(p => ('text' in p ? p.text
+    : h('span', { class: 'rec-then', 'data-act': 'summary-recorded' }, h('span', { class: 'rec-by' }, `${p.by}: `), h('s', null, p.then), ' ', h('span', { class: 'rec-now' }, p.now)))))
+}
+
 /** A rename in progress: the item, the title it started from, the draft and its selection. */
 interface Editing { itemId: string; from: string; draft: string; start: number; end: number; /** The title being saved: once the item carries it, the rename is done. */ saving?: string }
 let editing: Editing | null = null
@@ -217,7 +229,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
     copy && h('p', { class: 'muted copy-part' }, 'Epic in ',
       h('button', { class: 'link', type: 'button', 'data-act': 'epic-home', onclick: () => ctx.fly(d.copyOf!) }, horizonName(it.horizon)),
       `, ${copy.count} of ${copy.total} here in ${horizonName(copy.here)}`),
-    h('p', { class: 'summary' }, it.summary || 'No summary yet.'),
+    summaryEl(ctx, st, it, 'summary'),
     // What finishing it releases, before anything is done (ui/opens.ts): the way into What opens up?.
     self && opensLine(ctx, deps, self, d.copyOf ?? d.id),
     // Why the card is here is the first thing Details answers after what done looks like (Astra 6.3, E).
