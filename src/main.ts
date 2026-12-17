@@ -561,8 +561,12 @@ class App implements Ctx {
     // traces it without a line of its own. A groomer's, another tab's or the API's keeps the line over the map.
     const yours = fresh.every(c => c.actor !== 'groomer' && (this.own.has(`${id}/${c.seq}`) || this.sending > 0))
     if (opened.length && yours) {
-      const first = opened.flatMap(u => u.opened)[0] ?? opened[0].still[0]?.dep
-      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: first ? () => this.showCard(itemId(first.it.id)) : null })
+      // Show goes to what the notice names: one release to its card; several to the group, What opened up from the item
+      // finished, its Undo there (Astra 6.3 review 6, flaw 5 and acceptance test 2: Show opened one card of three).
+      const freed = opened.flatMap(u => u.opened), first = freed[0] ?? opened[0].still[0]?.dep
+      const blocker = opened[0].blocker, done = fresh.find(c => c.ops.some(o => o.op === 'item.update' && o.id === blocker.it.id && o.after.status === 'done'))
+      const group = freed.length > 1 ? () => { dropNote(); if (opensOn()?.node !== itemId(blocker.it.id)) this.opensWith(itemId(blocker.it.id), done ? { pid: id, seq: done.seq } : null) } : null
+      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: group ?? (first ? () => this.showCard(itemId(first.it.id)) : null) })
     }
     if (!opensOn()) this.unlocker.play(opened, blockersWere, !yours)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
@@ -1649,14 +1653,17 @@ class App implements Ctx {
    * What opens up? (ui/opens.ts) for item card `nodeId`: a composition over the receded map, which never moves; the item
    * is the selection, so Details shows it beside. Again, puts it away.
    */
-  opens(nodeId: string) {
+  opens(nodeId: string) { this.opensWith(nodeId, null) }
+
+  /** What opens up? for item card `nodeId`, offering to undo `done`, its completion (a notice's Show), where it is finished. */
+  private opensWith(nodeId: string, done: { pid: ProductId; seq: number } | null) {
     const at = this.itemAt(nodeId)
     if (!at) return
     // A route scene (ui/stage.ts): it takes the map, a phone's sheet folds, and leaving returns to the view, sheet and
     // pane it was entered from. Entering it ends Follow blockers, or history, first.
     if (!opensOn()) enterScene('route', keep => { closeFollow(true); closeOpens(keep) })
     if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
-    const shown = this.routeShown(openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it }))
+    const shown = this.routeShown(openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it }, done))
     if (!shown) leaveScene('route')
   }
 
