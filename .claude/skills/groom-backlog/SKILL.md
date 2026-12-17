@@ -24,7 +24,9 @@ whose week plan ends before today, one after another.
      in the other's evidence, drop the other with the reason "duplicate of <id>".
    - Work reported finished becomes `done`; work the meeting dropped becomes `dropped`. Both need a quote.
    - Titles are an outcome in at most eight words ("Players can trade ore between outposts"), not a task verb list.
-     Summaries say what done looks like in two or three sentences.
+     Summaries say what done looks like in two or three sentences, and never what the item waits on ("Waits on
+     Payments."): `blockedBy` carries that and the viewer says it live, while a sentence goes stale the moment the work
+     finishes, and the viewer then shows it struck as recorded.
    - **Week:** what will be finished in the next 7 days. At most about seven items; anything that will not finish this
      week belongs in month. **Month:** the next 30 days. **Quarter** (`2027-Q3`): work the material
      places in a calendar quarter beyond this month, such as a roadmap ("in Q3 we migrate the ledger"). **Later:**
@@ -36,7 +38,8 @@ whose week plan ends before today, one after another.
      (`"it-k3j9x2"`). When it waits on another team's work, find that item with `bl find <words>` and name it as the
      line prints it, `<product>/<item id>` (`"atlas-payments/it-paym-1-1"`), never only in the summary: the map, the
      brief and Follow blockers follow the link, and the server refuses one that names no item or closes a cycle. If the
-     other team has no such item yet, say so in the summary and leave the link out.
+     other team has no such item yet, leave the link out and say so in the summary as what is missing ("Payments has no
+     item for the ledger export yet."), not as a wait.
    - Mark a blocker `done` only on a quote that says it finished: the items waiting on it unlock on the map, and the
      viewer says which can start now.
 3. **Plans.** Rewrite the week and month goals whenever their contents changed or their window has passed. A goal is

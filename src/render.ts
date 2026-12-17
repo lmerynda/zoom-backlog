@@ -2022,7 +2022,8 @@ export class Renderer {
     const mark = this.atlas.marks.get(d.id)
     const phrases: { forms: string[]; color: number; bold: boolean; role: string; ring?: boolean }[] = []
     if (d.blockers) phrases.push({ forms: [blockText(d)], color: COLORS.warn, bold: true, role: 'block' })
-    if (mark?.frees) phrases.push({ forms: [`${shortTitle(mark.frees.title)} frees ${mark.frees.n}`, `Frees ${mark.frees.n}`], color: COLORS.done, bold: true, role: 'frees', ring: true })
+    // A forecast too, like what it would make ready: nothing is freed until the item is finished (Astra 6.3 review 6, flaw 1).
+    if (mark?.frees) phrases.push({ forms: [`${shortTitle(mark.frees.title)} would free ${mark.frees.n}`, `Would free ${mark.frees.n}`], color: COLORS.done, bold: true, role: 'frees', ring: true })
     // What would become ready, by name where the line holds it ("Pilot webhooks would become ready", Astra 6.3 review 4 proposal A: the
     // recommendation's commitments on the map), else how many.
     const starts = mark?.couldStart ?? [], n = starts.length

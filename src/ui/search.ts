@@ -453,7 +453,7 @@ export class SearchBox {
       // A plan's preview is its goal: its horizon and window are in the line above.
       if (!plan) parts.push(cardLine(d.id))
       const words = r.said && (r.said.kind === 'goal' || r.said.kind === 'vision' || r.said.kind === 'summary') ? r.said : null
-      const body = words ? mark(words.text, words.at, words.len) : it?.summary || plan?.goal || (d.kind === 'product' ? st?.product.vision : d.goal)
+      const body = words ? mark(words.text, words.at, words.len) : (it && d.summary) || plan?.goal || (d.kind === 'product' ? st?.product.vision : d.goal)
       if (body && (typeof body !== 'string' || body.trim())) parts.push(h('p', { class: `pv-body${words?.kind === 'goal' || plan ? ' goal' : ''}` }, ...(Array.isArray(body) ? body : [body])))
       const q = firstQuote(bl, d.id)
       if (q) parts.push(h('p', { class: 'pv-label' }, `${q.source}, ${lineWords(q.evidence.from, q.evidence.to)}`), h('blockquote', { class: 'pv-quote' }, q.evidence.quote))

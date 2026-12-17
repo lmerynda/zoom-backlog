@@ -169,9 +169,10 @@ export function closeOpens(keep = false): boolean {
 
 /**
  * Opens the composition for item `d` (the same item again puts it away); false when it is not shown after. Says so when
- * nothing waits on it and it waits on nothing.
+ * nothing waits on it and it waits on nothing. `done`: the completion of `d` the composition offers to undo (a notice's
+ * Show opening what it released), null for none.
  */
-export function openOpens(host: OpensHost, d: Dep): boolean {
+export function openOpens(host: OpensHost, d: Dep, done: { pid: string; seq: number } | null): boolean {
   if (open && open.pid === d.st.product.id && open.id === d.it.id) { closeOpens(); return false }
   const back = open ? open.back : document.activeElement as HTMLElement | null
   if (open) { teardown(open); open = null }
@@ -190,7 +191,7 @@ export function openOpens(host: OpensHost, d: Dep): boolean {
   else host.stage.append(root)
   document.documentElement.classList.add('opens-open')
   const ro = new ResizeObserver(() => { if (open?.root === root) draw(open) })
-  open = { host, pid: now.st.product.id, id: now.it.id, picked: null, done: null, asking: false, finished: now.it.status !== 'open', root, scroll, content, lines, foot, ro, back }
+  open = { host, pid: now.st.product.id, id: now.it.id, picked: null, done: now.it.status === 'open' ? null : done, asking: false, finished: now.it.status !== 'open', root, scroll, content, lines, foot, ro, back }
   fill(open, false)
   ro.observe(content)
   root.querySelector<HTMLElement>('#opens-title')?.focus({ preventScroll: true })
@@ -380,6 +381,9 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
   const ctx = o.host.ctx
   const small = matchMedia(SMALL).matches
   const exit = h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-exit', onclick: () => closeOpens() }, 'Exit', h('kbd', null, 'Esc'))
+  // The completion's Undo, filled like the notice's (Astra 6.3 review 6, flaw 2: a grey system button read as disabled),
+  // and kept wherever the foot is, a released card picked or not.
+  const undo = x.finished && o.done ? h('button', { type: 'button', class: 'primary', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null
   if (picked && small) {
     const why = reason(o, x, focal, picked)
     const at = o.content.querySelector<HTMLElement>('.opens-card.picked'), row = at?.closest<HTMLElement>('.opens-row')
@@ -388,7 +392,7 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
   } else if (picked) {
     o.foot.replaceChildren(...reason(o, x, focal, picked).children)
     // The way out stays where it was, a card picked or not (Astra 6.3 review 4, acceptance test 7).
-    o.foot.querySelector('.opens-actions')!.append(exit)
+    o.foot.querySelector('.opens-actions')!.append(...(undo ? [undo] : []), exit)
     return
   }
   // Mark done as the completion policy allows (core/finish.ts): the forecast becomes what is, in place, with Undo.
@@ -410,7 +414,7 @@ function foot(o: Open, x: Opens, focal: Dep, picked: Stop | null) {
     small ? '' : verdict,
     h('div', { class: 'opens-actions' },
       finish,
-      x.finished && o.done ? h('button', { type: 'button', 'data-act': 'opens-undo', onclick: () => { const d = o.done!; o.done = null; void ctx.undoInPlace(d.pid, d.seq) } }, 'Undo') : null,
+      undo,
       exit))
 }
 
@@ -433,7 +437,7 @@ function reason(o: Open, x: Opens, focal: Dep, picked: Stop): HTMLElement {
       rec ? h('p', { class: 'opens-record' }, h('span', { class: 'step-label' }, rec.actor === 'groomer' ? 'Linked by the groomer' : 'Linked by you'), ` ${dayMonth(rec.at)} · “${rec.reason}”`) : null),
     h('div', { class: 'opens-actions' },
       h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
-      h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d) }, 'What opens up from here'),
+      h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d, null) }, 'What opens up from here'),
       h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it.id)) }, 'Show on map')))
 }
 

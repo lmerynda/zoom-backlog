@@ -137,6 +137,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .title { font-size: 20px; line-height: 1.25; margin: 6px 0 6px; font-weight: 600; letter-spacing: -0.005em; color: var(--title); }
 .title-input { width: 100%; font: inherit; font-weight: 600; padding: 4px 6px; border: 1px solid var(--focus); border-radius: 6px; background: var(--solid); color: var(--title); }
 .summary { margin: 6px 0 10px; max-width: 62ch; }
+/* A dependency sentence the live graph no longer bears out (core/recorded.ts): who recorded it and when, the words struck, then what is true now. */
+.rec-by { color: var(--dim); font-size: 0.88em; }
+.rec-then s { color: var(--dim); text-decoration-color: color-mix(in srgb, var(--dim) 70%, transparent); }
+.rec-now { color: var(--title); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); background: rgba(150, 170, 200, 0.06); color: var(--dim); }
 /* material the groomer has not read yet: lilac, the colour of what people said */

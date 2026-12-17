@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const IDN = 'atlas-identity', WH = 'atlas-warehouse-ops'
+const IDN = 'atlas-identity', WH = 'atlas-warehouse-ops', PLATFORM = 'atlas-platform-core'
 
 /**
  * Whether the element is whole in the viewport and in front, so a click lands on it: nothing covers its corners or its
@@ -106,6 +106,8 @@ export default async function (t) {
       // A desktop's and a 200% window's portfolio show every face; a phone's map is Plan's to check, its faces may be off screen.
       // Only a desktop's first view reaches Atlas Warehouse Ops among twelve products; elsewhere what is in sight must not say ready now.
       t.check(`${tag} before: the map says the recommendation's consequences as a forecast`, (size !== 'd1440' || /would (?:become|be) ready/.test(s0.map)) && !/could start|can start|ready now/i.test(s0.map), s0.map)
+      // What finishing Design slotting would free is a forecast too: never "Design slotting frees 3" (review 6, flaw 1).
+      t.check(`${tag} before: the map says what Design slotting would free, never that it frees`, (size !== 'd1440' || /Design slotting would free 3|Would free 3/.test(s0.map)) && !/\bfrees\b/i.test(s0.map), s0.map)
       await t.shot(home, `r6-trust-${size}-${n}-before-brief`)
       // Its first investigation: Follow the dependency opens the forecast, which marks the same ended plans.
       await home.locator(`${size === 'p390' ? '#details' : '#brief-band'} [data-act="follow-dependency"]`).first().click()
@@ -148,5 +150,117 @@ export default async function (t) {
       t.check(`${tag} after Undo: the recommendation and the map say what they said before`, s2.brief === s0.brief && s2.map === s0.map, JSON.stringify([s2, s0]))
       await back.context().close()
     }
+  }
+
+  // ---- Review 6, flaw 1 and acceptance test 1: the release and the card Show opens agree. Pilot token exchange done
+  // anyway releases Roll out job scheduler, whose recorded summary says "Waits on Identity.": after Show, Details and the
+  // item page say that sentence as recorded, struck, by whom and when, then what is true now; after Undo, as written.
+  /** A summary's words as they read now: its struck recorded sentences left out. */
+  const current = (page, sel) => page.evaluate(s => {
+    const el = [...document.querySelectorAll(s)].find(e => e.getClientRects().length)
+    if (!el) return null
+    const c = el.cloneNode(true)
+    c.querySelectorAll('s').forEach(x => x.remove())
+    return { now: c.textContent.replace(/\s+/g, ' ').trim(), all: el.textContent.replace(/\s+/g, ' ').trim(), struck: [...el.querySelectorAll('s')].map(x => x.textContent) }
+  }, sel)
+  for (const size of Object.keys(t.SIZES)) {
+    const tag = `r6-trust ${size} review 6 flaw 1`
+    const page = await t.open(size, `?in=i:${pilotId}`)
+    await t.details(page)
+    await page.locator('#details [data-act="done-anyway"]').click(); await page.locator('#details [data-act="done-anyway-confirm"]').click()
+    await page.waitForSelector('#undo-note [data-act="release-show"]', { timeout: 6000 }).catch(() => {})
+    await page.locator('#undo-note [data-act="release-show"]').click()
+    await t.settle(page); await page.waitForTimeout(300)
+    const sel = await page.evaluate(() => window.__zb.selected())
+    const shown = (await t.api(`/api/products/${PLATFORM}`)).items.find(i => `i:${i.id}` === sel)
+    const said = /Waits on ([^.]+)\./.exec(shown?.summary ?? '')
+    t.check(`${tag}: Show opens the released card, whose recorded summary says what it waited on`, shown?.title === 'Roll out job scheduler' && !!said, `${sel} ${shown?.title}: ${shown?.summary}`)
+    await t.details(page)
+    const d = await current(page, '#details .summary')
+    t.check(`${tag}: Details says the recorded sentence struck, who recorded it and when, then that it waits on nothing open`,
+      !!d && !!said && d.struck.join() === said[0] && !d.now.includes(said[0]) && /Recorded by (the groomer|you), \d+ \w{3}: Now it waits on nothing open\./.test(d.now), JSON.stringify(d))
+    await t.shot(page, `r6-trust-${size}-flaw1-show`)
+    // The item page, the definitive commitment: the same words.
+    if (size === 'p390') await page.locator('#details [data-act="why-page"]').tap(); else await page.keyboard.press('w')
+    await page.waitForTimeout(700)
+    const ip = await current(page, '#item-page .ip-lede')
+    t.check(`${tag}: the item page says it the same way`, !!ip && !!d && ip.all === d.all, JSON.stringify([ip, d?.all]))
+    await t.shot(page, `r6-trust-${size}-flaw1-page`)
+    await page.context().close()
+    // Undo: the summary is as written again, the graph bearing it out.
+    const log = (await t.api(`/api/products/${IDN}`)).changes
+    await t.api(`/api/products/${IDN}/changes/${log.at(-1).seq}/undo`, { method: 'POST' })
+    const again = await t.open(size, `?in=${sel}`)
+    await t.details(again)
+    const u = await current(again, '#details .summary')
+    t.check(`${tag}: after Undo the summary reads as written, nothing struck`, !!u && !!shown && u.all === shown.summary && u.struck.length === 0, JSON.stringify(u))
+    await again.context().close()
+  }
+
+  // ---- Review 6, flaw 2 and 5, acceptance test 2: "Give Undo a clearly enabled treatment on every layout. Selecting a
+  // released card must preserve access to it. A result naming several releases must open the complete group."
+  /** An element's text and fill as drawn, and their contrast. */
+  const look = (page, sel) => page.evaluate(s => {
+    const el = [...document.querySelectorAll(s)].find(e => e.getClientRects().length)
+    if (!el) return null
+    const rgb = c => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+    const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+    const cs = getComputedStyle(el), fg = rgb(cs.color), bg = rgb(cs.backgroundColor), [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x)
+    return { fg: cs.color, bg: cs.backgroundColor, contrast: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 }
+  }, sel)
+  const RELEASED = ['Automate pick lists', 'Automate push permissions', 'Pilot webhooks']
+  for (const size of Object.keys(t.SIZES)) {
+    const tag = `r6-trust ${size} review 6 flaw 2`
+    // From Details: the notice's Undo is the reference look; its Show, naming three releases, opens all three.
+    const page = await t.open(size, `?in=i:${designId}`)
+    await t.details(page)
+    await page.locator('#details [data-act="done"]').click()
+    await page.waitForSelector('#undo-note [data-act="release-show"]', { timeout: 6000 }).catch(() => {})
+    await t.settle(page)
+    const ref = await look(page, '#undo-note [data-act="undo-note"]')
+    await page.locator('#undo-note [data-act="release-show"]').click()
+    await page.waitForSelector('#opens [data-act="opens-undo"]', { timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(600)
+    const group = await page.evaluate(() => ({ head: document.querySelector('#opens .opens-kicker')?.textContent, cards: [...document.querySelectorAll('#opens .opens-card[data-fate="ready"] .opens-card-title')].map(e => e.textContent).sort() }))
+    t.check(`${tag}: Show on a result naming three releases opens the whole group, What opened up`, group.head === 'What opened up' && RELEASED.every(n => group.cards.includes(n)), JSON.stringify(group))
+    const u0 = await look(page, '#opens [data-act="opens-undo"]')
+    t.check(`${tag}: the forecast's Undo is filled like the notice's, its words 4.5:1 or more`, !!u0 && !!ref && u0.bg === ref.bg && u0.fg === ref.fg && u0.contrast >= 4.5, JSON.stringify([u0, ref]))
+    t.check(`${tag}: its Undo is in sight and in front`, (await readable(page, `return [...document.querySelectorAll('#opens [data-act="opens-undo"]')].find(e => e.getClientRects().length) ?? null`)).ok)
+    await t.shot(page, `r6-trust-${size}-flaw2-group`)
+    // A released card picked: its reason opens, and Undo is still there, filled, in front.
+    await page.locator('#opens .opens-card[data-fate="ready"]').first().click({ timeout: 3000 }).catch(() => {})
+    await page.waitForTimeout(500)
+    const u1 = await readable(page, `return [...document.querySelectorAll('#opens [data-act="opens-undo"]')].find(e => e.getClientRects().length) ?? null`)
+    const why = await page.locator('#opens [data-act="opens-why"]').count()
+    t.check(`${tag}: with a released card picked, Undo stays in sight and in front`, why > 0 && u1.ok, JSON.stringify(u1))
+    await t.shot(page, `r6-trust-${size}-flaw2-picked`)
+    if (u1.ok) { const b = u1.at; await page.mouse.click((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) }
+    await page.waitForTimeout(900)
+    const st = (await t.api(`/api/products/${WH}`)).items.find(i => i.id === designId)
+    t.check(`${tag}: that Undo reopens Design slotting`, st.status === 'open', st.status)
+    if (st.status !== 'open') await t.api(`/api/products/${WH}/changes/${(await t.api(`/api/products/${WH}`)).changes.at(-1).seq}/undo`, { method: 'POST' }).catch(() => {})
+    await page.context().close()
+
+    // Mark done in the forecast itself: the same filled Undo, kept with a released card picked.
+    const fp = await t.open(size, `?in=i:${designId}`)
+    await t.details(fp)
+    await fp.locator('#details [data-act="opens"]').first().click()
+    await fp.waitForSelector('#opens [data-act="opens-done"]', { timeout: 5000 }).catch(() => {})
+    await fp.locator('#opens [data-act="opens-done"]').click()
+    await fp.waitForSelector('#opens [data-act="opens-undo"]', { timeout: 5000 }).catch(() => {})
+    await fp.waitForTimeout(600)
+    const u2 = await look(fp, '#opens [data-act="opens-undo"]')
+    t.check(`${tag}: done in the forecast, its Undo is filled like the notice's, its words 4.5:1 or more`, !!u2 && !!ref && u2.bg === ref.bg && u2.fg === ref.fg && u2.contrast >= 4.5, JSON.stringify([u2, ref]))
+    await fp.locator('#opens .opens-card[data-fate="ready"]').first().click()
+    await fp.waitForTimeout(500)
+    const u3 = await readable(fp, `return [...document.querySelectorAll('#opens [data-act="opens-undo"]')].find(e => e.getClientRects().length) ?? null`)
+    t.check(`${tag}: done in the forecast, with a released card picked, Undo stays in sight and in front`, u3.ok, JSON.stringify(u3))
+    await t.shot(fp, `r6-trust-${size}-flaw2-forecast-picked`)
+    if (u3.ok) { const b = u3.at; await fp.mouse.click((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) }
+    await fp.waitForTimeout(900)
+    const st2 = (await t.api(`/api/products/${WH}`)).items.find(i => i.id === designId)
+    t.check(`${tag}: done in the forecast, that Undo reopens Design slotting`, st2.status === 'open', st2.status)
+    if (st2.status !== 'open') await t.api(`/api/products/${WH}/changes/${(await t.api(`/api/products/${WH}`)).changes.at(-1).seq}/undo`, { method: 'POST' }).catch(() => {})
+    await fp.context().close()
   }
 }

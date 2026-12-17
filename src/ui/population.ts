@@ -8,6 +8,7 @@
 import { blockedGroups, brief, type Aggregate, type Brief, type Fresh } from '../brief.ts'
 import type { Change } from '../core/types.ts'
 import { cardsTouched, headline } from './changes.ts'
+import { changeStory, type ChangeStory } from './history.ts'
 import { dayText, horizonName, today } from '../core/horizon.ts'
 import { isSample } from '../sample.ts'
 import { horizonNodeId, horizonTone, itemId, productNodeId } from '../model.ts'
@@ -68,20 +69,44 @@ export function spanText(from: string, to: string): string {
 }
 
 /**
- * A product's group of Recent changes: its team, how many changes and when, opening to every one of them, newest first,
- * each going to the card it changed (as an investigation step: Back returns to this group, open, at the same place).
+ * The changes opened to their story in Recent changes, by "<product>/<seq>": kept across redraws, so Back from the card
+ * finds the change still open where it was read.
+ */
+const told = new Set<string>()
+
+/**
+ * A change's story under its row (ui/history.ts; Astra 6.3 review 6, flaw 6): what it did, who reversed it and when, what
+ * stands now, and the way to the card as it is now (`open`, an investigation step).
+ */
+function storyOf(s: ChangeStory, node: string, open: () => void): HTMLElement {
+  return h('div', { class: 'population-story', 'data-act': 'change-story' },
+    // Lines, not list items: a reading anchor counts a surface's list items (ui/anchor.ts), and these come and go.
+    ...s.did.map(l => h('p', { class: 'story-did' }, l)),
+    s.reversed ? h('p', { class: 'story-reversed' }, `Reversed by ${s.reversed.actor === 'groomer' ? 'the groomer' : 'you'}, ${when(s.reversed.at)}`) : null,
+    s.now ? h('p', { class: 'story-now' }, h('span', { class: 'story-label' }, 'Now'), ` ${s.now.title} · ${s.now.where}`) : null,
+    h('button', { type: 'button', class: 'quiet small', 'data-act': 'change-open-current', onclick: open }, node.startsWith('i:') ? 'Open current item' : 'Open it'))
+}
+
+/**
+ * A product's group of Recent changes: its team, how many changes and when, opening to every one of them, newest first.
+ * A change opens in place to its story (what it did, whether it was reversed, what stands now), and from there to the card
+ * it changed as it is now (an investigation step: Back returns to this group, the change open, at the same place).
  */
 function changesGroup(ctx: Ctx, f: Fresh, go: (node: string) => void): HTMLElement {
   const st = ctx.backlog.states.get(f.productId), cs = f.changes, bl = ctx.backlog
   const oneDay = when(cs[0].at).split(', ')[0] === when(cs.at(-1)!.at).split(', ')[0]
   const nameOf = (node: string) => { const i = bl.tree.byId.get(node); return i != null ? bl.data[i].title : f.product }
   const items = () => h('ul', { class: 'risk-items population-changes' }, ...[...cs].reverse().map(c => {
-    const node = changeTarget(f.productId, c)
-    return h('li', null, h('button', { type: 'button', class: 'risk-item population-change', 'data-node': node, 'data-change': `${f.productId}/${c.seq}`, 'data-at': c.at, onclick: () => go(node) },
+    const node = changeTarget(f.productId, c), key = `${f.productId}/${c.seq}`, story = st ? changeStory(c, st) : null
+    const li = h('li', null)
+    const draw = () => { btn.setAttribute('aria-expanded', String(told.has(key))); li.replaceChildren(btn, ...(told.has(key) && story ? [storyOf(story, node, () => go(node))] : [])) }
+    const btn = h('button', { type: 'button', class: `risk-item population-change${story?.reversed ? ' reversed' : ''}`, 'data-node': node, 'data-change': key, 'data-at': c.at, onclick: () => { if (told.has(key)) told.delete(key); else told.add(key); draw() } },
       // The time alone where the group's range says its one day, else the day over the time: as narrow as a horizon's name.
       h('span', { class: 'risk-hz' }, ...(oneDay ? [when(c.at).split(', ')[1]] : when(c.at).split(', ').flatMap((w, k) => (k ? [h('br'), w] : [w])))),
-      h('span', { class: 'risk-title' }, st ? headline(c, st) : c.reason),
-      h('span', { class: 'risk-waits' }, nameOf(node))))
+      h('span', { class: 'risk-title' }, st ? headline(c, st) : c.reason, story?.reversed ? h('span', { class: 'population-reversed' }, 'Reversed') : null),
+      h('span', { class: 'risk-waits' }, nameOf(node)))
+    draw()
+    return li
   }))
   const open = () => opened.has(f.productId)
   const head = h('button', { type: 'button', class: 'risk-item population-item population-group-head', 'data-node': productNodeId(f.productId), 'aria-expanded': String(open()), onclick: () => {
