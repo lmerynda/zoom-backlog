@@ -28,3 +28,13 @@
 .population-changes { margin: 2px 0 8px 10px; padding-left: 6px; border-left: 1px solid var(--line); }
 .population-change .risk-hz { font: 500 11.5px/1.35 var(--mono); color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { .population-group-head::after { transition: none; } }
+/* A change opened in place to its story (ui/history.ts): what it did, who reversed it and when, what stands now. */
+.population-change[aria-expanded='true'] { background: rgba(150, 170, 200, 0.08); }
+.population-reversed { display: inline-block; margin-left: 8px; padding: 0 7px; border: 1px solid rgba(150, 170, 200, 0.45); border-radius: 999px; font-size: 11px; line-height: 17px; color: var(--text); vertical-align: 1px; }
+.population-change.reversed .risk-title { color: var(--text); }
+.population-story { display: grid; gap: 5px; justify-items: start; margin: 2px 0 8px calc(6.6em + 10px); padding: 8px 10px; border-radius: 8px; background: rgba(150, 170, 200, 0.07); font-size: 12.5px; line-height: 1.4; color: var(--text); }
+.population-story p, .population-story ul { margin: 0; }
+.story-did { color: var(--title); }
+.story-reversed { color: var(--title); }
+.story-label { font: 600 11px/1 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--dim); }
+@media (max-width: 699px) { .population-story { margin-left: 0; } .population-story button { min-height: 44px; } }

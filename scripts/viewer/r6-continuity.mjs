@@ -137,6 +137,12 @@ export default async function (t) {
   }
 
   // ---- barrier 4: the groomer's changes since a previous visit, every one reachable, and back to its group and place.
+  // Review 6, flaw 6 and acceptance test 4, word for word: "Make a groomer move, reverse it, open the returning-visitor
+  // collection, inspect the move and its reversal, and return. The original operation, current state and preserved scroll
+  // position must all be understandable." The groomer moves Automate pick lists to This month; you undo it.
+  const WH = 'atlas-warehouse-ops', pickId = PICK.slice(2)
+  const moved = await t.post(WH, { actor: 'groomer', runId: null, reason: 'Schedule for the month', ops: [{ op: 'item.update', id: pickId, before: { horizon: 'week' }, after: { horizon: 'month' } }] })
+  await t.api(`/api/products/${WH}/changes/${moved.seq}/undo`, { method: 'POST' })
   for (const size of Object.keys(t.SIZES)) {
     const since = new Date(Date.now() - 31 * 60 * 1000).toISOString()
     const p = await visit(size, { pane: size === 'p390' ? null : 'map', since })
@@ -157,7 +163,11 @@ export default async function (t) {
     const n = await groups.count()
     for (let k = 0; k < n; k++) {
       const g = groups.nth(k)
-      if (await g.getAttribute('aria-expanded') !== 'true') { await g.scrollIntoViewIfNeeded(); await press(p, size, g); await p.waitForTimeout(120) }
+      // A live update can redraw the list mid-press (the groomer's move and its Undo arriving): the press is taken again.
+      for (let tries = 0; tries < 3 && await g.getAttribute('aria-expanded') !== 'true'; tries++) {
+        try { await g.scrollIntoViewIfNeeded({ timeout: 3000 }); await press(p, size, g) } catch (e) { if (!/not attached|not stable|Timeout/.test(e.message)) throw e }
+        await p.waitForTimeout(150)
+      }
     }
     const listed = await p.evaluate(([l, since]) => {
       const rows = [...document.querySelectorAll(`${l} .population-change`)].filter(e => e.getClientRects().length)
@@ -167,14 +177,41 @@ export default async function (t) {
     check(`r6-continuity ${size} changes: every counted change is listed in its product's group (${total})`, listed.n === total && listed.per.length === products && listed.per.every(g => g.said === g.shown), JSON.stringify(listed))
     check(`r6-continuity ${size} changes: each listed change was made after the last visit, and goes to a card`, listed.after && listed.nodes, JSON.stringify(listed))
     await shot(p, size, 'changes-open')
+    // The reversed move: its row says so; opened, it says the operation, its reversal and what stands now, in place.
+    const mrow = `${list} .population-change[data-change="${WH}/${moved.seq}"]`
+    const said = await p.evaluate(s => [...document.querySelectorAll(s)].find(e => e.getClientRects().length)?.textContent ?? null, mrow)
+    check(`r6-continuity ${size} changes: the groomer's move, since reversed, is listed and says Reversed`, !!said && /Schedule for the month/.test(said) && /Reversed/.test(said), said)
+    await p.locator(`${mrow}:visible`).scrollIntoViewIfNeeded(); await p.waitForTimeout(300)
+    await press(p, size, p.locator(`${mrow}:visible`)); await p.waitForTimeout(400)
+    const detail = await p.evaluate(s => { const b = [...document.querySelectorAll(s)].find(e => e.getClientRects().length), d = b?.closest('li')?.querySelector('[data-act="change-story"]'); return d ? { text: d.textContent.replace(/\s+/g, ' ').trim(), expanded: b.getAttribute('aria-expanded'), sel: null } : null }, mrow)
+    check(`r6-continuity ${size} changes: opened, the move says what it did, that you reversed it and when, and that the card is in This week now`,
+      !!detail && detail.expanded === 'true' && /Automate pick lists: horizon This week to This month/.test(detail.text) && /Reversed by you, \d{1,2} \w{3}, \d{1,2}:\d\d/.test(detail.text) && /Now\s*Automate pick lists · This week/.test(detail.text), JSON.stringify(detail))
+    check(`r6-continuity ${size} changes: opening it keeps the map where it was (an inspection in place)`, (await where(p)).sel === null, JSON.stringify(await where(p)))
+    await shot(p, size, 'changes-reversed')
+    // Its current item, and back to the move, still open, where it was read (once its button is in sight to press).
+    const mopen = p.locator(`${mrow}:visible`).locator('xpath=..').locator('[data-act="change-open-current"]')
+    await mopen.scrollIntoViewIfNeeded(); await p.waitForTimeout(300)
+    const mbefore = await topOf(p, mrow)
+    await press(p, size, mopen); await rest(p)
+    check(`r6-continuity ${size} changes: Open current item goes to Automate pick lists`, (await where(p)).sel === PICK, JSON.stringify(await where(p)))
+    await press(p, size, p.locator('#btn-back')); await rest(p, 1300)
+    const mback = await p.evaluate(s => { const b = [...document.querySelectorAll(s)].find(e => e.getClientRects().length); return b ? { top: Math.round(b.getBoundingClientRect().top), expanded: b.getAttribute('aria-expanded'), story: !!b.closest('li')?.querySelector('[data-act="change-story"]') } : null }, mrow)
+    check(`r6-continuity ${size} changes: Back returns to the move, its story still open, where it was read (${mbefore} px)`, !!mback && mback.expanded === 'true' && mback.story && near(mback.top, mbefore), JSON.stringify(mback))
+    await shot(p, size, 'changes-reversed-back')
+    // Folded again, so the change below is read as the collection lists it.
+    await press(p, size, p.locator(`${mrow}:visible`)); await p.waitForTimeout(300)
     // Inspect one change deep in the list and come back to it.
     const pick = p.locator(`${list}:visible .population-change`).nth(Math.max(0, total - 3))
     await pick.scrollIntoViewIfNeeded(); await p.waitForTimeout(400)
     const key = await pick.getAttribute('data-change'), node = await pick.getAttribute('data-node')
-    const row = `${list} .population-change[data-change="${key}"]`, before = await topOf(p, row)
-    await press(p, size, pick); await rest(p)
+    const row = `${list} .population-change[data-change="${key}"]`
+    await press(p, size, pick); await p.waitForTimeout(400)
+    const open = p.locator(`${row}:visible`).locator('xpath=..').locator('[data-act="change-open-current"]')
+    await open.scrollIntoViewIfNeeded(); await p.waitForTimeout(300)
+    const before = await topOf(p, row)
+    await press(p, size, open); await rest(p)
     const at = await where(p), backName = await p.locator('#btn-back').getAttribute('aria-label')
-    check(`r6-continuity ${size} changes: a change opens the card it changed, Back named for Recent changes`, at.sel === node && backName === 'Back to Recent changes', `${node}: ${JSON.stringify(at)}; ${backName}`)
+    check(`r6-continuity ${size} changes: a change opens to its story, and from there to the card it changed, Back named for Recent changes`, at.sel === node && backName === 'Back to Recent changes', `${node}: ${JSON.stringify(at)}; ${backName}`)
     await shot(p, size, 'changes-inspect')
     const back = async how => {
       const top = await topOf(p, row), open = await p.evaluate(l => [...document.querySelectorAll(`${l} .population-item`)].filter(e => e.getClientRects().length).map(e => e.getAttribute('aria-expanded')), list)

@@ -210,7 +210,7 @@ const to = () => h('span', { class: 'to' }, h('span', { 'aria-hidden': 'true' },
 const seg = (x: Seg) => (x.k === 'same' ? x.t : x.k === 'to' ? to() : h(x.k, null, x.t))
 const line = (l: Line) => h('li', null, ...l.map(x => (typeof x === 'string' ? x : 'whole' in x ? h('span', { class: 'whole' }, '"', ...x.whole.map(seg), '"') : seg(x))))
 /** A line as plain words: "→" between a removal and its addition, a whole name in its quotes. */
-const said = (l: Line) => l.map(x => (typeof x === 'string' ? x : 'whole' in x ? `"${x.whole.map(s => s.t).join('')}"` : x.k === 'to' ? ' → ' : x.t)).join('')
+export const plainLine = (l: Line) => l.map(x => (typeof x === 'string' ? x : 'whole' in x ? `"${x.whole.map(s => s.t).join('')}"` : x.k === 'to' ? ' → ' : x.t)).join('')
 
 /**
  * A change's headline: its reason, where that is a sentence; a reason of one word ("groomed", as a groom pass marks the
@@ -220,7 +220,7 @@ const said = (l: Line) => l.map(x => (typeof x === 'string' ? x : 'whole' in x ?
 export function headline(c: Change, st: ProductState): string {
   const reason = c.reason.trim()
   if (/\s/.test(reason) || !c.ops.length) return c.reason
-  const lines = c.ops.flatMap(op => describeOp(op, st)), first = said(lines[0])
+  const lines = c.ops.flatMap(op => describeOp(op, st)), first = plainLine(lines[0])
   return `${c.actor === 'groomer' ? 'Groomer' : 'You'} ${first}${lines.length > 1 ? `, and ${lines.length - 1} more` : ''}`
 }
 
