@@ -123,6 +123,6 @@ describe('the brief across products', () => {
     const deps = new Deps([pay, idn])
     expect(moves([pay, idn], deps).map(c => [c.upstream.id, c.opens.map(w => w.id), c.waiting.map(w => w.id)])).toEqual([['ledger', ['token'], ['token']]])
     const b = brief([pay.product, idn.product], new Map([[pay.product.id, pay], [idn.product.id, idn]]), deps, '2026-12-13', null)
-    expect(b.headline).toBe('Finish "Document ledger" in Atlas Payments: one commitment in Atlas Identity can start at once.')
+    expect(b.headline).toBe('Finish "Document ledger" in Atlas Payments. Its one near-term commitment would become ready, in Atlas Identity.')
   })
 })

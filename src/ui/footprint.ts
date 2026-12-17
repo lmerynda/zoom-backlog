@@ -57,7 +57,8 @@ export function lineLit(productId: string, sourceTitle: string, line: number, re
 
 /**
  * A product's Material: one row per source, newest first, its title opening it in the reader. Pointing at the row (or
- * focus on it) lights its footprint on the map while there; its Footprint button keeps it lit (a phone has no pointing).
+ * focus on it) lights its footprint on the map while there; its Footprint button keeps it lit (a phone has no pointing);
+ * What it became opens its story (ui/story.ts), the first plan's page, at any time.
  */
 export function footprintList(ctx: Ctx, st: ProductState) {
   const pid = st.product.id
@@ -72,6 +73,7 @@ export function footprintList(ctx: Ctx, st: ProductState) {
         h('span', { class: 'muted' }, ` ${s.kind}, ${dayMonth(s.occurredOn)}`), s.groomed ? null : h('span', { class: 'chip unread' }, 'not groomed')),
       refs.length ? h('button', { class: 'fp-pin quiet small', type: 'button', 'data-act': 'footprint', 'data-source': s.id, 'data-key': key, 'aria-pressed': pinned,
         'aria-label': `Footprint of ${s.title}: light the ${footprintWords(refs)} citing it on the map`,
-        onclick: () => ctx.light(lit?.pinned && lit.key === key ? null : footprintLit(st, s.id, true)) }, h('span', { class: 'fp-dot', 'aria-hidden': 'true' }), `${refs.length}`) : null)
+        onclick: () => ctx.light(lit?.pinned && lit.key === key ? null : footprintLit(st, s.id, true)) }, h('span', { class: 'fp-dot', 'aria-hidden': 'true' }), `${refs.length}`) : null,
+      refs.length ? h('button', { class: 'fp-story quiet small', type: 'button', 'data-act': 'story', 'data-source': s.id, title: `What ${s.title} became: each cited line beside what was made of it`, onclick: () => ctx.tellStory(pid, s.id) }, 'What it became') : null)
   }))
 }

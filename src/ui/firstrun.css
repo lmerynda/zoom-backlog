@@ -72,34 +72,8 @@ body.firstrun-on #welcome { display: none; }
 }
 @keyframes fr-in-top { from { opacity: 0; transform: translate(-50%, 10px); } }
 
-/* the sentences a first plan came from, beside the cards they made */
-/* the line under the sentences sits at the map's foot (on a phone above the change notice there): its top is where a live change's notice says the same pass arrived */
-/* The story's line: its heading, then what the plan holds as running text, then its two actions; never a column one word wide (200%). */
-.origin-head { position: absolute; z-index: 4; bottom: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; row-gap: 2px;
-  width: max-content; max-width: min(620px, calc(100% - 24px)); box-sizing: border-box;
-  padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--solid); border: 1px solid color-mix(in srgb, var(--quote) 45%, transparent); border-left: 3px solid var(--quote); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5); color: var(--text); animation: origin-in 280ms ease-out; }
-.origin-head b { grid-column: 1; color: var(--title); font-size: 14.5px; }
-.origin-what { grid-column: 1; font-size: 13px; line-height: 1.4; }
-.origin-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 8px; }
-.origin-head button { min-height: 32px; border-radius: 8px; padding: 0 12px; white-space: nowrap; font-weight: 600; }
-.origin-head .act { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); }
-.origin-head .quiet { background: rgba(150, 170, 200, 0.1); border: 1px solid var(--line); color: var(--title); }
-.origin { position: absolute; z-index: 4; left: 0; top: 0; width: 260px; display: grid; gap: 4px; text-align: left; padding: 9px 12px 8px 14px; border-radius: 10px;
-  background: color-mix(in srgb, var(--panel-ground) 92%, transparent); border: 1px solid color-mix(in srgb, var(--quote) 40%, transparent); border-left: 3px solid var(--quote);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); color: var(--text); animation: origin-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.origin[hidden] { display: none; }
-.origin:hover { border-color: var(--quote); }
-.origin-quote { font-family: var(--said-font); font-size: 14.5px; line-height: 1.4; color: var(--title); quotes: "\201C" "\201D"; }
-.origin-quote::before { content: open-quote; } .origin-quote::after { content: close-quote; }
-.origin-cite { font-family: var(--mono); font-size: 11px; color: var(--quote); }
-.origin[data-side="right"]::before, .origin[data-side="left"]::before { content: ""; position: absolute; top: 16px; width: 10px; border-top: 1px solid var(--quote); }
-.origin[data-side="right"]::before { left: -13px; }
-.origin[data-side="left"]::before { right: -11px; }
-.origin:nth-of-type(2) { animation-delay: 120ms; } .origin:nth-of-type(3) { animation-delay: 240ms; }
-@keyframes origin-in { from { opacity: 0; translate: 0 6px; } }
-@container (max-width: 560px) { .origin { width: min(240px, calc(100cqw - 24px)); } .origin-head { grid-template-columns: minmax(0, 1fr); width: calc(100% - 24px); } .origin-acts { grid-column: 1; grid-row: auto; margin-top: 6px; } .origin-head button { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) {
-  #firstrun, .origin, .origin-head { animation: none; }
+  #firstrun { animation: none; }
   .fr-ring { animation: none; }
 }
 

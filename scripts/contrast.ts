@@ -136,15 +136,15 @@ export function colorMix(tone: number, p: number, rgba: string): { color: string
 
 /**
  * The panels the Astra 6.3 slices added, each in its own stylesheet: search, Plan, the pass cards and the replay deck,
- * the decision trail, first run and Compare. Their words on their own grounds, composited over what they lie on.
+ * the decision trail, first run and its story, and Compare. Their words on their own grounds, composited over what they lie on.
  */
-export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'compare' | 'follow', string>): Pair[] {
+export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'story' | 'compare' | 'follow', string>): Pair[] {
   const v = cssTokens(page), c = (name: string) => v[name]
   const stage = over(c('stage'), 0), solid = over(c('solid'), 0), ground = over(c('panel-ground'), 0), panel = over(c('panel'), stage)
   const out: Pair[] = []
   const add = (name: string, fg: string, bg: number, need: 3 | 4.5) => out.push({ name, fg: over(fg, bg), bg, need })
   const words = (where: string, bg: number, which = ['text', 'title', 'dim']) => { for (const t of which) add(`--${t} on ${where}`, c(t), bg, 4.5) }
-  const { search, plan, replay, trail, firstrun, compare, follow } = sheets
+  const { search, plan, replay, trail, firstrun, story, compare, follow } = sheets
   // Search: the panel is solid; a hovered result, a match marked in a result and a lit line in the preview
   words('search\'s results', solid)
   words('a hovered search result', over(backgroundOf(search, '.results li[role=option]:hover'), solid), ['title'])
@@ -158,7 +158,7 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   // Plan: a solid page; a neighbour's tile
   words('Plan\'s page', solid, ['text', 'title', 'dim', 'warn', 'quote'])
   words('a neighbour\'s tile in Plan', over(backgroundOf(plan, '.plan-tile'), solid), ['title'])
-  // A groom pass: its card in the log, the changes under it, a word as it lands; the deck replaying it; its callout
+  // A groom pass: its card in the log, the changes under it, a word as it lands; the deck replaying it, and its page
   const pass = over(backgroundOf(replay, 'li.pass'), ground)
   words('a pass card', pass, ['text', 'title', 'dim', 'warn'])
   words('a change in a pass card', over(backgroundOf(replay, 'ol.pass-changes .change'), pass))
@@ -166,7 +166,7 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   const deck = over(backgroundOf(replay, '#replay'), stage)
   words('the replay deck', deck, ['text', 'title', 'dim', 'month'])
   words('the replay deck\'s summary', over(backgroundOf(replay, '.replay-sum'), deck))
-  words('a replay callout', over(backgroundOf(replay, '.replay-callout'), stage), ['text', 'title'])
+  words('the replay\'s explanation page', over(backgroundOf(replay, '#replay.full'), stage), ['text', 'title', 'dim', 'month'])
   for (const t of ['week', 'month', 'quarter', 'later', 'done']) {
     const ghost = over(colorMix(over(c(t), 0), 0.16, replay.match(/\.ghost \{[^}]*color-mix\(in srgb, var\(--to\) 16%, (rgba\([^)]*\))\)/)![1]).color, stage)
     add(`a moving card's name over the stage (going to ${t})`, c('title'), ghost, 4.5)
@@ -182,7 +182,10 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   words('the first-run panel', solid, ['text', 'title', 'dim', 'quote'])
   words('the first-run drop field', over(backgroundOf(firstrun, '.fr-drop'), solid), ['text', 'dim'])
   words('a quiet first-run button', over(backgroundOf(firstrun, '#firstrun .quiet'), solid), ['text'])
-  words('the origins\' Done button', over(backgroundOf(firstrun, '.origin-head .quiet'), panel), ['title'])
+  // The first plan's story: a page on the stage's own ground; each outcome a solid card in its horizon's colour
+  words('the story page', stage, ['text', 'title', 'dim', 'quote'])
+  words('a story outcome', solid, ['title', 'week', 'month', 'quarter', 'later', 'done', 'dim'])
+  words('a quiet story button', over(backgroundOf(story, '.story-acts .quiet'), stage), ['title'])
   // Compare: a solid sheet; its quiet buttons
   words('Compare', solid, ['text', 'title', 'dim', 'warn'])
   words('a quiet Compare button', over(backgroundOf(compare, '#compare .quiet'), solid), ['title'])
@@ -204,7 +207,7 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
 export function allPairs(): Pair[] {
   const src = join(import.meta.dirname, '..', 'src'), read = (f: string) => readFileSync(join(src, f), 'utf8')
   const page = read('style.css')
-  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), compare: read('ui/compare.css'), follow: read('ui/follow.css') })]
+  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), story: read('ui/story.css'), compare: read('ui/compare.css'), follow: read('ui/follow.css') })]
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {

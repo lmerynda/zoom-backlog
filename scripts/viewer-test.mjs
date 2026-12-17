@@ -320,6 +320,7 @@ try {
   await shot('07-change-log')
 
   // ---- move to another horizon through the details panel (an item that is not in an epic)
+  const searchedFrom = await here()
   await page.keyboard.press('/')
   await page.locator('#search input').fill('dark theme')
   await page.keyboard.press('Enter')
@@ -333,14 +334,15 @@ try {
 
   // ---- back
   const sel = () => page.evaluate(() => window.__zb.selected())
-  // The move flew to the card in its new place (a step of its own); Back climbs from there, never sideways to where it was
-  // before the move (round twenty N1: every Back press is a step up).
+  // The move flew to the card in its new place (a step of its own); Back from there is never sideways to where it was
+  // before the move (round twenty N1). The search that found it was an investigation step from the queue: Back climbs
+  // back to where the search was made, never past it (Astra 6.3 review 3, flaw 2: an investigation is never skipped).
   await page.locator('#canvas').focus()
   const moved = await here()
   await page.keyboard.press('Backspace')
   await settle()
   const climbed = await here()
-  check('Back from the moved card climbs a level or more, never sideways to where it was before the move', climbed.length < moved.length, `${moved.join('/')} > ${climbed.join('/')}`)
+  check('Back from the moved card returns to where the search was made, never sideways to where the card was before the move', climbed.join('/') === searchedFrom.join('/') && climbed.at(-1) !== 'i:dark-flash', `${moved.join('/')} > ${climbed.join('/')} (searched from ${searchedFrom.join('/')})`)
   await page.keyboard.press('Backspace')
   await settle()
   check('Back leaves the searched card', (await sel()) !== 'i:dark-flash' && (await here()).length < climbed.length, `${String(await sel())} ${(await here()).join('/')}`)
@@ -848,7 +850,10 @@ try {
   })
 
   // ---- E22: the Portfolio crumb flies home like Fit, a step up: Back is spent there and Forward comes down again
-  // (round nineteen N3: Back only climbs).
+  // (round nineteen N3: Back only climbs). The search is made from the portfolio with nothing up, so it is travel: a search
+  // made from an investigation is a step, and Back from anywhere after it returns there (nine-continuity covers that).
+  await page.locator('#crumbs .crumb').first().click()
+  await settle()
   await searchTo('merge edits')
   const deep = await page.evaluate(() => window.__zb.view())
   await page.locator('#crumbs .crumb').first().click()
@@ -2171,7 +2176,8 @@ try {
       check(`R5 C1b ${name}: no word crosses the map's edge, the dock or an overlay`, crossed.length === 0, crossed.join(' | '))
       const short = await cutShort5(p, v, huds)
       check(`R5 C1b ${name}: a card the edge or an overlay cuts draws no word cut short`, short.length === 0, short.join(' | '))
-      const dot = v.words.filter(t => tallyOf(v.words, t).split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
+      // An epic's list of its items is bulleted with the dot (role list); only a tally's line never opens on one.
+      const dot = v.words.filter(t => t.role !== 'list' && tallyOf(v.words, t).split('\n').some((l, j, a) => l.startsWith('·') || (/\d$/.test(l) && /^of /.test(a[j + 1] ?? '')))).map(t => t.text.replace(/\n/g, ' / '))
       check(`R5 C1b ${name}: no line opens on a separator dot or splits a count ("1 / of 3")`, dot.length === 0, dot.join(' | '))
       const blank = v.cards.filter(c => {
         const on = cap(c.box, [0, 0, v.W, v.H]), clear = area(on) - huds.reduce((s, h) => s + area(cap(on, h)), 0)
@@ -2376,7 +2382,15 @@ try {
       const p = await open4({ width: 1440, height: 900 }, '')
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       const tallies = w.filter(t => t.role === 'foot'), alerts = w.filter(t => t.role === 'alert')
-      check('C2 program 1440 portfolio: all fifteen tallies whole, new material beside or above them', tallies.length === 15 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}`)
+      // A product's status lines (Astra 6.3 review 3, flaw 5) say what is blocked, what the best move frees and new material
+      // before how much is done: the tally is left out only where those fill both lines.
+      const status = ['block', 'frees', 'could', 'alert', 'foot'], products = w.filter(t => t.role === 'title' && t.id.startsWith('p:'))
+      const full = id => new Set(w.filter(t => t.id === id && status.includes(t.role)).map(t => Math.round(t.box[1]))).size >= 2
+      const untallied = products.filter(n => !tallies.some(t => t.id === n.id) && !full(n.id)).map(n => n.id)
+      // New material or an ended plan comes before the tally; on a product whose lines the blocked count and the best move fill,
+      // Details says it (counted here as said).
+      const unsaid = products.filter(n => !alerts.some(a => a.id === n.id) && full(n.id) && !tallies.some(t => t.id === n.id)).length
+      check('C2 program 1440 portfolio: all fifteen tallies whole where two status lines leave room, new material beside or above them', products.length === 15 && untallied.length === 0 && tallies.every(t => /^\d+ of \d+ (items )?done$|^No items yet$/.test(tallyOf(w, t))) && alerts.length + unsaid >= 10 && alerts.every(t => !t.text.includes('…')), `${tallies.map(t => t.text).join(' | ')}; ${alerts.map(t => t.text).join(' | ')}; untallied ${untallied.join()}; unsaid ${unsaid}`)
       await p.context().close()
     }
     {
@@ -2713,7 +2727,8 @@ try {
       await p.context().close()
     }
 
-    // P1: the first-visit line floats over the map's top margin and is not one of its overlays (.float); on a map under
+    // P1: the first-visit line floats over the map's foot on a desktop (Astra 6.3 review 3 flaw 6: over its top margin it lay
+    // across the first row's names), over its top on a phone, and is not one of its overlays (.float); on a map under
     // 600 px tall it is not shown at all, and a key there does not count as having seen it.
     for (const [vp, opts, shown, most] of [[{ width: 1440, height: 900 }, {}, true, 60], [{ width: 1920, height: 1080 }, {}, true, 60], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 34], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }, false, 0], [{ width: 720, height: 450 }, { dpr: 2 }, false, 0]]) {
       const p = await open6(vp, '', { ...opts, welcomed: false })
@@ -2723,7 +2738,7 @@ try {
       })
       const s = await look()
       await p.screenshot({ path: `${SHOTS}/P1-${vp.width}-first-visit.png` })
-      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? `floats in the top ${most} px of the ${s.map} px map${vp.width < 700 ? ', one line' : ''}` : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? s.top >= 0 && s.bottom <= most && (vp.width >= 700 || s.lines === 1) : s.map < 600), JSON.stringify(s))
+      check(`P1 ${vp.width}x${vp.height}: the line ${shown ? (vp.width < 700 ? `floats in the top ${most} px of the ${s.map} px map, one line` : `floats in the bottom ${most} px of the ${s.map} px map, under the portfolio`) : `is not shown over the ${s.map} px map`}`, s.float && s.shown === shown && (shown ? (vp.width < 700 ? s.top >= 0 && s.bottom <= most && s.lines === 1 : s.top >= s.map - most && s.bottom <= s.map) : s.map < 600), JSON.stringify(s))
       // Astra 6.3 J: an unrelated key never counts; a zoom gesture (here +, on the map) teaches the line.
       await p.keyboard.press('Shift'); await p.waitForTimeout(200)
       const k = await look()
@@ -3246,6 +3261,14 @@ try {
       return p
     }
     const rest7 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
+    // K9 and K5 Mark done "Stop the white flash…" from This week's landing. The opening walk leaves it in This month and
+    // only Round five moves it back, so a part rerun alone (LEGACY_ONLY) puts it in This week itself, as the groomer would.
+    const darkInWeek7 = async () => {
+      const it = (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash')
+      if (it.horizon !== 'week') await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r7-week', reason: 'Test: back to This week', ops: [{ op: 'item.update', id: 'dark-flash', before: { horizon: it.horizon }, after: { horizon: 'week' } }] }) })
+      const now = (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash')
+      check('R7 premise: "Stop the white flash…" is open in This week', now.horizon === 'week' && now.status === 'open', `${now.horizon} ${now.status}`)
+    }
     const at7 = async (p, id) => {
       const r = await p.evaluate(i => window.__zb.cardRect(i), id), box = await p.locator('#canvas').boundingBox()
       return { x: box.x + r[0] + r[2] / 2, y: box.y + r[1] + r[3] / 2, r, box }
@@ -3287,8 +3310,9 @@ try {
       check('R7 K1 phone 390: four pinches in stop at the ceiling with cards named on the stage', deep / fit < 40 && names >= 1, `zoom ${fit.toFixed(2)} to ${deep.toFixed(2)}, ${names} names`)
       for (let k = 0; k < 6; k++) await pinch7(p, cdp, 195, 420, 180, 20)
       await p.waitForTimeout(900); await rest7(p)
-      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join() }))
-      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit', Math.abs(out.z / fit - 1) < 0.01 && out.here === '', `fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
+      // Or on its Overview, every team whole, where that is nearer: Fit then offers Read teams (Astra 6.3 review 5, flaw 6).
+      const out = await p.evaluate(() => ({ z: window.__zb.zoom(), here: window.__zb.here().join(), fit: document.getElementById('zoom-fit')?.textContent }))
+      check('R7 K1 phone 390: a pinch out past the portfolio eases back to the portfolio\'s fit or its Overview', out.here === '' && (Math.abs(out.z / fit - 1) < 0.01 || (out.z < fit && out.fit === 'Read teams')),`fit ${fit.toFixed(3)}, rests at ${JSON.stringify(out)}`)
       await p.context().close()
     }
 
@@ -3350,6 +3374,7 @@ try {
     // K9: Ctrl+Z and Ctrl+Shift+Z of a Mark done fold into the change's own log row, and focus goes to that row's button
     // (Redo after an undo, Undo after a redo), scrolled into view.
     {
+      await darkInWeek7()
       const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:dark-flash')
       const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
       await p.locator('#details [data-act="done"]').click(); await done(true); await rest7(p)
@@ -3411,6 +3436,7 @@ try {
 
     // K5: Ctrl+Z of a Mark done made from the ?in=h:harbor:week landing comes back to that very framing, This week the place.
     for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      await darkInWeek7()
       const p = await open7(vp, '?in=h:harbor:week&at=i:dark-flash')
       const view = () => p.evaluate(() => ({ ...window.__zb.view(), week: window.__zb.cardRect('h:harbor:week').map(Math.round), here: window.__zb.here().at(-1) }))
       const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
@@ -3419,7 +3445,7 @@ try {
       await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
       const v1 = await view()
       await p.screenshot({ path: `${SHOTS}/R7-K5-${vp.width}-undone.png` })
-      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v1.here}`)
+      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v0.here} then ${v1.here}`)
       await p.context().close()
     }
 
@@ -6097,7 +6123,9 @@ try {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), epics = v.cards.filter(c => c.whole && c.kids > 0 && c.inside <= 0.02 && c.title), bad = []
       for (const c of epics) {
-        const end = Math.max(...c.own.filter(w => w.role === 'title' || w.role === 'summary').map(w => w.box[1] + w.box[3]))
+        // Its words: its name, its summary, and the list of its items set on its bar (Astra 6.3 review 3: a folded epic names
+        // its items in the room its card leaves).
+        const end = Math.max(...c.own.filter(w => ['title', 'summary', 'list'].includes(w.role)).map(w => w.box[1] + w.box[3]))
         if (!c.bar || !c.feet.length) bad.push(`${one11(c)} without its bar and count`)
         // (Round thirteen: 42 px. A card is sized for its product landing's 14 px name over a 12 px count; at 390's month
         // landing "Search that finds things" keeps 40 px under its name where its summary, too long to read whole, is left out;

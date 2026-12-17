@@ -56,6 +56,8 @@ kbd { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line); 
 .tool:disabled { color: #7b889e; background: none; border-style: dashed; cursor: not-allowed; }
 .tool.primary { background: var(--act); color: var(--act-ink); border-color: var(--act); font-weight: 600; }
 .tool.primary:hover { background: var(--focus); color: var(--act-ink); }
+/* Back while it returns to an investigation a step left (ui/inquiry.ts): named for it, its edge lit, one line. */
+#btn-back[data-to] { color: var(--title); border-color: var(--focus); max-width: min(320px, 34vw); overflow: hidden; text-overflow: ellipsis; }
 #btn-search { display: flex; align-items: center; gap: 18px; min-width: 150px; justify-content: space-between; color: var(--dim); }
 /* offline is a hollow ring, live a filled mint dot: the state reads by shape as well as colour; a mark, never a lamp */
 #live { width: 10px; height: 10px; border-radius: 50%; background: none; border: 2px solid var(--dim); margin-left: 4px; flex: none; }
@@ -238,6 +240,13 @@ ol.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 #reader[hidden] { display: none; }
 /* the reader is modal: a scrim over the page behind it, and a click on it closes the reader (src/ui/reader.ts) */
 body.reading::after { content: ""; position: fixed; inset: 0; z-index: 19; background: rgba(2, 4, 8, 0.5); }
+/* Back and Forward stay in reach over it: Back puts the reader back with the investigation it was open in, and either
+   moves on from it (ui/inquiry.ts). The rest of the bar stays under the scrim's dimness, out of reach. */
+body.reading #bar { position: relative; z-index: 21; pointer-events: none; }
+body.reading #bar #btn-back, body.reading #bar #btn-forward, body.reading #bar .more { pointer-events: auto; }
+/* More's menu (Forward on a phone and at 200%) drops over whatever scene owns the map, never under it. */
+#bar:has(#btn-more[aria-expanded="true"]) { position: relative; z-index: 30; }
+body.reading #bar > :not(.tools), body.reading #bar .tools > :not(#btn-back):not(#btn-forward):not(.more) { opacity: 0.35; pointer-events: none; }
 #reader h2 { color: var(--title); }
 .reader-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 /* the deepest zoom is reading a person: the transcript in the serif at a comfortable measure, its line numbers in the mono */
@@ -289,6 +298,13 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #undo-note button:hover { background: var(--focus); }
 /* no way of saying it fits its lines: all of it on more lines, never clipped */
 #undo-note.over .what { max-height: none; }
+/* a completion that released work (src/ui/undonote.ts noteRelease): what was done, then what is ready now under it, in
+   the release's mint, beside its Undo and Show; one surface, never a second notice over the first */
+#undo-note.released { align-items: center; padding-top: 7px; padding-bottom: 7px; }
+#undo-note .say { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#undo-note .release { color: var(--done); font-size: 13px; line-height: 18px; }
+#undo-note button.quiet { background: none; color: var(--title); border-color: rgba(150, 170, 200, 0.45); font-weight: 500; }
+#undo-note button.quiet:hover { background: rgba(150, 170, 200, 0.16); }
 
 /* the dock's tabs, the phone's sheet grip and More menu: only on narrow or short screens (src/ui/layout.ts) */
 .grip, .tabs, .more { display: none; }
@@ -326,17 +342,19 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 }
 
 /*
- * First visit: one line floating over the map's top margin, gone for good on the first scroll, click or key (src/ui/help.ts).
+ * First visit: one line floating over the map's foot, between the minimap and the map buttons, in the room under the
+ * portfolio's last row, so every product's name reads the moment the map opens (Astra 6.3 review 3, flaw 6: over the top
+ * margin it lay across the first row's names); gone once the map is zoomed or its close is used (src/ui/teach.ts).
  * It is not one of the map's overlays (.float): the map is fitted as if it were not there, and its going moves nothing.
  * On a map under 600 px tall there is no margin to float in: it is not shown, its words are in Details and Help.
  */
-#welcome { position: absolute; top: calc(var(--band-h, 0px) + 14px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
+#welcome { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 464px); margin: 0; padding: 9px 16px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 10px; backdrop-filter: blur(10px); color: var(--title); pointer-events: none; z-index: 3; text-align: center; }
 #welcome[hidden] { display: none; }
 /* (:not(.hint): a lesson still docks over a short map, and the phone rule below cannot bring the first-visit line back) */
 @container (max-height: 599px) { #welcome:not(.hint) { display: none; } }
 /* a phone's margin holds one short line, docked under the crumb across the map's top: 12 px clear of the first row of cards
    (a pill 4 px down sat 4 px over them) */
-@media (max-width: 699px) { #welcome { top: 0; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 699px) { #welcome { top: 0; bottom: auto; left: 0; transform: none; width: 100%; max-width: none; box-sizing: border-box; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 #welcome kbd { color: var(--text); }
 /* reduced motion: where a go-to jumped to, named over the map's top for a moment (src/ui/jump.ts) */
 #jump-label { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 24px); padding: 7px 14px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(150, 170, 200, 0.35); color: var(--title); pointer-events: none; z-index: 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -352,7 +370,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 #welcome .teach-close::after { content: ""; position: absolute; inset: -14px -8px; }
 /* a lesson after the first-visit line (.hint) shows on a short map too, docked over its top as a phone's line is */
 @container (max-height: 599px) {
-  #welcome.hint:not([hidden]) { display: flex; align-items: center; top: 0; left: 0; transform: none; width: 100%; max-width: none; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  #welcome.hint:not([hidden]) { display: flex; align-items: center; top: 0; bottom: auto; left: 0; transform: none; width: 100%; max-width: none; padding: 2px 12px; border-width: 0 0 1px; border-radius: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; }
   #welcome.hint > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 
@@ -557,6 +575,9 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
   #modebar > [data-pane="details"], #modebar > [data-pane="evidence"], #modebar > [data-pane="edit"] { display: none; }
   #modebar > #btn-back::before { content: '‹'; font-size: 26px; line-height: 18px; font-weight: 400; }
   #modebar > #btn-back:disabled { opacity: 0.4; }
+  #modebar > #btn-back[data-to] { max-width: none; border: 0; color: var(--title); }
+  #modebar > #btn-back .back-word { display: none; }
+  #modebar > #btn-back .back-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-align: center; line-height: 1.1; font-size: 10.5px; }
   /* Add material, the main action: a filled + (its name stays "Add material") */
   #modebar > #btn-material { flex: 0 0 52px; margin-left: 4px; font-size: 0; background: var(--act); color: var(--act-ink); border-radius: 14px; }
   #modebar > #btn-material::before { content: '+'; font-size: 28px; line-height: 1; font-weight: 500; }
@@ -612,6 +633,7 @@ dialog::backdrop { background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(2px); }
 .brief { margin: 6px 0 4px; }
 .brief-head { font-size: 15.5px; line-height: 1.4; font-weight: 600; color: var(--title); margin: 0 0 10px; border-left: 3px solid var(--fresh); padding-left: 10px; }
 .brief.calm .brief-head { border-left-color: var(--done); font-weight: 500; }
+.brief-basis { margin: -4px 0 12px; padding-left: 13px; font-size: 12.5px; line-height: 1.45; color: var(--dim); }
 #details .brief-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 12px; font-weight: 600; margin: 0 0 14px; }
 #details .brief-follow:hover { background: var(--focus); }
 .brief .label { margin-top: 12px; }

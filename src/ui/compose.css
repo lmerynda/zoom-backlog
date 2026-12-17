@@ -15,6 +15,8 @@
 .bb-day { margin: 0 0 8px; font: 500 12.5px/1.2 var(--mono); color: var(--dim); }
 .bb-head { margin: 0 0 14px; max-width: 32em; font-size: 23px; line-height: 1.28; font-weight: 600; letter-spacing: -0.01em; color: var(--title); text-wrap: pretty; }
 .bb-head.calm { font-weight: 500; color: var(--text); }
+/* What the ranking rests on and the plans it cannot vouch for: quiet, under the headline, never a second headline. */
+.bb-basis { margin: -6px 0 14px; max-width: 46em; font-size: 13px; line-height: 1.45; color: var(--dim); text-wrap: pretty; }
 .bb-follow { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); border-radius: 8px; padding: 6px 14px; font-weight: 600; }
 .bb-follow:hover { background: var(--focus); }
 .bb-rows { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
@@ -29,6 +31,37 @@
   .bb-rows { margin-top: 10px; }
   .bb-head { font-size: 20px; }
 }
+/* 200%: the recommendation and its invitation on one band over the map; its other rows are in Details. */
+#brief-band.compact { padding: 8px 18px 16px; }
+#brief-band.compact::after { left: 18px; right: 18px; bottom: 7px; }
+#brief-band.compact .bb-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 16px; }
+#brief-band.compact .bb-day { display: none; }
+#brief-band.compact .bb-head { grid-column: 1; margin: 0; font-size: 14px; line-height: 1.3; }
+#brief-band.compact .bb-basis { grid-column: 1; margin: 0; font-size: 12px; line-height: 1.35; }
+#brief-band.compact .bb-follow { grid-column: 2; grid-row: 1 / span 2; padding: 5px 12px; }
+/* A pane over the 200% map (Details, Changes) covers the band: it is out of reach there, not a control under the page. */
+:root[data-pane]:not([data-pane="map"]) #brief-band.compact { visibility: hidden; }
+/*
+ * 200%, the portfolio read by width (ui/overview.ts): the teams below the map's foot, named at that edge, the brief's
+ * team first and lit; a tap frames its row. The stage's ground fades the cut row into it.
+ */
+#more-below {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+  padding: 5px 14px 5px 10px; border-radius: 999px; border: 1px solid var(--edge);
+  background: var(--solid); color: var(--title); font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 -10px 34px 18px rgba(9, 14, 24, 0.88);
+}
+#more-below[hidden] { display: none; }
+#more-below:hover { border-color: var(--focus); }
+#more-below.lead { border-color: var(--week); }
+.mb-arrow { color: var(--week); font-size: 14px; }
+#more-below:not(.lead) .mb-arrow { color: var(--dim); }
+.mb-marks { display: inline-flex; gap: 3px; }
+.mb-mark svg { width: 14px; height: 14px; display: block; opacity: 0.6; }
+.mb-mark.lead svg { opacity: 1; }
+.mb-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root[data-pane]:not([data-pane="map"]) #more-below { visibility: hidden; }
 
 /*
  * A phone's Plan names where it is in its own title, and Back and Map in the bottom bar step out: the crumbs row over it

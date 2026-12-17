@@ -129,27 +129,63 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
 1. Portfolio: one card per product, with its own symbol in its accent (`symbols.ts`: the nth product created takes
    symbol n mod 16 and accent n mod 7, so neither changes on a move or a rename), its week goal, its This week items
    waiting on open work ("2 blocked", saffron), and, quietly in lilac, how much material is not yet groomed
-   ("1 new source") or that its week plan has ended. Each product keeps its **slot** (`products.json`): slot s sits in
-   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (up to four, as many as
-   keep a card readable: four at 1440, three at 200%, two on a phone) and never from how many products there are, so a
+   ("1 new source") or that its week plan has ended. Its face is the portfolio's own representation, not a small copy of
+   the product (Astra 6.3 review 3, proposal A, flaw 5): no lifetime progress bar and no outline (its band and frame come
+   in as it opens), and under its name and goal at most two **status lines** (render.ts productStatus), its phrases by
+   priority: what is blocked (saffron), what the best move frees ("Design slotting frees 3") or lets start here, by name where the line holds it
+   ("Pilot webhooks would become ready", else "1 would become ready": a forecast, never a start that has happened; mint, after a hollow ring: a release that waits on one thing; a named
+   phrase takes a line of its own rather than shrink to a count beside "2 blocked"), new material or an ended plan, then how much is
+   done (dim). Each phrase takes its longest form that fits the line it lands on, else the next line, else is left out, so
+   no two phrases ever share a place (13 products at 1440 drew "2 blocked" across "1 new source" on 129 x 81 px cards).
+   The best move (brief.ts moves, the headline's) is drawn into the geography (`zoom/atlas.ts`, rank 5): a dashed mint
+   route along the grid's gutters from its product to each product it frees work in, under the faces and never across
+   one, while the portfolio is the view. Each product keeps its **slot** (`products.json`): slot s sits in
+   column s mod c, row s / c, where c, the number of columns, comes from the map's width alone (as many as keep a card
+   readable, up to four; on a wide desktop up to six while each card stays 180 px across, so six at 1440, five at 1280,
+   three at 200%, two on a phone: Astra 6.3 review 4, flaw 10, where four columns of 13 products drew 129 px cards in the
+   middle 560 px of 1440). Product names on the map drop a first word every product shares ("Atlas Identity" reads
+   "Identity" when all are "Atlas ...": zoom/atlas.ts sharedPrefix); the brief, Details and search keep the full name.
+   The column count never comes from how many products there are, so a
    new product takes the next free slot and nothing else moves. A slot freed by a move stays a hole. Move product (in
    a product's Details) swaps two products or moves one to a free slot, with Undo; the groomer's CLI has `move`.
    On a desktop the brief is the head of the map, not a panel: the **brief band** (`ui/briefband.ts`) runs across the
    top of the portfolio, its headline and Follow the dependency on its left, its rows on its right, and the portfolio's
    fit leaves its room, so no product lies under it; it steps aside when the view goes into a product. Details then lists
-   the products. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
+   the products. At 200% the band is one statement, the headline and Follow the dependency, so the opening map's
+   consequence marks come with the recommendation they belong to (Astra 6.3 review 4, flaw 9); its rows stay in
+   Details. On a phone and at 200%, with nothing selected, Details holds the **weekly brief** (`src/brief.ts`, `ui/brief.ts`) in place of a directory,
    derived only from the backlogs, every count read from the one dependency graph (Astra 6.3 review 2, flaw 10). A
-   commitment is an open This week or This month item. Its headline, under "Best move today", is the **move** that lets
-   the most commitments start at once: an open item waiting on nothing open, the commitments it alone holds, and every
-   commitment waiting on it through any number of links ("Finish "Design slotting" in Atlas Warehouse Ops: three
-   commitments in three products can start at once; four wait on it in all."). Moves rank by how many can start at
-   once, then how many of those are This week, then how many wait in all. "Follow the dependency →" goes to that item
-   on the map. Below it come at most six rows, each going to its card: the week's **risk**, whole and never a remainder
-   after the moves ("11 This week items are blocked, in six products, and 17 This month items. They trace back to 18
-   items that can start now."; the 11 is what the products' "N blocked" add up to), up to two more moves, one line per
-   horizon of ended plans, the groomer's changes since the last visit, and material not yet groomed. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
+   commitment (a **near-term commitment**) is an open This week or This month item. Its headline, under "Frees the most
+   near-term work" (never "Best move today": the ranking knows release, not value or urgency; Astra 6.3 review 4, flaw
+   4), is the **move** that lets the most commitments start at once: an open item waiting on nothing open, the
+   commitments it alone holds, and every commitment waiting on it through any number of links, with each population
+   stated as What opens up? states it ("Finish "Design slotting" in Atlas Warehouse Ops. Three of four near-term
+   commitments would become ready, in three products. Four later roadmap items are also affected."). Under it, quietly,
+   its **basis**: what it is ranked by and, by name, the move's own item and each of its commitments whose plan's window
+   ended (Astra 6.3 review 5, flaw 5: "which two?"): "Ranked by the near-term work it frees, not by value or urgency.
+   Timing needs confirmation: Design slotting itself, Automate pick lists and Harden cycle counts for APAC sit in plans
+   that ended 6 Dec." The forecast it leads to marks the same items "Timing needs confirmation · plan ended 6 Dec". A 200% window's
+   band, whose height is the map's, says it in one line ("Timing needs confirmation for three of these: plans that ended 6
+   Dec.") and leaves the names to that forecast. Moves rank by how many can start at once, then how many of those are This week, then how many wait in
+   all. "Follow the dependency →" goes to that item on the map. Below it come at most six rows: the week's **risk**,
+   whole and never a remainder after the moves ("11
+   This week items are blocked, in six products, and 17 This month items. They trace back to 18 items that wait on nothing
+   open."; the 11 is what the products' "N blocked" add up to), an aggregate that opens its population, never one of
+   its items (review 3, flaw 11; `src/ui/population.ts`): every commitment it counts by team, where most is blocked This
+   week first, each with its horizon and what it waits on and one click from its card (on a desktop the band's row opens
+   it in the inspector beside the map, never over it, with Back to the products; in Details it opens in place under the
+   row); then up to two more moves, each going to its card ('"Harden tokens" in Atlas Design System: one of five
+   near-term commitments would become ready.'), one line per horizon of ended plans ("The This week plans in 12 products
+   ended 6 Dec, and each needs a new one."), the groomer's changes since the
+   last visit, and material not yet groomed. Every one of those last three is an aggregate too and opens its population
+   the same way, never a representative of it (review 4, flaw 8): every ended plan by horizon with its goal, each
+   going to its horizon; the groomer's changes from the visit it names ("since your last visit (14 Dec, 08:41)"), a
+   group per product with its count and time range, each group opening to every change it counts, newest first, each
+   going to the card it changed (review 5, flaw 7);
+   every source not yet groomed, each opening in the reader. A visit ends 30 minutes after its last page load (localStorage `zb.visit`). On an
    ordinary day, with nothing blocked and every plan current, it says "Nothing needs your attention today". The
-   products' list (Inside) is folded under it as "Products · 12". On a phone the sheet's grip says the brief's first
+   products' list (Inside) is folded under it as "Products · 12" (with the sample shown, "Products · 12, and the
+   sample": it is never counted as one of yours). On a phone the sheet's grip says the brief's first
    figure in its own words: "Portfolio · 11 blocked this week", else "4 blocked this month", "12 plans ended" or "All
    clear".
 2. Product: its roadmap as a timeline, time running left to right and never wrapping (`src/zoom/timeline.ts`; Astra 6.3
@@ -169,7 +205,13 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    card unfolds its product's Done first: a search pick (search reads every Done unfolded), a link, Back, a notice's Show,
    a quote's Open on map, and your own Mark done, so the card is seen arriving; a groomer's does not. On a desktop the product's band states the product over its timeline (`leadBand`, Astra 6.3 review 2 proposal B):
    its name and tally, its vision, then its week and month plans side by side, each its horizon, its window or "Plan
-   ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. The Now group stacks as a block at the
+   ended 6 Dec" and its goal whole on up to two lines; the Now columns then do not say their goals again. Once a wheel
+   step takes its name's line past the map's top, the band folds to a compact line at the top of the part that shows
+   (`compactLead`, Astra 6.3 review 4 acceptance test 4): its name, tally and vision at fixed screen sizes, then its
+   week and month plans where the part that shows holds them whole, painted only to them, its rule under them; the Now
+   columns say their own goals only where the band does not, so no step shows a vacant band. A band's
+   progress rule is never over 4 px thick at any zoom, and the axis's years and "Now" sit between the product's band and
+   the axis rule, smaller where that strip is short, never across the rule. The Now group stacks as a block at the
    timeline's left, This week over This month, with a boundary before the axis, and the axis runs in one row to its
    right with the shelf hung under it, or, where one row would draw its cards under 140 px across (1440 Atlas Payments'
    nine quarters drew 79 px cards), in two rows in time order, each under its own strip of years and ticks; the product's card is shaped to that timeline once it is gone into (the
@@ -180,28 +222,60 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    desktop shelf lays up to four side by side so it reads across. A card is as tall as its name (up to four lines,
    five on a desktop), its bar and its foot need, never cut: on a desktop at the size the product's landing draws them
    (its names' 11 or 12 px floor where 23 units is smaller there), and a word wider than its line breaks where the
-   line ends with a hyphen ("Reconci-" over "liation"), never cut with "…". Each column is as tall as its own cards (an empty one a card's room). A
-   column's band is 80 of its units: its name at 26, its goal at 22. Every column opens by its cards' width on screen,
+   line ends with a hyphen ("Reconci-" over "liation"), never cut with "…"; only a word of twelve letters or more
+   (`BREAK_LETTERS`): a shorter one is never broken, its name stepping down a size to hold it whole (Astra 6.3 review 3,
+   flaw 12: "everyw-here"). Each column is as tall as its own cards (an empty one a card's room). A
+   column's band is 80 of its units: its name at 26, its goal at 22. A column landed on a short map that is no phone
+   (200%) draws its band at most 120 px deep, its cards right under it: a column of one epic drew a 202 px band round a
+   24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8). Every column opens by its cards' width on screen,
    80..105 px of row card. Chosen over a strict single row on the desktop too (at 1440 with the dock the product never
    opened: about 0.39 px a unit, names near 8 px) and over a Now row stacked over the quarters (the month goal hidden
    at 9 px names); the block opens at about 0.45 px a unit, names near 10 px, at least the old wrapped rows' size,
-   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. The product's
+   with the axis in one line. The portfolio's products stay closed faces until one fills half the view. A neighbour
+   product the map's side cuts to a sliver (under 35% of its width and 280 px on the map) stays a closed face at
+   rest, its name pinned in the part that shows, a sign at that edge, never its band and columns cut to fragments
+   (Astra 6.3 review 5, rank 13: Payments' landing drew 142 px of Identity, a 136 px band round its name alone). The
+   folded band (`compactLead`) says the week and month plans side by side under the vision where the band's part on
+   the map holds them, so a wheel step in from the landing never leaves a broad empty band (flaw 8). The product's
    sources are in the details panel.
 3. Horizon: its epics and loose items in rank order.
-4. Epic: its items, filling its body (only a lone item keeps to a base card's size); `blockedBy` drawn as edges, as at
+4. Epic: its items, filling its body (only a lone item keeps to a base card's size). Gone into, an epic whose open items
+   also sit in other horizons shows the whole epic (Astra 6.3 review 3, rank 9): beside or under its cards, in its body's
+   spare room, the rest of it grouped by horizon in time order under that horizon's icon and name ("This month · 1"), each
+   item its name and what holds it up or its quotes, a click going to it on its own card (render.ts drawElsewhere). An
+   epic read by width keeps that list's room under its items in its own card (layout.ts epicCard, elsewhereHeight), so
+   the horizon stacked under it never lands on the list (Astra 6.3 review 6: 390 Later over "Build currency
+   conversion"); any other epic's list runs below its card down to the next card or band. Where
+   the body has no room for it at 15 px (a phone, 200%), its band names it under its count, a line a horizon ("This month
+   · Document passkeys", a click to that horizon's card of it; `elsewhereInBand`), so no commitment of the epic is only a
+   number at its landing (Astra 6.3 review 5, flaw 9). A closed epic whose name has stopped
+   growing at the type scale lists its items under its summary, and a closed item says its summary: a card changes what
+   it shows before its words grow; `blockedBy` drawn as edges, as at
    every depth: at most 2 px wide on screen, 3 for the selection's, and where a link leaves the map it ends at the
    edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
-   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). An item keeps its own horizon (the owner,
+   that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). A card's "+1 link" stub is set clear of its name's whole box (on the foot row too) before it
+   may sit beside a short last line of the name. An item keeps its own horizon (the owner,
    2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
    where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
-   items sits here). Each card holds only the items in its horizon. Every card of an epic says the whole epic in its
-   foot: its progress, then where its open items are in time order ("0 of 4 done · This week 3 · This month 1":
-   `spreadFoot`), the horizon this card is in drawn bright, the others muted and underlined, each a click or tap to that
-   horizon's card of the epic (`pickSpread`), so a phone with the inspector folded can follow it; it never says "3
-   elsewhere" or "epic in This week". At the product's and a column's zoom a trajectory joins the epic's cards drawn on
-   the map in time order, in its home's colour, out of one card's side along the gutter past its column and into the
-   next (straight down from This week to This month where they stack, and down the columns' left gutter where cards lie
-   between, never over them): Astra 6.3 proposal C.
+   items sits here). Each card holds only the items in its horizon. One epic, one identity (Astra 6.3 review 4, flaw 5
+   and proposal B): every card of it says first what of it is in its own column, then where its other open items are
+   (`spreadFoot`): its home leads with the whole epic's tally ("0 of 4 done · This month 1 · This week 3"), a continuation
+   says only its share ("This week 3 · This month 1"), so a shortened foot keeps the column's own count, never another
+   column's. The horizon this card is in is drawn bright, the others muted and underlined, each a click or tap to that
+   horizon's card of the epic (`pickSpread`); it never says "3 elsewhere" or "epic in This week". Every card of it draws
+   the same bar, a mark an item (one run a kind where marks would be under two bar-heights long): finished in the done
+   mint, open ones in time order, those in this card's column filled, the rest hollow. At the product's and a column's
+   zoom a trajectory joins the epic's cards drawn on the map in time order, in its home's colour, as a row of beads
+   (`zoom/beads.ts`), never a line: a line with an arrow says one card waits on another. It runs out of one card's side
+   along the gutter past its column and into the next (straight down where they stack in one column, outside the columns'
+   edge past a column's band, never over its words or cards). Hovering or selecting any card of the epic brightens its
+   whole trajectory. Epic tracks on one continuous time axis (Astra 6.3 review 3, rank 3)
+   were prototyped from the program's real backlogs and not built: (A) a row per epic, its cards aligned in the time
+   columns, one track through them; (B) one axis to scale, each epic one bar from its first horizon to its last. In those
+   backlogs an epic lies in one horizon, two at most and then adjacent, so A is a staircase of one-cell rows (nine
+   columns, eight rows, eight cells filled; on a phone the later epics fall off its right edge) and B gives This week and
+   This month, the horizons acted on, 4 of 82 weeks' width, their names colliding. The grid with this trajectory says the
+   same in a third of the room.
 5. Item: past 400 px on screen (0.7 of a narrower map, so a phone and a 200% window get there below the zoom
    ceiling; fully open at 500 px or 0.8 of the map, `itemOpenAt`) an item opens: its name, what blocks it, its summary,
    and its evidence quotes as cards with a lilac rule, set in the serif (the quote, its source and line). Its text is
@@ -221,28 +295,46 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
 ## The decision trail (Astra 6.3, idea II)
 Every commitment can be traced to the conversation that made it, and every cited sentence to what it shaped. It is read
 from data the app already holds (`src/trail.ts`, pure): an item's evidence, the sources' dates and kinds, and the log.
-- **Why this exists**, in Details right under the summary (before Mark done): the item's quotes as a trail, in the order
-  they were said (by the meeting's date, then line), each stop its date, its meeting (a title ending in the meeting's
-  own date drops it: "Roadmap offsite"), its line, the words in a serif in the quote's colour, and who said them where
-  a transcript line opens with a speaker ("Dev: …"; notes and documents name none). The person's words are the quote;
-  the groomer's are labelled "Groomer's reasoning" (yours "Your note"). Three voices are never blurred (Astra 6.3
-  review 2, proposal E and barrier 7): what was **Said** (a quote that names its quarter outright, "In Q1 2027"), what
-  was **Interpreted** from it (a horizon read out of relative words: under the quote, "Interpreted as This week, from
-  “this sprint”", in a dashed tag) and what the log **Recorded** ("Recorded in the change log": created, moved, marked,
-  renamed; undone steps struck). Where they name more than one horizon, "They disagree" lists every commitment in time
-  order, each tagged Said, Interpreted, Recorded or Now with who gave it and where, and says nothing settles it; where
-  they agree, nothing is shown. What opens up? marks an interpretation under its item's quote the same way. A week or
-  month column's Details shows its plan's quotes as the same trail.
-- **Why** (W on a selected item or an open item): the item's one trail, brought forward where it lives. The item is
-  selected, the inspector shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), "Why this exists"
-  is scrolled to the top of its panel and marked a moment in lilac, and the map is left exactly as it was. Nothing lays
-  a third copy of the quotes over the card they explain (Astra 6.3 review 2, rank 5 and flaw 7: the former overlay hid
-  the item while repeating the quotes the card and Details already showed).
+- **Why this exists**, in Details right under the summary (before Mark done): how the item entered the plan, as one line
+  of time (`src/ui/trail.ts decisionTrail`, `src/trail.ts momentsOf`; Astra 6.3 review 4, proposal E). Each passage
+  said is a stop with its date, its meeting (a title ending in the meeting's own date drops it: "Roadmap offsite"), its
+  line, the words in a serif in the quote's colour and who said them where a transcript line opens with a speaker ("Dev:
+  …"; notes and documents name none); each change the log recorded is a row with its date, who made it, what it did
+  (created, moved, marked, renamed) and the reason, labelled "Groomer's reasoning" (yours "Your note"); the last row says
+  where the item is now. A meeting comes before a change on the same day; an undo is read as the strike on the step it
+  undid, not a row of its own. Three voices are never blurred (review 2, proposal E and barrier 7): under a quote that
+  names its quarter outright, **Said** for that quarter; under one whose horizon is read out of relative words,
+  **Interpreted** as This week, from “this sprint”, in a dashed tag; the log's rows are **Recorded**. Where the trail
+  names more than one period, one plain account heads it (`timingOf`): "The timing changed" when each later word stands
+  and the log recorded the latest, read on as one sentence ("The timing changed from Q1 2027 at Roadmap offsite (20 Nov)
+  to This week at Sprint planning (30 Nov). Recorded for This week. The groomer's explanation refers to Q1 2027."), where the recorded reason itself names an older
+  period saying so; "The evidence and the log differ. Said for …, then for …" when the log recorded other than the latest words; "Now in …",
+  "Now done" where the item has moved on since. Where they agree, nothing is said. What opens up? marks an
+  interpretation under its item's quote the same way. A week or month column's Details shows its plan's quotes as a
+  trail. **One date rule** (review 3, flaw 10; `src/core/horizon.ts` `today`, `localDay`): a meeting's date is a
+  calendar date and is shown as written; a timed event (a change's `at`, an upload's default date) is a moment, dated
+  and timed in the reader's own time zone everywhere, so a change is dated once, in its one row, the same day everywhere.
+- **The item's page** (W on a selected or open item, W again or Escape to close; Read as a page in "Why this exists"
+  on any screen; `src/ui/itempage.ts`, Astra 6.3 review 4, proposal E, flaw 11): the deepest level as the most
+  comfortable place to read. One page over the map and the inspector together, in the first-plan story's design: where
+  the item sits (product / epic / horizon), its name in the serif with its standing (Waiting on N in the blocker's
+  saffron, else its horizon or Done), what done looks like at a reading measure of about 68 characters, then "How it
+  entered the plan", the same trail Details shows at reading size. Beside it on a desktop, between the lede and the
+  trail on a phone and at 200%: Needs, Releases and Epic as links (each goes to that card on the map), then What opens
+  up?, Show on map and Follow blockers (after the trail where it reads in one column). Every human quotation is on
+  screen once: the map card and Details lie under the page. A quote opens the reader over it (Escape closes the reader
+  first, then the page); a live change draws it again in place, its scroll kept; another card, a pane, a route or
+  history puts it away. It replaces Why's former scroll-and-mark in Details, and review 2's overlay that laid a third
+  copy of the quotes over the card (rank 5, flaw 7) stays gone: the page covers the card it explains, it lies over no
+  other.
 - **Referenced by**, in the reader: each line a card cites carries a mark with how many; selecting the line (the mark,
   or a click on its words) shows every item and goal it supports, each with **Open on map**, and lights them on the
   map. Opened from a quote, the reader selects the cited line and opens it where the quote was on screen (inside the
   text's area, as near as the text scrolls), the conversation fading in round it (not with reduced motion). Open on map
   closes the reader and goes to the card, what the line shaped kept lit. Closing the reader otherwise puts the light out.
+  The references are today's while the reader stays open (Astra 6.3 review 4, flaw 3): a live rename, move or undo,
+  from the groomer or another client, renews each line's mark and the picked line's references in place, a renamed or
+  moved one glowing once; the words as said, the line picked and the text's scroll never change.
 - **The meeting footprint** (rank 18), in a product's Material: pointing at a source, or focus on its row, lights every
   item and goal citing it on the map; its Footprint button (with how many) keeps it lit, a pill over the map naming it
   ("Sprint planning, 30 Nov: 4 items and 2 goals cite it · Clear"). Escape, Clear or the button again puts it out. Lit
@@ -288,28 +380,61 @@ pass summary and Rewind all read it; `test/agree.test.ts` fails on any `.blocked
 - **The disappearing lock** (`src/ui/unlock.ts`): when a blocker is marked done (by you, the groomer or any client), a
   line in the blocker colour traces forward from it to each open item that waited on it; the lock on one with no other
   open prerequisite opens and lifts away, one still waiting on other open work keeps its lock (a small shake), and a
-  quiet line at the map's top says what became actionable ("Automate pick lists can start now.", "… still waits on …")
-  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line.
+  quiet line at the map's top says what became actionable ("Automate pick lists is ready now.", "… still waits on …")
+  for seven seconds, with Show. Reduced motion: no trace and no lock, only the line. A completion you make here says its
+  release in its own Undo notice instead, under what was done and beside Undo and Show, for at least seven seconds: one
+  result surface, never a second notice that can lie over the first (Astra 6.3 review 5, rank 1, barrier 1: at 200% the
+  line covered Details' Undo). The map then only traces and opens the locks.
 - **What opens up?** (Astra 6.3 review 2, big idea I and proposal D, rank 4; `src/core/opens.ts`, `src/ui/opens.ts`):
   before acting, what finishing an item releases at once and what stays blocked, and why. Details gives an item that
-  open work waits on one line under its summary ("Finishing it makes three ready at once · 8 downstream", What opens
+  open work waits on one line under its summary ("If it is finished, three would become ready · 8 downstream"; once done "Done: three ready now"; one that waits
+  itself "Still waiting on two prerequisites; then one would become ready"), What opens
   up? →); O on a selected item does the same. The map recedes under a veil and never moves; the items concerned stand
   out of it as one composition, each a card with its team's mark and name, its own name and horizon: what the item still
   waits on above it (all of it required), the item with the sentence that justified it (one click opens the reader at
   its line), then by tier what waits on it, joined by thin routes (none on a phone, where the cards stand in one
   column). Its **immediate release**, the open items that wait on nothing else open once it is finished, says "Ready if
   finished" with a hollow tick in the done colour; the rest of its downstream keeps a lock in the blocker colour and
-  names what it still waits on. A tally counts them as the brief does ("3 ready at once · 5 still waiting · 8 items
-  downstream, 4 commitments"), and the foot says it in one sentence by team, with Mark done where the item waits on
-  nothing. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
-  wait, down to the work that releases it ("… still waits on Automate pick lists, which is ready the moment Design
-  slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up from
-  here and Show on map; Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
+  names what it still waits on. A tally states its populations in the brief's words ("3 of 4 near-term commitments ready at
+  once · 4 later roadmap items also wait on it"), and the foot says it in one sentence by team, with Mark done where the item waits on
+  nothing, and Mark done anyway… where it waits (the completion policy below). An item that waits says its open
+  prerequisites as what normally comes first, never "cannot be finished" above a way to finish it anyway; while Mark done
+  anyway… asks, its question replaces the verdict as one bounded reading column (at most 620 px) with its two choices
+  and Exit, and Escape answers Keep waiting before it exits. Selecting a card lights its path back to the item, dims the rest, and the foot says why it is ready or must
+  wait, down to the work that releases it ("… still waits on Automate pick lists, which would become ready the moment
+  Design slotting is finished"), with the link as the log recorded it ("Linked by the groomer 13 Dec · …"), What opens up
+  from here and Show on map, and Exit stays in the foot. Read again (a pick, Mark done, its Undo), the composition does
+  not rise in again: only the reason and the landing move, so a picked card stays where it was scrolled to. Where the window cannot hold the item and its release together (a
+  phone, 200%), the composition is one column read in the order of the investigation (Astra 6.3 review 4, flaw 9):
+  under the heading the item with its sentence and what it still waits on, then that work, then the release; the foot
+  is only Mark done and Exit, the reason for a selected card opens under the card, and the one-sentence verdict closes
+  the page. Details shows it beside. Mark done there makes the forecast real in place: the ticks fill
   ("Ready now"), the locks stay, the map does not fly to Done and the disappearing lock does not play over it; Undo in
   the foot turns it back into a forecast. Any live change reads it again where it is. Escape, O again or Exit puts it
   away, back to the view, sheet and pane it was opened over: it is a route scene (`src/ui/stage.ts`), so entering it ends
   Follow blockers or history and folds a phone's sheet. A reader's Open on map or Show on map leaves the view to them.
   Reduced motion: nothing animates.
+- **Release vocabulary** (Astra 6.3 review 5, flaw 4, rank 4, barrier 3): one set of words on every surface (the map,
+  the brief, Details, What opens up?, the notices, the log). A forecast **would become ready**; a release that has
+  happened is **ready now**; what still has open work before it **still waits on …**; an item whose plan's window has
+  closed says **Timing needs confirmation**; an item finished past open prerequisites is **recorded complete with open
+  prerequisites**. Nothing says "can start" or "could start" of work that only would.
+- **Completion policy** (Astra 6.3 review 3, flaw 1, rank 2, barrier 2; `src/core/finish.ts`, `src/ui/finish.ts`): a
+  prerequisite is binding. One function, `finishing`, says whether an item can be finished and what finishing it
+  releases, and every place that finishes an item asks it: Details (its Edit pane at 200%; a phone's Plan sends you there)
+  and What opens up?. An item that waits on nothing open has Mark done. One that waits on open work, in any product, has
+  no Mark done anywhere: only **Mark done anyway…**, which first asks one question, the same component and words wherever it is asked
+  (Astra 6.3 review 4, flaw 2): "Two prerequisites are still open. Document passkeys and Document ledger (Atlas
+  Payments) normally come first. If the work is already complete, you can record it now.", then what recording does
+  ("If you record it, Roll out job scheduler (Atlas Platform Core) would become ready. The change log keeps it as an
+  exception, and Undo reverses it.") and acts on a second choice, Mark done anyway, beside Keep waiting. The change's
+  reason records the override ("Recorded "Pilot token exchange" complete with open prerequisites: …"), so the change
+  log and the item's trail show it. After it, every view agrees with the state: the unlock line names the release and
+  what the item went past ("Platform Core: Roll out job scheduler is ready now. Document passkeys and Atlas Payments:
+  Document ledger are still open.", in the notice that says 'Recorded "Pilot token exchange" complete with open
+  prerequisites' beside its Undo), What opens up? says the same, and a
+  phone's Plan heads its prerequisites "Recorded complete · 2 still open". The server accepts a groomer's record of finished
+  work as it stands: a meeting may say work is done whatever the graph says, and the trail shows who recorded it.
 
 The change log is a side panel at every level, filtered to what is in view, with an Undo button per change. An undone
 change keeps its row, its title struck and ended by an "undone" pill held to its last word. Mark done and Drop say what
@@ -334,16 +459,26 @@ card from the old column to the new one, ending on "Q3 2027 → Q2 2027"; under 
 end and holds.
 
 Review on map (`src/ui/replay.ts`) replays a pass: the map folds the log to just before it, then plays its changes in
-order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), each step's reason in
-a callout beside the changed card where one fits clear of it, between the bar and the deck. History is a scene of its
+order at about a second each (ten changes in ten seconds; a long replay faster, down to 260 ms), the deck saying each
+step's change (no callout lies over the map: it covered the cards beside the one it named). The step shown, stepped to or jumped to, is the map's selection: its card is drawn as selected with what holds it and what it waits on or releases, the rest receding, and a card drawn only as part of its epic has the epic landed on open, so a dependency the groomer made reads on the item itself (its lock, "blocked by 1", "Waits on Partner API"), never only on the epic, quarter or product round it (Astra 6.3 review 4, flaw 12; the replay host's `focus`). History is a scene of its
 own (see One stage; Astra 6.3 review 2, rank 8 and flaw 8): the inspector, the change log, the toolbar's actions, the
 bottom bar, Plan and the minimap are gone and inert, the map is framed in violet, and a bar over its top says "History",
-what is replayed, "Change 3 of 4" and Return to live. The deck over its foot says the step's change in one line (who,
-what, when) and, unfolded (Why; folded at first on a phone and at 200%, so the map keeps its room), what it did, the
+what is replayed, "Change 3 of 4" and Return to live. The product replayed is the only one drawn open (a neighbour as large on screen keeps
+its portfolio face). A product's name over its timeline shrinks to the room beside its tally, to three fifths at most, rather than
+leave its band to a small pinned label (history at 1440 lands a narrow product). The deck over its foot says the step's change in one line (who,
+what, when) and, unfolded (Why), what it did, the
 groomer's reasoning, the words it cites (one click opens the reader at its line, back into history after) and its Undo
 "in the live plan", the one live act left, outlined and saying where it acts; then the transport (first, step back,
-play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The map's fits and a step's pan
-leave the bar and the deck clear. Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
+play, step on, last; a phone keeps step back, play, step on) and a playhead to scrub. The explanation never lies over
+the map it explains (Astra 6.3 review 3, rank 8, flaws 8 and 9): on a map at least 1000 × 600 px it unfolds at once as a
+column docked at the stage's right, its full height (the bar a band across the map to it), transport at its foot, the summaries in it; elsewhere (a phone, 200%) it
+starts folded to the deck's line, and Why opens it as a page of its own over the whole map under the bar, with Map to
+fold it back. The product replayed is the place throughout, whatever its size at each step: on a wide map it is framed
+whole (as going into it lands, in the live map's layout: the scene's parts never lay the map out again) in the room the bar
+and the deck leave after every step and fold; on
+a narrow one it is framed again once it stopped being the place, and a step's card off the map is brought in by the
+least pan. So the history bar's heading, the crumbs and the address name the same product, never a neighbour (the
+sample beside it once took the crumbs). Escape or Return to live goes back to the live map where history was opened. Reduced motion steps on a click (Play steps
 every 1.8 s). The last step ends in the pass summary. Rewind the week, by the log heading, does the same for every
 change to the product in the last 7 days and ends in a short sequence (Astra 6.3 review 2, rank 16): what the week
 finished, what it committed to This week and This month, what became possible (commitments that waited on open work
@@ -472,7 +607,15 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   names (semibold) and words, IBM Plex Mono for dates, change numbers and transcript line numbers, Source Serif 4 for
   what a person said: quotes on an open item and in Details, and the whole transcript in the reader, at a reading
   measure of about 70 characters, so the deepest zoom reads as a person speaking. The map waits for the faces before it
-  lays out its first frame, so every measurement is of the face it draws.
+  lays out its first frame, so every measurement is of the face it draws. One screen type scale (`fonts.ts TYPE`, Astra
+  6.3 review 3, rank 4): whatever the zoom, the product's name over its timeline and an open item's own name are at most 30 px, a column's or an open
+  epic's heading and a year on the axis 24, a closed card's name 20, a goal 20, dates and notes 15; past them a card grows
+  its room, not its words. An open container (the product's frame, a column, Done, an open epic) is a tray with a band and
+  no outline. No box at portfolio, product or epic scale (Astra 6.3 review 3, barrier 3): a closed product, epic or item
+  is its words on the ground, its surface and hairline drawn only under the pointer or selected, and a closed column or
+  Done keeps its band without an outline. A folded epic with room lists its open items ("· " lines) set on its progress
+  bar, so its words end on the bar, not in a gap above it. The minimap draws the same places: each product a soft patch
+  with a dot in its accent, no column or card inside it.
 - Every text and mark meets WCAG AA in every state it can be drawn in: `node scripts/contrast.ts` lists each pair
   (canvas and page) with its ratio, and `test/palette.test.ts` asserts them.
 - Words on the map are drawn whole or not at all once the view rests: a card's name under 9 px, its secondary lines
@@ -487,8 +630,8 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   brightens to the ink of names and thickens a little, then eases back over three seconds, never a glow round the card.
   An empty column a change created arrives quietly. A change made elsewhere (the groomer's, another tab's) then leaves a
   small bright dot on the card's corner until you select the card or go into it, in this tab. Its row in Changes lights
-  with a bright edge at its left and a faint wash for three seconds. Products and epics carry a progress bar of their
-  finished work.
+  with a bright edge at its left and a faint wash for three seconds. Epics, and a product once opened, carry a progress
+  bar of their finished work; on the portfolio a product says it in words, in one form ("3 of 48 done").
 - The page around the map is a HUD: an opaque top bar, panels floating beside the map, dialogs and the reader in
   the same dark. `src/render.ts` COLORS and the CSS custom properties in `src/style.css` carry one palette.
 - On a desktop the dock is an **inspector** (`ui/inspector.ts`, Astra 6.3 review 2 proposal B): it stands beside the map
@@ -549,11 +692,19 @@ drawn transport map seen in a dark observatory, calm on an ordinary day, colour 
   corner is a card's, so they move to the page's chrome (`src/ui/layout.ts` placeZoom): on a phone into the sheet's
   grip row, right of Details (with the sheet open, beside its Map button), at 200% or in a small window into the
   toolbar. There Fit says what it shows ("Fit product", "Fit all"; "Fit" in the open sheet's row), and nothing on the
-  map is ever under it.
+  map is ever under it. On a portfolio read by width (a phone, 200%: the cards at the size their names read at, top
+  first) Fit is two deliberately different acts (Astra 6.3 review 5, flaw 6, proposal I): **Overview**, every product
+  whole as small named faces (the brief's band stands aside), and from there **Read teams**, back to reading size; a pinch or wheel out
+  past the portfolio's fit rests on the Overview where it is nearer (`ui/overview.ts`). At 200%, while products lie
+  below the map's foot, a marker at that edge names them ("Warehouse Ops (Design slotting) and 4 more below"): the
+  brief's recommended team first, lit, its mark beside the others', and a tap moves the portfolio down, at the same
+  zoom, until that team's row stands where the first row stood.
 - Short or narrow screens (phones, 200% zoom, below 600 px tall): no minimap, and the breadcrumbs keep the last two
   names on one line, a long one ending in "…", and fold the rest into "…". The map's fits leave out a dock laid over
   the whole map (a phone's full or dragged sheet, a 200% pane: `dockOverMap`).
-- First visit: one line over the stage says how to zoom, dive and find the keys. It stays until the map is zoomed (a
+- First visit: one line over the stage says how to zoom, dive and find the keys: on a desktop at the map's foot between
+  the minimap and the map buttons, under the portfolio's last row, so every product's name reads the moment the map opens
+  (Astra 6.3 review 3, flaw 6); on a phone docked over the map's top. It stays until the map is zoomed (a
   wheel or a pinch over it, a double-click or double tap, + or -, Enter) or its own close is used, never going on an
   unrelated click or key (Astra 6.3 proposal J). The gestures after it are taught when each becomes useful, once each,
   in the same place (`src/ui/teach.ts`, localStorage `zb.taught`): the first card selected that can be gone into ("Double-click
@@ -577,13 +728,22 @@ the reader, Add another the form again. The first plan is told as a story once t
 review 2, rank 7 and flaw 4): a pass still arriving (changes with its run id and no `source.groomed` yet) is counted by the
 pass chip alone, and the story waits for its end; a plan made in one change is told at once. Told only on the map it
 describes (the view in that product, no route or history up; else the chip offers the pass's review as for any pass),
-the sentences it came from stand beside the cards they made for 14 s (the week's goal, the month's, then the first
-cards in time order, at most three, two on a map under 560 px wide; beside, under or over the card, never on it), each
-one a button to its meeting at its line, under a line over the map's foot counted from the product as the pass left it:
-"Your first plan is ready · 2 goals, 1 open item and 1 recorded done, each citing the line it came from", with Review on
-map (the pass replayed) and Got it. The line is a heading, its words as running text and its two actions beside them
-(under them on a narrow map), never a column one word wide. It is the loudest live voice (see One stage): the pass chip
-and a live notice give way to it, and a route or history ends it.
+the story is a page of its own over the whole map (`src/ui/story.ts`; Astra 6.3 review 3, proposal J, rank 7, flaw 7),
+never quotations over the cards: they covered the goals, Later, Done and the product's header. "Your first plan is
+ready", what the material made counted once per card ("2 goals, 1 open item and 1 recorded done"), then each source with
+Read the transcript, and its cited lines in line order: the line's number, its speaker, the words (a button to the
+reader at that line), and what it became, each a button to that card on the map: "This week's goal", "Commitment · This
+week", "Epic · Q2 2027", "Recorded complete" (made done by the change that made it), "Finished", "Dropped". A wide map
+reads each sentence left of what it became, a line drawn between them in reading order; under 760 px it is one column,
+each outcome under its sentence. The first six rows arrive one after another, each line drawn to what it became; every
+row past them is simply there, and any scroll ends the arrival, so a long story (Identity's offsite, 48 rows) reads at
+once wherever someone jumps to (Astra 6.3 review 4, flaw 6; `STAGGERED`); with reduced motion nothing moves. Under the
+lines: "All 4 lines became the plan." or "3 of 12 lines became the plan; the
+rest stay in the material." Its foot holds Explore my roadmap (the page goes, the product is the place and the cards
+the material made are lit where they stand, the footprint's pill naming them) and Review changes (the pass that read
+the material, replayed). It is never timed away: Escape or Close puts it away, and every source in Material has What it
+became, which tells the same page again at any time. It is the loudest live voice (see One stage): the pass chip and a
+live notice give way to it, and a route, history or leaving the product ends it.
 
 The sample (`src/sample.ts`) is a short bundled transcript and the plan a groom pass would make of it, written ahead of
 time and folded in the browser as the server folds a log: it is never sent to the server, is named "Sample: Arrival
@@ -606,7 +766,48 @@ by a go-to elsewhere (a route's named destination), leaves the view to it. The r
 back into it. Three live voices speak over the map, loudest first: a first plan's story, the pass chip, a groomer's
 single change; a louder one puts the quieter away and a quieter one waits while it speaks. A pass's first change is
 its own notice, with Show; from its second the chip speaks for the pass and its changes say nothing more. None speaks
-over history. Back and Forward land on the card they name: a view is
+over history. A scene replacing another (Follow blockers' What opens up across teams) takes the surface over as it
+is: nothing the first was entered over comes forward between them, and its own Exit returns to where the first was
+entered from (Astra 6.3 review 3, flaw 4: at 200% Details had come back over the new composition).
+
+History holds investigations, not camera positions (Astra 6.3 review 3, rank 1, flaws 2 and 3, barriers 1 and 10).
+Moving about the map (in, out, across, the minimap) is travel, and Back from travel climbs: to the last place of the
+visit shallower than this one, never down again into one stepped out of, spent at the portfolio
+(`src/zoom/places.ts` backTarget). A go-to that follows a
+reference is an **investigation step**: a link's chip or Details row, a citation's Open on map, a route's destination,
+a search pick (`step`, `src/ui/inquiry.ts`). It takes what was being investigated before it puts anything away (the
+route or forecast up with the card picked in it or the stop chosen on it and the place it was opened over, the
+reader's line, the pane in front, the height a phone's sheet was open to, the item's page open over the map, the
+groups of Recent changes opened, and where the person was reading) and keeps it on the entry it leaves. Where the
+person was reading is a **reading anchor** (`src/ui/anchor.ts`) on whichever surface was in front: the item's page,
+a phone's Plan, or Details. It is the first object in sight at the surface's top (a row of the blocked population, a
+change of Recent changes, a step of an item's history, a section) and how far below the top it stood, so returning
+puts the twenty-eighth commitment, the change or the recorded action back where the person left it, not the list's
+top (Astra 6.3 review 4, flaws 1 and 7; review 5, barriers 2 and 4). Plan waits for the card it was read on, since Back
+lands the view after the panels draw: the reading is put back when Plan next draws that card, within three seconds,
+unless the person touches Plan first. A link, Follow blockers or the forecast followed from the item's page is a step
+too: Back opens the page again where it was read ("Back to Automate pick lists"). A card chosen on a route is noted on its entry the
+moment it is chosen, so leaving by its own Exit, which puts the route away first, still finds it on Forward. From the step's destination one Back returns to that entry and puts all of
+it back (from Automate pick lists, the Design slotting forecast with Sprint planning open at line 6; from Document
+ledger, Pilot token exchange where it was). The reader keeps both lines it knows: the citation it was opened from and
+the line inspected, saying "Opened from line 5 · Inspecting line 6" while they differ, before leaving and after Back
+(review 5, flaw 10). Back is named for it meanwhile ("Back to Design slotting preview"; on a
+phone the name under its chevron). A go-to from the portfolio with nothing up is travel: there is nothing to return
+to but the place. A population of the brief open at the portfolio (the inspector, or Details' aggregate row) is an
+investigation of its own: a row followed from it is a step, Back is named for it ("Back to Blocked commitments", "Back
+to Ended plans", "Back to Recent changes") and reopens the list, and Forward returns to the card. Travel on from a step's destination climbs back to the investigation the step left, never past it
+and never sideways. Back and Forward keep what is up on the entry they leave, so one Forward returns to the
+destination as it was left (its footprint pinned) and Back again to the origin as last seen; one Forward returns to the
+entry the last Back left, however many it passed over. The browser's own Back and Forward use the same entries and keep
+what was up on the entry they leave too. Arriving at an entry by Back or Forward shows that entry's
+investigation and no other: a route or reader left up belongs to the entry left. Opening a route (What opens up?,
+Follow blockers) is an investigation of its own and gets an entry, as a step from what was up: inside it Back is named
+for where it was opened ("Back to Pilot token exchange", Astra's contextual "Back to Identity") and returns there, and
+Forward opens it again; its own Exit (or Escape) on that entry is the same Back, so no Back is left that would return
+to where Exit already went. A route replacing another (across teams) is the same investigation and adds none. Back and
+Forward stay in reach over the reader's scrim on a desktop and at 200% (Back with nowhere to return to closes the
+reader); a phone's reader lies over its bars and offers Forward at its foot, named for where it returns ("Forward to
+Automate pick lists"). More's menu drops over any scene. Back and Forward land on the card they name: a view is
 saved in the layout its place is read in (an epic read by width is laid out open round its items), and a go-to shows
 that layout before the view is applied (390: Forward to an open item had left it 930 px down an 844 px screen).
 Checked as a model before it was built (TLA+, rules: the route owns the map, history is read only and quiet, the story

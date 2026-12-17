@@ -73,20 +73,18 @@ export default async function (t) {
       await p.context().close()
     }
 
-    // ---- Rank 5, flaw 7: Why is the item's one trail in Details; no copy of its quotes is laid over the map.
+    // ---- Rank 5, flaw 7, then review 4's proposal E: Why is the item's one trail, read as one page over the map and the
+    // inspector (ui/itempage.ts); the old overlay (#why) never comes back, and the map under it keeps its view.
     {
       const p = await t.open(size, `?in=${ITEM}`)
       const v0 = await p.evaluate(() => window.__zb.zoom())
       await p.locator('#canvas').focus()
       await p.keyboard.press('w'); await p.waitForTimeout(700)
-      const w = await p.evaluate(() => {
-        const trail = document.querySelector('#details .field.why'), panel = document.getElementById('panel-details')
-        const r = trail?.getBoundingClientRect(), q = panel.getBoundingClientRect()
-        return { overlay: !!document.getElementById('why'), asked: !!trail?.classList.contains('asked'), inView: !!r && r.height > 0 && r.top >= q.top - 1 && r.top < q.bottom - 40, quotes: document.querySelectorAll('#details .field.why button.quote').length }
-      })
-      check(`continuity ${size}: W brings the item's decision trail forward in Details, marked, and lays nothing over the map`, !w.overlay && w.asked && w.inView && w.quotes >= 1, JSON.stringify(w))
+      const w = await p.evaluate(() => ({ overlay: !!document.getElementById('why'), page: !document.getElementById('item-page').hidden, quotes: document.querySelectorAll('#item-page .timeline button.quote').length }))
+      check(`continuity ${size}: W opens the item's page, its decision trail on one surface, and no overlay`, !w.overlay && w.page && w.quotes >= 1, JSON.stringify(w))
       check(`continuity ${size}: Why leaves the map's view exactly as it was`, Math.abs((await p.evaluate(() => window.__zb.zoom())) - v0) < 1e-6)
       await t.shot(p, `continuity-${size}-why`)
+      await p.keyboard.press('Escape'); await p.waitForTimeout(250)
       // Rank 19: deep in the work the global action recedes; at the portfolio it is the header's main action again.
       const deep = await p.evaluate(() => document.getElementById('btn-material').classList.contains('primary'))
       await p.goto(`${t.BASE}/`); await p.waitForFunction(() => window.__zb?.ready()); await t.settle(p)
@@ -107,15 +105,15 @@ export default async function (t) {
       const run = `story-${size}`, g = (reason, ops) => t.post(pid, { actor: 'groomer', runId: run, reason, ops })
       await g('The meeting sets this week', [{ op: 'plan.set', before: null, after: { horizon: 'week', goal: 'Show the next shuttle at Gate 4', from: day, to: plus(6), evidence: ev(1) } }])
       await p.waitForTimeout(1200)
-      const early = await p.evaluate(() => ({ story: !!document.querySelector('.origin-head'), chip: document.getElementById('pass-chip')?.className ?? '' }))
+      const early = await p.evaluate(() => ({ story: document.getElementById('story')?.hidden === false, chip: document.getElementById('pass-chip')?.className ?? '' }))
       check(`continuity ${size}: after the pass's first change no story is told yet`, !early.story, JSON.stringify(early))
       await g('Li takes the feed', [{ op: 'item.create', item: { id: `feed-${size}`, productId: pid, parentId: null, kind: 'item', title: 'Connect the departures feed', summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: ev(2) } }])
       await g('The meeting sets this month', [{ op: 'plan.set', before: null, after: { horizon: 'month', goal: 'Cover all twelve gates', from: day, to: plus(30), evidence: ev(3) } }])
       await g('Recorded as done in the meeting', [{ op: 'item.create', item: { id: `survey-${size}`, productId: pid, parentId: null, kind: 'item', title: 'Survey the platform', summary: '', horizon: 'week', status: 'done', rank: 2, blockedBy: [], evidence: ev(4) } }, { op: 'source.groomed', sourceIds: [src] }])
-      await p.waitForSelector('.origin-head', { timeout: 8000 }).catch(() => {})
+      await p.waitForSelector('#story:not([hidden])', { timeout: 8000 }).catch(() => {})
       await t.settle(p)
       const s = await p.evaluate(() => {
-        const head = document.querySelector('.origin-head'), what = head?.querySelector('.origin-what'), r = head?.getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect()
+        const head = document.getElementById('story')?.hidden === false ? document.getElementById('story') : null, what = head?.querySelector('.story-what'), r = head?.getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect()
         const note = document.getElementById('undo-note')
         return { head: head?.textContent ?? '', whatW: what?.getBoundingClientRect().width ?? 0, whatLines: what ? Math.round(what.getBoundingClientRect().height / parseFloat(getComputedStyle(what).lineHeight)) : 0,
           whole: !!r && r.left >= s.left - 0.5 && r.right <= s.right + 0.5 && r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5,
@@ -127,7 +125,7 @@ export default async function (t) {
       await t.shot(p, `continuity-${size}-story`)
 
       // ---- Rank 8, flaw 8: history is a scene of its own, read only, with Return to live.
-      await tap(p, size, p.locator('.origin-head [data-act="origins-review"]'))
+      await tap(p, size, p.locator('#story [data-act="story-review"]'))
       await p.waitForSelector('#replay:not([hidden])', { timeout: 8000 }).catch(() => {})
       await t.settle(p)
       await tap(p, size, p.locator('#replay [data-act="step"]'))
@@ -137,12 +135,12 @@ export default async function (t) {
         const vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
         const live = [...document.querySelectorAll('#dock button, #bar .tools button, #modebar button, #plan button, #details button')].filter(vis)
         const s = document.getElementById('stage').getBoundingClientRect(), bar = document.getElementById('replay-bar').getBoundingClientRect(), deck = document.getElementById('replay').getBoundingClientRect()
-        return { scene: document.documentElement.dataset.scene, story: !!document.querySelector('.origin-head'), live: live.map(b => b.id || b.dataset.act || b.textContent.trim()).slice(0, 5),
+        return { scene: document.documentElement.dataset.scene, story: document.getElementById('story')?.hidden === false, live: live.map(b => b.id || b.dataset.act || b.textContent.trim()).slice(0, 5),
           inert: ['dock', 'modebar'].every(id => document.getElementById(id).inert), ret: document.querySelector('#replay-bar [data-act="exit"]')?.textContent ?? '',
-          mapShare: (deck.top - bar.bottom) / s.height, deckShare: deck.height / s.height }
+          mapShare: (deck.left > s.left + s.width / 2 ? (deck.left - s.left) * (s.bottom - bar.bottom) : (deck.top - bar.bottom) * s.width) / (s.width * s.height), deckShare: (deck.width * deck.height) / (s.width * s.height) }
       })
       check(`continuity ${size}: Review on map is history: the story ends and no live editing control is on screen or reachable`, h.scene === 'review' && !h.story && h.live.length === 0 && h.inert, JSON.stringify(h))
-      check(`continuity ${size}: history says Return to live in its bar, and the map keeps most of its height between the bar and the deck`, /Return to live/.test(h.ret) && h.mapShare >= (size === 'd1440' ? 0.55 : 0.45) && h.deckShare <= 0.4, JSON.stringify(h))
+      check(`continuity ${size}: history says Return to live in its bar, and the map keeps most of the stage beside or above the deck`, /Return to live/.test(h.ret) && h.mapShare >= (size === 'd1440' ? 0.55 : 0.45) && h.deckShare <= 0.4, JSON.stringify(h))
       const before = await p.evaluate(() => window.__zb.here())
       await p.keyboard.press('Control+z'); await p.waitForTimeout(400)
       const undone = (await t.api(`/api/products/${pid}`)).changes.some(c => c.undoes != null)

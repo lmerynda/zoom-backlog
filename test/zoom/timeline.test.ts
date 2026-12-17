@@ -1,7 +1,7 @@
 // A product's roadmap as a timeline: week and month, the quarters in time order with empty ones as gaps, then the shelf.
 import { describe, expect, it } from 'vitest'
 import type { Horizon } from '../../src/core/types.ts'
-import { AXIS_STRIP, blockPlace, placeCells, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace } from '../../src/zoom/layout.ts'
+import { AXIS_STRIP, blockPlace, placeCells, CARD_NAME_PX, CARD_NAME_UNITS, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, skylinePlace } from '../../src/zoom/layout.ts'
 import { AT_UNITS, axisYears, deskCardHeight, deskType, GAP_W, leadSpan, slotLanes, slotWidth, timelineCells, timelineSlots } from '../../src/zoom/timeline.ts'
 
 const TODAY = '2026-12-13'
@@ -80,6 +80,35 @@ describe('blockPlace', () => {
   })
   it('places nothing for no cells', () => {
     expect(blockPlace([], [], 10, 0)).toEqual({ pos: [], w: 10, h: 10 })
+  })
+})
+
+describe('skylinePlace', () => {
+  // This week (short) beside This month (tall) in row 0; Later under This week, Done under both, in row 1.
+  const cells: [number, number][] = [[0, 0], [1, 0], [0, 1], [1, 1]]
+  const sizes: [number, number][] = [[100, 50], [100, 400], [80, 30], [90, 20]]
+  it('hangs a card under the short lane above it, not under its row\'s tallest card', () => {
+    const g = skylinePlace(cells, sizes, 10)
+    // Later sits 10 under This week's foot (10 + 50), where gridPlace put it under This month's (10 + 400).
+    expect(g.pos.slice(4, 6)).toEqual([10, 70])
+    expect(gridPlace(cells, sizes, 10).pos[5]).toBe(420)
+  })
+  it('puts a card spanning two lanes under the lower of them, never over either', () => {
+    // Done runs from x 100 to 190, across This week's foot (to 110) and This month's (from 120): under This month.
+    expect(skylinePlace(cells, sizes, 10).pos.slice(6, 8)).toEqual([100, 420])
+  })
+  it('is as tall as its lowest card and as wide as gridPlace; a single row is gridPlace', () => {
+    const g = skylinePlace(cells, sizes, 10)
+    expect([g.w, g.h]).toEqual([gridPlace(cells, sizes, 10).w, 10 + 400 + 10 + 20 + 10])
+    const one: [number, number][] = [[0, 0], [1, 0], [2, 0]], s1: [number, number][] = [[30, 5], [1000, 70], [0, 0]]
+    expect(skylinePlace(one, s1, 3)).toEqual(gridPlace(one, s1, 3))
+  })
+  it('places nothing for no cells', () => {
+    expect(skylinePlace([], [], 10)).toEqual({ pos: [], w: 10, h: 10 })
+  })
+  it('places a timeline read by width so, under its strip', () => {
+    const r = placeCells(cells, sizes, 10, 'row')
+    expect([r.pos[1], r.pos[5]]).toEqual([10 + AXIS_STRIP, 70 + AXIS_STRIP])
   })
 })
 

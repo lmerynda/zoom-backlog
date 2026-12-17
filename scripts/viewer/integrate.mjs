@@ -7,7 +7,7 @@ export default async function (t) {
   const { check } = t
   const layers = p => p.evaluate(() => ({
     search: !!document.querySelector('#search:not([hidden])') && document.getElementById('search').getClientRects().length > 0,
-    reader: !document.getElementById('reader').hidden,
+    reader: !document.getElementById('reader').hidden, page: !document.getElementById('item-page').hidden,
     follow: window.__zb.follow()?.node ?? null, sel: window.__zb.selected(), pane: document.documentElement.dataset.pane ?? 'map',
   }))
   const esc = async p => { await p.keyboard.press('Escape'); await p.waitForTimeout(450) }
@@ -17,12 +17,13 @@ export default async function (t) {
     const p = await t.open('d1440', `?at=${ITEM}`)
     await p.locator('#canvas').focus()
     await p.keyboard.press('w'); await p.waitForTimeout(400)
-    await p.locator('#details .why button.quote').first().click()
+    await p.locator('#item-page button.quote').first().click()
     await p.locator('#reader:not([hidden]) li.cited').first().waitFor()
     const s0 = await layers(p)
     await esc(p); const s1 = await layers(p)
     await esc(p); const s2 = await layers(p)
-    check('seams d1440: with the trail brought forward (W) and the reader open from it, Escape closes the reader, the item still selected, then the selection', s0.reader && !s1.reader && s1.sel === ITEM && s2.sel === null, JSON.stringify([s0, s1, s2]))
+    await esc(p); const s3 = await layers(p)
+    check('seams d1440: with the item\'s page (W) and the reader open from it, Escape closes the reader, then the page, the item still selected, then the selection', s0.reader && s0.page && !s1.reader && s1.page && !s2.page && s2.sel === ITEM && s3.sel === null, JSON.stringify([s0, s1, s2, s3]))
     await p.goto(t.BASE + '/?at=' + ITEM); await p.waitForFunction(() => window.__zb?.ready()); await t.settle(p)
     await p.locator('#canvas').focus()
     await p.keyboard.press('b'); await p.waitForTimeout(700)
@@ -33,7 +34,7 @@ export default async function (t) {
     await esc(p); const f3 = await layers(p)
     check('seams d1440: over a followed route, Escape closes the search, then the route, then the selection', f0.search && f0.follow === ITEM && !f1.search && f1.follow === ITEM && !f2.follow && f2.sel === ITEM && f3.sel === null, JSON.stringify([f0, f1, f2, f3]))
     // The type on every panel the slices added: Plex for the interface, the serif for what people said
-    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #replay-bar, #pass-chip, .origin-head')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
+    const fonts = await p.evaluate(() => [...document.querySelectorAll('#search, #details, #log, .follow-panel, #compare, #firstrun, #replay, #replay-bar, #pass-chip, #story')].map(e => [e.id || e.className, getComputedStyle(e).fontFamily]))
     check('seams d1440: every panel is set in IBM Plex Sans', fonts.length >= 3 && fonts.every(([, f]) => f.startsWith('"IBM Plex Sans"')), JSON.stringify(fonts))
     await p.keyboard.press('/'); await p.waitForTimeout(200)
     await p.locator('#search input').fill('persist'); await p.waitForTimeout(500)

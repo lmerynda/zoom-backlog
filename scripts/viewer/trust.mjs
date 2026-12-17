@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const MOVE = /^Finish "Design slotting" in Atlas Warehouse Ops: three commitments in three products can start at once; \w+ wait on it in all\.$/
+const MOVE = /^Finish "Design slotting" in Atlas Warehouse Ops\. Three of \w+ near-term commitments would become ready, in three products\. \w+ later roadmap items are also affected\.$/
 
 export default async function (t) {
   /** Where the brief is read: a desktop's head band over the map (ui/briefband.ts), else Details (ui/brief.ts). */
@@ -25,7 +25,7 @@ export default async function (t) {
     const head = (await page.locator(B(size).head).innerText()).trim()
     t.check(`trust ${size}: the brief leads with the move that frees the most commitments`, MOVE.test(head), head)
     const kicker = await page.locator(B(size).kicker).innerText().catch(() => '')
-    t.check(`trust ${size}: the move is labelled as the best move today`, /best move today/i.test(kicker), kicker)
+    t.check(`trust ${size}: the move is labelled by what it is ranked by, never as the best move today (review 4, flaw 4)`, /frees the most near-term work/i.test(kicker) && !/best move/i.test(kicker), kicker)
     const risk = (await page.locator(`${B(size).row}.k-risk`).innerText().catch(() => '')).replace(/\s+/g, ' ')
     const said = Number(/(\d+) This week items are blocked/.exec(risk)?.[1] ?? NaN)
     t.check(`trust ${size}: the brief's blocked count is the sum of the faces' "N blocked"`, faces > 0 && said === faces, `brief ${said}, faces ${faces}: ${risk.slice(0, 120)}`)
@@ -48,10 +48,10 @@ export default async function (t) {
     const page = await t.open(size, `?in=i:${design.id}`)
     const done = await t.post('atlas-warehouse-ops', { actor: 'user', runId: null, reason: 'Marked done', ops: [{ op: 'item.update', id: design.id, before: { status: 'open' }, after: { status: 'done' } }] })
     const said = await page.waitForSelector('.unlock-note', { timeout: 5000 }).then(() => page.locator('.unlock-note-words').innerText()).catch(() => '')
-    t.check(`trust ${size}: Mark done says what can start now`, /can start now/.test(said), said)
+    t.check(`trust ${size}: Mark done says what is ready now`, /are ready now/.test(said), said)
     await t.api(`/api/products/atlas-warehouse-ops/changes/${done.seq}/undo`, { method: 'POST' })
     const gone = await page.waitForFunction(() => !document.querySelector('.unlock-note'), null, { timeout: 2000 }).then(() => true).catch(() => false)
-    t.check(`trust ${size}: Undo takes the "can start now" line down at once`, gone, await page.locator('.unlock-note-words').innerText().catch(() => ''))
+    t.check(`trust ${size}: Undo takes the "ready now" line down at once`, gone, await page.locator('.unlock-note-words').innerText().catch(() => ''))
     await t.shot(page, `trust-${size}-undone`)
     await page.context().close()
   }

@@ -661,20 +661,27 @@ export interface Stage { w: number; h: number; clear: Rect[] }
  * The clear parts of a stage w x h with `overlays` (screen rects) floating over it, `pad` px off each overlay: a
  * band across (under the overlays in the top half, over those in the bottom half) and a band down (right of those in
  * the left half, left of those in the right half). With no overlay on the stage, the whole stage.
+ * An overlay that runs the stage's whole height (a column docked at its side) bounds only the room beside it, and one
+ * that runs its whole width (a bar across it) only the room under or over it: neither band can pass it, so the room
+ * inside them all is then a third area (history's bar and column: the map left of the column and under the bar, where
+ * the column counted as a bottom overlay and the bar as a left one left no room at all).
  */
 export function clearAreas(w: number, h: number, overlays: Rect[], pad = 8): Rect[] {
-  let top = 0, bottom = h, left = 0, right = w, any = false
+  let top = 0, bottom = h, left = 0, right = w, any = false, across = true, down = true
   for (const [x, y, ow, oh] of overlays) {
     const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(w, x + ow), y1 = Math.min(h, y + oh)
     if (x1 <= x0 || y1 <= y0) continue
     any = true
-    if ((y0 + y1) / 2 < h / 2) top = Math.max(top, y1 + pad)
+    if (y0 <= 0 && y1 >= h) across = false
+    else if ((y0 + y1) / 2 < h / 2) top = Math.max(top, y1 + pad)
     else bottom = Math.min(bottom, y0 - pad)
-    if ((x0 + x1) / 2 < w / 2) left = Math.max(left, x1 + pad)
+    if (x0 <= 0 && x1 >= w) down = false
+    else if ((x0 + x1) / 2 < w / 2) left = Math.max(left, x1 + pad)
     else right = Math.min(right, x0 - pad)
   }
   if (!any) return [[0, 0, w, h]]
-  return [[0, top, w, Math.max(0, bottom - top)], [left, 0, Math.max(0, right - left), h]]
+  const tall = Math.max(0, bottom - top), wide = Math.max(0, right - left)
+  return [[0, top, w, across ? tall : 0], [left, 0, down ? wide : 0, h], ...(across && down ? [] : [[left, top, wide, tall] as Rect])]
 }
 
 const areas = (s: Stage): Rect[] => (s.clear.length ? s.clear : [[0, 0, s.w, s.h]])

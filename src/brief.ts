@@ -1,14 +1,18 @@
 // The weekly brief: what the portfolio's opening screen says first, so a morning visit answers "where does my attention
 // belong?" (Astra 6.3 review, proposal A; review 2, flaw 10). Derived only from what the backlogs hold. It leads with the
-// best move today (the open item whose finishing lets the most commitments start at once), then the week's risk as a
-// whole (every blocked commitment, never a remainder after the moves above), the next moves, plans whose window has
-// ended, the groomer's changes since the last visit, and material not yet groomed. Every count is read from the one
-// dependency graph (core/deps.ts), so it agrees with the products' "N blocked", Plan and the cards. Pure: the date and
-// the last visit come in.
-import type { Item, Product, ProductId, ProductState } from './core/types.ts'
+// move that frees the most near-term work (the open item whose finishing lets the most commitments start at once), said
+// for what it is: a ranking by release, not by value or urgency, with the plans it releases into that have ended
+// (review 4, flaw 4). Then the week's risk as a whole (every blocked commitment, never a remainder after the moves above),
+// the next moves, plans whose window has ended, the groomer's changes since the last visit, and material not yet
+// groomed. Each population is stated (near-term commitments, later roadmap items), and each aggregate row opens its
+// population, never a representative of it (review 4, flaw 8). Every count is read from the one dependency graph
+// (core/deps.ts) and the forecast (core/opens.ts), so it agrees with the products' "N blocked", Plan, the cards and What
+// opens up?. Pure: the date and the last visit come in.
+import type { Change, Item, Product, ProductId, ProductState } from './core/types.ts'
 import { dayText, horizonName, planEnded } from './core/horizon.ts'
 import { horizonNodeId, itemId } from './model.ts'
 import { depKey, type Dep, type Deps } from './core/deps.ts'
+import { opensOf } from './core/opens.ts'
 
 /** One open item, with its product. */
 export interface Ref { productId: ProductId; product: string; id: string; title: string; horizon: Item['horizon'] }
@@ -21,23 +25,59 @@ const isCommitment = (it: Item) => it.status === 'open' && it.kind === 'item' &&
  * back to it: those it alone holds (`opens`, which can start the moment it is done) and every one waiting on it,
  * directly or through other open work (`waiting`, `opens` among them).
  */
-export interface Move { upstream: Ref; opens: Ref[]; waiting: Ref[] }
+export interface Move {
+  upstream: Ref; opens: Ref[]; waiting: Ref[]
+  /** The later roadmap items (open, beyond This month) downstream of it, as What opens up? counts them. */
+  later: number
+}
+
+/** A row of the brief that counts many things: it opens its population (ui/population.ts), never one of them. */
+export type Aggregate = 'risk' | 'ended' | 'changes' | 'material'
 
 /** What a row of the brief is about. */
-export type RowKind = 'risk' | 'move' | 'ended' | 'changes' | 'material'
+export type RowKind = Aggregate | 'move'
 
-/** A line of the brief and the card it goes to on the map (a node id). */
-export interface Row { kind: RowKind; text: string; target: string }
+/**
+ * A line of the brief and where it goes: a move goes to its card (a node id); an aggregate (null) opens its population,
+ * every thing it counts, listed (Astra 6.3 review 3, flaw 11; review 4, flaw 8).
+ */
+export type Row = { kind: Aggregate; text: string; target: null } | { kind: 'move'; text: string; target: string }
+
+/** A plan whose window has ended, as the ended row counts it. */
+export interface EndedPlan { productId: ProductId; product: string; horizon: 'week' | 'month'; to: string; goal: string }
+/** A product the groomer changed since the last visit, and those changes, oldest first: what its group in Recent changes lists. */
+export interface Fresh { productId: ProductId; product: string; changes: Change[] }
+/** A source not yet groomed. */
+export interface Unread { productId: ProductId; product: string; sourceId: string; title: string; kind: string; occurredOn: string }
+
+/** What each aggregate counts, so its population and its sentence are read from one list. */
+export interface Populations { ended: EndedPlan[]; changes: Fresh[]; material: Unread[] }
 
 /** The week's risk, whole: every blocked commitment, by horizon, and how many moves they trace back to. */
 export interface Risk { week: Ref[]; month: Ref[]; moves: number }
 
 export interface Brief {
-  /** The one sentence said first: the best move, else the calm state. */
+  /** The one sentence said first: the move that frees the most, else the calm state. */
   headline: string
+  /**
+   * What the headline's ranking rests on, and what it cannot know, each item in an ended plan by name: "Ranked by the
+   * near-term work it frees, not by value or urgency. Timing needs confirmation: Design slotting itself, … sit in plans
+   * that ended 6 Dec." Null without a move.
+   */
+  basis: string | null
+  /**
+   * The same in one short line, for a 200% window's band, whose height is the map's (review 5: three lines of names took
+   * the recommended team's status off its face): "… Timing needs confirmation for three of these: plans that ended 6 Dec."
+   * Its first investigation, What opens up?, names each of them.
+   */
+  basisShort: string | null
   /** The headline's action: the move's item, to follow its route; null when nothing is blocked. */
   follow: { target: string; title: string; across: boolean } | null
   risk: Risk
+  /** What the ended, changes and material rows count, each in full. */
+  populations: Populations
+  /** The last visit the groomer's changes are counted from (an ISO time), null on a first visit: Recent changes says it. */
+  since: string | null
   /** The other things that need attention, the risk first, at most `MAX_ROWS`. */
   rows: Row[]
   /** Nothing is blocked and no plan has ended: an ordinary day. */
@@ -61,6 +101,9 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** Names in a sentence: "A", "A and B", "A, B and 2 more". */
 const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} more`)
 
+/** A count in words up to ten, figures after: "four", "12". */
+const word = (n: number) => (n <= 10 ? WORDS[n] : String(n))
+
 const ref = (d: Dep): Ref => ({ productId: d.st.product.id, product: d.st.product.name, id: d.it.id, title: d.it.title, horizon: d.it.horizon })
 
 /**
@@ -69,7 +112,7 @@ const ref = (d: Dep): Ref => ({ productId: d.st.product.id, product: d.st.produc
  * most waiting in all, then by title. A cycle of blockers has no such item: its commitments are in the risk, in no move.
  */
 export function moves(states: Iterable<ProductState>, deps: Deps): Move[] {
-  const groups = new Map<string, Move>()
+  const groups = new Map<string, Move>(), rootDeps = new Map<string, Dep>()
   for (const st of states) for (const it of st.items) {
     if (!isCommitment(it)) continue
     const d = deps.find(st.product.id, it.id)!
@@ -84,13 +127,15 @@ export function moves(states: Iterable<ProductState>, deps: Deps): Move[] {
     }
     for (const u of up) if (!seen.has(depKey(u))) { seen.add(depKey(u)); walk(u) }
     for (const [k, r] of roots) {
-      const g = groups.get(k) ?? { upstream: ref(r), opens: [], waiting: [] }
+      rootDeps.set(k, r)
+      const g = groups.get(k) ?? { upstream: ref(r), opens: [], waiting: [], later: 0 }
       g.waiting.push(ref(d))
       // It waits on this item alone: finishing it lets the commitment start.
       if (up.length === 1 && depKey(up[0]) === k) g.opens.push(ref(d))
       groups.set(k, g)
     }
   }
+  for (const [k, g] of groups) g.later = opensOf(deps, rootDeps.get(k)!).after.filter(x => !x.commitment).length
   const week = (xs: Ref[]) => xs.filter(w => w.horizon === 'week').length
   return [...groups.values()].sort((a, b) => b.opens.length - a.opens.length || week(b.opens) - week(a.opens)
     || b.waiting.length - a.waiting.length || week(b.waiting) - week(a.waiting) || a.upstream.title.localeCompare(b.upstream.title, undefined, { numeric: true }))
@@ -100,18 +145,73 @@ export function moves(states: Iterable<ProductState>, deps: Deps): Move[] {
 const whereOf = (xs: Ref[]) => { const ps = [...new Set(xs.map(x => x.product))]; return ps.length <= 2 ? `in ${names(ps)}` : `in ${count(ps.length, 'product')}` }
 
 /**
- * A move in one sentence, as the headline says it ('Finish "Design slotting" in Atlas Warehouse Ops: three commitments in
- * three products can start at once; four wait on it in all.') or as a row ('"Harden tokens" in Atlas Design System: one
- * commitment can start at once; five wait on it in all.').
+ * A move with its populations stated (Astra 6.3 review 4, flaw 4): how many of the near-term commitments waiting on it
+ * would become ready, said as the forecast it is (review 5, flaw 4), and, in the headline, the later roadmap items it
+ * also holds. The headline: 'Finish "Design slotting" in Atlas Warehouse Ops. Three of four near-term commitments would
+ * become ready, in three products. Four later roadmap items are also affected.' A row: '"Harden tokens" in Atlas Design
+ * System: one of five near-term commitments would become ready.'
  */
 export function moveText(m: Move, lead: boolean): string {
   const what = `"${m.upstream.title}" in ${m.upstream.product}`
-  const all = `${count(m.waiting.length, 'commitment')} ${m.waiting.length === 1 ? 'waits' : 'wait'} on it`
-  if (!m.opens.length) return `${lead ? `Start ${what}` : what}: ${all}, though each waits on other open work too.`
-  // The headline names where they are; a row, shorter, only how many.
-  const opens = `${count(m.opens.length, 'commitment')}${lead ? ` ${whereOf(m.opens)}` : ''} can start at once`
-  const n = m.waiting.length, tail = n > m.opens.length ? `; ${n <= 10 ? WORDS[n] : n} wait on it in all.` : '.'
-  return `${lead ? `Finish ${what}` : what}: ${opens}${tail}`
+  const n = m.opens.length, all = m.waiting.length
+  if (!n) return `${lead ? `Start ${what}.` : `${what}:`} ${lead ? cap(count(all, 'near-term commitment')) : count(all, 'near-term commitment')} ${all === 1 ? 'waits' : 'wait'} on it, though each waits on other open work too.`
+  const near = n < all ? `${word(n)} of ${word(all)} near-term commitments would become ready`
+    : all === 1 ? 'its one near-term commitment would become ready' : all === 2 ? 'both near-term commitments waiting on it would become ready'
+    : `all ${word(all)} near-term commitments waiting on it would become ready`
+  if (!lead) return `${what}: ${near}.`
+  const later = m.later ? ` ${cap(count(m.later, 'later roadmap item'))} ${m.later === 1 ? 'is' : 'are'} also affected.` : ''
+  return `Finish ${what}. ${cap(near)}, ${whereOf(m.opens)}.${later}`
+}
+
+/** The kicker the headline's move wears: what it is ranked by, never a claim to be the best thing to do. */
+export const MOVE_KICKER = 'Frees the most near-term work'
+
+/** Where a commitment's plan ended before `date`: the day its window closed; null for a current plan, or none. */
+export function endedOn(r: Pick<Ref, 'productId' | 'horizon'>, states: ReadonlyMap<ProductId, ProductState>, date: string): string | null {
+  const pl = r.horizon === 'week' || r.horizon === 'month' ? states.get(r.productId)?.plans[r.horizon] : null
+  return pl && planEnded(pl, date) ? pl.to : null
+}
+
+/**
+ * What the ranking rests on and the plans it cannot vouch for, each by name (Astra 6.3 review 5, flaw 5 and barrier 3:
+ * "which two?"): the move's own item, then its commitments, whose plan for their horizon ended before `date`. "Ranked by
+ * the near-term work it frees, not by value or urgency. Timing needs confirmation: Design slotting itself, Automate pick
+ * lists and Harden cycle counts for APAC sit in plans that ended 6 Dec."
+ */
+export function basisText(m: Move, states: ReadonlyMap<ProductId, ProductState>, date: string, short = false): string {
+  const ranked = 'Ranked by the near-term work it frees, not by value or urgency.'
+  const own = endedOn(m.upstream, states, date)
+  const them = m.waiting.map(w => ({ w, to: endedOn(w, states, date) })).filter(x => x.to != null)
+  const ends = [...(own ? [own] : []), ...them.map(x => x.to!)].sort()
+  if (!ends.length) return ranked
+  const who = [...(own ? [`${m.upstream.title} itself`] : []), ...them.map(x => x.w.title)]
+  const when = new Set(ends).size === 1 ? `ended ${dayText(ends[0])}` : `ended, the oldest ${dayText(ends[0])}`
+  if (short) return `${ranked} Timing needs confirmation for ${who.length === 1 ? 'one of these: a plan that' : `${word(who.length)} of these: plans that`} ${when}.`
+  return `${ranked} Timing needs confirmation: ${every(who)} ${who.length === 1 ? 'sits in a plan that' : 'sit in plans that'} ${when}.`
+}
+
+/** Every name in a sentence, none counted away: "A", "A and B", "A, B and C". */
+const every = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
+/** One blocked commitment of the risk and the open items it waits on, in any product. */
+export interface Blocked { ref: Ref; waitsOn: Ref[] }
+
+/** The blocked commitments of one product, This week first, as the risk row opens them. */
+export interface BlockedGroup { productId: ProductId; product: string; week: number; month: number; items: Blocked[] }
+
+/**
+ * The risk's population, by product, where most is blocked This week first (then This month, then by name): every
+ * commitment its figures count, each with what it waits on. The sum of the groups' items is the risk's week and month counts, so the list and the sentence never disagree.
+ */
+export function blockedGroups(r: Risk, deps: Deps): BlockedGroup[] {
+  const groups = new Map<ProductId, BlockedGroup>()
+  for (const x of [...r.week, ...r.month]) {
+    const g = groups.get(x.productId) ?? { productId: x.productId, product: x.product, week: 0, month: 0, items: [] }
+    groups.set(x.productId, g)
+    if (x.horizon === 'week') g.week++; else g.month++
+    g.items.push({ ref: x, waitsOn: deps.standing(x.productId, x.id).waitsOn.map(ref) })
+  }
+  return [...groups.values()].sort((a, b) => b.week - a.week || b.month - a.month || a.product.localeCompare(b.product, undefined, { numeric: true }))
 }
 
 /** The week's risk in one or two sentences, whole: every blocked commitment, then the moves they trace back to. */
@@ -122,7 +222,7 @@ export function riskText(r: Risk): string {
   const blocked = week
     ? `${cap(count(week, 'This week item'))} ${are(week)} blocked, in ${count(new Set(r.week.map(x => x.product)).size, 'product')}${month ? `, and ${count(month, 'This month item')}` : ''}.`
     : `No This week item is blocked; ${count(month, 'This month item')} ${are(month)}, in ${count(products, 'product')}.`
-  return r.moves ? `${blocked} ${week + month === 1 ? 'It traces' : 'They trace'} back to ${count(r.moves, 'item')} that can start now.` : blocked
+  return r.moves ? `${blocked} ${week + month === 1 ? 'It traces' : 'They trace'} back to ${count(r.moves, 'item')} that ${r.moves === 1 ? 'waits' : 'wait'} on nothing open.` : blocked
 }
 
 /**
@@ -136,35 +236,46 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const risk: Risk = { week: blocked.filter(x => x.horizon === 'week'), month: blocked.filter(x => x.horizon === 'month'), moves: ms.length }
   const rows: Row[] = []
   // With no move to lead (every blocked commitment in a cycle), the risk is the headline itself.
-  if (blocked.length && ms.length) rows.push({ kind: 'risk', text: riskText(risk), target: itemId((risk.week[0] ?? risk.month[0]).id) })
+  if (blocked.length && ms.length) rows.push({ kind: 'risk', text: riskText(risk), target: null })
   for (const m of ms.slice(1, 1 + MOVE_ROWS)) rows.push({ kind: 'move', text: moveText(m, false), target: itemId(m.upstream.id) })
-  // Ended plans, grouped by horizon: one line however many products.
-  let endedPlans = 0
+  // Ended plans, grouped by horizon: one line however many products, opening every ended plan.
+  const ended: EndedPlan[] = []
   for (const hz of ['week', 'month'] as const) {
-    const ended = sts.filter(st => st.plans[hz] && planEnded(st.plans[hz]!, date))
-    if (!ended.length) continue
-    endedPlans += ended.length
-    const oldest = [...ended].sort((a, b) => a.plans[hz]!.to.localeCompare(b.plans[hz]!.to))[0]
-    const days = [...new Set(ended.map(st => st.plans[hz]!.to))]
-    const when = days.length === 1 ? `ended ${dayText(days[0])}` : `ended, the oldest ${dayText(oldest.plans[hz]!.to)}`
-    const whose = ended.length === 1 ? `${ended[0].product.name}'s ${horizonName(hz)} plan` : `${horizonName(hz)} plans in ${count(ended.length, 'product')}`
-    rows.push({ kind: 'ended', text: `${whose} ${when}: set the next.`, target: horizonNodeId(oldest.product.id, hz) })
+    const these = sts.filter(st => st.plans[hz] && planEnded(st.plans[hz]!, date))
+      .map(st => ({ productId: st.product.id, product: st.product.name, horizon: hz, to: st.plans[hz]!.to, goal: st.plans[hz]!.goal }))
+      .sort((a, b) => a.to.localeCompare(b.to) || a.product.localeCompare(b.product, undefined, { numeric: true }))
+    if (!these.length) continue
+    ended.push(...these)
+    const days = [...new Set(these.map(e => e.to))]
+    const when = days.length === 1 ? `ended ${dayText(days[0])}` : `ended, the oldest ${dayText(these[0].to)}`
+    const whose = these.length === 1 ? `${these[0].product}'s ${horizonName(hz)} plan` : `The ${horizonName(hz)} plans in ${count(these.length, 'product')}`
+    rows.push({ kind: 'ended', text: `${whose} ${when}, and ${these.length === 1 ? 'it needs' : 'each needs'} a new one.`, target: null })
   }
-  const calm = !blocked.length && !endedPlans
+  const calm = !blocked.length && !ended.length
+  const changes: Fresh[] = []
   if (since) {
-    const fresh = sts.map(st => ({ st, n: st.changes.filter(c => c.actor === 'groomer' && c.at > since).length })).filter(x => x.n).sort((a, b) => b.n - a.n)
-    const total = fresh.reduce((n, x) => n + x.n, 0)
-    if (total) rows.push({ kind: 'changes', text: `The groomer made ${count(total, 'change')} since your last visit${fresh.length === 1 ? ` in ${fresh[0].st.product.name}` : `, in ${count(fresh.length, 'product')}`}.`, target: `p:${fresh[0].st.product.id}` })
+    for (const st of sts) {
+      const mine = st.changes.filter(c => c.actor === 'groomer' && c.at > since)
+      if (mine.length) changes.push({ productId: st.product.id, product: st.product.name, changes: mine })
+    }
+    changes.sort((a, b) => b.changes.length - a.changes.length || a.product.localeCompare(b.product, undefined, { numeric: true }))
+    const total = changes.reduce((n, x) => n + x.changes.length, 0)
+    if (total) rows.push({ kind: 'changes', text: `The groomer made ${count(total, 'change')} since your last visit${changes.length === 1 ? ` in ${changes[0].product}` : `, in ${count(changes.length, 'product')}`}.`, target: null })
   }
-  const material = sts.map(st => ({ st, n: st.sources.filter(s => !s.groomed).length })).filter(x => x.n).sort((a, b) => b.n - a.n)
-  const sources = material.reduce((n, x) => n + x.n, 0)
-  if (sources) rows.push({ kind: 'material', text: `${cap(count(sources, 'source'))} not yet groomed${material.length === 1 ? ` in ${material[0].st.product.name}` : `, in ${count(material.length, 'product')}`}.`, target: `p:${material[0].st.product.id}` })
+  const material: Unread[] = sts.flatMap(st => st.sources.filter(x => !x.groomed).map(x => ({ productId: st.product.id, product: st.product.name, sourceId: x.id, title: x.title, kind: x.kind, occurredOn: x.occurredOn })))
+    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn) || a.product.localeCompare(b.product, undefined, { numeric: true }))
+  const unreadIn = new Set(material.map(x => x.productId)).size
+  if (material.length) rows.push({ kind: 'material', text: `${cap(count(material.length, 'source'))} not yet groomed${unreadIn === 1 ? ` in ${material[0].product}` : `, in ${count(unreadIn, 'product')}`}.`, target: null })
   const top = ms[0]
-  const short = risk.week.length ? `${risk.week.length} blocked this week` : risk.month.length ? `${risk.month.length} blocked this month` : endedPlans ? `${endedPlans} ${endedPlans === 1 ? 'plan' : 'plans'} ended` : 'All clear'
+  const short = risk.week.length ? `${risk.week.length} blocked this week` : risk.month.length ? `${risk.month.length} blocked this month` : ended.length ? `${ended.length} ${ended.length === 1 ? 'plan' : 'plans'} ended` : 'All clear'
   return {
     headline: top ? moveText(top, true) : !sts.length ? 'No products yet.' : blocked.length ? riskText(risk) : calm ? 'Nothing needs your attention today: nothing is blocked and every plan is current.' : 'Nothing is blocked today.',
+    basis: top ? basisText(top, states, date) : null,
+    basisShort: top ? basisText(top, states, date, true) : null,
     follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     risk,
+    populations: { ended, changes, material },
+    since,
     rows: rows.slice(0, MAX_ROWS),
     calm,
     short,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { arrowedPlace, clickedPlace, type View } from '../../src/zoom/logic.ts'
-import { backTarget, pathDepth, placeUrl, placeWords, Places, PORTFOLIO } from '../../src/zoom/places.ts'
+import { backTarget, pathDepth, placeUrl, placeWords, Places, PORTFOLIO, type Inquiry } from '../../src/zoom/places.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
 // the Sync epic (4) with its queue item (5) and its retry item (10), and an item of its own, the dark flash (11); This
@@ -207,7 +207,7 @@ describe('Places: Back climbs a level or more on every press, Forward comes down
     expect(backFrom('p:h')).toBe(null)
     expect(backFrom(null)).toBe('up')
   })
-  it('a step recorded to a shallower place (a link, a search pick) never sends Back down again into the place it left', () => {
+  it('a go-to recorded to a shallower place that is no investigation step never sends Back down again into the place it left', () => {
     dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3); dive('i:s', 'i:q', 4)
     dive('i:q', 'p:h', 5)
     expect(backFrom('p:h')).toBe(null)
@@ -252,5 +252,147 @@ describe('Places: Back climbs a level or more on every press, Forward comes down
     places.record(view('h:w', 2))
     places.record(view('h:w', 2), view('h:lw', 7), true); places.update(view('h:lw', 7))
     expect(backFrom('h:lw')).toBe('p:h')
+  })
+})
+
+describe('backTarget: an investigation is never skipped (Astra 6.3 review 3, flaw 2)', () => {
+  const P = '', harbor = 'p:h', week = 'p:h/w', sync = 'p:h/w/s', tq = 'p:t/w/q', tr = 'p:t/w/r', none: number[] = []
+  it('from an entry a step arrived at, Back is the entry the step left, however deep or sideways', () => {
+    // Pilot token exchange (an item in Identity) to Document ledger (an item in Payments) by its chip.
+    expect(backTarget([P, sync, tq], none, 2, tq, [false, false, true])).toBe(1)
+    expect(backTarget([P, sync, tq], none, 2, tq)).toBe(0)
+    // Climbed out to Payments since: still back to the item the step left.
+    expect(backTarget([P, sync, tq], [undefined, undefined, 2], 2, 'p:t', [false, false, true])).toBe(1)
+    // Wheeled out to the portfolio after a step: the step's origin, not spent.
+    expect(backTarget([P, sync, 'p:t'], none, 2, P, [false, false, true])).toBe(1)
+  })
+  it('travel on from a step\'s destination climbs back to the investigation the step left, never past it', () => {
+    // Pilot (1), its chip to the ledger (2), a double-click across to a sibling (3): never sideways to the ledger, and
+    // not past Pilot to the portfolio either.
+    expect(backTarget([P, sync, tq, tr], none, 3, tr, [false, false, true, false])).toBe(1)
+    expect(backTarget([P, harbor, week, sync, tq, tr], none, 5, tr, [false, false, false, false, true])).toBe(3)
+    // Climbed within the destination's product first: still a shallower place there wins.
+    expect(backTarget([P, sync, tq, 'p:t/w', tr], none, 4, tr, [false, false, true, false, false])).toBe(3)
+  })
+  it('none without a seen origin', () => {
+    expect(backTarget([undefined, tq], none, 1, tq, [false, true])).toBe(-1)
+    expect(backTarget([tq], none, 0, tq, [true])).toBe(-1)
+  })
+})
+
+describe('Places: one Back returns to the investigation a step left, one Forward to where it went', () => {
+  const paths: Record<string, string> = { 'p:h': 'p:h', 'h:w': 'p:h/h:w', 'i:s': 'p:h/h:w/i:s', 'p:l': 'p:l', 'h:lw': 'p:l/h:lw', 'i:l': 'p:l/h:lw/i:l' }
+  const view = (here: string | null, x = 0, selected: string | null = here): View => ({ x, y: 0, z: 1, selected, here })
+  let went: { v: View; inquiry: Inquiry | null | undefined }[] = []
+  let places: Places
+  const land = () => { const w = went.at(-1)!; places.update(view(w.v.here ?? null, w.v.x, w.v.selected)) }
+  beforeEach(() => {
+    fakeHistory()
+    went = []
+    places = new Places(v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
+    places.onGo = (v, inquiry) => { went.push({ v, inquiry }) }
+    places.update(view(null))
+  })
+  const dive = (from: string | null, to: string, x: number) => { places.record(view(from, x - 1), view(to, x)); places.update(view(to, x)) }
+  const forecast: Inquiry = { name: 'Design slotting preview', pane: 'map', cite: '#cite=wh/sprint/6-6', route: { kind: 'opens', node: 'i:s', picked: null, from: { view: view(null), sheet: null, pane: 'map' } } }
+
+  it('Back from a chip\'s destination is the item it left, with what was up there; Forward is the destination with nothing', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    expect(places.backName).toBe(null)
+    places.step(forecast); places.record(view('i:s', 3), view('i:l', 4)); places.update(view('i:l', 4))
+    expect(places.backName).toBe('Design slotting preview')
+    expect(places.back('i:l')).toBe(true); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ here: 'i:s', x: 3 }), inquiry: forecast })
+    expect(places.backName).toBe(null)
+    places.forward(); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ here: 'i:l', x: 4 }), inquiry: null })
+    expect(places.backName).toBe('Design slotting preview')
+  })
+  it('the investigation stays on its entry through the rests that rewrite it, and goes when travel leaves it', () => {
+    dive(null, 'h:w', 1)
+    places.step(forecast); places.record(view('h:w', 1), view('i:l', 2)); places.update(view('i:l', 2))
+    places.back('i:l'); land(); places.update(view('h:w', 1.5))
+    places.forward(); land(); places.back('i:l'); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    // Left by a double-click (no step): Back to it later is a place again.
+    dive('h:w', 'i:s', 3)
+    places.back('i:s'); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ here: 'h:w' }), inquiry: null })
+  })
+  it('a step from a place just arrived at, before it moved, still leaves its own entry', () => {
+    dive(null, 'p:h', 1)
+    places.record(view('p:h', 1))
+    places.step(forecast); places.record(view('p:h', 1), view('i:l', 2)); places.update(view('i:l', 2))
+    places.back('i:l'); land()
+    expect(went.at(-1)?.v.here).toBe('p:h')
+  })
+  it('one Forward undoes one Back, however many entries the Back passed over', () => {
+    dive(null, 'p:h', 1); dive('p:h', 'h:w', 2); dive('h:w', 'i:s', 3)
+    places.climbed(view('i:s', 3)); places.update(view('p:h', 4))
+    // Back from Harbor passes over This week and the item, to the portfolio.
+    places.back('p:h'); land()
+    expect(went.at(-1)?.v.here).toBe(null)
+    places.forward(); land()
+    expect(went.at(-1)?.v.here).toBe('p:h')
+  })
+  it('Back and Forward keep what was up where they leave: Forward finds the destination\'s footprint, Back the origin as last seen', () => {
+    const lit = { key: 'ln:sprint:6', ids: ['i:l'], label: 'line 6', pinned: true, finished: [], shelf: '' }
+    let now: Inquiry = { name: '', pane: 'map', lit }
+    places.inquire = () => now
+    dive(null, 'h:w', 1)
+    places.step(forecast); places.record(view('h:w', 1), view('i:l', 2)); places.update(view('i:l', 2))
+    places.back('i:l'); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    now = { name: 'Design slotting preview', pane: 'map' }
+    places.forward(); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: '', pane: 'map', lit })
+    places.back('i:l'); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: 'Design slotting preview', pane: 'map' })
+  })
+  it('the browser\'s own Back and Forward keep what was up on the entry they leave, as ours do', () => {
+    const lit = { key: 'ln:sprint:6', ids: ['i:l'], label: 'line 6', pinned: true, finished: [], shelf: '' }
+    let now: Inquiry = { name: 'Automate pick lists', pane: 'map', lit }
+    places.inquire = () => now
+    dive(null, 'h:w', 1)
+    places.step(forecast); places.record(view('h:w', 1), view('i:l', 2)); places.update(view('i:l', 2))
+    history.back(); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    expect(places.forwardName).toBe('Automate pick lists')
+    now = { name: 'Design slotting preview', pane: 'details' }
+    history.forward(); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: 'Automate pick lists', pane: 'map', lit })
+    history.back(); land()
+    expect(went.at(-1)?.inquiry).toEqual({ name: 'Design slotting preview', pane: 'details' })
+  })
+  it('a route opened is an entry: Back from inside it returns to where it was opened, its Exit too, and Forward opens it again', () => {
+    const origin: Inquiry = { name: 'Pilot token exchange', pane: 'details' }
+    dive(null, 'i:s', 1)
+    expect(places.leaveRoute()).toBe(false)
+    places.opened(origin, view('i:s', 1)); places.update(view('i:s', 1.2))
+    places.note(forecast)
+    expect(places.backName).toBe('Pilot token exchange')
+    places.back('i:s'); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ here: 'i:s', x: 1 }), inquiry: origin })
+    expect(places.forwardName).toBe('Design slotting preview')
+    places.forward(); land()
+    expect(went.at(-1)).toEqual({ v: expect.objectContaining({ x: 1.2 }), inquiry: forecast })
+    // Exit on the route's entry is Back: one Forward opens it again, and no Back is left that returns to where Exit went.
+    expect(places.leaveRoute()).toBe(true); land()
+    expect(went.at(-1)?.inquiry).toEqual(origin)
+    places.forward(); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+    // A step on from the route: Back returns into it, the route up.
+    places.step(forecast); places.record(view('i:s', 1.2), view('i:l', 2)); places.update(view('i:l', 2))
+    expect(places.leaveRoute()).toBe(false)
+    places.back('i:l'); land()
+    expect(went.at(-1)?.inquiry).toEqual(forecast)
+  })
+  it('a step that went nowhere is taken back: the next go-to is travel', () => {
+    dive(null, 'p:h', 1)
+    places.step(forecast); places.step(null)
+    dive('p:h', 'h:w', 2)
+    expect(places.backName).toBe(null)
+    places.back('h:w'); land()
+    expect(went.at(-1)?.inquiry).toBe(null)
   })
 })

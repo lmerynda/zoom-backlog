@@ -1,5 +1,6 @@
 import type { Change, ChangeRequest, Evidence, ProductId } from '../core/types.ts'
 import type { Backlog } from '../model.ts'
+import type { Aggregate } from '../brief.ts'
 
 type Kid = Node | string | null | false | undefined
 
@@ -42,6 +43,13 @@ export interface Ctx {
   /** After the user moved a card (a move, Mark done, Reopen): selects it and shows it where it went, keeping the zoom where it can. */
   followMove(nodeId: string): void
   fly(nodeId: string): void
+  /**
+   * Follows a reference to card `nodeId` (a link, a route's destination) as an investigation step: the route and reader
+   * up are put away, and one Back returns to them as they were (zoom/places.ts Inquiry).
+   */
+  step(nodeId: string): void
+  /** A desktop's inspector reads a population of the brief at the portfolio (an aggregate row's), or the products again (null; ui/population.ts). */
+  population(kind: Aggregate | null): void
   /** Before a card leaves the map (Drop): what to do once it has, the view easing to the landing of the card that held it. */
   leave(nodeId: string): () => void
   /** Opens the reader at a quote's lines; `from`, the quote it was opened from: the cited line opens where that quote was. */
@@ -72,6 +80,8 @@ export interface Ctx {
   follow(nodeId: string, across?: boolean): void
   /** What opens up? (src/ui/opens.ts): what finishing item card `nodeId` releases and what stays blocked; again, puts it away. */
   opens(nodeId: string): void
+  /** What source `sourceId` became (ui/story.ts): each cited line beside the goals and items made from it, over the map. */
+  tellStory(productId: ProductId, sourceId: string): void
   /** Lights cards on the map (a meeting's footprint, a line's references): node or item ids; null clears. See src/ui/footprint.ts. */
   light(lit: Lit | null): void
 }

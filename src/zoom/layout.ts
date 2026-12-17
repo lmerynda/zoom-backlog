@@ -164,12 +164,43 @@ const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CAR
  * one item is never taller than one of two. So an epic landed by width is never wider than the map, its items read as a
  * column's cards do, and at a product's landing it is a band and an item's height per row of its items.
  */
-export function epicCard(n: number, read: ReadShape): { size: [number, number]; header: number; lanes: number } {
+export function epicCard(n: number, read: ReadShape, elsewhere: string[][]): { size: [number, number]; header: number; lanes: number; rest: number } {
   const lanes = Math.max(1, Math.min(Math.max(n, 2), Math.floor(read.width / EPIC_ITEM_PX))), [w, h] = epicGrid(lanes, Math.max(1, Math.ceil(n / lanes)))
   const pad = PAD * CARD_W
-  // contentBox: the band, half an inset, the items' box at the card's inner width, an inset and a half below.
-  const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w
-  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes }
+  // Under its items, the list of its items in other horizons (elsewhereHeight) at its landing, across PRODUCT_FILL of the
+  // read width (main.ts landing), with ELSEWHERE.pad over and under it: the card holds what its body draws, so the next
+  // horizon stacked under it (skylinePlace) is never drawn over that list (390 Payments: Later over "Build currency
+  // conversion", Astra 6.3 review 6).
+  const px = read.width * PRODUCT_FILL, list = elsewhere.length ? elsewhereHeight(elsewhere, READ_NAME_PX, px) : 0
+  // Less what is already under its last row: its grid's gap there and the card's inset below its body (contentBox).
+  const rest = list ? Math.max(0, ((list + 2 * ELSEWHERE.pad + 2) * CARD_W) / px - pad - (STACK_GAP * (CARD_W - 2 * pad)) / w) : 0
+  // contentBox: the band, half an inset, the items' box at the card's inner width, the list's room, an inset and a half below.
+  const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w + rest
+  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes, rest }
+}
+
+/**
+ * The rest of an open epic listed in its body (render.ts drawElsewhere), CSS px: its horizon's heading, an item's name
+ * and its line under it, the air between items, the least column width, and the inset round the list.
+ */
+export const ELSEWHERE = { head: 15, name: 15, meta: 13, gap: 10, col: 220, pad: 18 }
+
+/** How many columns of ELSEWHERE.col px or more the list takes in an epic's body `width` px across, and their width. */
+export function elsewhereCols(width: number): { cols: number; colW: number } {
+  const E = ELSEWHERE, area = width - 2 * E.pad, cols = Math.max(1, Math.floor((area + E.pad) / (E.col + E.pad)))
+  return { cols, colW: (area - (cols - 1) * E.pad) / cols }
+}
+
+/**
+ * The height (CSS px) the list of an open epic's items in other horizons takes in its body `width` px across, `groups`
+ * the names of those items by horizon (render.ts drawElsewhere): each horizon's heading over its items in rows
+ * elsewhereCols across, each item named at `namePx` beside its icon on up to three lines, its line under its name.
+ */
+export function elsewhereHeight(groups: string[][], namePx: number, width: number): number {
+  const E = ELSEWHERE, { cols, colW } = elsewhereCols(width), lead = namePx * 1.45
+  const name = Math.max(E.name * 1.2, ...groups.flat().map(t => Math.min(3, boldLines(t, namePx, colW - lead)) * namePx * 1.2 + 8))
+  const row = name + E.meta * 1.2 + E.gap
+  return groups.reduce((s, g) => s + E.head * 1.2 + 10 + Math.ceil(g.length / cols) * row, 0)
 }
 
 /** Bold glyph widths in ems of the map's face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
@@ -205,11 +236,6 @@ export function besideHeight(title: string, summary: string, quotes: number, blo
 export const laned = (tree: Tree, i: number) => (tree.nodes[i]?.lanes ?? 0) > 0
 
 /**
- * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
- * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
- * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
- */
-/**
  * Cards of one `size` in grid cells (column, row), `gap` apart and round them, each at its cell's own place: an empty cell
  * keeps its room (the portfolio's free slots), unlike gridPlace, which closes a row up.
  */
@@ -218,6 +244,11 @@ export function slotPlace(cells: [number, number][], [w, h]: [number, number], g
   return { pos: cells.flatMap(([c, r]) => [gap + c * (w + gap), gap + r * (h + gap)]), w: gap + cols * (w + gap), h: gap + rows * (h + gap) }
 }
 
+/**
+ * Where fixed cells put their cards: row by row, each row as tall as its tallest card, and along a row each card right
+ * after the one before it (cells in a row run in column order), `gap` between and around them. So a row reads like a
+ * line of text: a wide card (Done in two lanes) pushes the rest of its row along, not every row's column.
+ */
 export function gridPlace(cells: [number, number][], sizes: [number, number][], gap: number) {
   const rows: number[] = [], xs: number[] = [], ends: number[] = []
   cells.forEach(([, r], k) => { rows[r] = Math.max(rows[r] ?? 0, sizes[k][1]) })
@@ -229,6 +260,23 @@ export function gridPlace(cells: [number, number][], sizes: [number, number][], 
   }
   const at = (n: number) => { let v = gap; for (let q = 0; q < n; q++) v += (rows[q] ?? 0) + gap; return v }
   return { pos: cells.flatMap(([, r], k) => [xs[k], at(r)]), w: Math.max(gap, ...ends.filter(e => e != null)), h: at(rows.length) }
+}
+
+/**
+ * Cells placed along their rows as gridPlace places them, but each card stacked right under the cards of the rows above
+ * that it lies below, `gap` under the lowest of them, not under its row's tallest card. So a short column leaves no gap
+ * under it: on a map read by width Later hangs under This week, not under the tallest column of the axis (390 Passkeys
+ * first drew 147 px of nothing between This week and Later).
+ */
+export function skylinePlace(cells: [number, number][], sizes: [number, number][], gap: number) {
+  const g = gridPlace(cells, sizes, gap), pos = g.pos.slice(), bottoms: number[] = []
+  const order = cells.map((_, k) => k).sort((a, b) => cells[a][1] - cells[b][1] || cells[a][0] - cells[b][0])
+  for (const k of order) {
+    const x0 = pos[k * 2], x1 = x0 + sizes[k][0]
+    pos[k * 2 + 1] = order.filter(q => cells[q][1] < cells[k][1] && pos[q * 2] < x1 && pos[q * 2] + sizes[q][0] > x0).reduce((y, q) => Math.max(y, bottoms[q] + gap), gap)
+    bottoms[k] = pos[k * 2 + 1] + sizes[k][1]
+  }
+  return { pos, w: g.w, h: Math.max(gap, ...bottoms.filter(b => b != null).map(b => b + gap)) }
 }
 
 /**
@@ -259,12 +307,13 @@ export const AXIS_STRIP = 48
 
 /**
  * Where fixed cells put their cards: a product's timeline as a block (blockPlace) or in its row with the strip over it,
- * anything else by gridPlace.
+ * each column stacked in its own lane (skylinePlace); anything else by gridPlace.
  */
 export function placeCells(cells: [number, number][], sizes: [number, number][], gap: number, timeline: TimelineShape | null) {
   if (timeline === 'block') return blockPlace(cells, sizes, gap, AXIS_STRIP)
-  const g = gridPlace(cells, sizes, gap)
-  if (!timeline || !cells.length) return g
+  if (!timeline) return gridPlace(cells, sizes, gap)
+  const g = skylinePlace(cells, sizes, gap)
+  if (!cells.length) return g
   return { pos: g.pos.map((v, k) => (k % 2 ? v + AXIS_STRIP : v)), w: g.w, h: g.h + AXIS_STRIP }
 }
 
@@ -303,14 +352,21 @@ export const READ_NAME_PX = 16
 const VOWEL = /[aeiouyàáâäãåæèéêëìíîïòóôöõøœùúûüý]/i
 
 /**
+ * The fewest letters a word must have to be broken over two lines (hyphenParts). A shorter word is never broken: its name
+ * steps down a size until it fits whole (render.ts nameFit), as "everyw-here" and "dash-boards" read as broken names
+ * (Astra 6.3 review 3, flaw 12); only a long compound ("Reconciliation", "Internationalization") breaks.
+ */
+export const BREAK_LETTERS = 12
+
+/**
  * A word of letters wider than its line (`fits` says whether a piece fits it) in pieces that do, each but the last
  * ending in a hyphen, every piece three letters or more, broken between two consonants where the line's second half has
- * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is not all
- * letters or no piece of three letters and a hyphen fits: the line then cuts it.
+ * such a pair ("Recon-", "ciliat-", "ion"), else where the line ends. The word whole where it is shorter than
+ * BREAK_LETTERS, not all letters, or no piece of three letters and a hyphen fits: the line then cuts it.
  */
 export function hyphenParts(word: string, fits: (s: string) => boolean): string[] {
   const ch = [...word]
-  if (!/^\p{L}+$/u.test(word) || ch.length < 6 || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
+  if (!/^\p{L}+$/u.test(word) || ch.length < BREAK_LETTERS || !fits(`${ch.slice(0, 3).join('')}-`)) return [word]
   const out: string[] = []
   let rest = ch
   while (!fits(rest.join('')) && rest.length >= 6) {
@@ -410,8 +466,10 @@ const BY_WIDTH = 1.1
 export const ROW_MAX = 3
 /** The share of a clear area the portfolio fills (main.ts portfolioView). */
 const PORTFOLIO_FILL = 0.92
-/** The most columns the portfolio takes, on a wide map. */
+/** The most columns the portfolio takes on an ordinary map. */
 export const PORTFOLIO_COLS = 4
+/** The most it takes on a wide desktop, and the least a card is across there (portfolioGrid). */
+const WIDE_COLS = 6, WIDE_CARD_PX = 180
 
 /**
  * How the portfolio lays out its products: in `cols` columns, each product in the cell of its slot (core/portfolio.ts:
@@ -442,6 +500,9 @@ export function portfolioGrid(extent: number, areas: [number, number][]): Portfo
   }
   let most = 1
   for (let c = PORTFOLIO_COLS; c >= 1; c--) if (wide(c, GUTTER / 2) >= PORTFOLIO_NAME_PX) { most = c; break }
+  // A wide desktop takes up to WIDE_COLS columns while each card stays WIDE_CARD_PX across (Astra 6.3 review 4, flaw 10:
+  // four columns of thirteen products drew 129 px cards in the middle 560 px of 1440): six at 1440, five at 1280.
+  for (let c = WIDE_COLS; c > most; c--) if (wide(c, GUTTER / 2) >= WIDE_CARD_PX) { most = c; break }
   const cols = Math.max(1, Math.min(most, extent))
   const rows = Math.ceil(extent / cols)
   const gap = narrow ? GUTTER / 2 : extent <= ROW_MAX && rows === 1 ? GUTTER / 3 : rows >= 3 ? GUTTER / 2 : GUTTER
@@ -511,8 +572,9 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       content.set([rect[i * 4] + STACK_IN * s, rect[i * 4 + 1] + (headerShare(tree, i) * lh + STACK_IN) * s, s, x0, y0, x1, y1, s, s, s], i * PLACE)
     } else if (laned(tree, i)) {
       // An epic read by width: its lanes of items at the card's inner width, as epicCard sized them; a row with fewer
-      // items than lanes (a lone item) keeps their size, centred.
+      // items than lanes (a lone item) keeps their size, centred; the room under them its list of items elsewhere's.
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
+      b.h -= ((tree.nodes[i].rest ?? 0) * rect[i * 4 + 2]) / CARD_W
       const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (CARD_H + STACK_GAP))))
       const u = Math.min(b.w / gw, b.h / gh)
       content.set([b.x + (b.w - L.w * u) / 2 + x0 * u, b.y + (b.h - L.h * u) / 2 + y0 * u, u, x0, y0, x1, y1, u, u, u], i * PLACE)

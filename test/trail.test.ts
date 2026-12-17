@@ -1,7 +1,7 @@
 // The decision trail: an item's evidence as said, its commitment history from the log, and each line's references back.
 import { describe, expect, it } from 'vitest'
 import type { Change, Evidence, Item, ProductState } from '../src/core/types.ts'
-import { citations, citeHash, dayMonth, footprint, footprintWords, meetingName, previousCommitment, readCite, saysHorizon, speakerOf, trailOf } from '../src/trail.ts'
+import { citations, citeHash, dayMonth, footprint, footprintWords, meetingName, momentsOf, previousCommitment, readCite, saysHorizon, speakerOf, timingOf, trailOf } from '../src/trail.ts'
 
 const ev = (sourceId: string, from: number, quote: string, to = from): Evidence => ({ sourceId, from, to, quote })
 const item = (id: string, f: Partial<Item> = {}): Item => ({ id, productId: 'p', parentId: null, kind: 'item', title: id, summary: '', horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [], ...f })
@@ -96,7 +96,22 @@ describe('an item trail', () => {
       [1, 'created', null, 'Q1 2027', false], [2, 'moved', 'Q1 2027', 'This week', false], [3, 'moved', 'This week', 'Later', true],
       [4, 'moved', 'Later', 'This week', false], [5, 'status', 'Open', 'Done', false], [5, 'renamed', 'a', 'b', false],
     ])
-    expect(t.commitments.filter(c => c.by === 'recorded').map(c => [c.horizon, c.who])).toEqual([['2027-Q1', 'Groomer'], ['week', 'You'], ['week', 'Groomer']])
+    expect(t.commitments.filter(c => c.by === 'recorded').map(c => [c.horizon, c.who])).toEqual([['2027-Q1', 'Groomer'], ['week', 'You']])
+    // The undo is read as the strike on the move it undid: the chronology has no row of its own for it.
+    expect(momentsOf(t).flatMap(m => (m.k === 'step' ? [[m.step.seq, m.step.undone]] : []))).toEqual([[1, false], [2, false], [3, true], [5, false], [5, false]])
+  })
+  it('dates a recorded commitment on the day its history step shows, in the reader\'s time zone, even near midnight', () => {
+    // Review 3, flaw 10: 2026-12-14T04:19Z was the Recorded row's 14 Dec and the history's 13 Dec in a zone behind UTC.
+    for (const at of ['2026-12-14T04:19:39.137Z', '2026-12-13T23:59:59.999Z', '2026-12-31T23:30:00Z', '2027-01-01T00:10:00+14:00']) {
+      const t = trailOf(state([login], [{ ...change(1, { ops: [{ op: 'item.create', item: { ...login, horizon: '2027-Q1' } }] }), at }]), login)
+      const recorded = t.commitments.find(c => c.by === 'recorded')!, d = new Date(at)
+      expect(dayMonth(recorded.on)).toBe(dayMonth(t.steps[0].at))
+      expect(recorded.on).toBe(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+    }
+  })
+  it('keeps a meeting\'s date as written, whatever the reader\'s time zone', () => {
+    expect(dayMonth('2026-12-14')).toBe('14 Dec')
+    expect(dayMonth('2027-01-01')).toBe('1 Jan')
   })
 })
 
@@ -157,5 +172,40 @@ describe('a citation address', () => {
   })
   it('refuses a malformed, zero or reversed range', () => {
     for (const bad of ['', '#cite=', '#cite=p/s/0-1', '#cite=p/s/5-4', '#cite=p/s/-1-2', '#cite=p/s/a-b', '#other=p/s/1-1']) expect(readCite(bad)).toBeNull()
+  })
+})
+
+describe('one chronology and how the timing moved (Astra 6.3 review 4, proposal E)', () => {
+  const created = (reason: string, horizon: Item['horizon'] = 'week', actor: Change['actor'] = 'groomer') =>
+    change(1, { actor, reason, at: '2026-12-01T10:00:00.000Z', ops: [{ op: 'item.create', item: { ...login, horizon } }] })
+  it('reads what was said and what the log did as one line of time, a meeting before a change on its day', () => {
+    const sameDay = change(2, { at: '2026-11-30T12:00:00.000Z', ops: [{ op: 'item.update', id: 'login', before: { horizon: 'week' }, after: { horizon: 'month' } }] })
+    const t = trailOf(state([login], [created('Q1 2027 from the roadmap offsite'), sameDay]), login)
+    expect(momentsOf(t).map(m => (m.k === 'said' ? `said ${m.said.evidence.sourceId}` : `step ${m.step.seq}`))).toEqual(['said offsite', 'said sprint', 'step 2', 'step 1'])
+    expect(momentsOf({ said: [], steps: [] })).toEqual([])
+  })
+  it('says the timing changed when the later words stand and the log recorded them, and what the recorded reason cites', () => {
+    const t = trailOf(state([login], [created('Q1 2027 from the roadmap offsite')]), login)
+    expect(timingOf(t)).toEqual({ changed: true, head: 'The timing changed',
+      text: 'from Q1 2027 at Roadmap offsite (20 Nov) to This week at Sprint planning (30 Nov). Recorded for This week. The groomer’s explanation refers to Q1 2027.' })
+  })
+  it('says nothing more of a reason that cites the period it recorded, or none, and names your own note as yours', () => {
+    expect(timingOf(trailOf(state([login], [created('Pulled into this week')]), login))!.text).toMatch(/Recorded for This week\.$/)
+    expect(timingOf(trailOf(state([login], [created('as discussed')]), login))!.text).toMatch(/Recorded for This week\.$/)
+    expect(timingOf(trailOf(state([login], [created('Q2 2027, said Ana', 'week', 'user')]), login))!.text).toMatch(/Your note refers to Q2 2027\.$/)
+  })
+  it('calls it a difference, not a change, when the log records other than the latest words, and says where it is now', () => {
+    const later = item('login', { ...login, horizon: 'later' })
+    const t = trailOf(state([later], [created('Q1 2027 from the roadmap offsite', '2027-Q1')]), later)
+    expect(timingOf(t)).toEqual({ changed: false, head: 'The evidence and the log differ.',
+      text: 'Said for Q1 2027 at Roadmap offsite (20 Nov), then for This week at Sprint planning (30 Nov). Recorded for Q1 2027. Now in Later.' })
+  })
+  it('says a finished item is done rather than where it was', () => {
+    const done = item('login', { ...login, status: 'done' })
+    expect(timingOf(trailOf(state([done], [created('x', '2027-Q1')]), done), 'done')!.text).toMatch(/Now done\.$/)
+  })
+  it('has nothing to say where every period agrees', () => {
+    const same = item('x', { horizon: 'week', evidence: [ev('sprint', 5, 'Lena: This sprint I take it.')] })
+    expect(timingOf(trailOf(state([same]), same))).toBeNull()
   })
 })

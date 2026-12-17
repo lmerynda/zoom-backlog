@@ -16,36 +16,46 @@ import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
 import { cardsTouched, renderLog, rowOf, type LogEntry } from './ui/changes.ts'
 import { LiveMarks, quietCards } from './ui/livemark.ts'
 import { PassWatch, type Run } from './ui/passlive.ts'
-import { passOf, replayOf, rewindReplay } from './ui/passes.ts'
+import { passOf, passReading, replayOf, rewindReplay } from './ui/passes.ts'
 import { ReplayDeck, rewindControl } from './ui/replay.ts'
 import { keyUndoTarget, undoRoot } from './core/undo.ts'
 import { cardWords, focusFirstQuote, focusInPanel, focusLink, litLinkOn, renderDetails } from './ui/details.ts'
 import { addMaterialDialog, moveProductDialog, newProductDialog } from './ui/dialogs.ts'
 import { h, type Ctx, type Lit } from './ui/dom.ts'
-import { renderReader } from './ui/reader.ts'
+import { readerRefs, renderReader } from './ui/reader.ts'
 import { citations, citeHash, readCite, saidOf } from './trail.ts'
 import { saidStop } from './ui/trail.ts'
 import { inHistory, leaveScene, enterScene, onScene, sceneNow, speak, stageHost, voice } from './ui/stage.ts'
-import { lineLit, litNow, setLitState } from './ui/footprint.ts'
+import { footprintLit, lineLit, litNow, setLitState } from './ui/footprint.ts'
 import { SearchBox, type SearchHost } from './ui/search.ts'
-import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
-import { renderPlan, wirePlan } from './ui/plan.ts'
+import { dockOverMap, fitCrumbs, focusGrip, onPane, openSheet, pane, paneOverMap, PHONE, ZOOMED, placeZoom, setPane, sheetOpensTo, sheetState, showPeers, snapSheet, type Pane, type Snap } from './ui/layout.ts'
+import { planReadAt, planReading, renderPlan, wirePlan } from './ui/plan.ts'
 import { Teacher } from './ui/teach.ts'
 import { movePath, moveKind, type ViewW } from './zoom/motion.ts'
 import { cueJump } from './ui/jump.ts'
 import { CompareView } from './ui/compare.ts'
 import { bySlot } from './core/portfolio.ts'
-import { FirstRunPanel, firstRunOf, Origins } from './ui/firstrun.ts'
+import { FirstRunPanel, firstRunOf } from './ui/firstrun.ts'
+import { StoryView } from './ui/story.ts'
+import { ItemPage } from './ui/itempage.ts'
+import { portfolioAtlas } from './zoom/atlas.ts'
 import { isSample, sampleShown, sampleSource, sampleState, showSample, SAMPLE_ID } from './sample.ts'
 import { closeFollow, fitView, followOn, openFollow, refreshFollow } from './ui/follow.ts'
-import { closeOpens, openOpens, opensOn, refreshOpens } from './ui/opens.ts'
+import { closeOpens, openOpens, opensCancelAsk, opensOn, opensPick, refreshOpens } from './ui/opens.ts'
+import { anchorOf, scrollToAnchor } from './ui/anchor.ts'
+import { backNamed, inquiryNow, putAway, putBack, type InquiryHost } from './ui/inquiry.ts'
 import { CrossLayer } from './ui/crossmarks.ts'
 import { UnlockMoment } from './ui/unlock.ts'
-import { inspectorFor, inspectorMovedAt, toggleInspector } from './ui/inspector.ts'
+import { inspectorFor, inspectorMovedAt, inspectorShown, toggleInspector } from './ui/inspector.ts'
+import { changesOpen, populationShown, setChangesOpen, setPopulation } from './ui/population.ts'
+import { rowOpenNow, setRowOpen } from './ui/brief.ts'
+import type { Aggregate } from './brief.ts'
+import { DESK } from './ui/desk.ts'
 import { BriefBand } from './ui/briefband.ts'
+import { fitWords, MoreBelow, type Below } from './ui/overview.ts'
 import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
-import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteUndid, say, undoNotice } from './ui/undonote.ts'
+import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteRelease, noteUndid, reviseRelease, say, undoNotice } from './ui/undonote.ts'
 
 /** The product whose finished card node `id` names (`i:<id>`, or an epic's copy), or null for any other card. */
 function doneOwner(states: Map<ProductId, ProductState>, id: string): ProductId | null {
@@ -106,6 +116,8 @@ interface Aim {
 }
 /** Where a finger came down on a phone's pages (pageStart): the pages, the one the view was on, the place and the view's centre (world). */
 type PageStart = { pages: Page[]; from: Page; place: number; x: number; y: number }
+/** The deepest a column's band lands, CSS px, on a short map that is no phone (landing). */
+const COLUMN_BAND_MAX_PX = 120
 /** The portfolio of products read by width (one map's products as a column of tall cards, each spanning the width). */
 const READ_GRID: PortfolioGrid = { cols: 1, gap: GUTTER / 2, byWidth: true }
 
@@ -155,11 +167,13 @@ class App implements Ctx {
   private quiet = new Set<string>()
   /** The products whose Done is unfolded on the map: a history layer, folded to its one line until asked for (model.ts). */
   private history = new Set<ProductId>()
-  /** A new product's first-run panel, and the sentences its first plan came from beside their cards (ui/firstrun.ts). */
+  /** A new product's first-run panel (ui/firstrun.ts), and the story of what its material became (ui/story.ts). */
   private firstRun!: FirstRunPanel
-  private origins!: Origins
+  private story!: StoryView
+  private itemPage!: ItemPage
   /** The desktop portfolio's head: the weekly brief over the map (ui/briefband.ts). */
   private briefBand!: BriefBand
+  private below!: MoreBelow
   /** The map's gestures, taught when each becomes useful, each once (ui/teach.ts). */
   private teach!: Teacher
   /** Two roadmaps under one calendar, over the map (ui/compare.ts). */
@@ -193,7 +207,7 @@ class App implements Ctx {
       const r = this.renderer, t = this.backlog.tree, k = t.byId.get(node)
       return k != null && k > 0 && r.inner(t.parent[k]) > 0.5 ? r.screenRect(k) : null
     }
-    this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.fly(node) })
+    this.cross = new CrossLayer({ stage: this.stageEl, states: () => this.backlog.states.values(), rect: asItself, go: node => this.step(node) })
     this.unlocker = new UnlockMoment({ stage: this.stageEl, rect: node => this.drawnAt(node), icon: node => this.renderer.iconRect(node), go: node => this.showCard(node) })
     this.passWatch = new PassWatch(this.stageEl, pid => this.model.products.find(p => p.id === pid)?.name ?? pid, (pid, seqs) => this.replay(pid, seqs), r => this.passEnded(r))
     voice('notice', () => hushLive())
@@ -203,11 +217,30 @@ class App implements Ctx {
       states: () => this.model.states.values(),
       graph: () => this.model.deps,
       show: (pid, st, changes, was) => this.showFold(pid, st, changes, was),
-      goProduct: pid => this.fly(productNodeId(pid)),
+      place: async (pid, always) => {
+        // History names one product: the one replayed is the place, landed as going into it lands (its read layout first,
+        // whole in the room the bar and the deck leave: overlays holds the scene's parts), no step in Back.
+        const id = productNodeId(pid)
+        if (this.backlog.tree.byId.has(id) && (always || this.productHere() !== pid)) {
+          this.ensureFor(this.backlog.tree.byId.get(id)!)
+          const i = this.backlog.tree.byId.get(id)
+          if (i != null) { const { node } = this.landing(i); this.aimAt(node, this.landed(node)) }
+        }
+        for (let n = 0; this.cam.flying && n < 120; n++) await new Promise(r => requestAnimationFrame(r))
+      },
       rectOf: node => this.marks.rectOf(node),
-      reveal: (r, top, foot) => {
-        // The least pan, at this zoom, that brings the step's card whole onto the map between the history bar and the deck.
-        const [dx, dy] = coverPan([r[0], r[1] - top, r[2], r[3]], this.cam.w, foot - top), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
+      // The step's card drawn as the selection (the rest of the replayed product recedes round it), never a step in Back.
+      focus: node => {
+        const i = (node != null ? this.backlog.tree.byId.get(node) : undefined) ?? -1
+        this.renderer.selected = i; this.dirty = true
+        // A card drawn only as part of its epic: the epic is landed on open, so the change reads on the card itself, among
+        // its neighbours, not on the epic, quarter or product that holds it (flaw 12).
+        const p = i > 0 ? this.backlog.tree.parent[i] : -1
+        if (p > 0 && this.renderer.rep(i) !== i) { const { node: n } = this.landing(p); this.aimAt(n, this.landed(n)) }
+      },
+      reveal: (r, [x, y, w, h]) => {
+        // The least pan, at this zoom, that brings the step's card whole into the map's room.
+        const [dx, dy] = coverPan([r[0] - x, r[1] - y, r[2], r[3]], w, h), [cx, cy] = this.cam.toWorld(this.cam.w / 2, this.cam.h / 2), z = this.cam.z
         if (Math.abs(dx) + Math.abs(dy) >= 1) this.flyToView([cx - dx / z, cy - dy / z, z])
       },
       quote: (pid, ev) => { const st = this.model.states.get(pid), said = st ? saidOf(st.sources, ev).at(-1) : undefined; return said ? saidStop(this, pid, said, { 'data-act': 'replay-evidence' }) : null },
@@ -222,11 +255,21 @@ class App implements Ctx {
       const i = here ? this.backlog.tree.byId.get(here) : 0
       return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
-    this.places.onGo = v => this.goView(v)
+    // Another entry: its view, then its investigation and only it (ui/inquiry.ts); a step up's return keeps what is up.
+    this.places.onGo = (v, inquiry) => {
+      this.goView(v)
+      // Putting a route back opens it without a new entry: the entry arrived at is its own.
+      const keepPane = this.leftRouteIn; this.leftRouteIn = null
+      if (inquiry !== undefined) { this.restoring = true; try { putBack(this.inq, inquiry && keepPane ? { ...inquiry, pane: keepPane } : inquiry) } finally { this.restoring = false } }
+    }
+    this.places.inquire = () => inquiryNow(this.inq)
     // One stage (ui/stage.ts): a route or history takes the map; the sheet or pane over it gives way and comes back after,
     // and leaving returns to the view it was entered from.
     stageHost({
-      entering: () => {
+      entering: scene => {
+        // A route opened by hand is an investigation of its own: an entry, as a step from what was up (Astra 6.3 review 3,
+        // barrier 1: Back from inside it returns to where it was opened; Forward opens it again).
+        if (scene === 'route' && !this.restoring) { const o = inquiryNow(this.inq); delete o.route; this.places.opened(o, this.view()) }
         const s = sheetState()
         this.sceneFrom = { view: this.view(), sheet: matchMedia(PHONE).matches && s.open ? s.snap : null, pane: pane() }
         if (this.sceneFrom.sheet) snapSheet('peek')
@@ -238,10 +281,15 @@ class App implements Ctx {
         if (!f) return
         if (f.sheet) snapSheet(f.sheet)
         if (f.pane !== 'map' && f.pane !== pane()) setPane(f.pane)
-        if (!keep) this.goView(f.view)
+        // Its own Exit on the entry its opening added is Back: Forward opens it again.
+        // Leaving a route peels only the route: a pane opened over it stays (Escape goes one layer at a time).
+        if (!keep) { this.leftRouteIn = pane(); if (!this.places.leaveRoute()) { this.leftRouteIn = null; this.goView(f.view) } }
       },
     })
+    this.itemPage = new ItemPage(this, this.stageEl.parentElement!)
     onScene(s => {
+      // A scene takes the map: the item's page goes first.
+      if (s !== 'map') this.itemPage.close(false)
       // History is read only: the crumbs, the toolbar, the panels, Plan and the bottom bar are out of reach, so no live edit
       // (or a go-to into the live plan) can be made from it; its own bar holds Return to live.
       const history = s === 'review'
@@ -266,8 +314,23 @@ class App implements Ctx {
       products: () => bySlot(this.model.products).map(p => ({ id: p.id, name: p.name })),
       go: node => this.fly(node),
     })
-    this.origins = new Origins(this.stageEl, (pid, ev, el) => void this.openReader(pid, ev, el))
+    this.story = new StoryView({
+      stage: this.stageEl,
+      read: (pid, ev, el) => void this.openReader(pid, ev, el),
+      source: (pid, sid) => void this.openSource(pid, sid),
+      go: node => this.fly(node),
+      explore: (pid, sids) => {
+        const st = this.model.states.get(pid)
+        this.fly(productNodeId(pid))
+        if (st && sids[0]) this.light(footprintLit(st, sids[0], true))
+      },
+      review: (pid, sids) => {
+        const seqs = this.model.states.get(pid) ? passReading(this.model.states.get(pid)!, sids) : []
+        return seqs.length ? () => this.replay(pid, seqs) : null
+      },
+    })
     this.briefBand = new BriefBand(this.stageEl, this)
+    this.below = new MoreBelow(this.stageEl, id => this.showRow(id))
     this.search = new SearchBox(this.searchHost())
     // The map is one focusable widget: arrows move between sibling cards, Enter goes in, Escape out; a live line says where.
     Object.assign(canvas, { tabIndex: 0 })
@@ -279,7 +342,8 @@ class App implements Ctx {
     this.wireControls()
     // A phone's Plan (ui/plan.ts): drawn as it shows, swiped between columns; the sheet opens over an open item at its
     // full height, which leaves the map as it is (flaw 6), and to half elsewhere, the selection in the strip above it.
-    onPane(() => this.refreshPanels())
+    // A pane chosen in the bottom bar (Map, Plan, Changes) is what is asked for: the item's page goes.
+    onPane(() => { this.itemPage.close(false); this.refreshPanels() })
     wirePlan($('plan'), this)
     sheetOpensTo(() => {
       const s = this.renderer.selected > 0 ? this.renderer.selected : this.where().at(-1)!
@@ -477,13 +541,13 @@ class App implements Ctx {
     const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it.id), this.drawnAt(itemId(u.blocker.it.id))]))
     await this.relayout(false)
     marked?.()
-    // A new product's first plan has landed: its story is told once whole (ui/firstrun.ts Origins), the sentences it came
-    // from beside the cards they made. A pass still arriving tells it as it ends (passEnded), never on its first change;
+    // A new product's first plan has landed: its story is told once whole (ui/story.ts), a page of
+    // what each sentence became. A pass still arriving tells it as it ends (passEnded), never on its first change;
     // one that ended in this batch has told it already; a plan made in one change is told now.
     const firstPlan = !!prior && !!firstRunOf(prior) && !firstRunOf(st) && this.productHere() === id
     if (firstPlan) this.firstPlans.add(id)
     this.passWatch.see(id, fresh)
-    if (firstPlan && this.firstPlans.has(id) && !fresh.some(c => passOf(c) && this.passWatch.arriving(id, c.seq))) { this.firstPlans.delete(id); this.origins.start(st, false) }
+    if (firstPlan && this.firstPlans.has(id) && !fresh.some(c => passOf(c) && this.passWatch.arriving(id, c.seq))) { this.firstPlans.delete(id); this.story.open(st, 'first') }
     // A route on the map is read again from the new state, where it is: the camera stays.
     refreshFollow()
     // What opens up? reads the same item again: Mark done turns its forecast into what is, in place (ui/opens.ts).
@@ -492,7 +556,15 @@ class App implements Ctx {
     // nor under What opens up?, which shows that moment itself. A line already up that this change made false (an Undo
     // of the Mark done) goes first (review 2, flaw 9).
     this.unlocker.revise(this.model.deps)
-    if (!opensOn()) this.unlocker.play(opened, blockersWere)
+    reviseRelease(this.model.deps)
+    // Your own completion says its release in its Undo notice, one result surface (ui/undonote.ts noteRelease); the map
+    // traces it without a line of its own. A groomer's, another tab's or the API's keeps the line over the map.
+    const yours = fresh.every(c => c.actor !== 'groomer' && (this.own.has(`${id}/${c.seq}`) || this.sending > 0))
+    if (opened.length && yours) {
+      const first = opened.flatMap(u => u.opened)[0] ?? opened[0].still[0]?.dep
+      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: first ? () => this.showCard(itemId(first.it.id)) : null })
+    }
+    if (!opensOn()) this.unlocker.play(opened, blockersWere, !yours)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
     liveUndone(id, fresh)
     // Changes made elsewhere: the groomer's, or another tab's or the API's (this tab's own are in `own`, or on their way).
@@ -595,11 +667,15 @@ class App implements Ctx {
    */
   private layoutShape(): { grid: PortfolioGrid; read: ReadShape | null; desk: DeskArea | null } {
     const s = this.stageEl.getBoundingClientRect()
-    const areas = clearAreas(s.width, s.height, this.overlays())
+    // The live map's overlays, never history's bar and deck: a replay shows the map laid out as live, its fits leaving the scene clear.
+    const live = this.overlays([$('minimap'), $('zoomctl'), this.dock]), areas = clearAreas(s.width, s.height, live)
+    // A 200% window's portfolio is fitted under the brief's compact band (portfolioView), a third of its short map, so its grid
+    // is chosen for the map under it; a desktop's grid was tuned for its whole stage and keeps it.
+    const band = matchMedia(ZOOMED).matches ? this.briefBand.room() : 0, home = band ? clearAreas(s.width, s.height, [...live, [0, 0, s.width, band]]) : areas
     const read = readShape(s.width, s.height, Math.max(0, ...areas.map(a => a[2])))
     // A desktop's product lands whole in the largest clear area (landing), so its cards are sized for that scale.
     const big = areas.reduce<Rect | null>((b, a) => (!b || a[2] * a[3] > b[2] * b[3] ? a : b), null)
-    return { grid: portfolioGrid(nextSlot(this.model.products), areas.map(a => [a[2], a[3]])), read, desk: read || !big ? null : { w: big[2], h: big[3], stageW: s.width } }
+    return { grid: portfolioGrid(nextSlot(this.model.products), home.map(a => [a[2], a[3]])), read, desk: read || !big ? null : { w: big[2], h: big[3], stageW: s.width } }
   }
 
   /** Whether the map now wants another layout than the last (layoutShape): another grid, or another read shape. */
@@ -653,7 +729,12 @@ class App implements Ctx {
         if (bl !== this.shownModel()) continue
         const build = (b: Backlog | null, l: Map<number, LocalLayout> | null): Build | null => (b && l ? { backlog: b, world: placeWorld(b.tree, l) } : null)
         this.swap({ flat: { backlog: bl, world: placeWorld(bl.tree, local) }, inside: build(inside, insideLocal), read: build(tall, tallLocal), open: build(open, openLocal) }, first)
+        const loaded = first
         first = false
+        // The first load's grid was chosen before the products were in, when the brief took no room: it is chosen again for
+        // the map under the brief (200%: 92 px cards, not 144). Later layouts keep the grid until the width changes.
+        // Laid out again as the first load, so the address's place lands as it would have.
+        if (loaded && this.reshaped()) { this.rebuildAgain = true; first = true }
       } while (this.rebuildAgain)
     })().finally(() => { this.building = null })
     return this.building
@@ -681,6 +762,7 @@ class App implements Ctx {
     this.backlog = bl
     this.world = world
     this.renderer.setWorld(bl.tree, bl.data, world)
+    this.renderer.atlas = portfolioAtlas(bl.products.filter(p => !isSample(p.id)), bl.states, bl.deps)
     this.cross?.reset()
     // On a desktop the place follows the picture: a card inside a product is the place from its landing's zoom on.
     this.renderer.landed = builds.read ? null : i => { const k = this.backlog.tree.nodes[i].kind; return this.cam.z / this.landing(i, k === 'product' || k === 'epic').view[2] }
@@ -689,6 +771,7 @@ class App implements Ctx {
     this.quiet.clear()
     this.minimap ??= new Minimap($<HTMLCanvasElement>('minimap'), bl.tree, world)
     this.minimap.tree = bl.tree; this.minimap.world = world
+    this.minimap.accent = i => this.backlog?.data[i]?.mark?.accent ?? null
     this.minimap.onPick = (x, y) => this.miniPick(x, y)
     // A drag on the minimap steers the view at its zoom, as a drag on the map does: let go, it rests as a drag does
     // (landmark), a step Back returns to where it began, and a selection outside the place it rests in goes.
@@ -867,6 +950,9 @@ class App implements Ctx {
     this.renderer.selected = i > 0 ? i : -1
     this.dirty = true
     this.refreshPanels()
+    // A card chosen on a route up (a forecast's card, a stop) is part of its entry's investigation as soon as it is chosen,
+    // so leaving by any way (its Exit too, which puts the route away first) finds it again (zoom/places.ts note).
+    if (sceneNow() === 'route' && !this.restoring) this.places.note(inquiryNow(this.inq))
   }
 
   compare(pid: ProductId) { this.comparing.show(pid) }
@@ -970,6 +1056,76 @@ class App implements Ctx {
     if (!this.details.contains(document.activeElement)) this.canvas.focus({ preventScroll: true })
   }
 
+  /**
+   * Follows a reference to card `nodeId` (a link's chip or row, a citation's Open on map, a route's destination, a search
+   * pick) as an investigation step: what was being investigated (`inquiry`, taken before the caller put anything away) is
+   * kept on the entry left, the route and reader go, and one Back puts them back (ui/inquiry.ts).
+   */
+  step(nodeId: string, inquiry = inquiryNow(this.inq)) {
+    putAway(this.inq)
+    // The portfolio with nothing up is no investigation: the go-to is travel, and Back climbs (a search pick from it).
+    this.places.step(inquiry.name || inquiry.cite || inquiry.lit ? inquiry : null)
+    this.fly(nodeId)
+    // Flown with no new entry (its card was the place already), the step is taken back; a Done unfolding first records it.
+    if (this.backlog.tree.byId.has(nodeId)) this.places.step(null)
+  }
+
+  /** The parts of an investigation, as history takes and puts them back (ui/inquiry.ts). */
+  private readonly inq: InquiryHost = (app => ({
+    // The reader's own line, not the address's: Back and Forward have changed the address before they ask.
+    cite: () => (app.reader.hidden ? null : app.readerCite),
+    opened: () => (app.reader.hidden ? null : app.readerOpened || null),
+    // Opened again from the citation it was first opened from, at the line inspected where that is another (flaw 10).
+    readAt: (cite, opened) => {
+      const c = readCite(cite), o = opened ? readCite(opened) : null
+      if (!c || !app.backlog.states.has(c.productId)) return
+      const from = o && o.productId === c.productId && o.sourceId === c.sourceId ? o : c
+      void app.showSource(c.productId, c.sourceId, [{ sourceId: c.sourceId, from: from.from, to: from.to, quote: '' }], 'Cited', null, from === c ? null : c.from)
+    },
+    closeReader: () => app.closeReader(),
+    title: node => { const i = node ? app.backlog.tree.byId.get(node) : undefined; return i != null && i > 0 ? app.backlog.data[i].title : null },
+    // Previewing a search result moved the selection: the investigation is where the preview began.
+    focus: () => {
+      if (app.peekFrom) return app.peekFrom.selected ?? app.peekFrom.here ?? null
+      const i = app.renderer.selected > 0 ? app.renderer.selected : app.where().at(-1)!
+      return i > 0 ? app.backlog.data[i].id : null
+    },
+    get sceneFrom() { return app.sceneFrom },
+    set sceneFrom(f) { app.sceneFrom = f },
+    opens: node => app.opens(node),
+    follow: node => app.follow(node),
+    pinned: () => (litNow()?.pinned ? litNow() : null),
+    pin: lit => app.light(lit),
+    population: () => populationShown() ?? rowOpenNow(),
+    // A desktop reads them in the inspector; a phone and 200% in Details' risk row, open in place.
+    setPopulation: kind => { if (matchMedia(DESK).matches) app.population(kind); else { setRowOpen(kind); app.refreshPanels() } },
+    pick: node => { if (opensOn()) opensPick(node); else app.select(node, false, false, false) },
+    sheet: () => { const s = sheetState(); return matchMedia(PHONE).matches && s.open && s.snap !== 'peek' ? s.snap : null },
+    setSheet: snap => snapSheet(snap ?? 'peek'),
+    // The surface in front: the item's page over everything, a phone's Plan, else Details where it is in sight (a phone's
+    // open sheet, a 200% Details pane, a desktop's inspector).
+    anchor: () => {
+      const page = app.itemPage.on
+      if (page) { const at = anchorOf(app.itemPage.el); return at && { ...at, surface: 'page', of: page } }
+      const phone = matchMedia(PHONE).matches
+      if (phone && pane() === 'plan') { const r = planReading($('plan')); return r && { ...r.at, surface: 'plan', of: r.of } }
+      const panel = $('panel-details')
+      const seen = phone ? sheetState().open : matchMedia(ZOOMED).matches ? ['details', 'evidence', 'edit'].includes(pane()) : inspectorShown()
+      const at = seen && panel.clientHeight > 40 ? anchorOf(panel) : null
+      return at && { ...at, surface: 'details', of: '' }
+    },
+    anchorTo: a => {
+      if (a.surface === 'page') { if (app.itemPage.on === a.of) scrollToAnchor(app.itemPage.el, a) }
+      else if (a.surface === 'plan') planReadAt($('plan'), a.of, a)
+      else scrollToAnchor($('panel-details'), a)
+    },
+    page: () => app.itemPage.on,
+    openPage: node => app.why(node),
+    closePage: () => app.itemPage.close(false),
+    groups: () => changesOpen(),
+    setGroups: ids => setChangesOpen(ids),
+  }))(this)
+
   /** Plan's way to a card (ui/plan.ts): selected and flown to on the map behind the page, as a step Back returns from. */
   planGo(nodeId: string) {
     if (!this.backlog.tree.byId.has(nodeId)) return
@@ -1009,7 +1165,7 @@ class App implements Ctx {
       backlog: () => this.findable(),
       here: () => this.contextProduct(),
       phone: () => matchMedia(PHONE).matches,
-      go: id => { this.fly(id); this.peekFrom = null },
+      go: id => { this.step(id); this.peekFrom = null },
       read: (pid, sid, ev, found) => void this.showSource(pid, sid, ev ? [ev] : [], found ? 'Found' : 'Cited', null),
       change: (pid, seq) => this.showChangeRow(pid, seq),
       peek: (id, top) => {
@@ -1029,7 +1185,7 @@ class App implements Ctx {
   async openSource(productId: ProductId, sourceId: string) { await this.showSource(productId, sourceId, [], 'Cited', null) }
 
   /** `said` Found: the lines marked are a search's find, not a citation. */
-  async showSource(productId: ProductId, sourceId: string, cited: Evidence[], said: 'Cited' | 'Found', anchorY: number | null) {
+  async showSource(productId: ProductId, sourceId: string, cited: Evidence[], said: 'Cited' | 'Found', anchorY: number | null, inspect: number | null = null) {
     const key = `${productId}/${sourceId}`
     this.teach.read()
     let src = isSample(productId) ? sampleSource(today()) : this.sources.get(key)
@@ -1039,6 +1195,7 @@ class App implements Ctx {
     const opener = document.activeElement as HTMLElement | null
     if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
     const st = this.backlog.states.get(productId), title = src.title
+    this.readerOf = { productId, sourceId }
     renderReader(this.reader, src, cited, said, () => this.closeReader(), {
       anchorY, refs: st ? citations(st, sourceId) : undefined,
       // A line selected lights what it influenced on the map; a line opened on the map keeps it lit there.
@@ -1048,19 +1205,25 @@ class App implements Ctx {
         this.citeAddress(productId, sourceId, line)
       },
       openOnMap: (ref, line) => {
-        const refs = (st ? citations(st, sourceId).get(line) : null) ?? [ref]
+        // Taken before the reader and the route go: Back returns to them, at this line (ui/inquiry.ts).
+        const inquiry = inquiryNow(this.inq)
+        const now = this.backlog.states.get(productId)
+        const refs = (now ? citations(now, sourceId).get(line) : null) ?? [ref]
         this.closeReader()
         // The map comes forward from under What opens up? too: the line's cards are what was asked for.
         closeOpens(true)
         // On the map, whatever pane the reader was opened from (a phone's Plan, a 200% pane).
         setPane('map')
         this.light(lineLit(productId, title, line, refs, true))
-        this.fly(ref.node)
+        this.step(ref.node, inquiry)
       },
       linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
       returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
+      forward: (name => (name ? { name, go: () => this.places.forward() } : null))(this.places.forwardName),
+      inspect,
     })
     this.citeAddress(productId, sourceId, cited[0]?.from ?? null, cited[0]?.to)
+    this.readerOpened = this.readerCite
     this.reader.hidden = false
     document.body.classList.add('reading')
     // On a desktop the selected card (else the place) eases out from under the reader, whole left of it, smaller where
@@ -1084,10 +1247,21 @@ class App implements Ctx {
    */
   private citeAddress(productId: ProductId, sourceId: string, from: number | null, to = from) {
     const hash = from != null ? citeHash(productId, { sourceId, from, to: to ?? from }) : ''
+    this.readerCite = hash
     if (location.hash !== hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
   }
 
+  /** The line the reader shows, as its #cite=… ('' with none). */
+  private readerCite = ''
+  /** The citation the reader was opened from, as its #cite=… ('' with none): history keeps it beside the line inspected. */
+  private readerOpened = ''
+  /** The source the reader shows: its references follow the backlog live (refreshPanels). */
+  private readerOf: { productId: ProductId; sourceId: string } | null = null
+
   closeReader() {
+    this.readerCite = ''
+    this.readerOpened = ''
+    this.readerOf = null
     if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
     // What a line lit while it was read goes with the reader, unless it was opened on the map.
     if (litNow() && !litNow()!.pinned) this.light(null)
@@ -1333,6 +1507,7 @@ class App implements Ctx {
     const marked = was && changes.length ? this.marks.capture(changes, was) : null
     if (marked) for (const q of quietCards(changes)) this.quiet.add(q)
     this.replayed = st ? { pid, st } : null
+    this.renderer.solo = !!st
     await this.relayout(false)
     marked?.()
   }
@@ -1349,8 +1524,7 @@ class App implements Ctx {
     if (!this.firstPlans.delete(r.productId)) return false
     const st = this.model.states.get(r.productId)
     if (!st || this.productHere() !== r.productId || sceneNow() !== 'map') return false
-    this.origins.start(st, false, () => this.replay(r.productId, [...r.seqs].sort((a, b) => a - b)))
-    return this.origins.on
+    return this.story.open(st, 'first')
   }
 
   /** Replays a product's changes `seqs` (a groom pass) on the map, from the log folded to just before them. */
@@ -1400,25 +1574,27 @@ class App implements Ctx {
     this.dirty = true
   }
 
+  /** What source `sourceId` became, the first plan's page (ui/story.ts), from Material at any time. */
+  tellStory(productId: ProductId, sourceId: string) {
+    const st = this.model.states.get(productId)
+    if (!st) return
+    // The story takes the map: a phone's sheet folds, a 200% pane gives way to the map, and the view goes to the product.
+    if (matchMedia(PHONE).matches && sheetState().open) snapSheet('peek')
+    if (pane() !== 'map') setPane('map')
+    if (this.productHere() !== productId) this.fly(productNodeId(productId), false)
+    this.story.open(st, 'again', [sourceId])
+  }
+
   /**
-   * Why (W): the item's one decision trail, Details' "Why this exists", brought forward and marked, never a third copy of
-   * its quotes over the card they explain (Astra 6.3 review 2, rank 5 and flaw 7). The item is selected, the inspector
-   * shows it (a phone's sheet, a 200% Details pane; beside the map on a desktop), and the trail is scrolled to the top of
-   * its panel, the map left exactly as it was.
+   * Why (W): the item's page (ui/itempage.ts; Astra 6.3 review 4, proposal E): how it entered the plan as one composed
+   * page over the map and the inspector, every quote once, the card and Details it explains under it. The item is
+   * selected first, so Close returns to it selected where the map left it.
    */
   why(nodeId: string) {
     const i = this.backlog.tree.byId.get(nodeId), d = i != null ? this.backlog.data[i] : null
     if (i == null || !d?.itemId) return
     if (this.renderer.selected !== i) this.select(nodeId)
-    if (matchMedia(PHONE).matches || matchMedia('(min-width: 700px) and (max-height: 599px)').matches) openSheet('details')
-    requestAnimationFrame(() => {
-      const trail = this.details.querySelector<HTMLElement>('.field.why')
-      if (!trail) return
-      const panel = $('panel-details'), top = trail.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop
-      panel.scrollTo({ top: Math.max(0, top - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-      trail.classList.remove('asked'); void trail.offsetWidth; trail.classList.add('asked')
-      trail.querySelector<HTMLElement>('.why-head .label')?.focus({ preventScroll: true })
-    })
+    this.itemPage.open(nodeId)
   }
 
   /** The view, the phone sheet's height and the pane a scene (a route, history) was entered from: leaving returns to them. */
@@ -1443,15 +1619,31 @@ class App implements Ctx {
     if (entered) enterScene('route', keep => { closeOpens(true); closeFollow(keep) })
     // The item followed from is the selection, so Details shows it beside the route.
     if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
-    const shown = openFollow({
+    const shown = this.routeShown(openFollow({
       stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches,
       rect: node => this.drawnAt(node),
       fit: (nodes, panel) => this.fitRoute(nodes, panel),
       changed: () => { this.dirty = true },
-    }, { st: at.st, it: at.it })
+    }, { st: at.st, it: at.it }))
     // Nothing to follow (it said so), or the same route again put it away: back to where it was entered from.
     if (!shown) leaveScene('route')
   }
+
+  /**
+   * A route drawn: its entry keeps it as it is, for Back and Forward to return to (zoom/places.ts note). One put back by
+   * Back or Forward is that entry's kept investigation already, its picked card still to come: noting it bare would lose
+   * the card for the next return (Exit, then Forward, after a Back and Forward over the forecast).
+   */
+  private routeShown(shown: boolean) {
+    if (shown && !this.restoring) this.places.note(inquiryNow(this.inq))
+    return shown
+  }
+
+  /** Putting an entry's investigation back (Back, Forward): a route it opens is no new entry. */
+  private restoring = false
+
+  /** The pane up when a route was left by its own Exit: the Back that leaving is keeps it. */
+  private leftRouteIn: Pane | null = null
 
   /**
    * What opens up? (ui/opens.ts) for item card `nodeId`: a composition over the receded map, which never moves; the item
@@ -1464,7 +1656,7 @@ class App implements Ctx {
     // pane it was entered from. Entering it ends Follow blockers, or history, first.
     if (!opensOn()) enterScene('route', keep => { closeFollow(true); closeOpens(keep) })
     if (this.renderer.selected !== at.i) this.select(nodeId, false, false, false)
-    const shown = openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it })
+    const shown = this.routeShown(openOpens({ stage: this.stageEl, ctx: this, cover: matchMedia(PHONE).matches, changed: () => { this.dirty = true } }, { st: at.st, it: at.it }))
     if (!shown) leaveScene('route')
   }
 
@@ -1574,6 +1766,16 @@ class App implements Ctx {
     return null
   }
 
+  /** A population of the brief in a desktop's inspector at the portfolio (an aggregate row's), or its products again (null; ui/population.ts). */
+  population(kind: Aggregate | null) {
+    const on = kind != null
+    setPopulation(kind)
+    if (on && !inspectorShown()) toggleInspector()
+    this.refreshPanels()
+    this.briefBand.update(this.bandHere())
+    if (on) this.details.querySelector<HTMLElement>('.population-item')?.focus({ preventScroll: true })
+  }
+
   refreshPanels() {
     const r = this.renderer
     // The trail on the map belongs to the card it was laid out for: another selection puts it away.
@@ -1582,9 +1784,13 @@ class App implements Ctx {
     renderDetails(this.details, this, shown)
     // The desktop's dock shows by itself for a card deeper than a product (ui/inspector.ts).
     inspectorFor(shown)
-    this.briefBand.update(this.where().length === 1)
+    this.briefBand.update(this.bandHere())
     // A phone's Plan reads the same card (ui/plan.ts), so it and the map never disagree.
     renderPlan($('plan'), this, shown)
+    // An open reader names each card a line supports as it is now (a live rename, move or undo), its words untouched.
+    const read = this.reader.hidden ? null : this.readerOf, rst = read && this.backlog.states.get(read.productId)
+    if (read && rst) readerRefs(citations(rst, read.sourceId))
+    this.itemPage?.refresh()
     this.refreshLog()
     this.refreshBar()
     this.announce()
@@ -1611,9 +1817,9 @@ class App implements Ctx {
     if (!key) return
     const a = document.activeElement
     if (a && a !== document.body && a.isConnected) return
-    const swap: Record<string, string> = { done: 'reopen', drop: 'reopen', reopen: 'done' }
+    const swap: Record<string, string[]> = { done: ['reopen'], 'done-anyway-confirm': ['reopen'], drop: ['reopen'], reopen: ['done', 'done-anyway'] }
     const act = /\[data-act="([^"]+)"\]$/.exec(key)?.[1]
-    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(`[data-act="${swap[act]}"]`) : null) ?? this.details.querySelector<HTMLElement>('.title')
+    const el = this.dock.querySelector<HTMLElement>(key) ?? (act && swap[act] ? this.dock.querySelector<HTMLElement>(swap[act].map(a => `[data-act="${a}"]`).join()) : null) ?? this.details.querySelector<HTMLElement>('.title')
     el?.focus({ preventScroll: true })
   }
 
@@ -1669,20 +1875,24 @@ class App implements Ctx {
     if (this.places) {
       $<HTMLButtonElement>('btn-back').disabled = !this.places.canBack(this.view().here ?? null) && this.where().length <= 1
       $<HTMLButtonElement>('btn-forward').disabled = !this.places.canForward
+      backNamed($('btn-back'), this.places.backName)
     }
     // Fit says what it will show: the product the view is in, or everything. Off the map (a phone's grip row, the
     // toolbar) its visible words say so too ("Fit product", "Fit all"), and its accessible name begins with them; in
     // the open sheet's top row, beside the tabs and Map, it keeps to "Fit".
     if (this.world) {
       const fit = $('zoom-fit'), product = !!this.fitTarget(), home = document.documentElement.dataset.zoom
-      const words = home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
+      // On a portfolio read by width it is two deliberately different acts (fitWords): Overview, every product whole, and
+      // from there Read teams, back to the cards at the size they read at.
+      const turn = product || this.where().length > 1 ? null : this.overviewView()
+      const said = turn ? fitWords(this.viewAt(turn)) : null
+      const words = said ? said.words : home === 'bar' || (home === 'sheet' && !sheetState().open) ? (product ? 'Fit product' : 'Fit all') : 'Fit'
       // Never "show" in its name: voice control and getByRole('button', { name: 'Show' }) took it for a notice's Show.
-      const say = `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
+      const say = said ? said.say : `${words}: ${product ? 'the whole product in view' : 'everything in view'}`
       if (fit.textContent !== words) fit.textContent = words
       if (fit.getAttribute('aria-label') !== say) { fit.setAttribute('aria-label', say); fit.title = say }
       // Where it would do nothing (the whole portfolio shown, nothing selected) it is off, as Back is (council R23 O7).
-      const v = this.portfolioView(), now = this.view()
-      ;(fit as HTMLButtonElement).disabled = !product && !now.selected && Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
+      ;(fit as HTMLButtonElement).disabled = !turn && !product && !this.view().selected && this.viewAt(this.portfolioView())
     }
   }
 
@@ -1691,7 +1901,7 @@ class App implements Ctx {
     const path = this.where().join(',')
     if (path !== this.herePath) {
       this.herePath = path
-      this.briefBand.update(this.where().length === 1)
+      this.briefBand.update(this.bandHere())
       const at = this.where(), last = r.data[at.at(-1)!]
       this.teach.placed(at.length - 1)
       if (last?.kind === 'item' && last.quotes.length) this.teach.opened()
@@ -1710,22 +1920,21 @@ class App implements Ctx {
     const here = this.where().at(-1) ?? 0, t = r.tree
     showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
+    this.below.show(this.belowNow())
+    if (this.cam.settled) {
+      const ov = this.where().length === 1 ? this.overviewView() : null, on = !!ov && this.viewAt(ov)
+      if (on !== this.overviewShown) { this.overviewShown = on; this.briefBand.update(this.bandHere()) }
+    }
     const pid = this.productHere()
     this.firstRun.show(pid && !this.deck?.active ? this.backlog.states.get(pid) ?? null : null)
-    if (this.origins.on) this.origins.place(id => this.drawnRect(id), pid, this.cam.w, this.cam.h)
+    this.story.keep(pid)
+    this.itemPage.keep(r.selected > 0 ? r.data[r.selected].id : null)
   }
 
   /** The product the view is in, or null at the portfolio. */
   private productHere(): ProductId | null {
     const p = this.where()[1]
     return p ? this.backlog.data[p]?.productId ?? null : null
-  }
-
-  /** Card `id`'s rect on screen where it is drawn as itself (the card holding it is open), else null. */
-  private drawnRect(id: string): [number, number, number, number] | null {
-    const t = this.renderer.tree, i = t.byId.get(id)
-    if (i == null || i <= 0 || this.renderer.inner(t.parent[i]) <= 0.5) return null
-    return this.renderer.screenRect(i) as [number, number, number, number]
   }
 
   /** The sample refuses every change: nothing in it is saved. Says so, and returns true, for the sample's id. */
@@ -1746,7 +1955,7 @@ class App implements Ctx {
     if (!on) { this.notice('The sample is off the map. Explore a sample meeting brings it back.'); return }
     this.fly(`p:${SAMPLE_ID}`)
     const st = this.model.states.get(SAMPLE_ID)
-    if (st) this.origins.start(st, true)
+    if (st) this.story.open(st, 'sample')
   }
 
   /**
@@ -1866,6 +2075,31 @@ class App implements Ctx {
   }
 
   /**
+   * Where the portfolio is read by width (200%, a phone), its overview: every product whole on the map, as small
+   * named faces (Astra 6.3 review 5, flaw 6 and proposal I: Fit all was off on a home that showed eight of thirteen);
+   * null where the portfolio's fit already shows it whole.
+   */
+  private overviewView(): [number, number, number] | null {
+    // The whole map: the brief stands aside while the overview shows (bandHere), so a 200% overview's cards are 100 px
+    // across with every name, not 70 px under the band with three names left out.
+    return this.grid.byWidth ? portfolioZoom(this.rectOf(0), this.stage(), false) : null
+  }
+
+  /** Whether the view rests on the overview (afterDraw). */
+  private overviewShown = false
+
+  /** Whether the brief's band shows: at the portfolio, unless the view rests on its overview. */
+  private bandHere(): boolean {
+    return this.where().length === 1 && !this.overviewShown
+  }
+
+  /** Whether the view rests on frame `v`: the same zoom, and within 2 px of it. */
+  private viewAt(v: [number, number, number]): boolean {
+    const now = this.view()
+    return Math.abs(Math.log(now.z / v[2])) < 0.01 && Math.hypot(now.x - v[0], now.y - v[1]) * now.z < 2
+  }
+
+  /**
    * Home: the whole portfolio, nothing selected (Fit, Up from a product, the Portfolio crumb). A step up like any other:
    * the current entry moves up with it, Back is spent there and Forward comes down again (Places.climbed); `climb` false
    * where the caller has said so already (goUp).
@@ -1874,6 +2108,56 @@ class App implements Ctx {
     if (climb && this.where().length > 1) this.places.climbed(this.view())
     this.upTo = 0
     this.fitAll(false)
+    this.select(null)
+  }
+
+  /**
+   * A zoom gesture at the portfolio come to rest out past its fit (`fit`, the flat build's zoom) and nearer its overview's
+   * zoom: the view rests on the overview, so a pinch out from a portfolio read by width shows every product.
+   */
+  private outPastFit(fit: number): boolean {
+    const whole = this.overviewView()
+    if (!whole || this.cam.z >= Math.sqrt(whole[2] * fit)) return false
+    this.overview()
+    return true
+  }
+
+  /**
+   * The teams whose cards lie mostly below the map's foot on a 200% portfolio read by width (ui/overview.ts MoreBelow);
+   * none elsewhere. Null while the view moves: the marker keeps what it says until the view rests.
+   */
+  private belowNow(): Below[] | null {
+    const r = this.renderer, t = r.tree
+    if (!t || !this.world || !this.grid.byWidth || this.where().length > 1 || !matchMedia(ZOOMED).matches || inHistory()) return []
+    if (!this.cam.settled) return null
+    const clear = this.stage().clear, foot = clear.length ? Math.max(...clear.map(a => a[1] + a[3])) : this.cam.h
+    const lead = this.briefBand.lead, at = lead ? t.byId.get(lead.target) : undefined, leadP = at != null ? this.chain(at)[1] : -1
+    return t.children[0].flatMap(c => {
+      const [, y, , hh] = r.screenRect(c), pid = r.data[c].productId
+      return y + hh / 2 > foot ? [{ id: r.data[c].id, name: r.mapName(c), mark: Math.max(0, this.backlog.products.findIndex(p => p.id === pid)), lead: c === leadP ? lead!.title : null }] : []
+    })
+  }
+
+  /**
+   * The portfolio read by width moved down so product `id`'s row stands where its first row stands at home, or as far
+   * as its last row stays at the map's foot (ui/overview.ts MoreBelow). The zoom and the place stay.
+   */
+  private showRow(id: string) {
+    const t = this.backlog.tree, i = t.byId.get(id), first = t.children[0][0]
+    if (i == null || first == null) return
+    this.aimAt(0, () => {
+      const [x, y, z] = this.portfolioView(), [, py, , ph] = this.rectOf(0), clear = this.stage().clear
+      const foot = clear.length ? Math.max(...clear.map(a => a[1] + a[3])) : this.cam.h
+      const most = Math.max(y, py + ph - (foot - this.cam.h / 2) / z)
+      return [x, Math.min(y + this.rectOf(i)[1] - this.rectOf(first)[1], most), z]
+    })
+    this.select(null)
+  }
+
+  /** The portfolio's overview (overviewView), nothing selected; the place stays the portfolio. */
+  private overview() {
+    this.upTo = 0
+    this.aimAt(0, () => this.overviewView() ?? this.portfolioView())
     this.select(null)
   }
 
@@ -1918,14 +2202,21 @@ class App implements Ctx {
    * else counts: what is marked `.float` (the first-visit line, #welcome) floats over the top margin and is never part of a fit, so a first
    * visit is fitted as every later one is and its going (at the first touch, wheel or key) moves nothing.
    */
-  private overlays(els = [$('minimap'), $('zoomctl'), this.dock, ...(inHistory() ? this.deck.parts : [])]): Rect[] {
-    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = []
+  private overlays(only?: Element[]): Rect[] {
+    const s = this.stageEl.getBoundingClientRect(), out: Rect[] = [], els = only ?? [$('minimap'), $('zoomctl'), this.dock]
+    const rect = (el: Element): Rect | null => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.left - s.left, r.top - s.top, r.width, r.height] : null }
     for (const el of els) {
       // A sheet or a pane laid over the whole map (ui/layout.ts dockOverMap) is no part of a fit: it hides the map, it
       // does not shrink it, and going back shows the map as it was.
       if (this.dock.contains(el) && dockOverMap()) continue
-      const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0) out.push([r.left - s.left, r.top - s.top, r.width, r.height])
+      const r = rect(el)
+      if (r) out.push(r)
+    }
+    // History's bar and deck are bands across the map or down its side, edge to edge along their length (logic.ts
+    // clearAreas): the bar beside a docked column is no overlay at the map's left.
+    if (!only) for (const el of inHistory() ? this.deck.parts : []) {
+      const r = rect(el)
+      if (r) out.push(r[2] / s.width >= r[3] / s.height ? [0, r[1], s.width, r[3]] : [r[0], 0, r[2], s.height])
     }
     return out
   }
@@ -1974,7 +2265,9 @@ class App implements Ctx {
       const a = (across.length ? across : stage.clear).reduce<Rect | null>((b, r) => (!b || r[3] > b[3] ? r : b), null)
       if (t.nodes[i].cell && a && !matchMedia(PHONE).matches) {
         const m = Math.min(24, a[2] * 0.04), kids = readingOrder(t.children[i].map(c => { const [x, y, w, hh] = this.rectOf(c); return { i: c, x, y, w, h: hh } }))
-        const zc = shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8)
+        // Nor is its band ever over COLUMN_BAND_MAX_PX deep: its words stop growing at their cap, so across the map a column
+        // of one epic drew a 202 px band round a 24 px name, then 117 px of nothing over the epic (Astra 6.3 review 5, flaw 8).
+        const zc = Math.min(shortColumnZoom(z, card, kids.map(k => this.rectOf(k.i)), a[3] - m - 8), COLUMN_BAND_MAX_PX / (headerShare(t, i) * card[3]))
         if (zc < z) return { node: i, view: band([card[0] + (stage.w / 2 - a[0] - m) / zc, card[1] + (stage.h / 2 - a[1] - m) / zc, zc]) }
       }
       return { node: i, view: t.nodes[i].kind === 'product' ? v : band(v) }
@@ -3015,7 +3308,7 @@ class App implements Ctx {
     const tall = this.renderer.tallAt(sx, sy)
     const line = this.chain(tall > 0 ? tall : ceilingCard({ rect: i => this.rectOf(i), children: i => t.children[i] }, ax, ay)), P = line[1] ?? 0
     const fr = builds.flat.world.rect, fit = portfolioZoom([fr[0], fr[1], fr[2], fr[3]], stage, this.grid.byWidth)[2]
-    if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; this.fitAll(false); return true }
+    if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; if (!this.outPastFit(fit)) this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
     const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
     // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
@@ -3051,6 +3344,7 @@ class App implements Ctx {
     const k = this.zoomPlace.indexOf(to.node), innerId = k >= 0 && k + 1 < this.zoomPlace.length ? this.backlog.data[this.zoomPlace[k + 1]].id : null
     const back = (node: number) => (innerId ? this.leftView(node, this.backlog.tree.byId.get(innerId) ?? -1) : null)
     if (to.node === 0) {
+      if (!inside && this.outPastFit(fit)) return true
       // The portfolio as the view left it; else, read by width (a dozen products two across), keeping the gesture's spot at its fit's zoom and x.
       this.ensureFor(0)
       const wy = this.cam.toWorld(sx, sy)[1]
@@ -3448,7 +3742,12 @@ class App implements Ctx {
    * becomes the current entry instead of adding one after it, so the next Back climbs on from it, never down again to
    * where it began (wheel into Sync: Back flipped This week and Sync for ever); Back is spent at the portfolio.
    */
-  private goBack() { if (!this.places.back(this.view().here ?? null)) this.goUp() }
+  private goBack() {
+    if (this.places.back(this.view().here ?? null)) return
+    // Over the reader (Back stays in reach over it), Back with no entry to return to is a return from reading.
+    if (!this.reader.hidden) this.closeReader()
+    else this.goUp()
+  }
 
   /** Where the last step up is flying to, while it flies: a press during the flight steps up from there. */
   private upTo: number | null = null
@@ -3495,7 +3794,8 @@ class App implements Ctx {
 
   /** Fit: the whole product the view is in, then the whole portfolio; a step up, as Escape's (Places.climbed). */
   private fit() {
-    const p = this.fitTarget()
+    const p = this.fitTarget(), whole = this.where().length > 1 ? null : this.overviewView()
+    if (!p && whole && !this.viewAt(whole)) { this.overview(); return }
     if (!p) { this.home(); return }
     if (this.where().at(-1) !== p.node) this.places.climbed(this.view())
     this.flyToPlace(p.node, this.upAim(p.node), false)
@@ -3548,7 +3848,8 @@ class App implements Ctx {
       // The route Follow blockers laid out goes, the view returning to where it was opened; then what is kept lit, each
       // before the selection or the place.
       else if (closeFollow()) { /* exited */ }
-      // What opens up? goes; the map under it never moved.
+      // Mark done anyway… asking in What opens up? is answered Keep waiting first; then What opens up? goes, the map under it never moved.
+      else if (opensCancelAsk()) { /* the verdict again */ }
       else if (closeOpens()) { /* put away */ }
       else if (litNow()) this.light(null)
       else if (typing) (t as HTMLElement).blur()
@@ -3568,10 +3869,11 @@ class App implements Ctx {
     // has none: with focus still on the Horizon control just used to move a card, they undo and redo that move.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') && (!typing || t?.tagName === 'SELECT')) { e.preventDefault(); this.undoKey(e.shiftKey); return }
     if (typing) return
-    // W brings the selected item's decision trail forward in Details (why). On a control too, as long as it is not a text field.
+    // W opens the selected item's page (why), and puts it away again. On a control too, as long as it is not a text field.
     if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault()
       if (e.repeat) return
+      if (this.itemPage.on) { this.itemPage.close(); return }
       const id = this.whyTarget()
       if (id) this.why(id)
       return

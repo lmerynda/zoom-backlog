@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Change, Item, ProductState } from '../../src/core/types.ts'
 import { Deps, linkRecord } from '../../src/core/deps.ts'
 import { opensOf } from '../../src/core/opens.ts'
+import { finishing } from '../../src/core/finish.ts'
+import { overrideWords } from '../../src/ui/finish.ts'
 import { fateWords, opensWords, whyWords } from '../../src/ui/opens.ts'
 
 const item = (pid: string, id: string, f: Partial<Item> = {}): Item => ({
@@ -29,35 +31,35 @@ const of = (states: ProductState[], pid: string, id: string) => { const deps = n
 
 describe('the verdict', () => {
   it('forecasts the immediate release by team, then names the commitment that still waits and the later work', () => {
-    expect(opensWords(of(atlas(), 'wh', 'design'))).toBe('Finishing Design slotting makes three commitments ready at once, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API. '
-      + 'Harden cycle counts for APAC still waits on Automate pick lists. 1 later item further on waits too.')
+    expect(opensWords(of(atlas(), 'wh', 'design'))).toBe('If Design slotting is finished, three commitments would become ready, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API. '
+      + 'Harden cycle counts for APAC still waits on Automate pick lists. 1 later roadmap item further on waits too.')
   })
   it('says what is, once the item is done, with the same numbers', () => {
-    expect(opensWords(of(atlas({ status: 'done' }), 'wh', 'design'))).toBe('Design slotting is done. Three commitments can start now, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API. '
-      + 'Harden cycle counts for APAC still waits on Automate pick lists. 1 later item further on waits too.')
+    expect(opensWords(of(atlas({ status: 'done' }), 'wh', 'design'))).toBe('Design slotting is done. Three commitments are ready now, in Atlas Warehouse Ops, Atlas Mobile and Atlas Partner API. '
+      + 'Harden cycle counts for APAC still waits on Automate pick lists. 1 later roadmap item further on waits too.')
   })
-  it('says an item that waits cannot be finished yet, and that nothing is ready at once when another prerequisite stays', () => {
+  it('names an item’s open prerequisites as what normally comes first, never "cannot be finished", and that nothing is ready at once when another prerequisite stays', () => {
     const states = atlas()
     states[2].items.push(item('api', 'replay', { title: 'Replay webhooks', horizon: '2027-Q1', blockedBy: ['hooks', 'rest'] }))
-    expect(opensWords(of(states, 'api', 'rest'))).toBe('Finishing Design REST v2 makes nothing ready at once. 1 later item further on waits too.')
-    expect(opensWords(of(states, 'api', 'hooks'))).toBe('Pilot webhooks cannot be finished yet: it waits on Design slotting (Atlas Warehouse Ops). Once it is, nothing is ready at once. 1 later item further on waits too.')
+    expect(opensWords(of(states, 'api', 'rest'))).toBe('If Design REST v2 is finished, nothing would become ready yet. 1 later roadmap item further on waits too.')
+    expect(opensWords(of(states, 'api', 'hooks'))).toBe('One prerequisite is still open. Design slotting (Atlas Warehouse Ops) normally comes first. If Pilot webhooks is finished then, nothing would become ready yet. 1 later roadmap item further on waits too.')
   })
 })
 
 describe('each item', () => {
   it('stands ready if finished, ready now once done, or still waiting on what it names', () => {
     const o = of(atlas(), 'wh', 'design')
-    expect(o.after.map(s => fateWords(o, s))).toEqual(['Ready if finished', 'Ready if finished', 'Ready if finished', 'Still waits on Automate pick lists', 'Still waits on Harden cycle counts for APAC'])
+    expect(o.after.map(s => fateWords(o, s))).toEqual(['Would become ready', 'Would become ready', 'Would become ready', 'Still waits on Automate pick lists', 'Still waits on Harden cycle counts for APAC'])
     const d = of(atlas({ status: 'done' }), 'wh', 'design')
     expect(d.ready.map(s => fateWords(d, s))).toEqual(['Ready now', 'Ready now', 'Ready now'])
   })
   it('says why it must still wait, down to the work that releases it', () => {
     const o = of(atlas(), 'wh', 'design')
     const count = o.waiting.find(s => s.dep.it.id === 'count')!
-    expect(whyWords(o, count)).toBe('Harden cycle counts for APAC still waits on Automate pick lists, which is ready the moment Design slotting is finished.')
+    expect(whyWords(o, count)).toBe('Harden cycle counts for APAC still waits on Automate pick lists, which would become ready the moment Design slotting is finished.')
     const later = o.waiting.find(s => s.dep.it.id === 'later')!
     expect(whyWords(o, later)).toBe('Roll out dock scheduling still waits on Harden cycle counts for APAC, which itself still waits on Automate pick lists.')
-    expect(whyWords(o, o.ready[1])).toBe('Automate push permissions waits only on Design slotting: it can start the moment Design slotting is done.')
+    expect(whyWords(o, o.ready[1])).toBe('Automate push permissions waits only on Design slotting: it would become ready the moment Design slotting is done.')
   })
 })
 
@@ -71,5 +73,34 @@ describe('the link as recorded', () => {
     expect(linkRecord(created, 'pick', 'design')?.reason).toBe('Q1 2027 from the offsite')
     made.changes[1].undoneBy = 3
     expect(linkRecord(made, 'push', 'wh/design')).toBeNull()
+  })
+})
+
+describe('the override question, one wording wherever it is asked', () => {
+  const held = (states: ProductState[], pid: string, id: string) => {
+    const deps = new Deps(states), d = deps.find(pid, id)!, f = finishing(deps, d)
+    if (f.kind !== 'held') throw new Error(`${id} is ${f.kind}`)
+    return overrideWords(d, f)
+  }
+  it('says how many prerequisites are open, which come first, that finished work can be recorded, and what recording does', () => {
+    const states = atlas()
+    states[2].items.push(item('api', 'replay', { title: 'Replay webhooks', horizon: '2027-Q1', blockedBy: ['hooks'] }))
+    expect(held(states, 'api', 'hooks')).toEqual({
+      head: 'One prerequisite is still open.',
+      body: 'Design slotting (Atlas Warehouse Ops) normally comes first. If the work is already complete, you can record it now.',
+      then: 'If you record it, Replay webhooks would become ready. The change log keeps it as an exception, and Undo reverses it.',
+    })
+  })
+  it('counts two or more open prerequisites in words, and says when recording releases nothing', () => {
+    const states = atlas()
+    states[2].items.push(item('api', 'replay', { title: 'Replay webhooks', horizon: '2027-Q1', blockedBy: ['hooks', 'rest'] }))
+    const w = held(states, 'api', 'replay')
+    expect(w.head).toBe('Two prerequisites are still open.')
+    expect(w.body).toBe('Pilot webhooks and Design REST v2 normally come first. If the work is already complete, you can record it now.')
+    expect(w.then).toBe('If you record it, nothing else would become ready yet. The change log keeps it as an exception, and Undo reverses it.')
+  })
+  it('the forecast’s verdict says the same about the prerequisites as the question', () => {
+    const states = atlas()
+    expect(opensWords(of(states, 'api', 'hooks')).startsWith(`${held(states, 'api', 'hooks').head} Design slotting (Atlas Warehouse Ops) normally comes first.`)).toBe(true)
   })
 })
