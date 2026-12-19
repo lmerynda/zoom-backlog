@@ -14,6 +14,7 @@ const KIND_WORDS = { transcript: 'Transcript', notes: 'Notes', document: 'Docume
 
 export function Details({ state, server }: { state: ProductState; server: string }) {
   const { params } = usePlace()
+  const { status } = useBacklog()
   const { back, close } = useDialogWays()
   const chat = useAgentChat()
   const source = state.sources.find((one) => one.id === params.get('source'))
@@ -44,8 +45,8 @@ export function Details({ state, server }: { state: ProductState; server: string
       }
       footer={item && (
         <div className="flex flex-wrap justify-end gap-2">
-          {map && <Btn onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open on the map</Btn>}
-          <Btn onClick={() => void chat.open(itemChat(server, state.product, item))}><Sparkles size={14} /> Ask the agent about it</Btn>
+          {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open on the map</Btn>}
+          <Btn disabled={!status?.online} onClick={() => void chat.open(itemChat(server, state.product, item))}><Sparkles size={14} /> Ask the agent about it</Btn>
         </div>
       )}
     >

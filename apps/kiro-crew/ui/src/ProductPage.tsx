@@ -45,7 +45,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         subtitle={missing ? undefined : state.data?.product.vision}
         actions={state.data && !missing ? (
           <>
-            {map && <Btn onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open the map</Btn>}
+            {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open the map</Btn>}
             <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>
             <Btn primary disabled={!status?.online && !atWork} onClick={() => groom(state.data as ProductState)}>
               {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
