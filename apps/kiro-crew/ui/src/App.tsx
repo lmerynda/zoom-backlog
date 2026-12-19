@@ -21,7 +21,9 @@ export default function ZoomBacklog() {
   const [open, setOpen] = useState<string | null>(null)
   const config = useLoad<Config>(`${API}/config`, generation)
   const configured = Boolean(config.data?.backlog_url)
-  const current: View = view ?? (config.data && !configured ? 'settings' : 'products')
+  // With no address saved the page opens on Settings and stays there: a later read, failed or not, never closes it.
+  if (view === null && config.data && !configured) setView('settings')
+  const current: View = view ?? 'products'
 
   // The groomer may change the backlog while the page is open: re-read while it is on screen.
   useEffect(() => {

@@ -86,3 +86,38 @@ test('a first address, typed before any is saved, outlives the refreshes', async
   await pass(30_000)
   expect(field().value).toBe('http://127.0.0.1:52')
 })
+
+test('a first address outlives a refresh that fails, and the one after it', async () => {
+  saved = null
+  await act(async () => root.render(<ZoomBacklog />))
+  await type('http://127.0.0.1:52')
+  const answer = server.answer
+  server.answer = async () => {
+    throw new Error('gateway restarting')
+  }
+  await pass(30_000)
+  expect(document.querySelector('[role=alert]')!.textContent).toBe('gateway restarting')
+  expect(field()?.value).toBe('http://127.0.0.1:52')
+  server.answer = answer
+  await pass(30_000)
+  expect(document.querySelector('[role=alert]')).toBe(null)
+  expect(field()?.value).toBe('http://127.0.0.1:52')
+})
+
+test('a first address being typed stays open when one is saved from elsewhere', async () => {
+  saved = null
+  await act(async () => root.render(<ZoomBacklog />))
+  await type('http://127.0.0.1:52')
+  saved = SAVED
+  await pass(30_000)
+  expect(field()?.value).toBe('http://127.0.0.1:52')
+})
+
+test('a fresh install opens on Settings, and on the products once the address is saved', async () => {
+  saved = null
+  await act(async () => root.render(<ZoomBacklog />))
+  await type('http://127.0.0.1:5290')
+  await press('Save')
+  expect(field()).toBe(null)
+  expect(document.body.textContent).toContain('No products yet')
+})
