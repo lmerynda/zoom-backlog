@@ -2,9 +2,9 @@
  * One product: its plans, its backlog by horizon (epics with their items, in
  * rank order), its sources and its recent changes.
  */
-import { Badge, Btn, Card, CardTitle } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, Card, CardTitle, ErrorNotice } from '@kirocrew/app-sdk/ui'
 import { useState } from 'react'
-import { ErrorLine, Goal, Muted } from './parts'
+import { Goal, Muted } from './parts'
 import { API, Horizon, Item, ProductState, ago, horizonLabel, horizonOrder, plural, useLoad } from './data'
 
 const RECENT_CHANGES = 12
@@ -20,7 +20,7 @@ export function ProductView({ id, generation, onBack, onGroom }: { id: string; g
         <Btn onClick={onGroom}>Groom with the agent</Btn>
         <Btn onClick={() => setClosed((value) => !value)}>{closed ? 'Hide done and dropped' : 'Show done and dropped'}</Btn>
       </div>
-      {state.error && <ErrorLine text={state.error.text} />}
+      <ErrorNotice message={state.error?.text} className="mb-4" />
       {!state.data && !state.error && <Muted>Loading {id}…</Muted>}
       {state.data && <Backlog state={state.data} closed={closed} />}
     </>

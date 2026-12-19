@@ -135,11 +135,20 @@ def upstream_get(base: str, path: str) -> object:
         raise ApiError(502, "upstream_error", f"{base} answered {error.code}: {reason or error.reason}") from None
     except (urllib.error.URLError, OSError) as error:
         cause = getattr(error, "reason", error)
-        raise ApiError(502, "upstream_unreachable", f"cannot reach {base}: {cause}") from None
+        raise ApiError(502, "upstream_unreachable", _unreachable_text(base, cause)) from None
     try:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ApiError(502, "upstream_error", f"{base} did not answer with JSON: is it a Zoom Backlog server?") from None
+
+
+def _unreachable_text(base: str, cause: object) -> str:
+    """Why nothing came back from ``base``, in words for the person reading the page."""
+    if isinstance(cause, ConnectionRefusedError):
+        return f"The Zoom Backlog server is not running at {base}. Start it, then press Refresh."
+    if isinstance(cause, TimeoutError):
+        return f"The Zoom Backlog server at {base} did not answer in time. Press Refresh to try again."
+    return f"The Zoom Backlog server at {base} cannot be reached. Check its address in Settings."
 
 
 def _error_reason(raw: bytes) -> str:

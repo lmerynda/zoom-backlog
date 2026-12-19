@@ -4,10 +4,10 @@
  * changes. It only reads; the "groom" buttons hand the work to the backlog agent.
  */
 import { useAppApi, useAppInfo, useChatLauncher } from '@kirocrew/app-sdk'
-import { Badge, Btn, Card, CardTitle, Input, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, Card, CardTitle, ErrorNotice, Input, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
 import { useEffect, useState } from 'react'
 import { AGENT, API, Config, ProductSummary, ago, errorText, plural, useLoad } from './data'
-import { ErrorLine, Goal, Muted } from './parts'
+import { Goal, Muted } from './parts'
 import { ProductView } from './Product'
 
 type View = 'products' | 'settings'
@@ -61,7 +61,7 @@ export default function ZoomBacklog() {
             wrap
           />
         </div>
-        {config.error && <ErrorLine text={config.error.text} />}
+        <ErrorNotice message={config.error?.text} className="mb-4" />
         {current === 'settings' && (
           <Settings
             config={config.data}
@@ -86,7 +86,7 @@ const groomMessage = (id: string) => `Groom the backlog of product ${id}.`
 
 function Products({ generation, onOpen, onGroom }: { generation: number; onOpen: (id: string) => void; onGroom: (id: string) => void }) {
   const products = useLoad<ProductSummary[]>(`${API}/products`, generation)
-  if (products.error) return <ErrorLine text={products.error.text} />
+  if (products.error) return <ErrorNotice message={products.error.text} />
   if (!products.data) return <Muted>Loading products…</Muted>
   if (products.data.length === 0) {
     return (
@@ -163,7 +163,7 @@ function Settings({ config, onSaved }: { config: Config | null; onSaved: () => v
           it from here; it is stored with the installed app, not in its source.
         </Muted>
       </label>
-      {error && <div className="mt-3"><ErrorLine text={error} /></div>}
+      <ErrorNotice message={error} className="mt-3" />
       <div className="mt-4">
         <Btn primary disabled={saving || !url.trim()} onClick={save}>{saving ? 'Saving…' : 'Save'}</Btn>
       </div>

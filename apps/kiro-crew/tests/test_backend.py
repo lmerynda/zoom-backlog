@@ -318,11 +318,29 @@ class BackendTest(unittest.TestCase):
         self.backend.signed("POST", "/api/products", {"name": "Sneaky", "vision": "No."})
         self.assertEqual(self.backlog.call("GET", "/api/products"), before)
 
-    def test_an_unreachable_server_is_named_in_a_502(self) -> None:
-        self.configure(f"http://127.0.0.1:{free_port()}")
-        status, reply = self.backend.signed("GET", "/api/products")
-        self.assertEqual((status, reply["code"]), (502, "upstream_unreachable"))
-        self.assertIn("cannot reach http://127.0.0.1:", reply["error"])
+    def test_a_stopped_server_is_said_in_plain_words(self) -> None:
+        url = f"http://127.0.0.1:{free_port()}"
+        self.configure(url)
+        self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
+            "code": "upstream_unreachable",
+            "error": f"The Zoom Backlog server is not running at {url}. Start it, then press Refresh.",
+        }))
+
+    def test_an_address_that_names_no_machine_points_to_settings(self) -> None:
+        self.configure("http://no-such-host.invalid:5190")
+        self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
+            "code": "upstream_unreachable",
+            "error": "The Zoom Backlog server at http://no-such-host.invalid:5190 cannot be reached. Check its address in Settings.",
+        }))
+
+    def test_a_server_that_never_answers_is_said_to_be_late(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as silent:  # accepts the connection, sends nothing
+            url = f"http://127.0.0.1:{silent.getsockname()[1]}"
+            self.configure(url)
+            self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
+                "code": "upstream_unreachable",
+                "error": f"The Zoom Backlog server at {url} did not answer in time. Press Refresh to try again.",
+            }))
 
     def test_a_server_that_is_not_zoom_backlog_is_a_502(self) -> None:
         # This app backend answers /api/products unsigned with a 401: not a Zoom Backlog server.

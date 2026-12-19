@@ -1,13 +1,5 @@
 /** Small pieces shared by the page's views. */
 
-export function ErrorLine({ text }: { text: string }) {
-  return (
-    <div role="alert" className="text-sm mb-4" style={{ color: 'var(--danger-fg, #c0392b)' }}>
-      {text}
-    </div>
-  )
-}
-
 export function Muted({ children }: { children: React.ReactNode }) {
   return <span className="text-sm text-muted">{children}</span>
 }
