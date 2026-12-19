@@ -128,11 +128,11 @@ function Products({ generation, onOpen, onGroom }: { generation: number; onOpen:
 
 function Settings({ config, onSaved }: { config: Config | null; onSaved: () => void }) {
   const api = useAppApi()
-  const [url, setUrl] = useState('')
+  // What the user typed, null until they edit: the page's refreshes move the saved address, never this.
+  const [draft, setDraft] = useState<string | null>(null)
+  const url = draft ?? config?.backlog_url ?? ''
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => setUrl(config?.backlog_url ?? ''), [config])
 
   const save = async () => {
     setSaving(true)
@@ -154,7 +154,7 @@ function Settings({ config, onSaved }: { config: Config | null; onSaved: () => v
         <span className="text-muted">Zoom Backlog server URL</span>
         <Input
           value={url}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setUrl(event.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDraft(event.target.value)}
           placeholder="http://127.0.0.1:5190"
           aria-label="Zoom Backlog server URL"
         />

@@ -62,3 +62,9 @@ Stdlib only; from the repository root:
 ```bash
 python -m unittest discover -s apps/kiro-crew/tests
 ```
+
+`ui/test` mounts the real page in jsdom, with plain stand-ins for the kit that exists only inside the dashboard:
+
+```bash
+cd apps/kiro-crew/ui && npm ci && npm test
+```
