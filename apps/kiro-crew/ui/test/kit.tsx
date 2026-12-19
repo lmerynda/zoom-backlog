@@ -1,18 +1,42 @@
 /** Stands in for the kit's components (`@kirocrew/app-sdk/ui`): the same props on plain elements. */
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 
 type Box = { children?: ReactNode }
 export const Badge = ({ children }: Box) => <span>{children}</span>
 export const Card = ({ children }: Box) => <section>{children}</section>
-export const CardTitle = ({ children }: Box) => <h2>{children}</h2>
-export const Btn = ({ children, onClick, disabled }: Box & { onClick?: () => void; disabled?: boolean }) => (
-  <button onClick={onClick} disabled={disabled}>{children}</button>
+export const Btn = ({ primary: _, busy, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; busy?: boolean }) => (
+  <button aria-busy={busy} {...rest} />
 )
 export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} />
-export const ErrorNotice = ({ message }: { message?: string | null }) => (message ? <div role="alert">{message}</div> : null)
-export const PageHeader = ({ title, subtitle, actions }: { title: string; subtitle: string; actions: ReactNode }) => (
+export const SearchInput = Input
+export const Skeleton = () => <div data-testid="skeleton" />
+export const ContentSkeleton = Skeleton
+export const EmptyState = ({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) => (
+  <div data-testid="empty"><b>{title}</b><p>{subtitle}</p>{action}</div>
+)
+export const ErrorNotice = ({ title, message, actions }: { title?: string; message?: string | null; actions?: ReactNode }) =>
+  message ? <div role="alert"><b>{title}</b> {message} {actions}</div> : null
+export const PageHeader = ({ title, subtitle, actions }: { title: ReactNode; subtitle?: string; actions?: ReactNode }) => (
   <header><h1>{title}</h1><p>{subtitle}</p>{actions}</header>
 )
 export const SegmentedControl = ({ segments, onChange }: { segments: { key: string; label: string }[]; onChange: (key: string) => void }) => (
   <nav>{segments.map(({ key, label }) => <button key={key} onClick={() => onChange(key)}>{label}</button>)}</nav>
+)
+export const Select = ({ options, optionLabels, value, onChange, clearLabel, ...rest }: {
+  options: string[]; optionLabels?: string[]; value: string; onChange: (value: string) => void; clearLabel?: string; 'aria-label'?: string
+}) => (
+  <select value={value} onChange={(event) => onChange(event.target.value)} {...rest}>
+    {clearLabel && <option value="">{clearLabel}</option>}
+    {options.map((option, at) => <option key={option} value={option}>{optionLabels?.[at] ?? option}</option>)}
+  </select>
+)
+export const Modal = ({ title, children, footer, onClose }: Box & { title: ReactNode; footer?: ReactNode; onClose: () => void }) => (
+  <div role="dialog"><h2>{title}</h2><button onClick={onClose}>Close</button>{children}{footer}</div>
+)
+export const SettingsSection = ({ title, children }: Box & { title: string }) => <section><h3>{title}</h3>{children}</section>
+export const SettingsCard = ({ children }: Box) => <div>{children}</div>
+export const SettingsInput = ({ label, value, onChange, description: _, ...rest }: {
+  label: string; value: string; onChange: (value: string) => void; description?: string
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'>) => (
+  <input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} {...rest} />
 )

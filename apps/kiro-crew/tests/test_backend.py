@@ -26,6 +26,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[3]
@@ -121,8 +122,9 @@ class ZoomBacklog:
 class Backend:
     """The app backend, started from a copy of the app the way Kiro Crew starts it."""
 
-    def __init__(self, folder: Path):
-        self.root = folder / "installed-app"
+    def __init__(self, folder: Path, gateway: dict[str, str]):
+        self.gateway = gateway
+        self.root = folder / "apps" / "zoom-backlog"
         shutil.copytree(APP_SOURCE / "backend", self.root / "backend")
         shutil.copy(APP_SOURCE / "app.json", self.root / "app.json")
         self.port = free_port()
@@ -138,6 +140,7 @@ class Backend:
             "PORT": str(self.port),
             "KIROCREW_APP_NAME": "zoom-backlog",
             "KIROCREW_PROXY_SECRET": SECRET,
+            **self.gateway,
         }
         self.process = subprocess.Popen(
             [sys.executable, str(self.root / "backend" / "server.py")], cwd=self.root, env=environment,
@@ -153,13 +156,58 @@ class Backend:
         return http(method, self.base + target, body if payload is not None else None, headers)
 
 
+class Gateway:
+    """Kiro Crew's side of the bell: exchanges the app's secret for a token and keeps what is pushed."""
+
+    def __init__(self):
+        notes = self.notes = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                answer = {}
+                if self.path == "/api/apps/zoom-backlog/token" and self.headers["X-App-Secret"] == SECRET:
+                    answer = {"token": "a-token", "expires_in": 300}
+                elif self.path == "/api/notifications/push" and self.headers["Cookie"].endswith("=a-token"):
+                    notes.append(body)
+                else:
+                    raise AssertionError(f"unexpected call {self.path}")
+                raw = json.dumps(answer).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *args) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        self.environment = {
+            "KIROCREW_GATEWAY_ORIGIN": origin,
+            "KIROCREW_GATEWAY_ORIGIN_PROOF": hmac.new(SECRET.encode(), origin.encode(), hashlib.sha256).hexdigest(),
+        }
+
+    def wait_for(self, count: int) -> None:
+        deadline = time.monotonic() + 20
+        while len(self.notes) < count:
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{len(self.notes)} of {count} notes came")
+            time.sleep(0.1)
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
 class BackendTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = Path(tempfile.mkdtemp(prefix="zb-crew-"))
         cls.backlog = ZoomBacklog(cls.folder)
         cls.backlog.start()
-        cls.backend = Backend(cls.folder)
+        cls.backend = Backend(cls.folder, {})
         cls.backend.start()
         cls.product = cls.seed()
 
@@ -188,7 +236,7 @@ class BackendTest(unittest.TestCase):
             "actor": "groomer", "runId": "run-1", "reason": "agreed in the kick-off",
             "ops": [
                 {"op": "item.create", "item": {**item, "id": "it-epic01", "kind": "epic", "parentId": None, "title": "Trading"}},
-                {"op": "item.create", "item": {**item, "id": "it-board1", "parentId": "it-epic01"}},
+                {"op": "item.create", "item": {**item, "id": "it-board1", "parentId": "it-epic01", "blockedBy": ["it-epic01"]}},
                 {"op": "plan.set", "before": None, "after": {
                     "horizon": "week", "goal": "Ship the price board.", "from": "2026-12-01", "to": "2026-12-07",
                     "evidence": evidence,
@@ -208,7 +256,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(http("GET", self.backend.base + "/health"), (200, {"status": "ok", "app": "zoom-backlog"}))
 
     def test_every_api_request_needs_a_valid_signature(self) -> None:
-        target = "/api/config"
+        target = "/api/status"
         # Built when sent, so a slow run cannot drift a timestamp across the 60 s edge.
         refused = {
             "no header": lambda: {},
@@ -248,8 +296,8 @@ class BackendTest(unittest.TestCase):
         status, _ = http("GET", self.backend.base + target, None, {"X-KiroCrew-Proxy": sign("GET", "/api/products")})
         self.assertEqual(status, 401)
 
-    def test_a_body_over_64_kib_is_refused_before_anything_else(self) -> None:
-        body = b"x" * (64 * 1024 + 1)
+    def test_a_body_over_8_mb_is_refused_before_anything_else(self) -> None:
+        body = b"x" * (8 * 1024 * 1024 + 1)
         status, reply = http("PUT", self.backend.base + "/api/config", body, {"Content-Type": "application/json"})
         self.assertEqual((status, reply["code"]), (413, "body_too_large"))
 
@@ -270,7 +318,8 @@ class BackendTest(unittest.TestCase):
 
     def test_settings_are_saved_as_an_origin_in_data_config_json(self) -> None:
         self.configure(f" HTTP://127.0.0.1:{self.backlog.port}/ ".replace("HTTP", "http"))
-        self.assertEqual(self.backend.signed("GET", "/api/config"), (200, {"backlog_url": self.backlog.url}))
+        status, reply = self.backend.signed("GET", "/api/status")
+        self.assertEqual((status, reply["backlog_url"], reply["online"], reply["error"], reply["products"]), (200, self.backlog.url, True, None, len(self.backlog.call("GET", "/api/products"))))
         stored = json.loads((self.backend.root / "data" / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(stored, {"backlog_url": self.backlog.url})
 
@@ -289,7 +338,10 @@ class BackendTest(unittest.TestCase):
         self.configure(self.backlog.url)
         status, state = self.backend.signed("GET", f"/api/products/{self.product}")
         self.assertEqual(status, 200)
-        self.assertEqual(state, self.backlog.call("GET", f"/api/products/{self.product}"))
+        own = self.backlog.call("GET", f"/api/products/{self.product}")
+        self.assertEqual({**state, "changes": None}, {**own, "changes": None})
+        self.assertEqual([change["reason"] for change in state["changes"]], [change["reason"] for change in own["changes"]])
+        self.assertNotIn("lines", state["changes"][0]["ops"][0]["source"])
         self.assertEqual([item["id"] for item in state["items"]], ["it-epic01", "it-board1"])
         self.assertEqual(state["plans"]["week"]["goal"], "Ship the price board.")
 
@@ -306,48 +358,189 @@ class BackendTest(unittest.TestCase):
         status, reply = self.backend.signed("GET", f"/api/products/{self.product}/sources/src-none")
         self.assertEqual((status, reply["error"]), (404, "unknown source src-none"))
 
-    def test_the_page_only_reads(self) -> None:
+    def test_items_of_every_product_come_in_one_list_with_blockers_named_in_full(self) -> None:
         self.configure(self.backlog.url)
-        for method, target in [("POST", "/api/products"), ("DELETE", f"/api/products/{self.product}"),
-                               ("PUT", "/api/config/extra"), ("GET", "/api/products/x/changes"),
-                               ("GET", "/api/events"), ("GET", "/elsewhere")]:
-            with self.subTest(f"{method} {target}"):
-                status, _ = self.backend.signed(method, target, {} if method != "GET" else None)
-                self.assertIn(status, (404, 405))
+        status, items = self.backend.signed("GET", "/api/items")
+        self.assertEqual(status, 200)
+        board = next(item for item in items if item["id"] == "it-board1")
+        self.assertEqual((board["productId"], board["parentId"], board["horizon"]), (self.product, "it-epic01", "week"))
+        self.assertEqual(board["blockedBy"], [f"{self.product}/it-epic01"])
+
+    # ── What a person may change ────────────────────────────────────────────
+
+    def another_product(self, name: str) -> str:
+        self.configure(self.backlog.url)
+        product = self.backlog.call("POST", "/api/products", {"name": name, "vision": "For one test."})["id"]
+        self.addCleanup(shutil.rmtree, self.backlog.data / product, True)
+        return product
+
+    def test_notes_are_added_as_a_source_word_for_word(self) -> None:
+        product = self.another_product("Notes")
+        text = f"{POLISH}\r\n\r\n--x\r\nContent-Disposition: form-data; name=\"kind\"\r\n"
+        status, reply = self.backend.signed("POST", f"/api/products/{product}/sources", {
+            "kind": "notes", "title": f"{POLISH} \"one\"", "occurredOn": "2026-12-18", "text": text, "ending": ".txt"})
+        self.assertEqual(status, 200, reply)
+        source = self.backlog.call("GET", f"/api/products/{product}/sources/{reply['id']}")
+        self.assertEqual((source["kind"], source["title"], source["occurredOn"]), ("notes", f"{POLISH} \"one\"", "2026-12-18"))
+        self.assertEqual(source["lines"], [POLISH, "", "--x", 'Content-Disposition: form-data; name="kind"'])
+        state = self.backend.signed("GET", f"/api/products/{product}")[1]
+        self.assertEqual([(s["id"], s["groomed"]) for s in state["sources"]], [(reply["id"], False)])
+        self.assertEqual(state["changes"][-1]["actor"], "user")
+
+    def test_captions_lose_their_timestamps(self) -> None:
+        product = self.another_product("Captions")
+        text = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\n<v Ada>We ship on Friday.\n"
+        for ending, lines in ((".vtt", ["Ada: We ship on Friday."]), (".txt", text.rstrip("\n").split("\n"))):
+            with self.subTest(ending):
+                _, reply = self.backend.signed("POST", f"/api/products/{product}/sources", {
+                    "kind": "transcript", "title": "Call", "occurredOn": "2026-12-18", "text": text, "ending": ending})
+                self.assertEqual(self.backlog.call("GET", f"/api/products/{product}/sources/{reply['id']}")["lines"], lines)
+
+    def test_bad_material_is_refused_with_the_reason(self) -> None:
+        self.configure(self.backlog.url)
+        good = {"kind": "notes", "title": "T", "occurredOn": "2026-12-18", "text": "x", "ending": ".txt"}
+        target = f"/api/products/{self.product}/sources"
+        refused = {
+            "no text": ({**good, "text": " \n"}, "text must be a non-empty string"),
+            "a title that is a number": ({**good, "title": 7}, "title must be a non-empty string"),
+            "another ending": ({**good, "ending": ".docx"}, "ending must be one of .txt, .md, .vtt, .srt"),
+            "an impossible date": ({**good, "occurredOn": "2026-02-30"}, "occurredOn"),
+            "an unknown kind": ({**good, "kind": "rumour"}, "kind must be one of"),
+        }
+        before = self.backlog.call("GET", f"/api/products/{self.product}")["sources"]
+        for name, (body, reason) in refused.items():
+            with self.subTest(name):
+                status, reply = self.backend.signed("POST", target, body)
+                self.assertEqual(status, 422)
+                self.assertIn(reason, reply["error"])
+        # Large enough that the server's refusal would overtake the upload.
+        status, reply = self.backend.signed("POST", "/api/products/nowhere/sources", {**good, "text": "x" * 4_000_000})
+        self.assertEqual((status, reply["code"]), (404, "not_found"))
+        self.assertEqual(self.backlog.call("GET", f"/api/products/{self.product}")["sources"], before)
+
+    def test_a_change_is_undone_once_and_the_undo_can_be_undone(self) -> None:
+        product = self.another_product("Undo")
+        item = {"id": "it-aaaaaa", "productId": product, "parentId": None, "kind": "item", "title": "One", "summary": "One.",
+                "horizon": "later", "status": "open", "rank": 1, "blockedBy": [], "evidence": []}
+        self.backlog.call("POST", f"/api/products/{product}/changes", {
+            "actor": "user", "runId": None, "reason": "asked for", "ops": [{"op": "item.create", "item": item}]})
+        self.assertEqual(self.backend.signed("POST", f"/api/products/{product}/changes/1/undo"), (200, {"seq": 2}))
+        state = self.backend.signed("GET", f"/api/products/{product}")[1]
+        self.assertEqual((state["items"][0]["status"], state["changes"][0]["undoneBy"]), ("dropped", 2))
+        status, reply = self.backend.signed("POST", f"/api/products/{product}/changes/1/undo")
+        self.assertEqual((status, reply["error"]), (409, "change 1 was already undone by change 2"))
+        self.assertEqual(self.backend.signed("POST", f"/api/products/{product}/changes/2/undo")[1], {"seq": 3})
+        self.assertEqual(self.backend.signed("GET", f"/api/products/{product}")[1]["items"][0]["status"], "open")
+        self.assertEqual(self.backend.signed("POST", f"/api/products/{product}/changes/99/undo")[0], 404)
+
+    def test_nothing_else_can_be_changed_from_the_page(self) -> None:
+        self.configure(self.backlog.url)
         before = self.backlog.call("GET", "/api/products")
-        self.backend.signed("POST", "/api/products", {"name": "Sneaky", "vision": "No."})
+        for method, target in [("POST", "/api/products"), ("DELETE", f"/api/products/{self.product}"),
+                               ("PUT", "/api/config/extra"), ("POST", f"/api/products/{self.product}/changes"),
+                               ("POST", f"/api/products/{self.product}/slot"), ("GET", "/api/events"), ("GET", "/elsewhere")]:
+            with self.subTest(f"{method} {target}"):
+                body = {"name": "Sneaky", "vision": "No."} if method != "GET" else None
+                self.assertEqual(self.backend.signed(method, target, body)[0], 404)
         self.assertEqual(self.backlog.call("GET", "/api/products"), before)
+
+    # ── A server that is not there ──────────────────────────────────────────
+
+    def refused_by(self, url: str) -> str:
+        """What both a first read and the status say of a server that gives nothing."""
+        status, reply = self.backend.signed("PUT", "/api/config", {"backlog_url": url})
+        self.assertEqual((status, reply["online"], reply["products"]), (200, False, 0))
+        read, answer = self.backend.signed("GET", "/api/products")
+        self.assertEqual((read, answer["error"]), (502, reply["error"]))
+        return reply["error"]
 
     def test_a_stopped_server_is_said_in_plain_words(self) -> None:
         url = f"http://127.0.0.1:{free_port()}"
-        self.configure(url)
-        self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
-            "code": "upstream_unreachable",
-            "error": f"The Zoom Backlog server is not running at {url}. Start it, then press Refresh.",
-        }))
+        self.assertEqual(self.refused_by(url), f"Nothing is running at {url}. Start the Zoom Backlog server; this page picks it up by itself.")
 
     def test_an_address_that_names_no_machine_points_to_settings(self) -> None:
-        self.configure("http://no-such-host.invalid:5190")
-        self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
-            "code": "upstream_unreachable",
-            "error": "The Zoom Backlog server at http://no-such-host.invalid:5190 cannot be reached. Check its address in Settings.",
-        }))
+        self.assertEqual(self.refused_by("http://no-such-host.invalid:5190"),
+                         "http://no-such-host.invalid:5190 cannot be reached. Check the address in Settings.")
 
     def test_a_server_that_never_answers_is_said_to_be_late(self) -> None:
         with socket.create_server(("127.0.0.1", 0)) as silent:  # accepts the connection, sends nothing
             url = f"http://127.0.0.1:{silent.getsockname()[1]}"
-            self.configure(url)
-            self.assertEqual(self.backend.signed("GET", "/api/products"), (502, {
-                "code": "upstream_unreachable",
-                "error": f"The Zoom Backlog server at {url} did not answer in time. Press Refresh to try again.",
-            }))
+            self.assertEqual(self.refused_by(url), f"The server at {url} did not answer in time.")
 
-    def test_a_server_that_is_not_zoom_backlog_is_a_502(self) -> None:
-        # This app backend answers /api/products unsigned with a 401: not a Zoom Backlog server.
-        self.configure(self.backend.base)
-        status, reply = self.backend.signed("GET", "/api/products")
-        self.assertEqual((status, reply["code"]), (502, "upstream_error"))
-        self.assertIn("answered 401", reply["error"])
+    def test_a_server_that_is_not_zoom_backlog_is_said_so(self) -> None:
+        self.assertIn("answered 401", self.refused_by(self.backend.base))  # this backend, asked without a signature
+
+    def test_the_stack_app_is_offered_only_while_the_server_is_down_and_the_app_is_on(self) -> None:
+        stack = self.backend.root.parent / "some-stack"
+        stack.mkdir()
+        self.addCleanup(shutil.rmtree, stack, True)
+        down = {"backlog_url": f"http://127.0.0.1:{free_port()}"}
+        for enabled, page in ((False, None), (True, "/apps/some-stack")):
+            with self.subTest(enabled=enabled):
+                (stack / "installed.json").write_text(json.dumps({"name": "some-stack", "displayName": "Stack", "enabled": enabled}), encoding="utf-8")
+                self.assertEqual(self.backend.signed("PUT", "/api/config", down)[1]["stack"], page)
+        self.assertIsNone(self.backend.signed("PUT", "/api/config", {"backlog_url": self.backlog.url})[1]["stack"])
+
+
+class RestartTest(unittest.TestCase):
+    """One server and one backend, stopped and started: what was read stays, and the bell rings once."""
+
+    def setUp(self) -> None:
+        self.folder = Path(tempfile.mkdtemp(prefix="zb-crew-"))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.gateway = Gateway()
+        self.addCleanup(self.gateway.close)
+        self.backlog = ZoomBacklog(self.folder)
+        self.backlog.start()
+        self.addCleanup(lambda: stop(self.backlog.process))
+        self.backend = Backend(self.folder, self.gateway.environment)
+        self.backend.start()
+        self.addCleanup(lambda: stop(self.backend.process))
+        self.product = self.backlog.call("POST", "/api/products", {"name": POLISH, "vision": "Łódź."})["id"]
+        self.groom("before", "it-aaaaaa")
+        self.assertTrue(self.backend.signed("PUT", "/api/config", {"backlog_url": self.backlog.url})[1]["online"])
+
+    def groom(self, run: str, item: str) -> None:
+        """A whole pass: material, one item from it, the closing change."""
+        source = self.backlog.call("POST", f"/api/products/{self.product}/sources", {
+            "kind": "notes", "title": run, "occurredOn": "2026-12-18", "text": "We do it."})["ops"][0]["source"]["id"]
+        new = {"id": item, "productId": self.product, "parentId": None, "kind": "item", "title": "Do it", "summary": "Done.",
+               "horizon": "week", "status": "open", "rank": 1, "blockedBy": [],
+               "evidence": [{"sourceId": source, "from": 1, "to": 1, "quote": "We do it."}]}
+        for op in ({"op": "item.create", "item": new}, {"op": "source.groomed", "sourceIds": [source]}):
+            self.backlog.call("POST", f"/api/products/{self.product}/changes", {"actor": "groomer", "runId": run, "reason": "said so", "ops": [op]})
+
+    def restart_backend(self) -> None:
+        stop(self.backend.process)
+        self.backend.start()
+
+    def test_a_groom_that_ends_rings_once_also_after_a_restart(self) -> None:
+        time.sleep(4)  # the first look at the server, which tells nothing of what is already there
+        self.groom("run 2&x", "it-bbbbbb")
+        self.gateway.wait_for(1)
+        time.sleep(4)
+        self.restart_backend()
+        time.sleep(8)
+        self.assertEqual(self.gateway.notes, [{
+            "channel": "groomed", "title": f"{POLISH} is groomed: 1 added", "body": "No goal for this week yet.",
+            "url": f"/apps/zoom-backlog?product={self.product}&tab=changes&pass=run+2%26x", "group_key": f"groomed-{self.product}",
+        }])
+
+    def test_a_server_that_stops_leaves_the_last_read(self) -> None:
+        self.assertEqual(self.backend.signed("GET", f"/api/products/{self.product}")[0], 200)
+        before = self.backend.signed("GET", "/api/status")[1]
+        stop(self.backlog.process)
+        deadline = time.monotonic() + 20
+        while self.backend.signed("GET", "/api/status")[1]["online"] and time.monotonic() < deadline:
+            time.sleep(0.2)
+        status = self.backend.signed("GET", "/api/status")[1]
+        self.assertEqual((status["online"], status["version"], status["products"]), (False, before["version"], 1))
+        self.assertGreaterEqual(status["read_at"], before["read_at"])
+        read_at = status["read_at"]
+        time.sleep(4)  # a round of asking a server that is down
+        self.assertEqual(self.backend.signed("GET", "/api/status")[1]["read_at"], read_at)
+        self.assertIn("Nothing is running", status["error"])
+        self.assertEqual(self.backend.signed("GET", f"/api/products/{self.product}")[1]["items"][0]["title"], "Do it")
 
 
 class UnconfiguredBackendTest(unittest.TestCase):
@@ -355,7 +548,7 @@ class UnconfiguredBackendTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="zb-crew-"))
-        self.backend = Backend(self.folder)
+        self.backend = Backend(self.folder, {})
         self.backend.start()
 
     def tearDown(self) -> None:
@@ -363,7 +556,8 @@ class UnconfiguredBackendTest(unittest.TestCase):
         shutil.rmtree(self.folder, ignore_errors=True)
 
     def test_a_fresh_install_has_no_url_and_says_so(self) -> None:
-        self.assertEqual(self.backend.signed("GET", "/api/config"), (200, {"backlog_url": None}))
+        self.assertEqual(self.backend.signed("GET", "/api/status"), (200, {
+            "backlog_url": None, "online": False, "error": None, "stack": None, "version": "", "read_at": None, "products": 0}))
         status, reply = self.backend.signed("GET", "/api/products")
         self.assertEqual((status, reply["code"]), (409, "not_configured"))
         self.assertFalse((self.backend.root / "data").exists())
@@ -377,7 +571,7 @@ class UnconfiguredBackendTest(unittest.TestCase):
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
         )
         wait_for_banner(self.backend.process, f"on 127.0.0.1:{self.backend.port}", "the app backend")
-        self.assertEqual(self.backend.signed("GET", "/api/config")[0], 401)
+        self.assertEqual(self.backend.signed("GET", "/api/status")[0], 401)
 
 
 if __name__ == "__main__":

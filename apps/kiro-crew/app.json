@@ -2,9 +2,9 @@
   "name": "zoom-backlog",
   "version": "0.1.0",
   "displayName": "Zoom Backlog",
-  "description": "See every product's week and month plans, epics and items from a Zoom Backlog server, and groom the backlog from meeting material with a backlog agent.",
+  "description": "See what every product does this week, this month and later, find any item, read the words it came from, add meeting material and undo a change. A backlog agent does the grooming, and the bell says when it is done.",
   "author": "zoom-backlog",
-  "iconPath": "assets/icon.png",
+  "iconPath": "assets/icon.svg",
   "tags": ["backlog", "planning", "product", "meetings"],
   "agents": ["agents/zoom-backlog-groomer.json"],
   "skills": ["skills/zoom-backlog"],
@@ -20,12 +20,71 @@
       {
         "route": "/apps/zoom-backlog",
         "label": "Zoom Backlog",
-        "icon": "ListTodo"
+        "icon": "ListTodo",
+        "iconInactiveUrl": "icon-inactive.svg"
+      }
+    ],
+    "loading": {
+      "layout": "page"
+    }
+  },
+  "notifications": {
+    "channels": [
+      {
+        "id": "groomed",
+        "name": "Product groomed",
+        "icon": "Sparkles",
+        "defaultPriority": "default"
+      }
+    ]
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "groom",
+        "title": "Groom a product",
+        "subtitle": "Turn its new meeting material into items and goals",
+        "icon": "Sparkles",
+        "keywords": ["backlog", "meeting", "transcript", "plan", "week"],
+        "agent": "zoom-backlog-groomer",
+        "argument": {
+          "kind": "text",
+          "placeholder": "Product name",
+          "hint": "As it is called on the Zoom Backlog page, or \"all\" for every product with new material."
+        },
+        "prompt": "Groom {argument} with the $zoom-backlog skill: take its new material into items and goals. End with the link to what changed."
+      },
+      {
+        "id": "this-week",
+        "title": "What is planned this week?",
+        "subtitle": "The week goal of every product, and what holds it up",
+        "icon": "ListTodo",
+        "keywords": ["backlog", "goals", "plan", "blocked", "products"],
+        "agent": "zoom-backlog-groomer",
+        "prompt": "What is planned this week in each product of the Zoom Backlog, and what is held up? Use the $zoom-backlog skill and change nothing. Link each product."
+      },
+      {
+        "id": "find-decision",
+        "title": "Find who asked for it",
+        "subtitle": "The words in a meeting that an item came from",
+        "icon": "Search",
+        "keywords": ["backlog", "evidence", "quote", "why", "decision", "meeting"],
+        "agent": "zoom-backlog-groomer",
+        "argument": {
+          "kind": "text",
+          "placeholder": "What you remember of it",
+          "hint": "A few words of the item or of what was said."
+        },
+        "prompt": "Where in the Zoom Backlog does this come from: {argument}? Use the $zoom-backlog skill and change nothing. Quote who said it, when, and link the item."
       }
     ]
   },
   "permissions": {
-    "api": ["/apps/zoom-backlog/api", "/apps/zoom-backlog/api/*"]
+    "api": ["/apps/zoom-backlog/api", "/apps/zoom-backlog/api/*", "=/api/chat/slots", "=/api/config/default-agent"],
+    "chatLaunch": {
+      "keyPrefix": "zoom-backlog-",
+      "agents": ["zoom-backlog-groomer"]
+    }
   },
   "platform": {
     "os": ["macos", "linux", "windows"]

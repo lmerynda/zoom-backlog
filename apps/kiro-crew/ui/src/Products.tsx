@@ -1,0 +1,71 @@
+/** Every product with its goals; the one that changed last comes first. */
+import { fmtRelative } from '@kirocrew/app-sdk'
+import { Badge, Card, EmptyState } from '@kirocrew/app-sdk/ui'
+import { ListTodo } from 'lucide-react'
+import { groomKey, useAgentChat } from './chat'
+import { type ProductSummary, plural, useRead } from './data'
+import { Muted, Shown } from './parts'
+import { useOpenFrom } from './place'
+
+export function Products() {
+  const products = useRead<ProductSummary[]>('/products')
+  return (
+    <Shown read={products} rows={6}>
+      {(list) => list.length === 0 ? (
+        <EmptyState
+          icon={<ListTodo size={40} />}
+          title="No products yet"
+          subtitle="Add the first one on the map of Zoom Backlog, or ask the agent to create it."
+        />
+      ) : (
+        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 list-none p-0 m-0">
+          {[...list].sort((a, b) => (b.lastChangeAt ?? '').localeCompare(a.lastChangeAt ?? '')).map((summary) => (
+            <ProductCard key={summary.product.id} summary={summary} />
+          ))}
+        </ul>
+      )}
+    </Shown>
+  )
+}
+
+function ProductCard({ summary }: { summary: ProductSummary }) {
+  const openFrom = useOpenFrom()
+  const chat = useAgentChat().stateOf(groomKey(summary.product.id))
+  const { product, ungroomedSources: fresh } = summary
+  return (
+    <li className="relative">
+      <Card className="h-full mb-0 p-4 flex flex-col gap-3">
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold text-text-strong m-0">{product.name}</h3>
+            <Muted>{summary.lastChangeAt ? fmtRelative(summary.lastChangeAt) : 'New'}</Muted>
+          </div>
+          <p className="text-[12px] text-muted m-0 mt-1">{product.vision}</p>
+        </div>
+        <Goal label="This week" goal={summary.weekGoal} />
+        <Goal label="This month" goal={summary.monthGoal} />
+        <div className="flex flex-wrap gap-1.5 mt-auto">
+          <Badge variant="muted">{plural(summary.openItems, 'open item')}</Badge>
+          {fresh > 0 && <Badge variant="warn">{plural(fresh, 'source')} to groom</Badge>}
+          {chat === 'running' && <Badge variant="aim">Grooming now</Badge>}
+          {chat === 'waiting' && <Badge variant="warn">The agent waits for you</Badge>}
+        </div>
+      </Card>
+      <button
+        type="button"
+        aria-label={product.name}
+        onClick={() => openFrom(product.name, { product: product.id })}
+        className="absolute inset-0 z-10 cursor-pointer bg-transparent border border-transparent hover:border-border-strong rounded-lg p-0"
+      />
+    </li>
+  )
+}
+
+function Goal({ label, goal }: { label: string; goal: string | null }) {
+  return (
+    <div>
+      <Muted>{label}</Muted>
+      <div className="text-[13px]">{goal ?? <span className="text-muted">No goal yet</span>}</div>
+    </div>
+  )
+}
