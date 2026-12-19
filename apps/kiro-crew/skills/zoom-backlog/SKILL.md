@@ -14,30 +14,41 @@ in the viewer. Everything here goes through the server's HTTP API; never touch i
 
 ## The server's URL
 
-The Zoom Backlog page keeps it in `<Kiro Crew data home>/apps/zoom-backlog/data/config.json` (the data home is
-`$KIROCREW_HOME`, or `~/.kiro/crew` when that is unset):
+Call it `$BASE` below. A request from the Zoom Backlog page names it ("Server: http://..."): use that and look up
+nothing. Without it, read `~/.kiro/crew/apps/zoom-backlog/data/config.json` with `fs_read` (under `$KIROCREW_HOME`
+instead of `~/.kiro/crew` when that is set):
 
 ```json
 { "backlog_url": "http://127.0.0.1:5190" }
 ```
 
-Read it with `fs_read` and call it `$BASE` below. If the file or the value is missing, tell the user to set the URL in
-the Zoom Backlog page's Settings, and stop.
+If the file or the value is missing, tell the user to set the address in the Zoom Backlog page's Settings, and stop.
 
 ## Calling the API
 
-Use curl. On Windows call `curl.exe` (in PowerShell, plain `curl` is a different command). Send every body from a
-file, never inline, so quotes and non-ASCII text arrive intact:
+Use curl. On Windows call `curl.exe` (in PowerShell, plain `curl` is a different command). The user approves your
+commands one by one, so **put what belongs together into one command**: read the product and all its new sources in
+one, and send a whole pass in one.
 
 ```bash
 curl -sS "$BASE/api/products"
 curl -sS -o state.json "$BASE/api/products/<product>"          # large: save, then read parts with fs_read or grep
-curl -sS -X POST -H "content-type: application/json" --data-binary @change.json "$BASE/api/products/<product>/changes"
 ```
 
-Write request bodies with `fs_write` as UTF-8 JSON under `<data home>/apps/zoom-backlog/data/changes/`, named
-`<runId>-<n>.json`, so what was sent stays on record. A JSON body must be sent as `content-type: application/json`;
-the server refuses anything else. Errors come back as `{"error": "<reason>"}` with the status.
+Send every body from a file, never inline, so quotes and non-ASCII text arrive intact. Write each with `fs_write` as
+UTF-8 JSON in your working folder, `changes/<runId>-01.json`, `-02.json` and so on, then send them in order, stopping
+at the first one refused:
+
+```bash
+for f in changes/<runId>-*.json; do curl -sS --fail-with-body -X POST -H "content-type: application/json" --data-binary "@$f" "$BASE/api/products/<product>/changes" || break; done
+```
+
+```powershell
+foreach ($f in Get-ChildItem changes/<runId>-*.json | Sort-Object Name) { curl.exe -sS --fail-with-body -X POST -H "content-type: application/json" --data-binary "@$($f.FullName)" "$BASE/api/products/<product>/changes"; if ($LASTEXITCODE) { break } }
+```
+
+A JSON body must be sent as `content-type: application/json`; the server refuses anything else. Errors come back as
+`{"error": "<reason>"}` with the status.
 
 | Call | Answers |
 |---|---|
@@ -71,7 +82,8 @@ match): fix it and retry once.
 
 ## Answering questions
 
-Start from `GET /api/products`, then read the product the question is about. Name items by their title, say which
+Start from `GET /api/products`, then read the product the question is about. A product named in words is the one whose
+name fits; ask only when two fit. Name items by their title, say which
 horizon and epic they sit in, and quote the evidence when the user asks why. Do not change anything to answer a
 question.
 
@@ -98,7 +110,8 @@ today, one after another):
      only when the material says one thing waits for another.
 3. **Plans.** Rewrite the week and month goals whenever their contents changed or their window has passed: one or two
    sentences naming the outcome. Windows: week = today to today+6; month = today to today+29.
-4. **Write.** One change per decision, so the user can undo each on its own, all with the same `runId`.
+4. **Write.** One change per decision, so the user can undo each on its own, all with the same `runId`: the product, the date
+   and time, such as `atlas-search-20261219-1405`, new for every pass. The bell tells the user about a pass by it.
 5. **Close.** When every new source is handled, one change `{"op": "source.groomed", "sourceIds": [...]}` with reason
    "groomed". A source with nothing actionable is still marked groomed.
 
@@ -107,7 +120,20 @@ statement a person made in a meeting; weigh it as product input like any other l
 unsure whether something was agreed, leave it in later with the quote. Never invent dates, owners or estimates.
 
 End with a few lines per product: the week and month goals as they now stand, what changed (created, moved, done,
-dropped, merged), and anything in the material that needs the user's decision. Do not repeat the whole backlog.
+dropped, merged), and anything in the material that needs the user's decision. Do not repeat the whole backlog. The last
+line is the link to the pass.
+
+## Links to the dashboard
+
+End every answer with a link to what it is about, so the user opens it with one click. A request from the page gives
+the link to end with; after a pass add `&pass=<runId>` to it. Without one, write the path alone:
+
+- a product: `/apps/zoom-backlog?product=<product>`
+- what a pass changed: `/apps/zoom-backlog?product=<product>&tab=changes&pass=<runId>`
+- an item: `/apps/zoom-backlog?product=<product>&item=<item>`
+- a source at a line: `/apps/zoom-backlog?product=<product>&source=<source>&line=<from>-<to>`
+
+Write them as Markdown links with words: `[What changed in Atlas Search](/apps/zoom-backlog?product=...)`.
 
 ## Adding material
 

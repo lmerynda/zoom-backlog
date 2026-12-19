@@ -14,7 +14,9 @@ dashboard:
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
   Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
   `.claude/skills/groom-backlog`). Each product has one grooming chat. The product's page shows while it runs, or waits
-  for an answer.
+  for an answer. A request names the skill as `$zoom-backlog`, so its text comes along and the agent starts with the
+  backlog. The agent file maps it under `~/.kiro/crew/skills`; with the data home elsewhere, the agent finds the skill
+  first, which takes one more approval.
 - **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
   it. A person's own changes never ring.
 - **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it".
@@ -93,7 +95,7 @@ After changing the page, rebuild `ui/dist` and use the app's **Update** action i
 
 `tests/test_backend.py` starts the real backend from a copy of the app, the way the gateway does, in front of a real
 Zoom Backlog server (`node server/main.ts`) on an empty temporary data folder, and drives it with signed requests; a
-stand-in gateway takes its bell notes. `tests/test_grooming.py` checks when a grooming run counts as ended and what is
+stand-in gateway takes its bell notes. `tests/test_agent.py` checks that the agent is given its skill. `tests/test_grooming.py` checks when a grooming run counts as ended and what is
 said of it. Stdlib only; from the repository root:
 
 ```bash
