@@ -42,6 +42,9 @@ const launcher = {
 export const said: string[] = []
 const notify = (words: string) => { said.push(words) }
 
+/** The dashboard's theme; what it looks like is for the page to read. */
+export const theme = { mode: 'dark', accent: 'violet', colorTheme: 'default' }
+export const useTheme = () => ({ ...theme })
 export const useAppApi = () => api
 export const useAppInfo = () => info
 export const useNavigate = () => navigate

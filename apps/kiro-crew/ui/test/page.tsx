@@ -16,6 +16,7 @@ export function beginPage(path = '/apps/zoom-backlog'): void {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('CSS', { escape: (text: string) => text })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   document.head.append(document.createElement('title'))
   Object.assign(chats, { created: [], opened: [], noted: [], handed: [], sessions: [], loading: false, refused: null })
   said.length = 0

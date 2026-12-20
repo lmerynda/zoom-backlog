@@ -2,13 +2,14 @@
  * The places of this app and the way between them. Every one is an address:
  *
  *   ?view=items|settings          &q= &horizon= &status= &in=<product>   (filters of the item list)
+ *   ?view=map                     &at= &in= &cite=    (where the map is, in its own words)
  *   ?product=<id>                 &tab=material|changes &pass=<run>      (&q= &horizon= &status=)
  *   ?product=<id>&item=<id>       an item, read in a dialog over its product
  *   ?product=<id>&source=<id>     a source, with &line=<from>-<to> marked
  *
  * Every place a person opens, a tab too, is a step in the browser's history. Filters change the step they are in.
  */
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
 
 export const PlaceContext = createContext<Address | null>(null)
@@ -88,6 +89,16 @@ export function useKept<T>(name: string, start: T): [T, (value: T) => void] {
   }]
 }
 
+/** Whether the window is as narrow as a phone, where `max-sm:` holds. */
+export function useNarrow(): boolean {
+  const query = '(max-width: 639.98px)'
+  return useSyncExternalStore((changed) => {
+    const list = window.matchMedia(query)
+    list.addEventListener('change', changed)
+    return () => list.removeEventListener('change', changed)
+  }, () => window.matchMedia(query).matches)
+}
+
 /** The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. */
 export const Tabs = ({ children }: { children: React.ReactNode }) => (
   <div className="shrink-0 px-4 md:px-6 mb-4 flex flex-wrap items-center gap-3">{children}</div>
@@ -133,7 +144,11 @@ export function Body({ children }: { children: React.ReactNode }) {
 }
 
 const isLoopback = (host: string) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host)
-/** The map opened at a card; null when the server is known by an address that only its own machine can reach. */
-export function mapUrl(server: string, card: string, dashboard = window.location.hostname): string | null {
-  return isLoopback(new URL(server).hostname) && !isLoopback(dashboard) ? null : `${server}/?at=${encodeURIComponent(card)}`
+/**
+ * Where the map can be shown: `here`, in the page; in a `tab` of its own, when the dashboard is open from another
+ * machine, since the viewer answers only to a page of its own; `nowhere`, when that machine cannot reach the server either.
+ */
+export function mapReach(server: string, dashboard = window.location.hostname): 'here' | 'tab' | 'nowhere' {
+  if (isLoopback(dashboard)) return 'here'
+  return isLoopback(new URL(server).hostname) ? 'nowhere' : 'tab'
 }

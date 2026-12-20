@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import { undoRoot, undoReason } from '../../../../src/core/undo.ts'
 import { type Change, type Op, failureOf, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
-import { mapUrl } from '../src/place'
+import { mapReach } from '../src/place'
 
 const change = (seq: number, ops: unknown[], more: Partial<Change> = {}): Change => ({
   seq, at: '2026-12-19T12:00:00Z', actor: 'groomer', runId: 'a', reason: 'r', undoes: null, undoneBy: null, ops: ops as Op[], ...more,
@@ -63,10 +63,11 @@ test('whether a change holds, and what its button does, agrees with the undo cha
 })
 
 test.each([
-  ['http://127.0.0.1:5190', 'localhost', 'http://127.0.0.1:5190/?at=p%3Aatlas'],
-  ['http://127.0.0.1:5190', 'laptop.example', null],
-  ['https://backlog.example', 'laptop.example', 'https://backlog.example/?at=p%3Aatlas'],
-])('the map of %s from a dashboard at %s is %s', (server, dashboard, url) => expect(mapUrl(server, 'p:atlas', dashboard)).toBe(url))
+  ['http://127.0.0.1:5190', 'localhost', 'here'],
+  ['https://backlog.example', '127.0.0.1', 'here'],
+  ['http://127.0.0.1:5190', 'laptop.example', 'nowhere'],
+  ['https://backlog.example', 'laptop.example', 'tab'],
+])('the map of %s, from a dashboard at %s, can be shown %s', (server, dashboard, reach) => expect(mapReach(server, dashboard)).toBe(reach))
 
 test.each([
   ['what the app says itself, with its reason', { status: 502, body: '{"error":"Nothing is running.","detail":"[WinError 10061] refused"}' }, 'Nothing is running.', '[WinError 10061] refused'],

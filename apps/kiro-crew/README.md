@@ -8,9 +8,10 @@ dashboard:
 - **A product**: its backlog by time (this week, this month, each quarter, later) under the goals, its material, and
   every change, one card per grooming run. An item opens in full: what it waits for and holds up, also in other
   products, the words it came from with their place in the meeting, and what happened to it.
+- **Map**: the zoomable map of every product, in the dashboard's own colours and fonts. "Open the map" on a product and
+  "Open on the map" on an item lead to their place on it; "Open this product" and "Open this item" lead back.
 - **What a person does here**: starts a product, adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
-  a change or undoes the undo, and hands the grooming to the agent. The zoomable map stays in Zoom Backlog's own
-  viewer; "Open the map" leads there.
+  a change or undoes the undo, and hands the grooming to the agent.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
   Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
   `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
@@ -33,6 +34,7 @@ Every place has an address under `/apps/zoom-backlog`, so links, Back, reload an
 | Address | Place |
 |---|---|
 | `?view=items&q=&horizon=&status=&in=<product>` | the items of all products, filtered |
+| `?view=map&at=&in=&cite=` | the map: the card selected, the one it is in, the line being read |
 | `?view=settings` | the server's address |
 | `?product=<id>` | a product's backlog; `q`, `horizon` and `status` filter it |
 | `?product=<id>&tab=material`, `?product=<id>&tab=changes` | its material, its changes |
@@ -42,6 +44,13 @@ Every place has an address under `/apps/zoom-backlog`, so links, Back, reload an
 
 Every place a person opens is a step for the browser's Back, a tab too; filters change the step they are in. The arrow in
 the header goes back to the step before. When that was not in the app, it leads to the products and leaves no step behind.
+
+## The map
+
+The map is the server's own viewer in a frame (`MapView.tsx`, `MapFrame.tsx`; its side is `src/embed.ts`). It needs a
+dashboard open on its own machine: the viewer answers no other page. From another machine the Map tab says so, and
+offers the map in a browser tab when that machine can reach the server. The frame adds no steps to the history. What one
+goes into on the map is a step of the page, a selection changes the step one is in, and another theme draws the map anew.
 
 ## How it fits together
 

@@ -1,26 +1,25 @@
 /** An item or a source read in full, in a dialog over its product. Each has its own address, so one leads to the other. */
 import { fmtDateTime, fmtRelative } from '@kirocrew/app-sdk'
 import { Badge, Btn, EmptyState, Modal, Skeleton } from '@kirocrew/app-sdk/ui'
-import { ArrowLeft, ExternalLink, SearchX, Sparkles } from 'lucide-react'
+import { ArrowLeft, Map as MapIcon, SearchX, Sparkles } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
 import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
 import { ChatFailed, Failed, Muted, Open, StatusBadge, day } from './parts'
-import { mapUrl, useDialogWays, usePlace } from './place'
+import { useDialogWays, usePlace } from './place'
 
 const KIND_WORDS = { transcript: 'Transcript', notes: 'Notes', document: 'Document' }
 
-export function Details({ state, server }: { state: ProductState; server: string }) {
-  const { params } = usePlace()
+export function Details({ state }: { state: ProductState }) {
+  const { params, open } = usePlace()
   const { status } = useBacklog()
   const { back, close } = useDialogWays()
   const chat = useAgentChat()
   const source = state.sources.find((one) => one.id === params.get('source'))
   const item = params.has('source') ? undefined : state.items.find((one) => one.id === params.get('item'))
   const title = (source ?? item)?.title ?? 'Not found'
-  const map = item && mapUrl(server, `i:${item.id}`)
   usePlaceTitle(title)
 
   // A link inside the dialog goes away with what it opened: the text it led to takes the focus.
@@ -45,7 +44,7 @@ export function Details({ state, server }: { state: ProductState; server: string
       }
       footer={item && (
         <div className="flex flex-wrap justify-end gap-2">
-          {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open on the map</Btn>}
+          <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `i:${item.id}` })}><MapIcon size={14} /> Open on the map</Btn>
           <Btn disabled={!status?.online} onClick={() => void chat.open(itemChat(state.server, state.product, item))}><Sparkles size={14} /> Ask the agent about it</Btn>
         </div>
       )}

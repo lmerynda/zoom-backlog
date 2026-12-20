@@ -1,6 +1,6 @@
 /** One product: its backlog by time with the goals, the material it came from, and every change. */
 import { Badge, Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
-import { ArrowLeft, ExternalLink, FilePlus2, FileText, History, ListTodo, MessageSquare, SearchX, Sparkles } from 'lucide-react'
+import { ArrowLeft, FilePlus2, FileText, History, ListTodo, Map as MapIcon, MessageSquare, SearchX, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
 import { usePlaceTitle } from './address'
@@ -11,7 +11,7 @@ import { type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
-import { Body, Tabs, mapUrl, usePlace, useWaysOut } from './place'
+import { Body, Tabs, usePlace, useWaysOut } from './place'
 
 export function ProductPage({ id, server }: { id: string; server: string }) {
   const { status } = useBacklog()
@@ -28,7 +28,6 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const atWork = chat.stateOf(groomKey(id))
   const begun = state.data !== null && state.data.changes.length > 0
   const fresh = (state.data?.sources ?? []).filter((source) => !source.groomed)
-  const map = mapUrl(server, `p:${id}`)
   const reading = params.has('item') || params.has('source')
   usePlaceTitle(reading && !missing ? null : (name ?? null))
 
@@ -44,7 +43,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         subtitle={missing ? undefined : state.data?.product.vision}
         actions={data && !missing ? (
           <>
-            {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open the map</Btn>}
+            <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `p:${id}` })}><MapIcon size={14} /> Open the map</Btn>
             {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
             {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server, data.product))}>
               {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
@@ -92,7 +91,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
               {tab === 'backlog' && (begun ? <BacklogTab state={data} /> : <NoMaterial onAdd={() => setAdding(true)} />)}
               {tab === 'material' && <MaterialTab state={data} onAdd={() => setAdding(true)} />}
               {tab === 'changes' && <ChangesTab state={data} />}
-              {reading && <Details state={data} server={server} />}
+              {reading && <Details state={data} />}
             </>
           )}
         </Shown>
