@@ -9,7 +9,8 @@ no run id and never ring.
 Which passes were told is kept in ``data/told.json``, by server and product, and never
 forgotten. It is written before the bell rings: a note whose mark cannot be saved waits
 until it can, so neither a full disk nor a restart after it rings a pass twice.
-The first read of a server only notes which passes have ended already.
+The first read of a server only notes which passes have ended already. So does the first one after
+the file was found damaged.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlencode
 
+from stored import set_aside
+
 CHANNEL = "groomed"
 SETTLE_SECONDS = 5  # after the last change of a closed pass: the goals may still be written
 NEWS_SECONDS = 3600  # a pass that ended longer ago, while this app was not running, is no news
@@ -35,7 +38,7 @@ class Passes:
         self._ring = ring
         self._clock = clock
         self._retry_at: dict[tuple[str, str], float] = {}
-        self._told: dict[str, dict[str, list[str]]] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        self._told: dict[str, dict[str, list[str]]] = _read(path)
         self._unsaved = False
 
     def see(self, server: str, states: dict[str, dict]) -> None:
@@ -86,6 +89,26 @@ class Passes:
             return False
         self._unsaved = False
         return True
+
+
+def _read(path: Path) -> dict[str, dict[str, list[str]]]:
+    """The marks. A damaged file is set aside; the first look then takes what has ended by now as told."""
+    if not path.is_file():
+        return {}
+    try:
+        told = json.loads(path.read_text(encoding="utf-8"))
+        if not all(isinstance(run, str) for products in told.values() for runs in products.values() for run in _list(runs)):
+            raise TypeError("a run id is not a text")
+        return told
+    except (ValueError, TypeError, AttributeError) as error:
+        set_aside(path, error)
+        return {}
+
+
+def _list(value: object) -> list:
+    if not isinstance(value, list):
+        raise TypeError("the runs of a product are not a list")
+    return value
 
 
 def _closed(state: dict) -> dict[str, list[dict]]:

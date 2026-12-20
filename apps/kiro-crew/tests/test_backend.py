@@ -570,6 +570,19 @@ class UnconfiguredBackendTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="zb-crew-"))
         self.backend = Backend(self.folder, {})
+    def test_a_damaged_memory_of_the_bell_stops_nothing_and_rings_nothing_old(self) -> None:
+        stop(self.backend.process)
+        data = self.backend.root / "data"
+        (data / "told.json").write_text("{", encoding="utf-8")
+        self.backend.start()
+        self.assertEqual(self.backend.signed("GET", "/api/products")[0], 200)
+        time.sleep(8)
+        self.assertEqual(self.gateway.notes, [])  # "before" had ended by then
+        self.assertEqual((data / "told.damaged.json").read_text(encoding="utf-8"), "{")
+        self.groom("after", "it-bbbbbb")
+        self.gateway.wait_for(1)
+        self.assertEqual([note["title"] for note in self.gateway.notes], [f"{POLISH} is groomed: 1 added"])
+
         self.backend.start()
 
     def tearDown(self) -> None:
@@ -597,3 +610,15 @@ class UnconfiguredBackendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    def test_a_damaged_setting_is_set_aside_and_can_be_made_again(self) -> None:
+        data = self.backend.root / "data"
+        data.mkdir()
+        for damaged in ("{", "[]", "{}", '{"backlog_url": 7}', '{"backlog_url": "127.0.0.1:5190"}'):
+            with self.subTest(damaged):
+                (data / "config.json").write_text(damaged, encoding="utf-8")
+                status, reply = self.backend.signed("GET", "/api/status")
+                self.assertEqual((status, reply["backlog_url"], reply["error"]), (200, None, None))
+                self.assertEqual((data / "config.damaged.json").read_text(encoding="utf-8"), damaged)
+                self.assertFalse((data / "config.json").exists())
+        self.assertEqual(self.backend.signed("PUT", "/api/config", {"backlog_url": "http://127.0.0.1:9"})[1]["backlog_url"], "http://127.0.0.1:9")
+

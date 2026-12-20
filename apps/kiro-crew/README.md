@@ -87,6 +87,9 @@ page's requests give it the address; for a chat started elsewhere it reads the o
 2. Trust the app's code: its name in both `agent.apps_trusted` and `agent.apps_trusted_local`
    (see `INSTALL.md`, step 2). The backend is executable code; without both, the install
    reports `app_execution_denied` or "execution trust predates repository binding".
+A `told.json` or `config.json` that cannot be read does not stop the backend: it is kept as `told.damaged.json` or
+`config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
+
 3. Build the page bundle, then install and enable the app:
 
    ```bash

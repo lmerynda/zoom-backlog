@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import threading
@@ -41,8 +42,8 @@ class Bell:
     def ring(self, channel: str, title: str, body: str, *, url: str, group: str, priority: str | None = None) -> bool:
         """Show one note; notes of the same ``group`` are stacked together. False when it was not delivered.
 
-        A note that was sent but whose answer did not come in time counts as delivered: told again, it
-        would ring twice.
+        A note that was sent but whose answer was late, cut off or unreadable counts as delivered: told
+        again, it could ring twice.
         """
         if self.origin is None:
             return False
@@ -55,7 +56,9 @@ class Bell:
                     cookie = self._cookie()
                     try:
                         self._post("/api/notifications/push", note, {"Cookie": cookie})
-                    except TimeoutError as error:  # urllib wraps one that happens before the note is out
+                    except urllib.error.URLError:  # refused, or the note never got out
+                        raise
+                    except (OSError, http.client.HTTPException, ValueError) as error:
                         raise _Unanswered from error
                     return True
                 except urllib.error.HTTPError as error:
@@ -65,7 +68,7 @@ class Bell:
                         return False
                 except _Unanswered:
                     return True
-                except (urllib.error.URLError, OSError, ValueError, KeyError):
+                except (OSError, http.client.HTTPException, ValueError, KeyError):
                     return False
         return False
 

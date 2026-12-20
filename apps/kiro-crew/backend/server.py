@@ -36,6 +36,7 @@ from urllib.parse import unquote, urlsplit
 from backlog import ApiError, BacklogServer, Follower, View, all_items
 from crew_bell import Bell
 from grooming import Passes
+from stored import set_aside
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_ROOT / "data"
@@ -91,12 +92,15 @@ def parse_backlog_url(value: object) -> str:
 
 
 def saved_url(data_dir: Path) -> str | None:
+    """The server's address; None when none was saved, or the file holds none that can be used."""
     path = data_dir / "config.json"
     if not path.is_file():
         return None
-    stored = json.loads(path.read_text(encoding="utf-8"))
-    url = stored.get("backlog_url") if isinstance(stored, dict) else None
-    return url if isinstance(url, str) and url else None
+    try:
+        return parse_backlog_url(json.loads(path.read_text(encoding="utf-8"))["backlog_url"])
+    except (ValueError, KeyError, TypeError, ApiError) as error:
+        set_aside(path, error)
+        return None
 
 
 def parse_object(body: bytes) -> dict:

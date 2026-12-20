@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -161,6 +163,20 @@ class PassesTest(unittest.TestCase):
         self.now += 3601
         self.start()
         self.assertEqual(self.after(600), [])
+
+    def test_a_damaged_memory_is_set_aside_and_what_has_ended_by_then_is_old(self) -> None:
+        self.change("r1", added("a"), CLOSED)
+        for damaged in ("{", "null", "[]", '{"s": 1}', '{"s": {"atlas": "r1"}}', '{"s": {"atlas": [1]}}', "\udcff"):
+            with self.subTest(damaged), contextlib.redirect_stderr(io.StringIO()) as log:
+                self.file.parent.mkdir(exist_ok=True)
+                self.file.write_bytes(damaged.encode("utf-8", "surrogateescape"))
+                self.start()
+                self.assertEqual(self.after(10), [])
+                self.assertIn("told.json could not be read and was set aside as told.damaged.json", log.getvalue())
+                self.assertEqual(self.file.with_name("told.damaged.json").read_bytes(), damaged.encode("utf-8", "surrogateescape"))
+                self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))[SERVER]["atlas"], ["r1"])
+        self.change("r2", added("b"), CLOSED)
+        self.assertEqual(self.after(10), ["Atlas is groomed: 1 added"])
 
     def test_two_passes_over_one_product_are_told_apart(self) -> None:
         self.after(0)
