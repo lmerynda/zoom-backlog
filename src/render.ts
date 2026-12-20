@@ -1727,9 +1727,10 @@ export class Renderer {
     const g = this.bodies
     if (w < 2) return
     // A closed card the map's edge leaves too little of to name (pinName) fades: it reads as more beyond the edge, not as a
-    // blank box. One with more of it showing is named there at full strength.
+    // blank box. One with more of it showing is named there at full strength. A product too (1920 Ledgerly's week: 52 px of
+    // Harbor Notes down the map's edge, an outline with no word and no symbol).
     let peek = false
-    if ((d.kind === 'item' || d.kind === 'epic') && this.innerShown(i) <= 0.02 && w >= DOT) {
+    if ((d.kind === 'item' || d.kind === 'epic' || d.kind === 'product') && this.innerShown(i) <= 0.02 && w >= DOT) {
       const [, , sw, sh] = mapPart([x, y, w, h], this.cam.w, this.cam.h)
       if ((sw < w - 0.5 || sh < h - 0.5) && (sw < NAMED_W || sh < NAMED_H || !this.holdsLabel(i, [x, y, w, h]))) { alpha *= PEEK; peek = true }
     }
