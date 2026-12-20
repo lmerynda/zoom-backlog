@@ -6,6 +6,8 @@ import { API, type Failure, failureOf } from './data'
 
 const AGENT = 'zoom-backlog-groomer'
 const PREFIX = 'zoom-backlog-'
+/** The tab beside the chat (`contributes.panelTabs[].id` in app.json), which shows what the chat is about. */
+export const PANEL = 'about'
 
 /** `about`: the thing, as its address names it; `server`: whose it is. */
 export interface Chat { key: string; title: string; request: string; about: Record<string, string>; server: string }
@@ -53,10 +55,10 @@ export function useAgentChat() {
       const there = (await api.get<Slot[]>('/api/chat/slots')).find((one) => one.key === slotKey)
       if (!there) await createChat({ slotKey, agent: AGENT, title })
       const atWork = there && (there.running || there.pending_approval_info || there.needs_full_chat)
-      if (atWork || mayHoldText(slotKey)) return openChat({ slotKey })
+      if (atWork || mayHoldText(slotKey)) return openChat({ slotKey, panelTab: PANEL })
       // The request may be sent after the page went on to another server. The agent's command compares the two.
       await api.put(`${API}/request`, { server, place: Object.entries(about).map((part) => part.join('=')).join('&') })
-      openChat({ slotKey, message: `${request}\n\n${window.location.origin}${addressOf('zoom-backlog', about)}`, autoSend: false })
+      openChat({ slotKey, panelTab: PANEL, message: `${request}\n\n${window.location.origin}${addressOf('zoom-backlog', about)}`, autoSend: false })
     } catch (reason) {
       setFailed({ ...failureOf(reason), retry: () => void open(chat) })
     }
@@ -66,6 +68,20 @@ export function useAgentChat() {
 }
 export type AgentChat = ReturnType<typeof useAgentChat>
 
+/** What a chat is about: an item of a product, a product, or the whole backlog. */
+export interface Thing { product?: string; item?: string }
+
+/** The thing of one of this app's own chats, read from its key; null for a key of another kind. */
+export function thingOf(slotKey: string): Thing | null {
+  const key = slotKey.slice(PREFIX.length)
+  if (key === EVERYTHING) return {}
+  const [, product] = /^groom-(.+)$/.exec(key) ?? []
+  if (product) return { product }
+  const [, home, item] = /^item-([^.]+)\.(.+)$/.exec(key) ?? []
+  return item ? { product: home, item } : null
+}
+
+const EVERYTHING = 'ask-products'
 export const groomKey = (product: string) => `groom-${product}`
 
 /**
@@ -81,7 +97,7 @@ export const groomChat = (server: string, product: { id: string; name: string })
 })
 
 export const productsChat = (server: string): Chat => ({
-  key: 'ask-products',
+  key: EVERYTHING,
   title: 'Ask about the backlog',
   request: 'Which products need grooming, and what is planned for this week?',
   about: {},

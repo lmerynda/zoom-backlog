@@ -1,8 +1,8 @@
 /** Pieces shared by the pages. */
-import { fmtDate, fmtRelative, useNavigate } from '@kirocrew/app-sdk'
+import { fmtDate, fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, ContentSkeleton, EmptyState, ErrorNotice, SearchInput, Select } from '@kirocrew/app-sdk/ui'
 import { SearchX } from 'lucide-react'
-import type { Place } from './address'
+import { type Place, addressOf } from './address'
 import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
 import { useOpener, usePlace } from './place'
 import type { AgentChat } from './chat'
@@ -62,7 +62,8 @@ export function Failed({ title, failure, retry, settings = false, ask, actions, 
   onDismiss?: () => void
   className?: string
 }) {
-  const { open } = usePlace()
+  const { open, params } = usePlace()
+  const { name } = useAppInfo()
   return (
     <ErrorNotice
       className={className}
@@ -70,7 +71,7 @@ export function Failed({ title, failure, retry, settings = false, ask, actions, 
       title={title}
       message={failure.text}
       askAgent={ask !== undefined}
-      askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${window.location.pathname}${window.location.search}`}
+      askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${addressOf(name, Object.fromEntries(params))}`}
       onDismiss={onDismiss}
       actions={
         <>

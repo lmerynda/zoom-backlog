@@ -2,6 +2,7 @@
 const Icon = () => null
 export {
   Icon as ArrowLeft,
+  Icon as ArrowUpRight,
   Icon as Check,
   Icon as ChevronRight,
   Icon as ExternalLink,

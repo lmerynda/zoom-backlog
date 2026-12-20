@@ -10,6 +10,9 @@ dashboard:
   products, the words it came from with their place in the meeting, and what happened to it.
 - **Map**: the zoomable map of every product, in the dashboard's own colours and fonts. "Open the map" on a product and
   "Open on the map" on an item lead to their place on it; "Open this product" and "Open this item" lead back.
+- **Beside a chat**: a tab in the chat's side panel shows what the chat is about, as it changes: a product's goals, its
+  week, the material that waits and the agent's latest steps, or where an item stands and whose words it came from. A
+  chat opened here knows its product or item; in any other the person picks it once, and that chat remembers it.
 - **What a person does here**: starts a product, adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
   a change or undoes the undo, and hands the grooming to the agent.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
@@ -45,12 +48,16 @@ Every place has an address under `/apps/zoom-backlog`, so links, Back, reload an
 Every place a person opens is a step for the browser's Back, a tab too; filters change the step they are in. The arrow in
 the header goes back to the step before. When that was not in the app, it leads to the products and leaves no step behind.
 
-## The map
+## The map and the tab beside a chat
 
 The map is the server's own viewer in a frame (`MapView.tsx`, `MapFrame.tsx`; its side is `src/embed.ts`). It needs a
 dashboard open on its own machine: the viewer answers no other page. From another machine the Map tab says so, and
 offers the map in a browser tab when that machine can reach the server. The frame adds no steps to the history. What one
 goes into on the map is a step of the page, a selection changes the step one is in, and another theme draws the map anew.
+
+The tab (`Panel.tsx`, a bundle of its own in `dist/panel.mjs`) reads the product or item off the key of the app's own
+chats (`thingOf` in `chat.ts`). What a person picks for another chat is kept in the browser under that chat's key. It asks
+the backend for changes like the page does, and stops while it is hidden.
 
 ## How it fits together
 

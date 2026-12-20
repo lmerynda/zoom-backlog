@@ -39,6 +39,16 @@
     ]
   },
   "contributes": {
+    "panelTabs": [
+      {
+        "id": "about",
+        "title": "Backlog",
+        "menuLabel": "Zoom Backlog",
+        "menuDescription": "The product or the item this chat is about",
+        "icon": "ListTodo",
+        "entry": "dist/panel.mjs"
+      }
+    ],
     "commands": [
       {
         "id": "groom",

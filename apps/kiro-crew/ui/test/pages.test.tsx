@@ -184,7 +184,7 @@ test('Groom opens the one chat of the product, with what a person would write an
   await at('/apps/zoom-backlog?product=atlas')
   await press('Groom')
   expect(chats.created).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas`, autoSend: false }])
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas`, autoSend: false }])
 })
 
 test('a grooming chat that has finished leaves Groom to be pressed again', async () => {
@@ -203,7 +203,7 @@ test.each([
   chats.sessions = [{ key: 'zoom-backlog-groom-atlas', waitingForInput: false, needsFullChat: false, ...session }]
   await show()
   await press(label)
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
 })
 
 test('a server that stops is said once; what was read stays, and nothing that needs it can be pressed', async () => {
@@ -750,7 +750,7 @@ test.each([
   await at('/apps/zoom-backlog?product=atlas')
   localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': draft }))
   await press('Groom')
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
 })
 
 test('a chat whose text was sent or deleted is given the request again', async () => {
@@ -773,7 +773,7 @@ test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom
   await at('/apps/zoom-backlog?product=atlas')
   localStorage.setItem('mc-chat-drafts', stored)
   await press('Groom')
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
 })
 
 test.each([

@@ -5,9 +5,9 @@ export default defineConfig({
   plugins: [react()],
   build: {
     lib: {
-      entry: 'src/App.tsx',
+      entry: { index: 'src/App.tsx', panel: 'src/Panel.tsx' },
       formats: ['es'],
-      fileName: () => 'index.mjs',
+      fileName: (_, name) => `${name}.mjs`,
     },
     outDir: 'dist',
     rollupOptions: {

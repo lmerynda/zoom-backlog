@@ -1,7 +1,9 @@
 /** The words and groupings the pages are made of. */
 import { expect, test } from 'vitest'
+import manifest from '../../app.json'
 import { undoRoot, undoReason } from '../../../../src/core/undo.ts'
 import { type Change, type Op, failureOf, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
+import { PANEL, groomChat, itemChat, productsChat, thingOf } from '../src/chat'
 import { mapReach } from '../src/place'
 
 const change = (seq: number, ops: unknown[], more: Partial<Change> = {}): Change => ({
@@ -80,4 +82,12 @@ test.each([
   const failure = failureOf(reason)
   expect(failure.text).toMatch(words)
   expect(failure.detail).toBe(detail)
+})
+
+test('each of the app’s chats names its thing in its key, and the tab beside it is one the dashboard knows', () => {
+  const atlas = { id: 'atlas-search', name: 'Atlas' }
+  const chats = [groomChat('s', atlas), itemChat('s', atlas, { id: 'it.1-2', title: 'x' }), productsChat('s')]
+  expect(chats.map(({ key }) => thingOf(`zoom-backlog-${key}`))).toEqual([{ product: 'atlas-search' }, { product: 'atlas-search', item: 'it.1-2' }, {}])
+  expect(thingOf('zoom-backlog-else')).toBeNull()
+  expect(manifest.contributes.panelTabs.map(({ id }) => id)).toContain(PANEL)
 })

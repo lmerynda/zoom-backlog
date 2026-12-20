@@ -66,7 +66,7 @@ export function Details({ state }: { state: ProductState }) {
   )
 }
 
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
+export function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-5">
       <h3 className="text-[12px] font-semibold text-muted m-0 mb-2">{title}</h3>
@@ -77,7 +77,16 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
 
 // ── An item ─────────────────────────────────────────────────────────────────
 
-function ItemText({ item, state }: { item: Item; state: ProductState }) {
+const ItemText = ({ item, state }: { item: Item; state: ProductState }) => (
+  <div className="text-[13px]">
+    <ItemFacts item={item} state={state} />
+    <Quotes item={item} state={state} />
+    <Part title="What happened to it"><ItemHistory item={item} state={state} /></Part>
+  </div>
+)
+
+/** Where an item stands: when, how far, what it waits for and holds up. */
+export function ItemFacts({ item, state }: { item: Item; state: ProductState }) {
   const { open } = usePlace()
   const { index } = useIndex()
   const epic = state.items.find((one) => one.id === item.parentId)
@@ -85,7 +94,7 @@ function ItemText({ item, state }: { item: Item; state: ProductState }) {
   const waitsFor = blockers(index, item)
   const holdsUp = heldUp(index, item)
   return (
-    <div className="text-[13px]">
+    <>
       <div className="flex flex-wrap items-center gap-2">
         {item.kind === 'epic' && <Badge variant="aim">Epic</Badge>}
         <Badge variant="muted">{horizonLabel(item.horizon)}</Badge>
@@ -96,14 +105,16 @@ function ItemText({ item, state }: { item: Item; state: ProductState }) {
       {waitsFor.length > 0 && <Part title="Waits for"><ItemLinks items={waitsFor} here={item.productId} /></Part>}
       {holdsUp.length > 0 && <Part title="Holds up"><ItemLinks items={holdsUp} here={item.productId} /></Part>}
       {item.kind === 'epic' && <Part title={plural(parts.length, 'item')}><ItemLinks items={parts} here={item.productId} /></Part>}
-      <Part title="Where it comes from">
-        {item.evidence.length === 0 && <Muted>No one is quoted for it.</Muted>}
-        {item.evidence.map((one, at) => <Quote key={at} evidence={one} state={state} />)}
-      </Part>
-      <Part title="What happened to it"><ItemHistory item={item} state={state} /></Part>
-    </div>
+    </>
   )
 }
+
+export const Quotes = ({ item, state }: { item: Item; state: ProductState }) => (
+  <Part title="Where it comes from">
+    {item.evidence.length === 0 && <Muted>No one is quoted for it.</Muted>}
+    {item.evidence.map((one, at) => <Quote key={at} evidence={one} state={state} />)}
+  </Part>
+)
 
 function ItemLinks({ items, here }: { items: ItemHead[]; here: string }) {
   const { open } = usePlace()
