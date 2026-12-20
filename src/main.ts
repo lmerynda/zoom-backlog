@@ -412,8 +412,11 @@ class App implements Ctx {
       this.dirty = true
       // A map turned, or zoomed to 200%, whose portfolio wants another grid: the portfolio is laid out again for it, and
       // the place refitted on it. (A phone's sheet opening halves the stage's height and is no reason: see layoutGrid.)
-      if (ids && w !== was.w && this.reshaped())
-        void this.relayout(false).then(() => { if (!this.cam.flying && !this.gesturing()) this.refit(...ids) })
+      // Somewhere gone to while it was being laid out stays the place (the swap keeps it): the old one is not gone back to.
+      if (ids && w !== was.w && this.reshaped()) {
+        const aimed = this.aim?.id
+        void this.relayout(false).then(() => { if (!this.cam.flying && !this.gesturing() && (!this.aim || this.aim.id === aimed)) this.refit(...ids) })
+      }
     }).observe(this.stageEl)
     // A map button changes size on its own (the Fit button once its font loads): a landing still on its way, or one
     // shown at once and not moved since (the first load's portfolio, a link's place), is aimed again. Never during a
