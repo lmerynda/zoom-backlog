@@ -1,0 +1,181 @@
+"""The one command an agent begins with, run as the agent runs it: from the app's own folder, against a real server."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from test_backend import APP_SOURCE, POLISH, ZoomBacklog, free_port, http_server, stop
+
+PAGE = "http://127.0.0.1:5476/apps/zoom-backlog"
+SAID = "We ship the price board this week."
+
+
+class LookUpTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        own = tempfile.TemporaryDirectory(prefix="zb-look-", ignore_cleanup_errors=True)
+        cls.addClassCleanup(own.cleanup)
+        cls.folder = Path(own.name)
+        cls.app = cls.folder / "apps" / "zoom-backlog"
+        for part in ("backend", "skills"):
+            shutil.copytree(APP_SOURCE / part, cls.app / part)
+        cls.backlog = ZoomBacklog(cls.folder)
+        cls.backlog.start()
+        cls.addClassCleanup(stop, cls.backlog.process)
+        cls.board = cls.product("Price board", "Prices at a glance.")
+        cls.source = cls.add_source(cls.board, "Kick-off", f"{POLISH}\n{SAID}\nMaja: not before the feed.")
+        evidence = [{"sourceId": cls.source, "from": 2, "to": 2, "quote": SAID}]
+        item = {"productId": cls.board, "kind": "item", "parentId": None, "summary": "Done when prices are live.", "horizon": "week", "status": "open", "rank": 1, "blockedBy": [], "evidence": evidence}
+        cls.plan = {"horizon": "week", "goal": "Ship the board.", "from": "2026-12-01", "to": "2026-12-07", "evidence": evidence}
+        cls.change(cls.board, "run-1", "agreed in the kick-off", [
+            {"op": "item.create", "item": {**item, "id": "it-epic01", "kind": "epic", "title": "Trading"}},
+            {"op": "item.create", "item": {**item, "id": "it-feed01", "title": "A live feed", "horizon": "month"}},
+            {"op": "item.create", "item": {**item, "id": "it-board1", "title": "Players read the board", "parentId": "it-epic01", "blockedBy": ["it-feed01"]}},
+            {"op": "plan.set", "before": None, "after": cls.plan},
+            {"op": "source.groomed", "sourceIds": [cls.source]},
+        ])
+        cls.review = cls.add_source(cls.board, "Review", "Maja: the feed is live.\nOla: then ship.")
+        cls.other = cls.product("Price alerts", "Tells when a price moves.")
+
+    def setUp(self) -> None:
+        self.save("config.json", {"backlog_url": self.backlog.url})
+        (self.app / "data" / "requests.json").unlink(missing_ok=True)
+
+    @classmethod
+    def product(cls, name: str, vision: str) -> str:
+        return cls.backlog.call("POST", "/api/products", {"name": name, "vision": vision})["id"]
+
+    @classmethod
+    def change(cls, product: str, run: str, reason: str, ops: list[dict]) -> dict:
+        return cls.backlog.call("POST", f"/api/products/{product}/changes", {"actor": "groomer", "runId": run, "reason": reason, "ops": ops})
+
+    @classmethod
+    def add_source(cls, product: str, title: str, text: str) -> str:
+        change = cls.backlog.call("POST", f"/api/products/{product}/sources", {"kind": "transcript", "title": title, "occurredOn": "2026-12-01", "text": text})
+        return next(op["source"]["id"] for op in change["ops"] if op["op"] == "source.add")
+
+    def save(self, name: str, content: object) -> None:
+        (self.app / "data").mkdir(exist_ok=True)
+        (self.app / "data" / name).write_text(json.dumps(content), encoding="utf-8")
+
+    def ask(self, *words: str, refused: bool = False) -> str:
+        command = [sys.executable, "-I", "-B", str(self.app / "skills" / "zoom-backlog" / "scripts" / "backlog.py"), *words]
+        done = subprocess.run(command, cwd=self.folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (1 if refused else 0, ""), done.stdout)
+        return done.stdout
+
+    def test_a_products_link_gives_everything_a_grooming_pass_begins_with(self) -> None:
+        said = self.ask(f"{PAGE}?product={self.board}")
+        for part in (
+            f"# Price board (product id {self.board})", f"Server ($BASE below): {self.backlog.url}", f"Today: {date.today().isoformat()}",
+            "ENDED: plan the next 7 days): Ship the board.", "Month goal: none yet", json.dumps({"week": self.plan, "month": None}, ensure_ascii=False),
+            f"End with this link: {PAGE}?product={self.board} ", "&tab=changes&pass=<runId>",
+            f"[it-board1] Players read the board — Done when prices are live. (rank 1, in it-epic01, from {self.source}:2-2) — HELD UP by A live feed [{self.board}/it-feed01]",
+            "a pass (run-1): agreed in the kick-off", "# New material (1 not groomed yet)", "1| Maja: the feed is live.\n2| Ola: then ship.",
+            "# How it is done\n\n## Calling the API",
+        ):
+            with self.subTest(part):
+                self.assertIn(part, said)
+        self.assertNotIn(f"2| {SAID}", said)  # groomed already: its items say what came of it
+
+    def test_an_items_link_gives_the_item_with_the_words_it_came_from(self) -> None:
+        said = self.ask(f"{PAGE}?product={self.board}&item=it-feed01")
+        for part in (
+            "# A live feed", f"Server ($BASE below): {self.backlog.url}", f"End with this link: {PAGE}?product={self.board}&item=it-feed01",
+            f"Holds up: Players read the board [{self.board}/it-board1]", f"> 2| {SAID}", f"  1| {POLISH}", "a pass: agreed in the kick-off",
+        ):
+            with self.subTest(part):
+                self.assertIn(part, said)
+
+    def test_the_pages_own_link_gives_every_product(self) -> None:
+        for words in ((PAGE,), (), ("all",), (f"{PAGE}?view=items&status=open",)):
+            with self.subTest(words):
+                said = self.ask(*words)
+                self.assertIn("# Every product (", said)
+                self.assertIn("Waits for grooming: 1 new, Review (2 lines)", said)
+                self.assertIn("- this week: Players read the board [it-board1] — HELD UP by A live feed", said)
+
+    def test_a_name_finds_its_product_and_a_doubt_is_asked_about(self) -> None:
+        self.assertIn("# Price alerts (product id", self.ask("price ALERTS"))
+        self.assertIn("# Price alerts (product id", self.ask("alerts"))
+        self.assertIn("More than one product fits “price”. These fit: Price board", self.ask("price", refused=True))
+        self.assertIn("There is no product called “żółw”. The products: Price board", self.ask("żółw", refused=True))
+        self.assertIn("Price board has no item it-none.", self.ask(f"{PAGE}?product={self.board}&item=it-none", refused=True))
+
+    def test_words_are_found_in_items_and_in_meetings(self) -> None:
+        said = self.ask("--find", "FEED live")
+        self.assertIn("- item it-feed01: A live feed", said)
+        self.assertIn(f"- source {self.review} (Review, 2026-12-01), line 1: Maja: the feed is live.", said)
+        self.assertIn("Nowhere.", self.ask("--find", "elephant"))
+
+    def test_items_come_whole(self) -> None:
+        state = self.backlog.call("GET", f"/api/products/{self.board}")
+        said = self.ask("Price board", "--items", "it-board1", "it-epic01")
+        self.assertEqual([json.loads(line) for line in said.splitlines()], [next(one for one in state["items"] if one["id"] == wanted) for wanted in ("it-board1", "it-epic01")])
+
+    def test_a_long_meeting_is_read_in_parts_without_losing_a_line(self) -> None:
+        product = self.product("Long", "One long meeting.")
+        lines = [f"Zoë {number}: {'żółw ' * 12}".strip() for number in range(1, 901)]
+        source = self.add_source(product, "Long talk", "\n".join(lines))
+        said, read = self.ask(f"{PAGE}?product={product}"), []
+        while True:
+            self.assertLess(len(said), 30_000)
+            read += [line.split("| ", 1)[1] for line in said.splitlines() if line.split("| ")[0].isdigit()]
+            rest = said.rpartition("come with: ")[2].strip() if "… not the end" in said else ""
+            if not rest:
+                break
+            self.assertTrue(rest.startswith(f"{product} --source {source} --from "), rest)
+            said = self.ask(*rest.split())
+        self.assertEqual(read, lines)
+        self.assertIn("has the lines 1 to 900", self.ask(product, "--source", source, "--from", "901", refused=True))
+        self.assertIn("has the lines 1 to 900", self.ask(product, "--source", source, "--from", "0", refused=True))
+
+    def test_a_large_product_fits_and_names_every_item(self) -> None:
+        product = self.product("Large", "Two hundred items.")
+        source = self.add_source(product, "All of it", "Everything.")
+        item = {"productId": product, "kind": "item", "parentId": None, "summary": "Done when it is done. " * 10, "horizon": "later", "status": "open", "blockedBy": [],
+                "evidence": [{"sourceId": source, "from": 1, "to": 1, "quote": "Everything."}]}
+        self.change(product, "run-1", "all", [{"op": "item.create", "item": {**item, "id": f"it-{number:04}", "title": f"Item {number}", "rank": number}} for number in range(200)])
+        said = self.ask(product)
+        self.assertLess(len(said), 30_000)
+        for number in range(200):
+            self.assertIn(f"[it-{number:04}] Item {number}", said)
+        self.assertIn("1| Everything.", said)
+
+    def test_a_request_made_for_another_server_is_not_answered_from_this_one(self) -> None:
+        before = f"http://127.0.0.1:{free_port()}"
+        self.save("requests.json", {f"product={self.board}": before})
+        said = self.ask(f"{PAGE}?product={self.board}", refused=True)
+        self.assertIn(before, said)
+        self.assertIn(self.backlog.url, said)
+        self.assertNotIn("Ship the board", said)
+        self.assertIn("Ship the board", self.ask(f"{PAGE}?product={self.board}", "--server", self.backlog.url))
+        self.assertIn("Price alerts", self.ask(f"{PAGE}?product={self.other}"))  # asked for on no other server
+
+    def test_nothing_to_read_is_said_with_what_to_do(self) -> None:
+        self.save("config.json", {"backlog_url": f"http://127.0.0.1:{free_port()}"})
+        self.assertIn("did not give an answer. Nothing is running at", self.ask(PAGE, refused=True))
+        with http_server(b'[{"name": "not a backlog"}]') as stranger:
+            self.save("config.json", {"backlog_url": stranger})
+            self.assertIn("Tell the person this, and stop.", self.ask(PAGE, refused=True))
+        (self.app / "data" / "config.json").unlink()
+        self.assertIn("No Zoom Backlog server is set. Tell the person to write its address in the app's settings, [here](/apps/zoom-backlog?view=settings)", self.ask(PAGE, refused=True))
+
+    def test_what_a_link_holds_besides_the_place_is_not_repeated(self) -> None:
+        secret = "s3cret"
+        for link in (f"{PAGE}?token={secret}&product={self.board}", f"http://me:{secret}@127.0.0.1:5476/apps/zoom-backlog?product={self.board}", f"{PAGE}?token={secret}", f"{PAGE}?product={self.board}&item=it-feed01#{secret}"):
+            with self.subTest(link):
+                said = self.ask(link)
+                self.assertIn(self.backlog.url, said)
+                self.assertNotIn(secret, said)
+
+
+if __name__ == "__main__":
+    unittest.main()

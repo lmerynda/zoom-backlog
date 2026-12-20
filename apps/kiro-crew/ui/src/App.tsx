@@ -76,7 +76,7 @@ function Home() {
         actions={server && status.products > 0 ? (
           <>
             <Btn onClick={() => void chat.open(productsChat(server))}><Sparkles size={14} /> Ask the agent</Btn>
-            <Btn disabled={!status.online} onClick={() => setAdding('product')}><Plus size={14} /> New product</Btn>
+            <Btn disabled={!status.online} aria-label="New product" title="New product" onClick={() => setAdding('product')}><Plus size={14} /> <span className="max-sm:hidden">New product</span></Btn>
             <Btn primary disabled={!status.online} onClick={() => setAdding('material')}><FilePlus2 size={14} /> Add material</Btn>
           </>
         ) : undefined}

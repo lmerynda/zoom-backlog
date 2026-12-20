@@ -16,9 +16,10 @@ dashboard:
   `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
   product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
   sent. A chat that holds text not sent yet is opened as it is, and one that exists keeps the name a person gave it. A
-  request names the skill as `$zoom-backlog`, so its text comes along and the agent starts with the backlog. The agent
-  file maps it under `~/.kiro/crew/skills`; with the data home elsewhere, the agent finds the skill first, which takes
-  one more approval.
+  request is what a person would write and one link: "Groom Atlas Search" and the product's address on the page.
+  Everything else the agent gets with one command from that link, `skills/zoom-backlog/scripts/backlog.py`: the server's
+  address, where the product or item stands, the last decisions, the new material line by line, the link to end with and
+  the rules of the work. Its prompt and the skill both begin with that command.
 - **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
   it. A person's own changes never ring.
 - **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it". They run in the
@@ -77,6 +78,7 @@ dialog names them first. The page sends the text as it will be stored.
 | `GET /api/products`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
 | `GET /api/products/:id` | the same, with the `server` it came from |
 | `POST /api/products` `{server, name, vision}` | creates a product |
+| `PUT /api/request` `{server, place}` | notes which server a request for the agent was written for |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
 | `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
 | `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |
@@ -98,8 +100,13 @@ be written. A change that was undone and redone counts.
 A `told.json` or `config.json` that cannot be read does not stop the backend: it is kept as `told.damaged.json` or
 `config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
 
-The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. The
-page's requests give it the address; for a chat started elsewhere it reads the one the page stores.
+The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. Its
+command reads the address from the app's `data` folder (`backend/settings.py`). A request may be sent long after it was
+written, so before a chat opens with one, the page has its server noted in `data/requests.json`, by the place in the link.
+When the page follows another server by then, the command reads nothing and has the agent ask which one is meant.
+
+The command prints the material word for word, because evidence quotes it exactly. Of a link it repeats only the place: a
+token or a password in a pasted address is not printed.
 
 ## Install
 
@@ -125,7 +132,8 @@ After changing the page, rebuild `ui/dist` and use the app's **Update** action i
 
 `tests/test_backend.py` starts the real backend from a copy of the app, the way the gateway does, in front of a real
 Zoom Backlog server (`node server/main.ts`) on an empty temporary data folder, and drives it with signed requests; a
-stand-in gateway takes its bell notes. `tests/test_agent.py` checks that the agent is given its skill.
+stand-in gateway takes its bell notes. `tests/test_look_up.py` runs the agent's command against such a server.
+`tests/test_agent.py` checks that the agent is given its skill and begins with that command.
 `tests/test_grooming.py` checks when a grooming run counts as ended and what is said of it. Stdlib only; from the
 repository root:
 

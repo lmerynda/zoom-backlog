@@ -12,28 +12,37 @@ quarter such as `2027-Q3`, or later), a one-sentence goal for the week and the m
 (sources) every item was taken from. Every change is a numbered entry in the product's change log, with one-click Undo
 in the viewer. Everything here goes through the server's HTTP API; never touch its data files.
 
-## The server's URL
+## Begin here
 
-Call it `$BASE` below. A request from the Zoom Backlog page names it ("Server: http://..."): use that and look up
-nothing. Without it, read `~/.kiro/crew/apps/zoom-backlog/data/config.json` with `fs_read` (under `$KIROCREW_HOME`
-instead of `~/.kiro/crew` when that is set):
+One command turns the link in a request into everything you need. Run it first and look up nothing before it:
 
-```json
-{ "backlog_url": "http://127.0.0.1:5190" }
+```bash
+"$KIROCREW_RUNTIME_PYTHON" -I -B "$HOME/.kiro/crew/skills/zoom-backlog/zoom-backlog/scripts/backlog.py" "<link>"
 ```
 
-If the file or the value is missing, tell the user to set the address in the Zoom Backlog page's Settings, and stop.
+```powershell
+& $env:KIROCREW_RUNTIME_PYTHON -I -B "$HOME/.kiro/crew/skills/zoom-backlog/zoom-backlog/scripts/backlog.py" "<link>"
+```
+
+It is in `scripts` beside this file; when the data home is elsewhere, take its path from there. It prints the server's
+address (`$BASE` below), where the product or item stands, the last decisions, the new material, the link to end with and
+the rest of this file. It only reads.
+
+| Instead of `"<link>"` | Prints |
+|---|---|
+| `"Atlas Search"` | the product of that name; it says so when several fit |
+| nothing, or `all` | every product: its goals, this week's items, what is held up, what waits for grooming |
+| `--find "some words"` | the items, and the lines of the meetings, that hold all these words |
+| `"Atlas Search" --items <id> <id>` | these items whole, as the API has them |
+| `"Atlas Search" --source <id> --from <line>` | a source from that line on |
+
+When it says that there is no server, that the server does not answer, or that the request was made for another one,
+tell the user that and stop.
 
 ## Calling the API
 
 Use curl. On Windows call `curl.exe` (in PowerShell, plain `curl` is a different command). The user approves your
-commands one by one, so **put what belongs together into one command**: read the product and all its new sources in
-one, and send a whole pass in one.
-
-```bash
-curl -sS "$BASE/api/products"
-curl -sS -o state.json "$BASE/api/products/<product>"          # large: save, then read parts with fs_read or grep
-```
+commands one by one, so **put what belongs together into one command**, such as all changes of a pass.
 
 Send every body from a file, never inline, so quotes and non-ASCII text arrive intact. Write each with `fs_write` as
 UTF-8 JSON in your working folder, `changes/<runId>-01.json`, `-02.json` and so on, then send them in order, stopping
@@ -82,8 +91,7 @@ match): fix it and retry once.
 
 ## Answering questions
 
-Start from `GET /api/products`, then read the product the question is about. A product named in words is the one whose
-name fits; ask only when two fit. Name items by their title, say which
+Answer from what the command printed. Name items by their title, say which
 horizon and epic they sit in, and quote the evidence when the user asks why. Do not change anything to answer a
 question.
 
@@ -92,7 +100,7 @@ question.
 When the user asks to groom a product (or `all`: every product with ungroomed sources or a week plan that ended before
 today, one after another):
 
-1. **Read.** The product's state, then every source with `groomed: false`, each in full, before changing anything.
+1. **Read.** Where the product stands, then every source not groomed yet, each in full, before changing anything.
    Read the last 20 changes too: a change the user made, or one the user undid, is a decision. Never redo what the user
    undid, and never reword what the user just wrote.
 2. **Decide.**
@@ -126,8 +134,8 @@ line is the link to the pass.
 
 ## Links to the dashboard
 
-End every answer with a link to what it is about, so the user opens it with one click. A request from the page gives
-the link to end with; after a pass add `&pass=<runId>` to it. Without one, write the path alone:
+End every answer with a link to what it is about, so the user opens it with one click. The command prints the link to end
+with. Others are made the same way:
 
 - a product: `/apps/zoom-backlog?product=<product>`
 - what a pass changed: `/apps/zoom-backlog?product=<product>&tab=changes&pass=<runId>`

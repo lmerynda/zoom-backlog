@@ -36,7 +36,7 @@ from urllib.parse import unquote, urlsplit
 from backlog import ApiError, BacklogServer, Follower, View, all_items
 from crew_bell import Bell
 from grooming import Passes
-from stored import set_aside
+from settings import note_request, parse_backlog_url, save_url, saved_url
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_ROOT / "data"
@@ -69,40 +69,6 @@ def verify_proxy_signature(
     return hmac.compare_digest(expected.encode(), signature.encode("utf-8", "surrogatepass"))
 
 
-# ── Settings ────────────────────────────────────────────────────────────────
-
-
-def parse_backlog_url(value: object) -> str:
-    """The Zoom Backlog server's origin, such as ``http://127.0.0.1:5190``."""
-    if not isinstance(value, str) or not value.strip():
-        raise ApiError(422, "invalid_url", "Write where the Zoom Backlog server runs, such as http://127.0.0.1:5190.")
-    text = value.strip()
-    parts = urlsplit(text)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ApiError(422, "invalid_url", "An address starts with http:// or https:// and names a machine, such as http://127.0.0.1:5190.")
-    if parts.username is not None or parts.password is not None:
-        raise ApiError(422, "invalid_url", "The address must not hold a user name or a password.")
-    if parts.path not in ("", "/") or parts.query or parts.fragment:
-        raise ApiError(422, "invalid_url", "Write only the machine and the port, such as http://127.0.0.1:5190, with nothing after them.")
-    try:
-        parts.port
-    except ValueError:
-        raise ApiError(422, "invalid_url", "The port, the number at the end, goes up to 65535.") from None
-    return f"{parts.scheme}://{parts.netloc.lower()}"
-
-
-def saved_url(data_dir: Path) -> str | None:
-    """The server's address; None when none was saved, or the file holds none that can be used."""
-    path = data_dir / "config.json"
-    if not path.is_file():
-        return None
-    try:
-        return parse_backlog_url(json.loads(path.read_text(encoding="utf-8"))["backlog_url"])
-    except (ValueError, KeyError, TypeError, ApiError) as error:
-        set_aside(path, error)
-        return None
-
-
 def parse_object(body: bytes) -> dict:
     try:
         payload = json.loads(body.decode("utf-8") or "null")
@@ -117,14 +83,6 @@ def parse_object(body: bytes) -> dict:
 OUTDATED = "This page and the app do not fit together. Reload the page."
 
 
-def save_config(data_dir: Path, body: bytes) -> None:
-    config = {"backlog_url": parse_backlog_url(parse_object(body).get("backlog_url"))}
-    data_dir.mkdir(parents=True, exist_ok=True)
-    staged = data_dir / "config.json.tmp"
-    staged.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    os.replace(staged, data_dir / "config.json")
-
-
 # ── Routes ──────────────────────────────────────────────────────────────────
 
 
@@ -133,15 +91,24 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
         case ("GET", ["api", "status"]):
             return status(follower.view if follower.view.base == saved_url(data_dir) else follower.poll())
         case ("PUT", ["api", "config"]):
-            save_config(data_dir, body)
+            save_url(data_dir, parse_backlog_url(parse_object(body).get("backlog_url")))
             return status(follower.poll())
         case ("GET", ["api", "products"]):
             return follower.fresh().summaries
         case ("POST", ["api", "products"]):
             wanted = parse_object(body)
-            added = BacklogServer(followed(follower.fresh(), meant_for(wanted)).base).add_product(wanted.get("name"), wanted.get("vision"))
+            server = meant_for(wanted)
+            refuse_another(server, saved_url(data_dir))
+            added = BacklogServer(server).add_product(wanted.get("name"), wanted.get("vision"))
             follower.poll()  # so that the page's next read shows it
             return {"id": added}
+        case ("PUT", ["api", "request"]):
+            asked = parse_object(body)
+            if not isinstance(asked.get("place"), str):
+                raise ApiError(422, "invalid_body", OUTDATED, "place must be the query of an address")
+            refuse_another(meant_for(asked), saved_url(data_dir))
+            note_request(data_dir, asked["place"], asked["server"])
+            return {}
         case ("GET", ["api", "items"]):
             return all_items(follower.fresh())
         case ("GET", ["api", "products", product]):
@@ -169,17 +136,18 @@ def meant_for(payload: dict) -> str:
     return server
 
 
-def followed(view: View, server: str) -> View:
-    if server != view.base:
-        raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
-    return view
+def refuse_another(server: str, base: str | None) -> None:
+    if server != base:
+        raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {base}. Nothing was changed.")
 
 
 def known(follower: Follower, product: str, server: str | None = None) -> View:
     """The backlog, when it has this product and, for a write, is the one of ``server``. The server
     would refuse an unknown product while its material is still on the way, and close the connection on it."""
     for read in (follower.fresh, follower.poll):  # the product may have been made this second
-        view = read() if server is None else followed(read(), server)
+        view = read()
+        if server is not None:
+            refuse_another(server, view.base)
         if product in (view.states or {}):
             return view
     raise ApiError(404, "not_found", "This product is not there any more.", f"unknown product {product}")

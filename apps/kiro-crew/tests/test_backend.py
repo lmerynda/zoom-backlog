@@ -459,6 +459,18 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(self.backend.signed("GET", f"/api/products/{product}")[1]["server"], other.url)
         self.assertEqual(self.backend.signed("POST", writes[2][0], {"server": other.url}), (200, {"seq": 2}))
 
+    def test_a_request_is_noted_with_its_server_and_only_for_the_one_in_use(self) -> None:
+        self.configure(self.backlog.url)
+        kept = self.backend.root / "data" / "requests.json"
+        for place in ("", "product=atlas", "product=atlas&item=it-żółw"):
+            self.assertEqual(self.backend.signed("PUT", "/api/request", {"server": self.backlog.url, "place": place}), (200, {}))
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8")), {place: self.backlog.url for place in ("", "product=atlas", "product=atlas&item=it-żółw")})
+        before = kept.read_text(encoding="utf-8")
+        for body, code in (({"server": "http://127.0.0.1:1", "place": ""}, "server_changed"), ({"server": self.backlog.url}, "invalid_body"), ({"server": self.backlog.url, "place": 7}, "invalid_body")):
+            with self.subTest(code):
+                self.assertEqual(self.backend.signed("PUT", "/api/request", body)[1]["code"], code)
+        self.assertEqual(kept.read_text(encoding="utf-8"), before)
+
     def test_bad_material_is_refused_with_the_reason(self) -> None:
         self.configure(self.backlog.url)
         good = {"kind": "notes", "title": "T", "occurredOn": "2026-12-18", "text": "x", "server": self.backlog.url}

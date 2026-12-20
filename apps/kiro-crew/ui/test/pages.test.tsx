@@ -180,17 +180,11 @@ test('material is pasted into a product, its captions recognised, and shown afte
   expect(button('Review')).toBeTruthy()
 })
 
-test('Groom opens the one chat of the product, the request as a draft that names everything the agent needs', async () => {
+test('Groom opens the one chat of the product, with what a person would write and the link as a draft', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Groom')
   expect(chats.created).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
-  const [{ slotKey, message, autoSend }] = chats.opened
-  expect([slotKey, autoSend]).toEqual(['zoom-backlog-groom-atlas', false])
-  expect(message).toContain('the $zoom-backlog skill')
-  expect(message).toContain('New material: Planning.')
-  expect(message).toContain('The week plan has ended')
-  expect(message).toContain('Server: http://127.0.0.1:5190')
-  expect(message).toContain(`${window.location.origin}/apps/zoom-backlog?product=atlas&tab=changes`)
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas`, autoSend: false }])
 })
 
 test('a grooming chat that has finished leaves Groom to be pressed again', async () => {
@@ -749,7 +743,7 @@ test('items of the same id in two products are two rows, and two chats', async (
 })
 
 test.each([
-  ['the request as it was', 'Groom Atlas with the $zoom-backlog skill'],
+  ['the request as it was', 'Groom Atlas\n\nhttp://localhost/apps/zoom-backlog?product=atlas'],
   ['the person’s own text', 'Wait, not yet'],
   ['a text the dashboard recovered', { text: 'Groom Atlas', applied: ['a'] }],
 ])('a chat that holds %s, not sent, is opened as it is', async (_, draft) => {
@@ -783,17 +777,23 @@ test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom
 })
 
 test.each([
-  ['?product=atlas', 'Groom', 'Groom Atlas with', '?product=atlas&tab=changes'],
-  ['', 'Ask the agent', 'Which products need grooming', ''],
-  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'About "Title of it-fast" in Atlas (item it-fast, product id atlas', '?product=atlas&item=it-fast'],
-])('the request made on %s by “%s” names the skill, the server and its link, and waits for the person to send it', async (from, label, start, link) => {
+  ['?product=atlas&tab=changes', 'Groom', 'Groom Atlas', '?product=atlas', 'product=atlas'],
+  ['', 'Ask the agent', 'Which products need grooming, and what is planned for this week?', '', ''],
+  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'Where does “Title of it-fast” in Atlas stand, and what holds it up?', '?product=atlas&item=it-fast', 'product=atlas&item=it-fast'],
+])('the request made on %s by “%s” is a sentence and one link, waits for the person to send it, and its server is noted', async (from, label, words, link, place) => {
   await at(`/apps/zoom-backlog${from}`)
   await press(label)
-  const [{ message = '', autoSend }] = chats.opened
-  expect(message.startsWith(start)).toBe(true)
-  expect(message).toMatch(/\$zoom-backlog\b/)
-  expect(message.split('\n').slice(-2)).toEqual(['Server: http://127.0.0.1:5190', `End with this link: ${window.location.origin}/apps/zoom-backlog${link}`])
+  const [{ message, autoSend }] = chats.opened
+  expect(message).toBe(`${words}\n\n${window.location.origin}/apps/zoom-backlog${link}`)
   expect(autoSend).toBe(false)
+  expect(chats.noted).toEqual([{ server: 'http://127.0.0.1:5190', place }])
+})
+
+test('a chat that is only shown leaves the note of the request it already holds as it is', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': 'Groom Atlas' }))
+  await press('Groom')
+  expect(chats.noted).toEqual([])
 })
 
 test('after a reload an item still returns to its row, far down, once the rows are there', async () => {

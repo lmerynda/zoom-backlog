@@ -51,7 +51,7 @@
           "placeholder": "Product name",
           "hint": "As it is called on the Zoom Backlog page, or \"all\" for every product with new material."
         },
-        "prompt": "Groom {argument} with the $zoom-backlog skill: take its new material into items and goals. End with the link to what changed."
+        "prompt": "Groom {argument} with the $zoom-backlog skill."
       },
       {
         "id": "this-week",
@@ -59,7 +59,7 @@
         "subtitle": "The week goal of every product, and what holds it up",
         "icon": "ListTodo",
         "keywords": ["backlog", "goals", "plan", "blocked", "products"],
-        "prompt": "What is planned this week in each product of the Zoom Backlog, and what is held up? Use the $zoom-backlog skill and change nothing. Link each product."
+        "prompt": "What is planned this week in each product, and what is held up? Look with the $zoom-backlog skill."
       },
       {
         "id": "find-decision",
@@ -72,7 +72,7 @@
           "placeholder": "What you remember of it",
           "hint": "A few words of the item or of what was said."
         },
-        "prompt": "Where in the Zoom Backlog does this come from: {argument}? Use the $zoom-backlog skill and change nothing. Quote who said it, when, and link the item."
+        "prompt": "Who asked for this, and when: {argument}? Look with the $zoom-backlog skill."
       }
     ]
   },

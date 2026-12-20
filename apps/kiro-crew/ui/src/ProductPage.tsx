@@ -7,7 +7,7 @@ import { usePlaceTitle } from './address'
 import { BacklogTab } from './BacklogTab'
 import { ChangesTab } from './ChangesTab'
 import { groomChat, groomKey, useAgentChat } from './chat'
-import { type ProductState, today, useBacklog, useRead } from './data'
+import { type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
@@ -18,6 +18,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const { params, open } = usePlace()
   const { back, list } = useWaysOut()
   const state = useRead<ProductState>(`/products/${encodeURIComponent(id)}`)
+  const { data } = state
   const chat = useAgentChat()
   const [adding, setAdding] = useState(false)
   const tab = ['material', 'changes'].find((one) => one === params.get('tab')) ?? 'backlog'
@@ -31,11 +32,6 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const reading = params.has('item') || params.has('source')
   usePlaceTitle(reading && !missing ? null : (name ?? null))
 
-  const groom = (data: ProductState) => {
-    const { product, plans } = data
-    void chat.open(groomChat(data.server, product, fresh.map((source) => source.title), plans.week !== null && plans.week.to < today()))
-  }
-
   return (
     <>
       <PageHeader
@@ -46,11 +42,11 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
           </span>
         }
         subtitle={missing ? undefined : state.data?.product.vision}
-        actions={state.data && !missing ? (
+        actions={data && !missing ? (
           <>
             {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open the map</Btn>}
             {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
-            {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => groom(state.data as ProductState)}>
+            {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server, data.product))}>
               {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
               {{ running: 'Grooming chat · running', waiting: 'Grooming chat · waits for you', none: 'Groom' }[atWork ?? 'none']}
             </Btn>}

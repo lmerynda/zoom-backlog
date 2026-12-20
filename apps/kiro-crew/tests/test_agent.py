@@ -16,6 +16,14 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(agent["resources"], linked)
         self.assertNotIn("skills", agent)  # the dashboard reads no such field
 
+    def test_the_agent_begins_with_the_command_of_the_skill_where_the_dashboard_links_it(self):
+        manifest = json.loads((APP / "app.json").read_text(encoding="utf-8"))
+        skill = APP / manifest["skills"][0]
+        command = f'"$HOME/.kiro/crew/skills/{manifest["name"]}/{skill.name}/scripts/backlog.py"'
+        self.assertTrue((skill / "scripts" / "backlog.py").is_file())
+        self.assertIn(command, json.loads((APP / manifest["agents"][0]).read_text(encoding="utf-8"))["prompt"])
+        self.assertEqual((skill / "SKILL.md").read_text(encoding="utf-8").count(command), 2)  # bash and PowerShell
+
     def test_every_command_names_the_skill(self):  # the page's requests: ui/test/pages.test.tsx
         for command in json.loads((APP / "app.json").read_text(encoding="utf-8"))["contributes"]["commands"]:
             with self.subTest(command["id"]):

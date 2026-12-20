@@ -1,12 +1,14 @@
 /** The agent's chats. One chat per job and thing: asking again opens the same one. */
 import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
 import { useState } from 'react'
-import { type Failure, failureOf } from './data'
+import { addressOf } from './address'
+import { API, type Failure, failureOf } from './data'
 
 const AGENT = 'zoom-backlog-groomer'
 const PREFIX = 'zoom-backlog-'
 
-export interface Chat { key: string; title: string; message: string }
+/** `about`: the thing, as its address names it; `server`: whose it is. */
+export interface Chat { key: string; title: string; request: string; about: Record<string, string>; server: string }
 /** `waiting`: the agent stands still until the person answers it. */
 export type ChatState = 'running' | 'waiting' | null
 
@@ -42,7 +44,7 @@ export function useAgentChat() {
   }
   /** Opens the chat with the request as a draft. A chat already at work, or with text not sent yet, is just shown. */
   const open = async (chat: Chat) => {
-    const { key, title, message } = chat
+    const { key, title, request, about, server } = chat
     setFailed(null)
     try {
       const slotKey = PREFIX + key
@@ -51,7 +53,10 @@ export function useAgentChat() {
       const there = (await api.get<Slot[]>('/api/chat/slots')).find((one) => one.key === slotKey)
       if (!there) await createChat({ slotKey, agent: AGENT, title })
       const atWork = there && (there.running || there.pending_approval_info || there.needs_full_chat)
-      openChat(atWork || mayHoldText(slotKey) ? { slotKey } : { slotKey, message, autoSend: false })
+      if (atWork || mayHoldText(slotKey)) return openChat({ slotKey })
+      // The request may be sent after the page went on to another server. The agent's command compares the two.
+      await api.put(`${API}/request`, { server, place: Object.entries(about).map((part) => part.join('=')).join('&') })
+      openChat({ slotKey, message: `${request}\n\n${window.location.origin}${addressOf('zoom-backlog', about)}`, autoSend: false })
     } catch (reason) {
       setFailed({ ...failureOf(reason), retry: () => void open(chat) })
     }
@@ -61,36 +66,32 @@ export function useAgentChat() {
 }
 export type AgentChat = ReturnType<typeof useAgentChat>
 
-/**
- * What every request tells the agent, so that it needs to look up nothing, and ask for nothing, before it starts.
- * `$zoom-backlog` in a request makes the dashboard send the skill's text along.
- */
-const facts = (server: string, place: string) =>
-  `Server: ${server}\nEnd with this link: ${window.location.origin}${place}`
-
 export const groomKey = (product: string) => `groom-${product}`
 
-export function groomChat(server: string, product: { id: string; name: string }, fresh: string[], weekEnded: boolean): Chat {
-  const asks = [
-    `Groom ${product.name} with the $zoom-backlog skill (product id ${product.id}).`,
-    ...(fresh.length ? [`New material: ${fresh.join('; ')}.`] : []),
-    ...(weekEnded ? ['The week plan has ended: plan the next seven days.'] : []),
-  ]
-  return {
-    key: groomKey(product.id),
-    title: `Groom ${product.name}`,
-    message: `${asks.join(' ')}\n\n${facts(server, `/apps/zoom-backlog?product=${product.id}&tab=changes`)}`,
-  }
-}
+/**
+ * A request is what a person would write, and the address of the thing it is about. The agent gets everything else
+ * from that address with the command of its skill (skills/zoom-backlog/scripts/backlog.py).
+ */
+export const groomChat = (server: string, product: { id: string; name: string }): Chat => ({
+  key: groomKey(product.id),
+  title: `Groom ${product.name}`,
+  request: `Groom ${product.name}`,
+  about: { product: product.id },
+  server,
+})
 
 export const productsChat = (server: string): Chat => ({
   key: 'ask-products',
   title: 'Ask about the backlog',
-  message: `Which products need grooming, and what is planned for this week? Use the $zoom-backlog skill.\n\n${facts(server, '/apps/zoom-backlog')}`,
+  request: 'Which products need grooming, and what is planned for this week?',
+  about: {},
+  server,
 })
 
 export const itemChat = (server: string, product: { id: string; name: string }, item: { id: string; title: string }): Chat => ({
   key: `item-${product.id}.${item.id}`, // two products may have an item of the same id; no id has a dot
   title: item.title,
-  message: `About "${item.title}" in ${product.name} (item ${item.id}, product id ${product.id}, $zoom-backlog skill): \n\n${facts(server, `/apps/zoom-backlog?product=${product.id}&item=${item.id}`)}`,
+  request: `Where does “${item.title}” in ${product.name} stand, and what holds it up?`,
+  about: { product: product.id, item: item.id },
+  server,
 })

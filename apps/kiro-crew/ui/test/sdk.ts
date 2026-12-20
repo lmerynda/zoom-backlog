@@ -8,6 +8,8 @@ export const server: { answer: (method: Method, path: string, body?: unknown) =>
 export const chats = {
   created: [] as { slotKey: string; agent: string; title?: string }[],
   opened: [] as { slotKey: string; message?: string; autoSend?: boolean }[],
+  /** The server each request was made for, as the page tells the backend before it opens the chat. */
+  noted: [] as unknown[],
   /** The drafts that a notice's own button hands to a chat. */
   handed: [] as (string | undefined)[],
   /** Every chat of the dashboard. */
@@ -20,7 +22,7 @@ export const chats = {
 
 const api = {
   get: async (path: string) => (path === '/api/chat/slots' ? chats.sessions.map((one) => ({ ...one, pending_approval_info: one.pendingApproval, needs_full_chat: one.needsFullChat })) : server.answer('get', path)),
-  put: (path: string, body: unknown) => server.answer('put', path, body),
+  put: async (path: string, body: unknown) => (path === '/apps/zoom-backlog/api/request' ? chats.noted.push(body) : server.answer('put', path, body)),
   post: (path: string, body?: unknown) => server.answer('post', path, body),
 }
 const info = { name: 'zoom-backlog', active: true }

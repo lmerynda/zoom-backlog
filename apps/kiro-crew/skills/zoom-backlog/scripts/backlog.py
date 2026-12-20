@@ -1,0 +1,329 @@
+"""Everything an agent needs to begin, from the link in a request: one command, and nothing to look up.
+
+    backlog.py <link>            what a link to the Zoom Backlog page is about: an item, a product, or every product
+    backlog.py "Atlas Search"    the same by a product's name or id
+    backlog.py                   every product: goals, this week's items, what is held up, what waits for grooming
+    backlog.py --find "words"    the items, and the lines of the meetings, that hold all these words
+
+It prints the server's address, where the product stands, its last decisions, its new material, the link to end with and
+the rules of the work (the rest of SKILL.md). It only reads. Two more ways in, for one product:
+
+    backlog.py <product> --source <id> --from <line>    a source's lines from there on; a long one is cut, and says how to go on
+    backlog.py <product> --items <id> <id>              these items whole, as the API has them, such as for an update's `before`
+
+Runs on the Python of Kiro Crew: "$KIROCREW_RUNTIME_PYTHON" -I -B backlog.py ...
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+SKILL = Path(__file__).resolve().parents[1]
+APP = SKILL.parents[1]
+sys.path.insert(0, str(APP / "backend"))
+
+from backlog import STRANGER, ApiError, BacklogServer  # noqa: E402
+from settings import requests, saved_url  # noqa: E402
+
+PAGE = "/apps/zoom-backlog"
+ROOM = 28_000  # characters of one answer; a shell tool cuts longer ones off in the middle
+DECISIONS = 20
+HORIZONS = {"week": "This week", "month": "This month", "later": "Later"}
+
+
+class Stop(Exception):
+    """Why there is nothing to print, and what to do about it."""
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("about", nargs="?", default="", help="a link to the page, or a product's name or id")
+    parser.add_argument("--find", metavar="WORDS")
+    parser.add_argument("--source", metavar="ID")
+    parser.add_argument("--items", metavar="ID", nargs="+")
+    parser.add_argument("--from", dest="start", type=int, default=1, metavar="LINE")
+    parser.add_argument("--server", metavar="URL", help="only once the person has said which server is meant")
+    asked = parser.parse_args()
+    try:
+        print(answer(asked))
+    except Stop as stop:
+        print(stop)
+        return 1
+    except ApiError as error:
+        print(f"The Zoom Backlog server did not give an answer. {error.message}\nDetail: {error.detail}\nTell the person this, and stop.")
+        return 1
+    except (KeyError, TypeError) as error:
+        print(f"{STRANGER}\nDetail: {type(error).__name__}: {error}\nTell the person this, and stop.")
+        return 1
+    return 0
+
+
+def answer(asked: argparse.Namespace) -> str:
+    link = urlsplit(asked.about)
+    is_link = link.path.rstrip("/").endswith(PAGE)
+    origin = f"{link.scheme}://{link.netloc.rpartition('@')[2]}" if is_link and link.netloc else ""
+    query = parse_qs(link.query) if is_link else {}
+    place = {name: query[name][0] for name in ("product", "item") if name in query}
+    server = BacklogServer(the_server(asked.server, "&".join(f"{name}={value}" for name, value in place.items())))
+    if asked.find:
+        return find(server, asked.find)
+    wanted = place.get("product") if is_link else asked.about.strip()
+    if not wanted or wanted.lower() == "all":
+        return with_rules(overview(server, origin))
+    product = pick(server.get(), wanted)
+    if asked.source:
+        return numbered(server.get(product, "sources", asked.source), asked.start, ROOM, product)
+    state = server.get(product)
+    if asked.items:
+        return "\n".join(json.dumps(whole(state, one), ensure_ascii=False) for one in asked.items)
+    if "item" in place:
+        return with_rules(item_page(server, state, place["item"], origin))
+    return product_page(server, state, origin)
+
+
+def the_server(said: str | None, place: str) -> str:
+    """The address in use, unless the request was made while the page showed another server."""
+    now = saved_url(APP / "data")
+    if now is None:
+        raise Stop(f"No Zoom Backlog server is set. Tell the person to write its address in the app's settings, [here]({PAGE}?view=settings), and stop.")
+    made_for = requests(APP / "data").get(place, now)
+    if said is None and made_for != now:
+        raise Stop(
+            f"This request was made while the page showed the server {made_for}. The page now follows {now}, which has a backlog of its own. "
+            f"Nothing was read. Ask the person which one is meant, then run the command again with --server and that address.")
+    return said or now
+
+
+def pick(summaries: list[dict], wanted: str) -> str:
+    """The id of the product called ``wanted``: by id, by name, else the only one whose name holds every word."""
+    products = [entry["product"] for entry in summaries]
+    for fits in (
+        lambda one: one["id"] == wanted,
+        lambda one: one["name"].casefold() == wanted.casefold(),
+        lambda one: holds(one["name"], wanted),
+    ):
+        found = [one for one in products if fits(one)]
+        if len(found) == 1:
+            return found[0]["id"]
+    names = ", ".join(f"{one['name']} ({one['id']})" for one in (found or products)) or "none"
+    raise Stop(f"{'More than one product fits' if found else 'There is no product called'} “{wanted}”. {'These fit' if found else 'The products'}: {names}. Ask the person which one is meant.")
+
+
+def holds(text: str, words: str) -> bool:
+    return all(word in text.casefold() for word in words.casefold().split())
+
+
+# ── Every product ───────────────────────────────────────────────────────────
+
+
+def overview(server: BacklogServer, origin: str) -> str:
+    states = [server.get(entry["product"]["id"]) for entry in server.get()]
+    items = {f"{state['product']['id']}/{item['id']}": item for state in states for item in state["items"]}
+    out = [f"# Every product ({len(states)})", f"Server ($BASE below): {server.base}", f"Today: {today()}"]
+    for state in states:
+        product = state["product"]
+        fresh = [source for source in state["sources"] if not source["groomed"]]
+        out += ["", f"## {product['name']} (product id {product['id']})", f"Link: {origin}{PAGE}?product={product['id']}", *goals(state)]
+        if fresh:
+            out.append(f"Waits for grooming: {len(fresh)} new, " + "; ".join(f"{one['title']} ({one['lineCount']} lines)" for one in fresh))
+        for item in sorted((one for one in state["items"] if one["status"] == "open" and one["horizon"] == "week" and one["kind"] == "item"), key=rank):
+            out.append(f"- this week: {item['title']} [{item['id']}]{waits(item, product['id'], items)}")
+    out += ["", "To groom or change one of them, run this command with its name first.", f"End with a link to what your answer is about, such as {origin}{PAGE}"]
+    return "\n".join(out)
+
+
+def goals(state: dict) -> list[str]:
+    said = []
+    for horizon, name in (("week", "Week goal"), ("month", "Month goal")):
+        plan = state["plans"][horizon]
+        if plan is None:
+            said.append(f"{name}: none yet")
+        else:
+            ended = f", ENDED: plan the next {7 if horizon == 'week' else 30} days" if plan["to"] < today() else ""
+            said.append(f"{name} ({plan['from']} to {plan['to']}{ended}): {plan['goal']}")
+    return said
+
+
+def waits(item: dict, product: str, items: dict[str, dict]) -> str:
+    """What an open item still waits for. ``items`` by ``<product>/<item>``."""
+    refs = [ref if "/" in ref else f"{product}/{ref}" for ref in item["blockedBy"]]
+    held = [f"{items[ref]['title']} [{ref}]" for ref in refs if ref in items and items[ref]["status"] == "open"]
+    return f" — HELD UP by {'; '.join(held)}" if held else ""
+
+
+# ── A product ───────────────────────────────────────────────────────────────
+
+
+def product_page(server: BacklogServer, state: dict, origin: str) -> str:
+    product = state["product"]
+    known = with_others(server, state)
+    for brief in (0, 1, 2):  # a large product: first the far items lose their summaries, then all of them
+        top = with_rules("\n".join([*head(server, state, origin), *item_lines(state, known, brief), "", *decisions(state)]))
+        if len(top) <= ROOM * 3 // 4:
+            break
+    fresh = [source for source in state["sources"] if not source["groomed"]]
+    if not fresh:
+        return f"{top}\n\n# New material\nNone: everything in {product['name']} is groomed. Its sources: {sources(state)}"
+    out, room = [top, "", f"# New material ({len(fresh)} not groomed yet). Read all of it before you change anything."], ROOM - len(top)
+    for meta in fresh:
+        text = numbered(server.get(product["id"], "sources", meta["id"]), 1, max(room // len(fresh), 600), product["id"])
+        out += ["", text]
+    return "\n".join(out)
+
+
+def head(server: BacklogServer, state: dict, origin: str) -> list[str]:
+    product = state["product"]
+    link = f"{origin}{PAGE}?product={product['id']}"
+    return [
+        f"# {product['name']} (product id {product['id']})", product["vision"],
+        f"Server ($BASE below): {server.base}", f"Today: {today()}", *goals(state),
+        f"The plans as the API has them: {json.dumps(state['plans'], ensure_ascii=False)}",
+        f"End with this link: {link} — after a grooming pass with &tab=changes&pass=<runId> added.",
+    ]
+
+
+def with_others(server: BacklogServer, state: dict) -> dict[str, dict]:
+    """The product's items and those of every product it waits for, by ``<product>/<item>``."""
+    items = {state["product"]["id"]: state["items"]}
+    for ref in (ref for item in state["items"] for ref in item["blockedBy"] if "/" in ref):
+        other = ref.split("/")[0]
+        if other not in items:
+            items[other] = server.get(other)["items"]
+    return {f"{product}/{item['id']}": item for product, some in items.items() for item in some}
+
+
+def item_lines(state: dict, known: dict[str, dict], brief: int) -> list[str]:
+    product = state["product"]["id"]
+    still = [item for item in state["items"] if item["status"] == "open"]
+    quarters = sorted({item["horizon"] for item in still} - set(HORIZONS))
+    out = ["", "# Items", "[id] title — summary. “in” names the epic, “from” the source and its lines. Whole, with the quotes: this command with --items <id> <id>."]
+    for horizon in ("week", "month", *quarters, "later"):
+        here = sorted((item for item in still if item["horizon"] == horizon), key=rank)
+        out += ["", f"## {HORIZONS.get(horizon, horizon)} (horizon “{horizon}”)"] + ([] if here else ["nothing"])
+        for item in here:
+            epic = f", in {item['parentId']}" if item["parentId"] else ""
+            quoted = ", ".join(f"{one['sourceId']}:{one['from']}-{one['to']}" for one in item["evidence"]) or "nobody"
+            summary = "" if brief == 2 or (brief == 1 and horizon not in ("week", "month")) else f" — {item['summary']}"
+            out.append(f"- [{item['id']}] {'EPIC ' if item['kind'] == 'epic' else ''}{item['title']}{summary} (rank {item['rank']}{epic}, from {quoted}){waits(item, product, known)}")
+    closed = [item for item in state["items"] if item["status"] != "open"]
+    return [*out, "", "## Done or dropped", *([f"- [{item['id']}] {item['title']} ({item['status']})" for item in closed] or ["nothing"])]
+
+
+def decisions(state: dict) -> list[str]:
+    out = [f"# The last {DECISIONS} changes, the latest first. What a person made or undid is a decision: never redo or reword it."]
+    for change in state["changes"][::-1][:DECISIONS]:
+        undone = f" — UNDONE by {change['undoneBy']}" if change["undoneBy"] else ""
+        who = "a person" if change["actor"] == "user" else f"a pass ({change['runId']})"
+        out.append(f"- {change['seq']}, {change['at'][:10]}, {who}: {change['reason']}{undone}")
+    return out if state["changes"] else [*out, "none"]
+
+
+def sources(state: dict) -> str:
+    return "; ".join(f"{one['title']} ({one['id']}, {one['occurredOn']}, {one['lineCount']} lines)" for one in state["sources"]) or "none"
+
+
+def numbered(source: dict, start: int, room: int, product: str) -> str:
+    """The lines from ``start`` on that fit in ``room``, then the command for the rest."""
+    lines = source["lines"]
+    if not 1 <= start <= len(lines):
+        raise Stop(f"{source['title']} has the lines 1 to {len(lines)}.")
+    out = [f"## {source['title']} ({source['id']}, {source['kind']} of {source['occurredOn']}, {len(lines)} lines)"]
+    for number, line in enumerate(lines[start - 1:], start):
+        if room - len(line) < 0 and number > start:
+            return "\n".join([*out, f"… not the end: the lines {number} to {len(lines)} come with: {product} --source {source['id']} --from {number}"])
+        room -= len(line) + 6
+        out.append(f"{number}| {line}")
+    return "\n".join(out)
+
+
+# ── An item ─────────────────────────────────────────────────────────────────
+
+
+def whole(state: dict, wanted: str) -> dict:
+    for item in state["items"]:
+        if item["id"] == wanted:
+            return item
+    raise Stop(f"{state['product']['name']} has no item {wanted}. Tell the person, and stop.")
+
+
+def item_page(server: BacklogServer, state: dict, wanted: str, origin: str) -> str:
+    product = state["product"]["id"]
+    item = whole(state, wanted)
+    states = {entry["product"]["id"]: server.get(entry["product"]["id"]) for entry in server.get()}
+    items = {f"{one}/{other['id']}": other for one, whole in states.items() for other in whole["items"]}
+    full = lambda other, ref: ref if "/" in ref else f"{other}/{ref}"  # noqa: E731
+    holding = [f"{other['title']} [{ref}]" for ref, other in items.items()
+               if other["status"] == "open" and f"{product}/{wanted}" in [full(ref.split("/")[0], one) for one in other["blockedBy"]]]
+    link = f"{origin}{PAGE}?product={product}"
+    out = [
+        f"# {item['title']}", f"In {state['product']['name']} (product id {product}): {state['product']['vision']}",
+        f"Server ($BASE below): {server.base}", f"Today: {today()}", *goals(state), f"End with this link: {link}&item={wanted}",
+        "", "# The item, as the API has it", json.dumps(item, ensure_ascii=False),
+    ]
+    if item["parentId"]:
+        epic = items[f"{product}/{item['parentId']}"]
+        out.append(f"Its epic: {epic['title']} [{epic['id']}] — {epic['summary']}")
+    if item["kind"] == "epic":
+        out += ["Its items:", *(f"- [{one['id']}] {one['title']} ({one['status']}, {one['horizon']})" for one in state["items"] if one["parentId"] == wanted)]
+    for ref in item["blockedBy"]:
+        other = items[full(product, ref)]
+        out.append(f"Waits for: {other['title']} [{full(product, ref)}] ({other['status']}, {other['horizon']})")
+    out += [f"Holds up: {one}" for one in holding]
+    out += ["", "# Where it comes from"]
+    for one in item["evidence"]:
+        source = server.get(product, "sources", one["sourceId"])
+        around = range(max(one["from"] - 3, 1), min(one["to"] + 3, len(source["lines"])) + 1)
+        out += [f"{source['title']}, {source['kind']} of {source['occurredOn']} ({link}&source={source['id']}&line={one['from']}-{one['to']}):",
+                *(f"{'>' if one['from'] <= number <= one['to'] else ' '} {number}| {source['lines'][number - 1]}" for number in around)]
+    out += ["", "# What happened to it"]
+    for change in state["changes"][::-1]:
+        if any(op.get("id") == wanted or op.get("item", {}).get("id") == wanted for op in change["ops"]):
+            undone = f" — UNDONE by {change['undoneBy']}" if change["undoneBy"] else ""
+            out.append(f"- {change['seq']}, {change['at'][:10]}, {'a person' if change['actor'] == 'user' else 'a pass'}: {change['reason']}{undone}")
+    return "\n".join(out)
+
+
+# ── Words ───────────────────────────────────────────────────────────────────
+
+
+def find(server: BacklogServer, words: str) -> str:
+    out, room = [f"# Where “{words}” is in the backlog", f"Link an item as [words]({PAGE}?product=<product>&item=<item>), a line as [words]({PAGE}?product=<product>&source=<source>&line=<line>-<line>)."], ROOM
+    for entry in server.get():
+        state = server.get(entry["product"]["id"])
+        found = [f"- item {one['id']}: {one['title']} — {one['summary']} " + " ".join(f"({quote['sourceId']}, line {quote['from']}: “{quote['quote']}”)" for quote in one["evidence"])
+                 for one in state["items"] if holds(" ".join([one["title"], one["summary"], *(quote["quote"] for quote in one["evidence"])]), words)]
+        for meta in state["sources"]:
+            found += [f"- source {meta['id']} ({meta['title']}, {meta['occurredOn']}), line {number}: {line}"
+                      for number, line in enumerate(server.get(state["product"]["id"], "sources", meta["id"])["lines"], 1) if holds(line, words)]
+        if found:
+            out += ["", f"## {state['product']['name']} (product {state['product']['id']})", *found]
+    text = "\n".join(out if len(out) > 2 else [*out, "", "Nowhere. Try fewer words, or others that mean the same."])
+    return text if len(text) <= room else text[:room] + "\n… and more. Ask for more words at once."
+
+
+# ── The rules ───────────────────────────────────────────────────────────────
+
+
+def with_rules(text: str) -> str:
+    """The text, then the part of SKILL.md that says how the work is done. How to run this command is behind the agent by now."""
+    rules = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    return f"{text}\n\n# How it is done\n\n{rules[rules.index('## Calling the API'):].strip()}"
+
+
+def today() -> str:
+    return date.today().isoformat()
+
+
+def rank(item: dict) -> tuple:
+    return item["rank"], item["title"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
