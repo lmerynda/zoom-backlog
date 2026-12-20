@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from grooming import Passes, tally  # noqa: E402
+from grooming import Passes, in_force, tally  # noqa: E402
 
+REPOSITORY = Path(__file__).resolve().parents[3]
 SERVER = "http://127.0.0.1:1"
 CLOSED = {"op": "source.groomed", "sourceIds": ["src-1"]}
 
@@ -48,7 +52,14 @@ class PassesTest(unittest.TestCase):
     def change(self, run: str | None, *ops: dict, actor: str = "groomer", product: str = "atlas") -> None:
         changes = self.states[product]["changes"]
         at = datetime.fromtimestamp(self.now, timezone.utc).isoformat().replace("+00:00", "Z")
-        changes.append({"seq": len(changes) + 1, "at": at, "actor": actor, "runId": run, "ops": list(ops), "undoneBy": None})
+        changes.append({"seq": len(changes) + 1, "at": at, "actor": actor, "runId": run, "ops": list(ops), "undoes": None, "undoneBy": None})
+
+    def undo(self, seq: int, product: str = "atlas") -> None:
+        """Takes back a change, or an earlier undo, as the server logs it."""
+        self.change(None, updated("any"), actor="user", product=product)
+        changes = self.states[product]["changes"]
+        changes[-1]["undoes"] = seq
+        changes[seq - 1]["undoneBy"] = changes[-1]["seq"]
 
     def after(self, seconds: float) -> list[str]:
         """What has rung by then; the app looks every three seconds."""
@@ -68,11 +79,39 @@ class PassesTest(unittest.TestCase):
         self.assertEqual(self.after(3), [])
         self.assertEqual(self.after(600), ["Atlas is groomed: 2 added, 1 moved"])
 
-    def test_a_pass_that_never_closes_rings_after_two_quiet_minutes(self) -> None:
+    def test_a_pass_that_never_closes_does_not_ring(self) -> None:
         self.after(0)
         self.change("r1", updated("a", status="done"))
-        self.assertEqual(self.after(117), [])
-        self.assertEqual(self.after(600), ["Atlas was updated: 1 finished"])
+        self.assertEqual(self.after(3600), [])
+
+    def test_a_pass_that_closes_late_rings_once_with_all_it_did(self) -> None:
+        self.after(0)
+        self.change("r1", updated("a", summary="x"))
+        self.assertEqual(self.after(900), [])
+        self.start()
+        self.change("r1", added("b"), CLOSED)
+        self.assertEqual(self.after(60), ["Atlas is groomed: 1 added, 1 changed"])
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added, 1 changed"])
+
+    def test_a_pass_that_works_on_after_its_note_does_not_ring_again(self) -> None:
+        self.after(0)
+        self.change("r1", added("a"), CLOSED)
+        self.after(30)
+        self.change("r1", added("b"))
+        self.after(30)
+        self.start()
+        self.change("r1", added("c"), CLOSED)
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
+
+    def test_an_old_pass_stays_told_however_many_come_after_it(self) -> None:
+        self.after(0)
+        for n in range(12):
+            self.change(f"r{n}", added("a"), CLOSED)
+            self.after(9)
+            self.start()
+        self.change("r0", CLOSED)
+        self.assertEqual(len(self.after(60)), 12)
 
     def test_what_was_there_at_the_first_look_never_rings(self) -> None:
         self.change("r1", added("a"), CLOSED)
@@ -92,6 +131,27 @@ class PassesTest(unittest.TestCase):
         self.start()
         self.change("r1", CLOSED)
         self.assertEqual(self.after(30), ["Atlas is groomed: 1 added"])
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
+
+    def test_a_mark_that_cannot_be_written_holds_the_note_back_and_never_doubles_it(self) -> None:
+        self.after(0)
+        self.change("r1", added("a"), CLOSED)
+        with patch("grooming.os.replace", side_effect=OSError("disk full")):
+            self.assertEqual(self.after(30), [])
+            self.start()
+            self.assertEqual(self.after(30), [])
+        self.assertEqual(self.after(3), ["Atlas is groomed: 1 added"])
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
+
+    def test_one_failed_write_is_made_again_without_a_new_change(self) -> None:
+        self.after(0)
+        self.change("r1", added("a"), CLOSED)
+        with patch("grooming.os.replace", side_effect=OSError("locked")):
+            self.after(6)
+        self.after(6)
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))[SERVER]["atlas"], ["r1"])
         self.start()
         self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
 
@@ -127,9 +187,31 @@ class PassesTest(unittest.TestCase):
         self.change("r1", added("a"))
         self.change("r1", added("b"), CLOSED)
         self.change("r2", added("c"), CLOSED)
-        for seq in (1, 3):
-            self.states["atlas"]["changes"][seq - 1]["undoneBy"] = 9
+        self.undo(1)
+        self.undo(3)
         self.assertEqual(self.after(30), ["Atlas is groomed: 1 added"])
+
+    def test_a_change_undone_and_redone_counts(self) -> None:
+        self.after(0)
+        self.change("r1", updated("a", summary="x"))
+        self.undo(1)
+        self.undo(2)
+        self.change("r1", CLOSED)
+        self.assertEqual(self.after(30), ["Atlas is groomed: 1 changed"])
+
+    def test_what_is_in_force_is_what_the_servers_own_undo_says(self) -> None:
+        self.change("r1", added("a"))
+        for seq in range(1, 6):
+            self.undo(seq)
+            changes = self.states["atlas"]["changes"]
+            # An even number of undos between a change and the last of its chain leaves it in force.
+            script = ("import { undoRoot } from './src/core/undo.ts'; const all = JSON.parse(process.argv[1]);"
+                      "const last = undoRoot(all.at(-1), all).depth;"
+                      "console.log(JSON.stringify(all.map((one) => (last - undoRoot(one, all).depth) % 2 === 0)))")
+            said = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(changes)],
+                                  cwd=REPOSITORY, capture_output=True, text=True, check=True).stdout
+            by_seq = {change["seq"]: change for change in changes}
+            self.assertEqual([in_force(change, by_seq) for change in changes], json.loads(said))
 
     def test_a_note_the_gateway_did_not_take_is_tried_again(self) -> None:
         self.after(0)
@@ -138,6 +220,16 @@ class PassesTest(unittest.TestCase):
         self.after(20)
         self.delivered = True
         self.assertEqual(self.after(60), ["Atlas is groomed: 1 added"])
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
+
+    def test_going_to_another_server_and_back_repeats_nothing(self) -> None:
+        self.after(0)
+        self.change("r1", added("a"), CLOSED)
+        self.after(30)
+        self.passes.see("http://127.0.0.1:2", {"atlas": self.product("Atlas")})
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
 
     def test_another_server_starts_anew(self) -> None:
         self.after(0)

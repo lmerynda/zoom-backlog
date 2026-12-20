@@ -65,8 +65,10 @@ valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256 over `timestamp:M
 only `/health` answers unsigned. A server that cannot be reached is a 502 with the reason, no address set a 409
 `not_configured`.
 
-A grooming run is the groomer's changes with one `runId`. It has ended when it marked its material groomed, or after
-two quiet minutes (`grooming.py`). What the bell has told is kept in `data/told.json`, so a restart rings nothing twice.
+A grooming run is the groomer's changes with one `runId`. It has ended when it marks its material groomed
+(`grooming.py`). A run that only went quiet may be waiting for an approval, so it does not ring. Each run rings once:
+`data/told.json` names the runs already told and is written before the bell rings, so a note waits while that file cannot
+be written. A change that was undone and redone counts.
 
 The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. The
 page's requests give it the address; for a chat started elsewhere it reads the one the page stores.

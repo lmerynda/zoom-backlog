@@ -526,6 +526,27 @@ class RestartTest(unittest.TestCase):
             "url": f"/apps/zoom-backlog?product={self.product}&tab=changes&pass=run+2%26x", "group_key": f"groomed-{self.product}",
         }])
 
+    def test_a_pass_that_closes_late_rings_once_and_counts_what_was_redone(self) -> None:
+        time.sleep(4)
+        changes = f"/api/products/{self.product}/changes"
+        source = self.backlog.call("GET", f"/api/products/{self.product}")["sources"][0]["id"]
+        rewrite = {"op": "item.update", "id": "it-aaaaaa", "before": {"summary": "Done."}, "after": {"summary": "Seen live."}}
+        seq = self.backlog.call("POST", changes, {"actor": "groomer", "runId": "late", "reason": "clearer", "ops": [rewrite]})["seq"]
+        undo = self.backend.signed("POST", f"{changes}/{seq}/undo")[1]["seq"]
+        redo = self.backend.signed("POST", f"{changes}/{undo}/undo")[1]["seq"]
+        self.restart_backend()
+        time.sleep(8)
+        self.assertEqual(self.gateway.notes, [])
+        close = {"actor": "groomer", "runId": "late", "reason": "groomed", "ops": [{"op": "source.groomed", "sourceIds": [source]}]}
+        self.backlog.call("POST", changes, close)
+        self.gateway.wait_for(1)
+        self.backlog.call("POST", changes, close)
+        self.restart_backend()
+        time.sleep(9)
+        self.assertEqual([note["title"] for note in self.gateway.notes], [f"{POLISH} is groomed: 1 changed"])
+        log = self.backend.signed("GET", f"/api/products/{self.product}")[1]["changes"]
+        self.assertEqual([log[at - 1]["reason"] for at in (undo, redo)], [f"Undo of change {seq}: clearer", f"Redo of change {seq}: clearer"])
+
     def test_a_server_that_stops_leaves_the_last_read(self) -> None:
         self.assertEqual(self.backend.signed("GET", f"/api/products/{self.product}")[0], 200)
         before = self.backend.signed("GET", "/api/status")[1]

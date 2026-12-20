@@ -20,6 +20,10 @@ from urllib.parse import urlsplit
 TIMEOUT_SECONDS = 10
 
 
+class _Unanswered(Exception):
+    """The note went out, the answer did not come."""
+
+
 class Bell:
     """Pushes notes on the channels the app's manifest declares."""
 
@@ -35,7 +39,11 @@ class Bell:
         self._lock = threading.Lock()
 
     def ring(self, channel: str, title: str, body: str, *, url: str, group: str, priority: str | None = None) -> bool:
-        """Show one note; notes of the same ``group`` are stacked together. False when it was not delivered."""
+        """Show one note; notes of the same ``group`` are stacked together. False when it was not delivered.
+
+        A note that was sent but whose answer did not come in time counts as delivered: told again, it
+        would ring twice.
+        """
         if self.origin is None:
             return False
         note = {"channel": channel, "title": title, "body": body, "url": url, "group_key": group}
@@ -44,13 +52,19 @@ class Bell:
         with self._lock:
             for _ in range(2):  # a token the gateway no longer takes is exchanged once
                 try:
-                    self._post("/api/notifications/push", note, {"Cookie": self._cookie()})
+                    cookie = self._cookie()
+                    try:
+                        self._post("/api/notifications/push", note, {"Cookie": cookie})
+                    except TimeoutError as error:  # urllib wraps one that happens before the note is out
+                        raise _Unanswered from error
                     return True
                 except urllib.error.HTTPError as error:
                     error.close()
                     self._token_until = 0.0
                     if error.code not in (401, 403):
                         return False
+                except _Unanswered:
+                    return True
                 except (urllib.error.URLError, OSError, ValueError, KeyError):
                     return False
         return False
