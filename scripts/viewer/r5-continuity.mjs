@@ -158,7 +158,7 @@ export default async function (t) {
       const p = await visit(size)
       if (phone) await p.locator('#modebar [data-pane="map"]').tap()
       if (small) await details(p, size)
-      await press(p, size, p.locator(small ? '#details .brief-row.k-risk' : '.bb-row.k-risk').first()); await p.waitForTimeout(500)
+      await press(p, size, p.locator(small ? '#details .brief-row.k-risk' : '.bb-row.k-risk').first()); await p.waitForTimeout(500); await t.settle(p)
       const last = p.locator('.risk-item:visible').last(), node = await last.getAttribute('data-node')
       await last.scrollIntoViewIfNeeded(); await p.waitForTimeout(300)
       const rowAt = () => p.evaluate(n => {
