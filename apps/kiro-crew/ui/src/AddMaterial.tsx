@@ -5,7 +5,7 @@ import { FileText, FileUp, MessagesSquare, NotebookPen } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { readCaptions } from '../../../../src/core/sources.ts'
 import { API, type ProductSummary, errorText, isUnreachable, plural, today, useBacklog, useRead } from './data'
-import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, valuesOf } from './material'
+import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, useRefused, valuesOf } from './material'
 import { Muted } from './parts'
 import { usePlace } from './place'
 
@@ -62,12 +62,9 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
       () => api.post(`${API}/products/${encodeURIComponent(product)}/sources`, {
         server: draft.server, kind: values.kind, title, occurredOn: values.occurredOn, text: values.text,
       }),
-      (reason) => ({ text: errorText(reason), unreachable: isUnreachable(reason), heard: heard.current }),
+      (reason) => ({ title, text: errorText(reason), unreachable: isUnreachable(reason), heard: heard.current }),
     )
-    if (!added) {
-      if (!shown.current) notify(`“${title}” was not added. Your text is kept under Add material.`, { type: 'error' })
-      return
-    }
+    if (!added) return
     notify(`Added “${title}”. Groom the product to take its items from it.`, { type: 'success' })
     retry()
     if (!shown.current) return
@@ -182,6 +179,20 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
       </fieldset>
     </Modal>
   )
+}
+
+/** What was not added after its dialog was left: the dialog says it itself. `here`: the product on screen, or ''. */
+export function NotAdded({ here }: { here: string }) {
+  const { open } = usePlace()
+  return useRefused().map(({ product, title }) => (
+    <ErrorNotice
+      key={product}
+      className="mb-4"
+      title={`“${title}” was not added`}
+      message="Your text is kept under Add material."
+      actions={product === here ? undefined : <button type="button" onClick={() => open(product ? { product } : {})}>Go there</button>}
+    />
+  ))
 }
 
 /** What goes of the captions; words that would go are named. */

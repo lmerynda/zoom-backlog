@@ -30,13 +30,20 @@ export interface Draft {
   file: ChosenFile | null
   own: { title?: string; kind?: SourceKind; occurredOn?: string; keep?: Keep }
   saving: boolean
-  /** Why the last try failed. `heard`: what was known of the server then; a later word of it makes a lost connection old news. */
-  failed: { text: string; unreachable: boolean; heard: Status | null } | null
+  /** What was not added, and why the last try failed. `heard`: what was known of the server then; a later word of it makes a lost connection old news. */
+  failed: { title: string; text: string; unreachable: boolean; heard: Status | null } | null
 }
 
 const drafts = new Map<string, Draft>()
 const watchers = new Set<() => void>()
-const changed = () => watchers.forEach((watcher) => watcher())
+/** The products whose draft was sent and not taken, with what it was called. */
+let refused: { product: string; title: string }[] = []
+const changed = () => {
+  refused = [...drafts].flatMap(([product, { failed }]) => (failed ? [{ product, title: failed.title }] : []))
+  watchers.forEach((watcher) => watcher())
+}
+const watch = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher) } }
+export const useRefused = () => useSyncExternalStore(watch, () => refused)
 const blank = (server: string, product: string): Draft => ({ server, product, text: '', file: null, own: {}, saving: false, failed: null })
 /** The dialog that shows a draft has made it. */
 const draftOf = (key: string) => drafts.get(key) as Draft
@@ -48,7 +55,7 @@ const put = (key: string, change: Partial<Draft>) => {
 /** The draft of a product, a new one for `server` when none was begun; the same object until it changes. */
 export function useDraft(key: string, server: string): Draft {
   return useSyncExternalStore(
-    (watcher) => { watchers.add(watcher); return () => watchers.delete(watcher) },
+    watch,
     () => {
       const draft = drafts.get(key)
       if (!draft || (draft.server !== server && !begun(draft))) drafts.set(key, blank(server, key))

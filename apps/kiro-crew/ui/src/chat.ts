@@ -1,5 +1,6 @@
 /** The agent's chats. One chat per job and thing: asking again opens the same one. */
-import { useAppApi, useChatLauncher, useHostSessions, useNotify } from '@kirocrew/app-sdk'
+import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
+import { useState } from 'react'
 import { errorText } from './data'
 
 const AGENT = 'zoom-backlog-groomer'
@@ -31,7 +32,7 @@ export function useAgentChat() {
   const api = useAppApi()
   const { createChat, openChat } = useChatLauncher()
   const { sessions } = useHostSessions()
-  const notify = useNotify()
+  const [failed, setFailed] = useState<string | null>(null)
   const stateOf = (key: string): ChatState => {
     const chat = sessions?.find((session) => session.key === PREFIX + key)
     if (!chat) return null
@@ -41,6 +42,7 @@ export function useAgentChat() {
   }
   /** Opens the chat with the request as a draft. A chat already at work, or with text not sent yet, is just shown. */
   const open = async ({ key, title, message }: Chat) => {
+    setFailed(null)
     try {
       const slotKey = PREFIX + key
       // Asked now: the list in `sessions` is also empty while it loads. Only a new chat gets the title, because it
@@ -50,10 +52,11 @@ export function useAgentChat() {
       const atWork = chat && (chat.running || chat.pending_approval_info || chat.needs_full_chat)
       openChat(atWork || mayHoldText(slotKey) ? { slotKey } : { slotKey, message, autoSend: false })
     } catch (reason) {
-      notify(`The chat did not open. ${errorText(reason)}`, { type: 'error' })
+      setFailed(errorText(reason))
     }
   }
-  return { stateOf, open }
+  /** `failed`: why the last one did not open. */
+  return { stateOf, open, failed }
 }
 
 /**

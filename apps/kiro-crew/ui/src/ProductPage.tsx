@@ -2,7 +2,7 @@
 import { Badge, Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, ExternalLink, FilePlus2, FileText, History, ListTodo, MessageSquare, SearchX, Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { AddMaterial } from './AddMaterial'
+import { AddMaterial, NotAdded } from './AddMaterial'
 import { usePlaceTitle } from './address'
 import { BacklogTab } from './BacklogTab'
 import { ChangesTab } from './ChangesTab'
@@ -10,7 +10,7 @@ import { groomChat, groomKey, useAgentChat } from './chat'
 import { type ProductState, today, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab } from './MaterialTab'
-import { Shown, Trouble } from './parts'
+import { ChatFailed, Shown, Trouble } from './parts'
 import { Body, mapUrl, usePlace } from './place'
 
 export function ProductPage({ id, server }: { id: string; server: string }) {
@@ -55,6 +55,8 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         ) : undefined}
       />
       <Body>
+        {!adding && <NotAdded here={id} />}
+        <ChatFailed why={chat.failed} />
         <Trouble />
         <Shown
           read={state}

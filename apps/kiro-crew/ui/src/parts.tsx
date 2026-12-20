@@ -78,6 +78,10 @@ export function Trouble() {
   )
 }
 
+/** Said where it was pressed, until the next try. */
+export const ChatFailed = ({ why }: { why: string | null }) =>
+  why === null ? null : <ErrorNotice className="mb-4" title="The chat did not open" message={why} />
+
 /** Shows what was read; before that its skeleton, or what went wrong. */
 export function Shown<T>({ read, rows = 4, missing, children }: {
   read: Read<T>

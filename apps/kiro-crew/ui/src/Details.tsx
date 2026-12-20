@@ -7,7 +7,7 @@ import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
 import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
-import { Muted, Open, StatusBadge, day } from './parts'
+import { ChatFailed, Muted, Open, StatusBadge, day } from './parts'
 import { mapUrl, useDialogWays, usePlace } from './place'
 
 const KIND_WORDS = { transcript: 'Transcript', notes: 'Notes', document: 'Document' }
@@ -51,6 +51,7 @@ export function Details({ state, server }: { state: ProductState; server: string
       )}
     >
       <div ref={text} tabIndex={-1} className="outline-hidden [overflow-wrap:anywhere]">
+        <ChatFailed why={chat.failed} />
         {source && <SourceText key={source.id} source={source} state={state} />}
         {item && <ItemText key={item.id} item={item} state={state} />}
       </div>

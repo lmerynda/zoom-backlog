@@ -6,12 +6,12 @@
 import { Btn, ContentSkeleton, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
 import { FilePlus2, LayoutGrid, List, ListTodo, Settings as Gear, Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { AddMaterial } from './AddMaterial'
+import { AddMaterial, NotAdded } from './AddMaterial'
 import { useAddress, usePlaceTitle } from './address'
 import { productsChat, useAgentChat } from './chat'
 import { BacklogContext, useBacklog, useFollowing } from './data'
 import { Items } from './Items'
-import { Trouble } from './parts'
+import { ChatFailed, Trouble } from './parts'
 import { Body, PlaceContext, usePlace } from './place'
 import { ProductPage } from './ProductPage'
 import { Products } from './Products'
@@ -69,6 +69,8 @@ function Home() {
             wrap="hug"
           />
         </div>
+        {!adding && <NotAdded here="" />}
+        <ChatFailed why={chat.failed} />
         {view !== 'settings' && <Trouble />}
         {!status && !lost && <ContentSkeleton rows={6} />}
         {status && view === 'settings' && <Settings />}

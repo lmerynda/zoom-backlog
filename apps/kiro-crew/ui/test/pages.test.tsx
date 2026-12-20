@@ -299,6 +299,43 @@ test('a save that ends after the person went on leaves them where they are', asy
   expect(said.at(-1)).toContain('Added “Review”')
 })
 
+test('a save that fails after the person went on is said on the page until it is tried again or thrown away', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Add material')
+  await fill('Text', 'x')
+  await fill('Title', 'Review')
+  const gate = holdPosts()
+  await pressLast('Add material')
+  await goBack()
+  await act(async () => gate.reject(down))
+  expect(text()).toContain('“Review” was not added')
+  await press('Go there')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas')
+  expect(text()).toContain('“Review” was not added')
+  expect(button('Go there')).toBeUndefined()
+  await press('Add material')
+  expect([text().includes('“Review” was not added'), field('Text').value]).toEqual([false, 'x'])
+  await press('Discard')
+  expect(text()).not.toContain('was not added')
+})
+
+test.each([
+  ['/apps/zoom-backlog', 'Ask the agent'],
+  ['/apps/zoom-backlog?product=atlas', 'Groom'],
+  ['/apps/zoom-backlog?product=atlas&item=it-fast', 'Ask the agent about it'],
+])('a chat that does not open is said where it was asked for, until the next try: %s', async (address, label) => {
+  await at(address)
+  chats.refused = 'The dashboard has no room for another chat.'
+  await press(label)
+  expect(text()).toContain('The chat did not open')
+  expect(text()).toContain('no room for another chat')
+  chats.refused = null
+  await press(label)
+  expect(text()).not.toContain('The chat did not open')
+  expect(chats.opened).toHaveLength(1)
+})
+
 test('another file brings its own title and kind; what the person wrote stays', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Add material')

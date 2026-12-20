@@ -12,6 +12,8 @@ export const chats = {
   sessions: [] as { key: string; title?: string; running: boolean; waitingForInput: boolean; pendingApproval: object | null; needsFullChat: boolean }[],
   /** The list the page holds is empty while the dashboard loads it. */
   loading: false,
+  /** Why the dashboard refuses to make one. */
+  refused: null as string | null,
 }
 
 const api = {
@@ -23,6 +25,7 @@ const info = { name: 'zoom-backlog', active: true }
 const navigate = (path: string) => window.history.pushState({}, '', path)
 const launcher = {
   createChat: async (chat: (typeof chats.created)[number]) => {
+    if (chats.refused) throw new Error(chats.refused)
     chats.created.push(chat)
     const there = chats.sessions.find((one) => one.key === chat.slotKey)
     // As the dashboard does it: a title sent for a chat that is there renames it.
