@@ -7,7 +7,7 @@ import { harness } from './harness.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const named = process.argv.slice(2)
-const suites = readdirSync(here).filter(f => f.endsWith('.mjs') && !['harness.mjs', 'run.mjs'].includes(f))
+const suites = readdirSync(here).filter(f => f.endsWith('.mjs') && !['harness.mjs', 'panes.mjs', 'run.mjs'].includes(f))
   .map(f => f.replace(/\.mjs$/, '')).filter(n => !named.length || named.includes(n)).sort()
 if (named.length && suites.length !== named.length) { console.error(`no suite named ${named.filter(n => !suites.includes(n)).join(', ')}`); process.exit(2) }
 let failures = 0

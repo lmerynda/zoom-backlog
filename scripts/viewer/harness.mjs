@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { holdChromeLock } from '../chrome-lock.mjs'
+import { details, map } from './panes.mjs'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'zoom-backlog-shots')
@@ -68,21 +69,8 @@ export async function harness() {
       await t.settle(page)
       return page
     },
-    /**
-     * Brings Details into sight: on a phone the sheet opened from its grip, at 200% the bottom bar's Details pane (over the
-     * map, which then is out of sight until Map), on a desktop the inspector beside the map, opened with its panel button where
-     * it is put away (ui/inspector.ts: off by default at the portfolio and at a product).
-     */
-    async details(page) {
-      const s = await page.evaluate(() => ({ phone: matchMedia('(max-width: 699px)').matches, zoomed: matchMedia('(min-width: 700px) and (max-height: 599px)').matches, open: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true', pane: document.documentElement.dataset.pane, off: document.documentElement.hasAttribute('data-inspector-off') }))
-      if (s.phone && !s.open) { await page.locator('#sheet-grip').click(); await page.waitForTimeout(500) }
-      if (!s.phone && !s.zoomed && s.off) { await page.locator('#btn-panel').click(); await page.waitForTimeout(300) }
-      if (s.zoomed && s.pane !== 'details') { await page.locator('#modebar [data-pane="details"]').click(); await page.waitForTimeout(200) }
-    },
-    /** Back to the map from a 200% pane or a phone's Plan (the bottom bar's Map). */
-    async map(page) {
-      if (await page.evaluate(() => (document.documentElement.dataset.pane ?? 'map') !== 'map')) { await page.locator('#modebar [data-pane="map"]').click(); await page.waitForTimeout(200) }
-    },
+    details,
+    map,
     async settle(page) { await page.waitForFunction(() => window.__zb.settled()); await page.waitForTimeout(250); await page.waitForFunction(() => window.__zb.settled()) },
     here: page => page.evaluate(() => window.__zb.here()),
     /** Centre of a card in page coordinates. */
