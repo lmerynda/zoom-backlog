@@ -132,6 +132,10 @@ test('a server that stops leaves the map that is drawn, and says so once; with n
   await show()
   expect(frame()).toBeNull()
   expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  expect(text()).toContain('The map opens here once the server answers.')
+  // Nothing of the backlog is on this page: the notice must not point below itself.
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('The backlog was last read at')
+  expect(text()).not.toContain('Below')
 })
 
 test('with no products yet, the map’s place says how to begin', async () => {

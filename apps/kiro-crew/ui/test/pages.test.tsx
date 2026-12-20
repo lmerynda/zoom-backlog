@@ -211,7 +211,7 @@ test('a server that stops is said once; what was read stays, and nothing that ne
   world.now = { ...world.now, online: false, error: 'Nothing is running at http://127.0.0.1:5190.', stack: '/apps/stack' }
   await pass(4_000)
   expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
-  expect(document.querySelector('[role=alert]')!.textContent).toContain('as it was read at 2026-12-19T12:00:00Z')
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('The backlog was last read at 2026-12-19T12:00:00Z')
   expect(button('Title of it-fast')).toBeTruthy()
   for (const label of ['Open the map', 'Add material', 'Groom']) expect(button(label).disabled, label).toBe(true)
   await press('Title of it-fast')

@@ -114,7 +114,7 @@ export function Trouble() {
       />
     )
   }
-  const old = status?.read_at ? ` Below is the backlog as it was read ${fmtRelative(status.read_at)}.` : ''
+  const old = status?.read_at ? ` The backlog was last read ${fmtRelative(status.read_at)}.` : ''
   const impact = old ? 'partial' : 'blocking'
   if (lost) return <Failed impact={impact} title="The dashboard is not answering" failure={{ text: `This page keeps trying.${old}`, detail: null }} retry={retry} />
   const { error, detail, stack } = status as Status

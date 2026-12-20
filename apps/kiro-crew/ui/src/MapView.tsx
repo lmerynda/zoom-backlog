@@ -58,7 +58,8 @@ export function MapView({ server }: { server: string }) {
       </div>
     )
   }
-  if (!ready) return null // the notice of the server that does not answer is above
+  // Why it does not answer is said above.
+  if (!ready) return status && <p className="m-0 px-4 md:px-6 text-[13px] text-muted">The map opens here once the server answers.</p>
   const product = state?.product
   return (
     <div className="flex-1 min-h-0 flex flex-col">
