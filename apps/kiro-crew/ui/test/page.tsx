@@ -5,6 +5,7 @@ import { vi } from 'vitest'
 import ZoomBacklog from '../src/App'
 import type { Status } from '../src/data'
 import { startAt } from './browser'
+import { discard } from '../src/material'
 import { chats, said } from './sdk'
 
 let root: Root
@@ -34,6 +35,7 @@ export function endPage(): void {
   document.head.replaceChildren()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  for (const key of ['', 'atlas', 'pay']) discard(key)
 }
 
 export const status = (change: Partial<Status> = {}): Status => ({

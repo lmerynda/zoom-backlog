@@ -378,7 +378,7 @@ class BackendTest(unittest.TestCase):
         product = self.another_product("Notes")
         text = f"{POLISH}\r\n\r\n--x\r\nContent-Disposition: form-data; name=\"kind\"\r\n"
         status, reply = self.backend.signed("POST", f"/api/products/{product}/sources", {
-            "kind": "notes", "title": f"{POLISH} \"one\"", "occurredOn": "2026-12-18", "text": text, "ending": ".txt"})
+            "kind": "notes", "title": f"{POLISH} \"one\"", "occurredOn": "2026-12-18", "text": text, "captions": False})
         self.assertEqual(status, 200, reply)
         source = self.backlog.call("GET", f"/api/products/{product}/sources/{reply['id']}")
         self.assertEqual((source["kind"], source["title"], source["occurredOn"]), ("notes", f"{POLISH} \"one\"", "2026-12-18"))
@@ -390,20 +390,20 @@ class BackendTest(unittest.TestCase):
     def test_captions_lose_their_timestamps(self) -> None:
         product = self.another_product("Captions")
         text = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\n<v Ada>We ship on Friday.\n"
-        for ending, lines in ((".vtt", ["Ada: We ship on Friday."]), (".txt", text.rstrip("\n").split("\n"))):
-            with self.subTest(ending):
+        for captions, lines in ((True, ["Ada: We ship on Friday."]), (False, text.rstrip("\n").split("\n"))):
+            with self.subTest(captions=captions):
                 _, reply = self.backend.signed("POST", f"/api/products/{product}/sources", {
-                    "kind": "transcript", "title": "Call", "occurredOn": "2026-12-18", "text": text, "ending": ending})
+                    "kind": "transcript", "title": "Call", "occurredOn": "2026-12-18", "text": text, "captions": captions})
                 self.assertEqual(self.backlog.call("GET", f"/api/products/{product}/sources/{reply['id']}")["lines"], lines)
 
     def test_bad_material_is_refused_with_the_reason(self) -> None:
         self.configure(self.backlog.url)
-        good = {"kind": "notes", "title": "T", "occurredOn": "2026-12-18", "text": "x", "ending": ".txt"}
+        good = {"kind": "notes", "title": "T", "occurredOn": "2026-12-18", "text": "x", "captions": False}
         target = f"/api/products/{self.product}/sources"
         refused = {
             "no text": ({**good, "text": " \n"}, "text must be a non-empty string"),
             "a title that is a number": ({**good, "title": 7}, "title must be a non-empty string"),
-            "another ending": ({**good, "ending": ".docx"}, "ending must be one of .txt, .md, .vtt, .srt"),
+            "captions that are a word": ({**good, "captions": "yes"}, "captions must be true or false"),
             "an impossible date": ({**good, "occurredOn": "2026-02-30"}, "occurredOn"),
             "an unknown kind": ({**good, "kind": "rumour"}, "kind must be one of"),
         }

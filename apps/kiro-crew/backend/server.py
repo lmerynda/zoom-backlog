@@ -42,7 +42,6 @@ DATA_DIR = APP_ROOT / "data"
 MAX_SKEW_SECONDS = 60
 MAX_BODY_BYTES = 8 * 1024 * 1024
 DRAIN_LIMIT_BYTES = 32 * 1024 * 1024
-SOURCE_ENDINGS = (".txt", ".md", ".vtt", ".srt")
 
 
 # ── Proxy authentication ────────────────────────────────────────────────────
@@ -185,11 +184,11 @@ def stack_page() -> str | None:
 
 def parse_source(body: bytes) -> dict:
     source = parse_object(body)
-    for name in ("kind", "title", "occurredOn", "text", "ending"):
+    for name in ("kind", "title", "occurredOn", "text"):
         if not isinstance(source.get(name), str) or not source[name].strip():
             raise ApiError(422, "invalid_body", f"{name} must be a non-empty string")
-    if source["ending"] not in SOURCE_ENDINGS:
-        raise ApiError(422, "invalid_body", f"ending must be one of {', '.join(SOURCE_ENDINGS)}")
+    if not isinstance(source.get("captions"), bool):
+        raise ApiError(422, "invalid_body", "captions must be true or false")
     return source
 
 

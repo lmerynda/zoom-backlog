@@ -1,7 +1,8 @@
 /** The words and groupings the pages are made of. */
 import { expect, test } from 'vitest'
+import { textToLines } from '../../../../src/core/sources.ts'
 import { undoRoot, undoReason } from '../../../../src/core/undo.ts'
-import { endingOf } from '../src/AddMaterial'
+import { readCaptions } from '../src/captions'
 import { type Change, type Op, errorText, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
 import { mapUrl } from '../src/place'
 
@@ -63,13 +64,27 @@ test('whether a change holds, and what its button does, agrees with the undo cha
   }
 })
 
+const CUE = '00:00:01.000 --> 00:00:02.000'
+/** What is read from a text, what would be lost of it, and what the backlog itself would keep of it as captions. */
 test.each([
-  ['WEBVTT\n\n', '.vtt'],
-  ['\uFEFFWEBVTT - Planning', '.vtt'],
-  ['1\r\n00:00:01,000 --> 00:00:02,000\r\nHi', '.srt'],
-  ['Zoë: 1\n2', '.txt'],
-  ['', '.txt'],
-])('%j is %s', (text, ending) => expect(endingOf(text)).toBe(ending))
+  ['nothing at all', '', 0, []],
+  ['notes', 'Zoë: 1\n2', 0, ['Zoë: 1', '2']],
+  ['only a header', 'WEBVTT\n\n', 0, []],
+  ['plain captions', `\uFEFFWEBVTT\nKind: captions\n\n1\n${CUE}\n<v Zoë>Żółw</v>\n\na1b2-3\n${CUE}\n\n12\n`, 2, ['12']],
+  ['subrip', '1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>Hi</i>\r\n', 1, []],
+  ['a header with words', `WEBVTT launch notes\n\n${CUE}\nHi`, 1, ['launch notes']],
+  ['a note', `WEBVTT\n\nNOTE ask Zoë\nabout it\n\n${CUE}\nHi`, 1, ['ask Zoë', 'about it']],
+  ['words between the cues', `WEBVTT\n\nThis is important\n\n${CUE}\nHi`, 1, ['This is important']],
+  ['a cue named in words', `Opening\n${CUE}\nHi`, 1, ['Opening']],
+  ['angle brackets that are no markup', `${CUE}\nPut it in <the box> now`, 1, ['<the box>']],
+])('of %s read as captions', (_, text, cues, lost) => {
+  expect(readCaptions(text)).toEqual({ cues, lost })
+  const kept = textToLines(text, 'material.vtt').join('\n')
+  for (const words of lost) expect(kept).not.toContain(words)
+  // Every line that is neither kept nor said to be lost is a time, a cue's name, or a header.
+  const gone = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim() && !kept.includes(line.replace(/<\/?[a-z][^>]*>/g, '').trim()))
+  for (const line of gone.filter((one) => !lost.some((words) => one.includes(words)))) expect(line).toMatch(/-->|^\S*\d\S*$|^WEBVTT$|^Kind:/)
+})
 
 test.each([
   ['http://127.0.0.1:5190', 'localhost', 'http://127.0.0.1:5190/?at=p%3Aatlas'],

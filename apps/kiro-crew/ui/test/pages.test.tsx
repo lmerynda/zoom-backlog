@@ -3,8 +3,8 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { atlas, begin, change, item, world } from './backlog'
-import { beginPage, button, endPage, field, fill, goBack, pass, place, press, show, status, text } from './page'
-import { chats, server } from './sdk'
+import { beginPage, button, endPage, choose, field, fill, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
+import { chats, said, server } from './sdk'
 
 beforeEach(begin)
 afterEach(endPage)
@@ -129,7 +129,7 @@ test('material is pasted into a product, its captions recognised, and shown afte
   await fill('When it was', '2026-12-14')
   await pressLast('Add material')
   expect(world.sent).toEqual([['/products/atlas/sources', {
-    kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nZoë: żółw.', ending: '.vtt',
+    kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nZoë: żółw.', captions: true,
   }]])
   expect(place()).toBe('/apps/zoom-backlog?product=atlas&tab=material')
   expect(button('Review')).toBeTruthy()
@@ -217,6 +217,189 @@ test('a change that was undone and redone holds again: it counts, and the button
     .toEqual(['Undo: Redo of change 1: Clearer'])
 })
 
+// ── Adding material: the draft ──────────────────────────────────────────────
+
+const frozen = (label: string) => field(label).matches(':disabled')
+const soon = <T,>() => {
+  let settle!: { resolve: (value: T) => void; reject: (reason: unknown) => void }
+  const promise = new Promise<T>((resolve, reject) => { settle = { resolve, reject } })
+  return { promise, ...settle }
+}
+/** Holds every write back until the test lets it go. */
+const holdPosts = () => {
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (method === 'post') await gate.promise
+    return answer(method, path, body)
+  }
+  return gate
+}
+const down = Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"Nothing is running there."}' })
+
+test('a draft survives Back and Forward, a closed dialog and another page of the dashboard, and goes when discarded', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Add material')
+  await fill('Text', 'Lost via Back')
+  await fill('Title', 'Standup')
+  await goBack()
+  expect(dialog()).toBe(null)
+  await goForward()
+  await press('Add material')
+  expect([field('Text').value, field('Title').value]).toEqual(['Lost via Back', 'Standup'])
+  await press('Close')
+  expect(said.at(-1)).toContain('is kept')
+  await leave()
+  await show()
+  await press('Add material')
+  expect(field('Text').value).toBe('Lost via Back')
+  await press('Discard')
+  await press('Add material')
+  expect(field('Text').value).toBe('')
+  expect(button('Cancel')).toBeTruthy()
+})
+
+test('every product has a draft of its own', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'For Atlas')
+  await press('Close')
+  await press('All products')
+  await press('Payments')
+  await press('Add material')
+  expect(field('Text').value).toBe('')
+})
+
+test('while it is saved nothing can be changed, and when that fails the whole draft is back', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'Original text')
+  await fill('Title', 'Review')
+  const gate = holdPosts()
+  await pressLast('Add material')
+  for (const label of ['Text', 'Title', 'When it was', 'Choose a file']) expect(frozen(label), label).toBe(true)
+  expect(last('Notes').matches(':disabled')).toBe(true)
+  await act(async () => gate.reject(Object.assign(new Error('422'), { status: 422, body: '{"error":"too odd"}' })))
+  expect(dialog()).toContain('too odd')
+  expect([frozen('Text'), field('Text').value, field('Title').value]).toEqual([false, 'Original text', 'Review'])
+})
+
+test('a save that ends after the person went on leaves them where they are', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Add material')
+  await fill('Text', 'x')
+  await fill('Title', 'Review')
+  const gate = holdPosts()
+  await pressLast('Add material')
+  await goBack()
+  await act(async () => gate.resolve())
+  expect(place()).toBe('/apps/zoom-backlog')
+  expect(said.at(-1)).toContain('Added “Review”')
+})
+
+test('another file brings its own title and kind; what the person wrote stays', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('alpha_plan.md', Promise.resolve('Alpha meeting'))
+  expect(field('Title').value).toBe('alpha plan')
+  await choose('beta.txt', Promise.resolve('Beta meeting'))
+  expect(field('Title').value).toBe('beta')
+  await fill('Title', 'My own')
+  await choose('alpha_plan.md', Promise.resolve('Alpha meeting'))
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ kind: 'notes', title: 'My own', text: 'Alpha meeting' })
+})
+
+test('a refused file blocks the save until the person goes back to what was there', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('alpha.md', Promise.resolve('Alpha meeting'))
+  await choose('beta.txt', Promise.resolve('Beta meeting'))
+  await choose('gamma.pdf', Promise.resolve('%PDF'))
+  expect(dialog()).toContain('gamma.pdf is not a text file')
+  expect(last('Add material').disabled).toBe(true)
+  await press('Keep beta.txt')
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ kind: 'transcript', title: 'beta', text: 'Beta meeting' })
+})
+
+test('a slow read of an earlier file never overwrites a newer file, or newer typing', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  const slow = soon<string>()
+  await choose('slow.txt', slow.promise)
+  expect(last('Add material').disabled).toBe(true)
+  expect(dialog()).toContain('Reading slow.txt')
+  await choose('quick.txt', Promise.resolve('Quick'))
+  await act(async () => slow.resolve('Slow'))
+  expect([field('Text').value, field('Title').value]).toEqual(['Quick', 'quick'])
+  const later = soon<string>()
+  await choose('later.txt', later.promise)
+  await fill('Text', 'Typed meanwhile')
+  await act(async () => later.resolve('Later'))
+  expect(field('Text').value).toBe('Typed meanwhile')
+  const gone = soon<string>()
+  await choose('gone.txt', gone.promise)
+  await act(async () => gone.reject(new Error('NotFoundError')))
+  expect(dialog()).toContain('gone.txt could not be read')
+})
+
+test('a text pasted over a file is no longer that file; a corrected one is', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('beta.txt', Promise.resolve('Beta meetting on Monday'))
+  await fill('Text', 'Beta meeting on Monday')
+  expect(dialog()).toContain('From beta.txt')
+  await fill('Text', 'Something else entirely, from another day')
+  expect(dialog()).not.toContain('From beta.txt')
+  expect(field('Title').value).toBe('')
+})
+
+const MIXED = 'WEBVTT launch notes\n\nThis is important\n\n00:00:01.000 --> 00:00:02.000\nOnly the cue survived'
+test('notes are never read as captions; a transcript only when nothing but the times would go, or when asked', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Title', 'Launch')
+  await fill('Text', MIXED)
+  expect(dialog()).toContain('Every line is kept, with the times. Leaving the times out also drops 2 lines that nobody says, such as “launch notes”')
+  await press('Leave the times out')
+  expect(dialog()).toContain('without 2 lines that nobody says')
+  await press('Keep every line')
+  await pressLast('Add material')
+  await press('Add material')
+  await fill('Title', 'Launch')
+  await fill('Text', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nHello')
+  await press('Notes')
+  expect(dialog()).not.toContain('Keep every line')
+  await pressLast('Add material')
+  expect(world.sent.map(([, body]) => (body as { captions: boolean }).captions)).toEqual([false, false])
+})
+
+test('an open dialog knows that the server is down, and forgets it when the server is back', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'x')
+  await fill('Title', 'Review')
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (method === 'post') throw down
+    return answer(method, path, body)
+  }
+  await pressLast('Add material')
+  expect(dialog()).toContain('Nothing is running there.')
+  world.now = { ...world.now, online: false, error: 'Nothing is running there.' }
+  await pass(4_000)
+  expect(last('Add material').disabled).toBe(true)
+  expect(dialog()).toContain('The Zoom Backlog server is not answering. Your text is kept.')
+  server.answer = answer
+  world.now = status({ products: 2 })
+  await pass(4_000)
+  expect(dialog()).not.toContain('Nothing is running there.')
+  expect(last('Add material').disabled).toBe(false)
+})
+
 // ── Reads that fail ─────────────────────────────────────────────────────────
 
 test('a read that fails keeps the old data, says that it is old, and is made again until it works', async () => {
@@ -237,12 +420,6 @@ test('a read that fails keeps the old data, says that it is old, and is made aga
   expect(button('Title of it-new')).toBeTruthy()
   expect(document.querySelectorAll('[role=alert]')).toHaveLength(0)
 })
-
-const soon = <T,>() => {
-  let settle!: { resolve: (value: T) => void; reject: (reason: unknown) => void }
-  const promise = new Promise<T>((resolve, reject) => { settle = { resolve, reject } })
-  return { promise, ...settle }
-}
 
 test('an answer that comes after a later one is not used', async () => {
   await at('/apps/zoom-backlog?product=atlas')

@@ -52,13 +52,18 @@ for its status every 4 seconds and reads again only when something changed. When
 once, keeps the last read on screen and says how old it is. It does the same when a single read fails, and makes that
 read again every 4 seconds. The app cannot start the server. When the Stack app is installed, the notice links to it.
 
+Material being added is one draft per product (`ui/src/material.ts`), kept while the dashboard is open in the tab: Back,
+another page and a closed dialog leave it, "Discard" and a save end it. Nothing can be edited while it is saved. Text is
+read as captions only as a transcript, and on its own only when nothing but times and cue numbers would go; the dialog
+says what is left out and has the button that keeps every line.
+
 | Route | |
 |---|---|
 | `GET /api/status` | the server's address, whether it answers, and a `version` that changes with the backlog |
 | `PUT /api/config` `{backlog_url}` | saves the address |
 | `GET /api/products`, `GET /api/products/:id`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
-| `POST /api/products/:id/sources` `{kind, title, occurredOn, text, ending}` | adds material |
+| `POST /api/products/:id/sources` `{kind, title, occurredOn, text, captions}` | adds material; of `captions` only what was said is kept |
 | `POST /api/products/:id/changes/:seq/undo` | undoes a change |
 
 Anything else is 404: from the page nothing else can be changed. The backend rejects every `/api` request without a
