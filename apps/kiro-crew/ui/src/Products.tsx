@@ -33,7 +33,7 @@ function ProductCard({ summary }: { summary: ProductSummary }) {
   const chat = useAgentChat().stateOf(groomKey(summary.product.id))
   const { product, ungroomedSources: fresh } = summary
   return (
-    <li className="relative min-w-0 break-words">
+    <li className="relative min-w-0 [overflow-wrap:anywhere]">
       <Card className="h-full mb-0 p-4 flex flex-col gap-3">
         <div>
           <div className="flex items-baseline justify-between gap-3">

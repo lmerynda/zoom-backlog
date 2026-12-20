@@ -48,7 +48,7 @@ function Stretch({ horizon, plan, items, all, index }: {
         <Muted>{plural(count, 'item')}{plan ? ` · ${day(plan.from)} to ${day(plan.to)}` : ''}</Muted>
         {plan && plan.to < today() && <Badge variant="warn">Plan has ended</Badge>}
         {plan !== undefined && (
-          <p className="basis-full min-w-0 text-[13px] m-0 break-words">{plan ? plan.goal : <span className="text-muted">No goal yet. Groom the product to set one.</span>}</p>
+          <p className="basis-full min-w-0 text-[13px] m-0 [overflow-wrap:anywhere]">{plan ? plan.goal : <span className="text-muted">No goal yet. Groom the product to set one.</span>}</p>
         )}
       </div>
       {items.length === 0 ? <Muted>Nothing is planned for {horizonWords(horizon)}.</Muted> : (
@@ -77,7 +77,7 @@ function EpicRows({ epic, elsewhere, items, index }: { epic: Item; elsewhere: Ho
     <>
       <Row label={`${epic.title}, epic`} to={{ ...Object.fromEntries(params), item: epic.id }} className="bg-bg-elevated">
         <Layers size={14} className="shrink-0 text-muted" />
-        <span className="min-w-0 flex-1 text-[13px] font-semibold text-text-strong break-words">{epic.title}</span>
+        <span className="min-w-0 flex-1 text-[13px] font-semibold text-text-strong [overflow-wrap:anywhere]">{epic.title}</span>
         {elsewhere && <Muted>Epic for {horizonWords(elsewhere)}</Muted>}
         <StatusBadge status={epic.status} />
       </Row>
@@ -92,7 +92,7 @@ function ItemRow({ item, index, inEpic = false }: { item: Item; index: Index; in
   return (
     <Row label={item.title} to={{ ...Object.fromEntries(params), item: item.id }} className={inEpic ? 'pl-9' : ''}>
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-text-strong break-words">{item.title}</div>
+        <div className="text-[13px] text-text-strong [overflow-wrap:anywhere]">{item.title}</div>
         <div className="text-[12px] text-muted truncate">{item.summary}</div>
       </div>
       {item.status === 'open' && waits.length > 0 && <Badge variant="warn">Waits for {waits.length}</Badge>}

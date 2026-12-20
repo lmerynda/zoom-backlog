@@ -16,7 +16,7 @@ export function Open({ onClick, children, className = '' }: { onClick: () => voi
     <button
       type="button"
       onClick={onClick}
-      className={`bg-transparent border-none p-0 text-left font-body cursor-pointer text-accent hover:underline focus-ring rounded ${className}`}
+      className={`bg-transparent border-none p-0 text-left [overflow-wrap:anywhere] font-body cursor-pointer text-accent hover:underline focus-ring rounded ${className}`}
     >
       {children}
     </button>

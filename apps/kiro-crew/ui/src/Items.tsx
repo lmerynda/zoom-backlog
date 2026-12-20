@@ -75,7 +75,7 @@ function FoundItem({ item, product, waits }: { item: ItemHead; product: string; 
   return (
     <Row label={`${item.title}, ${product}`} to={{ product: item.productId, item: item.id }}>
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-text-strong break-words">{item.title}</div>
+        <div className="text-[13px] text-text-strong [overflow-wrap:anywhere]">{item.title}</div>
         <div className="text-[12px] text-muted truncate">{item.summary}</div>
         <div className="sm:hidden"><Muted>{product}</Muted></div>
       </div>

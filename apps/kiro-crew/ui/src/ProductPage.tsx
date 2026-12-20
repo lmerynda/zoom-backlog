@@ -83,7 +83,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
                   wrap="hug"
                 />
                 {fresh.length > 0 && tab === 'backlog' && (
-                  <Badge variant="warn">{fresh.length === 1 ? `“${fresh[0].title}” is not groomed yet` : `${fresh.length} sources are not groomed yet`}</Badge>
+                  <Badge variant="warn">{fresh.length === 1 ? '1 source is' : `${fresh.length} sources are`} not groomed yet</Badge>
                 )}
               </div>
               {tab === 'backlog' && <BacklogTab state={data} />}

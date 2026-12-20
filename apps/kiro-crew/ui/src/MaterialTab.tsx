@@ -34,7 +34,7 @@ export function MaterialTab({ state, onAdd }: { state: ProductState; onAdd: () =
             <Row key={source.id} label={source.title} to={{ ...Object.fromEntries(params), source: source.id }}>
               {ICONS[source.kind]}
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] text-text-strong break-words">{source.title}</div>
+                <div className="text-[13px] text-text-strong [overflow-wrap:anywhere]">{source.title}</div>
                 <Muted>{day(source.occurredOn)} · {plural(source.lineCount, 'line')}{cited ? ` · ${plural(cited, 'item')} came from it` : ''}</Muted>
               </div>
               {!source.groomed && <Badge variant="warn">Not groomed</Badge>}

@@ -126,7 +126,7 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
             placeholder="Paste a Zoom transcript, captions or your notes"
             className="w-full bg-bg-elevated border border-border rounded-md px-3 py-2 text-text text-[13px] font-body outline-hidden transition-colors focus-ring resize-y min-h-[120px]"
           />
-          {textFile(draft) && <div className="min-w-0 break-words"><Muted>From {textFile(draft)}</Muted></div>}
+          {textFile(draft) && <div className="min-w-0 [overflow-wrap:anywhere]"><Muted>From {textFile(draft)}</Muted></div>}
           {file?.state === 'refused' && (
             <ErrorNotice
               message={file.why}
@@ -136,7 +136,7 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
           )}
           {values.kind === 'transcript' && captions.cues > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1 break-words"><Muted>{captionWords(values.captions, captions)}</Muted></div>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><Muted>{captionWords(values.captions, captions)}</Muted></div>
               <Btn onClick={() => setOwn(key, { captions: !values.captions })}>{values.captions ? 'Keep every line' : 'Leave the times out'}</Btn>
             </div>
           )}

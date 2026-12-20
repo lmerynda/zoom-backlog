@@ -40,7 +40,7 @@ export function Details({ state, server }: { state: ProductState; server: string
       title={
         <span className="flex items-center gap-2 min-w-0">
           {back && <Btn className="px-1.5 shrink-0" aria-label="Back" title="Back" onClick={back}><ArrowLeft size={14} /></Btn>}
-          <span className="min-w-0 break-words">{title}</span>
+          <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{title}</span>
         </span>
       }
       footer={item && (
@@ -50,7 +50,7 @@ export function Details({ state, server }: { state: ProductState; server: string
         </div>
       )}
     >
-      <div ref={text} tabIndex={-1} className="outline-hidden">
+      <div ref={text} tabIndex={-1} className="outline-hidden [overflow-wrap:anywhere]">
         {source && <SourceText key={source.id} source={source} state={state} />}
         {item && <ItemText key={item.id} item={item} state={state} />}
       </div>
@@ -205,7 +205,7 @@ function Line({ number, marked, first, children }: { number: number; marked: boo
       }}
     >
       <span className="shrink-0 w-6 text-right text-[12px] text-muted tabular-nums select-none">{number}</span>
-      <span className="min-w-0 break-words whitespace-pre-wrap">{children}</span>
+      <span className="min-w-0 whitespace-pre-wrap">{children}</span>
     </li>
   )
 }
