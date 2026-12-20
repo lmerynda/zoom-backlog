@@ -3782,13 +3782,17 @@ class App implements Ctx {
       else this.selectHere(chip.src)
     }
     if (!focusLink(this.details, chip.src, chip.id)) { this.select(chip.id, true); return }
-    if (matchMedia(PHONE).matches || sheetState().tab === 'log') {
-      // The sheet opens under the finger: the tap's own click, hit-tested after the lift, would land on what it put there
-      // (its Map button folded it again at 320's epic landing).
+    // At 200% Details is a pane of its own: it comes forward over the map, else the lit row would be out of sight and the
+    // stub gone with nothing on the map to go on by (Payments' refund flow: "+1 link", then nothing).
+    const zoomed = matchMedia(ZOOMED).matches && !['details', 'evidence', 'edit'].includes(pane())
+    if (matchMedia(PHONE).matches || sheetState().tab === 'log' || zoomed) {
+      // The sheet or pane opens under the finger: the tap's own click, hit-tested after the lift, would land on what it put
+      // there (its Map button folded it again at 320's epic landing).
       const swallow = (e: Event) => { e.stopImmediatePropagation(); e.preventDefault() }
       document.addEventListener('click', swallow, { capture: true, once: true })
       setTimeout(() => document.removeEventListener('click', swallow, true), 500)
-      openSheet('details')
+      if (zoomed) setPane('details')
+      else openSheet('details')
     }
     // After the tap's own mouse events, which would focus the map again.
     setTimeout(() => focusLink(this.details, chip.src, chip.id), 0)
