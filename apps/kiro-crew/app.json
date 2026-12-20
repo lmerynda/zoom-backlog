@@ -46,7 +46,6 @@
         "subtitle": "Turn its new meeting material into items and goals",
         "icon": "Sparkles",
         "keywords": ["backlog", "meeting", "transcript", "plan", "week"],
-        "agent": "zoom-backlog-groomer",
         "argument": {
           "kind": "text",
           "placeholder": "Product name",
@@ -60,7 +59,6 @@
         "subtitle": "The week goal of every product, and what holds it up",
         "icon": "ListTodo",
         "keywords": ["backlog", "goals", "plan", "blocked", "products"],
-        "agent": "zoom-backlog-groomer",
         "prompt": "What is planned this week in each product of the Zoom Backlog, and what is held up? Use the $zoom-backlog skill and change nothing. Link each product."
       },
       {
@@ -69,7 +67,6 @@
         "subtitle": "The words in a meeting that an item came from",
         "icon": "Search",
         "keywords": ["backlog", "evidence", "quote", "why", "decision", "meeting"],
-        "agent": "zoom-backlog-groomer",
         "argument": {
           "kind": "text",
           "placeholder": "What you remember of it",

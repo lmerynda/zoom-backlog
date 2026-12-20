@@ -20,7 +20,9 @@ dashboard:
   data home elsewhere, the agent finds the skill first, which takes one more approval.
 - **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
   it. A person's own changes never ring.
-- **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it".
+- **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it". They run in the
+  dashboard's own agent with the skill, because the dashboard refuses a command that names an app's agent unless its
+  chats run on Kiro or KAS.
 
 ## Addresses
 
