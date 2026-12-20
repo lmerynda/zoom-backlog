@@ -1,0 +1,44 @@
+// A product's landing on a desktop map of any width: its columns drawn open with their cards, never an empty frame
+// round a row of dots. Its overview where that reads; across the map's width, top first, where the whole of it would be
+// too small (a tall product such as Harbor Notes on a map 1050 to 1300 px wide, or at 1440 with Details beside it).
+export default async function (t) {
+  const { check } = t
+  const PRODUCTS = ['p:harbor', 'p:ledgerly', 'p:trailhead']
+  /** Each column of the product: whether it is drawn as itself, and whether all its cards are. */
+  const columns = (p, product) => p.evaluate(id => window.__zb.children(id).map(c => ({
+    id: c.id, drawn: window.__zb.drawn(c.id), cards: window.__zb.children(c.id).every(k => window.__zb.drawn(k.id)),
+  })), product)
+  const open = cols => cols.length > 0 && cols.every(c => c.drawn && c.cards)
+
+  // The sizes are this suite's own: t.SIZES is shared by every suite of a run, and a suite that goes through all of them
+  // would go through these too.
+  for (const width of [1050, 1200, 1300, 1440, 1920]) {
+    t.SIZES[`w${width}`] = { viewport: { width, height: 900 } }
+    try {
+      for (const product of PRODUCTS) {
+        const p = await t.open(`w${width}`, `?in=${product}`)
+        const cols = await columns(p, product)
+        check(`desk ${width}: ?in=${product} lands with every column and its cards drawn`, open(cols), JSON.stringify(cols))
+        if (width === 1200 && product === 'p:harbor') await t.shot(p, 'desk-1200-harbor')
+        await p.context().close()
+      }
+    } finally { delete t.SIZES[`w${width}`] }
+  }
+
+  // Details opened beside the map narrows it: the product stays open, and the card clicked stays drawn and selected.
+  {
+    const p = await t.open('d1440', '?in=p:harbor')
+    await p.focus('#canvas'); await p.keyboard.press('i'); await t.settle(p)
+    check('desk 1440: Harbor stays open when Details opens beside it', open(await columns(p, 'p:harbor')))
+    await p.keyboard.press('i'); await t.settle(p)
+    const r = await p.evaluate(() => window.__zb.cardRect('i:export-menu')), box = await p.locator('#canvas').boundingBox()
+    await p.mouse.click(box.x + r[0] + r[2] / 2, box.y + r[1] + r[3] / 2); await t.settle(p)
+    const after = await p.evaluate(() => ({ sel: window.__zb.selected(), drawn: window.__zb.drawn('i:export-menu'), details: !document.documentElement.hasAttribute('data-inspector-off') }))
+    check('desk 1440: a click on a card of Harbor opens Details with the card still drawn and selected', after.sel === 'i:export-menu' && after.drawn && after.details, JSON.stringify(after))
+    await p.focus('#canvas'); await p.keyboard.press('ArrowDown'); await t.settle(p)
+    const down = await p.evaluate(() => window.__zb.selected())
+    check('desk 1440: Down from the last card of This week stays on it', down === 'i:export-menu', down)
+    await t.shot(p, 'desk-1440-harbor-details')
+    await p.context().close()
+  }
+}

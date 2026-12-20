@@ -2336,12 +2336,15 @@ class App implements Ctx {
     }
     // A product lands on its overview however it was gone into (a double-click on the portfolio too, as on a phone and at
     // 200%): its roadmap is composed to be read whole (Astra 6.3 review 2, flaw 6).
-    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ || t.nodes[i].kind === 'product') return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
-    // A height of 0 fits the width alone.
+    if (fitZoom(card[2], card[3], stage, 0.9) >= minZ) return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
+    // A height of 0 fits the width alone. A product whose whole overview would be too small to open (Harbor Notes, tall,
+    // on a map 1050 to 1300 px wide or at 1440 with Details beside it: an empty frame round a row of dots) lands so too,
+    // across the map, top first, its columns open and the rest read by panning down.
     if (fitZoom(card[2], 0, stage, 0.9) >= minZ) {
       const across = stage.clear.filter(a => a[2] * 0.9 >= card[2] * minZ)
       return { node: i, view: band(diveView(card, { ...stage, clear: across }, 0.9, minZ, minZ)) }
     }
+    if (t.nodes[i].kind === 'product') return { node: i, view: lead(band(diveView(card, stage, 0.9))) }
     if (t.children[first].length) return this.landing(first)
     // Never wider than the clear area: across all of it, where its inside is drawn whole there (an epic on a 390 px
     // phone), its names below reading size but over their floor; else (a 320 px phone) on its first card.
@@ -2556,10 +2559,13 @@ class App implements Ctx {
     this.ensureFor(v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0)
     const place = v.here ? this.backlog.tree.byId.get(v.here) ?? 0 : 0
     // The desktop's inspector shows or goes with the card this view reads (ui/inspector.ts): a view saved on the other width
-    // is not this map's, so the place lands as going into it would, aimed again once the map has its new width (reaim).
+    // is not this map's, so the place lands as going into it would, aimed again once the map has its new width (reaim):
+    // as its address opens it, the card selected in sight (linkFrame; a product read across the map from its top showed
+    // This month 22 px lower after Escape from a search's preview than before it).
     const moved = inspectorMovedAt
     inspectorFor(i > 0 ? this.backlog.data[i] : place > 0 ? this.backlog.data[place] : null)
-    if (inspectorMovedAt !== moved && place > 0) this.aimAt(place, () => this.landing(place).view)
+    const framed = inspectorMovedAt !== moved && place > 0 ? this.linkFrame(place, i) : null
+    if (framed) this.aimAt(place, framed.node === place ? framed.view : () => this.landing(place).view)
     else this.aimAt(place, this.onCard(place, [v.x, v.y, v.z]))
     this.dirty = true
     this.refreshPanels()
