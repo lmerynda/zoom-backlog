@@ -16,3 +16,7 @@ export function slug(name: string): string {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   return base || 'product'
 }
+
+/** Whether two names are the same to a reader: case, spaces and punctuation aside. Letters of every script count. */
+export const sameName = (a: string, b: string): boolean => plain(a) === plain(b)
+const plain = (name: string) => name.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu)?.join(' ') ?? name.trim()

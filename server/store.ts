@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { mkdir, open, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { apply, applyOp, fold, sourcesFrom } from '../src/core/fold.ts'
-import { slug } from '../src/core/ids.ts'
+import { sameName, slug } from '../src/core/ids.ts'
 import { bySlot, moveTo, nextSlot, parseProducts } from '../src/core/portfolio.ts'
 import type { Change, Op, Product, ProductState, Source, SourceId, Actor } from '../src/core/types.ts'
 import { checkOps, type Refusal } from '../src/core/validate.ts'
@@ -99,8 +99,9 @@ export class Store {
   /** A new product, in the slot after the last taken: no product already on the map moves. */
   createProduct(name: string, vision: string): Promise<Outcome<Product>> {
     return this.productsWrite(async (): Promise<Outcome<Product>> => {
-      const id = slug(name)
-      if (this.records.has(id)) return { ok: false, status: 409, reason: `product ${id} already exists` }
+      const there = [...this.records.values()].find(({ state }) => sameName(state.product.name, name))
+      if (there) return { ok: false, status: 409, reason: `There is already a product called “${there.state.product.name}”. Give this one another name.` }
+      const id = this.freeId(slug(name))
       const product: Product = { id, name, vision, slot: nextSlot(this.bases) }
       await mkdir(join(this.dataDir, id), { recursive: true })
       await this.writeProducts([...this.bases, product])
@@ -108,6 +109,13 @@ export class Store {
       this.events.emit('products')
       return { ok: true, value: product }
     })
+  }
+
+  /** `base`, or `base-2` and on: other names may share it (a renamed product keeps its id, and an id has Latin letters only). */
+  private freeId(base: string): string {
+    let id = base
+    for (let n = 2; this.records.has(id); n += 1) id = `${base}-${n}`
+    return id
   }
 
   /** Moves a product to `slot` (core/portfolio.ts moveTo: a product there takes its old slot). Every product, in reading order. */

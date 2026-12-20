@@ -22,11 +22,25 @@ describe('products and sources', () => {
   })
 
   it('refuses a duplicate product and a blank vision', async () => {
-    expect((await api.call('POST', '/api/products', { name: 'Łódź Racer', vision: 'again' })).status).toBe(409)
+    for (const name of ['Łódź Racer', ' łódź  racer', 'ŁÓDŹ-RACER!']) {
+      expect(await api.call('POST', '/api/products', { name, vision: 'again' })).toEqual({ status: 409, body: { error: 'There is already a product called “Łódź Racer”. Give this one another name.' } })
+    }
     // Refused in the words the form uses, never "name and vision must be non-empty strings" (review 2, rank 18).
     expect(await api.call('POST', '/api/products', { name: 'Nameless', vision: '  ' })).toMatchObject({ status: 422, body: { error: 'Say in a sentence what the product is for.' } })
     expect(await api.call('POST', '/api/products', { name: ' ', vision: 'Fast cars.' })).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
     expect(await api.call('POST', '/api/products', {})).toMatchObject({ status: 422, body: { error: 'Give the product a name.' } })
+  })
+
+  it('keeps apart products whose names share an id: names without a Latin letter, and one that was renamed', async () => {
+    const ids = []
+    for (const name of ['配送', '検索', 'поиск', '!!!', '???']) ids.push((await api.call('POST', '/api/products', { name, vision: 'x' })).body.id)
+    expect(ids).toEqual(['product', 'product-2', 'product-3', 'product-4', 'product-5'])
+    expect(await api.call('POST', '/api/products', { name: '検索', vision: 'x' })).toMatchObject({ status: 409 })
+    const id = await api.product('First name')
+    const renamed = { op: 'product.update', before: { name: 'First name' }, after: { name: 'Second name' } }
+    expect((await api.call('POST', `/api/products/${id}/changes`, { actor: 'user', runId: null, reason: 'renamed', ops: [renamed] })).status).toBe(200)
+    expect((await api.call('POST', '/api/products', { name: 'First name', vision: 'x' })).body.id).toBe('first-name-2')
+    expect((await api.state(id)).product.name).toBe('Second name')
   })
 
   it('adds pasted text, keeping non-ASCII intact', async () => {
