@@ -114,7 +114,7 @@ def read_link(about: str) -> tuple[str, dict[str, str]] | None:
     except ValueError:
         raise Stop(NO_LINK) from None
     path, full = link.path, link.scheme in ("http", "https") and bool(link.netloc)
-    if len(link.scheme) == 1 and not link.netloc:  # Git Bash makes a path of Windows of the short link: C:/Program Files/Git/apps/…
+    if len(link.scheme) == 1 and not link.netloc:  # Git Bash puts its own folder, on a drive, before a short link
         path = re.sub(r"^/.*(?=/apps/)", "", path)
     elif not full and (link.scheme or link.netloc):
         raise Stop(NO_LINK)

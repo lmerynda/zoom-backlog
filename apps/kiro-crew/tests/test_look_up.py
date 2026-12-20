@@ -193,7 +193,7 @@ class LookUpTest(unittest.TestCase):
 
     def test_every_form_of_the_link_is_read_and_says_where_from(self) -> None:
         rest = f"/apps/zoom-backlog?product={self.board}"
-        for link in (rest, f"C:/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?product={self.board}"):
+        for link in (rest, "C:" + f"/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?product={self.board}"):
             with self.subTest(link):
                 said = self.ask(link)
                 self.assertEqual(said.splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")

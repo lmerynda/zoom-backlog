@@ -191,7 +191,7 @@ export function panelPairs(sheets: Record<'search' | 'plan' | 'replay' | 'trail'
     const ghost = over(colorMix(over(c(t), 0), 0.16, replay.match(/\.ghost \{[^}]*color-mix\(in srgb, var\(--to\) 16%, (rgba\([^)]*\))\)/)![1]).color, stage)
     add(`a moving card's name over the stage (going to ${t})`, c('title'), ghost, 4.5)
     add(`a moving card's edge (going to ${t})`, c(t), stage, 3)
-    add(`a landed card's route (to ${t})`, c('title'), over(backgroundOf(replay, '.ghost.landed .route, .ghost.still .route'), stage), 4.5)
+    add(`a landed card's route (to ${t})`, c('title'), over(backgroundOf(replay, '.livemarks .ghost.landed .route, .livemarks .ghost.still .route'), stage), 4.5)
   }
   for (const t of TONES) add(`a word a pass marked on a ${t} card's name`, c('title'), over(backgroundOf(replay, '.wordmark span'), cardFill(COLORS[t], { container: false, open: 0, hot: false })), 4.5)
   words('the pass chip', panel, ['text', 'title', 'month'])
