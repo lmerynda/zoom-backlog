@@ -287,6 +287,8 @@ export class SearchBox {
     const { openSheet, ZOOMED } = await import('./layout.ts')
     if (this.host.phone() || matchMedia(ZOOMED).matches) openSheet('details')
     this.host.go(d.id)
+    // Searching again already: nothing opens over it or takes its focus.
+    if (this.isOpen) return
     // A quote found goes to the quote: its button whole in sight in Details and focused, so Enter opens the cited line.
     if (d.to === 'quote') { focusFound(document.querySelector<HTMLElement>('#details')!); return }
     const button = document.querySelector<HTMLElement>(`#details .sources button[data-source="${CSS.escape(d.sourceId)}"]`)
