@@ -28,7 +28,9 @@ export default async function (t) {
     const face = await page.evaluate(() => ({
       quotes: window.__zbText().filter(l => /^q\d/.test(l.role)).length,
       serif: [...document.querySelectorAll('#details .quote-text')].map(e => getComputedStyle(e).fontFamily),
+      rename: getComputedStyle(document.querySelector('#details [data-act="edit-title"]')).boxShadow,
     }))
+    t.check(`visual ${size}: Rename is words, without the shadow of a moved card`, face.rename === 'none', face.rename)
     t.check(`visual ${size}: an open item draws its quotes on the map`, face.quotes > 0, `${face.quotes} quote labels`)
     t.check(`visual ${size}: Details sets what people said in Source Serif 4`, face.serif.length > 0 && face.serif.every(f => f.startsWith('"Source Serif 4"')), face.serif.join(' | '))
     await page.context().close()
