@@ -829,3 +829,11 @@ export function sharedName(names: ClosedName[]): number {
     left.splice(0, more)
   }
 }
+
+/**
+ * Whether a map `w` x `h` CSS px draws its links as a narrow one does: a phone's, or a 200% window's, as wide as the window
+ * since Details became a pane of its own there and only some 350 px tall. A link leaving such a map is named beside the card
+ * it leaves, never by a line led round the map's edge (at 200% one ran through two cards' "1 quote", another stopped on
+ * nothing). A taller map of that width (a half-screen window) has the gutters to lead one.
+ */
+export const narrowLinks = (w: number, h: number) => w < 600 || (w < 1000 && h < 600)

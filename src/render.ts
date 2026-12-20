@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
 import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, type ClosedName, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect, sharedName } from './zoom/logic.ts'
+import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, type ClosedName, COLUMN_FILLS, findPlace, narrowLinks, pannedPlace, type PannedKinds, type Rect, sharedName } from './zoom/logic.ts'
 import { kernings } from './kerning.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
 import type { Evidence, Horizon, ProductId, Quarter } from './core/types.ts'
@@ -265,7 +265,7 @@ const LINE_SIDE = 24
  * chips were 2 px from the edge); the line stops, and its leader runs, in the middle of that 12 px gutter, 6 px from the
  * map's edge and 6 from the cards' (they ran 1 and 3 px in).
  */
-const edgeIn = (W: number) => (W >= 600 ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 2, leader: 6, line: 6 })
+const edgeIn = (narrow: boolean) => (!narrow ? { chip: 12, tight: 12, leader: 12, line: 1 } : { chip: 12, tight: 2, leader: 6, line: 6 })
 
 interface Label { t: BitmapText; sig: string; lines: number }
 /**
@@ -969,6 +969,9 @@ export class Renderer {
     const r = this.screenRect(c)
     return mapPart(r, this.cam.w, this.cam.h)[2] < r[2] - 0.5
   }
+
+  /** Whether the map draws its links as a narrow one does (logic.ts narrowLinks): each ends at a card on it or at a chip docked beside one. */
+  private get narrowLinks() { return narrowLinks(this.cam.w, this.cam.h) }
 
   /** Whether card i is a product read by width (layout.ts readCard: a phone, 200%), whose card has a size of its own, or lies in one. */
   private inReadProduct(i: number): boolean {
@@ -3540,7 +3543,7 @@ export class Renderer {
     this.edgesDrawn = []
     const chips: [number, Chip][] = []
     // A narrow map draws a line only from a card on it to a card on it or to its chip (every line ends somewhere it names).
-    const narrow = this.cam.w < 600
+    const narrow = this.narrowLinks
     const on = (n: number) => focus > 0 && (n === focus || this.tree.isAncestor(focus, n) || this.tree.isAncestor(n, focus))
     // An item that is the place draws only its own links: no line, arrowhead or chip of a neighbour's runs past it (the
     // cache item said "waits on: Persist…", the sync epic's link, and the chip flew there).
@@ -3577,7 +3580,7 @@ export class Renderer {
       // Only the part on the map is drawn; where the link leaves it, a chip at the edge names the card at its far end.
       // (A line that leaves a card lying in that gutter, the queue filling 320's 187 px strip with the sheet open, is cut
       // at the edge itself: cut at the gutter it would vanish, and its chip with it.)
-      const cut = edgeIn(this.cam.w).line, inner = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
+      const cut = edgeIn(this.narrowLinks).line, inner = clipPolyline(full, cut, cut, this.cam.w - cut, this.cam.h - cut)
       const parts = inner.length ? inner : clipPolyline(full, 1, 1, this.cam.w - 1, this.cam.h - 1)
       if (!parts.length) continue
       let startIn = parts[0][0] === full[0] && parts[0][1] === full[1]
@@ -3606,7 +3609,7 @@ export class Renderer {
       // A narrow map names an epic's "continues" line leaving it only while that epic is selected; else the line is not
       // drawn (390 This week: a dashed line left "Sync you can trust", ran down the edge and stopped on nothing); the
       // epic's foot says where it goes on ("epic in This month").
-      if (continues && startIn !== endIn && this.cam.w < 500 && focus !== e.s && focus !== e.t) continue
+      if (continues && startIn !== endIn && narrow && focus !== e.s && focus !== e.t) continue
       const head = Math.min(12, Math.max(6, gut * 0.2))
       // One part of the line, with an arrowhead at its end (`tip`) and, for a link both ways, at its start (`back`).
       const part = (sp: number[], tip: boolean, back: boolean) => {
@@ -3740,12 +3743,12 @@ export class Renderer {
   private drawChips(chips: [number, Chip][]) {
     // Its words as large as the place's secondary text (chipPx), its pill's insets in step and their room growing with them;
     // where no spot holds it so (a phone item's gutter over its card), every spot again at 12 px.
-    const g = this.marks, W = this.cam.w, H = this.cam.h, big = this.chipPx(), inset = edgeIn(W)
+    const g = this.marks, W = this.cam.w, H = this.cam.h, big = this.chipPx(), inset = edgeIn(this.narrowLinks)
     const placed: [number, number, number, number][] = []
     const quotes = this.quoteCards.map((q): [number, number, number, number] => [q.x, q.y, q.w, q.h])
     // The cards a chip keeps off: every drawn card, except that on a narrow map a chip may sit on the card its line leaves,
     // clear of its words, docked to its edge 12 px in (a 320 item fills the map: its chip went to a stub over its border).
-    const narrow = W < 600
+    const narrow = this.narrowLinks
     const cardsFor = (c: Chip, pad: number): [number, number, number, number][] => this.cards.filter(b => !(narrow && b.i === c.near)).map(({ r: [x, y, w, h] }): [number, number, number, number] => [x - (CARD_CLEAR - pad), y - (CARD_CLEAR - pad), w + 2 * (CARD_CLEAR - pad), h + 2 * (CARD_CLEAR - pad)])
     // What floats over the map (Fit, the minimap; not a panel beside it), grown so a chip with `pad` keeps CHIP_CLEAR px
     // from it.
@@ -3991,7 +3994,7 @@ export class Renderer {
    * corner either, the link draws nothing on this map (Details lists it).
    */
   private dockChips(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], ringOff: [number, number, number, number][], gap: number, stubs: boolean): [number, number, number, number][] {
-    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip, big = this.chipPx()
+    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(this.narrowLinks).chip, big = this.chipPx()
     const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
     // An open container's edge strips run 3 px either side of its border: 5 px off them is 8 off the border (1440 Sync epic:
     // a chip 6 px from the epic's border and 4 under its band read as sitting on them).
@@ -4038,7 +4041,7 @@ export class Renderer {
    */
   private cornerStubs(left: [number, Chip][], quotes: [number, number, number, number][], floating: [number, number, number, number][], placed: [number, number, number, number][]): [number, Chip][] {
     const unplaced: [number, Chip][] = []
-    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(W).chip
+    const g = this.marks, W = this.cam.w, H = this.cam.h, m = edgeIn(this.narrowLinks).chip
     const grow = (rs: [number, number, number, number][], by: number) => rs.map(([x, y, w, h]): [number, number, number, number] => [x - by, y - by, w + 2 * by, h + 2 * by])
     // No spot near its card: "+1 link" in the card's own corner, its foot's first (away from its name), with no line; one
     // for all of a card's links ("+2 links", never two "+1 link" in its two corners).
@@ -4130,7 +4133,7 @@ export class Renderer {
     if (trimToChip(c.part, c.exitAtStart, box, LEADER)) return false
     const [x, y, w, h] = box, nx = Math.min(x + w, Math.max(x, c.x)), ny = Math.min(y + h, Math.max(y, c.y))
     if (!turned && Math.hypot(nx - c.x, ny - c.y) <= LEADER) return false
-    return pathCrosses(leaderPath([c.x, c.y], box, this.cam.w, this.cam.h, turned, edgeIn(this.cam.w).leader), rects)
+    return pathCrosses(leaderPath([c.x, c.y], box, this.cam.w, this.cam.h, turned, edgeIn(this.narrowLinks).leader), rects)
   }
 
   /**
@@ -4142,7 +4145,7 @@ export class Renderer {
     const [x, y, w, h] = box
     const nx = Math.min(x + w, Math.max(x, c.x)), ny = Math.min(y + h, Math.max(y, c.y))
     if (!turned && Math.hypot(nx - c.x, ny - c.y) <= LEADER) return null
-    const g = this.marks, pts = leaderPath([c.x, c.y], box, this.cam.w, this.cam.h, turned, edgeIn(this.cam.w).leader)
+    const g = this.marks, pts = leaderPath([c.x, c.y], box, this.cam.w, this.cam.h, turned, edgeIn(this.narrowLinks).leader)
     g.moveTo(pts[0], pts[1])
     for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1])
     g.stroke({ width: 1.5, color: c.color, alpha, cap: 'round', join: 'round' })
