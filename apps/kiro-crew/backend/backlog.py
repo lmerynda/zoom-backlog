@@ -48,9 +48,7 @@ class BacklogServer:
         """Adds meeting material the way the server's own viewer uploads it; the new source's id."""
         boundary = uuid.uuid4().hex
         parts = [(f'name="{name}"', source[name]) for name in ("kind", "title", "occurredOn")]
-        # The server goes by the name's ending: of captions it keeps only what was said, of a text every line.
-        name = "material.vtt" if source["captions"] else "material.txt"
-        parts.append((f'name="file"; filename="{name}"', source["text"]))
+        parts.append(('name="file"; filename="material.txt"', source["text"]))  # .txt: every line is stored as it is
         body = "".join(f"--{boundary}\r\nContent-Disposition: form-data; {head}\r\n\r\n{value}\r\n" for head, value in parts)
         change = self._call("POST", (product, "sources"), f"{body}--{boundary}--\r\n".encode(),
                             {"Content-Type": f"multipart/form-data; boundary={boundary}"}, CALL_TIMEOUT_SECONDS)

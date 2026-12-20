@@ -30,7 +30,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
 
   const groom = (data: ProductState) => {
     const { product, plans } = data
-    void chat.open(groomChat(server, product, fresh.map((source) => source.title), plans.week !== null && plans.week.to < today()))
+    void chat.open(groomChat(data.server, product, fresh.map((source) => source.title), plans.week !== null && plans.week.to < today()))
   }
 
   return (
@@ -94,7 +94,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
           )}
         </Shown>
       </Body>
-      {adding && <AddMaterial product={id} onClose={() => setAdding(false)} />}
+      {adding && <AddMaterial product={id} server={server} onClose={() => setAdding(false)} />}
     </>
   )
 }

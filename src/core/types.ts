@@ -97,8 +97,8 @@ export interface ProductSummary {
 //   GET  /api/products/:id                          -> ProductState
 //   GET  /api/products/:id/sources/:sourceId        -> Source
 //   POST /api/products/:id/sources                  -> Change   (JSON {kind,title,occurredOn,text}, or a multipart
-//                                                                 upload of .txt .md .vtt .srt; captions are stripped
-//                                                                 of timestamps and cue numbers into plain lines)
+//                                                                 upload of .txt .md .vtt .srt; captions lose their
+//                                                                 times and cue numbers)
 //   POST /api/products/:id/changes  ChangeRequest   -> Change   (409 when a `before` no longer matches: re-read;
 //                                                                 422 with a reason when anything else is invalid)
 //   POST /api/products/:id/changes/:seq/undo        -> Change   (409 if already undone)

@@ -83,7 +83,7 @@ function Home() {
         {server && view === 'products' && <Products />}
         {server && view === 'items' && <Items />}
       </Body>
-      {adding && <AddMaterial product={null} onClose={() => setAdding(false)} />}
+      {adding && server && <AddMaterial product={null} server={server} onClose={() => setAdding(false)} />}
     </>
   )
 }

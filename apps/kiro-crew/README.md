@@ -56,18 +56,26 @@ once, keeps the last read on screen and says how old it is. It does the same whe
 read again every 4 seconds. The app cannot start the server. When the Stack app is installed, the notice links to it.
 
 Material being added is one draft per product (`ui/src/material.ts`), kept while the dashboard is open in the tab: Back,
-another page and a closed dialog leave it, "Discard" and a save end it. Nothing can be edited while it is saved. Text is
-read as captions only as a transcript, and on its own only when nothing but times and cue numbers would go; the dialog
-says what is left out and has the button that keeps every line.
+another page and a closed dialog leave it, "Discard" and a save end it. Nothing can be edited while it is saved.
+
+A draft and an undo belong to the server they were made for: each write names it as `server`, and the backend answers
+409 `server_changed` and writes nothing once the page follows another one. The dialog then says where the text was meant
+for, keeps it, and sends it to the new server only after "Use it for …".
+
+Captions follow one rule, `readCaptions` in `src/core/sources.ts`, here and in the server's own upload of a `.vtt` or
+`.srt` file: only what carries no meaning goes by itself (times, cue numbers of digits, the WEBVTT header, blocks of pure
+styling). Every other line stays, named cues and notes too. "Only what was said" leaves those out as well, and the
+dialog names them first. The page sends the text as it will be stored.
 
 | Route | |
 |---|---|
 | `GET /api/status` | the server's address, whether it answers, and a `version` that changes with the backlog |
 | `PUT /api/config` `{backlog_url}` | saves the address |
-| `GET /api/products`, `GET /api/products/:id`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
+| `GET /api/products`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
+| `GET /api/products/:id` | the same, with the `server` it came from |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
-| `POST /api/products/:id/sources` `{kind, title, occurredOn, text, captions}` | adds material; of `captions` only what was said is kept |
-| `POST /api/products/:id/changes/:seq/undo` | undoes a change |
+| `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
+| `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |
 
 Anything else is 404: from the page nothing else can be changed. The backend rejects every `/api` request without a
 valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256 over `timestamp:METHOD:target:sha256(body)`, ±60 s);
@@ -79,6 +87,9 @@ A grooming run is the groomer's changes with one `runId`. It has ended when it m
 `data/told.json` names the runs already told and is written before the bell rings, so a note waits while that file cannot
 be written. A change that was undone and redone counts.
 
+A `told.json` or `config.json` that cannot be read does not stop the backend: it is kept as `told.damaged.json` or
+`config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
+
 The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. The
 page's requests give it the address; for a chat started elsewhere it reads the one the page stores.
 
@@ -88,9 +99,6 @@ page's requests give it the address; for a chat started elsewhere it reads the o
 2. Trust the app's code: its name in both `agent.apps_trusted` and `agent.apps_trusted_local`
    (see `INSTALL.md`, step 2). The backend is executable code; without both, the install
    reports `app_execution_denied` or "execution trust predates repository binding".
-A `told.json` or `config.json` that cannot be read does not stop the backend: it is kept as `told.damaged.json` or
-`config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
-
 3. Build the page bundle, then install and enable the app:
 
    ```bash

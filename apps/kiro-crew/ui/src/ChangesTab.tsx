@@ -73,7 +73,7 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
   const titles = new Map([...state.items, ...state.sources].map((thing) => [thing.id, thing.title]))
   const did = steps(change)
   const undo = () => send(async () => {
-    await api.post(`${API}/products/${encodeURIComponent(state.product.id)}/changes/${change.seq}/undo`)
+    await api.post(`${API}/products/${encodeURIComponent(state.product.id)}/changes/${change.seq}/undo`, { server: state.server })
     retry()
   })
   return (

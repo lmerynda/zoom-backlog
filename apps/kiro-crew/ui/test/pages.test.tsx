@@ -98,7 +98,7 @@ test('a change is undone from the list, and one that only marks material groomed
   await at('/apps/zoom-backlog?product=atlas&tab=changes')
   expect(button('Undo: Reason 2')).toBeFalsy()
   await press('Undo: Reason 1')
-  expect(world.sent).toEqual([['/products/atlas/changes/1/undo', undefined]])
+  expect(world.sent).toEqual([['/products/atlas/changes/1/undo', { server: 'http://127.0.0.1:5190' }]])
 })
 
 test('a refused undo says why, next to the change', async () => {
@@ -129,7 +129,7 @@ test('material is pasted into a product, its captions recognised, and shown afte
   await fill('When it was', '2026-12-14')
   await pressLast('Add material')
   expect(world.sent).toEqual([['/products/atlas/sources', {
-    kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nZoë: żółw.', captions: true,
+    server: 'http://127.0.0.1:5190', kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'Zoë: żółw.',
   }]])
   expect(place()).toBe('/apps/zoom-backlog?product=atlas&tab=material')
   expect(button('Review')).toBeTruthy()
@@ -357,24 +357,96 @@ test('a text pasted over a file is no longer that file; a corrected one is', asy
   expect(field('Title').value).toBe('')
 })
 
-const MIXED = 'WEBVTT launch notes\n\nThis is important\n\n00:00:01.000 --> 00:00:02.000\nOnly the cue survived'
-test('notes are never read as captions; a transcript only when nothing but the times would go, or when asked', async () => {
+const MIXED = 'WEBVTT launch notes\n\nSpeaker2\n00:00:01.000 --> 00:00:02.000\nI own it.'
+const sentText = () => world.sent.map(([, body]) => (body as { text: string }).text)
+
+test('of a transcript only the times go by themselves; what else would go is asked for, and named', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  for (const [choice, words] of [
+    [null, 'Only the times and cue numbers go. Every other line is kept.'],
+    ['Only what was said', 'Also without 2 lines that nobody says: “WEBVTT launch notes” and 1 more.'],
+    ['Every line', 'Every line is kept, with the times.'],
+  ]) {
+    await press('Add material')
+    await fill('Title', 'Launch')
+    await fill('Text', MIXED)
+    if (choice) await press(choice)
+    expect(dialog()).toContain(words)
+    await pressLast('Add material')
+  }
+  expect(sentText()).toEqual(['WEBVTT launch notes\nSpeaker2\nI own it.', 'I own it.', MIXED])
+})
+
+test('notes are never read as captions', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Add material')
   await fill('Title', 'Launch')
   await fill('Text', MIXED)
-  expect(dialog()).toContain('Every line is kept, with the times. Leaving the times out also drops 2 lines that nobody says, such as “launch notes”')
-  await press('Leave the times out')
-  expect(dialog()).toContain('without 2 lines that nobody says')
-  await press('Keep every line')
-  await pressLast('Add material')
-  await press('Add material')
-  await fill('Title', 'Launch')
-  await fill('Text', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nHello')
   await press('Notes')
-  expect(dialog()).not.toContain('Keep every line')
+  expect(dialog()).not.toContain('Without the times')
   await pressLast('Add material')
-  expect(world.sent.map(([, body]) => (body as { captions: boolean }).captions)).toEqual([false, false])
+  expect(sentText()).toEqual([MIXED])
+})
+
+test('captions without a line to lose offer no more than the times', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', MIXED)
+  await press('Only what was said')
+  await fill('Text', MIXED.replace(' launch notes', '').replace('Speaker2\n', ''))
+  expect(button('Only what was said')).toBeUndefined()
+  expect(dialog()).toContain('Only the times and cue numbers go.')
+})
+
+// ── A draft, or an undo, belongs to one server ──────────────────────────────
+
+const OTHER = 'http://192.0.2.7:5190'
+/** The address is changed in another tab. */
+const changeServer = async (url: string, product = 'atlas') => {
+  world.now = { ...world.now, backlog_url: url, version: `of ${url}` }
+  world.state = { ...world.state, server: url, product: { ...atlas.product, id: product } }
+  await pass(4_000)
+}
+
+test.each(['?product=atlas', ''])('a draft begun on %s waits when the page follows another server, and goes there only when told to', async (from) => {
+  await at(`/apps/zoom-backlog${from}`)
+  await press('Add material')
+  if (!from) await fill('Product', 'atlas')
+  await fill('Text', 'For server A only')
+  await fill('Title', 'A only')
+  await changeServer(OTHER)
+  expect(dialog()).toContain(`It is meant for http://127.0.0.1:5190. The page now follows ${OTHER}. Your text is kept`)
+  expect([last('Add material').disabled, field('Text').value]).toEqual([true, 'For server A only'])
+  await press('Close')
+  await press('Add material')
+  expect(last('Add material').disabled).toBe(true)
+  await changeServer('http://127.0.0.1:5190')
+  expect(last('Add material').disabled).toBe(false)
+  await changeServer(OTHER)
+  await press(`Use it for ${OTHER}`)
+  if (!from) await fill('Product', 'atlas')
+  await pressLast('Add material')
+  expect(world.sent).toEqual([['/products/atlas/sources', expect.objectContaining({ server: OTHER, text: 'For server A only' })]])
+})
+
+test('a draft without a word in it follows the page', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await changeServer(OTHER)
+  expect(dialog()).not.toContain('another server')
+  await fill('Text', 'x')
+  await fill('Title', 'B')
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ server: OTHER })
+})
+
+test('what another server answered before does not stand on the page of this one', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  expect(button('Title of it-fast')).toBeTruthy()
+  world.now = { ...world.now, backlog_url: OTHER, online: false, error: 'Nothing is running there.', version: '', read_at: null }
+  await pass(4_000)
+  expect(text()).toContain('Nothing is running there.')
+  expect(button('Title of it-fast')).toBeUndefined()
 })
 
 test('an open dialog knows that the server is down, and forgets it when the server is back', async () => {

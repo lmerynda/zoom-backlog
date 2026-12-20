@@ -136,29 +136,40 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
         case ("GET", ["api", "items"]):
             return all_items(follower.fresh())
         case ("GET", ["api", "products", product]):
-            return known(follower, product).states[product]
+            view = known(follower, product)
+            return {**view.states[product], "server": view.base}
         case ("GET", ["api", "products", product, "sources", source]):
             return BacklogServer(known(follower, product).base).get(product, "sources", source)
         case ("POST", ["api", "products", product, "sources"]):
-            added = BacklogServer(known(follower, product).base).add_source(product, parse_source(body))
+            source = parse_source(body)
+            added = BacklogServer(known(follower, product, meant_for(source)).base).add_source(product, source)
             follower.poll()  # so that the page's next read shows it
             return {"id": added}
         case ("POST", ["api", "products", product, "changes", seq, "undo"]):
-            undoing = BacklogServer(known(follower, product).base).undo(product, seq)
+            undoing = BacklogServer(known(follower, product, meant_for(parse_object(body))).base).undo(product, seq)
             follower.poll()
             return {"seq": undoing}
     raise ApiError(404, "not_found", f"{method} {path}")
 
 
-def known(follower: Follower, product: str) -> View:
-    """The backlog, when it has this product. The server would refuse an unknown one while its
-    material is still on the way, and close the connection on it."""
-    view = follower.fresh()
-    if product not in view.states:
-        view = follower.poll()  # it may have been made this second
-    if product not in view.states:
-        raise ApiError(404, "not_found", f"unknown product {product}")
-    return view
+def meant_for(payload: dict) -> str:
+    """The server a person was looking at when they pressed: a write goes there or nowhere."""
+    server = payload.get("server")
+    if not isinstance(server, str) or not server:
+        raise ApiError(422, "invalid_body", "server must name the Zoom Backlog server this is meant for")
+    return server
+
+
+def known(follower: Follower, product: str, server: str | None = None) -> View:
+    """The backlog, when it has this product and, for a write, is the one of ``server``. The server
+    would refuse an unknown product while its material is still on the way, and close the connection on it."""
+    for read in (follower.fresh, follower.poll):  # the product may have been made this second
+        view = read()
+        if server not in (None, view.base):
+            raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
+        if product in (view.states or {}):
+            return view
+    raise ApiError(404, "not_found", f"unknown product {product}")
 
 
 def status(view: View) -> dict:
@@ -191,8 +202,6 @@ def parse_source(body: bytes) -> dict:
     for name in ("kind", "title", "occurredOn", "text"):
         if not isinstance(source.get(name), str) or not source[name].strip():
             raise ApiError(422, "invalid_body", f"{name} must be a non-empty string")
-    if not isinstance(source.get("captions"), bool):
-        raise ApiError(422, "invalid_body", "captions must be true or false")
     return source
 
 

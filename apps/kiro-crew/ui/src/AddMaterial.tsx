@@ -3,9 +3,9 @@ import { useAppApi, useNotify } from '@kirocrew/app-sdk'
 import { Btn, ErrorNotice, Input, Modal, SegmentedControl, Select } from '@kirocrew/app-sdk/ui'
 import { FileText, FileUp, MessagesSquare, NotebookPen } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef } from 'react'
-import { type Captions, readCaptions } from './captions'
+import { readCaptions } from '../../../../src/core/sources.ts'
 import { API, type ProductSummary, errorText, isUnreachable, plural, today, useBacklog, useRead } from './data'
-import { ACCEPT, begun, chooseFile, discard, keepBefore, save, setOwn, setProduct, setText, textFile, useDraft, valuesOf } from './material'
+import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, valuesOf } from './material'
 import { Muted } from './parts'
 import { usePlace } from './place'
 
@@ -15,14 +15,19 @@ const KINDS = [
   { key: 'document' as const, label: 'Document', icon: <FileText size={14} /> },
 ]
 
-export function AddMaterial({ product: given, onClose }: { product: string | null; onClose: () => void }) {
+const KEEPS: { key: Keep; label: string }[] = [{ key: 'lines', label: 'Without the times' }, { key: 'all', label: 'Every line' }]
+const SPEECH: { key: Keep; label: string } = { key: 'speech', label: 'Only what was said' }
+
+/** `server`: where the page reads from now. A draft begun for another one stays that one's. */
+export function AddMaterial({ product: given, server, onClose }: { product: string | null; server: string; onClose: () => void }) {
   const api = useAppApi()
   const notify = useNotify()
   const { open } = usePlace()
   const { status, lost, retry } = useBacklog()
   const products = useRead<ProductSummary[]>('/products').data ?? []
   const key = given ?? ''
-  const draft = useDraft(key)
+  const draft = useDraft(key, server)
+  const elsewhere = draft.server !== server
   const { product, text, file, saving, failed } = draft
   const captions = useMemo(() => readCaptions(text), [text])
   const values = valuesOf(draft, captions)
@@ -40,10 +45,11 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
   const missing =
     lost ? 'The dashboard is not answering. Your text is kept.'
     : !status?.online ? 'The Zoom Backlog server is not answering. Your text is kept.'
+    : elsewhere ? 'It was written for another server.'
     : file?.state === 'reading' ? `Reading ${file.name}…`
     : file?.state === 'refused' ? 'Choose another file, or go on without this one.'
     : !product ? 'Choose a product.'
-    : !text.trim() ? 'Paste the text or choose a file.'
+    : !values.text.trim() ? 'Paste the text or choose a file.'
     : !title ? 'Give it a title.'
     : !values.occurredOn ? 'Say when it was.'
     : null
@@ -53,7 +59,9 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
   const add = async () => {
     const added = await save(
       key,
-      () => api.post(`${API}/products/${encodeURIComponent(product)}/sources`, { ...values, title, text }),
+      () => api.post(`${API}/products/${encodeURIComponent(product)}/sources`, {
+        server: draft.server, kind: values.kind, title, occurredOn: values.occurredOn, text: values.text,
+      }),
       (reason) => ({ text: errorText(reason), unreachable: isUnreachable(reason), heard: heard.current }),
     )
     if (!added) {
@@ -88,6 +96,14 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
       }
     >
       <fieldset disabled={saving} className="border-none p-0 m-0 min-w-0 flex flex-col gap-4">
+        {elsewhere && !saving && (
+          <ErrorNotice
+            impact="partial"
+            title="This was written for another server"
+            message={`It is meant for ${draft.server}. The page now follows ${server}. Your text is kept: go back to the first address in Settings, or add it to this one.`}
+            actions={<button type="button" onClick={() => moveTo(key, server)}>Use it for {server}</button>}
+          />
+        )}
         {given === null && (
           <div className="flex flex-col gap-1.5">
             <Label>Product</Label>
@@ -135,9 +151,16 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
             />
           )}
           {values.kind === 'transcript' && captions.cues > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><Muted>{captionWords(values.captions, captions)}</Muted></div>
-              <Btn onClick={() => setOwn(key, { captions: !values.captions })}>{values.captions ? 'Keep every line' : 'Leave the times out'}</Btn>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <SegmentedControl
+                segments={captions.unspoken.length > 0 ? [...KEEPS, SPEECH] : KEEPS}
+                value={values.keep}
+                onChange={(keep) => setOwn(key, { keep })}
+                ariaLabel="What is kept of the captions"
+                collapse={false}
+                layoutId="material-keep"
+              />
+              <div className="min-w-[200px] flex-1 [overflow-wrap:anywhere]"><Muted>{keepWords(values.keep, captions.unspoken)}</Muted></div>
             </div>
           )}
         </div>
@@ -161,11 +184,12 @@ export function AddMaterial({ product: given, onClose }: { product: string | nul
   )
 }
 
-/** What happens to the lines of captions, and which words would go with the times. */
-function captionWords(leaveOut: boolean, { lost }: Captions): string {
-  const also = lost.length ? `${plural(lost.length, 'line')} that nobody says, such as “${lost[0].slice(0, 60)}”` : ''
-  if (leaveOut) return `Only what was said is kept, without the times and cue numbers${also ? `, and without ${also}` : ''}.`
-  return `Every line is kept, with the times.${also ? ` Leaving the times out also drops ${also}.` : ''}`
+/** What goes of the captions; words that would go are named. */
+function keepWords(keep: Keep, unspoken: string[]): string {
+  if (keep === 'all') return 'Every line is kept, with the times.'
+  if (keep === 'lines') return 'Only the times and cue numbers go. Every other line is kept.'
+  const [first, ...more] = unspoken
+  return `Also without ${plural(unspoken.length, 'line')} that nobody says: “${first.slice(0, 60)}”${more.length ? ` and ${more.length} more` : ''}.`
 }
 
 function Label({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {

@@ -12,6 +12,7 @@ export const change = (seq: number, more: Partial<Change> = {}): Change => ({
   ops: [{ op: 'item.create', item: item('it-fast') }], ...more,
 })
 export const atlas: ProductState = {
+  server: 'http://127.0.0.1:5190',
   product: { id: 'atlas', name: 'Atlas', vision: 'Find it.' },
   items: [
     item('it-epic', { kind: 'epic', horizon: '2027-Q2', title: 'Typeahead' }),

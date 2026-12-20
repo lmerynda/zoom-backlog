@@ -30,7 +30,7 @@ export const api = {
   change: (id: ProductId, req: ChangeRequest) => call<Change>(`/api/products/${encodeURIComponent(id)}/changes`, json('POST', req)),
   undo: (id: ProductId, seq: number) => call<Change>(`/api/products/${encodeURIComponent(id)}/changes/${seq}/undo`, { method: 'POST' }),
   addSource: (id: ProductId, s: NewSource) => call<Change>(`/api/products/${encodeURIComponent(id)}/sources`, json('POST', s)),
-  /** A caption or text file goes up as it is; the server strips timestamps and cue numbers from .vtt and .srt. */
+  /** A caption or text file goes up as it is; the server leaves the times and cue numbers of .vtt and .srt out. */
   uploadSource: (id: ProductId, file: File, s: Omit<NewSource, 'text'>) => {
     const form = new FormData()
     form.set('kind', s.kind); form.set('title', s.title); form.set('occurredOn', s.occurredOn); form.set('file', file)

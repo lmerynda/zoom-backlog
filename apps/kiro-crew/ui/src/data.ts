@@ -44,6 +44,8 @@ export interface Change {
   ops: Op[]; undoes: number | null; undoneBy: number | null
 }
 export interface ProductState {
+  /** The server it was read from: what is done to it is meant for that one. */
+  server: string
   product: Product; items: Item[]; plans: { week: Plan | null; month: Plan | null }
   sources: SourceMeta[]; changes: Change[]
 }
@@ -66,10 +68,10 @@ export interface Backlog {
   retry: () => void
   stamp: string
   read: Map<string, unknown>
-  /** The reads on screen that could not be made again, by path, and when each was last made. */
+  /** The reads on screen that could not be made again, by server and path, and when each was last made. */
   old: ReadonlyMap<string, string>
-  /** Says that the read of `path` on screen is from `at`, or is current again (null). */
-  setOld: (path: string, at: string | null) => void
+  /** Says that the read `key` on screen is from `at`, or is current again (null). */
+  setOld: (key: string, at: string | null) => void
 }
 
 export const BacklogContext = createContext<Backlog | null>(null)
@@ -83,11 +85,11 @@ export function useFollowing(): Backlog {
   const [tries, retry] = useReducer((count: number) => count + 1, 0)
   const read = useRef(new Map<string, unknown>()).current
   const [old, changeOld] = useState<ReadonlyMap<string, string>>(new Map())
-  const setOld = useCallback((path: string, at: string | null) => changeOld((now) => {
-    if ((now.get(path) ?? null) === at) return now
+  const setOld = useCallback((key: string, at: string | null) => changeOld((now) => {
+    if ((now.get(key) ?? null) === at) return now
     const next = new Map(now)
-    if (at) next.set(path, at)
-    else next.delete(path)
+    if (at) next.set(key, at)
+    else next.delete(key)
     return next
   }), [])
 
@@ -107,9 +109,9 @@ export function useFollowing(): Backlog {
         (answer) => hear(() => { setStatus(answer); setLost(false) }),
         () => hear(() => setLost(true)),
       )
+    }
     ask()
     const timer = setInterval(ask, FOLLOW_MS)
-    }
     return () => {
       current = false
       clearInterval(timer)
@@ -126,31 +128,33 @@ interface Kept { data: unknown; at: string }
 
 /**
  * GET `path` now and whenever the backlog changes. The last good answer stays until the next one; a read that
- * fails is made again every few seconds. An answer that was overtaken by a later question is not used.
+ * fails is made again every few seconds. An answer that was overtaken by a later question is not used, nor is what
+ * another server answered before the address was changed.
  */
 export function useRead<T>(path: string): Read<T> {
   const api = useAppApi()
-  const { stamp, read, setOld } = useBacklog()
+  const { status, stamp, read, setOld } = useBacklog()
+  const key = `${status?.backlog_url} ${path}`
   const [, redraw] = useReducer((count: number) => count + 1, 0)
   const [tries, again] = useReducer((count: number) => count + 1, 0)
-  const [error, setError] = useState<{ path: string; missing: boolean; text: string } | null>(null)
+  const [error, setError] = useState<{ key: string; missing: boolean; text: string } | null>(null)
   useEffect(() => {
     let current = true
     let timer: ReturnType<typeof setTimeout> | undefined
     api.get<T>(`${API}${path}`).then(
       (data) => {
         if (!current) return
-        read.set(path, { data, at: new Date().toISOString() } satisfies Kept)
+        read.set(key, { data, at: new Date().toISOString() } satisfies Kept)
         setError(null)
-        setOld(path, null)
+        setOld(key, null)
         redraw()
       },
       (reason) => {
         if (!current) return
         const missing = (reason as { status?: number }).status === 404
-        setError({ path, missing, text: errorText(reason) })
+        setError({ key, missing, text: errorText(reason) })
         if (missing) return
-        setOld(path, (read.get(path) as Kept | undefined)?.at ?? null)
+        setOld(key, (read.get(key) as Kept | undefined)?.at ?? null)
         timer = setTimeout(again, FOLLOW_MS)
       },
     )
@@ -158,9 +162,9 @@ export function useRead<T>(path: string): Read<T> {
       current = false
       clearTimeout(timer)
     }
-  }, [api, path, stamp, read, setOld, tries])
-  useEffect(() => () => setOld(path, null), [path, setOld])
-  return { data: ((read.get(path) as Kept | undefined)?.data as T | undefined) ?? null, error: error?.path === path ? error : null }
+  }, [api, path, key, stamp, read, setOld, tries])
+  useEffect(() => () => setOld(key, null), [key, setOld])
+  return { data: ((read.get(key) as Kept | undefined)?.data as T | undefined) ?? null, error: error?.key === key ? error : null }
 }
 
 /** One write at a time: its failure in words, and whether it is still on its way. */
