@@ -110,7 +110,7 @@ function ItemLinks({ items, here }: { items: ItemHead[]; here: string }) {
   const { open } = usePlace()
   const names = useProductNames()
   return (
-    <ul className="list-none p-0 m-0 flex flex-col gap-2">
+    <ul className="list-none p-0 m-0 flex flex-col gap-1">
       {items.map((item) => (
         <li key={`${item.productId}/${item.id}`} className="flex flex-wrap items-baseline gap-x-2">
           <Open onClick={() => open({ product: item.productId, item: item.id })}>{item.title}</Open>

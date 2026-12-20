@@ -8,7 +8,7 @@ dashboard:
 - **A product**: its backlog by time (this week, this month, each quarter, later) under the goals, its material, and
   every change, one card per grooming run. An item opens in full: what it waits for and holds up, also in other
   products, the words it came from with their place in the meeting, and what happened to it.
-- **What a person does here**: adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
+- **What a person does here**: starts a product, adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
   a change or undoes the undo, and hands the grooming to the agent. The zoomable map stays in Zoom Backlog's own
   viewer; "Open the map" leads there.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
@@ -61,7 +61,7 @@ read again every 4 seconds. The app cannot start the server. When the Stack app 
 Material being added is one draft per product (`ui/src/material.ts`), kept while the dashboard is open in the tab: Back,
 another page and a closed dialog leave it, "Discard" and a save end it. Nothing can be edited while it is saved.
 
-A draft and an undo belong to the server they were made for: each write names it as `server`, and the backend answers
+A draft and an undo belong to the server they were made for: each write names the server on screen as `server`, and the backend answers
 409 `server_changed` and writes nothing once the page follows another one. The dialog then says where the text was meant
 for, keeps it, and sends it to the new server only after "Use it for …".
 
@@ -76,6 +76,7 @@ dialog names them first. The page sends the text as it will be stored.
 | `PUT /api/config` `{backlog_url}` | saves the address |
 | `GET /api/products`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
 | `GET /api/products/:id` | the same, with the `server` it came from |
+| `POST /api/products` `{server, name, vision}` | creates a product |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
 | `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
 | `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |

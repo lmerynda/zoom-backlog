@@ -15,7 +15,7 @@ export function Items() {
   const ids = [...names.keys()].sort((a, b) => (names.get(a) as string).localeCompare(names.get(b) as string))
 
   return (
-    <Shown what="The items" read={read} rows={8}>
+    <Shown what="The items" read={read}>
       {(all) => {
         const when = horizonOrder(all.map((item) => item.horizon))
         const found = all.filter(filter.keep).sort((a, b) =>

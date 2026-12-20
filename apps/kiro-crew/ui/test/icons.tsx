@@ -15,6 +15,7 @@ export {
   Icon as MessageSquare,
   Icon as MessagesSquare,
   Icon as NotebookPen,
+  Icon as Plus,
   Icon as Redo2,
   Icon as SearchX,
   Icon as Settings,

@@ -27,15 +27,20 @@ const ledger = item('it-ledger', { productId: 'pay', title: 'A ledger', horizon:
 export const pay: ProductState = { ...atlas, product: { id: 'pay', name: 'Payments', vision: '' }, items: [ledger], changes: [] }
 
 /** What the backend would answer now, and what was sent to it. */
-export const world = {} as { now: Status; state: ProductState; sent: [path: string, body: unknown][] }
+export const world = {} as { now: Status; state: ProductState; sent: [path: string, body: unknown][]; empty: boolean; made: ProductState | null }
 const summary = ({ product }: ProductState) => ({ product, weekGoal: 'Start typeahead.', monthGoal: null, openItems: 2, ungroomedSources: 1, lastChangeAt: null })
 
 export function begin(): void {
-  Object.assign(world, { now: status({ products: 2 }), state: atlas, sent: [] })
+  Object.assign(world, { now: status({ products: 2 }), state: atlas, sent: [], empty: false, made: null })
   server.answer = async (method, path, body) => {
     const [, rest] = path.split('/apps/zoom-backlog/api')
     if (method === 'post') {
       world.sent.push([rest, body])
+      if (rest === '/products') {
+        world.made = { ...atlas, product: { id: 'zolw', ...(body as { name: string; vision: string }) }, items: [], sources: [], changes: [], plans: { week: null, month: null } }
+        world.now = { ...world.now, version: 'v2', products: world.now.products + 1 }
+        return { id: 'zolw' }
+      }
       if (rest === '/products/atlas/sources') {
         const { title } = body as { title: string }
         world.state = { ...world.state, sources: [...world.state.sources, { ...world.state.sources[0], id: 'src-2', title }] }
@@ -46,10 +51,11 @@ export function begin(): void {
     const full = (one: Item) => ({ ...one, blockedBy: one.blockedBy.map((ref) => (ref.includes('/') ? ref : `${one.productId}/${ref}`)) })
     const answers: Record<string, unknown> = {
       '/status': world.now,
-      '/products': [summary(world.state), summary(pay)],
+      '/products': [...(world.empty ? [] : [summary(world.state), summary(pay)]), ...(world.made ? [summary(world.made)] : [])],
       '/items': [...world.state.items, ...pay.items].map(full),
       '/products/atlas': world.state,
       '/products/pay': pay,
+      ...(world.made && { '/products/zolw': world.made }),
       '/products/atlas/sources/src-1': { id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', lines: ['Planning', 'Zoë: we need it.', 'Bye.'] },
     }
     if (rest !== '/status' && !world.now.online) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"down","detail":null}' })

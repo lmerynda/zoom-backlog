@@ -11,19 +11,20 @@ const ICONS: Record<SourceKind, React.ReactNode> = {
   document: <FileText size={14} className="shrink-0 text-muted" />,
 }
 
+/** What a product begins with. */
+export const NoMaterial = ({ onAdd }: { onAdd: () => void }) => (
+  <EmptyState
+    icon={<FileText size={40} />}
+    title="No material yet"
+    subtitle="Add a meeting's transcript or notes. The agent takes the items from it, each with the words it came from."
+    action={<Btn primary onClick={onAdd}><FilePlus2 size={14} /> Add material</Btn>}
+  />
+)
+
 export function MaterialTab({ state, onAdd }: { state: ProductState; onAdd: () => void }) {
   const { params } = usePlace()
   const { sources, items } = state
-  if (sources.length === 0) {
-    return (
-      <EmptyState
-        icon={<FileText size={40} />}
-        title="No material yet"
-        subtitle="Add a meeting's transcript or notes. The agent takes the items from it, each with the words it came from."
-        action={<Btn primary onClick={onAdd}><FilePlus2 size={14} /> Add material</Btn>}
-      />
-    )
-  }
+  if (sources.length === 0) return <NoMaterial onAdd={onAdd} />
   const newest = [...sources].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn) || b.addedAt.localeCompare(a.addedAt))
   return (
     <Card className="p-0 mb-0 overflow-hidden">

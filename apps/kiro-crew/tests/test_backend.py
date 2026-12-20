@@ -395,6 +395,24 @@ class BackendTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.backlog.data / product, True)
         return product
 
+    def test_a_product_is_created_once_and_is_there_at_once(self) -> None:
+        self.configure(self.backlog.url)
+        new = {"server": self.backlog.url, "name": "Żółw “9”", "vision": "Slow and sure."}
+        status, reply = self.backend.signed("POST", "/api/products", new)
+        self.assertEqual(status, 200, reply)
+        self.addCleanup(shutil.rmtree, self.backlog.data / reply["id"], True)
+        self.assertEqual(self.backend.signed("GET", f"/api/products/{reply['id']}")[1]["product"], {
+            "id": reply["id"], "name": "Żółw “9”", "vision": "Slow and sure.", "slot": self.backlog.call("GET", f"/api/products/{reply['id']}")["product"]["slot"]})
+        self.assertIn(reply["id"], [entry["product"]["id"] for entry in self.backend.signed("GET", "/api/products")[1]])
+        for body, code, words in (
+            (new, 409, "There is already a product called “Żółw “9””. Give this one another name."),
+            ({**new, "name": " "}, 422, "Give the product a name."),
+            ({**new, "name": 7}, 422, "Give the product a name."),
+            ({**new, "name": "Another", "vision": None}, 422, "Say in a sentence what the product is for."),
+        ):
+            with self.subTest(words):
+                self.assertEqual(self.backend.signed("POST", "/api/products", body), (code, {"code": "refused", "error": words, "detail": None}))
+
     def test_notes_are_added_as_a_source_word_for_word(self) -> None:
         product = self.another_product("Notes")
         text = f"{POLISH}\r\n\r\n--x\r\nContent-Disposition: form-data; name=\"kind\"\r\n"
@@ -426,7 +444,7 @@ class BackendTest(unittest.TestCase):
             "actor": "user", "runId": None, "reason": "asked for", "ops": [{"op": "item.create", "item": item}]})
         self.configure(other.url)
         there = other.call("GET", f"/api/products/{product}")
-        writes = ((f"/api/products/{product}/sources", source), (f"/api/products/{product}/changes/1/undo", {}),
+        writes = (("/api/products", {"name": "New", "vision": "x"}), (f"/api/products/{product}/sources", source), (f"/api/products/{product}/changes/1/undo", {}),
                   ("/api/products/only-on-the-first/sources", source))
         for path, body in writes:
             with self.subTest(path):
@@ -436,9 +454,10 @@ class BackendTest(unittest.TestCase):
                 status, reply = self.backend.signed("POST", path, body)
                 self.assertEqual((status, reply["code"]), (422, "invalid_body"))
         self.assertEqual(other.call("GET", f"/api/products/{product}"), there)
+        self.assertEqual(len(other.call("GET", "/api/products")), 1)
         self.assertEqual(self.backlog.call("GET", f"/api/products/{product}"), before)
         self.assertEqual(self.backend.signed("GET", f"/api/products/{product}")[1]["server"], other.url)
-        self.assertEqual(self.backend.signed("POST", writes[1][0], {"server": other.url}), (200, {"seq": 2}))
+        self.assertEqual(self.backend.signed("POST", writes[2][0], {"server": other.url}), (200, {"seq": 2}))
 
     def test_bad_material_is_refused_with_the_reason(self) -> None:
         self.configure(self.backlog.url)
@@ -480,7 +499,7 @@ class BackendTest(unittest.TestCase):
     def test_nothing_else_can_be_changed_from_the_page(self) -> None:
         self.configure(self.backlog.url)
         before = self.backlog.call("GET", "/api/products")
-        for method, target in [("POST", "/api/products"), ("DELETE", f"/api/products/{self.product}"),
+        for method, target in [("DELETE", f"/api/products/{self.product}"),
                                ("PUT", "/api/config/extra"), ("POST", f"/api/products/{self.product}/changes"),
                                ("POST", f"/api/products/{self.product}/slot"), ("GET", "/api/events"), ("GET", "/elsewhere")]:
             with self.subTest(f"{method} {target}"):

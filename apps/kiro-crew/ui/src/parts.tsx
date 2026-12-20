@@ -11,13 +11,13 @@ import type { AgentChat } from './chat'
 export const day = (iso: string) => fmtDate(`${iso}T00:00`)
 export const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-[12px] text-muted">{children}</span>
 
-/** Words that open something, inside a text or a list. */
+/** Words that open something, inside a text or a list; 24 px high at least, to be hit with a thumb. */
 export function Open({ onClick, children, className = '' }: { onClick: () => void; children: React.ReactNode; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`bg-transparent border-none p-0 text-left [overflow-wrap:anywhere] font-body cursor-pointer text-accent hover:underline focus-ring rounded ${className}`}
+      className={`inline-block bg-transparent border-none px-0 py-[3px] text-left [overflow-wrap:anywhere] font-body cursor-pointer text-accent hover:underline focus-ring rounded ${className}`}
     >
       {children}
     </button>
@@ -84,6 +84,11 @@ export function Failed({ title, failure, retry, settings = false, ask, actions, 
   )
 }
 
+export function Label({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {
+  if (!htmlFor) return <span className="text-[13px] font-medium text-text">{children}</span>
+  return <label htmlFor={htmlFor} className="text-[13px] font-medium text-text">{children}</label>
+}
+
 export const Raw = ({ children }: { children: string }) => (
   <details className="mt-1 text-[12px]">
     <summary className="w-fit py-1 leading-4 cursor-pointer text-muted focus-ring rounded">Details</summary>
@@ -130,18 +135,19 @@ export const ChatFailed = ({ chat: { failed } }: { chat: AgentChat }) =>
   failed && <Failed title="The chat did not open" failure={failed} retry={failed.retry} />
 
 /** Shows what was read; before that its skeleton, or what went wrong. */
-export function Shown<T>({ what, read, rows = 4, missing, children }: {
+export function Shown<T>({ what, read, loading = <ContentSkeleton rows={8} />, missing, children }: {
   /** As a sentence begins: "The items". */
   what: string
   read: Read<T>
-  rows?: number
+  /** In the shape of what will be there. */
+  loading?: React.ReactNode
   missing?: React.ReactNode
   children: (data: T) => React.ReactNode
 }) {
   const { status, retry } = useBacklog()
   if (read.error?.missing && missing) return <>{missing}</>
   if (read.data !== null) return <>{children(read.data)}</>
-  if (!read.error) return <ContentSkeleton rows={rows} />
+  if (!read.error) return <>{loading}</>
   // A server that is down has its own notice above.
   if (!status?.online) return null
   return (

@@ -57,6 +57,11 @@ class BacklogServer:
                             {"Content-Type": f"multipart/form-data; boundary={boundary}"}, CALL_TIMEOUT_SECONDS)
         return next(op["source"]["id"] for op in change["ops"] if op["op"] == "source.add")
 
+    def add_product(self, name: object, vision: object) -> str:
+        """Creates a product; its id. The server says itself what is missing or taken."""
+        body = json.dumps({"name": name, "vision": vision}).encode()
+        return self._call("POST", (), body, {"Content-Type": "application/json"}, CALL_TIMEOUT_SECONDS)["id"]
+
     def undo(self, product: str, seq: str) -> int:
         return self._call("POST", (product, "changes", seq, "undo"), b"", {}, CALL_TIMEOUT_SECONDS)["seq"]
 

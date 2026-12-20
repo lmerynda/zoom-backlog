@@ -1,7 +1,7 @@
 /** One product: its backlog by time with the goals, the material it came from, and every change. */
 import { Badge, Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, ExternalLink, FilePlus2, FileText, History, ListTodo, MessageSquare, SearchX, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
 import { usePlaceTitle } from './address'
 import { BacklogTab } from './BacklogTab'
@@ -9,7 +9,7 @@ import { ChangesTab } from './ChangesTab'
 import { groomChat, groomKey, useAgentChat } from './chat'
 import { type ProductState, today, useBacklog, useRead } from './data'
 import { Details } from './Details'
-import { MaterialTab } from './MaterialTab'
+import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
 import { Body, Tabs, mapUrl, usePlace, useWaysOut } from './place'
 
@@ -21,9 +21,11 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const chat = useAgentChat()
   const [adding, setAdding] = useState(false)
   const tab = ['material', 'changes'].find((one) => one === params.get('tab')) ?? 'backlog'
+  useEffect(() => setAdding(false), [tab]) // Back leads away from a dialog too
   const missing = Boolean(state.error?.missing)
   const name = missing ? 'Not found' : state.data?.product.name
   const atWork = chat.stateOf(groomKey(id))
+  const begun = state.data !== null && state.data.changes.length > 0
   const fresh = (state.data?.sources ?? []).filter((source) => !source.groomed)
   const map = mapUrl(server, `p:${id}`)
   const reading = params.has('item') || params.has('source')
@@ -47,11 +49,11 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         actions={state.data && !missing ? (
           <>
             {map && <Btn disabled={!status?.online} onClick={() => window.open(map, '_blank', 'noopener')}><ExternalLink size={14} /> Open the map</Btn>}
-            <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>
-            <Btn primary disabled={!status?.online && !atWork} onClick={() => groom(state.data as ProductState)}>
+            {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
+            {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => groom(state.data as ProductState)}>
               {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
               {{ running: 'Grooming chat · running', waiting: 'Grooming chat · waits for you', none: 'Groom' }[atWork ?? 'none']}
-            </Btn>
+            </Btn>}
           </>
         ) : undefined}
       />
@@ -80,7 +82,6 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         <Shown
           what="This product"
           read={state}
-          rows={8}
           missing={
             <EmptyState
               icon={<SearchX size={40} />}
@@ -92,7 +93,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         >
           {(data) => (
             <>
-              {tab === 'backlog' && <BacklogTab state={data} />}
+              {tab === 'backlog' && (begun ? <BacklogTab state={data} /> : <NoMaterial onAdd={() => setAdding(true)} />)}
               {tab === 'material' && <MaterialTab state={data} onAdd={() => setAdding(true)} />}
               {tab === 'changes' && <ChangesTab state={data} />}
               {reading && <Details state={data} server={server} />}

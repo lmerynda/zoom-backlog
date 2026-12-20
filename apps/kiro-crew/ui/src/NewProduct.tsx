@@ -1,0 +1,91 @@
+/** Starts a product: its name and what it is for. What was typed outlives Back, a closed dialog and another page, until it is created or discarded. */
+import { useAppApi, useNotify } from '@kirocrew/app-sdk'
+import { Btn, Input, Modal } from '@kirocrew/app-sdk/ui'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { API, type Failure, failureOf, useBacklog } from './data'
+import { Failed, Label, Muted } from './parts'
+import { usePlace } from './place'
+
+interface Draft { name: string; vision: string; saving: boolean; failed: Failure | null }
+const BLANK: Draft = { name: '', vision: '', saving: false, failed: null }
+let draft = BLANK
+const watchers = new Set<() => void>()
+const put = (change: Partial<Draft>) => {
+  draft = { ...draft, ...change }
+  watchers.forEach((watcher) => watcher())
+}
+const useDraft = () => useSyncExternalStore((watcher) => { watchers.add(watcher); return () => { watchers.delete(watcher) } }, () => draft)
+export const discardProduct = () => put(BLANK)
+
+export function NewProduct({ server, onClose }: { server: string; onClose: () => void }) {
+  const api = useAppApi()
+  const notify = useNotify()
+  const { open } = usePlace()
+  const { status, lost, retry } = useBacklog()
+  const { name, vision, saving, failed } = useDraft()
+  const ids = useId()
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
+  const missing =
+    lost ? 'The dashboard is not answering. Your text is kept.'
+    : !status?.online ? 'The Zoom Backlog server is not answering. Your text is kept.'
+    : !name.trim() ? 'Give it a name.'
+    : !vision.trim() ? 'Say what it is for.'
+    : null
+
+  const create = async () => {
+    put({ saving: true, failed: null })
+    try {
+      const { id } = await api.post<{ id: string }>(`${API}/products`, { server, name: name.trim(), vision: vision.trim() })
+      discardProduct()
+      retry()
+      if (!shown.current) return void notify(`Created “${name.trim()}”.`, { type: 'success' })
+      onClose()
+      open({ product: id })
+    } catch (reason) {
+      put({ saving: false, failed: failureOf(reason) })
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="New product"
+      maxWidth={520}
+      dismissDisabled={saving}
+      deferInitialFocus // to the name, not to Close
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {missing && !saving && <span className="basis-full sm:basis-auto text-right text-[12px] text-muted">{missing}</span>}
+          <Btn onClick={() => { discardProduct(); onClose() }} disabled={saving}>{name || vision ? 'Discard' : 'Cancel'}</Btn>
+          <Btn primary type="submit" form={`${ids}form`} busy={saving} disabled={missing !== null}>{saving ? 'Creating…' : 'Create product'}</Btn>
+        </div>
+      }
+    >
+      <form id={`${ids}form`} onSubmit={(event) => { event.preventDefault(); if (!missing && !saving) void create() }}>
+        <fieldset disabled={saving} className="border-none p-0 m-0 min-w-0 flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${ids}name`}>Name</Label>
+            <Input id={`${ids}name`} className="flex-none" autoFocus value={name} onChange={(event) => put({ name: event.target.value })} placeholder="Atlas Search" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${ids}vision`}>What it is for</Label>
+            <Input id={`${ids}vision`} className="flex-none" value={vision} onChange={(event) => put({ vision: event.target.value })} placeholder="People find a shipment by typing what they know." />
+            <Muted>One sentence. The agent weighs new material against it.</Muted>
+          </div>
+          {failed && <Failed className="" title="It was not created" failure={failed} ask={`The product “${name.trim()}” could not be created in Zoom Backlog. Find out why. The text is kept there, under New product.`} />}
+        </fieldset>
+      </form>
+    </Modal>
+  )
+}
+
+/** What was not created after its dialog was left: the dialog says it itself. */
+export function NotCreated() {
+  const { name, failed } = useDraft()
+  return failed && <Failed title={`“${name.trim()}” was not created`} failure={{ ...failed, text: `${failed.text} Your text is kept under New product.` }} />
+}

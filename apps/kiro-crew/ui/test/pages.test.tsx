@@ -282,6 +282,87 @@ test('the page follows a change made elsewhere without being asked', async () =>
   expect(button('Title of it-new')).toBeTruthy()
 })
 
+// ── Starting a product, and what stands there before ────────────────────────
+
+test('an empty backlog begins with one button: the product is created in place and opens, ready for its first material', async () => {
+  Object.assign(world, { empty: true, now: status({ products: 0 }) })
+  await at('/apps/zoom-backlog')
+  expect([...document.querySelectorAll('[data-testid=empty] button')].map((one) => one.textContent!.trim())).toEqual(['New product'])
+  await press('New product')
+  expect(button('Create product').disabled).toBe(true)
+  await fill('Name', ' Żółw ')
+  expect(dialog()).toContain('Say what it is for.')
+  await fill('What it is for', 'Slow and sure.')
+  await press('Create product')
+  expect(world.sent).toEqual([['/products', { server: 'http://127.0.0.1:5190', name: 'Żółw', vision: 'Slow and sure.' }]])
+  expect(place()).toBe('/apps/zoom-backlog?product=zolw')
+  expect(dialog()).toBe(null)
+  expect(text()).toContain('No material yet')
+  expect(button('Groom')).toBeUndefined()
+  await press('Add material')
+  expect(dialog()).toContain('Add material')
+})
+
+test('a product that is refused says why, keeps what was typed, also through Back and another page, until it is discarded', async () => {
+  await at('/apps/zoom-backlog?view=items')
+  await press('Products')
+  await press('New product')
+  await fill('Name', 'Atlas')
+  await fill('What it is for', 'Again.')
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (method === 'post') await gate.promise
+    return answer(method, path, body)
+  }
+  await press('Create product')
+  expect([frozen('Name'), button('Discard').disabled]).toEqual([true, true])
+  await goBack()
+  await act(async () => gate.reject(Object.assign(new Error('409'), { status: 409, body: '{"error":"There is already a product called “Atlas”.","detail":null}' })))
+  expect(place()).toBe('/apps/zoom-backlog?view=items')
+  expect(text()).toContain('“Atlas” was not created There is already a product called “Atlas”. Your text is kept under New product.')
+  await leave()
+  await show()
+  await press('New product')
+  expect([field('Name').value, field('What it is for').value]).toEqual(['Atlas', 'Again.'])
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  await press('Discard')
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(0)
+  await press('New product')
+  expect([field('Name').value, button('Cancel') !== undefined]).toEqual(['', true])
+})
+
+test('a product that is created after the person went on leaves them where they are', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Items')
+  await press('New product')
+  await fill('Name', 'Żółw')
+  await fill('What it is for', 'Slow and sure.')
+  const gate = holdPosts()
+  await press('Create product')
+  await goBack()
+  await leave()
+  await show()
+  await act(async () => gate.resolve())
+  expect(place()).toBe('/apps/zoom-backlog')
+  expect(said.at(-1)).toBe('Created “Żółw”.')
+})
+
+test.each([
+  ['', 'Loading the products'],
+  ['?product=atlas', 'Opening…'],
+])('before the first answer the page has the shape of what comes, and nothing to press in vain: %s', async (address, words) => {
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => { await gate.promise; return answer(method, path, body) }
+  await at(`/apps/zoom-backlog${address}`)
+  expect(document.querySelector('[role=status]')?.getAttribute('aria-label') ?? text()).toContain(words)
+  expect(['New product', 'Add material', 'Groom'].filter((label) => button(label))).toEqual([])
+  await act(async () => gate.resolve())
+  expect(button('Add material')).toBeTruthy()
+  expect(document.querySelector('[role=status]')).toBe(null)
+})
+
 // ── Undo of an undo ─────────────────────────────────────────────────────────
 
 test('a change that was undone and redone holds again: it counts, and the button on the redo says Undo', async () => {

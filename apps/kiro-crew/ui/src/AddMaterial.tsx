@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import { readCaptions } from '../../../../src/core/sources.ts'
 import { API, type ProductSummary, failureOf, isUnreachable, plural, today, useBacklog, useRead } from './data'
 import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, useRefused, valuesOf } from './material'
-import { Failed, Muted } from './parts'
+import { Failed, Label, Muted } from './parts'
 import { usePlace } from './place'
 
 const KINDS = [
@@ -86,7 +86,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
       dismissDisabled={saving}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {missing && !saving && <Muted>{missing}</Muted>}
+          {missing && !saving && <span className="basis-full sm:basis-auto text-right text-[12px] text-muted">{missing}</span>}
           <Btn onClick={() => { discard(key); onClose() }} disabled={saving}>{begun(draft) ? 'Discard' : 'Cancel'}</Btn>
           <Btn primary busy={saving} disabled={missing !== null} onClick={() => void add()}>{saving ? 'Adding…' : 'Add material'}</Btn>
         </div>
@@ -200,9 +200,4 @@ function keepWords(keep: Keep, unspoken: string[]): string {
   if (keep === 'lines') return 'Only the times and cue numbers go. Every other line is kept.'
   const [first, ...more] = unspoken
   return `Also without ${plural(unspoken.length, 'line')} that nobody says: “${first.slice(0, 60)}”${more.length ? ` and ${more.length} more` : ''}.`
-}
-
-function Label({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {
-  if (!htmlFor) return <span className="text-[13px] font-medium text-text">{children}</span>
-  return <label htmlFor={htmlFor} className="text-[13px] font-medium text-text">{children}</label>
 }

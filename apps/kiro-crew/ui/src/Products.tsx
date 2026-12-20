@@ -1,24 +1,27 @@
 /** Every product with its goals; the one that changed last comes first. */
 import { fmtRelative } from '@kirocrew/app-sdk'
-import { Badge, Card, EmptyState } from '@kirocrew/app-sdk/ui'
-import { ListTodo } from 'lucide-react'
+import { Badge, Btn, Card, EmptyState, Skeleton } from '@kirocrew/app-sdk/ui'
+import { ListTodo, Plus } from 'lucide-react'
 import { groomKey, useAgentChat } from './chat'
 import { type ProductSummary, plural, useRead } from './data'
 import { Muted, Shown } from './parts'
 import { useOpener } from './place'
 
-export function Products() {
+const GRID = 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 list-none p-0 m-0' /* class */
+
+export function Products({ onNew }: { onNew: () => void }) {
   const products = useRead<ProductSummary[]>('/products')
   return (
-    <Shown what="The products" read={products} rows={6}>
+    <Shown what="The products" read={products} loading={<ProductsLoading />}>
       {(list) => list.length === 0 ? (
         <EmptyState
           icon={<ListTodo size={40} />}
           title="No products yet"
-          subtitle="Add the first one on the map of Zoom Backlog, or ask the agent to create it."
+          subtitle="A product gathers what its meetings agree on: goals for the week and the month, and the items that lead there."
+          action={<Btn primary onClick={onNew}><Plus size={14} /> New product</Btn>}
         />
       ) : (
-        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 list-none p-0 m-0">
+        <ul className={GRID}>
           {[...list].sort((a, b) => (b.lastChangeAt ?? '').localeCompare(a.lastChangeAt ?? '')).map((summary) => (
             <ProductCard key={summary.product.id} summary={summary} />
           ))}
@@ -27,6 +30,23 @@ export function Products() {
     </Shown>
   )
 }
+
+/** The cards before they are there. */
+export const ProductsLoading = () => (
+  <div className={GRID} role="status" aria-label="Loading the products">
+    {Array.from({ length: 6 }, (_, at) => (
+      <Card key={at} className="h-full mb-0 p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-12" /></div>
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-5 w-24 rounded-full" />
+      </Card>
+    ))}
+  </div>
+)
 
 function ProductCard({ summary }: { summary: ProductSummary }) {
   const opener = useOpener({ product: summary.product.id })

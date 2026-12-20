@@ -6,6 +6,7 @@ import ZoomBacklog from '../src/App'
 import type { Status } from '../src/data'
 import { startAt } from './browser'
 import { discard } from '../src/material'
+import { discardProduct } from '../src/NewProduct'
 import { chats, said } from './sdk'
 
 let root: Root
@@ -35,7 +36,8 @@ export function endPage(): void {
   document.head.replaceChildren()
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  for (const key of ['', 'atlas', 'pay']) discard(key)
+  for (const key of ['', 'atlas', 'pay', 'zolw']) discard(key)
+  discardProduct()
 }
 
 export const status = (change: Partial<Status> = {}): Status => ({

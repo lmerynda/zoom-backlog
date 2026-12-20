@@ -8,7 +8,7 @@ gateway's own Python.
 It reads products, plans, items and sources from a running Zoom Backlog server
 through that server's own HTTP API (``backlog.py``), the same API the viewer, the
 groomer CLI and the Crew agent use, so every surface shows the same backlog. From
-the page a person can add meeting material and undo a change. Every other change
+the page a person can create a product, add meeting material and undo a change. Every other change
 is made by the agent (with evidence, one undoable change per decision) or in Zoom
 Backlog's own viewer. When a groom ends, the bell says so (``grooming.py``).
 
@@ -137,6 +137,11 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
             return status(follower.poll())
         case ("GET", ["api", "products"]):
             return follower.fresh().summaries
+        case ("POST", ["api", "products"]):
+            wanted = parse_object(body)
+            added = BacklogServer(followed(follower.fresh(), meant_for(wanted)).base).add_product(wanted.get("name"), wanted.get("vision"))
+            follower.poll()  # so that the page's next read shows it
+            return {"id": added}
         case ("GET", ["api", "items"]):
             return all_items(follower.fresh())
         case ("GET", ["api", "products", product]):
@@ -164,13 +169,17 @@ def meant_for(payload: dict) -> str:
     return server
 
 
+def followed(view: View, server: str) -> View:
+    if server != view.base:
+        raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
+    return view
+
+
 def known(follower: Follower, product: str, server: str | None = None) -> View:
     """The backlog, when it has this product and, for a write, is the one of ``server``. The server
     would refuse an unknown product while its material is still on the way, and close the connection on it."""
     for read in (follower.fresh, follower.poll):  # the product may have been made this second
-        view = read()
-        if server not in (None, view.base):
-            raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
+        view = read() if server is None else followed(read(), server)
         if product in (view.states or {}):
             return view
     raise ApiError(404, "not_found", "This product is not there any more.", f"unknown product {product}")
