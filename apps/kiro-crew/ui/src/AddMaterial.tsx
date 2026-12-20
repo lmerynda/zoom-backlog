@@ -4,9 +4,9 @@ import { Btn, ErrorNotice, Input, Modal, SegmentedControl, Select } from '@kiroc
 import { FileText, FileUp, MessagesSquare, NotebookPen } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { readCaptions } from '../../../../src/core/sources.ts'
-import { API, type ProductSummary, errorText, isUnreachable, plural, today, useBacklog, useRead } from './data'
+import { API, type ProductSummary, failureOf, isUnreachable, plural, today, useBacklog, useRead } from './data'
 import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, useRefused, valuesOf } from './material'
-import { Muted } from './parts'
+import { Failed, Muted } from './parts'
 import { usePlace } from './place'
 
 const KINDS = [
@@ -54,7 +54,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
     : !values.occurredOn ? 'Say when it was.'
     : null
   // A lost connection is said until there is newer word of the server: then it is back, or said to be down above.
-  const error = failed && !(failed.unreachable && (failed.heard !== status || !status?.online)) ? failed.text : null
+  const error = failed && !(failed.unreachable && (failed.heard !== status || !status?.online)) ? failed : null
 
   const add = async () => {
     const added = await save(
@@ -62,7 +62,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
       () => api.post(`${API}/products/${encodeURIComponent(product)}/sources`, {
         server: draft.server, kind: values.kind, title, occurredOn: values.occurredOn, text: values.text,
       }),
-      (reason) => ({ title, text: errorText(reason), unreachable: isUnreachable(reason), heard: heard.current }),
+      (reason) => ({ title, ...failureOf(reason), unreachable: isUnreachable(reason), heard: heard.current }),
     )
     if (!added) return
     notify(`Added “${title}”. Groom the product to take its items from it.`, { type: 'success' })
@@ -175,7 +175,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
             <SegmentedControl segments={KINDS} value={values.kind} onChange={(kind) => setOwn(key, { kind })} ariaLabel="What it is" collapse={false} layoutId="material-kind" />
           </div>
         </div>
-        {error && <ErrorNotice title="It was not added" message={error} />}
+        {error && <Failed className="" title="It was not added" failure={error} ask={`“${title}” could not be added to Zoom Backlog. Find out why. The text is kept there, under Add material.`} />}
       </fieldset>
     </Modal>
   )
@@ -184,12 +184,11 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
 /** What was not added after its dialog was left: the dialog says it itself. `here`: the product on screen, or ''. */
 export function NotAdded({ here }: { here: string }) {
   const { open } = usePlace()
-  return useRefused().map(({ product, title }) => (
-    <ErrorNotice
+  return useRefused().map(({ product, title, failure }) => (
+    <Failed
       key={product}
-      className="mb-4"
       title={`“${title}” was not added`}
-      message="Your text is kept under Add material."
+      failure={{ ...failure, text: `${failure.text} Your text is kept under Add material.` }}
       actions={product === here ? undefined : <button type="button" onClick={() => open(product ? { product } : {})}>Go there</button>}
     />
   ))

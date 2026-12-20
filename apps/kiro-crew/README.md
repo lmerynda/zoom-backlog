@@ -82,8 +82,12 @@ dialog names them first. The page sends the text as it will be stored.
 
 Anything else is 404: from the page nothing else can be changed. The backend rejects every `/api` request without a
 valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256 over `timestamp:METHOD:target:sha256(body)`, ±60 s);
-only `/health` answers unsigned. A server that cannot be reached is a 502 with the reason, no address set a 409
-`not_configured`.
+only `/health` answers unsigned. A server that cannot be reached is a 502, no address set a 409 `not_configured`.
+
+An error is `{code, error, detail}`: `error` says in words what did not work and what to do, `detail` is the raw reason
+(an address, an exception), or null. The page shows the words, with Retry, the Settings when the address may be the cause,
+and "Ask the agent to fix it", and keeps the reason under a closed "Details". An error without `detail` did not come from
+this backend, so all of it is a raw reason.
 
 A grooming run is the groomer's changes with one `runId`. It has ended when it marks its material groomed
 (`grooming.py`). A run that only went quiet may be waiting for an approval, so it does not ring. Each run rings once:

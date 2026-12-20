@@ -3,8 +3,9 @@ import { fmtDate, fmtRelative, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, ContentSkeleton, EmptyState, ErrorNotice, SearchInput, Select } from '@kirocrew/app-sdk/ui'
 import { SearchX } from 'lucide-react'
 import type { Place } from './address'
-import { type Horizon, type ItemHead, type ItemStatus, type Read, horizonLabel, horizonOrder, matches, useBacklog } from './data'
+import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
 import { useOpener, usePlace } from './place'
+import type { AgentChat } from './chat'
 
 /** A calendar day such as 2026-11-30, in the person's own format. */
 export const day = (iso: string) => fmtDate(`${iso}T00:00`)
@@ -44,6 +45,52 @@ export function StatusBadge({ status }: { status: ItemStatus }) {
   return <Badge variant={status === 'done' ? 'ok' : 'muted'}>{status === 'done' ? 'Done' : 'Dropped'}</Badge>
 }
 
+/**
+ * A failure as the person reads it: what did not work, and what to do. The raw reason waits under "Details".
+ * `ask` is the request for the agent, about the place on screen. It opens a chat in place of this page, so a notice
+ * beside something typed that only the page holds has none.
+ */
+export function Failed({ title, failure, retry, settings = false, ask, actions, impact = 'blocking', onDismiss, className = 'mb-4' }: {
+  title: string
+  failure: Failure
+  retry?: () => void
+  /** The server's address may be the cause. */
+  settings?: boolean
+  ask?: string
+  actions?: React.ReactNode
+  impact?: 'blocking' | 'partial' | 'minor'
+  onDismiss?: () => void
+  className?: string
+}) {
+  const { open } = usePlace()
+  return (
+    <ErrorNotice
+      className={className}
+      impact={impact}
+      title={title}
+      message={failure.text}
+      askAgent={ask !== undefined}
+      askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${window.location.pathname}${window.location.search}`}
+      onDismiss={onDismiss}
+      actions={
+        <>
+          {retry && <button type="button" onClick={retry}>Retry</button>}
+          {settings && <button type="button" onClick={() => open({ view: 'settings' })}>Settings</button>}
+          {actions}
+        </>
+      }
+      footer={failure.detail && <Raw>{failure.detail}</Raw>}
+    />
+  )
+}
+
+export const Raw = ({ children }: { children: string }) => (
+  <details className="mt-1 text-[12px]">
+    <summary className="w-fit py-1 leading-4 cursor-pointer text-muted focus-ring rounded">Details</summary>
+    <div className="text-text [overflow-wrap:anywhere]">{children}</div>
+  </details>
+)
+
 /** The one notice of a server, or a dashboard, that does not answer, or of a read that failed. What was read before stays under it. */
 export function Trouble() {
   const { status, lost, retry, old: late } = useBacklog()
@@ -52,38 +99,40 @@ export function Trouble() {
     if (late.size === 0) return null
     const [oldest] = [...late.values()].sort()
     return (
-      <ErrorNotice
-        className="mb-4"
+      <Failed
         impact="partial"
         title="This is not up to date"
-        message={`The last read failed. Below is the backlog as it was read ${fmtRelative(oldest)}. This page keeps trying.`}
-        actions={<button type="button" onClick={retry}>Try again</button>}
+        failure={{ text: `The last read failed. Below is the backlog as it was read ${fmtRelative(oldest)}. This page keeps trying.`, detail: null }}
+        retry={retry}
+        ask="Zoom Backlog shows an old backlog, because it cannot read the new one. Find out why."
       />
     )
   }
   const old = status?.read_at ? ` Below is the backlog as it was read ${fmtRelative(status.read_at)}.` : ''
+  const impact = old ? 'partial' : 'blocking'
+  if (lost) return <Failed impact={impact} title="The dashboard is not answering" failure={{ text: `This page keeps trying.${old}`, detail: null }} retry={retry} />
+  const { error, detail, stack } = status as Status
   return (
-    <ErrorNotice
-      className="mb-4"
-      impact={old ? 'partial' : 'blocking'}
-      title={lost ? 'The dashboard is not answering' : 'The Zoom Backlog server is not answering'}
-      message={(lost ? 'This page keeps trying.' : status?.error) + old}
-      actions={
-        <>
-          <button type="button" onClick={retry}>Try again</button>
-          {!lost && status?.stack && <button type="button" onClick={() => navigate(status.stack as string)}>Open Stack</button>}
-        </>
-      }
+    <Failed
+      impact={impact}
+      title="The Zoom Backlog server is not answering"
+      failure={{ text: `${error} This page keeps trying.${old}`, detail }}
+      retry={retry}
+      settings
+      ask="The Zoom Backlog server is not answering. Find out why, and help me get it running again."
+      actions={stack && <button type="button" onClick={() => navigate(stack)}>Open Stack</button>}
     />
   )
 }
 
 /** Said where it was pressed, until the next try. */
-export const ChatFailed = ({ why }: { why: string | null }) =>
-  why === null ? null : <ErrorNotice className="mb-4" title="The chat did not open" message={why} />
+export const ChatFailed = ({ chat: { failed } }: { chat: AgentChat }) =>
+  failed && <Failed title="The chat did not open" failure={failed} retry={failed.retry} />
 
 /** Shows what was read; before that its skeleton, or what went wrong. */
-export function Shown<T>({ read, rows = 4, missing, children }: {
+export function Shown<T>({ what, read, rows = 4, missing, children }: {
+  /** As a sentence begins: "The items". */
+  what: string
   read: Read<T>
   rows?: number
   missing?: React.ReactNode
@@ -96,10 +145,11 @@ export function Shown<T>({ read, rows = 4, missing, children }: {
   // A server that is down has its own notice above.
   if (!status?.online) return null
   return (
-    <ErrorNotice
-      title="This could not be read"
-      message={read.error.text}
-      actions={<button type="button" onClick={retry}>Try again</button>}
+    <Failed
+      title={`${what} could not be read`}
+      failure={read.error}
+      retry={retry}
+      ask={`${what} could not be read in Zoom Backlog. Find out why, and help me fix it.`}
     />
   )
 }

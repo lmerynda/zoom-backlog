@@ -1,9 +1,9 @@
 /** Every change to the product, newest first, one card per grooming run. Each can be taken back on its own. */
 import { fmtDateTime, fmtRelative, useAppApi } from '@kirocrew/app-sdk'
-import { Badge, Btn, Card, EmptyState, ErrorNotice } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, Card, EmptyState } from '@kirocrew/app-sdk/ui'
 import { History, Redo2, Undo2 } from 'lucide-react'
 import { API, type Change, type Pass, type ProductState, inForce, passes, steps, takingBack, tally, undoable, useBacklog, useSend } from './data'
-import { Muted, Open } from './parts'
+import { Failed, Muted, Open } from './parts'
 import { useKept, usePlace } from './place'
 
 const SHORT = 8
@@ -108,7 +108,16 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
           </Btn>
         )}
       </div>
-      {error && <ErrorNotice className="mt-2" impact="minor" title={act === 'Undo' ? 'It was not undone' : 'It was not redone'} message={error} onDismiss={clear} />}
+      {error && (
+        <Failed
+          className="mt-2"
+          title={act === 'Undo' ? 'It was not undone' : 'It was not redone'}
+          failure={error}
+          retry={() => void undo()}
+          ask={`“${change.reason}” in ${state.product.name} could not be ${act === 'Undo' ? 'undone' : 'redone'}. Find out why.`}
+          onDismiss={clear}
+        />
+      )}
     </li>
   )
 }

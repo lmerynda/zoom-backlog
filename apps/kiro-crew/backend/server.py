@@ -75,19 +75,19 @@ def verify_proxy_signature(
 def parse_backlog_url(value: object) -> str:
     """The Zoom Backlog server's origin, such as ``http://127.0.0.1:5190``."""
     if not isinstance(value, str) or not value.strip():
-        raise ApiError(422, "invalid_url", "backlog_url must be the Zoom Backlog server's URL, like http://127.0.0.1:5190")
+        raise ApiError(422, "invalid_url", "Write where the Zoom Backlog server runs, such as http://127.0.0.1:5190.")
     text = value.strip()
     parts = urlsplit(text)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ApiError(422, "invalid_url", f"backlog_url {text!r} must start with http:// or https:// and name a host")
+        raise ApiError(422, "invalid_url", "An address starts with http:// or https:// and names a machine, such as http://127.0.0.1:5190.")
     if parts.username is not None or parts.password is not None:
-        raise ApiError(422, "invalid_url", "backlog_url must not carry a user name or password")
+        raise ApiError(422, "invalid_url", "The address must not hold a user name or a password.")
     if parts.path not in ("", "/") or parts.query or parts.fragment:
-        raise ApiError(422, "invalid_url", f"backlog_url {text!r} must be just the server's origin, with no path or query")
+        raise ApiError(422, "invalid_url", "Write only the machine and the port, such as http://127.0.0.1:5190, with nothing after them.")
     try:
         parts.port
     except ValueError:
-        raise ApiError(422, "invalid_url", f"backlog_url {text!r} has a bad port") from None
+        raise ApiError(422, "invalid_url", "The port, the number at the end, goes up to 65535.") from None
     return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
@@ -107,10 +107,14 @@ def parse_object(body: bytes) -> dict:
     try:
         payload = json.loads(body.decode("utf-8") or "null")
     except (UnicodeDecodeError, json.JSONDecodeError):
-        raise ApiError(400, "invalid_json", "body is not valid JSON") from None
+        raise ApiError(400, "invalid_json", OUTDATED, "the body is not valid JSON") from None
     if not isinstance(payload, dict):
-        raise ApiError(422, "invalid_body", "body must be a JSON object")
+        raise ApiError(422, "invalid_body", OUTDATED, "the body must be a JSON object")
     return payload
+
+
+# The page never sends such a request, unless it is older than this file.
+OUTDATED = "This page and the app do not fit together. Reload the page."
 
 
 def save_config(data_dir: Path, body: bytes) -> None:
@@ -149,14 +153,14 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
             undoing = BacklogServer(known(follower, product, meant_for(parse_object(body))).base).undo(product, seq)
             follower.poll()
             return {"seq": undoing}
-    raise ApiError(404, "not_found", f"{method} {path}")
+    raise ApiError(404, "no_such_route", OUTDATED, f"{method} {path}")
 
 
 def meant_for(payload: dict) -> str:
     """The server a person was looking at when they pressed: a write goes there or nowhere."""
     server = payload.get("server")
     if not isinstance(server, str) or not server:
-        raise ApiError(422, "invalid_body", "server must name the Zoom Backlog server this is meant for")
+        raise ApiError(422, "invalid_body", OUTDATED, "server must name the Zoom Backlog server this is meant for")
     return server
 
 
@@ -169,7 +173,7 @@ def known(follower: Follower, product: str, server: str | None = None) -> View:
             raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
         if product in (view.states or {}):
             return view
-    raise ApiError(404, "not_found", f"unknown product {product}")
+    raise ApiError(404, "not_found", "This product is not there any more.", f"unknown product {product}")
 
 
 def status(view: View) -> dict:
@@ -178,6 +182,7 @@ def status(view: View) -> dict:
         "backlog_url": view.base,
         "online": view.summaries is not None and view.error is None,
         "error": view.error.message if view.error else None,
+        "detail": view.error.detail if view.error else None,
         "stack": stack_page() if view.error else None,
         "version": view.version,
         "read_at": view.read_at,
@@ -201,7 +206,7 @@ def parse_source(body: bytes) -> dict:
     source = parse_object(body)
     for name in ("kind", "title", "occurredOn", "text"):
         if not isinstance(source.get(name), str) or not source[name].strip():
-            raise ApiError(422, "invalid_body", f"{name} must be a non-empty string")
+            raise ApiError(422, "invalid_body", OUTDATED, f"{name} must be a non-empty string")
     return source
 
 
@@ -230,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            self._send(400, {"code": "bad_request", "error": "bad Content-Length"})
+            self._send(400, {"code": "bad_request", "error": OUTDATED, "detail": "bad Content-Length"})
             return
         if length > MAX_BODY_BYTES:
             # Read (a bounded amount of) the body first: answering before the client has finished
@@ -242,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 remaining -= len(chunk)
             self.close_connection = True
-            self._send(413, {"code": "body_too_large", "error": "That is more than 8 MB of text. Split it in two."})
+            self._send(413, {"code": "body_too_large", "error": "That is more than 8 MB of text. Split it in two.", "detail": None})
             return
         body = self.rfile.read(length) if length > 0 else b""
         if not verify_proxy_signature(
@@ -253,15 +258,17 @@ class Handler(BaseHTTPRequestHandler):
             secret=os.environ.get("KIROCREW_PROXY_SECRET", ""),
             now=time.time(),
         ):
-            self._send(401, {"code": "unauthenticated", "error": "invalid proxy signature"})
+            self._send(401, {"code": "unauthenticated", "error": OUTDATED, "detail": "invalid proxy signature"})
             return
         try:
             payload = route(method, target.path, body, self.data_dir, self.follower)
         except ApiError as error:
-            self._send(error.status, {"code": error.code, "error": error.message})
+            self._send(error.status, {"code": error.code, "error": error.message, "detail": error.detail})
             return
         except (OSError, ValueError) as error:
-            self._send(500, {"code": "internal_error", "error": str(error)})
+            self._send(500, {
+                "code": "internal_error", "error": "Zoom Backlog's part in the dashboard stumbled over this. Try again.",
+                "detail": f"{type(error).__name__}: {error}"})
             return
         self._send(200, payload)
 

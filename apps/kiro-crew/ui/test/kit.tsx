@@ -1,5 +1,6 @@
 /** Stands in for the kit's components (`@kirocrew/app-sdk/ui`): the same props on plain elements. */
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
+import { chats } from './sdk'
 
 type Box = { children?: ReactNode }
 export const Badge = ({ children }: Box) => <span>{children}</span>
@@ -14,8 +15,15 @@ export const ContentSkeleton = Skeleton
 export const EmptyState = ({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) => (
   <div data-testid="empty"><b>{title}</b><p>{subtitle}</p>{action}</div>
 )
-export const ErrorNotice = ({ title, message, actions }: { title?: string; message?: string | null; actions?: ReactNode }) =>
-  message ? <div role="alert"><b>{title}</b> {message} {actions}</div> : null
+/** As the host's: its own button hands the draft to a chat. */
+export const ErrorNotice = ({ title, message, actions, footer, askAgent, askAgentPrompt }: {
+  title?: string; message?: string | null; actions?: ReactNode; footer?: ReactNode; askAgent?: boolean; askAgentPrompt?: string
+}) => message ? (
+  <div role="alert">
+    <b>{title}</b> {message} {actions} {askAgent && <button onClick={() => chats.handed.push(askAgentPrompt)}>Ask the agent to fix it</button>}
+    {footer}
+  </div>
+) : null
 export const PageHeader = ({ title, subtitle, actions }: { title: ReactNode; subtitle?: string; actions?: ReactNode }) => (
   <header><h1>{title}</h1><p>{subtitle}</p>{actions}</header>
 )

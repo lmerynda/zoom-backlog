@@ -8,6 +8,8 @@ export const server: { answer: (method: Method, path: string, body?: unknown) =>
 export const chats = {
   created: [] as { slotKey: string; agent: string; title?: string }[],
   opened: [] as { slotKey: string; message?: string; autoSend?: boolean }[],
+  /** The drafts that a notice's own button hands to a chat. */
+  handed: [] as (string | undefined)[],
   /** Every chat of the dashboard. */
   sessions: [] as { key: string; title?: string; running: boolean; waitingForInput: boolean; pendingApproval: object | null; needsFullChat: boolean }[],
   /** The list the page holds is empty while the dashboard loads it. */

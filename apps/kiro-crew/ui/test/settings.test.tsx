@@ -62,7 +62,7 @@ test('an address the app refuses is said in its words, and stays in the field', 
   await fill('Address', 'not an address')
   const answer = server.answer
   server.answer = async (method, path, body) => {
-    if (method === 'put') throw Object.assign(new Error('422'), { status: 422, body: '{"code":"invalid_url","error":"it must start with http://"}' })
+    if (method === 'put') throw Object.assign(new Error('422'), { status: 422, body: '{"code":"invalid_url","error":"it must start with http://","detail":null}' })
     return answer(method, path, body)
   }
   await press('Save')

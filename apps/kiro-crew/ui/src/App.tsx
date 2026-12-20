@@ -70,7 +70,7 @@ function Home() {
       </Tabs>
       <Body key={view}>
         {!adding && <NotAdded here="" />}
-        <ChatFailed why={chat.failed} />
+        <ChatFailed chat={chat} />
         {view !== 'settings' && <Trouble />}
         {!status && !lost && <ContentSkeleton rows={6} />}
         {status && view === 'settings' && <Settings />}

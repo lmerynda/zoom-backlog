@@ -12,6 +12,7 @@ Run from the repository root: ``python -m unittest discover -s apps/kiro-crew/te
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -73,6 +74,26 @@ def http(method: str, url: str, body: bytes | None = None, headers: dict[str, st
     except urllib.error.HTTPError as error:
         raw = error.read()
         return error.code, json.loads(raw.decode("utf-8")) if raw else None
+
+
+@contextlib.contextmanager
+def http_server(answer: bytes):
+    """A server that is not Zoom Backlog: its address, at which every GET gets the same bytes."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
 
 
 def stop(process: subprocess.Popen | None) -> None:
@@ -275,7 +296,7 @@ class BackendTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(
                     http("GET", self.backend.base + target, None, headers()),
-                    (401, {"code": "unauthenticated", "error": "invalid proxy signature"}),
+                    (401, {"code": "unauthenticated", "error": "This page and the app do not fit together. Reload the page.", "detail": "invalid proxy signature"}),
                 )
         self.assertEqual(self.backend.signed("GET", target)[0], 200)
         recent = {"X-KiroCrew-Proxy": sign("GET", target, timestamp=int(time.time()) - 55)}
@@ -354,7 +375,7 @@ class BackendTest(unittest.TestCase):
     def test_unknown_products_and_sources_are_404_with_the_servers_reason(self) -> None:
         self.configure(self.backlog.url)
         status, reply = self.backend.signed("GET", "/api/products/%C5%82odz")
-        self.assertEqual((status, reply), (404, {"code": "not_found", "error": "unknown product łodz"}))
+        self.assertEqual((status, reply), (404, {"code": "not_found", "error": "This product is not there any more.", "detail": "unknown product łodz"}))
         status, reply = self.backend.signed("GET", f"/api/products/{self.product}/sources/src-none")
         self.assertEqual((status, reply["error"]), (404, "unknown source src-none"))
 
@@ -423,7 +444,7 @@ class BackendTest(unittest.TestCase):
         self.configure(self.backlog.url)
         good = {"kind": "notes", "title": "T", "occurredOn": "2026-12-18", "text": "x", "server": self.backlog.url}
         target = f"/api/products/{self.product}/sources"
-        refused = {
+        refused = {  # the first three the page never sends
             "no text": ({**good, "text": " \n"}, "text must be a non-empty string"),
             "a title that is a number": ({**good, "title": 7}, "title must be a non-empty string"),
             "a server that is a number": ({**good, "server": 7}, "server must name"),
@@ -435,7 +456,7 @@ class BackendTest(unittest.TestCase):
             with self.subTest(name):
                 status, reply = self.backend.signed("POST", target, body)
                 self.assertEqual(status, 422)
-                self.assertIn(reason, reply["error"])
+                self.assertIn(reason, reply["detail"] or reply["error"])
         # Large enough that the server's refusal would overtake the upload.
         status, reply = self.backend.signed("POST", "/api/products/nowhere/sources", {**good, "text": "x" * 4_000_000})
         self.assertEqual((status, reply["code"]), (404, "not_found"))
@@ -469,29 +490,40 @@ class BackendTest(unittest.TestCase):
 
     # ── A server that is not there ──────────────────────────────────────────
 
-    def refused_by(self, url: str) -> str:
-        """What both a first read and the status say of a server that gives nothing."""
+    def refused_by(self, url: str) -> tuple[str, str]:
+        """What both a first read and the status say of a server that gives nothing: the words, and the raw reason."""
         status, reply = self.backend.signed("PUT", "/api/config", {"backlog_url": url})
         self.assertEqual((status, reply["online"], reply["products"]), (200, False, 0))
         read, answer = self.backend.signed("GET", "/api/products")
-        self.assertEqual((read, answer["error"]), (502, reply["error"]))
-        return reply["error"]
+        self.assertEqual((read, answer["error"], answer["detail"]), (502, reply["error"], reply["detail"]))
+        self.assertNotRegex(reply["error"], r"http|Error|\d")  # the address and the cause are for "Details"
+        return reply["error"], reply["detail"]
 
     def test_a_stopped_server_is_said_in_plain_words(self) -> None:
         url = f"http://127.0.0.1:{free_port()}"
-        self.assertEqual(self.refused_by(url), f"Nothing is running at {url}. Start the Zoom Backlog server; this page picks it up by itself.")
+        words, detail = self.refused_by(url)
+        self.assertEqual(words, "Nothing is running at its address. Start the Zoom Backlog server, or check the address in Settings.")
+        self.assertTrue(detail.startswith(f"{url}: ["), detail)
 
     def test_an_address_that_names_no_machine_points_to_settings(self) -> None:
-        self.assertEqual(self.refused_by("http://no-such-host.invalid:5190"),
-                         "http://no-such-host.invalid:5190 cannot be reached. Check the address in Settings.")
+        words, detail = self.refused_by("http://no-such-host.invalid:5190")
+        self.assertEqual(words, "Its address cannot be reached from here. Check it in Settings.")
+        self.assertTrue(detail.startswith("http://no-such-host.invalid:5190: "), detail)
 
     def test_a_server_that_never_answers_is_said_to_be_late(self) -> None:
         with socket.create_server(("127.0.0.1", 0)) as silent:  # accepts the connection, sends nothing
             url = f"http://127.0.0.1:{silent.getsockname()[1]}"
-            self.assertEqual(self.refused_by(url), f"The server at {url} did not answer in time.")
+            self.assertEqual(self.refused_by(url), ("It did not answer in time. It may be busy: wait a moment, or restart it.", f"{url}: timed out"))
 
     def test_a_server_that_is_not_zoom_backlog_is_said_so(self) -> None:
-        self.assertIn("answered 401", self.refused_by(self.backend.base))  # this backend, asked without a signature
+        words, detail = self.refused_by(self.backend.base)  # this backend, asked without a signature
+        self.assertIn("with an error", words)
+        self.assertIn(f"{self.backend.base} answered 401", detail)
+        with http_server(b"<h1>Hello</h1>") as page, http_server(b'[{"name": "another API"}]') as api:
+            for url, reason in ((page, "JSON"), (api, "products")):
+                words, detail = self.refused_by(url)
+                self.assertEqual(words, "What answers at its address is not a Zoom Backlog server. Check the address in Settings.")
+                self.assertEqual(detail, f"{url} did not answer with {reason}")
 
     def test_the_stack_app_is_offered_only_while_the_server_is_down_and_the_app_is_on(self) -> None:
         stack = self.backend.root.parent / "some-stack"
@@ -614,7 +646,7 @@ class UnconfiguredBackendTest(unittest.TestCase):
 
     def test_a_fresh_install_has_no_url_and_says_so(self) -> None:
         self.assertEqual(self.backend.signed("GET", "/api/status"), (200, {
-            "backlog_url": None, "online": False, "error": None, "stack": None, "version": "", "read_at": None, "products": 0}))
+            "backlog_url": None, "online": False, "error": None, "detail": None, "stack": None, "version": "", "read_at": None, "products": 0}))
         status, reply = self.backend.signed("GET", "/api/products")
         self.assertEqual((status, reply["code"]), (409, "not_configured"))
         self.assertFalse((self.backend.root / "data").exists())

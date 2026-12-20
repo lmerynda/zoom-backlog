@@ -8,7 +8,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { Captions } from '../../../../src/core/sources.ts'
-import { type SourceKind, type Status, today } from './data'
+import { type Failure, type SourceKind, type Status, today } from './data'
 
 const ENDINGS = ['.txt', '.md', '.vtt', '.srt']
 export const ACCEPT = ENDINGS.join(',')
@@ -31,15 +31,15 @@ export interface Draft {
   own: { title?: string; kind?: SourceKind; occurredOn?: string; keep?: Keep }
   saving: boolean
   /** What was not added, and why the last try failed. `heard`: what was known of the server then; a later word of it makes a lost connection old news. */
-  failed: { title: string; text: string; unreachable: boolean; heard: Status | null } | null
+  failed: (Failure & { title: string; unreachable: boolean; heard: Status | null }) | null
 }
 
 const drafts = new Map<string, Draft>()
 const watchers = new Set<() => void>()
 /** The products whose draft was sent and not taken, with what it was called. */
-let refused: { product: string; title: string }[] = []
+let refused: { product: string; title: string; failure: Failure }[] = []
 const changed = () => {
-  refused = [...drafts].flatMap(([product, { failed }]) => (failed ? [{ product, title: failed.title }] : []))
+  refused = [...drafts].flatMap(([product, { failed }]) => (failed ? [{ product, title: failed.title, failure: failed }] : []))
   watchers.forEach((watcher) => watcher())
 }
 const watch = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher) } }

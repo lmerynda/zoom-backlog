@@ -27,11 +27,14 @@ FRESH_SECONDS = 1
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str):
+    """``message`` is for the person: what did not work and what to do. ``detail`` is the raw reason, when there is one."""
+
+    def __init__(self, status: int, code: str, message: str, detail: str | None = None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.detail = detail
 
 
 # ── The server's API ────────────────────────────────────────────────────────
@@ -67,22 +70,27 @@ class BacklogServer:
             reason = _error_reason(error.read())
             if error.code in (404, 409, 413, 422):
                 raise ApiError(error.code, "not_found" if error.code == 404 else "refused", reason or error.reason) from None
-            raise ApiError(502, "upstream_error", f"{self.base} answered {error.code}: {reason or error.reason}") from None
+            raise ApiError(502, "upstream_error", BROKEN, f"{self.base} answered {error.code}: {reason or error.reason}") from None
         except (urllib.error.URLError, OSError) as error:
-            raise ApiError(502, "upstream_unreachable", _unreachable_text(self.base, getattr(error, "reason", error))) from None
+            cause = getattr(error, "reason", error)
+            raise ApiError(502, "upstream_unreachable", _unreachable_text(cause), f"{self.base}: {cause}") from None
         try:
             return json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise ApiError(502, "upstream_error", f"{self.base} did not answer with JSON. Is it a Zoom Backlog server?") from None
+            raise ApiError(502, "upstream_error", STRANGER, f"{self.base} did not answer with JSON") from None
 
 
-def _unreachable_text(base: str, cause: object) -> str:
-    """Why nothing came back from ``base``, in words for the person reading the page."""
+BROKEN = "Something answers at its address, but with an error. Restart the Zoom Backlog server, or check the address in Settings."
+STRANGER = "What answers at its address is not a Zoom Backlog server. Check the address in Settings."
+
+
+def _unreachable_text(cause: object) -> str:
+    """Why nothing came back from the server, and what to do, in words for the person reading the page."""
     if isinstance(cause, ConnectionRefusedError):
-        return f"Nothing is running at {base}. Start the Zoom Backlog server; this page picks it up by itself."
+        return "Nothing is running at its address. Start the Zoom Backlog server, or check the address in Settings."
     if isinstance(cause, TimeoutError):
-        return f"The server at {base} did not answer in time."
-    return f"{base} cannot be reached. Check the address in Settings."
+        return "It did not answer in time. It may be busy: wait a moment, or restart it."
+    return "Its address cannot be reached from here. Check it in Settings."
 
 
 def _error_reason(raw: bytes) -> str:
@@ -141,7 +149,7 @@ class Follower:
         if view.base is None:
             raise ApiError(409, "not_configured", "Set the Zoom Backlog server's address in Settings first.")
         if view.summaries is None:
-            raise ApiError(view.error.status, view.error.code, view.error.message)
+            raise ApiError(view.error.status, view.error.code, view.error.message, view.error.detail)
         return view
 
     def _poll(self) -> View:
@@ -163,7 +171,7 @@ class Follower:
             self.view = replace(self.view, error=error)
             return self.view
         except (KeyError, TypeError):
-            self.view = replace(self.view, error=ApiError(502, "upstream_error", f"{base} did not answer with products. Is it a Zoom Backlog server?"))
+            self.view = replace(self.view, error=ApiError(502, "upstream_error", STRANGER, f"{base} did not answer with products"))
             return self.view
         version = hashlib.sha256(json.dumps([base, summaries]).encode()).hexdigest()[:16]
         self.view = View(base, summaries, states, version, datetime.now(timezone.utc).isoformat())

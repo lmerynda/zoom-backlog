@@ -1,10 +1,10 @@
 /** Where the Zoom Backlog server runs: the app's one setting. */
 import { useAppApi } from '@kirocrew/app-sdk'
-import { Badge, Btn, ErrorNotice, SettingsCard, SettingsInput, SettingsSection } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, SettingsCard, SettingsInput, SettingsSection } from '@kirocrew/app-sdk/ui'
 import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { API, type Status, plural, useBacklog, useSend } from './data'
-import { Muted } from './parts'
+import { Failed, Muted, Raw } from './parts'
 import { usePlace } from './place'
 
 export function Settings() {
@@ -41,8 +41,9 @@ export function Settings() {
           {lost && <Badge variant="err">The dashboard is not answering</Badge>}
           {!lost && status?.online && <><Badge variant="ok">Connected</Badge><Muted>{plural(status.products, 'product')}</Muted></>}
           {!lost && status?.error && <><Badge variant="err">Not answering</Badge><Muted>{status.error}</Muted></>}
+          {!lost && status?.detail && <div className="basis-full"><Raw>{status.detail}</Raw></div>}
         </div>
-        {error && <div className="px-4 pb-3"><ErrorNotice title="The address was not saved" message={error} /></div>}
+        {error && <div className="px-4 pb-3"><Failed className="" title="The address was not saved" failure={error} /></div>}
       </SettingsCard>
     </SettingsSection>
   )

@@ -54,7 +54,7 @@ export interface ProductSummary {
   openItems: number; ungroomedSources: number; lastChangeAt: string | null
 }
 export interface Status {
-  backlog_url: string | null; online: boolean; error: string | null; stack: string | null
+  backlog_url: string | null; online: boolean; error: string | null; detail: string | null; stack: string | null
   version: string; read_at: string | null; products: number
 }
 
@@ -122,7 +122,10 @@ export function useFollowing(): Backlog {
   return useMemo(() => ({ status, lost, retry, stamp, read, old, setOld }), [status, lost, retry, stamp, read, old, setOld])
 }
 
-export interface Read<T> { data: T | null; error: { missing: boolean; text: string } | null }
+/** What did not work, in words for the person, and the raw reason, which a notice keeps under "Details". */
+export interface Failure { text: string; detail: string | null }
+
+export interface Read<T> { data: T | null; error: (Failure & { missing: boolean }) | null }
 
 interface Kept { data: unknown; at: string }
 
@@ -137,7 +140,7 @@ export function useRead<T>(path: string): Read<T> {
   const key = `${status?.backlog_url} ${path}`
   const [, redraw] = useReducer((count: number) => count + 1, 0)
   const [tries, again] = useReducer((count: number) => count + 1, 0)
-  const [error, setError] = useState<{ key: string; missing: boolean; text: string } | null>(null)
+  const [error, setError] = useState<(Failure & { key: string; missing: boolean }) | null>(null)
   useEffect(() => {
     let current = true
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -152,7 +155,7 @@ export function useRead<T>(path: string): Read<T> {
       (reason) => {
         if (!current) return
         const missing = (reason as { status?: number }).status === 404
-        setError({ key, missing, text: errorText(reason) })
+        setError({ key, missing, ...failureOf(reason) })
         if (missing) return
         setOld(key, (read.get(key) as Kept | undefined)?.at ?? null)
         timer = setTimeout(again, FOLLOW_MS)
@@ -167,17 +170,17 @@ export function useRead<T>(path: string): Read<T> {
   return { data: ((read.get(key) as Kept | undefined)?.data as T | undefined) ?? null, error: error?.key === key ? error : null }
 }
 
-/** One write at a time: its failure in words, and whether it is still on its way. */
+/** One write at a time: its failure, and whether it is still on its way. */
 export function useSend() {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Failure | null>(null)
   const send = useCallback(async (work: () => Promise<void>) => {
     setBusy(true)
     setError(null)
     try {
       await work()
     } catch (reason) {
-      setError(errorText(reason))
+      setError(failureOf(reason))
     } finally {
       setBusy(false)
     }
@@ -185,15 +188,19 @@ export function useSend() {
   return { busy, error, send, clear: () => setError(null) }
 }
 
-/** The reason in an API error: the backend answers `{code, error}`. */
-export function errorText(error: unknown): string {
-  const { body, message } = error as { body?: string; message: string }
+/** The app's own backend answers `{code, error, detail}`: `error` is in words. Whatever else comes back is a raw reason. */
+export function failureOf(reason: unknown): Failure {
+  const { status, body, message } = reason as { status?: number; body?: string; message: string }
+  if (status === undefined) return { text: 'The dashboard is not answering. Try again in a moment.', detail: message }
   try {
-    return (JSON.parse(body as string) as { error: string }).error ?? message
+    const { error, detail } = JSON.parse(body as string) as { error: string; detail?: string | null }
+    if (detail !== undefined) return { text: error, detail }
+    return { text: STRANGE, detail: `${status}: ${error ?? body}` }
   } catch {
-    return body || message
+    return { text: STRANGE, detail: `${status}: ${body || message}` }
   }
 }
+const STRANGE = 'The dashboard did not pass this on to Zoom Backlog. Try again in a moment.'
 
 /** Whether a call failed because the server, or the dashboard itself, could not be reached: it says nothing of what was sent. */
 export function isUnreachable(error: unknown): boolean {

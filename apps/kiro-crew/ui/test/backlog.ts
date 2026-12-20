@@ -52,8 +52,8 @@ export function begin(): void {
       '/products/pay': pay,
       '/products/atlas/sources/src-1': { id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', lines: ['Planning', 'Zoë: we need it.', 'Bye.'] },
     }
-    if (rest !== '/status' && !world.now.online) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"down"}' })
-    if (!(rest in answers)) throw Object.assign(new Error('404'), { status: 404, body: '{"code":"not_found","error":"unknown"}' })
+    if (rest !== '/status' && !world.now.online) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"down","detail":null}' })
+    if (!(rest in answers)) throw Object.assign(new Error('404'), { status: 404, body: '{"code":"not_found","error":"unknown","detail":null}' })
     return answers[rest]
   }
 }

@@ -1,13 +1,13 @@
 /** An item or a source read in full, in a dialog over its product. Each has its own address, so one leads to the other. */
 import { fmtDateTime, fmtRelative } from '@kirocrew/app-sdk'
-import { Badge, Btn, EmptyState, ErrorNotice, Modal, Skeleton } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, EmptyState, Modal, Skeleton } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, ExternalLink, SearchX, Sparkles } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
 import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
-import { ChatFailed, Muted, Open, StatusBadge, day } from './parts'
+import { ChatFailed, Failed, Muted, Open, StatusBadge, day } from './parts'
 import { mapUrl, useDialogWays, usePlace } from './place'
 
 const KIND_WORDS = { transcript: 'Transcript', notes: 'Notes', document: 'Document' }
@@ -51,7 +51,7 @@ export function Details({ state, server }: { state: ProductState; server: string
       )}
     >
       <div ref={text} tabIndex={-1} className="outline-hidden [overflow-wrap:anywhere]">
-        <ChatFailed why={chat.failed} />
+        <ChatFailed chat={chat} />
         {source && <SourceText key={source.id} source={source} state={state} />}
         {item && <ItemText key={item.id} item={item} state={state} />}
       </div>
@@ -156,7 +156,7 @@ function ItemHistory({ item, state }: { item: Item; state: ProductState }) {
 
 function SourceText({ source, state }: { source: SourceMeta; state: ProductState }) {
   const { params } = usePlace()
-  const { status } = useBacklog()
+  const { status, retry } = useBacklog()
   const read = useRead<Source>(`/products/${encodeURIComponent(state.product.id)}/sources/${encodeURIComponent(source.id)}`)
   const [from, to = from] = (params.get('line') ?? '').split('-').map(Number)
   const came = state.items.filter((item) => item.evidence.some((one) => one.sourceId === source.id)).sort(byRank)
@@ -174,10 +174,12 @@ function SourceText({ source, state }: { source: SourceMeta; state: ProductState
         </ol>
       )}
       {!read.data && read.error && (
-        <ErrorNotice
+        <Failed
           className="mt-3"
           title="The text could not be read"
-          message={status?.online ? read.error.text : 'It shows here once the server answers again.'}
+          failure={status?.online ? read.error : { text: 'It shows here once the server answers again.', detail: null }}
+          retry={retry}
+          ask={`The text of “${source.title}” could not be read in Zoom Backlog. Find out why.`}
         />
       )}
       {!read.data && !read.error && (

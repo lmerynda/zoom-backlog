@@ -1,7 +1,7 @@
 /** The words and groupings the pages are made of. */
 import { expect, test } from 'vitest'
 import { undoRoot, undoReason } from '../../../../src/core/undo.ts'
-import { type Change, type Op, errorText, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
+import { type Change, type Op, failureOf, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
 import { mapUrl } from '../src/place'
 
 const change = (seq: number, ops: unknown[], more: Partial<Change> = {}): Change => ({
@@ -68,8 +68,15 @@ test.each([
   ['https://backlog.example', 'laptop.example', 'https://backlog.example/?at=p%3Aatlas'],
 ])('the map of %s from a dashboard at %s is %s', (server, dashboard, url) => expect(mapUrl(server, 'p:atlas', dashboard)).toBe(url))
 
-test('an error is told in the words of whoever refused', () => {
-  expect(errorText({ message: '409', body: '{"error":"already undone"}' })).toBe('already undone')
-  expect(errorText({ message: '502 Bad Gateway', body: 'proxy died' })).toBe('proxy died')
-  expect(errorText(new Error('network down'))).toBe('network down')
+test.each([
+  ['what the app says itself, with its reason', { status: 502, body: '{"error":"Nothing is running.","detail":"[WinError 10061] refused"}' }, 'Nothing is running.', '[WinError 10061] refused'],
+  ['what the app says itself, without one', { status: 409, body: '{"error":"already undone","detail":null}' }, 'already undone', null],
+  ['a raw reason in the same form', { status: 502, body: '{"error":"cannot reach it: [WinError 10061]"}' }, /^The dashboard did not pass this on/, '502: cannot reach it: [WinError 10061]'],
+  ['an answer that is no JSON', { status: 502, message: 'API 502', body: '<h1>Bad Gateway</h1>' }, /^The dashboard did not pass this on/, '502: <h1>Bad Gateway</h1>'],
+  ['an empty answer', { status: 500, message: 'API 500: ', body: '' }, /^The dashboard did not pass this on/, '500: API 500: '],
+  ['no answer', new TypeError('Failed to fetch'), /^The dashboard is not answering/, 'Failed to fetch'],
+])('of an error the person reads words, and the raw reason is kept apart: %s', (_, reason, words, detail) => {
+  const failure = failureOf(reason)
+  expect(failure.text).toMatch(words)
+  expect(failure.detail).toBe(detail)
 })

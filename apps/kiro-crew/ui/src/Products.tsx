@@ -10,7 +10,7 @@ import { useOpener } from './place'
 export function Products() {
   const products = useRead<ProductSummary[]>('/products')
   return (
-    <Shown read={products} rows={6}>
+    <Shown what="The products" read={products} rows={6}>
       {(list) => list.length === 0 ? (
         <EmptyState
           icon={<ListTodo size={40} />}

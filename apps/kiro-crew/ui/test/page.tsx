@@ -16,7 +16,7 @@ export function beginPage(path = '/apps/zoom-backlog'): void {
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   document.head.append(document.createElement('title'))
-  Object.assign(chats, { created: [], opened: [], sessions: [], loading: false, refused: null })
+  Object.assign(chats, { created: [], opened: [], handed: [], sessions: [], loading: false, refused: null })
   said.length = 0
   localStorage.clear()
   startAt(path)
@@ -39,7 +39,7 @@ export function endPage(): void {
 }
 
 export const status = (change: Partial<Status> = {}): Status => ({
-  backlog_url: 'http://127.0.0.1:5190', online: true, error: null, stack: null, version: 'v1', read_at: '2026-12-19T12:00:00Z', products: 1, ...change,
+  backlog_url: 'http://127.0.0.1:5190', online: true, error: null, detail: null, stack: null, version: 'v1', read_at: '2026-12-19T12:00:00Z', products: 1, ...change,
 })
 
 export const show = () => act(async () => root.render(<ZoomBacklog />))

@@ -15,6 +15,7 @@ const at = async (path: string) => {
 /** The last button of that name: the page's header may carry the same one. */
 const last = (label: string) => [...document.querySelectorAll('button')].filter((one) => one.textContent?.trim() === label).at(-1)!
 const pressLast = (label: string) => act(async () => last(label).click())
+const details = () => document.querySelector('details div')?.textContent ?? ''
 const dialog = () => document.querySelector('[role=dialog]')?.textContent ?? null
 
 test('a product, opened from its card, has its address and its name in the tab; Back returns to the cards', async () => {
@@ -147,11 +148,13 @@ test('a refused undo says why, next to the change', async () => {
   await at('/apps/zoom-backlog?product=atlas&tab=changes')
   const answer = server.answer
   server.answer = async (method, path, body) => {
-    if (method === 'post') throw Object.assign(new Error('409'), { status: 409, body: '{"code":"refused","error":"change 1 was already undone by change 3"}' })
+    if (method === 'post') throw Object.assign(new Error('409'), { status: 409, body: '{"code":"refused","error":"change 1 was already undone by change 3","detail":null}' })
     return answer(method, path, body)
   }
   await press('Undo: Reason 1')
   expect(document.querySelector('[role=alert]')!.textContent).toContain('already undone by change 3')
+  await press('Ask the agent to fix it')
+  expect(chats.handed[0]).toContain('“Reason 1” in Atlas could not be undone.')
 })
 
 test('the link of a bell note opens its run; an unknown run is said', async () => {
@@ -224,6 +227,45 @@ test('a server that stops is said once; what was read stays, and nothing that ne
   expect(place()).toBe('/apps/stack')
 })
 
+test('a failure is told in words, with the raw reason closed, and can be tried again, set right or handed to the agent', async () => {
+  world.now = status({ online: false, error: 'Nothing is running at its address.', detail: '[WinError 10061] refused', read_at: null })
+  await at('/apps/zoom-backlog')
+  expect(text().replace(details(), '')).not.toContain('WinError')
+  expect(document.querySelector('details')!.open).toBe(false)
+  expect(details()).toBe('[WinError 10061] refused')
+  await press('Ask the agent to fix it')
+  expect(chats.handed).toEqual([`The Zoom Backlog server is not answering. Find out why, and help me get it running again.\n\n${window.location.origin}/apps/zoom-backlog`])
+  await press('Settings')
+  expect(place()).toBe('/apps/zoom-backlog?view=settings')
+  expect(details()).toBe('[WinError 10061] refused')
+  await goBack()
+  world.now = status({ products: 2 })
+  await press('Retry')
+  expect(button('Atlas')).toBeTruthy()
+})
+
+test.each([
+  ['', '/products', 'The products could not be read'],
+  ['?view=items', '/items', 'The items could not be read'],
+  ['?product=atlas', '/products/atlas', 'This product could not be read'],
+  ['?product=atlas&source=src-1', '/products/atlas/sources/src-1', 'The text could not be read'],
+])('a place whose read fails names what failed, to the person and to the agent: %s', async (address, path, title) => {
+  const { answer } = server
+  server.answer = async (method, asked, body) => {
+    if (asked.endsWith(path)) throw Object.assign(new Error('500'), { status: 500, body: '{"error":"internal error"}' })
+    return answer(method, asked, body)
+  }
+  await at(`/apps/zoom-backlog${address}`)
+  expect(text()).toContain(title)
+  expect(text().replace(details(), '')).not.toContain('internal error')
+  await press('Ask the agent to fix it')
+  expect(chats.handed[0]).toMatch(/could not be read in Zoom Backlog/)
+  expect(chats.handed[0]!.endsWith(`/apps/zoom-backlog${address}`)).toBe(true)
+  server.answer = answer
+  await press('Retry')
+  expect(text()).not.toContain(title)
+})
+
 test('a server that was never reached shows the reason and no empty list', async () => {
   world.now = status({ online: false, error: 'Nothing is running there.', read_at: null, version: '' })
   await at('/apps/zoom-backlog')
@@ -277,7 +319,7 @@ const holdPosts = () => {
   }
   return gate
 }
-const down = Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"Nothing is running there."}' })
+const down = Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"Nothing is running there.","detail":"[WinError 10061]"}' })
 
 test('a draft survives Back and Forward, a closed dialog and another page of the dashboard, and goes when discarded', async () => {
   await at('/apps/zoom-backlog')
@@ -323,7 +365,7 @@ test('while it is saved nothing can be changed, and when that fails the whole dr
   await pressLast('Add material')
   for (const label of ['Text', 'Title', 'When it was', 'Choose a file']) expect(frozen(label), label).toBe(true)
   expect(last('Notes').matches(':disabled')).toBe(true)
-  await act(async () => gate.reject(Object.assign(new Error('422'), { status: 422, body: '{"error":"too odd"}' })))
+  await act(async () => gate.reject(Object.assign(new Error('422'), { status: 422, body: '{"error":"too odd","detail":null}' })))
   expect(dialog()).toContain('too odd')
   expect([frozen('Text'), field('Text').value, field('Title').value]).toEqual([false, 'Original text', 'Review'])
 })
@@ -369,12 +411,12 @@ test.each([
   ['/apps/zoom-backlog?product=atlas&item=it-fast', 'Ask the agent about it'],
 ])('a chat that does not open is said where it was asked for, until the next try: %s', async (address, label) => {
   await at(address)
-  chats.refused = 'The dashboard has no room for another chat.'
+  chats.refused = 'no room for another chat'
   await press(label)
   expect(text()).toContain('The chat did not open')
-  expect(text()).toContain('no room for another chat')
+  expect(details()).toBe('no room for another chat')
   chats.refused = null
-  await press(label)
+  await press('Retry')
   expect(text()).not.toContain('The chat did not open')
   expect(chats.opened).toHaveLength(1)
 })

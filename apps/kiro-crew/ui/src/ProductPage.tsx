@@ -75,9 +75,10 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
       )}
       <Body key={tab}>
         {!adding && <NotAdded here={id} />}
-        <ChatFailed why={chat.failed} />
+        <ChatFailed chat={chat} />
         <Trouble />
         <Shown
+          what="This product"
           read={state}
           rows={8}
           missing={

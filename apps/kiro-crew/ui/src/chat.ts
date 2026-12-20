@@ -1,7 +1,7 @@
 /** The agent's chats. One chat per job and thing: asking again opens the same one. */
 import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
 import { useState } from 'react'
-import { errorText } from './data'
+import { type Failure, failureOf } from './data'
 
 const AGENT = 'zoom-backlog-groomer'
 const PREFIX = 'zoom-backlog-'
@@ -32,7 +32,7 @@ export function useAgentChat() {
   const api = useAppApi()
   const { createChat, openChat } = useChatLauncher()
   const { sessions } = useHostSessions()
-  const [failed, setFailed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<(Failure & { retry: () => void }) | null>(null)
   const stateOf = (key: string): ChatState => {
     const chat = sessions?.find((session) => session.key === PREFIX + key)
     if (!chat) return null
@@ -41,23 +41,25 @@ export function useAgentChat() {
     return chat.running ? 'running' : null
   }
   /** Opens the chat with the request as a draft. A chat already at work, or with text not sent yet, is just shown. */
-  const open = async ({ key, title, message }: Chat) => {
+  const open = async (chat: Chat) => {
+    const { key, title, message } = chat
     setFailed(null)
     try {
       const slotKey = PREFIX + key
       // Asked now: the list in `sessions` is also empty while it loads. Only a new chat gets the title, because it
       // would rename one that is there, and the person may have given that one a name.
-      const chat = (await api.get<Slot[]>('/api/chat/slots')).find((one) => one.key === slotKey)
-      if (!chat) await createChat({ slotKey, agent: AGENT, title })
-      const atWork = chat && (chat.running || chat.pending_approval_info || chat.needs_full_chat)
+      const there = (await api.get<Slot[]>('/api/chat/slots')).find((one) => one.key === slotKey)
+      if (!there) await createChat({ slotKey, agent: AGENT, title })
+      const atWork = there && (there.running || there.pending_approval_info || there.needs_full_chat)
       openChat(atWork || mayHoldText(slotKey) ? { slotKey } : { slotKey, message, autoSend: false })
     } catch (reason) {
-      setFailed(errorText(reason))
+      setFailed({ ...failureOf(reason), retry: () => void open(chat) })
     }
   }
   /** `failed`: why the last one did not open. */
   return { stateOf, open, failed }
 }
+export type AgentChat = ReturnType<typeof useAgentChat>
 
 /**
  * What every request tells the agent, so that it needs to look up nothing, and ask for nothing, before it starts.
