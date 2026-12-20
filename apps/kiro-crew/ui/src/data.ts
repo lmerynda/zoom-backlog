@@ -94,13 +94,22 @@ export function useFollowing(): Backlog {
   useEffect(() => {
     if (active === false) return
     let current = true
-    const ask = () =>
+    let asked = 0, heard = 0
+    const ask = () => {
+      const turn = ++asked
+      /** Takes what the answer says, unless that of a later question was heard already. */
+      const hear = (take: () => void) => {
+        if (!current || turn < heard) return
+        heard = turn
+        take()
+      }
       api.get<Status>(`${API}/status`).then(
-        (answer) => { if (current) { setStatus(answer); setLost(false) } },
-        () => { if (current) setLost(true) },
+        (answer) => hear(() => { setStatus(answer); setLost(false) }),
+        () => hear(() => setLost(true)),
       )
     ask()
     const timer = setInterval(ask, FOLLOW_MS)
+    }
     return () => {
       current = false
       clearInterval(timer)

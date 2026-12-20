@@ -520,3 +520,57 @@ test.each([
   expect(message.split('\n').slice(-2)).toEqual(['Server: http://127.0.0.1:5190', `End with this link: ${window.location.origin}/apps/zoom-backlog${link}`])
   expect(autoSend).toBe(false)
 })
+
+test('after a reload an item still returns to its row, far down, once the rows are there', async () => {
+  world.state = { ...atlas, items: Array.from({ length: 250 }, (_, n) => item(`it-${n}`, { rank: n })) }
+  await at('/apps/zoom-backlog?view=items')
+  await press('Show 100 more')
+  await press('Title of it-199, Atlas')
+  await leave() // a reload: what the page held is gone, the browser's history is not
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/items')) await gate.promise
+    return answer(method, path, body)
+  }
+  await show()
+  await press('Close')
+  await pass(100)
+  expect(button('Title of it-199, Atlas') ?? button('Title of it-fast, Atlas')).toBeUndefined()
+  await act(async () => gate.resolve())
+  await pass(100)
+  expect(document.activeElement).toBe(button('Title of it-199, Atlas'))
+})
+
+test('rows that arrive late do not take the focus from what the person does meanwhile', async () => {
+  await at('/apps/zoom-backlog?view=items')
+  await press('Title of it-fast, Atlas')
+  await leave()
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/items')) await gate.promise
+    return answer(method, path, body)
+  }
+  await show()
+  await press('Close')
+  await pass(100)
+  window.dispatchEvent(new Event('pointerdown'))
+  expect(button('Title of it-199, Atlas') ?? button('Title of it-fast, Atlas')).toBeUndefined()
+  await act(async () => gate.resolve())
+  await pass(100)
+  expect(button('Title of it-fast, Atlas')).toBeTruthy()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('a late answer about the server does not overrule a later one', async () => {
+  await at('/apps/zoom-backlog')
+  const { answer } = server
+  const slow = soon<unknown>()
+  server.answer = async (method, path, body) => (path.endsWith('/status') ? slow.promise : answer(method, path, body))
+  await pass(4_000)
+  server.answer = answer
+  await pass(4_000)
+  await act(async () => slow.reject(new TypeError('Failed to fetch')))
+  expect(text()).not.toContain('The dashboard is not answering')
+})

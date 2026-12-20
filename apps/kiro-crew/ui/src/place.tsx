@@ -8,7 +8,6 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { type Address, type Place, addressOf } from './address'
-import { useBacklog } from './data'
 
 export const PlaceContext = createContext<Address | null>(null)
 /** The one `useAddress` of the page: a second one, mounted later, would restore the last place again. */
@@ -38,15 +37,27 @@ export function useDialogWays(): { back: (() => void) | null; close: () => void 
   }
 }
 
+/** What a place in the history remembers, kept for this browser tab so that a reload does not lose it. */
+interface Left { row?: string; scroll?: number; own?: Record<string, unknown> }
+const nameOf = (key: string) => `zoom-backlog.place.${key}`
+const leftAt = (key: string): Left => JSON.parse(sessionStorage.getItem(nameOf(key)) ?? '{}') as Left
+const remember = (change: Left) => {
+  const { key } = visited()
+  try {
+    sessionStorage.setItem(nameOf(key), JSON.stringify({ ...leftAt(key), ...change }))
+  } catch {
+    // The browser's store is full: coming back starts at the top.
+  }
+}
+
 /** What a row or a card that opens `place` needs. Coming back, `Body` puts the focus on it again. */
 export function useOpener(place: Place) {
   const { open } = usePlace()
-  const { read } = useBacklog()
   const row = addressOf('', place)
   return {
     'data-row': row,
     onClick: () => {
-      read.set(`row ${visited().key}`, row)
+      remember({ row })
       open(place)
     },
   }
@@ -54,29 +65,45 @@ export function useOpener(place: Place) {
 
 /** A state that is the place's own, such as how much of a list is shown: coming back in the history finds it again. */
 export function useKept<T>(name: string, start: T): [T, (value: T) => void] {
-  const { read } = useBacklog()
-  const [value, set] = useState(() => (read.get(`${name} ${visited().key}`) as T | undefined) ?? start)
+  const [value, set] = useState(() => (leftAt(visited().key).own?.[name] as T | undefined) ?? start)
   return [value, (next) => {
-    read.set(`${name} ${visited().key}`, next)
+    remember({ own: { ...leftAt(visited().key).own, [name]: next } })
     set(next)
   }]
 }
 
-/** The scrolling part of a page. Coming back to a place in the history finds it where it was left. */
+/**
+ * The scrolling part of a page. Coming back to a place in the history finds it where it was left: at once, or after a
+ * reload when its rows arrive, unless the person did something first.
+ */
 export function Body({ children }: { children: React.ReactNode }) {
-  const { read } = useBacklog()
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const box = ref.current as HTMLDivElement
-    const { key } = visited()
-    box.scrollTop = (read.get(`scroll ${key}`) as number | undefined) ?? 0
-    const row = read.get(`row ${key}`) as string | undefined
-    if (row) box.querySelector<HTMLElement>(`[data-row="${CSS.escape(row)}"]`)?.focus({ preventScroll: true })
-  }, [read])
+    const { row, scroll = 0 } = leftAt(visited().key)
+    /** Puts back what can be put back by now, and says whether that was all. */
+    const back = () => {
+      box.scrollTop = scroll
+      if (!row) return box.scrollTop >= scroll - 1
+      const found = box.querySelector<HTMLElement>(`[data-row="${CSS.escape(row)}"]`)
+      found?.focus({ preventScroll: true })
+      return Boolean(found)
+    }
+    if (back()) return
+    const waiting = new MutationObserver(() => { if (back()) stop() })
+    const acts = ['pointerdown', 'keydown', 'wheel'] as const
+    const stop = () => {
+      waiting.disconnect()
+      acts.forEach((one) => window.removeEventListener(one, stop, true))
+    }
+    waiting.observe(box, { childList: true, subtree: true })
+    acts.forEach((one) => window.addEventListener(one, stop, true))
+    return stop
+  }, [])
   return (
     <div
       ref={ref}
-      onScroll={(event) => read.set(`scroll ${visited().key}`, event.currentTarget.scrollTop)}
+      onScroll={(event) => remember({ scroll: event.currentTarget.scrollTop })}
       className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 pb-8"
     >
       {children}
