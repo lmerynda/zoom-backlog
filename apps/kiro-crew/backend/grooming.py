@@ -8,7 +8,9 @@ no run id and never ring.
 
 Which passes were told is kept in ``data/told.json``, by server and product, and never
 forgotten. It is written before the bell rings: a note whose mark cannot be saved waits
-until it can, so neither a full disk nor a restart after it rings a pass twice.
+until it can, so neither a full disk nor a restart after it rings a pass twice. Nothing is
+written while the dashboard is away: this backend may end at any moment then, and the next
+one would take the pass as told.
 The first read of a server only notes which passes have ended already. So does the first one after
 the file was found damaged.
 """
@@ -33,9 +35,10 @@ RETRY_SECONDS = 30
 
 
 class Passes:
-    def __init__(self, path: Path, ring: Callable[..., bool], clock: Callable[[], float] = time.time):
+    def __init__(self, path: Path, ring: Callable[..., bool], awake: Callable[[], bool], clock: Callable[[], float] = time.time):
         self._path = path
         self._ring = ring
+        self._awake = awake
         self._clock = clock
         self._retry_at: dict[tuple[str, str], float] = {}
         self._told: dict[str, dict[str, list[str]]] = _read(path)
@@ -60,16 +63,20 @@ class Passes:
         return self._clock() - datetime.fromisoformat(changes[-1]["at"]).timestamp()
 
     def _tell(self, state: dict, run: str, changes: list[dict], told: list[str]) -> None:
-        told.append(run)
-        self._unsaved = True
+        product, week = state["product"], state["plans"]["week"]
         by_seq = {change["seq"]: change for change in state["changes"]}
         standing = [change for change in changes if in_force(change, by_seq)]
-        if not standing or self._idle(changes) > NEWS_SECONDS:
+        news = bool(standing) and self._idle(changes) <= NEWS_SECONDS
+        if news and not self._awake():
+            self._retry_at[product["id"], run] = self._clock() + RETRY_SECONDS
+            return
+        told.append(run)
+        self._unsaved = True
+        if not news:
             return
         if not self._save():
             told.remove(run)
             return
-        product, week = state["product"], state["plans"]["week"]
         url = "/apps/zoom-backlog?" + urlencode({"product": product["id"], "tab": "changes", "pass": run})
         body = f"This week: {week['goal']}" if week else "No goal for this week yet."
         if not self._ring(CHANNEL, f"{product['name']} is groomed: {tally(standing)}", body, url=url, group=f"groomed-{product['id']}"):

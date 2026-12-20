@@ -270,7 +270,8 @@ class Server(ThreadingHTTPServer):
 
 def main() -> None:
     port = int(os.environ["PORT"])
-    passes = Passes(DATA_DIR / "told.json", Bell().ring)
+    bell = Bell()
+    passes = Passes(DATA_DIR / "told.json", bell.ring, bell.awake)
     Handler.follower = Follower(lambda: saved_url(DATA_DIR), passes.see)
     threading.Thread(target=Handler.follower.follow, daemon=True).start()
     server = Server(("127.0.0.1", port), Handler)

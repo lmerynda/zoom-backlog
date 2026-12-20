@@ -39,6 +39,18 @@ class Bell:
         self._token_until = 0.0
         self._lock = threading.Lock()
 
+    def awake(self) -> bool:
+        """Whether the gateway answers this app now. It shows nothing, so it may be asked as often as one likes."""
+        if self.origin is None:
+            return False
+        with self._lock:
+            self._token_until = 0.0
+            try:
+                self._cookie()
+                return True
+            except (OSError, http.client.HTTPException, ValueError, KeyError):
+                return False
+
     def ring(self, channel: str, title: str, body: str, *, url: str, group: str, priority: str | None = None) -> bool:
         """Show one note; notes of the same ``group`` are stacked together. False when it was not delivered.
 

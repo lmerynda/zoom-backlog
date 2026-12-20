@@ -36,7 +36,7 @@ class PassesTest(unittest.TestCase):
         self.file = Path(folder.name) / "data" / "told.json"
         self.now = 1_800_000_000.0
         self.rung: list[str] = []
-        self.delivered = True
+        self.delivered = self.awake = True
         self.states = {"atlas": self.product("Atlas"), "borealis": self.product("Borealis")}
         self.start()
 
@@ -44,7 +44,7 @@ class PassesTest(unittest.TestCase):
         return {"product": {"id": name.lower(), "name": name}, "plans": {"week": {"goal": "Ship it."}}, "changes": []}
 
     def start(self) -> None:
-        self.passes = Passes(self.file, self.ring, lambda: self.now)
+        self.passes = Passes(self.file, self.ring, lambda: self.awake, lambda: self.now)
 
     def ring(self, channel: str, title: str, body: str, *, url: str, group: str) -> bool:
         if self.delivered:
@@ -236,6 +236,21 @@ class PassesTest(unittest.TestCase):
         self.after(20)
         self.delivered = True
         self.assertEqual(self.after(60), ["Atlas is groomed: 1 added"])
+        self.start()
+        self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
+
+    def test_a_note_survives_a_backend_that_ends_while_the_gateway_is_away(self) -> None:
+        self.after(0)
+        self.change("r1", added("a"), CLOSED)
+
+        def ended(*_: object, **__: object) -> bool:
+            raise SystemExit  # the new gateway ends this backend while its note waits for an answer
+
+        self.awake = False
+        self.passes._ring = ended
+        with contextlib.suppress(SystemExit):
+            self.after(20)
+        self.awake = True
         self.start()
         self.assertEqual(self.after(600), ["Atlas is groomed: 1 added"])
 
