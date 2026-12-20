@@ -411,7 +411,7 @@ test('the header of a product is one line high before and after it is read: what
   const line = () => document.querySelector('header p')!.textContent
   expect(line()).toBe('\u00a0')
   await act(async () => read.resolve())
-  expect(line()).toBe('2 open items')
+  expect(line()).toBe('1 open item')
   expect(text()).toContain(vision)
   expect(document.querySelector('header')!.textContent).not.toContain(vision)
 })

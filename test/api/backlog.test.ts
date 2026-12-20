@@ -123,7 +123,7 @@ describe('changes', () => {
     expect(state.items.find(i => i.id === 'it-b00002')!.blockedBy).toEqual(['it-a00001'])
     expect(state.plans).toEqual({ week: wk, month: mo })
     const summary = summaryOf(await api.call('GET', '/api/products'), id)
-    expect(summary).toMatchObject({ weekGoal: 'Ship the first slice', monthGoal: 'Playable beta', openItems: 3, ungroomedSources: 1 })
+    expect(summary).toMatchObject({ weekGoal: 'Ship the first slice', monthGoal: 'Playable beta', openItems: 2, ungroomedSources: 1 })
   })
 
   it('marks sources groomed', async () => {

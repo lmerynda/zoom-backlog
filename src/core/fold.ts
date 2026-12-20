@@ -67,7 +67,7 @@ export function summarize(state: ProductState): ProductSummary {
     product: state.product,
     weekGoal: state.plans.week?.goal ?? null,
     monthGoal: state.plans.month?.goal ?? null,
-    openItems: state.items.filter(i => i.status === 'open').length,
+    openItems: state.items.filter(i => i.kind === 'item' && i.status === 'open').length, // as the map's tally: an epic groups items
     ungroomedSources: state.sources.filter(s => !s.groomed).length,
     lastChangeAt: last ? last.at : null,
   }

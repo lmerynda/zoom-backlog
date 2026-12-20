@@ -209,7 +209,7 @@ function stateOf(log) {
 
 function summaryOf(log) {
   const st = stateOf(log)
-  return { product: st.product, weekGoal: st.plans.week?.goal ?? null, monthGoal: st.plans.month?.goal ?? null, openItems: st.items.filter(i => i.status === 'open').length, ungroomedSources: st.sources.filter(s => !s.groomed).length, lastChangeAt: log.changes.at(-1)?.at ?? null }
+  return { product: st.product, weekGoal: st.plans.week?.goal ?? null, monthGoal: st.plans.month?.goal ?? null, openItems: st.items.filter(i => i.kind === 'item' && i.status === 'open').length, ungroomedSources: st.sources.filter(s => !s.groomed).length, lastChangeAt: log.changes.at(-1)?.at ?? null }
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)

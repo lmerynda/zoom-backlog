@@ -30,7 +30,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const atWork = chat.stateOf(groomKey(id))
   const begun = state.data !== null && state.data.changes.length > 0
   const fresh = (state.data?.sources ?? []).filter((source) => !source.groomed)
-  const toDo = (data?.items ?? []).filter((item) => item.status === 'open').length
+  const toDo = (data?.items ?? []).filter((item) => item.kind === 'item' && item.status === 'open').length
   const reading = params.has('item') || params.has('source')
   usePlaceTitle(reading && !missing ? null : (name ?? null))
 

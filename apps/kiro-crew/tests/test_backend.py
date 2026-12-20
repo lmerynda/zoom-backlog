@@ -353,7 +353,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(products, self.backlog.call("GET", "/api/products"))
         self.assertEqual(products[0]["product"]["name"], POLISH)
         self.assertEqual(products[0]["weekGoal"], "Ship the price board.")
-        self.assertEqual(products[0]["openItems"], 2)
+        self.assertEqual(products[0]["openItems"], 1)
 
     def test_a_product_is_its_full_state(self) -> None:
         self.configure(self.backlog.url)
