@@ -18,7 +18,7 @@ export default async function (t) {
     t.check(`visual ${size}: the map's four faces are loaded before it draws`, look.faces.every(Boolean), JSON.stringify(look.faces))
     t.check(`visual ${size}: the page is set in IBM Plex Sans on the midnight ground`, look.body.startsWith('"IBM Plex Sans"') && look.ground === 'rgb(9, 14, 24)', `${look.body} on ${look.ground}`)
     t.check(`visual ${size}: every font file comes from the app itself, none from elsewhere`, look.fontFiles.length > 0 && look.fontFiles.every(h => h === new URL(t.BASE).host), look.fontFiles.join())
-    t.check(`visual ${size}: Help names saffron, lilac and the change marker, and no amber, cyan or violet`, /Saffron, a padlock/.test(look.legend) && /Lilac/.test(look.legend) && /bright dot/.test(look.legend) && !/Amber|Cyan|Violet|Pink|Teal/.test(look.legend), look.legend.slice(0, 80))
+    t.check(`visual ${size}: Help names saffron, lilac and the change marker, and no amber, cyan or violet`, /Saffron, a padlock/.test(look.legend) && /Lilac/.test(look.legend) && /A dot on a corner/.test(look.legend) && !/Amber|Cyan|Violet|Pink|Teal/.test(look.legend), look.legend.slice(0, 80))
 
     // A map name with a letter past ASCII is drawn whole (the bitmap faces carry Latin-1 and Latin Extended-A).
     // An item's open face: its quotes in the serif on the map, in Details too.
