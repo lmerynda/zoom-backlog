@@ -80,7 +80,9 @@ export function useAddress(): Address {
     if (target !== window.location.pathname + window.location.search) navigate(target)
   }, [name, navigate])
   const refine = useCallback((change: Place) => {
-    const next: Place = Object.fromEntries(new URLSearchParams(window.location.search))
+    // A name that stands there twice counts as the page reads it: its first value.
+    const now = new URLSearchParams(window.location.search)
+    const next: Place = Object.fromEntries([...now.keys()].map((key) => [key, now.get(key)]))
     window.history.replaceState(window.history.state, '', addressOf(name, { ...next, ...change }))
   }, [name])
   return { params, open, refine }

@@ -72,6 +72,16 @@ test('a filter changes the step it is in, and is there again on the way back fro
   expect(field('Find items').value).toBe('it-f')
 })
 
+test('a filter that changes leaves the rest of the address in its order, and of two equal names the first, which the page reads', async () => {
+  await at('/apps/zoom-backlog?product=atlas&status=all&product=pay&horizon=week')
+  expect(document.querySelector('header')!.textContent).toContain('Atlas')
+  await fill('Find items', 'it-f')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&status=all&horizon=week&q=it-f')
+  await fill('Find items', 'it-fa')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&status=all&horizon=week&q=it-fa')
+  expect(document.querySelector('header')!.textContent).toContain('Atlas')
+})
+
 test('an item is read in full at its own address: what it waits for, the quote, and the source at that line', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Title of it-fast')
