@@ -12,7 +12,7 @@ import { productsChat, useAgentChat } from './chat'
 import { BacklogContext, useBacklog, useFollowing } from './data'
 import { Items } from './Items'
 import { ChatFailed, Trouble } from './parts'
-import { Body, PlaceContext, usePlace } from './place'
+import { Body, PlaceContext, Tabs, usePlace } from './place'
 import { ProductPage } from './ProductPage'
 import { Products } from './Products'
 import { Settings } from './Settings'
@@ -59,16 +59,16 @@ function Home() {
           </>
         ) : undefined}
       />
+      <Tabs>
+        <SegmentedControl
+          segments={VIEWS}
+          value={view}
+          onChange={(next) => open({ view: next === 'products' ? null : next })}
+          ariaLabel="Zoom Backlog views"
+          wrap="hug"
+        />
+      </Tabs>
       <Body key={view}>
-        <div className="mb-4 flex">
-          <SegmentedControl
-            segments={VIEWS}
-            value={view}
-            onChange={(next) => open({ view: next === 'products' ? null : next })}
-            ariaLabel="Zoom Backlog views"
-            wrap="hug"
-          />
-        </div>
         {!adding && <NotAdded here="" />}
         <ChatFailed why={chat.failed} />
         {view !== 'settings' && <Trouble />}

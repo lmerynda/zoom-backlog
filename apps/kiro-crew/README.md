@@ -39,6 +39,9 @@ Every place has an address under `/apps/zoom-backlog`, so links, Back, reload an
 | `?product=<id>&item=<id>` | an item |
 | `?product=<id>&source=<id>&line=<from>-<to>` | a source, with those lines marked |
 
+Every place a person opens is a step for the browser's Back, a tab too; filters change the step they are in. The arrow in
+the header goes back to the step before. When that was not in the app, it leads to the products and leaves no step behind.
+
 ## How it fits together
 
 ```

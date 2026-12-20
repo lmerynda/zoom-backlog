@@ -11,11 +11,12 @@ import { type ProductState, today, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
-import { Body, mapUrl, usePlace } from './place'
+import { Body, Tabs, mapUrl, usePlace, useWaysOut } from './place'
 
 export function ProductPage({ id, server }: { id: string; server: string }) {
   const { status } = useBacklog()
-  const { params, open, refine } = usePlace()
+  const { params, open } = usePlace()
+  const { back, list } = useWaysOut()
   const state = useRead<ProductState>(`/products/${encodeURIComponent(id)}`)
   const chat = useAgentChat()
   const [adding, setAdding] = useState(false)
@@ -38,7 +39,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <Btn className="px-1.5" aria-label="All products" title="All products" onClick={() => open({})}><ArrowLeft size={16} /></Btn>
+            <Btn className="px-1.5" aria-label="Back" title="Back" onClick={back}><ArrowLeft size={16} /></Btn>
             {name ?? <span className="text-muted">Opening…</span>}
           </span>
         }
@@ -54,7 +55,25 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
           </>
         ) : undefined}
       />
-      <Body>
+      {state.data && !missing && (
+        <Tabs>
+          <SegmentedControl
+            segments={[
+              { key: 'backlog', label: 'Backlog', icon: <ListTodo size={14} /> },
+              { key: 'material', label: 'Material', icon: <FileText size={14} />, count: state.data.sources.length },
+              { key: 'changes', label: 'Changes', icon: <History size={14} />, count: state.data.changes.length },
+            ]}
+            value={tab}
+            onChange={(next) => open({ ...Object.fromEntries(params), tab: next === 'backlog' ? null : next, pass: null })}
+            ariaLabel={`${state.data.product.name} views`}
+            wrap="hug"
+          />
+          {fresh.length > 0 && tab === 'backlog' && (
+            <Badge variant="warn">{fresh.length === 1 ? '1 source is' : `${fresh.length} sources are`} not groomed yet</Badge>
+          )}
+        </Tabs>
+      )}
+      <Body key={tab}>
         {!adding && <NotAdded here={id} />}
         <ChatFailed why={chat.failed} />
         <Trouble />
@@ -66,28 +85,12 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
               icon={<SearchX size={40} />}
               title="This product is not there"
               subtitle={`Your server has no product called “${id}”.`}
-              action={<Btn primary onClick={() => open({})}><ArrowLeft size={14} /> All products</Btn>}
+              action={<Btn primary onClick={list}><ArrowLeft size={14} /> All products</Btn>}
             />
           }
         >
           {(data) => (
             <>
-              <div className="mb-4 flex flex-wrap items-center gap-3">
-                <SegmentedControl
-                  segments={[
-                    { key: 'backlog', label: 'Backlog', icon: <ListTodo size={14} /> },
-                    { key: 'material', label: 'Material', icon: <FileText size={14} />, count: data.sources.length },
-                    { key: 'changes', label: 'Changes', icon: <History size={14} />, count: data.changes.length },
-                  ]}
-                  value={tab}
-                  onChange={(next) => refine({ tab: next === 'backlog' ? null : next, pass: null })}
-                  ariaLabel={`${data.product.name} views`}
-                  wrap="hug"
-                />
-                {fresh.length > 0 && tab === 'backlog' && (
-                  <Badge variant="warn">{fresh.length === 1 ? '1 source is' : `${fresh.length} sources are`} not groomed yet</Badge>
-                )}
-              </div>
               {tab === 'backlog' && <BacklogTab state={data} />}
               {tab === 'material' && <MaterialTab state={data} onAdd={() => setAdding(true)} />}
               {tab === 'changes' && <ChangesTab state={data} />}

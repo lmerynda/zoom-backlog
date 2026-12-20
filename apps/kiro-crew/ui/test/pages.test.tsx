@@ -28,6 +28,48 @@ test('a product, opened from its card, has its address and its name in the tab; 
   expect(button('Payments')).toBeTruthy()
 })
 
+// ── The way back ────────────────────────────────────────────────────────────
+
+/** The browser's history, by address. */
+const steps = () => (window as unknown as { navigation: { entries: () => { url: string }[] } }).navigation.entries().map(({ url }) => url.slice(window.location.origin.length))
+
+test('every tab that is pressed is a step, and the arrow goes back through them to the cards', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Material')
+  await press('Changes')
+  expect(steps()).toEqual(['', '?product=atlas', '?product=atlas&tab=material', '?product=atlas&tab=changes'].map((one) => `/apps/zoom-backlog${one}`))
+  for (const before of ['?product=atlas&tab=material', '?product=atlas', '']) {
+    await press('Back')
+    await pass(100)
+    expect(place()).toBe(`/apps/zoom-backlog${before}`)
+  }
+  expect(steps()).toHaveLength(4) // nothing was added on the way back
+})
+
+test.each([
+  ['another page of the dashboard', '/chat'],
+  ['another app', '/apps/zoom-backlog-notes'],
+])('opened by a link from %s, the arrow leads to the cards and leaves no step behind', async (_, from) => {
+  await at(from)
+  window.history.pushState({}, '', '/apps/zoom-backlog?product=atlas&tab=changes&pass=run-1')
+  await leave()
+  await show()
+  await press('Back')
+  expect(place()).toBe('/apps/zoom-backlog')
+  expect(button('Payments')).toBeTruthy()
+  expect(steps()).toEqual([from, '/apps/zoom-backlog'])
+})
+
+test('a filter changes the step it is in, and is there again on the way back from a tab', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await fill('Find items', 'it-f')
+  await press('Changes')
+  expect(steps()).toHaveLength(2)
+  await goBack()
+  expect(field('Find items').value).toBe('it-f')
+})
+
 test('an item is read in full at its own address: what it waits for, the quote, and the source at that line', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Title of it-fast')
@@ -265,7 +307,8 @@ test('every product has a draft of its own', async () => {
   await press('Add material')
   await fill('Text', 'For Atlas')
   await press('Close')
-  await press('All products')
+  await press('Back')
+  await pass(100)
   await press('Payments')
   await press('Add material')
   expect(field('Text').value).toBe('')
@@ -545,7 +588,7 @@ test('an answer that comes after a later one is not used', async () => {
   expect(button('Title of it-new')).toBeTruthy()
   // Nor is it what stands there at first when the product is opened again.
   server.answer = async (method, path, body) => (path.endsWith('/products/atlas') ? new Promise(() => undefined) : answer(method, path, body))
-  await press('All products')
+  await press('Back')
   await press('Atlas')
   expect(button('Title of it-new')).toBeTruthy()
 })
