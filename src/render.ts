@@ -11,7 +11,7 @@ import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
 import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
-import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
+import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, type ClosedName, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect, sharedName } from './zoom/logic.ts'
 import { kernings } from './kerning.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
 import type { Evidence, Horizon, ProductId, Quarter } from './core/types.ts'
@@ -278,8 +278,6 @@ type Chip = { key: string; x: number; y: number; color: number; alpha: number; i
 /** Where a card is drawn: its local-unit scale, screen corner and text strength; `dim` when it is not tied to the selection;
  * `clip`, the screen rect its words must lie in (the part of a cut card that shows). */
 type Box = { k: number; x: number; y: number; alpha: number; dim?: boolean; clip?: [number, number, number, number] }
-/** A closed card's name: the size in CSS px it fits whole at, and whether it is long (cut, not shrunk) at a size. */
-type ClosedName = { px: number; long: (px: number) => boolean }
 /** One phrase of a closed product's status (productStatus): its words, ink, label role and its x in its line (units). */
 type StatusPhrase = { text: string; color: number; bold: boolean; role: string; ring: boolean; x: number }
 
@@ -2518,11 +2516,7 @@ export class Renderer {
   private closedShare(p: number): number {
     const q = this.tree.parent[p], kind = this.data[p]?.kind
     const cols = q <= 0 || q !== this.place || (kind !== 'horizon' && kind !== 'done') ? [p] : this.tree.children[q].filter(c => this.innerShown(c) > 0.02)
-    // The least of the names', save a long one (nameFit `long`) at the size the rest share: that one is cut there, so one
-    // long name never pulls its siblings', nor the product's, size down. Smallest first, while the next least makes it long.
-    const names = cols.flatMap(c => this.closedNames(c)).sort((a, b) => a.px - b.px)
-    while (names.length > 1 && names[0].long(names[1].px)) names.shift()
-    return names[0]?.px ?? Infinity
+    return sharedName(cols.flatMap(c => this.closedNames(c)))
   }
 
   /** Each closed card's name in container p this frame: the size in CSS px it fits whole at, and whether it is long at a size. */

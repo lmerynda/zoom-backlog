@@ -810,3 +810,22 @@ export function leafWidth(stage: Stage): number {
 export function spanZoom(w: number, stage: Stage, margin = 6): number {
   return Math.max(0, ...areas(stage).map(a => a[2] - 2 * margin)) / w
 }
+
+/** A closed card's name: the size in CSS px it fits its card whole at, and whether it is long at a size (cut there with "…"). */
+export interface ClosedName { px: number; long: (px: number) => boolean }
+
+/**
+ * The size closed cards' names share: the least any of them fits whole at, save those that are long at the size the rest
+ * share. A long name is cut there, so it never pulls its siblings', nor the product's, size down, and neither do two long
+ * ones of one size (390 Atlas Payments drew every name and foot at 11.3 px, under its floor, for "Tidy refund flow
+ * dashboards" and "Speed up invoice export dashboards", each long only at the size the other kept it from). Infinity for none.
+ */
+export function sharedName(names: ClosedName[]): number {
+  const left = [...names].sort((a, b) => a.px - b.px)
+  for (;;) {
+    if (!left.length) return Infinity
+    const least = left[0].px, more = left.findIndex(n => n.px > least + 0.01)
+    if (more < 0 || !left.slice(0, more).every(n => n.long(left[more].px))) return least
+    left.splice(0, more)
+  }
+}
