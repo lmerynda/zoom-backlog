@@ -2971,10 +2971,13 @@ class App implements Ctx {
   /** How far a move goes, CSS px, and still keeps the place it began in (keptPlace). */
   private static readonly NUDGE_PX = 24
 
-  /** Whether the view's last move has been settled (settle) and no zoom gesture or drag waits to come to rest. */
+  /**
+   * Whether the view's last move has been settled (settle), no zoom gesture or drag waits to come to rest, and no layout is
+   * being made: one started by Details opening beside the map swaps in after the camera rests, and reshapes the cards.
+   */
   settledNow(): boolean {
     const c = this.cam, s = this.settledAt
-    return this.zoomFrom == null && !this.panned && !!s && s[0] === c.x && s[1] === c.y && s[2] === c.z && this.addressed === JSON.stringify(this.view())
+    return !this.building && this.zoomFrom == null && !this.panned && !!s && s[0] === c.x && s[1] === c.y && s[2] === c.z && this.addressed === JSON.stringify(this.view())
   }
 
   private settle() {
