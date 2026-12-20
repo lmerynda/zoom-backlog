@@ -5,7 +5,7 @@ import { vi } from 'vitest'
 import ZoomBacklog from '../src/App'
 import type { Status } from '../src/data'
 import { startAt } from './browser'
-import { chats } from './sdk'
+import { chats, said } from './sdk'
 
 let root: Root
 
@@ -16,9 +16,17 @@ export function beginPage(path = '/apps/zoom-backlog'): void {
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   document.head.append(document.createElement('title'))
   Object.assign(chats, { created: [], opened: [], sessions: [] })
+  said.length = 0
+  localStorage.clear()
   startAt(path)
   root = createRoot(document.body.appendChild(document.createElement('div')))
 }
+
+/** Another page of the dashboard comes to the front, and this one is taken down. */
+export const leave = () => act(async () => {
+  root.unmount()
+  root = createRoot(document.body.firstElementChild as Element)
+})
 
 export function endPage(): void {
   act(() => root.unmount())
@@ -48,10 +56,19 @@ export const fill = (label: string, value: string) =>
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(one), 'value')!.set!.call(one, value)
     one.dispatchEvent(new Event(one.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
-/** Back in the browser; jsdom answers a little later. */
-export const goBack = () =>
+/** Back or Forward in the browser; jsdom answers a little later. */
+const travel = (way: 'back' | 'forward') => () =>
   act(async () => {
     const left = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
-    window.history.back()
+    window.history[way]()
     await left
+  })
+export const goBack = travel('back')
+export const goForward = travel('forward')
+/** Chooses files as the file window does; each answers with its text when it is read. */
+export const choose = (name: string, read: Promise<string>) =>
+  act(async () => {
+    const one = field('Choose a file')
+    Object.defineProperty(one, 'files', { configurable: true, value: [Object.assign(new File([], name), { text: () => read })] })
+    one.dispatchEvent(new Event('change', { bubbles: true }))
   })

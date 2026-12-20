@@ -2,66 +2,11 @@
 /** Every place of the page by its address, and what a person does there. */
 import { act } from 'react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { Change, Item, ProductState, Status } from '../src/data'
+import { atlas, begin, change, item, world } from './backlog'
 import { beginPage, button, endPage, field, fill, goBack, pass, place, press, show, status, text } from './page'
 import { chats, server } from './sdk'
 
-const item = (id: string, change: Partial<Item> = {}): Item => ({
-  id, productId: 'atlas', parentId: null, kind: 'item', title: `Title of ${id}`, summary: `Summary of ${id}.`,
-  horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [{ sourceId: 'src-1', from: 2, to: 2, quote: 'Zoë: we need it.' }], ...change,
-})
-const change = (seq: number, more: Partial<Change> = {}): Change => ({
-  seq, at: '2026-12-19T12:00:00Z', actor: 'groomer', runId: 'run-1', reason: `Reason ${seq}`, undoes: null, undoneBy: null,
-  ops: [{ op: 'item.create', item: item('it-fast') }], ...more,
-})
-const atlas: ProductState = {
-  product: { id: 'atlas', name: 'Atlas', vision: 'Find it.' },
-  items: [
-    item('it-epic', { kind: 'epic', horizon: '2027-Q2', title: 'Typeahead' }),
-    item('it-fast', { parentId: 'it-epic', blockedBy: ['pay/it-ledger'] }),
-    item('it-old', { status: 'done', title: 'Finished thing' }),
-  ],
-  plans: { week: { horizon: 'week', goal: 'Start typeahead.', from: '2026-12-01', to: '2026-12-07', evidence: [] }, month: null },
-  sources: [{ id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', addedAt: '2026-12-01T10:00:00Z', lineCount: 3, groomed: false }],
-  changes: [change(1), change(2, { ops: [{ op: 'source.groomed', sourceIds: ['src-1'] }] })],
-}
-const ledger = item('it-ledger', { productId: 'pay', title: 'A ledger', horizon: '2027-Q3' })
-const pay: ProductState = { ...atlas, product: { id: 'pay', name: 'Payments', vision: '' }, items: [ledger], changes: [] }
-
-let now: Status
-let state: ProductState
-let sent: [path: string, body: unknown][]
-const summary = ({ product }: ProductState) => ({ product, weekGoal: 'Start typeahead.', monthGoal: null, openItems: 2, ungroomedSources: 1, lastChangeAt: null })
-
-beforeEach(() => {
-  now = status({ products: 2 })
-  state = atlas
-  sent = []
-  server.answer = async (method, path, body) => {
-    const [, rest] = path.split('/apps/zoom-backlog/api')
-    if (method === 'post') {
-      sent.push([rest, body])
-      if (rest === '/products/atlas/sources') {
-        const { title } = body as { title: string }
-        state = { ...state, sources: [...state.sources, { ...state.sources[0], id: 'src-2', title }] }
-        now = { ...now, version: 'v2' }
-      }
-      return { id: 'src-2', seq: 3 }
-    }
-    const full = (one: Item) => ({ ...one, blockedBy: one.blockedBy.map((ref) => (ref.includes('/') ? ref : `${one.productId}/${ref}`)) })
-    const answers: Record<string, unknown> = {
-      '/status': now,
-      '/products': [summary(state), summary(pay)],
-      '/items': [...state.items, ...pay.items].map(full),
-      '/products/atlas': state,
-      '/products/pay': pay,
-      '/products/atlas/sources/src-1': { id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', lines: ['Planning', 'Zoë: we need it.', 'Bye.'] },
-    }
-    if (rest !== '/status' && !now.online) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"down"}' })
-    if (!(rest in answers)) throw Object.assign(new Error('404'), { status: 404, body: '{"code":"not_found","error":"unknown"}' })
-    return answers[rest]
-  }
-})
+beforeEach(begin)
 afterEach(endPage)
 const at = async (path: string) => {
   beginPage(path)
@@ -153,7 +98,7 @@ test('a change is undone from the list, and one that only marks material groomed
   await at('/apps/zoom-backlog?product=atlas&tab=changes')
   expect(button('Undo: Reason 2')).toBeFalsy()
   await press('Undo: Reason 1')
-  expect(sent).toEqual([['/products/atlas/changes/1/undo', undefined]])
+  expect(world.sent).toEqual([['/products/atlas/changes/1/undo', undefined]])
 })
 
 test('a refused undo says why, next to the change', async () => {
@@ -183,7 +128,7 @@ test('material is pasted into a product, its captions recognised, and shown afte
   await fill('Title', ' Review ')
   await fill('When it was', '2026-12-14')
   await pressLast('Add material')
-  expect(sent).toEqual([['/products/atlas/sources', {
+  expect(world.sent).toEqual([['/products/atlas/sources', {
     kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nZoë: żółw.', ending: '.vtt',
   }]])
   expect(place()).toBe('/apps/zoom-backlog?product=atlas&tab=material')
@@ -224,7 +169,7 @@ test.each([
 
 test('a server that stops is said once; what was read stays, and nothing that needs it can be pressed', async () => {
   await at('/apps/zoom-backlog?product=atlas')
-  now = { ...now, online: false, error: 'Nothing is running at http://127.0.0.1:5190.', stack: '/apps/stack' }
+  world.now = { ...world.now, online: false, error: 'Nothing is running at http://127.0.0.1:5190.', stack: '/apps/stack' }
   await pass(4_000)
   expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
   expect(document.querySelector('[role=alert]')!.textContent).toContain('as it was read at 2026-12-19T12:00:00Z')
@@ -238,7 +183,7 @@ test('a server that stops is said once; what was read stays, and nothing that ne
 })
 
 test('a server that was never reached shows the reason and no empty list', async () => {
-  now = status({ online: false, error: 'Nothing is running there.', read_at: null, version: '' })
+  world.now = status({ online: false, error: 'Nothing is running there.', read_at: null, version: '' })
   await at('/apps/zoom-backlog')
   expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
   expect(text()).not.toContain('No products yet')
@@ -247,8 +192,124 @@ test('a server that was never reached shows the reason and no empty list', async
 
 test('the page follows a change made elsewhere without being asked', async () => {
   await at('/apps/zoom-backlog?product=atlas')
-  state = { ...atlas, items: [...atlas.items, item('it-new')] }
-  now = { ...now, version: 'v2' }
+  world.state = { ...atlas, items: [...atlas.items, item('it-new')] }
+  world.now = { ...world.now, version: 'v2' }
   await pass(4_000)
   expect(button('Title of it-new')).toBeTruthy()
+})
+
+// ── Undo of an undo ─────────────────────────────────────────────────────────
+
+test('a change that was undone and redone holds again: it counts, and the button on the redo says Undo', async () => {
+  const words = { op: 'item.update' as const, id: 'it-fast', before: { summary: 'a' }, after: { summary: 'b' } }
+  world.state = {
+    ...atlas,
+    changes: [
+      change(1, { ops: [words], reason: 'Clearer', undoneBy: 2 }),
+      change(2, { ops: [words], runId: null, actor: 'user', reason: 'Undo of change 1: Clearer', undoes: 1, undoneBy: 3 }),
+      change(3, { ops: [words], runId: null, actor: 'user', reason: 'Redo of change 1: Clearer', undoes: 2 }),
+    ],
+  }
+  await at('/apps/zoom-backlog?product=atlas&tab=changes&pass=run-1')
+  expect(document.querySelector('[aria-label="The linked grooming run"]')!.textContent).toContain('1 changed')
+  expect(document.querySelector('[aria-label="The linked grooming run"]')!.textContent).not.toContain('Undone')
+  expect([...document.querySelectorAll('button')].map((one) => one.getAttribute('aria-label')).filter((label) => /^(Un|Re)do: /.test(label ?? '')))
+    .toEqual(['Undo: Redo of change 1: Clearer'])
+})
+
+// ── Reads that fail ─────────────────────────────────────────────────────────
+
+test('a read that fails keeps the old data, says that it is old, and is made again until it works', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/products/atlas')) throw new TypeError('Failed to fetch')
+    return answer(method, path, body)
+  }
+  world.state = { ...atlas, items: [item('it-new')] }
+  world.now = { ...world.now, version: 'v2' }
+  await pass(4_000)
+  expect(button('Title of it-fast')).toBeTruthy()
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  expect(text()).toContain('This is not up to date')
+  server.answer = answer
+  await pass(4_000)
+  expect(button('Title of it-new')).toBeTruthy()
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(0)
+})
+
+const soon = <T,>() => {
+  let settle!: { resolve: (value: T) => void; reject: (reason: unknown) => void }
+  const promise = new Promise<T>((resolve, reject) => { settle = { resolve, reject } })
+  return { promise, ...settle }
+}
+
+test('an answer that comes after a later one is not used', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  const { answer } = server
+  const slow = soon<unknown>()
+  server.answer = async (method, path, body) => (path.endsWith('/products/atlas') ? slow.promise : answer(method, path, body))
+  world.now = { ...world.now, version: 'v2' }
+  await pass(4_000)
+  server.answer = answer
+  world.state = { ...atlas, items: [item('it-new')] }
+  world.now = { ...world.now, version: 'v3' }
+  await pass(4_000)
+  await act(async () => slow.resolve(atlas))
+  expect(button('Title of it-new')).toBeTruthy()
+  // Nor is it what stands there at first when the product is opened again.
+  server.answer = async (method, path, body) => (path.endsWith('/products/atlas') ? new Promise(() => undefined) : answer(method, path, body))
+  await press('All products')
+  await press('Atlas')
+  expect(button('Title of it-new')).toBeTruthy()
+})
+
+// ── Coming back, and the chats ──────────────────────────────────────────────
+
+test('coming back from an item finds the row again, also far down behind Show more', async () => {
+  world.state = { ...atlas, items: Array.from({ length: 250 }, (_, n) => item(`it-${n}`, { rank: n })) }
+  await at('/apps/zoom-backlog?view=items')
+  await press('Show 100 more')
+  await press('Title of it-199, Atlas')
+  await press('Close')
+  await pass(100)
+  expect(place()).toBe('/apps/zoom-backlog?view=items')
+  expect(document.activeElement).toBe(button('Title of it-199, Atlas'))
+})
+
+test('items of the same id in two products are two rows, and two chats', async () => {
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    const found = await answer(method, path, body)
+    if (path.endsWith('/items')) return [...(found as object[]), { ...item('it-fast', { productId: 'pay', title: 'The other' }) }]
+    if (path.endsWith('/products/pay')) return { ...(found as object), items: [item('it-fast', { productId: 'pay', title: 'The other' })] }
+    return found
+  }
+  for (const [product, title] of [['atlas', 'Title of it-fast'], ['pay', 'The other']]) {
+    await at(`/apps/zoom-backlog?view=items`)
+    expect(button('The other, Payments')).toBeTruthy()
+    endPage()
+    await at(`/apps/zoom-backlog?product=${product}&item=it-fast`)
+    await press('Ask the agent about it')
+    expect(chats.created).toEqual([{ slotKey: `zoom-backlog-item-${product}.it-fast`, agent: 'zoom-backlog-groomer', title }])
+    if (product === 'atlas') endPage()
+  }
+})
+
+test.each([
+  ['the request as it was', 'Groom Atlas with the $zoom-backlog skill'],
+  ['the person’s own text', 'Wait, not yet'],
+  ['a text the dashboard recovered', { text: 'Groom Atlas', applied: ['a'] }],
+])('a chat that holds %s, not sent, is opened as it is', async (_, draft) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': draft }))
+  await press('Groom')
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+})
+
+test('a chat whose text was sent or deleted is given the request again', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-pay': 'x', 'zoom-backlog-groom-atlas': ' ' }))
+  await press('Groom')
+  expect(chats.opened[0].message).toContain('Groom Atlas')
 })

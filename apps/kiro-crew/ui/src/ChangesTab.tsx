@@ -2,10 +2,9 @@
 import { fmtDateTime, fmtRelative, useAppApi } from '@kirocrew/app-sdk'
 import { Badge, Btn, Card, EmptyState, ErrorNotice } from '@kirocrew/app-sdk/ui'
 import { History, Redo2, Undo2 } from 'lucide-react'
-import { useState } from 'react'
-import { API, type Change, type Pass, type ProductState, passes, steps, tally, undoable, useBacklog, useSend } from './data'
+import { API, type Change, type Pass, type ProductState, inForce, passes, steps, takingBack, tally, undoable, useBacklog, useSend } from './data'
 import { Muted, Open } from './parts'
-import { usePlace } from './place'
+import { useKept, usePlace } from './place'
 
 const SHORT = 8
 const STEPS = 3
@@ -30,9 +29,9 @@ export function ChangesTab({ state }: { state: ProductState }) {
 }
 
 function PassCard({ pass, state, linked, newest }: { pass: Pass; state: ProductState; linked: boolean; newest: boolean }) {
-  const [whole, setWhole] = useState(linked)
+  const [whole, setWhole] = useKept(`whole ${pass.key}`, linked)
   const shown = whole ? pass.changes : pass.changes.slice(0, SHORT)
-  const done = tally(pass.changes.filter((change) => change.undoneBy === null))
+  const done = tally(pass.changes.filter((change) => inForce(change, state.changes)))
   const [last] = pass.changes
   return (
     <section
@@ -68,8 +67,9 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
   const { status, retry } = useBacklog()
   const { params, open } = usePlace()
   const { busy, error, send, clear } = useSend()
-  const [whole, setWhole] = useState(false)
-  const undone = change.undoneBy !== null
+  const [whole, setWhole] = useKept(`whole ${change.seq}`, false)
+  const undone = !inForce(change, state.changes)
+  const act = takingBack(change, state.changes)
   const titles = new Map([...state.items, ...state.sources].map((thing) => [thing.id, thing.title]))
   const did = steps(change)
   const undo = () => send(async () => {
@@ -84,7 +84,7 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
           {(whole ? did : did.slice(0, STEPS)).map((step, at) => {
             const target = step.item ?? step.source
             return (
-              <div key={at} className="text-[12px] text-muted">
+              <div key={at} className="text-[12px] text-muted break-words">
                 {target && (
                   <><Open onClick={() => open({ ...Object.fromEntries(params), item: step.item, source: step.source })}>{titles.get(target) ?? target}</Open>{' '}</>
                 )}
@@ -101,14 +101,14 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
           <Btn
             busy={busy}
             disabled={!status?.online}
-            aria-label={`${change.undoes === null ? 'Undo' : 'Redo'}: ${change.reason}`}
+            aria-label={`${act}: ${change.reason}`}
             onClick={() => void undo()}
           >
-            {change.undoes === null ? <><Undo2 size={14} /> Undo</> : <><Redo2 size={14} /> Redo</>}
+            {act === 'Undo' ? <Undo2 size={14} /> : <Redo2 size={14} />} {act}
           </Btn>
         )}
       </div>
-      {error && <ErrorNotice className="mt-2" impact="minor" title="It was not undone" message={error} onDismiss={clear} />}
+      {error && <ErrorNotice className="mt-2" impact="minor" title={act === 'Undo' ? 'It was not undone' : 'It was not redone'} message={error} onDismiss={clear} />}
     </li>
   )
 }

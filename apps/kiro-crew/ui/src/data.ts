@@ -4,7 +4,8 @@
  * The shapes are Zoom Backlog's own (src/core/types.ts in the repository): the app
  * backend passes through what the server answers. The page asks `/status` every few
  * seconds and reads its data again only when that says something changed. A read
- * that fails leaves the last good one on screen.
+ * that fails leaves the last good one on screen, is said to be old, and is made again
+ * until it works.
  */
 import { useAppApi, useAppInfo } from '@kirocrew/app-sdk'
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -65,6 +66,10 @@ export interface Backlog {
   retry: () => void
   stamp: string
   read: Map<string, unknown>
+  /** The reads on screen that could not be made again, by path, and when each was last made. */
+  old: ReadonlyMap<string, string>
+  /** Says that the read of `path` on screen is from `at`, or is current again (null). */
+  setOld: (path: string, at: string | null) => void
 }
 
 export const BacklogContext = createContext<Backlog | null>(null)
@@ -77,6 +82,14 @@ export function useFollowing(): Backlog {
   const [lost, setLost] = useState(false)
   const [tries, retry] = useReducer((count: number) => count + 1, 0)
   const read = useRef(new Map<string, unknown>()).current
+  const [old, changeOld] = useState<ReadonlyMap<string, string>>(new Map())
+  const setOld = useCallback((path: string, at: string | null) => changeOld((now) => {
+    if ((now.get(path) ?? null) === at) return now
+    const next = new Map(now)
+    if (at) next.set(path, at)
+    else next.delete(path)
+    return next
+  }), [])
 
   useEffect(() => {
     if (active === false) return
@@ -95,33 +108,50 @@ export function useFollowing(): Backlog {
   }, [api, active, tries])
 
   const stamp = `${status?.online} ${status?.version} ${lost} ${tries}`
-  return useMemo(() => ({ status, lost, retry, stamp, read }), [status, lost, retry, stamp, read])
+  return useMemo(() => ({ status, lost, retry, stamp, read, old, setOld }), [status, lost, retry, stamp, read, old, setOld])
 }
 
 export interface Read<T> { data: T | null; error: { missing: boolean; text: string } | null }
 
-/** GET `path` now and whenever the backlog changes. The last good answer stays until the next one. */
+interface Kept { data: unknown; at: string }
+
+/**
+ * GET `path` now and whenever the backlog changes. The last good answer stays until the next one; a read that
+ * fails is made again every few seconds. An answer that was overtaken by a later question is not used.
+ */
 export function useRead<T>(path: string): Read<T> {
   const api = useAppApi()
-  const { stamp, read } = useBacklog()
+  const { stamp, read, setOld } = useBacklog()
   const [, redraw] = useReducer((count: number) => count + 1, 0)
+  const [tries, again] = useReducer((count: number) => count + 1, 0)
   const [error, setError] = useState<{ path: string; missing: boolean; text: string } | null>(null)
   useEffect(() => {
     let current = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     api.get<T>(`${API}${path}`).then(
-      (answer) => {
-        read.set(path, answer)
+      (data) => {
         if (!current) return
+        read.set(path, { data, at: new Date().toISOString() } satisfies Kept)
         setError(null)
+        setOld(path, null)
         redraw()
       },
       (reason) => {
-        if (current) setError({ path, missing: (reason as { status?: number }).status === 404, text: errorText(reason) })
+        if (!current) return
+        const missing = (reason as { status?: number }).status === 404
+        setError({ path, missing, text: errorText(reason) })
+        if (missing) return
+        setOld(path, (read.get(path) as Kept | undefined)?.at ?? null)
+        timer = setTimeout(again, FOLLOW_MS)
       },
     )
-    return () => { current = false }
-  }, [api, path, stamp, read])
-  return { data: (read.get(path) as T | undefined) ?? null, error: error?.path === path ? error : null }
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [api, path, stamp, read, setOld, tries])
+  useEffect(() => () => setOld(path, null), [path, setOld])
+  return { data: ((read.get(path) as Kept | undefined)?.data as T | undefined) ?? null, error: error?.path === path ? error : null }
 }
 
 /** One write at a time: its failure in words, and whether it is still on its way. */
@@ -150,6 +180,12 @@ export function errorText(error: unknown): string {
   } catch {
     return body || message
   }
+}
+
+/** Whether a call failed because the server, or the dashboard itself, could not be reached: it says nothing of what was sent. */
+export function isUnreachable(error: unknown): boolean {
+  const { status, body } = error as { status?: number; body?: string }
+  return status === undefined || (status === 502 && (body ?? '').includes('"upstream_unreachable"'))
 }
 
 // ── Words ───────────────────────────────────────────────────────────────────
@@ -240,7 +276,23 @@ function updateWords(before: Partial<Item>, after: Partial<Item>): string {
   return words.join(', ') || 'changed'
 }
 
-/** Whether Undo can take this change back: material, and the note that it was groomed, stay. */
+/**
+ * Whether what a change did still holds. An undone change holds again once its undo was undone, so the whole chain
+ * counts, not the change's own mark: as `undoRoot` in src/core/undo.ts counts it, and `in_force` in backend/grooming.py.
+ */
+export function inForce(change: Change, changes: Change[]): boolean {
+  const undo = changes.find((one) => one.seq === change.undoneBy)
+  return !undo || !inForce(undo, changes)
+}
+
+/** What taking `change` back does to the change its chain of undos started from. */
+export function takingBack(change: Change, changes: Change[]): 'Undo' | 'Redo' {
+  const before = changes.find((one) => one.seq === change.undoes)
+  if (before) return takingBack(before, changes)
+  return inForce(change, changes) ? 'Undo' : 'Redo'
+}
+
+/** Whether a change can be taken back: material, and the note that it was groomed, stay. */
 export const undoable = (change: Change) =>
   change.undoneBy === null && change.ops.some((op) => op.op !== 'source.add' && op.op !== 'source.groomed')
 

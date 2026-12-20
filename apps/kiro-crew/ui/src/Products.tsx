@@ -5,7 +5,7 @@ import { ListTodo } from 'lucide-react'
 import { groomKey, useAgentChat } from './chat'
 import { type ProductSummary, plural, useRead } from './data'
 import { Muted, Shown } from './parts'
-import { useOpenFrom } from './place'
+import { useOpener } from './place'
 
 export function Products() {
   const products = useRead<ProductSummary[]>('/products')
@@ -29,15 +29,15 @@ export function Products() {
 }
 
 function ProductCard({ summary }: { summary: ProductSummary }) {
-  const openFrom = useOpenFrom()
+  const opener = useOpener({ product: summary.product.id })
   const chat = useAgentChat().stateOf(groomKey(summary.product.id))
   const { product, ungroomedSources: fresh } = summary
   return (
-    <li className="relative">
+    <li className="relative min-w-0 break-words">
       <Card className="h-full mb-0 p-4 flex flex-col gap-3">
         <div>
           <div className="flex items-baseline justify-between gap-3">
-            <h3 className="text-sm font-semibold text-text-strong m-0">{product.name}</h3>
+            <h3 className="min-w-0 text-sm font-semibold text-text-strong m-0">{product.name}</h3>
             <Muted>{summary.lastChangeAt ? fmtRelative(summary.lastChangeAt) : 'New'}</Muted>
           </div>
           <p className="text-[12px] text-muted m-0 mt-1">{product.vision}</p>
@@ -54,7 +54,7 @@ function ProductCard({ summary }: { summary: ProductSummary }) {
       <button
         type="button"
         aria-label={product.name}
-        onClick={() => openFrom(product.name, { product: product.id })}
+        {...opener}
         className="absolute inset-0 z-10 cursor-pointer bg-transparent border border-transparent hover:border-border-strong rounded-lg p-0"
       />
     </li>

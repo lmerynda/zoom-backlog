@@ -25,7 +25,8 @@ const launcher = {
   },
   openChat: (chat: (typeof chats.opened)[number]) => { chats.opened.push(chat) },
 }
-const notify = () => {}
+export const said: string[] = []
+const notify = (words: string) => { said.push(words) }
 
 export const useAppApi = () => api
 export const useAppInfo = () => info

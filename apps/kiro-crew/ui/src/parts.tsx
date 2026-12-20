@@ -4,7 +4,7 @@ import { Badge, Btn, ContentSkeleton, EmptyState, ErrorNotice, SearchInput, Sele
 import { SearchX } from 'lucide-react'
 import type { Place } from './address'
 import { type Horizon, type ItemHead, type ItemStatus, type Read, horizonLabel, horizonOrder, matches, useBacklog } from './data'
-import { useOpenFrom, usePlace } from './place'
+import { useOpener, usePlace } from './place'
 
 /** A calendar day such as 2026-11-30, in the person's own format. */
 export const day = (iso: string) => fmtDate(`${iso}T00:00`)
@@ -25,13 +25,13 @@ export function Open({ onClick, children, className = '' }: { onClick: () => voi
 
 /** A row that opens as a whole. A control inside it needs `relative`, to lie above the row's own button. */
 export function Row({ label, to, className = '', children }: { label: string; to: Place; className?: string; children: React.ReactNode }) {
-  const openFrom = useOpenFrom()
+  const opener = useOpener(to)
   return (
     <li className={`relative flex items-center gap-3 px-3 py-2 border-t border-border first:border-t-0 hover:bg-bg-hover ${className}`}>
       <button
         type="button"
         aria-label={label}
-        onClick={() => openFrom(label, to)}
+        {...opener}
         className="absolute inset-0 cursor-pointer bg-transparent border-none p-0 focus-visible:-outline-offset-2"
       />
       {children}
@@ -44,11 +44,23 @@ export function StatusBadge({ status }: { status: ItemStatus }) {
   return <Badge variant={status === 'done' ? 'ok' : 'muted'}>{status === 'done' ? 'Done' : 'Dropped'}</Badge>
 }
 
-/** The one notice of a server, or a dashboard, that does not answer. What was read before stays under it. */
+/** The one notice of a server, or a dashboard, that does not answer, or of a read that failed. What was read before stays under it. */
 export function Trouble() {
-  const { status, lost, retry } = useBacklog()
+  const { status, lost, retry, old: late } = useBacklog()
   const navigate = useNavigate()
-  if (!lost && !status?.error) return null
+  if (!lost && !status?.error) {
+    if (late.size === 0) return null
+    const [oldest] = [...late.values()].sort()
+    return (
+      <ErrorNotice
+        className="mb-4"
+        impact="partial"
+        title="This is not up to date"
+        message={`The last read failed. Below is the backlog as it was read ${fmtRelative(oldest)}. This page keeps trying.`}
+        actions={<button type="button" onClick={retry}>Try again</button>}
+      />
+    )
+  }
   const old = status?.read_at ? ` Below is the backlog as it was read ${fmtRelative(status.read_at)}.` : ''
   return (
     <ErrorNotice

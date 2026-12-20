@@ -1,0 +1,58 @@
+/** A small backlog of two products behind the page, as the app's backend answers for it. */
+import type { Change, Item, ProductState, Status } from '../src/data'
+import { status } from './page'
+import { server } from './sdk'
+
+export const item = (id: string, change: Partial<Item> = {}): Item => ({
+  id, productId: 'atlas', parentId: null, kind: 'item', title: `Title of ${id}`, summary: `Summary of ${id}.`,
+  horizon: 'week', status: 'open', rank: 1, blockedBy: [], evidence: [{ sourceId: 'src-1', from: 2, to: 2, quote: 'Zoë: we need it.' }], ...change,
+})
+export const change = (seq: number, more: Partial<Change> = {}): Change => ({
+  seq, at: '2026-12-19T12:00:00Z', actor: 'groomer', runId: 'run-1', reason: `Reason ${seq}`, undoes: null, undoneBy: null,
+  ops: [{ op: 'item.create', item: item('it-fast') }], ...more,
+})
+export const atlas: ProductState = {
+  product: { id: 'atlas', name: 'Atlas', vision: 'Find it.' },
+  items: [
+    item('it-epic', { kind: 'epic', horizon: '2027-Q2', title: 'Typeahead' }),
+    item('it-fast', { parentId: 'it-epic', blockedBy: ['pay/it-ledger'] }),
+    item('it-old', { status: 'done', title: 'Finished thing' }),
+  ],
+  plans: { week: { horizon: 'week', goal: 'Start typeahead.', from: '2026-12-01', to: '2026-12-07', evidence: [] }, month: null },
+  sources: [{ id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', addedAt: '2026-12-01T10:00:00Z', lineCount: 3, groomed: false }],
+  changes: [change(1), change(2, { ops: [{ op: 'source.groomed', sourceIds: ['src-1'] }] })],
+}
+const ledger = item('it-ledger', { productId: 'pay', title: 'A ledger', horizon: '2027-Q3' })
+export const pay: ProductState = { ...atlas, product: { id: 'pay', name: 'Payments', vision: '' }, items: [ledger], changes: [] }
+
+/** What the backend would answer now, and what was sent to it. */
+export const world = {} as { now: Status; state: ProductState; sent: [path: string, body: unknown][] }
+const summary = ({ product }: ProductState) => ({ product, weekGoal: 'Start typeahead.', monthGoal: null, openItems: 2, ungroomedSources: 1, lastChangeAt: null })
+
+export function begin(): void {
+  Object.assign(world, { now: status({ products: 2 }), state: atlas, sent: [] })
+  server.answer = async (method, path, body) => {
+    const [, rest] = path.split('/apps/zoom-backlog/api')
+    if (method === 'post') {
+      world.sent.push([rest, body])
+      if (rest === '/products/atlas/sources') {
+        const { title } = body as { title: string }
+        world.state = { ...world.state, sources: [...world.state.sources, { ...world.state.sources[0], id: 'src-2', title }] }
+        world.now = { ...world.now, version: 'v2' }
+      }
+      return { id: 'src-2', seq: 3 }
+    }
+    const full = (one: Item) => ({ ...one, blockedBy: one.blockedBy.map((ref) => (ref.includes('/') ? ref : `${one.productId}/${ref}`)) })
+    const answers: Record<string, unknown> = {
+      '/status': world.now,
+      '/products': [summary(world.state), summary(pay)],
+      '/items': [...world.state.items, ...pay.items].map(full),
+      '/products/atlas': world.state,
+      '/products/pay': pay,
+      '/products/atlas/sources/src-1': { id: 'src-1', kind: 'transcript', title: 'Planning', occurredOn: '2026-12-01', lines: ['Planning', 'Zoë: we need it.', 'Bye.'] },
+    }
+    if (rest !== '/status' && !world.now.online) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"down"}' })
+    if (!(rest in answers)) throw Object.assign(new Error('404'), { status: 404, body: '{"code":"not_found","error":"unknown"}' })
+    return answers[rest]
+  }
+}

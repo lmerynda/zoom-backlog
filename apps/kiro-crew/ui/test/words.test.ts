@@ -1,7 +1,8 @@
 /** The words and groupings the pages are made of. */
 import { expect, test } from 'vitest'
+import { undoRoot, undoReason } from '../../../../src/core/undo.ts'
 import { endingOf } from '../src/AddMaterial'
-import { type Change, type Op, errorText, horizonLabel, horizonOrder, horizonWords, matches, passes, steps, tally, undoable } from '../src/data'
+import { type Change, type Op, errorText, horizonLabel, horizonOrder, horizonWords, inForce, matches, passes, steps, takingBack, tally, undoable } from '../src/data'
 import { mapUrl } from '../src/place'
 
 const change = (seq: number, ops: unknown[], more: Partial<Change> = {}): Change => ({
@@ -48,6 +49,18 @@ test('a search finds every word anywhere, in any case and script', () => {
   expect(matches('ŻÓŁW fast', 'A fast thing', 'for the żółw')).toBe(true)
   expect(matches('fast slow', 'A fast thing')).toBe(false)
   expect(matches('', 'anything')).toBe(true)
+})
+
+test('whether a change holds, and what its button does, agrees with the undo chain of the backlog itself', () => {
+  for (let length = 1; length <= 6; length++) {
+    const chain = Array.from({ length }, (_, n) => change(n + 1, [create('a')], { undoes: n || null, undoneBy: n + 1 < length ? n + 2 : null }))
+    const core = chain as unknown as Parameters<typeof undoRoot>[1]
+    const end = chain.at(-1)!
+    const { depth } = undoRoot(core.at(-1)!, core)
+    expect([inForce(chain[0], chain), takingBack(end, chain)], `${length} long`).toEqual([depth % 2 === 0, depth % 2 ? 'Redo' : 'Undo'])
+    expect(undoReason(core.at(-1)!, core)).toContain(takingBack(end, chain))
+    expect(inForce(end, chain)).toBe(true)
+  }
 })
 
 test.each([

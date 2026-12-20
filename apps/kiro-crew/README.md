@@ -13,10 +13,11 @@ dashboard:
   viewer; "Open the map" leads there.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
   Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
-  `.claude/skills/groom-backlog`). Each product has one grooming chat. The product's page shows while it runs, or waits
-  for an answer. A request names the skill as `$zoom-backlog`, so its text comes along and the agent starts with the
-  backlog. The agent file maps it under `~/.kiro/crew/skills`; with the data home elsewhere, the agent finds the skill
-  first, which takes one more approval.
+  `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
+  product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
+  sent. A chat that holds text not sent yet is opened as it is. A request names the skill as `$zoom-backlog`, so its
+  text comes along and the agent starts with the backlog. The agent file maps it under `~/.kiro/crew/skills`; with the
+  data home elsewhere, the agent finds the skill first, which takes one more approval.
 - **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
   it. A person's own changes never ring.
 - **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it".
@@ -48,8 +49,8 @@ dashboard page ──/apps/zoom-backlog/api/*──▶ gateway proxy (signs HMAC
 
 The backend reads every product anew when it changed, asking every 3 seconds (`backlog.py`). The page asks the backend
 for its status every 4 seconds and reads again only when something changed. When the server stops, the page says so
-once, keeps the last read on screen and says how old it is. The app cannot start the server. When the Stack app is
-installed, the notice links to it.
+once, keeps the last read on screen and says how old it is. It does the same when a single read fails, and makes that
+read again every 4 seconds. The app cannot start the server. When the Stack app is installed, the notice links to it.
 
 | Route | |
 |---|---|
@@ -97,8 +98,9 @@ After changing the page, rebuild `ui/dist` and use the app's **Update** action i
 
 `tests/test_backend.py` starts the real backend from a copy of the app, the way the gateway does, in front of a real
 Zoom Backlog server (`node server/main.ts`) on an empty temporary data folder, and drives it with signed requests; a
-stand-in gateway takes its bell notes. `tests/test_agent.py` checks that the agent is given its skill. `tests/test_grooming.py` checks when a grooming run counts as ended and what is
-said of it. Stdlib only; from the repository root:
+stand-in gateway takes its bell notes. `tests/test_agent.py` checks that the agent is given its skill.
+`tests/test_grooming.py` checks when a grooming run counts as ended and what is said of it. Stdlib only; from the
+repository root:
 
 ```bash
 python -m unittest discover -s apps/kiro-crew/tests

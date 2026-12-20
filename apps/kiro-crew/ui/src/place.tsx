@@ -6,8 +6,8 @@
  *   ?product=<id>&item=<id>       an item, read in a dialog over its product
  *   ?product=<id>&source=<id>     a source, with &line=<from>-<to> marked
  */
-import { createContext, useContext, useLayoutEffect, useRef } from 'react'
-import type { Address, Place } from './address'
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { type Address, type Place, addressOf } from './address'
 import { useBacklog } from './data'
 
 export const PlaceContext = createContext<Address | null>(null)
@@ -38,14 +38,28 @@ export function useDialogWays(): { back: (() => void) | null; close: () => void 
   }
 }
 
-/** Opens a place from a row or a card. Coming back, `Body` puts the focus on that row again. */
-export function useOpenFrom() {
+/** What a row or a card that opens `place` needs. Coming back, `Body` puts the focus on it again. */
+export function useOpener(place: Place) {
   const { open } = usePlace()
   const { read } = useBacklog()
-  return (label: string, place: Place) => {
-    read.set(`row ${visited().key}`, label)
-    open(place)
+  const row = addressOf('', place)
+  return {
+    'data-row': row,
+    onClick: () => {
+      read.set(`row ${visited().key}`, row)
+      open(place)
+    },
   }
+}
+
+/** A state that is the place's own, such as how much of a list is shown: coming back in the history finds it again. */
+export function useKept<T>(name: string, start: T): [T, (value: T) => void] {
+  const { read } = useBacklog()
+  const [value, set] = useState(() => (read.get(`${name} ${visited().key}`) as T | undefined) ?? start)
+  return [value, (next) => {
+    read.set(`${name} ${visited().key}`, next)
+    set(next)
+  }]
 }
 
 /** The scrolling part of a page. Coming back to a place in the history finds it where it was left. */
@@ -57,7 +71,7 @@ export function Body({ children }: { children: React.ReactNode }) {
     const { key } = visited()
     box.scrollTop = (read.get(`scroll ${key}`) as number | undefined) ?? 0
     const row = read.get(`row ${key}`) as string | undefined
-    if (row) box.querySelector<HTMLElement>(`[aria-label="${CSS.escape(row)}"]`)?.focus({ preventScroll: true })
+    if (row) box.querySelector<HTMLElement>(`[data-row="${CSS.escape(row)}"]`)?.focus({ preventScroll: true })
   }, [read])
   return (
     <div

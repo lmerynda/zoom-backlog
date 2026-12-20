@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink, SearchX, Sparkles } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
-import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, plural, steps, useBacklog, useRead } from './data'
+import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
 import { Muted, Open, StatusBadge, day } from './parts'
 import { mapUrl, useDialogWays, usePlace } from './place'
@@ -142,7 +142,7 @@ function ItemHistory({ item, state }: { item: Item; state: ProductState }) {
   return (
     <ul className="list-none p-0 m-0 flex flex-col gap-2">
       {did.reverse().map(({ change, step }, at) => (
-        <li key={at} className={change.undoneBy === null ? '' : 'opacity-60 line-through'}>
+        <li key={at} className={inForce(change, state.changes) ? '' : 'opacity-60 line-through'}>
           <div>{step.text[0].toUpperCase() + step.text.slice(1)} <span className="text-[12px] text-muted" title={fmtDateTime(change.at)}>{fmtRelative(change.at)}, by {change.actor === 'groomer' ? 'the agent' : 'hand'}</span></div>
           <Muted>{change.reason}</Muted>
         </li>

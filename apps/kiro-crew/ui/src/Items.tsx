@@ -1,16 +1,16 @@
 /** The items of every product in one list, to find one by its words, its time or its status. */
 import { Badge, Btn, Card, Select } from '@kirocrew/app-sdk/ui'
-import { useState } from 'react'
 import { type ItemHead, byRank, horizonLabel, horizonOrder, plural } from './data'
-import { openBlockers, useIndex, useProductNames } from './ItemIndex'
+import { nameOf, openBlockers, useIndex, useProductNames } from './ItemIndex'
 import { FilterBar, Muted, NothingFound, Row, Shown, StatusBadge, useItemFilter } from './parts'
+import { useKept } from './place'
 
 const PAGE = 100
 
 export function Items() {
   const { read, index } = useIndex()
   const filter = useItemFilter()
-  const [pages, setPages] = useState(1)
+  const [pages, setPages] = useKept('pages', 1)
   const names = useProductNames()
   const ids = [...names.keys()].sort((a, b) => (names.get(a) as string).localeCompare(names.get(b) as string))
 
@@ -47,7 +47,7 @@ export function Items() {
                       <ul className="list-none p-0 m-0">
                         {shown.filter((item) => item.horizon === horizon).map((item) => (
                           <FoundItem
-                            key={item.id}
+                            key={nameOf(item)}
                             item={item}
                             product={names.get(item.productId) ?? item.productId}
                             waits={openBlockers(index, item).length}
@@ -75,7 +75,7 @@ function FoundItem({ item, product, waits }: { item: ItemHead; product: string; 
   return (
     <Row label={`${item.title}, ${product}`} to={{ product: item.productId, item: item.id }}>
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-text-strong">{item.title}</div>
+        <div className="text-[13px] text-text-strong break-words">{item.title}</div>
         <div className="text-[12px] text-muted truncate">{item.summary}</div>
         <div className="sm:hidden"><Muted>{product}</Muted></div>
       </div>
