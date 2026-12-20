@@ -2,7 +2,7 @@
 import { fmtDate, fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, ContentSkeleton, EmptyState, ErrorNotice, SearchInput, Select } from '@kirocrew/app-sdk/ui'
 import { SearchX } from 'lucide-react'
-import { type Place, addressOf } from './address'
+import { type Place, addressOf, thingAt } from './address'
 import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
 import { useOpener, usePlace } from './place'
 import type { AgentChat } from './chat'
@@ -71,7 +71,7 @@ export function Failed({ title, failure, retry, settings = false, ask, actions, 
       title={title}
       message={failure.text}
       askAgent={ask !== undefined}
-      askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${addressOf(name, Object.fromEntries(params))}`}
+      askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${addressOf(name, thingAt(params))}`}
       onDismiss={onDismiss}
       actions={
         <>
@@ -127,6 +127,25 @@ export function Trouble() {
       settings
       ask="The Zoom Backlog server is not answering. Find out why, and help me get it running again."
       actions={stack && <button type="button" onClick={() => navigate(stack)}>Open Stack</button>}
+    />
+  )
+}
+
+/**
+ * Beside a list that stands without a part: the part never came. One that came before and is old now has the notice
+ * of `Trouble`, and so has a server that is down.
+ */
+export function NotRead({ what, read, ask = true }: { what: string; read: Read<unknown>; ask?: boolean }) {
+  const { status, retry } = useBacklog()
+  if (read.data !== null || !read.error || !status?.online) return null
+  return (
+    <Failed
+      className="my-3"
+      impact="partial"
+      title={`${what} could not be read`}
+      failure={read.error}
+      retry={retry}
+      ask={ask ? `${what} could not be read in Zoom Backlog. Find out why, and help me fix it.` : undefined}
     />
   )
 }

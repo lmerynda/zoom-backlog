@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import BacklogPanel from '../src/Panel'
 import { atlas, begin, change, item, world } from './backlog'
+import { markOf } from '../src/chat'
 import { button, fill, pass, place, press, status, text } from './page'
 import { startAt } from './browser'
 import { server } from './sdk'
@@ -144,4 +145,105 @@ test('a read that fails has its notice, and a way to try again', async () => {
   server.answer = answer
   await press('Retry')
   expect(heading()).toBe('Atlas')
+})
+
+// ── The choice in a chat that is not the app's own ──────────────────────────
+
+const CHAT = 'dashboard:chat-1'
+const KEPT = `zoom-backlog.chat.${CHAT}`
+/** Another window of the same browser writes, and the browser says so here. */
+const elsewhere = (value: string | null) => act(async () => {
+  if (value === null) localStorage.removeItem(KEPT)
+  else localStorage.setItem(KEPT, value)
+  window.dispatchEvent(new StorageEvent('storage', { key: KEPT, newValue: value }))
+})
+/** The agent of a chat grooms Atlas at `at`, as the dashboard hears of it. */
+const grooms = async (run: string, at: string, version: string) => {
+  world.state = { ...world.state, changes: [...world.state.changes, change(world.state.changes.length + 1, { runId: run, at })] }
+  world.now = { ...world.now, version }
+  await pass(4_000)
+}
+
+test('two windows of one chat show the same choice, and lose it together', async () => {
+  await beside(null)
+  await press('Atlas')
+  const atlasPick = localStorage.getItem(KEPT) as string
+  await press('Change')
+  await press('Payments')
+  expect(heading()).toBe('Payments')
+  await elsewhere(atlasPick)
+  expect(heading()).toBe('Atlas')
+  await elsewhere(null)
+  expect(heading()).toBe('What is this chat about?')
+})
+
+test('what the agent of this chat begins after the choice comes to the front; another chat’s work does not', async () => {
+  const mine = markOf(CHAT)
+  await beside(null)
+  await press('Payments')
+  await grooms(`atlas-1${markOf('dashboard:chat-2')}`, '2026-12-19T12:01:00Z', 'v2')
+  expect(heading()).toBe('Payments')
+  await grooms(`atlas-2${mine}`, '2026-12-19T12:02:00Z', 'v3')
+  expect(heading()).toBe('Atlas')
+  // While the same pass goes on, another choice holds.
+  await press('Change')
+  await press('Payments')
+  await grooms(`atlas-2${mine}`, '2026-12-19T12:03:00Z', 'v4')
+  expect(heading()).toBe('Payments')
+  await grooms(`atlas-3${mine}`, '2026-12-19T12:04:00Z', 'v5')
+  expect(heading()).toBe('Atlas')
+})
+
+test('a chat nobody picked for shows what its agent has groomed', async () => {
+  world.state = { ...atlas, changes: [change(1, { runId: `atlas-1${markOf(CHAT)}` })] }
+  await beside(null)
+  expect(heading()).toBe('Atlas')
+})
+
+test('the mark is the one the agent’s command gives its passes', () => {
+  expect(markOf('dashboard:żółw')).toBe('-cd3b642b8')
+  expect(markOf('')).toBe('')
+})
+
+test('a choice that is gone is forgotten; one that could not be read is not', async () => {
+  const { answer } = server
+  await beside(null)
+  await press('Atlas')
+  const refuse = (status: number, body: string) => {
+    server.answer = async (method, path, sent) => {
+      if (path.endsWith('/products/atlas')) throw Object.assign(new Error(String(status)), { status, body })
+      return answer(method, path, sent)
+    }
+  }
+  for (const [status, body, version] of [[502, '{"code":"upstream_error","error":"broken","detail":null}', 'v2'], [404, '<h1>Not Found</h1>', 'v3']] as const) {
+    refuse(status, body)
+    world.now = { ...world.now, version }
+    await pass(4_000)
+    expect(heading(), body).toBe('Atlas')
+  }
+  refuse(404, '{"code":"not_found","error":"This product is not there any more.","detail":"unknown product atlas"}')
+  world.now = { ...world.now, version: 'v4' }
+  await pass(4_000)
+  expect(heading()).toBe('What is this chat about?')
+  expect(text()).toContain('What this tab showed is not in the backlog any more.')
+  expect(localStorage.getItem(KEPT)).toBeNull()
+  await press('Payments')
+  expect(heading()).toBe('Payments')
+})
+
+test('without the items the picker says what it cannot find, and tries again', async () => {
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/items')) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_error","error":"It answers with an error.","detail":"[WinError 10061]"}' })
+    return answer(method, path, body)
+  }
+  await beside(null)
+  await fill('Find a product or an item', 'ledger')
+  expect(text()).toContain('The items could not be read')
+  expect(text()).not.toContain('No product and no item is called')
+  expect(document.querySelector('details')!.open).toBe(false)
+  expect(document.querySelector('details')!.textContent).toContain('[WinError 10061]')
+  server.answer = answer
+  await press('Retry')
+  expect([...document.querySelectorAll('li button')].some((one) => one.textContent!.includes('A ledger'))).toBe(true)
 })

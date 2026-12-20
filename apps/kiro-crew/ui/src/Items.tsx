@@ -2,7 +2,7 @@
 import { Badge, Btn, Card, Select } from '@kirocrew/app-sdk/ui'
 import { type ItemHead, byRank, horizonLabel, horizonOrder, plural } from './data'
 import { nameOf, openBlockers, useIndex, useProductNames } from './ItemIndex'
-import { FilterBar, Muted, NothingFound, Row, Shown, StatusBadge, useItemFilter } from './parts'
+import { FilterBar, Muted, NotRead, NothingFound, Row, Shown, StatusBadge, useItemFilter } from './parts'
 import { useKept } from './place'
 
 const PAGE = 100
@@ -11,7 +11,7 @@ export function Items() {
   const { read, index } = useIndex()
   const filter = useItemFilter()
   const [pages, setPages] = useKept('pages', 1)
-  const names = useProductNames()
+  const { read: named, names } = useProductNames()
   const ids = [...names.keys()].sort((a, b) => (names.get(a) as string).localeCompare(names.get(b) as string))
 
   return (
@@ -37,6 +37,7 @@ export function Items() {
                 />
               </div>
             </FilterBar>
+            <NotRead what="The names of the products" read={named} />
             {found.length === 0 ? <NothingFound filter={filter} /> : (
               <>
                 <p className="text-[12px] text-muted m-0 mb-3" role="status">{plural(found.length, 'item')}</p>

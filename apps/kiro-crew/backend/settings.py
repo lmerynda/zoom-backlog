@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from backlog import ApiError
 from stored import set_aside
 
+CONFIG = "config.json"
 KEPT_REQUESTS = 200
 _writing = threading.Lock()
 
@@ -40,19 +41,31 @@ def parse_backlog_url(value: object) -> str:
 
 
 def saved_url(data_dir: Path) -> str | None:
-    """The server's address; None when none was saved, or the file holds none that can be used."""
-    path = data_dir / "config.json"
+    """The server's address; None when none was saved, or the file holds none that can be used: it is set aside then."""
+    try:
+        return read_url(data_dir)
+    except Damaged as error:
+        set_aside(data_dir / CONFIG, error.__cause__)
+        return None
+
+
+class Damaged(Exception):
+    """The setting is there and cannot be used."""
+
+
+def read_url(data_dir: Path) -> str | None:
+    """As ``saved_url``, and leaves the file as it is."""
+    path = data_dir / CONFIG
     if not path.is_file():
         return None
     try:
         return parse_backlog_url(json.loads(path.read_text(encoding="utf-8"))["backlog_url"])
     except (ValueError, KeyError, TypeError, ApiError) as error:
-        set_aside(path, error)
-        return None
+        raise Damaged from error
 
 
 def save_url(data_dir: Path, url: str) -> None:
-    _write(data_dir / "config.json", {"backlog_url": url})
+    _write(data_dir / CONFIG, {"backlog_url": url})
 
 
 def requests(data_dir: Path) -> dict[str, str]:

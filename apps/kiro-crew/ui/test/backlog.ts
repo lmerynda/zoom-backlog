@@ -28,7 +28,7 @@ export const pay: ProductState = { ...atlas, product: { id: 'pay', name: 'Paymen
 
 /** What the backend would answer now, and what was sent to it. */
 export const world = {} as { now: Status; state: ProductState; sent: [path: string, body: unknown][]; empty: boolean; made: ProductState | null }
-const summary = ({ product }: ProductState) => ({ product, weekGoal: 'Start typeahead.', monthGoal: null, openItems: 2, ungroomedSources: 1, lastChangeAt: null })
+const summary = ({ product, changes }: ProductState) => ({ product, weekGoal: 'Start typeahead.', monthGoal: null, openItems: 2, ungroomedSources: 1, lastChangeAt: changes.at(-1)?.at ?? null })
 
 export function begin(): void {
   Object.assign(world, { now: status({ products: 2 }), state: atlas, sent: [], empty: false, made: null })

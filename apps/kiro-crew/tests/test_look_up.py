@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -65,9 +67,10 @@ class LookUpTest(unittest.TestCase):
         (self.app / "data").mkdir(exist_ok=True)
         (self.app / "data" / name).write_text(json.dumps(content), encoding="utf-8")
 
-    def ask(self, *words: str, refused: bool = False) -> str:
+    def ask(self, *words: str, refused: bool = False, chat: str = "") -> str:
         command = [sys.executable, "-I", "-B", str(self.app / "skills" / "zoom-backlog" / "scripts" / "backlog.py"), *words]
-        done = subprocess.run(command, cwd=self.folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        env = {name: value for name, value in os.environ.items() if name != "KIROCREW_SESSION_KEY"} | ({"KIROCREW_SESSION_KEY": chat} if chat else {})
+        done = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual((done.returncode, done.stderr), (1 if refused else 0, ""), done.stdout)
         return done.stdout
 
@@ -105,9 +108,9 @@ class LookUpTest(unittest.TestCase):
     def test_a_name_finds_its_product_and_a_doubt_is_asked_about(self) -> None:
         self.assertIn("# Price alerts (product id", self.ask("price ALERTS"))
         self.assertIn("# Price alerts (product id", self.ask("alerts"))
-        self.assertIn("More than one product fits “price”. These fit: Price board", self.ask("price", refused=True))
-        self.assertIn("There is no product called “żółw”. The products: Price board", self.ask("żółw", refused=True))
-        self.assertIn("Price board has no item it-none.", self.ask(f"{PAGE}?product={self.board}&item=it-none", refused=True))
+        self.assertIn("More than one product fits. These fit: Price board", self.ask("price", refused=True))
+        self.assertIn("There is no product of that name. The products: Price board", self.ask("żółw", refused=True))
+        self.assertIn("Price board has no such item.", self.ask(f"{PAGE}?product={self.board}&item=it-none", refused=True))
 
     def test_words_are_found_in_items_and_in_meetings(self) -> None:
         said = self.ask("--find", "FEED live")
@@ -175,6 +178,58 @@ class LookUpTest(unittest.TestCase):
                 said = self.ask(link)
                 self.assertIn(self.backlog.url, said)
                 self.assertNotIn(secret, said)
+
+
+    def test_a_source_a_link_names_is_read(self) -> None:
+        said = self.ask(f"{PAGE}?product={self.board}&source={self.review}&line=1-1")
+        self.assertIn("1| Maja: the feed is live.\n2| Ola: then ship.", said)
+        self.assertIn("# How it is done", said)
+
+    def test_a_pass_has_an_id_that_names_its_chat(self) -> None:
+        link, run = f"{PAGE}?product={self.board}", r"The runId of a grooming pass that you begin now: (\S+)"
+        marked = re.search(run, self.ask(link, chat="dashboard:żółw"))[1]
+        self.assertRegex(marked, rf"^{self.board}-\d{{8}}-\d{{4}}-cd3b642b8$")  # as markOf in ui/src/chat.ts has it
+        self.assertRegex(re.search(run, self.ask(link))[1], rf"^{self.board}-\d{{8}}-\d{{4}}$")
+
+    def test_every_form_of_the_link_is_read_and_says_where_from(self) -> None:
+        rest = f"/apps/zoom-backlog?product={self.board}"
+        for link in (rest, f"C:/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?product={self.board}"):
+            with self.subTest(link):
+                said = self.ask(link)
+                self.assertEqual(said.splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")
+                self.assertIn("# Price board", said)
+
+    def test_what_is_no_link_of_the_page_is_refused_in_a_sentence_that_repeats_nothing(self) -> None:
+        secret = "token=DEMO_1"
+        ids = (
+            "?product=", "?product=a&product=b", "?item=it-feed01", f"?product={self.board}&item=", "?product=%00", "?product=--help", "?product=" + "x" * 30_000,
+            f"?product={secret}", f"?product={self.board}&source=../x", f"?product={self.board}&item=it-a&item=it-b",
+        )
+        for link in (
+            *(f"{PAGE}{one}" for one in ids), f"http://x.example/nonsense/apps/zoom-backlog?{secret}", f"nonsense/apps/zoom-backlog?{secret}", f"/apps/zoom-backlog/{secret}",
+            f"/apps/other?{secret}", f"http://x.example:{secret}/apps/zoom-backlog", f"http://[{secret}/apps/zoom-backlog", f"//x.example/apps/zoom-backlog?{secret}", f"ftp://x.example/apps/zoom-backlog?{secret}",
+        ):
+            with self.subTest(link[:90]):
+                said = self.ask(link, refused=True)
+                self.assertEqual(len(said.splitlines()), 1, said)
+                self.assertIn("Ask the person for the link", said)
+                self.assertNotIn("DEMO_1", said)
+
+    def test_words_it_does_not_know_are_refused_without_repeating_them(self) -> None:
+        for words in (("--password=DEMO_1",), (PAGE, "--token", "DEMO_1"), (PAGE, "DEMO_1"), ("Price board", "--source", "x", "--from", "DEMO_1"), ("Price board", "--source", "token=DEMO_1"), ("DEMO_1",), ("Price board", "--items", "DEMO_1"), (PAGE, "--server", "DEMO_1")):
+            with self.subTest(words):
+                self.assertNotIn("DEMO_1", self.ask(*words, refused=True))
+        self.assertNotIn("DEMO_1", self.ask("--find", "DEMO_1"))
+
+    def test_it_changes_no_file_of_the_app(self) -> None:
+        config = self.app / "data" / "config.json"
+        for content in (b'{"backlog_url": ""}', b"{bad", b"\xff\xfe"):
+            with self.subTest(content):
+                config.write_bytes(content)
+                before = sorted(path.name for path in config.parent.iterdir())
+                said = self.ask(PAGE, refused=True)
+                self.assertIn("The app's settings cannot be read. Tell the person to save the server's address again", said)
+                self.assertEqual((config.read_bytes(), sorted(path.name for path in config.parent.iterdir())), (content, before))
 
 
 if __name__ == "__main__":

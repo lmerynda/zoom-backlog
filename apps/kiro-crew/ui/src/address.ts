@@ -16,6 +16,22 @@ export function addressOf(app: string, place: Place): string {
   return `/apps/${app}${text ? `?${text}` : ''}`
 }
 
+const VIEWS = ['items', 'map', 'settings']
+const ID = /^[a-z0-9][a-z0-9-]{0,199}$/
+
+/**
+ * What a request for the agent names: the view, and the thing open in it. What a person looked for, the filters and
+ * whatever else stands in the address are not the agent's to read.
+ */
+export function thingAt(params: URLSearchParams): Place {
+  const view = params.get('view') ?? ''
+  const ids = ['product', 'item', 'source'].flatMap((name) => {
+    const id = params.get(name) ?? ''
+    return ID.test(id) ? [[name, id]] : []
+  })
+  return { view: VIEWS.includes(view) ? view : null, ...Object.fromEntries(ids) }
+}
+
 // One event for every way an address changes: the host's router, replaceState, Back and Forward.
 const subscribe = (changed: () => void) => {
   const { navigation } = window as unknown as { navigation: EventTarget }

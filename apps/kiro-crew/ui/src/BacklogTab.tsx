@@ -3,12 +3,12 @@ import { Badge, Card } from '@kirocrew/app-sdk/ui'
 import { Layers } from 'lucide-react'
 import { type Horizon, type Item, type Plan, type ProductState, byRank, horizonLabel, horizonOrder, horizonWords, plural, today } from './data'
 import { type Index, openBlockers, useIndex } from './ItemIndex'
-import { FilterBar, Muted, NothingFound, Row, StatusBadge, day, useItemFilter } from './parts'
+import { FilterBar, Muted, NotRead, NothingFound, Row, StatusBadge, day, useItemFilter } from './parts'
 import { usePlace } from './place'
 
 export function BacklogTab({ state }: { state: ProductState }) {
   const { items, plans } = state
-  const { index } = useIndex()
+  const { read, index } = useIndex()
   const filter = useItemFilter()
   const found = items.filter(filter.keep)
   const horizons = horizonOrder(items.map((item) => item.horizon))
@@ -18,6 +18,7 @@ export function BacklogTab({ state }: { state: ProductState }) {
   return (
     <>
       <FilterBar filter={filter} horizons={horizons} />
+      <NotRead what="What waits for what" read={read} />
       {found.length === 0 && filter.filtered ? <NothingFound filter={filter} /> : shown.map((horizon) => (
         <Stretch
           key={horizon}

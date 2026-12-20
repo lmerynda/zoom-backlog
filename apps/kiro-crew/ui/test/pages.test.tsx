@@ -849,3 +849,60 @@ test('a late answer about the server does not overrule a later one', async () =>
   await act(async () => slow.reject(new TypeError('Failed to fetch')))
   expect(text()).not.toContain('The dashboard is not answering')
 })
+
+// ── What a request for the agent names ──────────────────────────────────────
+
+const broken = (path: string) => {
+  const { answer } = server
+  server.answer = async (method, asked, body) => {
+    if (asked.endsWith(path)) throw Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_error","error":"It answers with an error.","detail":"password=DEMO_3"}' })
+    return answer(method, asked, body)
+  }
+}
+const SECRET = 'q=token%3DDEMO_1&api_key=DEMO_2'
+test.each([
+  [`?view=items&${SECRET}&horizon=week`, '/items', '?view=items'],
+  [`?product=atlas&${SECRET}&tab=changes`, '/products/atlas', '?product=atlas'],
+  [`?product=atlas&source=src-1&line=2-2&${SECRET}`, '/products/atlas/sources/src-1', '?product=atlas&source=src-1'],
+  ['?view=DEMO_1&item=token%3DDEMO_2', '/products', ''],
+])('a request about a failure names the view and the thing, and nothing else of the address: %s', async (address, path, named) => {
+  broken(path)
+  await at(`/apps/zoom-backlog${address}`)
+  await press('Ask the agent to fix it')
+  expect(chats.handed).toHaveLength(1)
+  expect(chats.handed[0]!.split('\n').at(-1)).toBe(`${window.location.origin}/apps/zoom-backlog${named}`)
+  expect(chats.handed[0]).not.toMatch(/DEMO/)
+})
+
+test('a chat opened from an address full of other things gets only the thing', async () => {
+  await at(`/apps/zoom-backlog?product=atlas&item=it-fast&${SECRET}`)
+  await press('Ask the agent about it')
+  expect(JSON.stringify(chats.opened)).not.toMatch(/DEMO/)
+})
+
+// ── A list without a part ───────────────────────────────────────────────────
+
+test.each([
+  ['?product=atlas', '/items', 'What waits for what could not be read', 'Title of it-fast'],
+  ['?product=atlas&item=it-fast', '/items', 'What waits for what could not be read', 'Summary of it-fast.'],
+  ['?view=items', '/products', 'The names of the products could not be read', 'Title of it-fast'],
+])('what came is shown, and the part that did not is named: %s', async (address, path, missing, shown) => {
+  const { answer } = server
+  broken(path)
+  await at(`/apps/zoom-backlog${address}`)
+  expect(text()).toContain(missing)
+  expect(text()).toContain(shown)
+  expect([...document.querySelectorAll('details')].every((one) => !one.open && one.textContent!.includes('DEMO_3'))).toBe(true)
+  server.answer = answer
+  await press('Retry')
+  expect(text()).not.toContain(missing)
+})
+
+test('a dialog that cannot list the products says so', async () => {
+  await at('/apps/zoom-backlog?view=items')
+  endPage()
+  broken('/products')
+  await at('/apps/zoom-backlog?view=items')
+  await press('Add material')
+  expect(text()).toContain('The products could not be read')
+})

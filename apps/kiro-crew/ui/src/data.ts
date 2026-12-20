@@ -154,7 +154,7 @@ export function useRead<T>(path: string): Read<T> {
       },
       (reason) => {
         if (!current) return
-        const missing = (reason as { status?: number }).status === 404
+        const missing = isGone(reason)
         setError({ key, missing, ...failureOf(reason) })
         if (missing) return
         setOld(key, (read.get(key) as Kept | undefined)?.at ?? null)
@@ -201,6 +201,16 @@ export function failureOf(reason: unknown): Failure {
   }
 }
 const STRANGE = 'The dashboard did not pass this on to Zoom Backlog. Try again in a moment.'
+
+/** Whether the server said that there is no such thing; a page of another program, or the dashboard's own 404, does not say that. */
+function isGone(reason: unknown): boolean {
+  const { status, body } = reason as { status?: number; body?: string }
+  try {
+    return status === 404 && (JSON.parse(body as string) as { code?: string }).code === 'not_found'
+  } catch {
+    return false
+  }
+}
 
 /** Whether a call failed because the server, or the dashboard itself, could not be reached: it says nothing of what was sent. */
 export function isUnreachable(error: unknown): boolean {

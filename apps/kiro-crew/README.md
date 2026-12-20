@@ -12,7 +12,8 @@ dashboard:
   "Open on the map" on an item lead to their place on it; "Open this product" and "Open this item" lead back.
 - **Beside a chat**: a tab in the chat's side panel shows what the chat is about, as it changes: a product's goals, its
   week, the material that waits and the agent's latest steps, or where an item stands and whose words it came from. A
-  chat opened here knows its product or item; in any other the person picks it once, and that chat remembers it.
+  chat opened here knows its product or item; in any other the person picks it once, and that chat remembers it. A product its agent starts to groom later comes to
+  the front.
 - **What a person does here**: starts a product, adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
   a change or undoes the undo, and hands the grooming to the agent.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
@@ -56,7 +57,10 @@ offers the map in a browser tab when that machine can reach the server. The fram
 goes into on the map is a step of the page, a selection changes the step one is in, and another theme draws the map anew.
 
 The tab (`Panel.tsx`, a bundle of its own in `dist/panel.mjs`) reads the product or item off the key of the app's own
-chats (`thingOf` in `chat.ts`). What a person picks for another chat is kept in the browser under that chat's key. It asks
+chats (`thingOf` in `chat.ts`). What a person picks for another chat is kept in the browser under that chat's key, for
+every window of that chat, and forgotten once the server says it is gone. A pass of that chat's own agent is known by the
+end of its `runId`, a sum of the chat's key that the agent's command puts there (`markOf` in `chat.ts`, `chat_mark` in
+`backlog.py`): one begun after the pick replaces it. The tab asks
 the backend for changes like the page does, and stops while it is hidden.
 
 ## How it fits together
@@ -121,8 +125,11 @@ command reads the address from the app's `data` folder (`backend/settings.py`). 
 written, so before a chat opens with one, the page has its server noted in `data/requests.json`, by the place in the link.
 When the page follows another server by then, the command reads nothing and has the agent ask which one is meant.
 
-The command prints the material word for word, because evidence quotes it exactly. Of a link it repeats only the place: a
-token or a password in a pasted address is not printed.
+The command only reads: a `config.json` it cannot use stays as it is. It takes the page's link in full, short, or as the
+path Git Bash makes of it, does not compare the host name (the dashboard may be open under another one), and says first
+that it read this computer's data. It prints the material word for word, because evidence quotes it exactly, but of what
+it was asked it repeats only the ids of things. A request for the agent names the view and the thing that is open
+(`thingAt` in `address.ts`), never a search, a filter or anything else in the address.
 
 ## Install
 

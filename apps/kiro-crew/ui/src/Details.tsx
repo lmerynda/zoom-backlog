@@ -7,7 +7,7 @@ import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
 import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
-import { ChatFailed, Failed, Muted, Open, StatusBadge, day } from './parts'
+import { ChatFailed, Failed, Muted, NotRead, Open, StatusBadge, day } from './parts'
 import { useDialogWays, usePlace } from './place'
 
 const KIND_WORDS = { transcript: 'Transcript', notes: 'Notes', document: 'Document' }
@@ -88,7 +88,7 @@ const ItemText = ({ item, state }: { item: Item; state: ProductState }) => (
 /** Where an item stands: when, how far, what it waits for and holds up. */
 export function ItemFacts({ item, state }: { item: Item; state: ProductState }) {
   const { open } = usePlace()
-  const { index } = useIndex()
+  const { read, index } = useIndex()
   const epic = state.items.find((one) => one.id === item.parentId)
   const parts = state.items.filter((one) => one.parentId === item.id).sort(byRank)
   const waitsFor = blockers(index, item)
@@ -102,6 +102,7 @@ export function ItemFacts({ item, state }: { item: Item; state: ProductState }) 
         {epic && <span className="text-muted">Part of <Open onClick={() => open({ product: epic.productId, item: epic.id })}>{epic.title}</Open></span>}
       </div>
       <p className="text-sm m-0 mt-3 whitespace-pre-wrap">{item.summary || <span className="text-muted">No summary.</span>}</p>
+      <NotRead what="What waits for what" read={read} />
       {waitsFor.length > 0 && <Part title="Waits for"><ItemLinks items={waitsFor} here={item.productId} /></Part>}
       {holdsUp.length > 0 && <Part title="Holds up"><ItemLinks items={holdsUp} here={item.productId} /></Part>}
       {item.kind === 'epic' && <Part title={plural(parts.length, 'item')}><ItemLinks items={parts} here={item.productId} /></Part>}
@@ -118,7 +119,7 @@ export const Quotes = ({ item, state }: { item: Item; state: ProductState }) => 
 
 function ItemLinks({ items, here }: { items: ItemHead[]; here: string }) {
   const { open } = usePlace()
-  const names = useProductNames()
+  const { names } = useProductNames()
   return (
     <ul className="list-none p-0 m-0 flex flex-col gap-1">
       {items.map((item) => (

@@ -77,7 +77,7 @@ export function NewProduct({ server, onClose }: { server: string; onClose: () =>
             <Input id={`${ids}vision`} className="flex-none" value={vision} onChange={(event) => put({ vision: event.target.value })} placeholder="People find a shipment by typing what they know." />
             <Muted>One sentence. The agent weighs new material against it.</Muted>
           </div>
-          {failed && <Failed className="" title="It was not created" failure={failed} ask={`The product “${name.trim()}” could not be created in Zoom Backlog. Find out why. The text is kept there, under New product.`} />}
+          {failed && <Failed className="" title="It was not created" failure={failed} ask="A new product could not be created in Zoom Backlog. Find out why. Its text is kept there, under New product." />}
         </fieldset>
       </form>
     </Modal>

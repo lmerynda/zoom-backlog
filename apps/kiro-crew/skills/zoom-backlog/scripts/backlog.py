@@ -1,12 +1,13 @@
 """Everything an agent needs to begin, from the link in a request: one command, and nothing to look up.
 
-    backlog.py <link>            what a link to the Zoom Backlog page is about: an item, a product, or every product
+    backlog.py <link>            what a link to the Zoom Backlog page is about: an item, a source, a product, or every product
     backlog.py "Atlas Search"    the same by a product's name or id
     backlog.py                   every product: goals, this week's items, what is held up, what waits for grooming
     backlog.py --find "words"    the items, and the lines of the meetings, that hold all these words
 
-It prints the server's address, where the product stands, its last decisions, its new material, the link to end with and
-the rules of the work (the rest of SKILL.md). It only reads. Two more ways in, for one product:
+It prints the server's address, where the product stands, its last decisions, its new material, the id and the link of a
+grooming pass, and the rules of the work (the rest of SKILL.md). It only reads, on this computer: a link may name the
+dashboard in any way it is opened. Of what it was asked it repeats nothing but the ids of things. Two more ways in, for one product:
 
     backlog.py <product> --source <id> --from <line>    a source's lines from there on; a long one is cut, and says how to go on
     backlog.py <product> --items <id> <id>              these items whole, as the API has them, such as for an update's `before`
@@ -18,8 +19,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,9 +31,10 @@ APP = SKILL.parents[1]
 sys.path.insert(0, str(APP / "backend"))
 
 from backlog import STRANGER, ApiError, BacklogServer  # noqa: E402
-from settings import requests, saved_url  # noqa: E402
+from settings import Damaged, parse_backlog_url, read_url, requests  # noqa: E402
 
 PAGE = "/apps/zoom-backlog"
+ID = re.compile(r"[a-z0-9][a-z0-9-]{0,199}")
 ROOM = 28_000  # characters of one answer; a shell tool cuts longer ones off in the middle
 DECISIONS = 20
 HORIZONS = {"week": "This week", "month": "This month", "later": "Later"}
@@ -40,10 +44,16 @@ class Stop(Exception):
     """Why there is nothing to print, and what to do about it."""
 
 
+class Words(argparse.ArgumentParser):
+    def error(self, message: str) -> None:  # `message` holds the words themselves, which may be anything
+        print("The command does not know these words. It takes a link, or a product's name in quotes; --help lists the rest.")
+        self.exit(1)
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    parser = Words(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("about", nargs="?", default="", help="a link to the page, or a product's name or id")
     parser.add_argument("--find", metavar="WORDS")
     parser.add_argument("--source", metavar="ID")
@@ -57,40 +67,75 @@ def main() -> int:
         print(stop)
         return 1
     except ApiError as error:
-        print(f"The Zoom Backlog server did not give an answer. {error.message}\nDetail: {error.detail}\nTell the person this, and stop.")
+        print(f"The Zoom Backlog server did not give an answer. {error.message}{f'{chr(10)}Detail: {error.detail}' if error.detail else ''}\nTell the person this, and stop.")
         return 1
     except (KeyError, TypeError) as error:
         print(f"{STRANGER}\nDetail: {type(error).__name__}: {error}\nTell the person this, and stop.")
+        return 1
+    except Exception as error:  # an agent can do nothing with a traceback, and it may hold what was asked
+        print(f"The command could not finish ({type(error).__name__}). Tell the person this, and stop.")
         return 1
     return 0
 
 
 def answer(asked: argparse.Namespace) -> str:
-    link = urlsplit(asked.about)
-    is_link = link.path.rstrip("/").endswith(PAGE)
-    origin = f"{link.scheme}://{link.netloc.rpartition('@')[2]}" if is_link and link.netloc else ""
-    query = parse_qs(link.query) if is_link else {}
-    place = {name: query[name][0] for name in ("product", "item") if name in query}
-    server = BacklogServer(the_server(asked.server, "&".join(f"{name}={value}" for name, value in place.items())))
+    link = read_link(asked.about)
+    origin, place = link or ("", {})
+    server = BacklogServer(the_server(asked.server, "&".join(f"{name}={place[name]}" for name in ("product", "item") if name in place)))
     if asked.find:
         return find(server, asked.find)
-    wanted = place.get("product") if is_link else asked.about.strip()
+    wanted = place.get("product") if link else asked.about.strip()
     if not wanted or wanted.lower() == "all":
-        return with_rules(overview(server, origin))
+        return with_rules(server, overview(server, origin))
     product = pick(server.get(), wanted)
     if asked.source:
+        if not ID.fullmatch(asked.source):
+            raise Stop("That is not the id of a source. The ids stand in what this command prints for the product.")
         return numbered(server.get(product, "sources", asked.source), asked.start, ROOM, product)
     state = server.get(product)
     if asked.items:
         return "\n".join(json.dumps(whole(state, one), ensure_ascii=False) for one in asked.items)
     if "item" in place:
-        return with_rules(item_page(server, state, place["item"], origin))
+        return with_rules(server, item_page(server, state, place["item"], origin))
+    if "source" in place:
+        text = numbered(server.get(product, "sources", place["source"]), 1, ROOM // 2, product)
+        return with_rules(server, "\n".join([*head(server, state, origin), "", "# The source of the link", text]))
     return product_page(server, state, origin)
+
+
+def read_link(about: str) -> tuple[str, dict[str, str]] | None:
+    """The origin of a link to the page ('' for a short one) and the things it names; None for words that are no link."""
+    if not ("://" in about or about.startswith("/") or "/apps/" in about or re.match(r"[A-Za-z]:[\\/]", about)):
+        return None
+    try:
+        link = urlsplit(about)
+        link.port  # noqa: B018 - raises for one that is no number
+        asked = parse_qs(link.query, keep_blank_values=True)
+    except ValueError:
+        raise Stop(NO_LINK) from None
+    path, full = link.path, link.scheme in ("http", "https") and bool(link.netloc)
+    if len(link.scheme) == 1 and not link.netloc:  # Git Bash makes a path of Windows of the short link: C:/Program Files/Git/apps/…
+        path = re.sub(r"^/.*(?=/apps/)", "", path)
+    elif not full and (link.scheme or link.netloc):
+        raise Stop(NO_LINK)
+    if path.rstrip("/") != PAGE:
+        raise Stop(NO_LINK)
+    place = {name: asked[name] for name in ("product", "item", "source") if name in asked}
+    if any(len(ids) > 1 or not ID.fullmatch(ids[0]) for ids in place.values()) or (place and "product" not in place):
+        raise Stop("This link names no product, item or source the way the page does: an id is missing, there twice or not an id. Ask the person for the link again.")
+    origin = f"{link.scheme}://{link.netloc.rpartition('@')[2]}" if full else ""
+    return origin, {name: ids[0] for name, ids in place.items()}
+
+
+NO_LINK = f"This is not a link to the Zoom Backlog page ({PAGE}). Ask the person for the link, or run the command with the product's name."
 
 
 def the_server(said: str | None, place: str) -> str:
     """The address in use, unless the request was made while the page showed another server."""
-    now = saved_url(APP / "data")
+    try:
+        now = read_url(APP / "data")
+    except Damaged:
+        raise Stop(f"The app's settings cannot be read. Tell the person to save the server's address again, [here]({PAGE}?view=settings), and stop.") from None
     if now is None:
         raise Stop(f"No Zoom Backlog server is set. Tell the person to write its address in the app's settings, [here]({PAGE}?view=settings), and stop.")
     made_for = requests(APP / "data").get(place, now)
@@ -98,7 +143,10 @@ def the_server(said: str | None, place: str) -> str:
         raise Stop(
             f"This request was made while the page showed the server {made_for}. The page now follows {now}, which has a backlog of its own. "
             f"Nothing was read. Ask the person which one is meant, then run the command again with --server and that address.")
-    return said or now
+    try:
+        return parse_backlog_url(said) if said else now
+    except ApiError as error:
+        raise Stop(error.message) from None
 
 
 def pick(summaries: list[dict], wanted: str) -> str:
@@ -113,7 +161,7 @@ def pick(summaries: list[dict], wanted: str) -> str:
         if len(found) == 1:
             return found[0]["id"]
     names = ", ".join(f"{one['name']} ({one['id']})" for one in (found or products)) or "none"
-    raise Stop(f"{'More than one product fits' if found else 'There is no product called'} “{wanted}”. {'These fit' if found else 'The products'}: {names}. Ask the person which one is meant.")
+    raise Stop(f"{'More than one product fits' if found else 'There is no product of that name'}. {'These fit' if found else 'The products'}: {names}. Ask the person which one is meant.")
 
 
 def holds(text: str, words: str) -> bool:
@@ -135,7 +183,7 @@ def overview(server: BacklogServer, origin: str) -> str:
             out.append(f"Waits for grooming: {len(fresh)} new, " + "; ".join(f"{one['title']} ({one['lineCount']} lines)" for one in fresh))
         for item in sorted((one for one in state["items"] if one["status"] == "open" and one["horizon"] == "week" and one["kind"] == "item"), key=rank):
             out.append(f"- this week: {item['title']} [{item['id']}]{waits(item, product['id'], items)}")
-    out += ["", "To groom or change one of them, run this command with its name first.", f"End with a link to what your answer is about, such as {origin}{PAGE}"]
+    out += ["", "To groom or change one of them, run this command with its name first: it gives the id of the pass too.", f"End with a link to what your answer is about, such as {origin}{PAGE}"]
     return "\n".join(out)
 
 
@@ -165,7 +213,7 @@ def product_page(server: BacklogServer, state: dict, origin: str) -> str:
     product = state["product"]
     known = with_others(server, state)
     for brief in (0, 1, 2):  # a large product: first the far items lose their summaries, then all of them
-        top = with_rules("\n".join([*head(server, state, origin), *item_lines(state, known, brief), "", *decisions(state)]))
+        top = with_rules(server, "\n".join([*head(server, state, origin), *item_lines(state, known, brief), "", *decisions(state)]))
         if len(top) <= ROOM * 3 // 4:
             break
     fresh = [source for source in state["sources"] if not source["groomed"]]
@@ -185,8 +233,18 @@ def head(server: BacklogServer, state: dict, origin: str) -> list[str]:
         f"# {product['name']} (product id {product['id']})", product["vision"],
         f"Server ($BASE below): {server.base}", f"Today: {today()}", *goals(state),
         f"The plans as the API has them: {json.dumps(state['plans'], ensure_ascii=False)}",
+        f"The runId of a grooming pass that you begin now: {product['id']}-{datetime.now():%Y%m%d-%H%M}{chat_mark()}",
         f"End with this link: {link} — after a grooming pass with &tab=changes&pass=<runId> added.",
     ]
+
+
+def chat_mark() -> str:
+    """The end of a pass's id that says which chat made it, for the tab beside that chat (``markOf`` in ui/src/chat.ts)."""
+    chat = os.environ.get("KIROCREW_SESSION_KEY", "")
+    total = 0x811C9DC5  # FNV-1a
+    for byte in chat.encode("utf-8"):
+        total = (total ^ byte) * 0x01000193 & 0xFFFFFFFF
+    return f"-c{total:08x}" if chat else ""
 
 
 def with_others(server: BacklogServer, state: dict) -> dict[str, dict]:
@@ -250,7 +308,7 @@ def whole(state: dict, wanted: str) -> dict:
     for item in state["items"]:
         if item["id"] == wanted:
             return item
-    raise Stop(f"{state['product']['name']} has no item {wanted}. Tell the person, and stop.")
+    raise Stop(f"{state['product']['name']} has no such item. Tell the person, and stop.")
 
 
 def item_page(server: BacklogServer, state: dict, wanted: str, origin: str) -> str:
@@ -294,7 +352,7 @@ def item_page(server: BacklogServer, state: dict, wanted: str, origin: str) -> s
 
 
 def find(server: BacklogServer, words: str) -> str:
-    out, room = [f"# Where “{words}” is in the backlog", f"Link an item as [words]({PAGE}?product=<product>&item=<item>), a line as [words]({PAGE}?product=<product>&source=<source>&line=<line>-<line>)."], ROOM
+    out, room = ["# Where these words are in the backlog", f"Link an item as [words]({PAGE}?product=<product>&item=<item>), a line as [words]({PAGE}?product=<product>&source=<source>&line=<line>-<line>)."], ROOM
     for entry in server.get():
         state = server.get(entry["product"]["id"])
         found = [f"- item {one['id']}: {one['title']} — {one['summary']} " + " ".join(f"({quote['sourceId']}, line {quote['from']}: “{quote['quote']}”)" for quote in one["evidence"])
@@ -311,10 +369,10 @@ def find(server: BacklogServer, words: str) -> str:
 # ── The rules ───────────────────────────────────────────────────────────────
 
 
-def with_rules(text: str) -> str:
-    """The text, then the part of SKILL.md that says how the work is done. How to run this command is behind the agent by now."""
+def with_rules(server: BacklogServer, text: str) -> str:
+    """Where it was read and the text, then the part of SKILL.md that says how the work is done. How to run this command is behind the agent by now."""
     rules = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    return f"{text}\n\n# How it is done\n\n{rules[rules.index('## Calling the API'):].strip()}"
+    return f"Read on this computer, from the server this computer's dashboard follows ({server.base}).\n{text}\n\n# How it is done\n\n{rules[rules.index('## Calling the API'):].strip()}"
 
 
 def today() -> str:

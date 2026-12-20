@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import { readCaptions } from '../../../../src/core/sources.ts'
 import { API, type ProductSummary, failureOf, isUnreachable, plural, today, useBacklog, useRead } from './data'
 import { ACCEPT, type Keep, begun, chooseFile, discard, keepBefore, moveTo, save, setOwn, setProduct, setText, textFile, useDraft, useRefused, valuesOf } from './material'
-import { Failed, Label, Muted } from './parts'
+import { Failed, Label, Muted, NotRead } from './parts'
 import { usePlace } from './place'
 
 const KINDS = [
@@ -24,7 +24,8 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
   const notify = useNotify()
   const { open } = usePlace()
   const { status, lost, retry } = useBacklog()
-  const products = useRead<ProductSummary[]>('/products').data ?? []
+  const read = useRead<ProductSummary[]>('/products')
+  const products = read.data ?? []
   const key = given ?? ''
   const draft = useDraft(key, server)
   const elsewhere = draft.server !== server
@@ -112,6 +113,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
               onChange={(chosen) => setProduct(key, chosen)}
               aria-label="Product"
             />
+            <NotRead what="The products" read={read} ask={false} />
           </div>
         )}
         <div className="flex flex-col gap-1.5">
@@ -175,7 +177,7 @@ export function AddMaterial({ product: given, server, onClose }: { product: stri
             <SegmentedControl segments={KINDS} value={values.kind} onChange={(kind) => setOwn(key, { kind })} ariaLabel="What it is" collapse={false} layoutId="material-kind" />
           </div>
         </div>
-        {error && <Failed className="" title="It was not added" failure={error} ask={`“${title}” could not be added to Zoom Backlog. Find out why. The text is kept there, under Add material.`} />}
+        {error && <Failed className="" title="It was not added" failure={error} ask="New material could not be added to Zoom Backlog. Find out why. Its text is kept there, under Add material." />}
       </fieldset>
     </Modal>
   )

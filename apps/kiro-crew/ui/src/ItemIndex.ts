@@ -11,9 +11,10 @@ export function useIndex(): { read: Read<ItemHead[]>; index: Index } {
   return { read, index }
 }
 
-export function useProductNames(): Map<string, string> {
-  const { data } = useRead<ProductSummary[]>('/products')
-  return useMemo(() => new Map((data ?? []).map(({ product }) => [product.id, product.name])), [data])
+export function useProductNames(): { read: Read<ProductSummary[]>; names: Map<string, string> } {
+  const read = useRead<ProductSummary[]>('/products')
+  const names = useMemo(() => new Map((read.data ?? []).map(({ product }) => [product.id, product.name])), [read.data])
+  return { read, names }
 }
 
 const known = (index: Index, names: string[]) => names.flatMap((name) => index.get(name) ?? [])

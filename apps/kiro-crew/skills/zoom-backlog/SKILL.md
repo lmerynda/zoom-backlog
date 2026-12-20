@@ -26,7 +26,7 @@ One command turns the link in a request into everything you need. Run it first a
 
 It is in `scripts` beside this file; when the data home is elsewhere, take its path from there. It prints the server's
 address (`$BASE` below), where the product or item stands, the last decisions, the new material, the link to end with and
-the rest of this file. It only reads.
+the rest of this file. It only reads, and only on this computer.
 
 | Instead of `"<link>"` | Prints |
 |---|---|
@@ -118,8 +118,10 @@ today, one after another):
      only when the material says one thing waits for another.
 3. **Plans.** Rewrite the week and month goals whenever their contents changed or their window has passed: one or two
    sentences naming the outcome. Windows: week = today to today+6; month = today to today+29.
-4. **Write.** One change per decision, so the user can undo each on its own, all with the same `runId`: the product, the date
-   and time, such as `atlas-search-20261219-1405`, new for every pass. The bell tells the user about a pass by it.
+4. **Write.** One change per decision, so the user can undo each on its own, all with the same `runId`: the one the
+   command printed for this product, whole, such as `atlas-search-20261219-1405-c1f00d2e4`. Run the command again for
+   another pass, because each needs a new one. The bell tells the user about a pass by it, and the tab beside this chat
+   shows the product you are working on by it.
 5. **Close.** When every new source is handled, one change `{"op": "source.groomed", "sourceIds": [...]}` with reason
    "groomed". A source with nothing actionable is still marked groomed. This is the last change of every pass, after the
    goals: it is what tells the user that the pass has ended. With no new source, name the sources you went by.

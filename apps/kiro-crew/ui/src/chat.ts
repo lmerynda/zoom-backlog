@@ -81,6 +81,17 @@ export function thingOf(slotKey: string): Thing | null {
   return item ? { product: home, item } : null
 }
 
+/**
+ * The end of the id of every grooming pass that the agent of this chat makes: its command gives the agent such an id
+ * (`chat_mark` in backlog.py, the same sum), and the tab beside the chat knows the pass by it. '' for a chat without a name.
+ */
+export function markOf(sessionKey: string): string {
+  if (!sessionKey) return ''
+  let sum = 0x811c9dc5 // FNV-1a
+  for (const byte of new TextEncoder().encode(sessionKey)) sum = Math.imul(sum ^ byte, 0x01000193) >>> 0
+  return `-c${sum.toString(16).padStart(8, '0')}`
+}
+
 const EVERYTHING = 'ask-products'
 export const groomKey = (product: string) => `groom-${product}`
 
