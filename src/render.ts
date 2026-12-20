@@ -6,12 +6,13 @@
 // containers, cards under a few pixels are dots, and an edge ends at the deepest ancestor that is drawn.
 // The backlog's own moments: a card a change touched lights its edge, then keeps a small marker till you look at it; products and
 // epics carry a progress bar of their finished work. Pooled sprites, lenses and trace marks are not carried over.
-import { BitmapFont, BitmapText, Container, Graphics, Rectangle, Sprite, Texture, type Application } from 'pixi.js'
+import { BitmapFont, BitmapText, Cache, Container, Graphics, Rectangle, Sprite, Texture, type AbstractBitmapFont, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
 import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, COLUMN_FILLS, findPlace, pannedPlace, type PannedKinds, type Rect } from './zoom/logic.ts'
+import { kernings } from './kerning.ts'
 import { drawGlyph, GLYPHS, isSymbol, type Glyph } from './glyphs.ts'
 import type { Evidence, Horizon, ProductId, Quarter } from './core/types.ts'
 import { horizonName, isQuarter } from './core/horizon.ts'
@@ -427,7 +428,11 @@ export class Renderer {
         chars: [['a', 'z'], ['A', 'Z'], ['0', '9'], ['¡', 'ÿ'], ['Ā', 'ž'], ' .,:;!?-_/\\()[]{}&+#@\'"…·×|<>=*%$~`^‘’“”–—›'],
         resolution: 2,
         padding: 4,
+        skipKerning: true, // kerning.ts
       })
+      const font = Cache.get<AbstractBitmapFont<unknown>>(`${BITMAP[face]}-bitmap`)
+      this.measureCtx.font = faceFont(face, font.baseMeasurementFontSize)
+      for (const [ch, after] of kernings(Object.keys(font.chars), text => this.measureCtx.measureText(text).width)) font.chars[ch].kerning = after
     }
     const frame = new Rectangle(0, 0, 64, 64)
     for (const name of GLYPHS) this.glyphTex.set(name, app.renderer.generateTexture({ target: drawGlyph(name), frame, resolution: 2, antialias: true }))
