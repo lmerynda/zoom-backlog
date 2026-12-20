@@ -5,7 +5,7 @@
  */
 #opens { position: absolute; inset: 0; z-index: 6; display: flex; color: var(--text); }
 #opens.cover { position: fixed; inset: auto 0 0 0; z-index: 44; }
-.opens-veil { position: absolute; inset: 0; background: rgba(6, 9, 15, 0.93); backdrop-filter: blur(6px); animation: opens-fade 240ms ease-out both; }
+.opens-veil { position: absolute; inset: 0; background: color-mix(in srgb, var(--stage) 93%, transparent); backdrop-filter: blur(6px); animation: opens-fade 240ms ease-out both; }
 .opens-sheet { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .opens-scroll { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 28px; scrollbar-width: thin; }
 .opens-canvas { position: relative; max-width: 1040px; margin: 0 auto; }
@@ -23,18 +23,18 @@
 .opens-tally svg { width: 15px; height: 15px; }
 
 .opens-tier { display: grid; justify-items: center; gap: 10px; width: 100%; animation: opens-rise 360ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 80ms); }
-.opens-tier-label { position: relative; z-index: 1; padding: 4px 10px; border-radius: 999px; background: #0a0f18; font: 600 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.opens-tier-label { position: relative; z-index: 1; padding: 4px 10px; border-radius: 999px; background: var(--stage); font: 600 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
 .opens-tier.t1 .opens-tier-label { color: var(--done); }
 .opens-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; width: 100%; }
 
 .opens-card { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 236px; display: grid; gap: 5px; align-content: start; padding: 11px 13px 12px;
-  background: var(--solid); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4); transition: border-color 160ms, box-shadow 160ms, opacity 200ms, transform 160ms; }
-.opens-card:hover { transform: translateY(-1px); border-color: rgba(150, 170, 200, 0.45); }
+  background: var(--solid); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px color-mix(in srgb, var(--shade) 40%, transparent); transition: border-color 160ms, box-shadow 160ms, opacity 200ms, transform 160ms; }
+.opens-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--tint) 45%, transparent); }
 .opens-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .opens-card.ready { border-color: color-mix(in srgb, var(--done) 52%, transparent); }
 .opens-card.locked { border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
 .opens-card.far { width: 212px; padding: 9px 12px 10px; }
-.opens-card.picked { border-color: var(--title); box-shadow: 0 0 0 1px var(--title), 0 14px 34px rgba(0, 0, 0, 0.5); }
+.opens-card.picked { border-color: var(--title); box-shadow: 0 0 0 1px var(--title), 0 14px 34px color-mix(in srgb, var(--shade) 50%, transparent); }
 #opens.picking .opens-card:not(.on-path), #opens.picking .opens-focal:not(.on-path) { opacity: 0.38; }
 .opens-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .opens-team { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--dim); }
@@ -56,12 +56,12 @@
 .opens-tick circle { fill: none; stroke: currentColor; stroke-width: 1.6; }
 .opens-tick path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .opens-tick.filled circle { fill: currentColor; }
-.opens-tick.filled path { stroke: var(--act-ink); }
+.opens-tick.filled path { stroke: var(--stage); }
 .opens-lock rect { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .opens-lock path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 
 .opens-focal { position: relative; box-sizing: border-box; width: min(500px, 100%); display: grid; gap: 7px; padding: 14px 16px 15px; background: var(--raised);
-  border: 1.5px solid rgba(238, 243, 250, 0.55); border-radius: 15px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); animation: opens-rise 340ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 40ms); transition: opacity 200ms, border-color 300ms; }
+  border: 1.5px solid color-mix(in srgb, var(--title) 55%, transparent); border-radius: 15px; box-shadow: 0 18px 48px color-mix(in srgb, var(--shade) 55%, transparent); animation: opens-rise 340ms ease-out both; animation-delay: calc(var(--i, 0) * 90ms + 40ms); transition: opacity 200ms, border-color 300ms; }
 .opens-focal-title { color: var(--title); font-size: 21px; line-height: 1.22; font-weight: 650; }
 .opens-focal .opens-fate { color: var(--text); font-size: 13px; }
 .opens-focal .quote.said { margin-top: 2px; }
@@ -76,7 +76,7 @@
 #opens:not(.still) .opens-route { animation: opens-fade 500ms ease-out both; animation-delay: 300ms; }
 
 .opens-foot { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px 22px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
-  background: var(--solid); border-top: 1px solid rgba(150, 170, 200, 0.24); box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.35); }
+  background: var(--solid); border-top: 1px solid color-mix(in srgb, var(--tint) 24%, transparent); box-shadow: 0 -16px 40px color-mix(in srgb, var(--shade) 35%, transparent); }
 .opens-verdict { margin: 0; color: var(--title); font-size: 14.5px; line-height: 1.45; max-width: 74ch; text-wrap: pretty; }
 .opens-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
 .opens-actions button { white-space: nowrap; }
@@ -111,7 +111,7 @@
 @keyframes opens-fade { from { opacity: 0; } }
 @keyframes opens-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes opens-fill { 0% { transform: scale(1); } 45% { transform: scale(1.45); } 100% { transform: scale(1); } }
-@keyframes opens-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 60%, transparent), 0 10px 28px rgba(0, 0, 0, 0.4); } 100% { box-shadow: 0 0 0 14px transparent, 0 10px 28px rgba(0, 0, 0, 0.4); } }
+@keyframes opens-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 60%, transparent), 0 10px 28px color-mix(in srgb, var(--shade) 40%, transparent); } 100% { box-shadow: 0 0 0 14px transparent, 0 10px 28px color-mix(in srgb, var(--shade) 40%, transparent); } }
 
 /* A phone: one column, words over routes; the foot stacks its verdict over its actions. */
 @media (max-width: 699px) {
@@ -151,7 +151,7 @@
   .opens-content > .opens-verdict { justify-self: stretch; max-width: 60ch; margin: 0 auto; padding: 12px 2px 0; border-top: 1px solid var(--line); color: var(--text); font-size: 13.5px; }
   .opens-foot { justify-content: flex-end; }
   .opens-reason { box-sizing: border-box; width: 100%; max-width: 640px; display: grid; gap: 10px; padding: 11px 13px 12px; border-radius: 12px;
-    background: var(--raised); border: 1px solid rgba(238, 243, 250, 0.4); animation: opens-rise 220ms ease-out both; }
+    background: var(--raised); border: 1px solid color-mix(in srgb, var(--title) 40%, transparent); animation: opens-rise 220ms ease-out both; }
   .opens-reason .opens-actions { justify-content: flex-start; max-width: none; }
   /* The card right above names the item and its team: under it the reason starts with why, its name kept for a reader. */
   .opens-reason .opens-why-top { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

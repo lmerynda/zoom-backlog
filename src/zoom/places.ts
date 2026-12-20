@@ -1,5 +1,6 @@
 // Adapted from zoom-in-architecture's spike/src/places.ts (MIT): Back/Forward in the browser's history, the address holding words. Changed: only at/in are words.
 import { same, type View } from './logic.ts'
+import type { Visit } from './visit.ts'
 import type { Lit } from '../ui/dom.ts'
 import type { Reading } from '../ui/anchor.ts'
 import type { Aggregate } from '../brief.ts'
@@ -140,21 +141,14 @@ export class Places {
   private words: (v: View) => PlaceWords
   private viewportW: () => number
   private path: (here: string | null) => PlacePath
+  private visit: Visit
 
   /** `path`: the place a card id (null the portfolio) names, as the cards holding it now (PlacePath). */
-  constructor(words: (v: View) => PlaceWords, viewportW: () => number, path: (here: string | null) => PlacePath) {
-    this.words = words; this.viewportW = viewportW; this.path = path
-    const s = history.state as Entry | null
-    this.top = Math.max(this.k, s?.top ?? 0)
-    this.trail = [...(s?.trail ?? [])]
-    this.floors = [...(s?.floors ?? [])]
-    this.arrive = s?.arrive
-    this.downs = [...(s?.downs ?? [])]
-    this.steps = [...(s?.steps ?? [])]
-    this.inquiry = s?.inquiry
-    this.came = s?.came
-    addEventListener('popstate', e => {
-      const s = e.state as Entry | null
+  constructor(visit: Visit, words: (v: View) => PlaceWords, viewportW: () => number, path: (here: string | null) => PlacePath) {
+    this.visit = visit; this.words = words; this.viewportW = viewportW; this.path = path
+    this.begin()
+    visit.onMove(state => {
+      const s = state as Entry | null
       if (!s || typeof s.z !== 'number') return
       this.top = Math.max(this.top, s.top ?? s.k)
       // This session's trail is the newer; an entry from before a reload fills what it has not seen.
@@ -178,25 +172,46 @@ export class Places {
     })
   }
 
+  /** The visit as its current entry has it: at the start, and again when the page around the map goes to a place this visit never was at. */
+  begin() {
+    const s = this.visit.state as Entry | null
+    this.at = this.k
+    this.top = Math.max(this.k, s?.top ?? 0)
+    this.trail = [...(s?.trail ?? [])]
+    this.floors = [...(s?.floors ?? [])]
+    this.arrive = s?.arrive
+    this.downs = [...(s?.downs ?? [])]
+    this.steps = [...(s?.steps ?? [])]
+    this.inquiry = s?.inquiry
+    this.came = s?.came
+    this.dropAtRest = false
+    this.kept = []
+    this.pending = null
+    this.ahead = []
+    this.going = false
+    this.routes = []
+    this.fresh = null
+  }
+
   /** The entry this session last stood on: popstate names it, as the entry left, after the browser has moved. */
-  private at = this.k
+  private at = 0
   /** What was up on each entry as this session last left it, by Back or Forward, ours or the browser's. */
   private kept: (Inquiry | undefined)[] = []
 
-  private get k() { return (history.state as Entry | null)?.k ?? 0 }
+  private get k() { return (this.visit.state as Entry | null)?.k ?? 0 }
 
   /** Each entry's place, for Back (backTarget). */
-  private trail: (PlacePath | undefined)[]
+  private trail: (PlacePath | undefined)[] = []
   /** How deep each entry climbed above where it was arrived at, for Back (backTarget). */
-  private floors: (number | undefined)[]
+  private floors: (number | undefined)[] = []
   /** How deep the current entry was arrived at: written by its first rest where a record did not say. */
   private arrive: number | undefined
   /** The views a step up left in the current entry, the last on top: Forward goes down again to them. */
-  private downs: Down[]
+  private downs: Down[] = []
   /** A minimap drag let go, its place named by its first rest: that rest drops the visits at or below it (record). */
   private dropAtRest = false
   /** Which entries an investigation step arrived at, for Back (backTarget). */
-  private steps: (boolean | undefined)[]
+  private steps: (boolean | undefined)[] = []
   /** What the current entry was investigating when a step left it (put back by Back), and the investigation a step to it left. */
   private inquiry: Inquiry | undefined
   private came: Inquiry | undefined
@@ -229,8 +244,8 @@ export class Places {
     if (!this.inquire) return
     this.inquiry = this.inquire()
     this.kept[this.k] = this.inquiry
-    const s = history.state as Entry | null
-    if (s) history.replaceState({ ...s, inquiry: this.inquiry }, '', (location.pathname ?? '') + location.search + (this.inquiry.cite ?? ''))
+    const s = this.visit.state as Entry | null
+    if (s) this.visit.replace({ ...s, inquiry: this.inquiry }, this.visit.search, this.inquiry.cite ?? '')
   }
 
   /** Which entries a route's opening added (opened): its own Exit leaves them as Back does. */
@@ -259,7 +274,7 @@ export class Places {
     if (!this.routes[k] || !this.steps[k] || k === 0 || this.downs.length) return false
     this.ahead.push(k)
     this.going = true
-    history.go(-1)
+    this.visit.go(-1)
     return true
   }
 
@@ -274,6 +289,8 @@ export class Places {
   /** What Back is named for: the investigation a step to this entry left, null where Back is no such return. */
   get backName(): string | null { return this.steps[this.k] && this.came?.name ? this.came.name : null }
 
+  private url(v: View) { return placeUrl(this.visit.search, this.words(v)) }
+
   /** The current entry becomes this view, without adding one; a place above where the entry was arrived at is a climb. */
   update(v: View) {
     this.moved(v)
@@ -285,11 +302,11 @@ export class Places {
       this.dropAtRest = false
     } else if (d < this.arrive) this.floors[k] = Math.min(this.floors[k] ?? Infinity, d)
     // A citation the reader shows (#cite=…) stays in the address while the view under it settles.
-    history.replaceState(this.entry(v, k, this.downs, this.arrive), '', placeUrl(location.search, this.words(v)) + location.hash)
+    this.visit.replace(this.entry(v, k, this.downs, this.arrive), this.url(v), this.visit.hash)
   }
 
   /** Whether the address says view v's words, as update writes them. */
-  says(v: View): boolean { return placeUrl(location.search, this.words(v)) === location.search }
+  says(v: View): boolean { return this.url(v) === this.visit.search }
 
   /** Where the current entry started, while nothing has moved since: leaving it again adds nothing. */
   private fresh: View | null = null
@@ -328,14 +345,14 @@ export class Places {
     this.ahead = []
     // The entry left keeps what a step left it investigating (its reader's line in its address too); left by travel, it
     // is a place again, and Back to it puts back no route or reader the view went on from.
-    history.replaceState(this.entry(from, k, [], left, { inquiry: inquiry ?? undefined, came: this.came }), '', placeUrl(location.search, this.words(from)) + (inquiry?.cite ?? ''))
+    this.visit.replace(this.entry(from, k, [], left, { inquiry: inquiry ?? undefined, came: this.came }), this.url(from), inquiry?.cite ?? '')
     this.kept[k] = inquiry ?? undefined
     this.kept.length = k + 1
     this.routes.length = k + 1
     this.at = k + 1
     this.inquiry = undefined
     this.came = inquiry ?? undefined
-    history.pushState(this.entry(to, k + 1, [], this.arrive), '', placeUrl(location.search, this.words(to)))
+    this.visit.push(this.entry(to, k + 1, [], this.arrive), this.url(to))
     this.fresh = to === from ? from : null
   }
 
@@ -352,7 +369,7 @@ export class Places {
     this.keep()
     this.ahead.push(this.k)
     this.going = true
-    history.go(j - this.k)
+    this.visit.go(j - this.k)
     return true
   }
 
@@ -376,7 +393,7 @@ export class Places {
     if (j === k) return
     this.keep()
     this.going = true
-    history.go(j - k)
+    this.visit.go(j - k)
   }
 
   /** The furthest entry of this visit: going Back leaves it ahead, a new place cuts it to the new one. */

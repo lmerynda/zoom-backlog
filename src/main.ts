@@ -4,6 +4,7 @@ import { api, ApiError } from './api.ts'
 import { buildBacklog, type DeskArea, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
+import { see } from './palette.ts'
 import { fontsReady } from './fonts.ts'
 import { Camera, TOUCH, touchRest, wholeCardPan, type Page, type PageKind } from './zoom/camera.ts'
 import { CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_NAME_PX, COLUMN_NAME_UNITS, GUTTER, headerShare, layoutJobs, openScale, placeWorld, portfolioGrid, PRODUCT_FILL, readShape, type LocalLayout, type PortfolioGrid, type ReadShape, type World } from './zoom/layout.ts'
@@ -13,6 +14,8 @@ import { nextSlot } from './core/portfolio.ts'
 import { Minimap, minimapDrop, minimapPlace } from './zoom/minimap.ts'
 import { anchorOnMap, arrowedPlace, heldOver, arrowTarget, clickedPlace, inGutter, landmarkPan, coverPan, coverShare, fillPan, ceilingCard, ceilingPx, CHIP_ROOM, clearAreas, COLUMN_READ_PX, diveView, fitZoom, holdScroll, INNER_PX, INSIDE_PX, keepOver, LEAF_OPEN_PX, leafWidth, NOTCH, leftAligned, neighbour, pannedPlace, portfolioZoom, PRODUCT_INNER_PX, READ_PX, readingOrder, restRung, revealView, same, selectionStays, shortColumnZoom, spanZoom, underBand, wheeledIn, wheelFactor, type Dir, type Rect, type Rung, type Slot, type Stage, type View } from './zoom/logic.ts'
 import { Places, placeWords, PORTFOLIO } from './zoom/places.ts'
+import { browserVisit, HostedVisit, queryOf, type Visit } from './zoom/visit.ts'
+import { meetHost, type Act, type Host } from './embed.ts'
 import { cardsTouched, renderLog, rowOf, type LogEntry } from './ui/changes.ts'
 import { LiveMarks, quietCards } from './ui/livemark.ts'
 import { PassWatch, type Run } from './ui/passlive.ts'
@@ -141,6 +144,9 @@ class App implements Ctx {
   private app!: Application
   private minimap!: Minimap
   private places!: Places
+  /** The page the map is a part of (embed.ts), or null; and where its history is kept: that page's address, or the browser's. */
+  private host: Host | null = null
+  private visit: Visit = browserVisit
   private search!: SearchBox
   private dirty = true
   private lastSeq = new Map<ProductId, number>()
@@ -194,6 +200,8 @@ class App implements Ctx {
 
   async start() {
     const canvas = $<HTMLCanvasElement>('canvas')
+    this.host = await meetHost()
+    if (this.host) this.joinPage(this.host)
     this.app = new Application()
     await this.app.init({ canvas, width: this.stageEl.clientWidth, height: this.stageEl.clientHeight, antialias: true, resolution: devicePixelRatio, autoDensity: true, backgroundColor: COLORS.stage })
     this.app.ticker.stop()
@@ -251,7 +259,7 @@ class App implements Ctx {
     this.cam.maxFlightMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700
     this.renderer.still = this.cam.maxFlightMs <= 0
     // A selection on the portfolio says the portfolio is the place: `?at=p:harbor` alone would open Harbor itself.
-    this.places = new Places(v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w, here => {
+    this.places = new Places(this.visit, v => ({ at: v.selected, in: v.here ?? (v.selected ? PORTFOLIO : null) }), () => this.cam.w, here => {
       const i = here ? this.backlog.tree.byId.get(here) : 0
       return i == null ? here! : this.chain(i).slice(1).map(c => this.backlog.data[c].id).join('/')
     })
@@ -306,7 +314,7 @@ class App implements Ctx {
       openSource: (pid, sid) => void this.openSource(pid, sid),
       sample: () => void this.sample(true),
     })
-    const link = placeWords(location.search)
+    const link = placeWords(this.visit.search)
     this.teach = new Teacher($('welcome'), !!(link.at || link.in))
     this.comparing = new CompareView(this.stageEl, {
       states: () => this.model.states,
@@ -437,11 +445,11 @@ class App implements Ctx {
     document.addEventListener('pointerdown', () => this.quietCeiling(), true)
     await this.loadAll(true)
     // A citation's link (#cite=…): the place and item its ?in and ?at name, and the reader open at its line.
-    const cite = readCite(location.hash)
-    if (cite && this.backlog.states.has(cite.productId)) void this.openReader(cite.productId, { sourceId: cite.sourceId, from: cite.from, to: cite.to, quote: '' })
+    const cite = readCite(this.visit.hash)
+    if (cite) this.readAddress()
     // A phone opens on its front door (ui/front.ts): Plan on a first visit, else the pane last used; a citation reads first,
     // and a link to a place (?in, ?at) opens on the map at it.
-    else if (matchMedia(PHONE).matches && this.model.products.length && !placeWords(location.search).in && !placeWords(location.search).at) setPane(frontPane())
+    else if (matchMedia(PHONE).matches && this.model.products.length && !link.in && !link.at) setPane(frontPane())
     onPane(p => { if (matchMedia(PHONE).matches && (p === 'plan' || p === 'map')) keepFront(p) })
     this.live()
     let last = performance.now(), drawn = ''
@@ -501,6 +509,37 @@ class App implements Ctx {
     requestAnimationFrame(frame)
   }
 
+  /** The map is a part of a page: the page's address names its places, and the page's bar does what the viewer's would. */
+  private joinPage(host: Host) {
+    const visit = new HostedVisit(host, queryOf(location.search, `#cite=${new URLSearchParams(location.search).get('cite') ?? ''}`))
+    this.visit = visit
+    // A place this visit was never at (a link on the page, a step from before a reload): opened as a link is.
+    visit.onNew = () => {
+      this.places.begin()
+      putAway(this.inq)
+      if (pane() !== 'map') setPane('map')
+      this.fromAddress()
+      this.readAddress()
+      this.refreshPanels()
+      this.dirty = true
+    }
+    const acts: Record<Act, (arg: string) => void> = {
+      search: () => this.openSearch(),
+      help: () => $('btn-help').click(),
+      crumb: id => { const i = this.backlog.tree.byId.get(id); if (i != null) this.crumb(i) },
+    }
+    host.onOrder = o => {
+      if (o.zoom === 'go') { if (this.world) visit.arrived(o.query) }
+      else if (o.zoom === 'do') acts[o.act](o.arg)
+    }
+  }
+
+  /** The reader opens at the line the address names, if it names one. */
+  private readAddress() {
+    const cite = readCite(this.visit.hash)
+    if (cite && this.backlog.states.has(cite.productId)) void this.openReader(cite.productId, { sourceId: cite.sourceId, from: cite.from, to: cite.to, quote: '' })
+  }
+
   // ----- data -----
 
   /** Reads the product list and every product's state, then lays the tree out. */
@@ -510,7 +549,7 @@ class App implements Ctx {
     const map = new Map<ProductId, ProductState>()
     states.forEach(st => { map.set(st.product.id, st); this.lastSeq.set(st.product.id, st.changes.at(-1)?.seq ?? 0) })
     const products = list.map(s => s.product)
-    if (first) { const w = placeWords(location.search); for (const id of [w.at, w.in]) { const pid = id ? doneOwner(map, id) : null; if (pid) this.history.add(pid) } }
+    if (first) { const w = placeWords(this.visit.search); for (const id of [w.at, w.in]) { const pid = id ? doneOwner(map, id) : null; if (pid) this.history.add(pid) } }
     // The sample (sample.ts) is laid out after the products, in the next free place, while it is shown in this browser.
     if (sampleShown() && !map.has(SAMPLE_ID)) { const st = sampleState(nextSlot(products), today()); map.set(SAMPLE_ID, st); products.push(st.product) }
     this.model = buildBacklog(products, map, today(), null, null, 'folded', false, this.history)
@@ -1227,7 +1266,10 @@ class App implements Ctx {
         this.light(lineLit(productId, title, line, refs, true))
         this.step(ref.node, inquiry)
       },
-      linkOf: (from, to) => `${location.origin}${location.pathname}${location.search}${citeHash(productId, { sourceId, from, to })}`,
+      linkOf: (from, to) => {
+        const { search } = this.visit, hash = citeHash(productId, { sourceId, from, to })
+        return this.host ? `${this.host.link}&${queryOf(search, hash)}` : `${location.origin}${location.pathname}${search}${hash}`
+      },
       returnTo: this.renderer.selected > 0 ? this.renderer.data[this.renderer.selected].title : this.where().length > 1 ? this.renderer.data[this.where().at(-1)!].title : null,
       forward: (name => (name ? { name, go: () => this.places.forward() } : null))(this.places.forwardName),
       inspect,
@@ -1258,7 +1300,7 @@ class App implements Ctx {
   private citeAddress(productId: ProductId, sourceId: string, from: number | null, to = from) {
     const hash = from != null ? citeHash(productId, { sourceId, from, to: to ?? from }) : ''
     this.readerCite = hash
-    if (location.hash !== hash) history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
+    if (this.visit.hash !== hash) this.visit.replace(this.visit.state, this.visit.search, hash)
   }
 
   /** The line the reader shows, as its #cite=… ('' with none). */
@@ -1272,7 +1314,7 @@ class App implements Ctx {
     this.readerCite = ''
     this.readerOpened = ''
     this.readerOf = null
-    if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+    if (this.visit.hash) this.visit.replace(this.visit.state, this.visit.search, '')
     // What a line lit while it was read goes with the reader, unless it was opened on the map.
     if (litNow() && !litNow()!.pinned) this.light(null)
     this.reader.hidden = true
@@ -1869,8 +1911,8 @@ class App implements Ctx {
       row.classList.add('fresh')
       window.setTimeout(() => row.classList.remove('fresh'), ROW_GLOW_MS - (now - t))
       if (!motion) continue
-      const lit = { boxShadow: 'inset 2px 0 0 rgba(238,243,250,0.9)', backgroundColor: 'rgba(238,243,250,0.07)' }
-      const glow = row.animate([lit, { ...lit, offset: 0.4 }, { boxShadow: 'inset 2px 0 0 rgba(238,243,250,0)', backgroundColor: 'rgba(238,243,250,0)' }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
+      const lit = { boxShadow: `inset 2px 0 0 ${see(COLORS.title, 0.9)}`, backgroundColor: see(COLORS.title, 0.07) }
+      const glow = row.animate([lit, { ...lit, offset: 0.4 }, { boxShadow: `inset 2px 0 0 ${see(COLORS.title, 0)}`, backgroundColor: see(COLORS.title, 0) }], { duration: ROW_GLOW_MS, easing: 'ease-in' })
       glow.currentTime = now - t
     }
   }
@@ -1933,6 +1975,11 @@ class App implements Ctx {
     const here = this.where().at(-1) ?? 0, t = r.tree
     showPeers(here > 0 && t.nodes[here].cell && (r.selected <= 0 || r.selected === here) ? t.children[t.parent[here]].map(c => ({ tone: r.data[c].tone, name: r.data[c].title, here: c === here })) : [])
     if (this.cam.settled) this.refreshBar()
+    const on = r.selected > 0 ? r.data[r.selected] : r.data[here]
+    this.host?.state({
+      crumbs: this.where().map((i, k) => ({ id: r.data[i].id, title: k ? r.data[i].title : 'Portfolio' })),
+      product: this.productHere(), item: on.itemId ?? null,
+    })
     this.below.show(this.belowNow())
     if (this.cam.settled) {
       const ov = this.where().length === 1 ? this.overviewView() : null, on = !!ov && this.viewAt(ov)
@@ -1974,12 +2021,14 @@ class App implements Ctx {
   /**
    * A crumb clicked: the Portfolio's goes home; an ancestor's steps up to it in place, as Escape and Fit do (Places.climbed),
    * so Back climbs on above it, never down again into the place left (from Persist, the Harbor Notes crumb, then Back:
-   * Persist), and Forward comes down to it again; the place's own frames it again.
+   * Persist), and Forward comes down to it again; the place's own frames it again. In a page it is a step, as every place
+   * a person opens there is: the page's Back returns to the place left.
    */
   private crumb(i: number) {
-    if (i === 0) { this.home(); return }
     const here = this.where(), k = here.indexOf(i), up = k >= 0 && k < here.length - 1
-    if (up) this.places.climbed(this.view())
+    if (up && this.host) this.places.record(this.view())
+    else if (up && i > 0) this.places.climbed(this.view())
+    if (i === 0) { this.home(!this.host); return }
     this.fly(this.backlog.data[i].id, false, !up)
   }
 
@@ -2523,7 +2572,7 @@ class App implements Ctx {
    */
   private fromAddress() {
     this.renderer.anchor = null
-    const w = placeWords(location.search)
+    const w = placeWords(this.visit.search)
     const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
     const named = node(w.at)
     // The portfolio as the place: fitted to everything, the product holding the `at` card selected (the portfolio draws
@@ -3750,6 +3799,12 @@ class App implements Ctx {
     setTimeout(() => focusFirstQuote(this.details), 0)
   }
 
+  /** The map did not start (its server went away while it loaded): the page around it says so. On its own it is an error of the page. */
+  failed(reason: unknown) {
+    this.host?.failed(String(reason))
+    throw reason
+  }
+
   private openSearch() { this.search.open() }
 
   /**
@@ -3926,7 +3981,7 @@ class App implements Ctx {
 }
 
 const app = new App()
-void app.start()
+app.start().catch(reason => app.failed(reason))
 
 // A small read-only window for the browser test: where the view is and where cards stand on screen.
 Object.assign(window, {

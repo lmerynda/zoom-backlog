@@ -81,14 +81,14 @@ describe('every stylesheet speaks the one palette', () => {
   it('keeps none of the old palette\'s violet, slate or night', () => {
     // #c4b5fd violet, #94a3b8 slate, the old stage and bar: the cartography palette's lilac, steel and midnight replace them
     const old = /196,\s*181,\s*253|#c4b5fd|148,\s*163,\s*184|#94a3b8|\b4,\s*6,\s*12\b|11,\s*16,\s*25|#22d3ee|#a78bfa|#fff\b|#ffffff\b/i
-    expect(sheets.filter(f => old.test(readFileSync(join(root, f), 'utf8').replace(/--focus: #ffffff;/, '')))).toEqual([])
+    expect(sheets.filter(f => old.test(readFileSync(join(root, f), 'utf8').replace(/--(focus|act-hover): #ffffff;/g, '')))).toEqual([])
   })
 
   it('marks a live change in the change colour, never in a horizon\'s', () => {
     const replay = readFileSync(join(root, 'src', 'ui', 'replay.css'), 'utf8')
     expect(replay).toMatch(/\.wordmark span \{[^}]*var\(--fresh\)/)
     expect(replay).not.toMatch(/\.wordmark span \{[^}]*var\(--week\)/)
-    expect(replay.match(/@keyframes word-land \{[^}]*\}/)![0]).toContain('238, 243, 250')
+    expect(replay.match(/@keyframes word-land \{[^}]*\}/)![0]).toContain('var(--title)')
   })
 
   it('reads the panels the slices added', () => {

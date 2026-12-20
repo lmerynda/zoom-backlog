@@ -1,0 +1,6 @@
+/* The map as a part of another app's page (src/embed.ts): that page has the bar's controls and Back, and its faces and
+   lines are the page's. The colours come as custom properties. */
+:root[data-embed] :is(#bar, #modebar > #btn-back, #modebar > #btn-material) { display: none; }
+:root[data-embed] * { text-transform: none !important; letter-spacing: normal !important; }
+:root[data-embed] #search { top: 12px; }
+:root[data-embed] :is(.hud, #zoomctl, .float, #search) { backdrop-filter: none; }

@@ -846,7 +846,7 @@ export class Renderer {
       const lx = 9 + k * (colW + gutter), label = horizonName(p.horizon), ls = at(LEAD.label)
       this.text(i, `hplan${k}`, label, { ...base, size: ls, bold: true, color: COLORS[p.horizon], ly: y, lx, wrap: colW, maxLines: 1, whole: true })
       const lw = (this.width(label, true) * ls) / FONT_PX + 12 * u
-      this.text(i, `hwhen${k}`, p.when, { ...base, size: ls, face: 'mono', color: p.ended ? staleColor : COLORS.dim, ly: y + ls * 0.06, lx: lx + lw, wrap: colW - lw, maxLines: 1, whole: true })
+      this.text(i, `hwhen${k}`, p.when, { ...base, size: ls, face: 'mono', color: p.ended ? staleColor() : COLORS.dim, ly: y + ls * 0.06, lx: lx + lw, wrap: colW - lw, maxLines: 1, whole: true })
       // The goal whole: one line at its size, else two, else smaller until it fits its two lines.
       const g0 = at(LEAD.goal), least = Math.max(g0 * 0.72, LEAD_FLOOR_PX / o.k)
       let gs = g0
@@ -892,7 +892,7 @@ export class Renderer {
       plans.forEach((p, k) => {
         const lx = x0 + k * (colW + colGap), label = horizonName(p.horizon), lw = (this.width(label, true) * C.goal) / FONT_PX + 10
         this.text(i, `hplan${k}`, label, { ...at1, x: lx, y: lineC, size: C.goal, bold: true, color: COLORS[p.horizon], wrap: colW, maxLines: 1, whole: true })
-        this.text(i, `hwhen${k}`, p.when, { ...at1, x: lx + lw, y: lineC + 1, size: C.meta, face: 'mono', color: p.ended ? staleColor : COLORS.dim, wrap: colW - lw, maxLines: 1, whole: true })
+        this.text(i, `hwhen${k}`, p.when, { ...at1, x: lx + lw, y: lineC + 1, size: C.meta, face: 'mono', color: p.ended ? staleColor() : COLORS.dim, wrap: colW - lw, maxLines: 1, whole: true })
         this.text(i, `hgoal${k}`, p.goal, { ...at1, x: lx, y: lineC + C.goal * 1.2 + C.gap / 2, size: C.goal, color: p.ended ? COLORS.body : COLORS.title, wrap: colW, maxLines: 2, whole: true })
       })
       if (this.shows(i, 'hgoal0')) end = lineC + C.goal * 1.2 * (1 + Math.max(...goalLines)) + C.gap / 2
@@ -2034,7 +2034,7 @@ export class Renderer {
     const starts = mark?.couldStart ?? [], n = starts.length
     // Said as the forecast it is, never as a start that has happened (Astra 6.3 review 5, flaw 4).
     if (n) phrases.push({ forms: [...(n === 1 ? [`${shortTitle(starts[0])} would become ready`, `${shortTitle(starts[0], 16)} would become ready`, `${shortTitle(starts[0], 16)} would be ready`] : []), `${n} would become ready`, `${n} would be ready`], color: COLORS.done, bold: false, role: 'could', ring: true })
-    if (d.alert) phrases.push({ forms: [d.alert], color: isEndedAlert(d) ? staleColor : COLORS.source, bold: false, role: 'alert' })
+    if (d.alert) phrases.push({ forms: [d.alert], color: isEndedAlert(d) ? staleColor() : COLORS.source, bold: false, role: 'alert' })
     // One form across the portfolio, its shortest ("3 of 48 done"): a narrow card's short tally beside a wide one's long one
     // read as two different measures (R7 C5).
     if (d.progress) phrases.push({ forms: footNotes(d.progress, d.foot).slice(-1), color: metaColor(COLORS.product), bold: false, role: 'foot' })
@@ -2313,7 +2313,7 @@ export class Renderer {
           if (!clear(k, y)) continue
           // The quote under the pointer brightens: a click opens it.
           const hot = !!this.pointer && this.pointer[0] >= sx && this.pointer[1] >= sy && this.pointer[0] <= sx + sw && this.pointer[1] <= sy + sh
-          g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill : quoteFill, alpha: o.alpha }).stroke({ width: hot ? 2 : 1, color: hot ? COLORS.quote : quoteEdge, alpha: o.alpha })
+          g.roundRect(sx, sy, sw, sh, rr).fill({ color: hot ? quoteHotFill() : quoteFill(), alpha: o.alpha }).stroke({ width: hot ? 2 : 1, color: hot ? COLORS.quote : quoteEdge(), alpha: o.alpha })
           // A person's words: a lilac rule down the card's left, as a margin note's.
           g.rect(sx, sy + rr, 2.5 * kk, sh - 2 * rr).fill({ color: COLORS.quote, alpha: o.alpha })
           this.text(i, `q${k}`, qtext[k], { ...b, lx: lx + 14, ly: y + 10, wrap: qw - 24, size: QS, color: COLORS.title, maxLines: 4, face: 'serif' })
@@ -2725,7 +2725,7 @@ export class Renderer {
         // The goal comes last: the lines it needs in what the name and the foot leave (productFace), and none on any card
         // where one card of the grid has none for it (goalLines). A cut card's goal is whole or not drawn.
         const lines = this.goalLines() > 0 ? Math.min(two ? 2 : 3, this.fitsLines(d.goal, gs, W), f.lines) : 0
-        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, gs, this.text(i, 'goal', d.goal, { ...base, size: gs, color: d.ended ? staleColor() : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         // What it holds (model.ts insideText), one line under its whole goal, where every closed product has room for it.
         const is = this.insideSize()
         if (lines > 0 && is > 0) below('inside', gy + lines * gs * 1.2 + INSIDE_GAP, is, this.text(i, 'inside', d.sub, { ...base, size: is, color: metaColor(COLORS.product), ly: gy + lines * gs * 1.2 + INSIDE_GAP, whole: true }))
@@ -2740,7 +2740,7 @@ export class Renderer {
         const gy = p.t + (d.sub ? 50 : 34)
         // A cut column's goal takes the lines its part holds above the foot, whole or not at all.
         const lines = cut ? Math.min(d.sub ? 3 : 4, Math.floor((fh - p.b - footS * 1.2 - 4 - gy) / (16 * 1.2))) : d.sub ? 3 : 4
-        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: d.ended ? staleColor : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
+        if (lines > 0) below('goal', gy, 16, this.text(i, 'goal', d.goal, { ...base, size: 16, color: d.ended ? staleColor() : COLORS.body, ly: gy, maxLines: lines, whole: cut }))
         tail(26, false)
         break
       }
@@ -2862,7 +2862,7 @@ export class Renderer {
     // The note is whole or not drawn: never "blocked by 1 · 2…".
     if (note) this.text(i, 'foot', line.text, { ...base, lx: base.lx + line.lead, wrap: line.room, size, color: d.spread ? COLORS.dim : metaColor(tone), ly, whole: true })
     // New material is routine, not risk: a quiet lilac mark (the voice not read yet), never the saffron of a blocker.
-    if (d.alert && (on.alert || aboveOk)) this.text(i, 'alert', d.alert, { ...base, size, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: on.alert ? ly : above, right: true, lx: right })
+    if (d.alert && (on.alert || aboveOk)) this.text(i, 'alert', d.alert, { ...base, size, color: isEndedAlert(d) ? staleColor() : COLORS.source, ly: on.alert ? ly : above, right: true, lx: right })
   }
 
   /**
@@ -3014,7 +3014,7 @@ export class Renderer {
         // A change inside lights the tally to the names' ink for as long as the changed card's edge is lit.
         const lit = Math.pow(this.glow.get(i) ?? 0, 0.6)
         this.text(i, 'hfoot', stacked ? note : `${note}  ·`, { ...base, size: small, color: lit > 0.02 ? mix(COLORS.body, COLORS.fresh, lit) : COLORS.body, ly: rtop, right: true, lx: stacked ? noteRight : noteRight + (this.width('  ·', false) * small) / FONT_PX, wrap: LW / 2 })
-        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: isEndedAlert(d) ? staleColor : COLORS.source, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2 })
+        if (d.alert) this.text(i, 'halert', d.alert, { ...base, size: small, color: isEndedAlert(d) ? staleColor() : COLORS.source, ly: stacked ? rtop + small * 1.2 : rtop, right: true, lx: LW - 9, wrap: LW / 2 })
         break
       }
       // A product's columns have a COLUMN_BAND-unit band: type sized to it, so their names and goals read at the
@@ -3052,7 +3052,7 @@ export class Renderer {
         const need = this.fitsLines(d.goal, s, LW - 18), lines = need > 1 && s <= twoLineGoal(hh, goalPad(fl)) + 1e-9 ? 2 : 1
         // A plan its product's band states whole this frame (leadBand) is not said again, cut, under its column's name.
         const stated = (d.horizon === 'week' || d.horizon === 'month') && this.shows(this.tree.parent[i], 'hgoal0')
-        if (top != null && !stated) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
+        if (top != null && !stated) this.text(i, 'hgoal', d.goal, { ...base, size: s, color: d.ended ? staleColor() : COLORS.body, ly: lines === 2 ? GOAL_TWO_Y : 38 + (subS - s) * 0.6, maxLines: lines })
         // Its name drawn and its goal not (stated above, or no room for it whole): the band ends under its name, not where the
         // goal would have ended (1440 Passkeys first's page drew This month's band 130 px deep round its name alone).
         if (!this.shows(i, 'hgoal')) wordsU = 4 + name * 1.2

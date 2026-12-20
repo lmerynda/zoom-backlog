@@ -381,7 +381,8 @@ place()
  * is fitted to what they leave clear; marks the page with it (`data-zoom` on the root) for the stylesheet.
  */
 export function placeZoom(mapWidth: number) {
-  const home = phone.matches ? 'sheet' : mapWidth < 800 ? 'bar' : 'map', ctl = $('zoomctl'), stage = $('stage')
+  // In another app's page (embed.ts) there is no toolbar: the buttons stay on the map.
+  const home = phone.matches ? 'sheet' : mapWidth < 800 && !document.documentElement.hasAttribute('data-embed') ? 'bar' : 'map', ctl = $('zoomctl'), stage = $('stage')
   if (home === 'sheet' && ctl.parentElement !== dock) grip.after(ctl)
   else if (home === 'bar' && ctl.parentElement !== tools) tools.prepend(ctl)
   else if (home === 'map' && ctl.parentElement !== stage) $('minimap').after(ctl)

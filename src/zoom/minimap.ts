@@ -1,4 +1,5 @@
 // Adapted from zoom-in-architecture's spike/src/minimap.ts (MIT): the top levels and the viewport; click to jump, drag to steer. Changed: the Tree type, the levels drawn are product and horizon, and a click goes to the place it is on.
+import { COLORS, see } from '../palette.ts'
 import type { Camera } from './camera.ts'
 import type { World } from './layout.ts'
 import type { Tree } from './tree.ts'
@@ -96,11 +97,11 @@ export class Minimap {
       if (this.tree.depth[i] !== 1) continue
       const x = this.ox + r[i * 4] * this.scale, y = this.oy + r[i * 4 + 1] * this.scale
       const w = r[i * 4 + 2] * this.scale, h = r[i * 4 + 3] * this.scale
-      g.fillStyle = 'rgba(148,163,184,0.14)'
+      g.fillStyle = see(COLORS.grid, 0.14)
       if (w <= 0 || h <= 0) continue
       g.beginPath(); g.roundRect(x, y, w, h, Math.min(3, w / 4, h / 4)); g.fill()
       const a = this.accent(i), dot = Math.max(1.5, Math.min(3, w / 10, h / 6))
-      g.fillStyle = a == null ? 'rgba(226,232,240,0.7)' : `#${a.toString(16).padStart(6, '0')}`
+      g.fillStyle = a == null ? see(COLORS.title, 0.7) : `#${a.toString(16).padStart(6, '0')}`
       g.beginPath(); g.arc(x + Math.min(5, w / 4), y + Math.min(5, h / 3), dot, 0, Math.PI * 2); g.fill()
     }
     const [wx0, wy0] = cam.toWorld(0, 0), [wx1, wy1] = cam.toWorld(cam.w, cam.h)
@@ -111,7 +112,7 @@ export class Minimap {
     // The view's box is clipped to the minimap: zoomed far out it is the minimap's own edge, not a line off it.
     g.save()
     g.beginPath(); g.rect(1, 1, W - 2, H - 2); g.clip()
-    g.strokeStyle = '#f8fafc'
+    g.strokeStyle = see(COLORS.title, 1)
     g.lineWidth = 1.5
     if (vw < 6) {
       // Deep zoom: the viewport is a dot, so mark it with a crosshair.

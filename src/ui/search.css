@@ -4,7 +4,7 @@
  * window; a phone the whole screen, the results over one expanded preview.
  */
 /* centred by its margins, not a transform: a transform left the sticky section heads painted white below the list */
-#search { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: min(940px, calc(100vw - 32px)); display: flex; flex-direction: column; max-height: calc(100vh - 80px); background: var(--solid); border: 1px solid rgba(150, 170, 200, 0.35); border-radius: 12px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); z-index: 40; overflow: hidden; }
+#search { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: min(940px, calc(100vw - 32px)); display: flex; flex-direction: column; max-height: calc(100vh - 80px); background: var(--solid); border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent); border-radius: 12px; box-shadow: 0 24px 60px color-mix(in srgb, var(--shade) 65%, transparent); z-index: 40; overflow: hidden; }
 #search[hidden] { display: none; }
 .search-head { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); flex: none; }
 .search-head .glass { color: var(--dim); font-size: 18px; line-height: 1; }
@@ -30,14 +30,14 @@
 .sec-other .r-head { border-top: 1px dashed var(--line); margin-top: 4px; }
 .results li[role=option] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
 /* the row Enter opens wears a white leading bar; the row under the pointer only a softer fill, so the two never look alike */
-.results li[role=option]:hover { background: rgba(150, 170, 200, 0.07); color: var(--title); }
+.results li[role=option]:hover { background: color-mix(in srgb, var(--tint) 7%, transparent); color: var(--title); }
 .results li.on { background: var(--sel); color: var(--title); box-shadow: inset 3px 0 0 var(--focus); }
 .results .r-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .results .r-where { grid-column: 2 / 4; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 .results .r-snip { grid-column: 2 / 4; font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
-.results .r-snip mark, #search .preview mark { white-space: nowrap; background: rgba(150, 170, 200, 0.22); color: var(--title); border-radius: 3px; padding: 0 1px; }
+.results .r-snip mark, #search .preview mark { white-space: nowrap; background: color-mix(in srgb, var(--tint) 22%, transparent); color: var(--title); border-radius: 3px; padding: 0 1px; }
 .results .r-snip.in-quote, .results .r-snip.in-line { padding-left: 8px; border-left: 2px solid var(--quote); font-family: var(--serif); font-size: 13.5px; }
-.results .r-snip.in-quote mark, .results .r-snip.in-line mark, #search .preview .pv-lines mark, #search .preview .pv-quote mark { background: rgba(201, 181, 255, 0.26); }
+.results .r-snip.in-quote mark, .results .r-snip.in-line mark, #search .preview .pv-lines mark, #search .preview .pv-quote mark { background: color-mix(in srgb, var(--quote) 26%, transparent); }
 /* One decision's other traces under its row (searchindex.ts decisions): what was said in the serif, a change in plain words. */
 .results .r-rel { grid-column: 2 / 4; display: grid; gap: 3px; margin-top: 2px; min-width: 0; }
 .results .r-rel-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--text); }
@@ -47,7 +47,7 @@
 .results .rel-said .r-rel-text { font-family: var(--serif); font-size: 13px; }
 .results .r-rel-tally { font-size: 11.5px; color: var(--dim); }
 .quote.found, .sources button.found { box-shadow: 0 0 0 2px var(--quote); }
-.sources button.found { border-radius: 3px; background: rgba(201, 181, 255, 0.13); }
+.sources button.found { border-radius: 3px; background: color-mix(in srgb, var(--quote) 13%, transparent); }
 /* why a result is here: exact matches say so brightest, the possible ones quietest */
 .r-why { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
 .r-why.t0 { color: var(--title); border-color: var(--edge); }
@@ -72,10 +72,10 @@
 .pv-body { color: var(--text); }
 .pv-body.goal { color: var(--title); font-size: 15px; }
 .pv-label { font-size: 12px; color: var(--dim); margin-top: 4px !important; }
-.pv-lines { margin: 0; padding: 6px 0; list-style: none; counter-reset: none; border-radius: 8px; background: rgba(150, 170, 200, 0.05); }
+.pv-lines { margin: 0; padding: 6px 0; list-style: none; counter-reset: none; border-radius: 8px; background: color-mix(in srgb, var(--tint) 5%, transparent); }
 .pv-lines li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 10px; padding: 2px 10px 2px 0; color: var(--dim); font: 14px/1.55 var(--serif); }
 .pv-lines li::before { content: attr(value); text-align: right; font: 11px/1.9 var(--mono); color: var(--dim); opacity: 0.8; }
-.pv-lines li.hit { color: var(--title); background: rgba(201, 181, 255, 0.1); box-shadow: inset 2px 0 0 var(--quote); }
+.pv-lines li.hit { color: var(--title); background: color-mix(in srgb, var(--quote) 10%, transparent); box-shadow: inset 2px 0 0 var(--quote); }
 .pv-quote { margin: 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--quote); color: var(--title); font: 15px/1.5 var(--serif); }
 .pv-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 9px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .pv-card .pv-name { color: var(--title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -113,6 +113,6 @@
   .results { flex: 1 1 0; border-right: 0; }
   .results li[role=option] { white-space: normal; min-height: 52px; align-items: start; }
   .results li[role=option] > .dot { margin-top: 6px; }
-  #search .preview { flex: 0 1 auto; max-height: 48%; border-top: 1px solid var(--edge); background: var(--panel-ground); box-shadow: 0 -12px 24px rgba(0, 0, 0, 0.35); }
+  #search .preview { flex: 0 1 auto; max-height: 48%; border-top: 1px solid var(--edge); background: var(--panel-ground); box-shadow: 0 -12px 24px color-mix(in srgb, var(--shade) 35%, transparent); }
   .pv-acts button { min-height: 44px; flex: 1; }
 }

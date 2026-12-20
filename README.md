@@ -37,7 +37,10 @@ pane at a time (Map, Details, Evidence, Edit, Changes) gives reading the room.
   [docs/research/2026-11-29-stress-12-teams.md](docs/research/2026-11-29-stress-12-teams.md).
 - Private-details check: `npx vitest run test/private.test.ts` refuses machine paths, private hostnames and email
   addresses in tracked files.
-- Kiro Crew: `apps/kiro-crew` is a Kiro Crew app with a Zoom Backlog page in the Crew dashboard and a backlog agent
-  for Crew chat, both through this server's API. Install and tests: [apps/kiro-crew/README.md](apps/kiro-crew/README.md).
+- In another app's page: `/?embed=1` in a frame is the map without its bar. The page around it gives the colours and
+  faces, keeps the address and the history, and has Back, the crumbs, Search and Help (`src/embed.ts` says what the two
+  tell each other). It answers only a page served from this machine; framed by any other it is the whole viewer.
+- Kiro Crew: `apps/kiro-crew` is a Kiro Crew app with a Zoom Backlog page in the Crew dashboard, the map in it, and a
+  backlog agent for Crew chat, all through this server. Install and tests: [apps/kiro-crew/README.md](apps/kiro-crew/README.md).
 
 Design and the reasons behind it: [docs/design.md](docs/design.md). Terms: [GLOSSARY.md](GLOSSARY.md).

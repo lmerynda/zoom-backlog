@@ -203,13 +203,15 @@ export function elsewhereHeight(groups: string[][], namePx: number, width: numbe
   return groups.reduce((s, g) => s + E.head * 1.2 + 10 + Math.ceil(g.length / cols) * row, 0)
 }
 
-/** Bold glyph widths in ems of the map's face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
+/** Bold glyph widths in ems of the map's own face (IBM Plex Sans SemiBold, fonts.ts FACES.bold), measured in Chromium; any other glyph EM_OTHER. */
 const EM: Record<string, number> = {
   a: 0.56, b: 0.6, c: 0.51, d: 0.6, e: 0.56, f: 0.35, g: 0.55, h: 0.59, i: 0.28, j: 0.28, k: 0.56, l: 0.29, m: 0.89, n: 0.59, o: 0.56, p: 0.6, q: 0.6, r: 0.39, s: 0.5, t: 0.37, u: 0.59, v: 0.52, w: 0.82, x: 0.54, y: 0.52, z: 0.5,
   A: 0.67, B: 0.66, C: 0.64, D: 0.69, E: 0.6, F: 0.58, G: 0.71, H: 0.72, I: 0.42, J: 0.55, K: 0.68, L: 0.52, M: 0.82, N: 0.72, O: 0.71, P: 0.64, Q: 0.71, R: 0.66, S: 0.61, T: 0.58, U: 0.69, V: 0.64, W: 0.95, X: 0.66, Y: 0.63, Z: 0.6,
   '0': 0.6, '1': 0.6, '2': 0.6, '3': 0.6, '4': 0.6, '5': 0.6, '6': 0.6, '7': 0.6, '8': 0.6, '9': 0.6, ' ': 0.24, '.': 0.3, ',': 0.3, ':': 0.32, '-': 0.4, '/': 0.44, '(': 0.34, ')': 0.34, '&': 0.71, "'": 0.26, '’': 0.29,
 }
 const EM_OTHER = 0.87
+/** The map is set in another face (embed.ts): its own widths, by `width` in ems. */
+export function measureGlyphs(width: (glyph: string) => number) { for (const ch of Object.keys(EM)) EM[ch] = width(ch) }
 /** A text's width in ems, set in the map's bold face; an accented letter (Ü, ë) as wide as its base letter. */
 export const emWidth = (text: string) => [...text].reduce((s, ch) => s + (EM[ch] ?? EM[ch.normalize('NFD')[0]] ?? EM_OTHER), 0)
 

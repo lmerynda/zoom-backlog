@@ -16,11 +16,17 @@
  * - lilac: the human voice: a quote, the transcript lines it cites, and new material not read yet (`source`).
  * - white: focus and the selection; `fresh`, the bright ink of a change you have not looked at yet.
  */
-export const COLORS = {
+export const MIDNIGHT = {
   stage: 0x090e18, base: 0x111b2a, raised: 0x182438, title: 0xeef3fa, body: 0xb7c2d4, dim: 0x8a98ae, grid: 0x8aa0c8,
   week: 0x55dfcb, month: 0xa6acff, quarter: 0x93a6c4, later: 0x959dac, done: 0x7fcfa4, product: 0x9fb4d3, root: 0x9fb4d3,
   edge: 0x60749a, out: 0xf3d7a6, in: 0xffbd59, warn: 0xffbd59, focus: 0xffffff, quote: 0xc9b5ff, source: 0xc9b5ff, fresh: 0xeef3fa,
+  hot: 0x1f2d45, // a leaf's surface under the pointer: a step up from `raised`
 } as const
+export type Colors = Record<keyof typeof MIDNIGHT, number>
+
+/** The colours in use: the map's own, or an app's it stands in (hosttheme.ts). Read when drawing, never when a module loads. */
+export const COLORS: Colors = { ...MIDNIGHT }
+export const setColors = (colors: Colors) => { Object.assign(COLORS, colors) }
 
 export type Tone = 'week' | 'month' | 'quarter' | 'later' | 'done' | 'product' | 'root'
 
@@ -30,6 +36,9 @@ export function mix(a: number, b: number, t: number) {
   const bl = (a & 255) * (1 - t) + (b & 255) * t
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl)
 }
+
+/** A colour for a 2D canvas or a style, see-through by `alpha`. */
+export const see = (c: number, alpha: number) => `rgba(${c >> 16},${(c >> 8) & 255},${c & 255},${alpha})`
 
 /** WCAG relative luminance and contrast ratio of two colours. */
 export function contrast(a: number, b: number) {
@@ -46,8 +55,6 @@ export interface CardState { container: boolean; open: number; hot: boolean }
 
 /** How much of a card's own colour its surface carries: a breath of it, so the surface reads as depth, not as a fill. */
 const SURFACE_TINT = 0.06, TRAY_TINT = 0.03
-/** A leaf's surface under the pointer: a step up from `raised`. */
-const RAISED_HOT = 0x1f2d45
 
 /**
  * A card's surface. A closed card is a raised blue-black surface with a breath of its colour, a step lighter under the
@@ -56,7 +63,7 @@ const RAISED_HOT = 0x1f2d45
  */
 export function cardFill(tone: number, s: CardState): number {
   if (s.container) return mix(mix(COLORS.raised, COLORS.base, s.open), tone, SURFACE_TINT + (TRAY_TINT - SURFACE_TINT) * s.open)
-  return mix(s.hot ? RAISED_HOT : COLORS.raised, tone, SURFACE_TINT)
+  return mix(s.hot ? COLORS.hot : COLORS.raised, tone, SURFACE_TINT)
 }
 
 /** An open container's header band: the tray with a little more of its colour, so the band is read as the card's own. */
@@ -81,11 +88,11 @@ export const metaColor = (tone: number) => mix(tone, COLORS.body, 0.5)
 export const iconColor = (tone: number) => mix(tone, COLORS.title, 0.15)
 
 /** A quote card inside an open item: a lilac rule at its left on a surface with a breath of lilac. */
-export const quoteFill = mix(COLORS.raised, COLORS.quote, 0.07)
+export const quoteFill = () => mix(COLORS.raised, COLORS.quote, 0.07)
 /** A quote card under the pointer: its surface a step lighter (its lilac edge thickens), its words still at AA. */
-export const quoteHotFill = mix(quoteFill, COLORS.quote, 0.08)
+export const quoteHotFill = () => mix(quoteFill(), COLORS.quote, 0.08)
 /** A quote card's thin outline: lilac eased into its surface, 3:1 on the face it sits on. */
-export const quoteEdge = mix(COLORS.quote, COLORS.raised, 0.35)
+export const quoteEdge = () => mix(COLORS.quote, COLORS.raised, 0.35)
 
 /** A progress bar's track: dark inside, outlined in the card's colour, so the empty bar reads as a bar. */
 export const trackEdge = (tone: number) => mix(tone, COLORS.raised, 0.18)
@@ -94,4 +101,4 @@ export const trackEdge = (tone: number) => mix(tone, COLORS.raised, 0.18)
  * A plan whose window is over ("Plan ended 6 Dec: …"): the names' bright ink, not a colour. Saffron is kept for what
  * blocks; an ended plan asks to be looked at, and its words say why.
  */
-export const staleColor = COLORS.title
+export const staleColor = () => COLORS.title

@@ -17,6 +17,26 @@ export function cssTokens(css: string): Record<string, string> {
   return Object.fromEntries([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]))
 }
 
+/** A stylesheet with every `var(--name)` and every `color-mix(in srgb, …)` of plain colours worked out, as a browser does. */
+export function worked(sheet: string, tokens: Record<string, string>): string {
+  const part = '(#[0-9a-f]{6}|rgba\\([^)]*\\)|transparent)', mixes = new RegExp(`color-mix\\(in srgb, ${part} ([\\d.]+)%, ${part}\\)`, 'gi')
+  let out = sheet.replace(/var\(--([\w-]+)\)/g, (whole, name: string) => tokens[name] ?? whole)
+  for (let was = ''; was !== out;) { was = out; out = out.replace(mixes, (_, a: string, p: string, b: string) => mixed(a, Number(p) / 100, b)) }
+  return out
+}
+
+/** `color-mix(in srgb, a p, b)`: premultiplied, as browsers mix translucent colours. */
+function mixed(a: string, p: number, b: string): string {
+  const read = (s: string): number[] => {
+    const hex = s.match(/^#([0-9a-f]{6})$/i)
+    if (hex) { const c = parseInt(hex[1], 16); return [c >> 16, (c >> 8) & 255, c & 255, 1] }
+    return s === 'transparent' ? [0, 0, 0, 0] : s.match(/[\d.]+/g)!.map(Number)
+  }
+  const x = read(a), y = read(b), alpha = p * x[3] + (1 - p) * y[3]
+  const ch = (k: number) => Math.round(alpha ? (p * x[3] * x[k] + (1 - p) * y[3] * y[k]) / alpha : 0)
+  return `rgba(${ch(0)}, ${ch(1)}, ${ch(2)}, ${+alpha.toFixed(4)})`
+}
+
 /** A CSS colour (#rrggbb or rgba()) laid over an opaque ground, as one opaque colour. */
 export function over(color: string, ground: number): number {
   const hex = color.match(/^#([0-9a-f]{6})$/i)
@@ -58,12 +78,12 @@ export function canvasPairs(): Pair[] {
     // A card's edge against the tray it stands on (its parent open) and the night ground.
     for (const [g, bg] of [['the stage', COLORS.stage], ['an open tray', cardFill(COLORS.product, { container: true, open: 1, hot: false })], ['its own open tray', cardFill(tone, { container: true, open: 1, hot: false })]] as const) add(`${t} edge on ${g}`, edgeColor(tone), bg, 3)
   }
-  for (const [g, bg] of [['a quote card', quoteFill], ['a hovered quote card', quoteHotFill]] as const) {
+  for (const [g, bg] of [['a quote card', quoteFill()], ['a hovered quote card', quoteHotFill()]] as const) {
     add(`quote words on ${g}`, COLORS.title, bg, 4.5)
     add(`citation on ${g}`, metaColor(COLORS.quote), bg, 4.5)
     add(`lilac rule on ${g}`, COLORS.quote, bg, 3)
   }
-  add('quote card edge on an open item', quoteEdge, cardFill(COLORS.week, { container: false, open: 0, hot: false }), 3)
+  add('quote card edge on an open item', quoteEdge(), cardFill(COLORS.week, { container: false, open: 0, hot: false }), 3)
   for (const [g, bg] of [['the stage', COLORS.stage], ['an open tray', COLORS.base], ['a card', COLORS.raised]] as const) {
     add(`route to a blocker (saffron) on ${g}`, COLORS.in, bg, 3)
     add(`route to what waits (pale saffron) on ${g}`, COLORS.out, bg, 3)
@@ -75,8 +95,8 @@ export function canvasPairs(): Pair[] {
 }
 
 /** Every pair the page draws (src/style.css), translucent grounds composited over what they lie on. */
-export function pagePairs(css: string): Pair[] {
-  const v = cssTokens(css), c = (name: string) => v[name]
+export function pagePairs(css: string, v: Record<string, string>): Pair[] {
+  const c = (name: string) => v[name], see = (name: string, p: number) => worked(`color-mix(in srgb, var(--${name}) ${p}%, transparent)`, v)
   const stage = over(c('stage'), 0), bar = over(c('bar'), 0), solid = over(c('solid'), 0), raised = over(c('raised'), 0)
   const panel = over(c('panel'), stage), ground = over(c('panel-ground'), 0)
   const out: Pair[] = []
@@ -95,24 +115,24 @@ export function pagePairs(css: string): Pair[] {
   add('a disabled tool on the bar', off, bar, 4.5)
   add('a disabled tool in More', off, solid, 4.5)
   add('a form field\'s edge in a dialog', c('edge'), solid, 3)
-  add('a form field\'s edge on its own field', c('edge'), over('rgba(2, 4, 8, 0.5)', solid), 3)
+  add('a form field\'s edge on its own field', c('edge'), over(see('well', 50), solid), 3)
   add('a dashed link in Help', c('link'), solid, 3)
   // A horizon's chip: its words on its translucent fill over a panel.
   for (const t of ['week', 'month', 'quarter', 'later', 'done']) {
-    const rule = css.match(new RegExp(`\\.tone-${t} \\{ color: (#[0-9a-f]{6}); background: (rgba\\([^)]*\\))`))!
+    const rule = css.match(new RegExp(`\\.tone-${t} \\{ color: ([^;]+); background: (rgba\\([^)]*\\))`))!
     const bg = over(rule[2], ground)
     add(`a ${t} chip`, rule[1], bg, 4.5)
     add(`Help's ${t} icon on a dialog`, c(t), solid, 3)
   }
-  const unread = css.match(/\.chip\.unread \{ color: var\(--source\); border-color: [^;]+; background: (rgba\([^)]*\))/)![1]
+  const unread = css.match(/\.chip\.unread \{ color: [^;]+; border-color: [^;]+; background: (rgba\([^)]*\))/)![1]
   add('a "not groomed" chip', c('source'), over(unread, ground), 4.5)
-  add('a cited transcript line', c('title'), over('rgba(201, 181, 255, 0.1)', solid), 4.5)
+  add('a cited transcript line', c('title'), over(see('quote', 10), solid), 4.5)
   add('a transcript line', c('text'), solid, 4.5)
-  add('a quote in Details', c('title'), over('rgba(201, 181, 255, 0.1)', ground), 4.5)
-  add('words a change added', c('title'), over('rgba(150, 170, 200, 0.22)', ground), 4.5)
-  add('a search hit in a quote', c('title'), over('rgba(201, 181, 255, 0.26)', solid), 4.5)
+  add('a quote in Details', c('title'), over(see('quote', 10), ground), 4.5)
+  add('words a change added', c('title'), over(see('tint', 22), ground), 4.5)
+  add('a search hit in a quote', c('title'), over(see('quote', 26), solid), 4.5)
   add('the action button\'s words', c('act-ink'), over(c('act'), 0), 4.5)
-  add('a lit log row\'s words', c('text'), over('rgba(238, 243, 250, 0.07)', ground), 4.5)
+  add('a lit log row\'s words', c('text'), over(see('title', 7), ground), 4.5)
   add('a lit log row\'s edge', c('fresh'), ground, 3)
   return out
 }
@@ -138,8 +158,8 @@ export function colorMix(tone: number, p: number, rgba: string): { color: string
  * The panels the Astra 6.3 slices added, each in its own stylesheet: search, Plan, the pass cards and the replay deck,
  * the decision trail, first run and its story, and Compare. Their words on their own grounds, composited over what they lie on.
  */
-export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'story' | 'compare' | 'follow', string>): Pair[] {
-  const v = cssTokens(page), c = (name: string) => v[name]
+export function panelPairs(sheets: Record<'search' | 'plan' | 'replay' | 'trail' | 'firstrun' | 'story' | 'compare' | 'follow', string>, v: Record<string, string>): Pair[] {
+  const c = (name: string) => v[name]
   const stage = over(c('stage'), 0), solid = over(c('solid'), 0), ground = over(c('panel-ground'), 0), panel = over(c('panel'), stage)
   const out: Pair[] = []
   const add = (name: string, fg: string, bg: number, need: 3 | 4.5) => out.push({ name, fg: over(fg, bg), bg, need })
@@ -191,23 +211,19 @@ export function panelPairs(page: string, sheets: Record<'search' | 'plan' | 'rep
   words('a quiet Compare button', over(backgroundOf(compare, '#compare .quiet'), solid), ['title'])
   // Follow blockers: its route panel and stops are solid, the first stop filled saffron; a cross-product mark hovered
   words('the Follow panel', solid, ['text', 'title', 'dim', 'warn', 'done'])
-  add('the first stop\'s number on saffron', c('act-ink'), over(c('warn'), 0), 4.5)
-  // `color-mix(in srgb, var(--warn) p%, var(--solid))` on a rule with exactly this selector
-  const tint = (sel: string) => {
-    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const m = follow.match(new RegExp(`${esc} \\{[^}]*color-mix\\(in srgb, var\\(--warn\\) (\\d+)%, var\\(--solid\\)\\)`))
-    if (!m) throw new Error(`no saffron tint for ${sel}`)
-    return mix(solid, over(c('warn'), 0), Number(m[1]) / 100)
-  }
-  add('a hovered Follow stop\'s number', c('warn'), tint('.follow-stop:hover'), 4.5)
-  add('a hovered cross-product mark', c('title'), tint('.cross-mark:hover'), 4.5)
+  add('the first stop\'s number on saffron', c('stage'), over(c('warn'), 0), 4.5)
+  add('a hovered Follow stop\'s number', c('warn'), over(backgroundOf(follow, '.follow-stop:hover'), solid), 4.5)
+  add('a hovered cross-product mark', c('title'), over(backgroundOf(follow, '.cross-mark:hover'), solid), 4.5)
   return out
 }
 
-export function allPairs(): Pair[] {
-  const src = join(import.meta.dirname, '..', 'src'), read = (f: string) => readFileSync(join(src, f), 'utf8')
-  const page = read('style.css')
-  return [...canvasPairs(), ...pagePairs(page), ...panelPairs(page, { search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), story: read('ui/story.css'), compare: read('ui/compare.css'), follow: read('ui/follow.css') })]
+/** The page's own custom properties. */
+export const ownTokens = () => cssTokens(readFileSync(join(import.meta.dirname, '..', 'src', 'style.css'), 'utf8'))
+
+/** Every pair, the canvas's in the colours in use (palette.ts COLORS) and the page's in `tokens`. */
+export function allPairs(tokens = ownTokens()): Pair[] {
+  const src = join(import.meta.dirname, '..', 'src'), read = (f: string) => worked(readFileSync(join(src, f), 'utf8').replace(/:root\s*\{[^}]*\}/, ''), tokens)
+  return [...canvasPairs(), ...pagePairs(read('style.css'), tokens), ...panelPairs({ search: read('ui/search.css'), plan: read('ui/plan.css'), replay: read('ui/replay.css'), trail: read('trail.css'), firstrun: read('ui/firstrun.css'), story: read('ui/story.css'), compare: read('ui/compare.css'), follow: read('ui/follow.css') }, tokens)]
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {

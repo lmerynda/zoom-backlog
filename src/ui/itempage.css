@@ -20,7 +20,7 @@ body.item-page-on #welcome, body.item-page-on #lit-pill { display: none; }
 .ip-state { --tone: var(--product); flex: none; padding: 3px 11px; border: 1px solid color-mix(in srgb, var(--tone) 60%, transparent); border-radius: 999px; font: 600 12px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tone); }
 .ip-state.tone-week { --tone: var(--week); } .ip-state.tone-month { --tone: var(--month); } .ip-state.tone-quarter { --tone: var(--quarter); }
 .ip-state.tone-later { --tone: var(--later); } .ip-state.tone-done { --tone: var(--done); } .ip-state.blocked { --tone: var(--warn); }
-.ip-close { position: absolute; top: 0; right: 0; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(150, 170, 200, 0.08); color: var(--title); font-size: 16px; }
+.ip-close { position: absolute; top: 0; right: 0; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: color-mix(in srgb, var(--tint) 8%, transparent); color: var(--title); font-size: 16px; }
 .ip-close:hover { border-color: var(--edge); }
 
 .ip-body { display: grid; grid-template-columns: minmax(0, 68ch) minmax(220px, 290px); grid-template-areas: "lede side" "trail side"; grid-template-rows: auto 1fr; column-gap: 56px; justify-content: space-between; }
@@ -52,8 +52,8 @@ body.item-page-on #welcome, body.item-page-on #lit-pill { display: none; }
 .ip-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ip-acts button { min-height: 40px; border-radius: 10px; padding: 0 16px; font-weight: 600; }
 .ip-map { background: var(--act); color: var(--act-ink); border: 1px solid var(--act); }
-.ip-map:hover { background: var(--focus); }
-.ip-acts .quiet { background: rgba(150, 170, 200, 0.08); border: 1px solid var(--line); color: var(--title); }
+.ip-map:hover { background: var(--act-hover); }
+.ip-acts .quiet { background: color-mix(in srgb, var(--tint) 8%, transparent); border: 1px solid var(--line); color: var(--title); }
 
 /* a phone and 200%: one column, what it needs and releases between the lede and the trail */
 @container (max-width: 760px) {

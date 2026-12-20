@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { arrowedPlace, clickedPlace, type View } from '../../src/zoom/logic.ts'
 import { backTarget, pathDepth, placeUrl, placeWords, Places, PORTFOLIO, type Inquiry } from '../../src/zoom/places.ts'
+import { browserVisit } from '../../src/zoom/visit.ts'
 
 // The portfolio (0) holds Harbor (1) and Trailhead (7). Harbor's columns: This week (2), This month (3). This week holds
 // the Sync epic (4) with its queue item (5) and its retry item (10), and an item of its own, the dark flash (11); This
@@ -168,7 +169,7 @@ function fakeHistory() {
   let at = 0
   const listeners: ((e: { state: unknown }) => void)[] = []
   const g = globalThis as Record<string, unknown>
-  g.location = { get search() { return entries[at].url } }
+  g.location = { pathname: '', hash: '', get search() { return entries[at].url } }
   g.addEventListener = (type: string, f: (e: { state: unknown }) => void) => { if (type === 'popstate') listeners.push(f) }
   const go = (n: number) => { const to = Math.max(0, Math.min(entries.length - 1, at + n)); if (to === at) return; at = to; for (const f of listeners) f({ state: entries[at].state }) }
   g.history = {
@@ -190,7 +191,7 @@ describe('Places: Back climbs a level or more on every press, Forward comes down
   beforeEach(() => {
     fakeHistory()
     went = []
-    places = new Places(v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
+    places = new Places(browserVisit, v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
     places.onGo = v => { went.push(v) }
     places.update(view(null))
   })
@@ -289,7 +290,7 @@ describe('Places: one Back returns to the investigation a step left, one Forward
   beforeEach(() => {
     fakeHistory()
     went = []
-    places = new Places(v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
+    places = new Places(browserVisit, v => ({ at: v.selected, in: v.here }), () => 1000, h => (h ? paths[h] : ''))
     places.onGo = (v, inquiry) => { went.push({ v, inquiry }) }
     places.update(view(null))
   })

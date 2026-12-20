@@ -39,7 +39,9 @@ export const SYMBOLS: { name: string; shapes: Shape[] }[] = [
 ]
 
 /** The accents, in the order products take them: soft, distinct hues bright enough on the midnight surfaces, none of them the saffron of a blocker. */
-export const ACCENTS = [0x8fc8e8, 0xb7d38e, 0xdcb3e6, 0x93d5c0, 0xd5dde8, 0xeba9a9, 0xaab2f0] as const
+export const ACCENTS = [0x8fc8e8, 0xb7d38e, 0xdcb3e6, 0x93d5c0, 0xd5dde8, 0xeba9a9, 0xaab2f0]
+/** The accents as an app's theme needs them (hosttheme.ts): the same hues, read when a mark is drawn. */
+export const setAccents = (accents: number[]) => { ACCENTS.splice(0, ACCENTS.length, ...accents) }
 
 /** The mark of the product created `n`th (0 the first). */
 export const markOf = (n: number) => ({ symbol: n % SYMBOLS.length, accent: ACCENTS[n % ACCENTS.length] })

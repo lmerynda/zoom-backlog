@@ -2,7 +2,7 @@
    wherever it is asked. Saffron edges it: it is about an obstacle. Its confirm is outlined, never the view's filled main
    action. In What opens up? it is one bounded reading column in the verdict's place, its way out beside its choices. */
 .finish-anyway { display: contents; }
-.finish-blocked { box-sizing: border-box; display: grid; gap: 6px; flex-basis: 100%; min-width: 0; padding: 10px 12px 11px; border-left: 3px solid var(--warn); border-radius: 6px; background: rgba(150, 170, 200, 0.06); }
+.finish-blocked { box-sizing: border-box; display: grid; gap: 6px; flex-basis: 100%; min-width: 0; padding: 10px 12px 11px; border-left: 3px solid var(--warn); border-radius: 6px; background: color-mix(in srgb, var(--tint) 6%, transparent); }
 .finish-blocked p { margin: 0; line-height: 1.45; text-wrap: pretty; }
 .finish-blocked-head { color: var(--title); font-weight: 650; }
 .finish-blocked-words { color: var(--text); }
@@ -11,7 +11,7 @@
 .finish-blocked-actions [data-act="opens-exit"] { margin-left: auto; }
 .finish-blocked-actions kbd { margin-left: 6px; }
 .actions button.warn, .finish-blocked button.warn { background: transparent; color: var(--warn); border: 1px solid var(--warn); border-radius: 8px; padding: 6px 13px; font-weight: 600; }
-.actions button.warn:hover, .finish-blocked button.warn:hover { background: rgba(150, 170, 200, 0.12); }
+.actions button.warn:hover, .finish-blocked button.warn:hover { background: color-mix(in srgb, var(--tint) 12%, transparent); }
 .actions:has(.finish-blocked) { flex-wrap: wrap; }
 .opens-ask { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
 .opens-ask .finish-blocked { width: 100%; max-width: 620px; font-size: 14.5px; }

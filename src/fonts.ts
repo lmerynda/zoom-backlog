@@ -11,12 +11,14 @@ export const SERIF = '"Source Serif 4", Georgia, serif'
  * The map's four voices, each a face and a weight: names and labels in Plex Sans (a regular a little heavier than the
  * page's, since the map's words sit light on a dark ground, and a semibold for names), quotes in the serif, dates in the mono.
  */
+/** The families can be another app's (setFaces), before the map bakes them. */
 export const FACES = {
   regular: { family: SANS, weight: 500 },
   bold: { family: SANS, weight: 600 },
   serif: { family: SERIF, weight: 400 },
   mono: { family: MONO, weight: 500 },
-} as const
+}
+export function setFaces(sans: string, mono: string) { for (const [name, face] of Object.entries(FACES)) face.family = name === 'mono' ? mono : sans }
 export type FaceName = keyof typeof FACES
 
 /**

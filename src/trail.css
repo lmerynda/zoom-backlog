@@ -43,7 +43,7 @@ ol.quotes.trail:has(> li:only-child)::before { display: none; }
  * How it entered the plan: one line of time (src/ui/trail.ts decisionTrail). A fine line down the left; a lilac ring for
  * each passage said, a small blue-grey square for each change the log recorded, a solid dot in the names' ink for now.
  */
-.timing { margin: 0 0 12px; padding: 9px 12px; font-size: 13px; line-height: 1.5; color: var(--text); background: rgba(150, 170, 200, 0.06); border-left: 2px solid var(--product); border-radius: 0 8px 8px 0; text-wrap: pretty; }
+.timing { margin: 0 0 12px; padding: 9px 12px; font-size: 13px; line-height: 1.5; color: var(--text); background: color-mix(in srgb, var(--tint) 6%, transparent); border-left: 2px solid var(--product); border-radius: 0 8px 8px 0; text-wrap: pretty; }
 .timing.changed { border-left-color: var(--quote); }
 .timing-head { color: var(--title); }
 ol.timeline { position: relative; list-style: none; margin: 0; padding: 0 0 0 20px; display: grid; gap: 12px; }
@@ -74,7 +74,7 @@ ul.sources li.source-row.pinned { background: color-mix(in srgb, var(--quote) 13
 .fp-pin[aria-pressed="true"] { border-color: var(--quote) !important; color: var(--title) !important; background: color-mix(in srgb, var(--quote) 18%, transparent) !important; }
 .fp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--quote); box-sizing: border-box; }
 .fp-pin[aria-pressed="true"] .fp-dot { background: var(--quote); }
-#lit-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 4px 4px 4px 12px; background: var(--panel); color: var(--title); border: 1px solid color-mix(in srgb, var(--quote) 55%, transparent); border-radius: 999px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); font-size: 13px; }
+#lit-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 4px 4px 4px 12px; background: var(--panel); color: var(--title); border: 1px solid color-mix(in srgb, var(--quote) 55%, transparent); border-radius: 999px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px color-mix(in srgb, var(--shade) 45%, transparent); font-size: 13px; }
 #lit-pill[hidden] { display: none; }
 #lit-pill .fp-dot { background: var(--quote); flex: none; }
 #lit-pill .fp-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -87,10 +87,10 @@ ul.sources li.source-row.pinned { background: color-mix(in srgb, var(--quote) 13
 .lines li .line-text { white-space: pre-wrap; }
 .lines li.referenced { cursor: pointer; }
 .lines li.referenced:hover { background: color-mix(in srgb, var(--quote) 7%, transparent); }
-.lines li.cited.referenced:hover { background: rgba(201, 181, 255, 0.2); }
+.lines li.cited.referenced:hover { background: color-mix(in srgb, var(--quote) 20%, transparent); }
 .lines li.referenced { padding-right: 56px; }
 .ref-mark { position: absolute; right: 4px; top: 1px; margin: 0; padding: 0 7px; min-height: 0 !important; line-height: 18px; font: 600 11px/18px var(--mono); color: var(--quote); background: none; border: 1px solid color-mix(in srgb, var(--quote) 40%, transparent); border-radius: 999px; }
-.ref-mark[aria-expanded="true"] { background: var(--quote); color: var(--act-ink); }
+.ref-mark[aria-expanded="true"] { background: var(--quote); color: var(--stage); }
 .lines li.picked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--quote) 55%, transparent); border-radius: 4px; }
 .refs { margin: 8px -50px 6px 0; padding: 8px 10px 6px; font-family: var(--font); font-size: 13px; white-space: normal; background: var(--solid); border: 1px solid color-mix(in srgb, var(--quote) 40%, transparent); border-radius: 8px; cursor: default; }
 .refs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
