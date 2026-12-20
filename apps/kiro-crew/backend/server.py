@@ -6,10 +6,11 @@ purpose: Kiro Crew copies the app into its data home and runs this file on the
 gateway's own Python.
 
 It reads products, plans, items and sources from a running Zoom Backlog server
-through that server's own HTTP API, the same API the viewer, the groomer CLI and
-the Crew agent use, so every surface shows the same backlog. It only reads: the
-backlog is changed by the agent (with evidence, one undoable change per
-decision) or in Zoom Backlog's own viewer.
+through that server's own HTTP API (``backlog.py``), the same API the viewer, the
+groomer CLI and the Crew agent use, so every surface shows the same backlog. From
+the page a person can add meeting material and undo a change. Every other change
+is made by the agent (with evidence, one undoable change per decision) or in Zoom
+Backlog's own viewer. When a groom ends, the bell says so (``grooming.py``).
 
 Every ``/api`` request must carry a valid gateway proxy signature
 (``X-KiroCrew-Proxy``); only ``/health`` answers unsigned.
@@ -26,27 +27,22 @@ import hmac
 import json
 import os
 import sys
+import threading
 import time
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
+
+from backlog import ApiError, BacklogServer, Follower, View, all_items
+from crew_bell import Bell
+from grooming import Passes
+from stored import set_aside
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_ROOT / "data"
 MAX_SKEW_SECONDS = 60
-MAX_BODY_BYTES = 64 * 1024
-DRAIN_LIMIT_BYTES = 1024 * 1024
-UPSTREAM_TIMEOUT_SECONDS = 15
-
-
-class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
+MAX_BODY_BYTES = 8 * 1024 * 1024
+DRAIN_LIMIT_BYTES = 32 * 1024 * 1024
 
 
 # ── Proxy authentication ────────────────────────────────────────────────────
@@ -95,100 +91,123 @@ def parse_backlog_url(value: object) -> str:
     return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
-def load_config(data_dir: Path) -> dict:
+def saved_url(data_dir: Path) -> str | None:
+    """The server's address; None when none was saved, or the file holds none that can be used."""
     path = data_dir / "config.json"
     if not path.is_file():
-        return {"backlog_url": None}
-    stored = json.loads(path.read_text(encoding="utf-8"))
-    url = stored.get("backlog_url") if isinstance(stored, dict) else None
-    return {"backlog_url": url if isinstance(url, str) and url else None}
+        return None
+    try:
+        return parse_backlog_url(json.loads(path.read_text(encoding="utf-8"))["backlog_url"])
+    except (ValueError, KeyError, TypeError, ApiError) as error:
+        set_aside(path, error)
+        return None
 
 
-def save_config(data_dir: Path, body: bytes) -> dict:
+def parse_object(body: bytes) -> dict:
     try:
         payload = json.loads(body.decode("utf-8") or "null")
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ApiError(400, "invalid_json", "body is not valid JSON") from None
     if not isinstance(payload, dict):
-        raise ApiError(422, "invalid_body", "body must be an object like {\"backlog_url\": \"http://127.0.0.1:5190\"}")
-    config = {"backlog_url": parse_backlog_url(payload.get("backlog_url"))}
+        raise ApiError(422, "invalid_body", "body must be a JSON object")
+    return payload
+
+
+def save_config(data_dir: Path, body: bytes) -> None:
+    config = {"backlog_url": parse_backlog_url(parse_object(body).get("backlog_url"))}
     data_dir.mkdir(parents=True, exist_ok=True)
     staged = data_dir / "config.json.tmp"
     staged.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     os.replace(staged, data_dir / "config.json")
-    return config
-
-
-# ── Zoom Backlog server ─────────────────────────────────────────────────────
-
-
-def upstream_get(base: str, path: str) -> object:
-    """GET ``base + path`` from the Zoom Backlog server and return its JSON."""
-    request = urllib.request.Request(base + path, headers={"Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=UPSTREAM_TIMEOUT_SECONDS) as response:
-            raw = response.read()
-    except urllib.error.HTTPError as error:
-        reason = _error_reason(error.read())
-        if error.code in (404, 422):
-            raise ApiError(error.code, "not_found" if error.code == 404 else "refused", reason or f"{error.code} from {base}") from None
-        raise ApiError(502, "upstream_error", f"{base} answered {error.code}: {reason or error.reason}") from None
-    except (urllib.error.URLError, OSError) as error:
-        cause = getattr(error, "reason", error)
-        raise ApiError(502, "upstream_unreachable", _unreachable_text(base, cause)) from None
-    try:
-        return json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise ApiError(502, "upstream_error", f"{base} did not answer with JSON: is it a Zoom Backlog server?") from None
-
-
-def _unreachable_text(base: str, cause: object) -> str:
-    """Why nothing came back from ``base``, in words for the person reading the page."""
-    if isinstance(cause, ConnectionRefusedError):
-        return f"The Zoom Backlog server is not running at {base}. Start it, then press Refresh."
-    if isinstance(cause, TimeoutError):
-        return f"The Zoom Backlog server at {base} did not answer in time. Press Refresh to try again."
-    return f"The Zoom Backlog server at {base} cannot be reached. Check its address in Settings."
-
-
-def _error_reason(raw: bytes) -> str:
-    try:
-        body = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return ""
-    return body.get("error", "") if isinstance(body, dict) and isinstance(body.get("error"), str) else ""
 
 
 # ── Routes ──────────────────────────────────────────────────────────────────
 
 
-def route(method: str, path: str, body: bytes, data_dir: Path) -> object:
-    segments = [unquote(part) for part in path.split("/") if part]
-    if segments[:1] != ["api"]:
-        raise ApiError(404, "not_found", path)
-    rest = segments[1:]
+def route(method: str, path: str, body: bytes, data_dir: Path, follower: Follower) -> object:
+    match (method, [unquote(part) for part in path.split("/") if part]):
+        case ("GET", ["api", "status"]):
+            return status(follower.view if follower.view.base == saved_url(data_dir) else follower.poll())
+        case ("PUT", ["api", "config"]):
+            save_config(data_dir, body)
+            return status(follower.poll())
+        case ("GET", ["api", "products"]):
+            return follower.fresh().summaries
+        case ("GET", ["api", "items"]):
+            return all_items(follower.fresh())
+        case ("GET", ["api", "products", product]):
+            view = known(follower, product)
+            return {**view.states[product], "server": view.base}
+        case ("GET", ["api", "products", product, "sources", source]):
+            return BacklogServer(known(follower, product).base).get(product, "sources", source)
+        case ("POST", ["api", "products", product, "sources"]):
+            source = parse_source(body)
+            added = BacklogServer(known(follower, product, meant_for(source)).base).add_source(product, source)
+            follower.poll()  # so that the page's next read shows it
+            return {"id": added}
+        case ("POST", ["api", "products", product, "changes", seq, "undo"]):
+            undoing = BacklogServer(known(follower, product, meant_for(parse_object(body))).base).undo(product, seq)
+            follower.poll()
+            return {"seq": undoing}
+    raise ApiError(404, "not_found", f"{method} {path}")
 
-    if rest == ["config"]:
-        if method == "GET":
-            return load_config(data_dir)
-        if method == "PUT":
-            return save_config(data_dir, body)
-        raise ApiError(405, "method_not_allowed", f"{method} {path}")
 
-    if rest[:1] == ["products"] and len(rest) in (1, 2, 4) and (len(rest) != 4 or rest[2] == "sources"):
-        if method != "GET":
-            raise ApiError(405, "method_not_allowed", f"{method} {path}: this page only reads; change the backlog through the agent")
-        base = load_config(data_dir)["backlog_url"]
-        if base is None:
-            raise ApiError(409, "not_configured", "set the Zoom Backlog server URL in Settings first")
-        upstream_path = "/api/" + "/".join(quote(part, safe="") for part in rest)
-        return upstream_get(base, upstream_path)
+def meant_for(payload: dict) -> str:
+    """The server a person was looking at when they pressed: a write goes there or nowhere."""
+    server = payload.get("server")
+    if not isinstance(server, str) or not server:
+        raise ApiError(422, "invalid_body", "server must name the Zoom Backlog server this is meant for")
+    return server
 
-    raise ApiError(404, "not_found", path)
+
+def known(follower: Follower, product: str, server: str | None = None) -> View:
+    """The backlog, when it has this product and, for a write, is the one of ``server``. The server
+    would refuse an unknown product while its material is still on the way, and close the connection on it."""
+    for read in (follower.fresh, follower.poll):  # the product may have been made this second
+        view = read()
+        if server not in (None, view.base):
+            raise ApiError(409, "server_changed", f"This was meant for {server}, and the page now follows {view.base}. Nothing was changed.")
+        if product in (view.states or {}):
+            return view
+    raise ApiError(404, "not_found", f"unknown product {product}")
+
+
+def status(view: View) -> dict:
+    """What the page asks for every few seconds: is the server there, and has anything changed."""
+    return {
+        "backlog_url": view.base,
+        "online": view.summaries is not None and view.error is None,
+        "error": view.error.message if view.error else None,
+        "stack": stack_page() if view.error else None,
+        "version": view.version,
+        "read_at": view.read_at,
+        "products": len(view.summaries or []),
+    }
+
+
+def stack_page() -> str | None:
+    """The page of the installed Stack app, which can start the server; None when it is not there."""
+    for installed in APP_ROOT.parent.glob("*/installed.json"):
+        try:
+            app = json.loads(installed.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if app.get("displayName") == "Stack" and app.get("enabled") is True:
+            return f"/apps/{app['name']}"
+    return None
+
+
+def parse_source(body: bytes) -> dict:
+    source = parse_object(body)
+    for name in ("kind", "title", "occurredOn", "text"):
+        if not isinstance(source.get(name), str) or not source[name].strip():
+            raise ApiError(422, "invalid_body", f"{name} must be a non-empty string")
+    return source
 
 
 class Handler(BaseHTTPRequestHandler):
     data_dir: Path = DATA_DIR
+    follower: Follower
     app_name = os.environ.get("KIROCREW_APP_NAME", "zoom-backlog")
 
     def do_GET(self) -> None:
@@ -223,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 remaining -= len(chunk)
             self.close_connection = True
-            self._send(413, {"code": "body_too_large", "error": "request body too large"})
+            self._send(413, {"code": "body_too_large", "error": "That is more than 8 MB of text. Split it in two."})
             return
         body = self.rfile.read(length) if length > 0 else b""
         if not verify_proxy_signature(
@@ -237,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(401, {"code": "unauthenticated", "error": "invalid proxy signature"})
             return
         try:
-            payload = route(method, target.path, body, self.data_dir)
+            payload = route(method, target.path, body, self.data_dir, self.follower)
         except ApiError as error:
             self._send(error.status, {"code": error.code, "error": error.message})
             return
@@ -267,6 +286,9 @@ class Server(ThreadingHTTPServer):
 
 def main() -> None:
     port = int(os.environ["PORT"])
+    passes = Passes(DATA_DIR / "told.json", Bell().ring)
+    Handler.follower = Follower(lambda: saved_url(DATA_DIR), passes.see)
+    threading.Thread(target=Handler.follower.follow, daemon=True).start()
     server = Server(("127.0.0.1", port), Handler)
     print(f"zoom-backlog app backend on 127.0.0.1:{port}", flush=True)
     server.serve_forever()

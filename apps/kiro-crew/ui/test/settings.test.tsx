@@ -1,123 +1,98 @@
 // @vitest-environment jsdom
-/** Settings while the page re-reads itself every 30 seconds. */
-import { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import ZoomBacklog from '../src/App'
+/** The server's address while the page asks for the status every few seconds. */
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beginPage, button, endPage, field, fill, pass, place, press, show, status, text } from './page'
 import { server } from './sdk'
 
 const SAVED = 'http://127.0.0.1:5190'
-let root: Root
 let saved: string | null
 
 beforeEach(() => {
-  vi.useFakeTimers()
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  beginPage('/apps/zoom-backlog?view=settings')
   saved = SAVED
   server.answer = async (method, path, body) => {
     if (path.endsWith('/products')) return []
     if (method === 'put') saved = (body as { backlog_url: string }).backlog_url
-    return { backlog_url: saved }
+    return status({ backlog_url: saved, online: saved !== null, products: 0 })
   }
-  root = createRoot(document.body.appendChild(document.createElement('div')))
 })
+afterEach(endPage)
 
-afterEach(() => {
-  act(() => root.unmount())
-  document.body.replaceChildren()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
-
-const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Zoom Backlog server URL"]')!
-const press = (label: string) =>
-  act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === label)!.click())
-const type = (text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text)
-    field().dispatchEvent(new Event('input', { bubbles: true }))
-  })
-async function openSettings() {
-  await act(async () => root.render(<ZoomBacklog />))
-  await press('Settings')
+const address = () => field('Address')?.value
+const down = async () => {
+  throw new Error('gateway restarting')
 }
 
 test.each(['http://127.0.0.1:52', 'http://żółw.example:5290', ''])('%j, typed but not saved, outlives the refreshes', async (typed) => {
-  await openSettings()
-  expect(field().value).toBe(SAVED)
-  await type(typed)
+  await show()
+  expect(address()).toBe(SAVED)
+  await fill('Address', typed)
   await pass(95_000)
-  expect(field().value).toBe(typed)
+  expect(address()).toBe(typed)
 })
 
-test('a refresh that fails leaves the typed address alone', async () => {
-  await openSettings()
-  await type('http://127.0.0.1:52')
-  server.answer = async () => {
-    throw new Error('gateway restarting')
-  }
-  await pass(30_000)
-  expect(document.querySelector('[role=alert]')!.textContent).toBe('gateway restarting')
-  expect(field().value).toBe('http://127.0.0.1:52')
+test('a refresh that fails leaves the typed address alone and is said next to it', async () => {
+  await show()
+  await fill('Address', 'http://127.0.0.1:52')
+  server.answer = down
+  await pass(4_000)
+  expect(text()).toContain('The dashboard is not answering')
+  expect(address()).toBe('http://127.0.0.1:52')
 })
 
 test('an address not being edited follows the saved one', async () => {
-  await openSettings()
+  await show()
   saved = 'http://127.0.0.1:5999'
-  await pass(30_000)
-  expect(field().value).toBe('http://127.0.0.1:5999')
+  await pass(4_000)
+  expect(address()).toBe('http://127.0.0.1:5999')
 })
 
-test('saving after a refresh saves what was typed, and Settings then shows it', async () => {
-  await openSettings()
-  await type('http://127.0.0.1:5290')
-  await pass(30_000)
+test('saving after a refresh saves what was typed, and stays on Settings', async () => {
+  await show()
+  await fill('Address', 'http://127.0.0.1:5290')
+  await pass(4_000)
   await press('Save')
   expect(saved).toBe('http://127.0.0.1:5290')
-  await press('Settings')
-  expect(field().value).toBe('http://127.0.0.1:5290')
+  expect(address()).toBe('http://127.0.0.1:5290')
+  expect(text()).toContain('Connected')
 })
 
-test('a first address, typed before any is saved, outlives the refreshes', async () => {
-  saved = null
-  await act(async () => root.render(<ZoomBacklog />))
-  await type('http://127.0.0.1:52')
-  await pass(30_000)
-  expect(field().value).toBe('http://127.0.0.1:52')
-})
-
-test('a first address outlives a refresh that fails, and the one after it', async () => {
-  saved = null
-  await act(async () => root.render(<ZoomBacklog />))
-  await type('http://127.0.0.1:52')
+test('an address the app refuses is said in its words, and stays in the field', async () => {
+  await show()
+  await fill('Address', 'not an address')
   const answer = server.answer
-  server.answer = async () => {
-    throw new Error('gateway restarting')
+  server.answer = async (method, path, body) => {
+    if (method === 'put') throw Object.assign(new Error('422'), { status: 422, body: '{"code":"invalid_url","error":"it must start with http://"}' })
+    return answer(method, path, body)
   }
-  await pass(30_000)
-  expect(document.querySelector('[role=alert]')!.textContent).toBe('gateway restarting')
-  expect(field()?.value).toBe('http://127.0.0.1:52')
-  server.answer = answer
-  await pass(30_000)
-  expect(document.querySelector('[role=alert]')).toBe(null)
-  expect(field()?.value).toBe('http://127.0.0.1:52')
-})
-
-test('a first address being typed stays open when one is saved from elsewhere', async () => {
-  saved = null
-  await act(async () => root.render(<ZoomBacklog />))
-  await type('http://127.0.0.1:52')
-  saved = SAVED
-  await pass(30_000)
-  expect(field()?.value).toBe('http://127.0.0.1:52')
-})
-
-test('a fresh install opens on Settings, and on the products once the address is saved', async () => {
-  saved = null
-  await act(async () => root.render(<ZoomBacklog />))
-  await type('http://127.0.0.1:5290')
   await press('Save')
-  expect(field()).toBe(null)
-  expect(document.body.textContent).toContain('No products yet')
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('it must start with http://')
+  expect(address()).toBe('not an address')
+})
+
+test('a fresh install says what to do, and opens the products once the address is saved', async () => {
+  endPage()
+  beginPage()
+  saved = null
+  await show()
+  expect(text()).toContain('Connect your Zoom Backlog server')
+  await press('Open Settings')
+  expect(button('Save').disabled).toBe(true)
+  await fill('Address', 'http://127.0.0.1:5290')
+  await press('Save')
+  expect(place()).toBe('/apps/zoom-backlog')
+  expect(text()).toContain('No products yet')
+})
+
+test('a first address being typed outlives a refresh that fails, the one after it, and one saved from elsewhere', async () => {
+  saved = null
+  await show()
+  await fill('Address', 'http://127.0.0.1:52')
+  const answer = server.answer
+  server.answer = down
+  await pass(4_000)
+  server.answer = answer
+  saved = SAVED
+  await pass(4_000)
+  expect(address()).toBe('http://127.0.0.1:52')
 })

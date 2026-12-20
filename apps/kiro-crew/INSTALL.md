@@ -51,11 +51,13 @@ and how it is built.
    uninstall it first (`kirocrew app uninstall zoom-backlog` keeps the app's data), then
    install again. `kirocrew app update` does not run on native Windows.
 
-4. Open **Zoom Backlog** in the sidebar and set the server URL in its Settings, such as `http://127.0.0.1:5190`. There is no default.
+4. Open **Zoom Backlog** in the sidebar, press Open Settings and save the server's address, such as
+   `http://127.0.0.1:5190`. There is no default.
 
 ## Check
 
 - `kirocrew app list` shows `zoom-backlog` enabled, and the app's page opens in the dashboard.
+- Settings on that page says Connected, with the number of products.
 - The app's own tests pass: `python -m unittest discover -s apps/kiro-crew/tests` (use the gateway's Python (the install dir's .venv)).
 
 Do not push, and do not turn on CI for this repo unless the user asks.

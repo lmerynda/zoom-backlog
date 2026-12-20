@@ -1,0 +1,648 @@
+// @vitest-environment jsdom
+/** Every place of the page by its address, and what a person does there. */
+import { act } from 'react'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { atlas, begin, change, item, world } from './backlog'
+import { beginPage, button, endPage, choose, field, fill, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
+import { chats, said, server } from './sdk'
+
+beforeEach(begin)
+afterEach(endPage)
+const at = async (path: string) => {
+  beginPage(path)
+  await show()
+}
+/** The last button of that name: the page's header may carry the same one. */
+const last = (label: string) => [...document.querySelectorAll('button')].filter((one) => one.textContent?.trim() === label).at(-1)!
+const pressLast = (label: string) => act(async () => last(label).click())
+const dialog = () => document.querySelector('[role=dialog]')?.textContent ?? null
+
+test('a product, opened from its card, has its address and its name in the tab; Back returns to the cards', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas')
+  expect(document.title).toContain('Atlas')
+  expect(text()).toContain('Start typeahead.')
+  expect(text()).toContain('Plan has ended')
+  await goBack()
+  expect(button('Payments')).toBeTruthy()
+})
+
+test('an item is read in full at its own address: what it waits for, the quote, and the source at that line', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Title of it-fast')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&item=it-fast')
+  expect(dialog()).toContain('Summary of it-fast.')
+  expect(dialog()).toContain('Waits forA ledger')
+  expect(dialog()).toContain('Zoë: we need it.')
+  await press('Planning, line 2')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&source=src-1&line=2-2')
+  expect(document.querySelector('[aria-current]')!.textContent).toBe('2Zoë: we need it.')
+  expect(dialog()).toContain('What came from it')
+})
+
+test('closing goes to the page under the dialogs, however many were opened on the way', async () => {
+  await at('/apps/zoom-backlog?product=atlas&q=title')
+  await press('Title of it-fast')
+  await press('A ledger')
+  expect(place()).toBe('/apps/zoom-backlog?product=pay&item=it-ledger')
+  expect(dialog()).toContain('Holds upTitle of it-fast')
+  await press('Close')
+  await pass(100)
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&q=title')
+  expect(dialog()).toBe(null)
+})
+
+test('an item opened by its link alone closes onto its product', async () => {
+  await at('/apps/zoom-backlog?product=atlas&item=it-fast')
+  await press('Close')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas')
+})
+
+test.each([
+  ['?product=gone', 'This product is not there', 'All products', '/apps/zoom-backlog'],
+  ['?product=atlas&item=it-gone', 'This item is not there', 'Show Atlas', '/apps/zoom-backlog?product=atlas'],
+  ['?product=atlas&source=src-gone', 'This source is not there', 'Show Atlas', '/apps/zoom-backlog?product=atlas'],
+])('%s is said plainly, with a way back', async (address, words, way, back) => {
+  await at(`/apps/zoom-backlog${address}`)
+  expect(text()).toContain(words)
+  await pressLast(way)
+  expect(place()).toBe(back)
+})
+test('items are found across products by words, time, status and product, and the address keeps it', async () => {
+  await at('/apps/zoom-backlog?view=items')
+  expect(text()).toContain('3 items')
+  expect(text()).not.toContain('Finished thing')
+  await fill('Find items', 'LEDGER a')
+  expect(place()).toBe('/apps/zoom-backlog?view=items&q=LEDGER+a')
+  expect(text()).toContain('1 item')
+  await fill('Find items', '')
+  await fill('Status', 'done')
+  expect(text()).toContain('Finished thing')
+  await fill('Product', 'pay')
+  expect(text()).toContain('No items match')
+  await press('Clear the search and filters')
+  await fill('When', '2027-Q3')
+  expect(text()).toContain('A ledger')
+  expect(place()).toBe('/apps/zoom-backlog?view=items&horizon=2027-Q3')
+})
+
+test('a filter of a product is kept through reload and left out of the history', async () => {
+  await at('/apps/zoom-backlog?product=atlas&status=all&q=finished')
+  expect(button('Finished thing')).toBeTruthy()
+  expect(button('Title of it-fast')).toBeFalsy()
+  expect(field('Find items').value).toBe('finished')
+})
+
+test('a change is undone from the list, and one that only marks material groomed cannot be', async () => {
+  await at('/apps/zoom-backlog?product=atlas&tab=changes')
+  expect(button('Undo: Reason 2')).toBeFalsy()
+  await press('Undo: Reason 1')
+  expect(world.sent).toEqual([['/products/atlas/changes/1/undo', { server: 'http://127.0.0.1:5190' }]])
+})
+
+test('a refused undo says why, next to the change', async () => {
+  await at('/apps/zoom-backlog?product=atlas&tab=changes')
+  const answer = server.answer
+  server.answer = async (method, path, body) => {
+    if (method === 'post') throw Object.assign(new Error('409'), { status: 409, body: '{"code":"refused","error":"change 1 was already undone by change 3"}' })
+    return answer(method, path, body)
+  }
+  await press('Undo: Reason 1')
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('already undone by change 3')
+})
+
+test('the link of a bell note opens its run; an unknown run is said', async () => {
+  await at('/apps/zoom-backlog?product=atlas&tab=changes&pass=run-1')
+  expect(document.querySelector('[aria-label="The linked grooming run"]')!.textContent).toContain('1 added')
+  endPage()
+  await at('/apps/zoom-backlog?product=atlas&tab=changes&pass=run-9')
+  expect(text()).toContain('is not in this product')
+})
+
+test('material is pasted into a product, its captions recognised, and shown afterwards', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  expect(last('Add material').disabled).toBe(true)
+  await fill('Text', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nZoë: żółw.')
+  await fill('Title', ' Review ')
+  await fill('When it was', '2026-12-14')
+  await pressLast('Add material')
+  expect(world.sent).toEqual([['/products/atlas/sources', {
+    server: 'http://127.0.0.1:5190', kind: 'transcript', title: 'Review', occurredOn: '2026-12-14', text: 'Zoë: żółw.',
+  }]])
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas&tab=material')
+  expect(button('Review')).toBeTruthy()
+})
+
+test('Groom opens the one chat of the product, the request as a draft that names everything the agent needs', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Groom')
+  expect(chats.created).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
+  const [{ slotKey, message, autoSend }] = chats.opened
+  expect([slotKey, autoSend]).toEqual(['zoom-backlog-groom-atlas', false])
+  expect(message).toContain('the $zoom-backlog skill')
+  expect(message).toContain('New material: Planning.')
+  expect(message).toContain('The week plan has ended')
+  expect(message).toContain('Server: http://127.0.0.1:5190')
+  expect(message).toContain(`${window.location.origin}/apps/zoom-backlog?product=atlas&tab=changes`)
+})
+
+test('a grooming chat that has finished leaves Groom to be pressed again', async () => {
+  beginPage('/apps/zoom-backlog?product=atlas')
+  chats.sessions = [{ key: 'zoom-backlog-groom-atlas', running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }]
+  await show()
+  await press('Groom')
+  expect(chats.opened[0].message).toContain('Groom Atlas')
+})
+
+test.each([
+  ['running', { running: true, pendingApproval: null }, 'Grooming chat · running'],
+  ['waiting for an approval', { running: true, pendingApproval: {} }, 'Grooming chat · waits for you'],
+])('a grooming chat that is %s shows on the product, and opens as it is', async (_, session, label) => {
+  beginPage('/apps/zoom-backlog?product=atlas')
+  chats.sessions = [{ key: 'zoom-backlog-groom-atlas', waitingForInput: false, needsFullChat: false, ...session }]
+  await show()
+  await press(label)
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+})
+
+test('a server that stops is said once; what was read stays, and nothing that needs it can be pressed', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  world.now = { ...world.now, online: false, error: 'Nothing is running at http://127.0.0.1:5190.', stack: '/apps/stack' }
+  await pass(4_000)
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('as it was read at 2026-12-19T12:00:00Z')
+  expect(button('Title of it-fast')).toBeTruthy()
+  for (const label of ['Open the map', 'Add material', 'Groom']) expect(button(label).disabled, label).toBe(true)
+  await press('Title of it-fast')
+  for (const label of ['Open on the map', 'Ask the agent about it']) expect(button(label).disabled, label).toBe(true)
+  await press('Close')
+  await press('Open Stack')
+  expect(place()).toBe('/apps/stack')
+})
+
+test('a server that was never reached shows the reason and no empty list', async () => {
+  world.now = status({ online: false, error: 'Nothing is running there.', read_at: null, version: '' })
+  await at('/apps/zoom-backlog')
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  expect(text()).not.toContain('No products yet')
+  expect(button('Open Stack')).toBeFalsy()
+})
+
+test('the page follows a change made elsewhere without being asked', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  world.state = { ...atlas, items: [...atlas.items, item('it-new')] }
+  world.now = { ...world.now, version: 'v2' }
+  await pass(4_000)
+  expect(button('Title of it-new')).toBeTruthy()
+})
+
+// ── Undo of an undo ─────────────────────────────────────────────────────────
+
+test('a change that was undone and redone holds again: it counts, and the button on the redo says Undo', async () => {
+  const words = { op: 'item.update' as const, id: 'it-fast', before: { summary: 'a' }, after: { summary: 'b' } }
+  world.state = {
+    ...atlas,
+    changes: [
+      change(1, { ops: [words], reason: 'Clearer', undoneBy: 2 }),
+      change(2, { ops: [words], runId: null, actor: 'user', reason: 'Undo of change 1: Clearer', undoes: 1, undoneBy: 3 }),
+      change(3, { ops: [words], runId: null, actor: 'user', reason: 'Redo of change 1: Clearer', undoes: 2 }),
+    ],
+  }
+  await at('/apps/zoom-backlog?product=atlas&tab=changes&pass=run-1')
+  expect(document.querySelector('[aria-label="The linked grooming run"]')!.textContent).toContain('1 changed')
+  expect(document.querySelector('[aria-label="The linked grooming run"]')!.textContent).not.toContain('Undone')
+  expect([...document.querySelectorAll('button')].map((one) => one.getAttribute('aria-label')).filter((label) => /^(Un|Re)do: /.test(label ?? '')))
+    .toEqual(['Undo: Redo of change 1: Clearer'])
+})
+
+// ── Adding material: the draft ──────────────────────────────────────────────
+
+const frozen = (label: string) => field(label).matches(':disabled')
+const soon = <T,>() => {
+  let settle!: { resolve: (value: T) => void; reject: (reason: unknown) => void }
+  const promise = new Promise<T>((resolve, reject) => { settle = { resolve, reject } })
+  return { promise, ...settle }
+}
+/** Holds every write back until the test lets it go. */
+const holdPosts = () => {
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (method === 'post') await gate.promise
+    return answer(method, path, body)
+  }
+  return gate
+}
+const down = Object.assign(new Error('502'), { status: 502, body: '{"code":"upstream_unreachable","error":"Nothing is running there."}' })
+
+test('a draft survives Back and Forward, a closed dialog and another page of the dashboard, and goes when discarded', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Add material')
+  await fill('Text', 'Lost via Back')
+  await fill('Title', 'Standup')
+  await goBack()
+  expect(dialog()).toBe(null)
+  await goForward()
+  await press('Add material')
+  expect([field('Text').value, field('Title').value]).toEqual(['Lost via Back', 'Standup'])
+  await press('Close')
+  expect(said.at(-1)).toContain('is kept')
+  await leave()
+  await show()
+  await press('Add material')
+  expect(field('Text').value).toBe('Lost via Back')
+  await press('Discard')
+  await press('Add material')
+  expect(field('Text').value).toBe('')
+  expect(button('Cancel')).toBeTruthy()
+})
+
+test('every product has a draft of its own', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'For Atlas')
+  await press('Close')
+  await press('All products')
+  await press('Payments')
+  await press('Add material')
+  expect(field('Text').value).toBe('')
+})
+
+test('while it is saved nothing can be changed, and when that fails the whole draft is back', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'Original text')
+  await fill('Title', 'Review')
+  const gate = holdPosts()
+  await pressLast('Add material')
+  for (const label of ['Text', 'Title', 'When it was', 'Choose a file']) expect(frozen(label), label).toBe(true)
+  expect(last('Notes').matches(':disabled')).toBe(true)
+  await act(async () => gate.reject(Object.assign(new Error('422'), { status: 422, body: '{"error":"too odd"}' })))
+  expect(dialog()).toContain('too odd')
+  expect([frozen('Text'), field('Text').value, field('Title').value]).toEqual([false, 'Original text', 'Review'])
+})
+
+test('a save that ends after the person went on leaves them where they are', async () => {
+  await at('/apps/zoom-backlog')
+  await press('Atlas')
+  await press('Add material')
+  await fill('Text', 'x')
+  await fill('Title', 'Review')
+  const gate = holdPosts()
+  await pressLast('Add material')
+  await goBack()
+  await act(async () => gate.resolve())
+  expect(place()).toBe('/apps/zoom-backlog')
+  expect(said.at(-1)).toContain('Added “Review”')
+})
+
+test('another file brings its own title and kind; what the person wrote stays', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('alpha_plan.md', Promise.resolve('Alpha meeting'))
+  expect(field('Title').value).toBe('alpha plan')
+  await choose('beta.txt', Promise.resolve('Beta meeting'))
+  expect(field('Title').value).toBe('beta')
+  await fill('Title', 'My own')
+  await choose('alpha_plan.md', Promise.resolve('Alpha meeting'))
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ kind: 'notes', title: 'My own', text: 'Alpha meeting' })
+})
+
+test('a refused file blocks the save until the person goes back to what was there', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('alpha.md', Promise.resolve('Alpha meeting'))
+  await choose('beta.txt', Promise.resolve('Beta meeting'))
+  await choose('gamma.pdf', Promise.resolve('%PDF'))
+  expect(dialog()).toContain('gamma.pdf is not a text file')
+  expect(last('Add material').disabled).toBe(true)
+  await press('Keep beta.txt')
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ kind: 'transcript', title: 'beta', text: 'Beta meeting' })
+})
+
+test('a slow read of an earlier file never overwrites a newer file, or newer typing', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  const slow = soon<string>()
+  await choose('slow.txt', slow.promise)
+  expect(last('Add material').disabled).toBe(true)
+  expect(dialog()).toContain('Reading slow.txt')
+  await choose('quick.txt', Promise.resolve('Quick'))
+  await act(async () => slow.resolve('Slow'))
+  expect([field('Text').value, field('Title').value]).toEqual(['Quick', 'quick'])
+  const later = soon<string>()
+  await choose('later.txt', later.promise)
+  await fill('Text', 'Typed meanwhile')
+  await act(async () => later.resolve('Later'))
+  expect(field('Text').value).toBe('Typed meanwhile')
+  const gone = soon<string>()
+  await choose('gone.txt', gone.promise)
+  await act(async () => gone.reject(new Error('NotFoundError')))
+  expect(dialog()).toContain('gone.txt could not be read')
+})
+
+test('a text pasted over a file is no longer that file; a corrected one is', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await choose('beta.txt', Promise.resolve('Beta meetting on Monday'))
+  await fill('Text', 'Beta meeting on Monday')
+  expect(dialog()).toContain('From beta.txt')
+  await fill('Text', 'Something else entirely, from another day')
+  expect(dialog()).not.toContain('From beta.txt')
+  expect(field('Title').value).toBe('')
+})
+
+const MIXED = 'WEBVTT launch notes\n\nSpeaker2\n00:00:01.000 --> 00:00:02.000\nI own it.'
+const sentText = () => world.sent.map(([, body]) => (body as { text: string }).text)
+
+test('of a transcript only the times go by themselves; what else would go is asked for, and named', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  for (const [choice, words] of [
+    [null, 'Only the times and cue numbers go. Every other line is kept.'],
+    ['Only what was said', 'Also without 2 lines that nobody says: “WEBVTT launch notes” and 1 more.'],
+    ['Every line', 'Every line is kept, with the times.'],
+  ]) {
+    await press('Add material')
+    await fill('Title', 'Launch')
+    await fill('Text', MIXED)
+    if (choice) await press(choice)
+    expect(dialog()).toContain(words)
+    await pressLast('Add material')
+  }
+  expect(sentText()).toEqual(['WEBVTT launch notes\nSpeaker2\nI own it.', 'I own it.', MIXED])
+})
+
+test('notes are never read as captions', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Title', 'Launch')
+  await fill('Text', MIXED)
+  await press('Notes')
+  expect(dialog()).not.toContain('Without the times')
+  await pressLast('Add material')
+  expect(sentText()).toEqual([MIXED])
+})
+
+test('captions without a line to lose offer no more than the times', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', MIXED)
+  await press('Only what was said')
+  await fill('Text', MIXED.replace(' launch notes', '').replace('Speaker2\n', ''))
+  expect(button('Only what was said')).toBeUndefined()
+  expect(dialog()).toContain('Only the times and cue numbers go.')
+})
+
+// ── A draft, or an undo, belongs to one server ──────────────────────────────
+
+const OTHER = 'http://192.0.2.7:5190'
+/** The address is changed in another tab. */
+const changeServer = async (url: string, product = 'atlas') => {
+  world.now = { ...world.now, backlog_url: url, version: `of ${url}` }
+  world.state = { ...world.state, server: url, product: { ...atlas.product, id: product } }
+  await pass(4_000)
+}
+
+test.each(['?product=atlas', ''])('a draft begun on %s waits when the page follows another server, and goes there only when told to', async (from) => {
+  await at(`/apps/zoom-backlog${from}`)
+  await press('Add material')
+  if (!from) await fill('Product', 'atlas')
+  await fill('Text', 'For server A only')
+  await fill('Title', 'A only')
+  await changeServer(OTHER)
+  expect(dialog()).toContain(`It is meant for http://127.0.0.1:5190. The page now follows ${OTHER}. Your text is kept`)
+  expect([last('Add material').disabled, field('Text').value]).toEqual([true, 'For server A only'])
+  await press('Close')
+  await press('Add material')
+  expect(last('Add material').disabled).toBe(true)
+  await changeServer('http://127.0.0.1:5190')
+  expect(last('Add material').disabled).toBe(false)
+  await changeServer(OTHER)
+  await press(`Use it for ${OTHER}`)
+  if (!from) await fill('Product', 'atlas')
+  await pressLast('Add material')
+  expect(world.sent).toEqual([['/products/atlas/sources', expect.objectContaining({ server: OTHER, text: 'For server A only' })]])
+})
+
+test('a draft without a word in it follows the page', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await changeServer(OTHER)
+  expect(dialog()).not.toContain('another server')
+  await fill('Text', 'x')
+  await fill('Title', 'B')
+  await pressLast('Add material')
+  expect(world.sent[0][1]).toMatchObject({ server: OTHER })
+})
+
+test('what another server answered before does not stand on the page of this one', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  expect(button('Title of it-fast')).toBeTruthy()
+  world.now = { ...world.now, backlog_url: OTHER, online: false, error: 'Nothing is running there.', version: '', read_at: null }
+  await pass(4_000)
+  expect(text()).toContain('Nothing is running there.')
+  expect(button('Title of it-fast')).toBeUndefined()
+})
+
+test('an open dialog knows that the server is down, and forgets it when the server is back', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  await press('Add material')
+  await fill('Text', 'x')
+  await fill('Title', 'Review')
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (method === 'post') throw down
+    return answer(method, path, body)
+  }
+  await pressLast('Add material')
+  expect(dialog()).toContain('Nothing is running there.')
+  world.now = { ...world.now, online: false, error: 'Nothing is running there.' }
+  await pass(4_000)
+  expect(last('Add material').disabled).toBe(true)
+  expect(dialog()).toContain('The Zoom Backlog server is not answering. Your text is kept.')
+  server.answer = answer
+  world.now = status({ products: 2 })
+  await pass(4_000)
+  expect(dialog()).not.toContain('Nothing is running there.')
+  expect(last('Add material').disabled).toBe(false)
+})
+
+// ── Reads that fail ─────────────────────────────────────────────────────────
+
+test('a read that fails keeps the old data, says that it is old, and is made again until it works', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/products/atlas')) throw new TypeError('Failed to fetch')
+    return answer(method, path, body)
+  }
+  world.state = { ...atlas, items: [item('it-new')] }
+  world.now = { ...world.now, version: 'v2' }
+  await pass(4_000)
+  expect(button('Title of it-fast')).toBeTruthy()
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(1)
+  expect(text()).toContain('This is not up to date')
+  server.answer = answer
+  await pass(4_000)
+  expect(button('Title of it-new')).toBeTruthy()
+  expect(document.querySelectorAll('[role=alert]')).toHaveLength(0)
+})
+
+test('an answer that comes after a later one is not used', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  const { answer } = server
+  const slow = soon<unknown>()
+  server.answer = async (method, path, body) => (path.endsWith('/products/atlas') ? slow.promise : answer(method, path, body))
+  world.now = { ...world.now, version: 'v2' }
+  await pass(4_000)
+  server.answer = answer
+  world.state = { ...atlas, items: [item('it-new')] }
+  world.now = { ...world.now, version: 'v3' }
+  await pass(4_000)
+  await act(async () => slow.resolve(atlas))
+  expect(button('Title of it-new')).toBeTruthy()
+  // Nor is it what stands there at first when the product is opened again.
+  server.answer = async (method, path, body) => (path.endsWith('/products/atlas') ? new Promise(() => undefined) : answer(method, path, body))
+  await press('All products')
+  await press('Atlas')
+  expect(button('Title of it-new')).toBeTruthy()
+})
+
+// ── Coming back, and the chats ──────────────────────────────────────────────
+
+test('coming back from an item finds the row again, also far down behind Show more', async () => {
+  world.state = { ...atlas, items: Array.from({ length: 250 }, (_, n) => item(`it-${n}`, { rank: n })) }
+  await at('/apps/zoom-backlog?view=items')
+  await press('Show 100 more')
+  await press('Title of it-199, Atlas')
+  await press('Close')
+  await pass(100)
+  expect(place()).toBe('/apps/zoom-backlog?view=items')
+  expect(document.activeElement).toBe(button('Title of it-199, Atlas'))
+})
+
+test('items of the same id in two products are two rows, and two chats', async () => {
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    const found = await answer(method, path, body)
+    if (path.endsWith('/items')) return [...(found as object[]), { ...item('it-fast', { productId: 'pay', title: 'The other' }) }]
+    if (path.endsWith('/products/pay')) return { ...(found as object), items: [item('it-fast', { productId: 'pay', title: 'The other' })] }
+    return found
+  }
+  for (const [product, title] of [['atlas', 'Title of it-fast'], ['pay', 'The other']]) {
+    await at(`/apps/zoom-backlog?view=items`)
+    expect(button('The other, Payments')).toBeTruthy()
+    endPage()
+    await at(`/apps/zoom-backlog?product=${product}&item=it-fast`)
+    await press('Ask the agent about it')
+    expect(chats.created).toEqual([{ slotKey: `zoom-backlog-item-${product}.it-fast`, agent: 'zoom-backlog-groomer', title }])
+    if (product === 'atlas') endPage()
+  }
+})
+
+test.each([
+  ['the request as it was', 'Groom Atlas with the $zoom-backlog skill'],
+  ['the person’s own text', 'Wait, not yet'],
+  ['a text the dashboard recovered', { text: 'Groom Atlas', applied: ['a'] }],
+])('a chat that holds %s, not sent, is opened as it is', async (_, draft) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': draft }))
+  await press('Groom')
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+})
+
+test('a chat whose text was sent or deleted is given the request again', async () => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-pay': 'x', 'zoom-backlog-groom-atlas': ' ' }))
+  await press('Groom')
+  expect(chats.opened[0].message).toContain('Groom Atlas')
+})
+
+const THERE = { running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }
+test.each([[false], [true]])('a chat that is there keeps the name the person gave it (list still loading: %s)', async (loading) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  Object.assign(chats, { loading, sessions: [{ key: 'zoom-backlog-groom-atlas', title: 'My launch followup', ...THERE }] })
+  await press('Groom')
+  expect(chats.sessions[0].title).toBe('My launch followup')
+  expect(chats.opened[0].message).toContain('Groom Atlas')
+})
+
+test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom-atlas":7}'])('unsent texts stored as %s cannot be read: the chat opens, and nothing is added', async (stored) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', stored)
+  await press('Groom')
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+})
+
+test.each([
+  ['?product=atlas', 'Groom', 'Groom Atlas with', '?product=atlas&tab=changes'],
+  ['', 'Ask the agent', 'Which products need grooming', ''],
+  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'About "Title of it-fast" in Atlas (item it-fast, product id atlas', '?product=atlas&item=it-fast'],
+])('the request made on %s by “%s” names the skill, the server and its link, and waits for the person to send it', async (from, label, start, link) => {
+  await at(`/apps/zoom-backlog${from}`)
+  await press(label)
+  const [{ message = '', autoSend }] = chats.opened
+  expect(message.startsWith(start)).toBe(true)
+  expect(message).toMatch(/\$zoom-backlog\b/)
+  expect(message.split('\n').slice(-2)).toEqual(['Server: http://127.0.0.1:5190', `End with this link: ${window.location.origin}/apps/zoom-backlog${link}`])
+  expect(autoSend).toBe(false)
+})
+
+test('after a reload an item still returns to its row, far down, once the rows are there', async () => {
+  world.state = { ...atlas, items: Array.from({ length: 250 }, (_, n) => item(`it-${n}`, { rank: n })) }
+  await at('/apps/zoom-backlog?view=items')
+  await press('Show 100 more')
+  await press('Title of it-199, Atlas')
+  await leave() // a reload: what the page held is gone, the browser's history is not
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/items')) await gate.promise
+    return answer(method, path, body)
+  }
+  await show()
+  await press('Close')
+  await pass(100)
+  expect(button('Title of it-199, Atlas') ?? button('Title of it-fast, Atlas')).toBeUndefined()
+  await act(async () => gate.resolve())
+  await pass(100)
+  expect(document.activeElement).toBe(button('Title of it-199, Atlas'))
+})
+
+test('rows that arrive late do not take the focus from what the person does meanwhile', async () => {
+  await at('/apps/zoom-backlog?view=items')
+  await press('Title of it-fast, Atlas')
+  await leave()
+  const { answer } = server
+  const gate = soon<void>()
+  server.answer = async (method, path, body) => {
+    if (path.endsWith('/items')) await gate.promise
+    return answer(method, path, body)
+  }
+  await show()
+  await press('Close')
+  await pass(100)
+  window.dispatchEvent(new Event('pointerdown'))
+  expect(button('Title of it-199, Atlas') ?? button('Title of it-fast, Atlas')).toBeUndefined()
+  await act(async () => gate.resolve())
+  await pass(100)
+  expect(button('Title of it-fast, Atlas')).toBeTruthy()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('a late answer about the server does not overrule a later one', async () => {
+  await at('/apps/zoom-backlog')
+  const { answer } = server
+  const slow = soon<unknown>()
+  server.answer = async (method, path, body) => (path.endsWith('/status') ? slow.promise : answer(method, path, body))
+  await pass(4_000)
+  server.answer = answer
+  await pass(4_000)
+  await act(async () => slow.reject(new TypeError('Failed to fetch')))
+  expect(text()).not.toContain('The dashboard is not answering')
+})

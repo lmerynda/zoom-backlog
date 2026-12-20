@@ -3,35 +3,95 @@
 A [Kiro Crew](https://github.com/kirodotdev/KiroCrew) app that brings a running Zoom Backlog server into the Crew
 dashboard:
 
-- **Zoom Backlog page**: every product with its week and month goals, open items and ungroomed sources; per product
-  the plans with their windows, the backlog by horizon (this week, this month, each quarter, later) with epics and
-  their items in rank order, the sources and the recent changes. It reads only, and re-reads every 30 seconds while
-  it is on screen.
-- **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products
-  from Crew chat through the same HTTP API, one undoable change per decision with quoted evidence (the rules of
-  `.claude/skills/groom-backlog`). The page's "Ask the backlog agent" and "Groom with the agent" buttons open a
-  drafted chat with it.
+- **Products**: every product with its week and month goals, its open items and the material that waits for grooming.
+- **Items**: the items of all products in one list, found by words, product, time and status.
+- **A product**: its backlog by time (this week, this month, each quarter, later) under the goals, its material, and
+  every change, one card per grooming run. An item opens in full: what it waits for and holds up, also in other
+  products, the words it came from with their place in the meeting, and what happened to it.
+- **What a person does here**: adds a transcript or notes (pasted, or a `.txt`, `.md`, `.vtt` or `.srt` file), undoes
+  a change or undoes the undo, and hands the grooming to the agent. The zoomable map stays in Zoom Backlog's own
+  viewer; "Open the map" leads there.
+- **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
+  Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
+  `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
+  product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
+  sent. A chat that holds text not sent yet is opened as it is, and one that exists keeps the name a person gave it. A
+  request names the skill as `$zoom-backlog`, so its text comes along and the agent starts with the backlog. The agent
+  file maps it under `~/.kiro/crew/skills`; with the data home elsewhere, the agent finds the skill first, which takes
+  one more approval.
+- **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
+  it. A person's own changes never ring.
+- **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it". They run in the
+  dashboard's own agent with the skill, because the dashboard refuses a command that names an app's agent unless its
+  chats run on Kiro or KAS.
+
+## Addresses
+
+Every place has an address under `/apps/zoom-backlog`, so links, Back, reload and the bell lead to it:
+
+| Address | Place |
+|---|---|
+| `?view=items&q=&horizon=&status=&in=<product>` | the items of all products, filtered |
+| `?view=settings` | the server's address |
+| `?product=<id>` | a product's backlog; `q`, `horizon` and `status` filter it |
+| `?product=<id>&tab=material`, `?product=<id>&tab=changes` | its material, its changes |
+| `?product=<id>&tab=changes&pass=<runId>` | one grooming run |
+| `?product=<id>&item=<id>` | an item |
+| `?product=<id>&source=<id>&line=<from>-<to>` | a source, with those lines marked |
 
 ## How it fits together
 
 ```
 dashboard page ──/apps/zoom-backlog/api/*──▶ gateway proxy (signs HMAC)
                                                 │
-                                                ▼
-                                 backend/server.py (stdlib, gateway's Python)
-                                                │ GET /api/products[/:id[/sources/:sourceId]]
+          bell ◀── grooming.py ◀── backlog.py ◀─┤ backend/server.py (stdlib, gateway's Python)
+                                                │ the server's HTTP API
                                                 ▼
                                        Zoom Backlog server  ◀── agent (curl, same API)
 ```
 
-The backend rejects every `/api` request without a valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256
-over `timestamp:METHOD:target:sha256(body)`, ±60 s); only `/health` answers unsigned. It forwards reads only:
-`GET /api/products`, `GET /api/products/:id` and `GET /api/products/:id/sources/:sourceId`, passed through as the
-server answers them. Anything else is 404 or 405, so the page cannot change the backlog. An unknown product is the
-server's 404; an unreachable or foreign server is a 502 naming the URL; no URL set is a 409 `not_configured`.
+The backend reads every product anew when it changed, asking every 3 seconds (`backlog.py`). The page asks the backend
+for its status every 4 seconds and reads again only when something changed. When the server stops, the page says so
+once, keeps the last read on screen and says how old it is. It does the same when a single read fails, and makes that
+read again every 4 seconds. The app cannot start the server. When the Stack app is installed, the notice links to it.
 
-The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly, at
-the URL the page stores.
+Material being added is one draft per product (`ui/src/material.ts`), kept while the dashboard is open in the tab: Back,
+another page and a closed dialog leave it, "Discard" and a save end it. Nothing can be edited while it is saved.
+
+A draft and an undo belong to the server they were made for: each write names it as `server`, and the backend answers
+409 `server_changed` and writes nothing once the page follows another one. The dialog then says where the text was meant
+for, keeps it, and sends it to the new server only after "Use it for …".
+
+Captions follow one rule, `readCaptions` in `src/core/sources.ts`, here and in the server's own upload of a `.vtt` or
+`.srt` file: only what carries no meaning goes by itself (times, cue numbers of digits, the WEBVTT header, blocks of pure
+styling). Every other line stays, named cues and notes too. "Only what was said" leaves those out as well, and the
+dialog names them first. The page sends the text as it will be stored.
+
+| Route | |
+|---|---|
+| `GET /api/status` | the server's address, whether it answers, and a `version` that changes with the backlog |
+| `PUT /api/config` `{backlog_url}` | saves the address |
+| `GET /api/products`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
+| `GET /api/products/:id` | the same, with the `server` it came from |
+| `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
+| `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
+| `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |
+
+Anything else is 404: from the page nothing else can be changed. The backend rejects every `/api` request without a
+valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256 over `timestamp:METHOD:target:sha256(body)`, ±60 s);
+only `/health` answers unsigned. A server that cannot be reached is a 502 with the reason, no address set a 409
+`not_configured`.
+
+A grooming run is the groomer's changes with one `runId`. It has ended when it marks its material groomed
+(`grooming.py`). A run that only went quiet may be waiting for an approval, so it does not ring. Each run rings once:
+`data/told.json` names the runs already told and is written before the bell rings, so a note waits while that file cannot
+be written. A change that was undone and redone counts.
+
+A `told.json` or `config.json` that cannot be read does not stop the backend: it is kept as `told.damaged.json` or
+`config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
+
+The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. The
+page's requests give it the address; for a chat started elsewhere it reads the one the page stores.
 
 ## Install
 
@@ -56,14 +116,17 @@ After changing the page, rebuild `ui/dist` and use the app's **Update** action i
 ## Tests
 
 `tests/test_backend.py` starts the real backend from a copy of the app, the way the gateway does, in front of a real
-Zoom Backlog server (`node server/main.ts`) on an empty temporary data folder, and drives it with signed requests.
-Stdlib only; from the repository root:
+Zoom Backlog server (`node server/main.ts`) on an empty temporary data folder, and drives it with signed requests; a
+stand-in gateway takes its bell notes. `tests/test_agent.py` checks that the agent is given its skill.
+`tests/test_grooming.py` checks when a grooming run counts as ended and what is said of it. Stdlib only; from the
+repository root:
 
 ```bash
 python -m unittest discover -s apps/kiro-crew/tests
 ```
 
-`ui/test` mounts the real page in jsdom, with plain stand-ins for the kit that exists only inside the dashboard:
+`ui/test` mounts the real page in jsdom and walks it by its addresses, with plain stand-ins for the kit that exists
+only inside the dashboard:
 
 ```bash
 cd apps/kiro-crew/ui && npm ci && npm test
