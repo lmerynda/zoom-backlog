@@ -9,6 +9,7 @@
  *
  * Every place a person opens, a tab too, is a step in the browser's history. Filters change the step they are in.
  */
+import { Skeleton } from '@kirocrew/app-sdk/ui'
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
 
@@ -99,9 +100,20 @@ export function useNarrow(): boolean {
   }, () => window.matchMedia(query).matches)
 }
 
-/** The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. */
+/**
+ * The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. The room
+ * below them ends where the dashboard's own picture of the loading page has its cards, 5 px above `mb-4`.
+ */
 export const Tabs = ({ children }: { children: React.ReactNode }) => (
-  <div className="shrink-0 px-4 md:px-6 mb-4 flex flex-wrap items-center gap-3">{children}</div>
+  <div style={{ marginBottom: 11 }} className="shrink-0 px-4 md:px-6 flex flex-wrap items-center gap-3">{children}</div>
+)
+
+/** The tabs of a page that has yet to be read, as high as they will be. */
+export const TabsLoading = () => <Tabs><Skeleton className="w-full max-w-xs" style={{ height: 37 }} /></Tabs>
+
+/** The buttons of a page on a phone, at its lower edge: in the header they would push the page down as they come. */
+export const Actions = ({ children }: { children: React.ReactNode }) => (
+  <div role="toolbar" aria-label="Actions" className="shrink-0 border-t border-border px-4 py-2 flex flex-wrap items-center gap-2.5">{children}</div>
 )
 
 /**

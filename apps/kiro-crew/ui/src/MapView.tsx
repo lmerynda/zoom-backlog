@@ -1,12 +1,12 @@
 /** The map of every product, filling the page under the tabs. Where it is stands in the address, as `at`, `in` and `cite`. */
 import { useAppInfo, useTheme } from '@kirocrew/app-sdk'
-import { Btn, EmptyState, Skeleton } from '@kirocrew/app-sdk/ui'
+import { Btn, EmptyState } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, ChevronRight, ExternalLink, FileText, HelpCircle, Map as MapIcon, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { addressOf, usePlaceTitle } from './address'
 import { type Failure, useBacklog } from './data'
 import { type MapControl, MapFrame, type MapState } from './MapFrame'
-import { Failed } from './parts'
+import { CardsLoading, Failed } from './parts'
 import { mapReach, usePlace, useWaysOut } from './place'
 import { colors, fonts } from './theme'
 
@@ -61,9 +61,10 @@ export function MapView({ server }: { server: string }) {
   // Why it does not answer is said above.
   if (!ready) return status && <p className="m-0 px-4 md:px-6 text-[13px] text-muted">The map opens here once the server answers.</p>
   const product = state?.product
+  const opening = !state && !failed
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
-      <div className="px-4 md:px-6 pb-2 flex items-center gap-2 min-w-0" role="toolbar" aria-label="Map">
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      <div className={`px-4 md:px-6 pb-2 flex items-center gap-2 min-w-0 ${opening ? 'invisible' : ''}`} role="toolbar" aria-label="Map">
         <Btn className="px-1.5 shrink-0" aria-label="Back" title="Back" onClick={back}><ArrowLeft size={16} /></Btn>
         <Crumbs state={state} onGo={(id) => control.current?.act('crumb', id)} />
         {product && (
@@ -87,7 +88,6 @@ export function MapView({ server }: { server: string }) {
         </div>
       ) : (
         <div className="relative flex-1 min-h-0 border-t border-border overflow-hidden">
-          {!state && <Drawing />}
           <MapFrame
             key={key}
             control={control}
@@ -109,6 +109,7 @@ export function MapView({ server }: { server: string }) {
           />
         </div>
       )}
+      {opening && <div className="absolute inset-0 z-10 overflow-hidden bg-bg px-4 md:px-6"><CardsLoading label="Opening the map" /></div>}
     </div>
   )
 }
@@ -138,10 +139,3 @@ function Crumbs({ state, onGo }: { state: MapState | null; onGo: (id: string) =>
     </nav>
   )
 }
-
-/** Cards where the map's cards will be. */
-const Drawing = () => (
-  <div role="status" aria-label="Opening the map" className="absolute inset-0 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 overflow-hidden">
-    {Array.from({ length: 6 }, (_, at) => <Skeleton key={at} className="h-40 w-full rounded-lg" />)}
-  </div>
-)

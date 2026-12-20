@@ -10,8 +10,8 @@ export const Btn = ({ primary: _, busy, ...rest }: ButtonHTMLAttributes<HTMLButt
 )
 export const Input = (props: InputHTMLAttributes<HTMLInputElement>) => <input {...props} />
 export const SearchInput = Input
-export const Skeleton = () => <div data-testid="skeleton" />
-export const ContentSkeleton = Skeleton
+export const Skeleton = ({ className }: { className?: string }) => <div data-testid="skeleton" className={className} />
+export const ContentSkeleton = () => <div data-testid="rows" />
 export const EmptyState = ({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) => (
   <div data-testid="empty"><b>{title}</b><p>{subtitle}</p>{action}</div>
 )

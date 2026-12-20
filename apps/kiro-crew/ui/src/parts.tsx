@@ -1,6 +1,6 @@
 /** Pieces shared by the pages. */
 import { fmtDate, fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
-import { Badge, Btn, ContentSkeleton, EmptyState, ErrorNotice, SearchInput, Select } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, EmptyState, ErrorNotice, SearchInput, Select, Skeleton } from '@kirocrew/app-sdk/ui'
 import { SearchX } from 'lucide-react'
 import { type Place, addressOf, thingAt } from './address'
 import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
@@ -154,8 +154,31 @@ export function NotRead({ what, read, ask = true }: { what: string; read: Read<u
 export const ChatFailed = ({ chat: { failed } }: { chat: AgentChat }) =>
   failed && <Failed title="The chat did not open" failure={failed} retry={failed.retry} />
 
+/** Columns of cards, as many and as far apart as the dashboard draws them while it loads the page. */
+export const CARDS = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' /* class */
+
+/**
+ * What stands under the tabs until there is something to show, whichever tab it is: the picture the dashboard draws
+ * while it loads this page ("layout": "cards" in app.json), at the same place, so that a reload shows one and not two.
+ */
+export const CardsLoading = ({ label = 'Loading' }: { label?: string }) => (
+  <div role="status" aria-label={label}>
+    <div className={CARDS}>
+      {Array.from({ length: 6 }, (_, at) => (
+        <div key={at} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+      ))}
+    </div>
+    <p className="text-[12px] text-muted m-0 mt-4">Loading Zoom Backlog…</p>
+  </div>
+)
+
 /** Shows what was read; before that its skeleton, or what went wrong. */
-export function Shown<T>({ what, read, loading = <ContentSkeleton rows={8} />, missing, children }: {
+export function Shown<T>({ what, read, loading = <CardsLoading />, missing, children }: {
   /** As a sentence begins: "The items". */
   what: string
   read: Read<T>

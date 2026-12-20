@@ -11,7 +11,7 @@ import { type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
-import { Body, Tabs, usePlace, useWaysOut } from './place'
+import { Actions, Body, Tabs, TabsLoading, useNarrow, usePlace, useWaysOut } from './place'
 
 export function ProductPage({ id, server }: { id: string; server: string }) {
   const { status } = useBacklog()
@@ -24,12 +24,25 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const tab = ['material', 'changes'].find((one) => one === params.get('tab')) ?? 'backlog'
   useEffect(() => setAdding(false), [tab]) // Back leads away from a dialog too
   const missing = Boolean(state.error?.missing)
+  const waiting = !data && !state.error
+  const narrow = useNarrow()
   const name = missing ? 'Not found' : state.data?.product.name
   const atWork = chat.stateOf(groomKey(id))
   const begun = state.data !== null && state.data.changes.length > 0
   const fresh = (state.data?.sources ?? []).filter((source) => !source.groomed)
   const reading = params.has('item') || params.has('source')
   usePlaceTitle(reading && !missing ? null : (name ?? null))
+
+  const actions = data && !missing && (
+    <>
+      <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `p:${id}` })}><MapIcon size={14} /> Open the map</Btn>
+      {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
+      {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server, data.product))}>
+        {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
+        {{ running: 'Grooming chat · running', waiting: 'Grooming chat · waits for you', none: 'Groom' }[atWork ?? 'none']}
+      </Btn>}
+    </>
+  )
 
   return (
     <>
@@ -40,18 +53,10 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
             {name ?? <span className="text-muted">Opening…</span>}
           </span>
         }
-        subtitle={missing ? undefined : state.data?.product.vision}
-        actions={data && !missing ? (
-          <>
-            <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `p:${id}` })}><MapIcon size={14} /> Open the map</Btn>
-            {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
-            {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server, data.product))}>
-              {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
-              {{ running: 'Grooming chat · running', waiting: 'Grooming chat · waits for you', none: 'Groom' }[atWork ?? 'none']}
-            </Btn>}
-          </>
-        ) : undefined}
+        subtitle={waiting ? '\u00a0' : missing ? undefined : data?.product.vision}
+        actions={!narrow && actions}
       />
+      {waiting && <TabsLoading />}
       {state.data && !missing && (
         <Tabs>
           <SegmentedControl
@@ -96,6 +101,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
           )}
         </Shown>
       </Body>
+      {narrow && actions && <Actions>{actions}</Actions>}
       {adding && <AddMaterial product={id} server={server} onClose={() => setAdding(false)} />}
     </>
   )

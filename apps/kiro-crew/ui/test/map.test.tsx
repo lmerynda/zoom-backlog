@@ -110,10 +110,14 @@ test('in another theme the map is drawn anew, where it was', async () => {
 test('a map that says nothing, or cannot read its backlog, is said in words, with a way to try again', async () => {
   beginPage(MAP)
   await show()
+  // The same cards as while the page itself loads, over the map's controls until there is a map for them.
   expect(document.querySelector('[role=status]')!.getAttribute('aria-label')).toBe('Opening the map')
+  expect(document.querySelectorAll('[role=status] .grid > div')).toHaveLength(6)
+  expect(document.querySelector('[role=toolbar][aria-label=Map]')!.className).toContain('invisible')
   await pass(20_000)
   expect(text()).toContain('The map did not open')
   expect(frame()).toBeNull()
+  expect(document.querySelector('[role=toolbar][aria-label=Map]')!.className).not.toContain('invisible')
   await press('Retry')
   hears()
   await says({ zoom: 'failed', reason: 'TypeError: fetch failed' })

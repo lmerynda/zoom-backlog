@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Every place of the page by its address, and what a person does there. */
 import { act } from 'react'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import manifest from '../../app.json'
 import { atlas, begin, change, item, world } from './backlog'
 import { beginPage, button, endPage, choose, field, fill, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
 import { chats, said, server } from './sdk'
@@ -343,18 +344,51 @@ test('a product that is created after the person went on leaves them where they 
 })
 
 test.each([
-  ['', 'Loading the products'],
+  ['', 'Zoom Backlog'],
   ['?product=atlas', 'Opening…'],
 ])('before the first answer the page has the shape of what comes, and nothing to press in vain: %s', async (address, words) => {
   const { answer } = server
   const gate = soon<void>()
   server.answer = async (method, path, body) => { await gate.promise; return answer(method, path, body) }
   await at(`/apps/zoom-backlog${address}`)
-  expect(document.querySelector('[role=status]')?.getAttribute('aria-label') ?? text()).toContain(words)
+  expect(document.querySelector('[role=status]')?.getAttribute('aria-label')).toBe('Loading')
+  expect(text()).toContain(words)
   expect(['New product', 'Add material', 'Groom'].filter((label) => button(label))).toEqual([])
   await act(async () => gate.resolve())
   expect(button('Add material')).toBeTruthy()
   expect(document.querySelector('[role=status]')).toBe(null)
+})
+
+/** What stands under the tabs while nothing is there yet. */
+const waiting = () => [...document.querySelectorAll('[role=status]')].map((one) => one.innerHTML)
+
+test.each(['', '?view=items', '?product=atlas', '?product=atlas&item=it-fast'])(
+  'a reload shows the cards the dashboard draws while it loads the page, and the same until there is something to show: %s',
+  async (address) => {
+    expect(manifest.ui.loading).toEqual({ layout: 'cards' })
+    const { answer } = server
+    const soonest = { status: soon<void>(), rest: soon<void>() }
+    server.answer = async (method, path, body) => { await (path.endsWith('/status') ? soonest.status : soonest.rest).promise; return answer(method, path, body) }
+    await at(`/apps/zoom-backlog${address}`)
+    const first = waiting()
+    expect(first).toHaveLength(1)
+    const bars = [...document.querySelectorAll('[role=status] .grid > div')].map((card) => [...card.children].map((bar) => bar.className))
+    expect(bars).toEqual(Array(6).fill(['h-4 w-32', 'h-3 w-full', 'h-3 w-2/3', 'h-3 w-24'])) // as AppLoadingFallback draws them
+    await act(async () => soonest.status.resolve())
+    expect(waiting()).toEqual(first)
+    expect(document.querySelector('[data-testid=rows]')).toBe(null)
+    await act(async () => soonest.rest.resolve())
+  },
+)
+
+test.each(['', '?product=atlas'])('on a phone the buttons come at the lower edge, so nothing above moves as they do: %s', async (address) => {
+  beginPage(`/apps/zoom-backlog${address}`)
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  await show()
+  expect([...document.querySelectorAll('header button')].map((one) => one.textContent).filter(Boolean)).toEqual([])
+  const bar = document.querySelector('[role=toolbar][aria-label=Actions]') as Element
+  expect(bar.textContent).toContain('Add material')
+  expect(bar.nextElementSibling).toBe(null)
 })
 
 // ── Undo of an undo ─────────────────────────────────────────────────────────

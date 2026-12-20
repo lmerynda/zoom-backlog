@@ -3,7 +3,7 @@
  * one list of all items, and each product with its backlog, material and changes.
  * A person adds material and undoes changes here; the grooming is the agent's.
  */
-import { Btn, ContentSkeleton, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
+import { Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, FilePlus2, LayoutGrid, List, ListTodo, Map as MapIcon, Plus, Settings as Gear, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
@@ -13,10 +13,10 @@ import { BacklogContext, useBacklog, useFollowing } from './data'
 import { Items } from './Items'
 import { MapView } from './MapView'
 import { NewProduct, NotCreated } from './NewProduct'
-import { ChatFailed, Trouble } from './parts'
-import { Body, PlaceContext, Tabs, useNarrow, usePlace, useWaysOut } from './place'
+import { CardsLoading, ChatFailed, Trouble } from './parts'
+import { Actions, Body, PlaceContext, Tabs, TabsLoading, useNarrow, usePlace, useWaysOut } from './place'
 import { ProductPage } from './ProductPage'
-import { Products, ProductsLoading } from './Products'
+import { Products } from './Products'
 import { Settings } from './Settings'
 
 export default function ZoomBacklog() {
@@ -45,8 +45,10 @@ const Opening = () => (
           <span className="text-muted">Opening…</span>
         </span>
       }
+      subtitle={'\u00a0'}
     />
-    <Body><ContentSkeleton rows={8} /></Body>
+    <TabsLoading />
+    <Body><CardsLoading /></Body>
   </>
 )
 
@@ -69,24 +71,21 @@ function Home() {
   const server = status?.backlog_url
   // With nothing to draw, the map's place says what Products says: how to begin.
   const onMap = view === 'map' && server && status.products > 0
-  // On a phone the map needs the height more than the line and the buttons of the header do: they are one tab away.
-  const bare = useNarrow() && Boolean(onMap)
+  const narrow = useNarrow()
   usePlaceTitle(TITLES[view])
   useEffect(close, [view]) // Back leads away from a dialog too
 
+  const actions = server && status.products > 0 && (
+    <>
+      <Btn onClick={() => void chat.open(productsChat(server))}><Sparkles size={14} /> Ask the agent</Btn>
+      <Btn disabled={!status.online} aria-label="New product" title="New product" onClick={() => setAdding('product')}><Plus size={14} /> <span className="max-sm:hidden">New product</span></Btn>
+      <Btn primary disabled={!status.online} onClick={() => setAdding('material')}><FilePlus2 size={14} /> Add material</Btn>
+    </>
+  )
+
   return (
     <>
-      <PageHeader
-        title="Zoom Backlog"
-        subtitle={bare ? undefined : 'What every product does this week, this month and later, with the words it came from.'}
-        actions={server && status.products > 0 && !bare ? (
-          <>
-            <Btn onClick={() => void chat.open(productsChat(server))}><Sparkles size={14} /> Ask the agent</Btn>
-            <Btn disabled={!status.online} aria-label="New product" title="New product" onClick={() => setAdding('product')}><Plus size={14} /> <span className="max-sm:hidden">New product</span></Btn>
-            <Btn primary disabled={!status.online} onClick={() => setAdding('material')}><FilePlus2 size={14} /> Add material</Btn>
-          </>
-        ) : undefined}
-      />
+      <PageHeader title="Zoom Backlog" subtitle="What every product does this week and later" actions={!narrow && actions} />
       <Tabs>
         <SegmentedControl
           segments={VIEWS}
@@ -111,7 +110,7 @@ function Home() {
         {adding !== 'product' && <NotCreated />}
         <ChatFailed chat={chat} />
         {view !== 'settings' && <Trouble />}
-        {!status && !lost && (view === 'products' || view === 'map' ? <ProductsLoading /> : <ContentSkeleton rows={8} />)}
+        {!status && !lost && <CardsLoading />}
         {status && view === 'settings' && <Settings />}
         {status && view !== 'settings' && !server && (
           <EmptyState
@@ -124,6 +123,8 @@ function Home() {
         {server && (view === 'products' || view === 'map') && <Products onNew={() => setAdding('product')} />}
         {server && view === 'items' && <Items />}
       </Body>}
+      {/* On the map a phone needs the height more than the buttons: they are one tab away. */}
+      {narrow && actions && !onMap && <Actions>{actions}</Actions>}
       {adding === 'material' && server && <AddMaterial product={null} server={server} onClose={close} />}
       {adding === 'product' && server && <NewProduct server={server} onClose={close} />}
     </>
