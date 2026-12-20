@@ -7,7 +7,7 @@ import { usePlaceTitle } from './address'
 import { BacklogTab } from './BacklogTab'
 import { ChangesTab } from './ChangesTab'
 import { groomChat, groomKey, useAgentChat } from './chat'
-import { type ProductState, useBacklog, useRead } from './data'
+import { plural, type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
@@ -30,6 +30,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const atWork = chat.stateOf(groomKey(id))
   const begun = state.data !== null && state.data.changes.length > 0
   const fresh = (state.data?.sources ?? []).filter((source) => !source.groomed)
+  const toDo = (data?.items ?? []).filter((item) => item.status === 'open').length
   const reading = params.has('item') || params.has('source')
   usePlaceTitle(reading && !missing ? null : (name ?? null))
 
@@ -53,7 +54,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
             {name ?? <span className="text-muted">Opening…</span>}
           </span>
         }
-        subtitle={waiting ? '\u00a0' : missing ? undefined : data?.product.vision}
+        subtitle={missing ? undefined : data ? plural(toDo, 'open item') : '\u00a0'}
         actions={!narrow && actions}
       />
       {waiting && <TabsLoading />}
@@ -70,9 +71,6 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
             ariaLabel={`${state.data.product.name} views`}
             wrap="hug"
           />
-          {fresh.length > 0 && tab === 'backlog' && (
-            <Badge variant="warn">{fresh.length === 1 ? '1 source is' : `${fresh.length} sources are`} not groomed yet</Badge>
-          )}
         </Tabs>
       )}
       <Body key={tab}>
@@ -93,6 +91,12 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         >
           {(data) => (
             <>
+              {tab === 'backlog' && (
+                <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+                  <p className="min-w-0 text-[13px] m-0 [overflow-wrap:anywhere]">{data.product.vision}</p>
+                  {fresh.length > 0 && <Badge variant="warn">{fresh.length === 1 ? '1 source is' : `${fresh.length} sources are`} not groomed yet</Badge>}
+                </div>
+              )}
               {tab === 'backlog' && (begun ? <BacklogTab state={data} /> : <NoMaterial onAdd={() => setAdding(true)} />)}
               {tab === 'material' && <MaterialTab state={data} onAdd={() => setAdding(true)} />}
               {tab === 'changes' && <ChangesTab state={data} />}

@@ -101,15 +101,22 @@ export function useNarrow(): boolean {
 }
 
 /**
- * The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. The room
- * below them ends where the dashboard's own picture of the loading page has its cards, 5 px above `mb-4`.
+ * The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. They
+ * and the room below them are as high as in the dashboard's own picture of the loading page.
  */
 export const Tabs = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ marginBottom: 11 }} className="shrink-0 px-4 md:px-6 flex flex-wrap items-center gap-3">{children}</div>
+  <div className="shrink-0 px-4 md:px-6 mb-4 flex flex-wrap items-center gap-3">{children}</div>
 )
 
-/** The tabs of a page that has yet to be read, as high as they will be. */
-export const TabsLoading = () => <Tabs><Skeleton className="w-full max-w-xs" style={{ height: 37 }} /></Tabs>
+/** The tabs of a page that has yet to be read: a bar over the box of one, which is as high as they will be. */
+export const TabsLoading = () => (
+  <Tabs>
+    <div className="relative w-full max-w-xs" aria-hidden="true">
+      <div className="rounded-lg border border-transparent p-0.5"><div className="px-2.5 py-1.5 text-[12px] font-medium">{'\u00a0'}</div></div>
+      <Skeleton className="absolute inset-0" />
+    </div>
+  </Tabs>
+)
 
 /** The buttons of a page on a phone, at its lower edge: in the header they would push the page down as they come. */
 export const Actions = ({ children }: { children: React.ReactNode }) => (

@@ -401,6 +401,21 @@ test.each(['', '?product=atlas'])('on a phone the buttons come at the lower edge
   expect(bar.nextElementSibling).toBe(null)
 })
 
+test('the header of a product is one line high before and after it is read: what it is for, which may be long, stands under the tabs', async () => {
+  const vision = 'Find any order in one search, whatever words the person remembers. '.repeat(4).trim()
+  world.state = { ...atlas, product: { ...atlas.product, vision } }
+  const { answer } = server
+  const read = soon<void>()
+  server.answer = async (method, path, body) => { if (path.includes('/products/')) await read.promise; return answer(method, path, body) }
+  await at('/apps/zoom-backlog?product=atlas')
+  const line = () => document.querySelector('header p')!.textContent
+  expect(line()).toBe('\u00a0')
+  await act(async () => read.resolve())
+  expect(line()).toBe('2 open items')
+  expect(text()).toContain(vision)
+  expect(document.querySelector('header')!.textContent).not.toContain(vision)
+})
+
 // ── Undo of an undo ─────────────────────────────────────────────────────────
 
 test('a change that was undone and redone holds again: it counts, and the button on the redo says Undo', async () => {
