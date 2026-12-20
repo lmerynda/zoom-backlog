@@ -1,5 +1,5 @@
 /** The agent's chats. One chat per job and thing: asking again opens the same one. */
-import { useChatLauncher, useHostSessions, useNotify } from '@kirocrew/app-sdk'
+import { useAppApi, useChatLauncher, useHostSessions, useNotify } from '@kirocrew/app-sdk'
 import { errorText } from './data'
 
 const AGENT = 'zoom-backlog-groomer'
@@ -9,17 +9,26 @@ export interface Chat { key: string; title: string; message: string }
 /** `waiting`: the agent stands still until the person answers it. */
 export type ChatState = 'running' | 'waiting' | null
 
+/** What the dashboard's own list says of a chat, as far as this page needs it. */
+interface Slot { key: string; running: boolean; pending_approval_info?: object | null; needs_full_chat?: boolean }
+
 /**
- * Whether the chat holds text that was not sent: the request, as it was or as the person changed it, or their own.
- * The dashboard keeps it in this browser under this name and has no way for an app to ask.
+ * Whether the chat may hold text that was not sent: the request, as it was or as the person changed it, or their own.
+ * The dashboard keeps it in this browser under this name and has no way for an app to ask. What cannot be read there
+ * may be such a text.
  */
-function hasUnsent(slotKey: string): boolean {
-  const drafts = JSON.parse(localStorage.getItem('mc-chat-drafts') ?? '{}') as Record<string, string | { text: string }>
-  const draft = drafts[slotKey] ?? ''
-  return (typeof draft === 'string' ? draft : draft.text).trim() !== ''
+function mayHoldText(slotKey: string): boolean {
+  try {
+    const drafts = JSON.parse(localStorage.getItem('mc-chat-drafts') ?? '{}') as Record<string, string | { text: string }>
+    const draft = drafts[slotKey] ?? ''
+    return (typeof draft === 'string' ? draft : draft.text).trim() !== ''
+  } catch {
+    return true
+  }
 }
 
 export function useAgentChat() {
+  const api = useAppApi()
   const { createChat, openChat } = useChatLauncher()
   const { sessions } = useHostSessions()
   const notify = useNotify()
@@ -33,8 +42,13 @@ export function useAgentChat() {
   /** Opens the chat with the request as a draft. A chat already at work, or with text not sent yet, is just shown. */
   const open = async ({ key, title, message }: Chat) => {
     try {
-      const slotKey = await createChat({ slotKey: PREFIX + key, agent: AGENT, title })
-      openChat(stateOf(key) || hasUnsent(slotKey) ? { slotKey } : { slotKey, message, autoSend: false })
+      const slotKey = PREFIX + key
+      // Asked now: the list in `sessions` is also empty while it loads. Only a new chat gets the title, because it
+      // would rename one that is there, and the person may have given that one a name.
+      const chat = (await api.get<Slot[]>('/api/chat/slots')).find((one) => one.key === slotKey)
+      if (!chat) await createChat({ slotKey, agent: AGENT, title })
+      const atWork = chat && (chat.running || chat.pending_approval_info || chat.needs_full_chat)
+      openChat(atWork || mayHoldText(slotKey) ? { slotKey } : { slotKey, message, autoSend: false })
     } catch (reason) {
       notify(`The chat did not open. ${errorText(reason)}`, { type: 'error' })
     }

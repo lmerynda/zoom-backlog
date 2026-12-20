@@ -16,7 +16,7 @@ export function beginPage(path = '/apps/zoom-backlog'): void {
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   document.head.append(document.createElement('title'))
-  Object.assign(chats, { created: [], opened: [], sessions: [] })
+  Object.assign(chats, { created: [], opened: [], sessions: [], loading: false })
   said.length = 0
   localStorage.clear()
   startAt(path)

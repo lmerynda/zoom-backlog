@@ -15,9 +15,10 @@ dashboard:
   Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
   `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
   product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
-  sent. A chat that holds text not sent yet is opened as it is. A request names the skill as `$zoom-backlog`, so its
-  text comes along and the agent starts with the backlog. The agent file maps it under `~/.kiro/crew/skills`; with the
-  data home elsewhere, the agent finds the skill first, which takes one more approval.
+  sent. A chat that holds text not sent yet is opened as it is, and one that exists keeps the name a person gave it. A
+  request names the skill as `$zoom-backlog`, so its text comes along and the agent starts with the backlog. The agent
+  file maps it under `~/.kiro/crew/skills`; with the data home elsewhere, the agent finds the skill first, which takes
+  one more approval.
 - **Bell**: when a grooming run ends, one note says what it did ("Atlas Search is groomed: 5 added, 2 moved") and opens
   it. A person's own changes never ring.
 - **Command bar**: "Groom a product", "What is planned this week?" and "Find who asked for it". They run in the

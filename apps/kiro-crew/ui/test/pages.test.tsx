@@ -490,3 +490,33 @@ test('a chat whose text was sent or deleted is given the request again', async (
   await press('Groom')
   expect(chats.opened[0].message).toContain('Groom Atlas')
 })
+
+const THERE = { running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }
+test.each([[false], [true]])('a chat that is there keeps the name the person gave it (list still loading: %s)', async (loading) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  Object.assign(chats, { loading, sessions: [{ key: 'zoom-backlog-groom-atlas', title: 'My launch followup', ...THERE }] })
+  await press('Groom')
+  expect(chats.sessions[0].title).toBe('My launch followup')
+  expect(chats.opened[0].message).toContain('Groom Atlas')
+})
+
+test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom-atlas":7}'])('unsent texts stored as %s cannot be read: the chat opens, and nothing is added', async (stored) => {
+  await at('/apps/zoom-backlog?product=atlas')
+  localStorage.setItem('mc-chat-drafts', stored)
+  await press('Groom')
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas' }])
+})
+
+test.each([
+  ['?product=atlas', 'Groom', 'Groom Atlas with', '?product=atlas&tab=changes'],
+  ['', 'Ask the agent', 'Which products need grooming', ''],
+  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'About "Title of it-fast" in Atlas (item it-fast, product id atlas', '?product=atlas&item=it-fast'],
+])('the request made on %s by “%s” names the skill, the server and its link, and waits for the person to send it', async (from, label, start, link) => {
+  await at(`/apps/zoom-backlog${from}`)
+  await press(label)
+  const [{ message = '', autoSend }] = chats.opened
+  expect(message.startsWith(start)).toBe(true)
+  expect(message).toMatch(/\$zoom-backlog\b/)
+  expect(message.split('\n').slice(-2)).toEqual(['Server: http://127.0.0.1:5190', `End with this link: ${window.location.origin}/apps/zoom-backlog${link}`])
+  expect(autoSend).toBe(false)
+})
