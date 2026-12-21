@@ -6,7 +6,7 @@ const at = (top: number, bottom: number, name = '') => ({ top, bottom, name })
 
 describe('a reading anchor names the object being read', () => {
   it('names a card or a step by its id, before its kind', () => {
-    expect(selectorOf(el('BUTTON', { node: 'i:it-ware-1-2' }, ['risk-item']))).toBe('[data-node="i:it-ware-1-2"]')
+    expect(selectorOf(el('BUTTON', { node: 'i:atlas-warehouse-ops:it-ware-1-2' }, ['risk-item']))).toBe('[data-node="i:atlas-warehouse-ops:it-ware-1-2"]')
     expect(selectorOf(el('LI', { seq: '12' }))).toBe('[data-seq="12"]')
   })
 

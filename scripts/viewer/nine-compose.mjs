@@ -115,7 +115,7 @@ export default async function (t) {
       if (size === 'd1440') await drawnOpen(`change ${k}`)
     }
     await p.waitForTimeout(300)
-    const feed = `i:dep-${size}-2`
+    const feed = `i:${pid}:dep-${size}-2`
     const look = () => p.evaluate(([pid, feed]) => {
       const m = window.__m, stage = m.el('#stage'), bar = m.el('#replay-bar'), deck = m.el('#replay'), crumbs = [...document.querySelectorAll('#crumbs .crumb')].map(c => c.textContent)
       const product = m.card(`p:${pid}`), card = m.card(feed)

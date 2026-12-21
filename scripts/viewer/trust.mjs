@@ -33,7 +33,7 @@ export default async function (t) {
     await t.shot(page, `trust-${size}-brief`)
 
     // Flaw 1: Plan (a phone's pane) lists a blocker in another product; the map's Details does the same everywhere.
-    await page.goto(`${t.BASE}/?in=i:${(await t.api('/api/products/atlas-identity')).items.find(i => i.title === 'Pilot token exchange')?.id}`)
+    await page.goto(`${t.BASE}/?in=i:atlas-identity:${(await t.api('/api/products/atlas-identity')).items.find(i => i.title === 'Pilot token exchange')?.id}`)
     await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
     await t.details(page)
     const waits = (await page.locator('#details').innerText()).replace(/\s+/g, ' ')
@@ -45,7 +45,7 @@ export default async function (t) {
   const wh = await t.api('/api/products/atlas-warehouse-ops')
   const design = wh.items.find(i => i.title === 'Design slotting')
   for (const size of ['d1440', 'p390']) {
-    const page = await t.open(size, `?in=i:${design.id}`)
+    const page = await t.open(size, `?in=i:${design.productId}:${design.id}`)
     const done = await t.post('atlas-warehouse-ops', { actor: 'user', runId: null, reason: 'Marked done', ops: [{ op: 'item.update', id: design.id, before: { status: 'open' }, after: { status: 'done' } }] })
     const said = await page.waitForSelector('.unlock-note', { timeout: 5000 }).then(() => page.locator('.unlock-note-words').innerText()).catch(() => '')
     t.check(`trust ${size}: Mark done says what is ready now`, /are ready now/.test(said), said)

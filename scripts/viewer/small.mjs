@@ -51,10 +51,10 @@ export default async function (t) {
     check('small p390: swipes right come back to This week, then the product', (await p.evaluate(() => document.querySelector('#plan .plan-title')?.textContent)) === 'Harbor Notes')
 
     // An item: one tap opens it, selected on the map; its evidence whole in Plan.
-    await p.locator('#plan .plan-row[data-node="i:sync-queue"]').first().tap()
+    await p.locator('#plan .plan-row[data-node="i:harbor:sync-queue"]').first().tap()
     await t.settle(p)
     const item = await p.evaluate(() => ({ sel: window.__zb.selected(), title: document.querySelector('#plan .plan-title')?.textContent, quotes: document.querySelectorAll('#plan .plan-evidence button.quote').length }))
-    check('small p390: one tap in Plan opens the item, selected on the map', item.sel === 'i:sync-queue' && item.title === 'Persist the unsent edit queue to disk' && item.quotes === 2, JSON.stringify(item))
+    check('small p390: one tap in Plan opens the item, selected on the map', item.sel === 'i:harbor:sync-queue' && item.title === 'Persist the unsent edit queue to disk' && item.quotes === 2, JSON.stringify(item))
     const segs = await p.evaluate(() => [...document.querySelectorAll('#plan .plan-seg')].map(s => ({ name: s.textContent, here: s.classList.contains('here'), h: s.getBoundingClientRect().height })))
     check('small p390: the overview strip names the product\'s columns, the item\'s lit, each a finger tall', segs.length >= 4 && segs.filter(s => s.here).length === 1 && segs.find(s => s.here).name.startsWith('Week') && segs.every(s => s.h >= 44), JSON.stringify(segs))
     await t.shot(p, 'small-p390-plan-item')
@@ -72,28 +72,28 @@ export default async function (t) {
     // Map: the map shows the item Plan opened, selected, the sheet folded.
     await p.locator('#modebar [data-pane="map"]').tap()
     await t.settle(p)
-    const onMap = await p.evaluate(() => ({ sel: window.__zb.selected(), r: window.__zb.cardRect('i:sync-queue'), h: document.getElementById('stage').clientHeight, w: document.getElementById('stage').clientWidth }))
-    check('small p390: Map shows the item Plan opened, selected and on screen', onMap.sel === 'i:sync-queue' && onMap.r && onMap.r[0] >= -1 && onMap.r[1] >= -1 && onMap.r[0] + onMap.r[2] <= onMap.w + 1 && onMap.r[1] < onMap.h, JSON.stringify(onMap))
+    const onMap = await p.evaluate(() => ({ sel: window.__zb.selected(), r: window.__zb.cardRect('i:harbor:sync-queue'), h: document.getElementById('stage').clientHeight, w: document.getElementById('stage').clientWidth }))
+    check('small p390: Map shows the item Plan opened, selected and on screen', onMap.sel === 'i:harbor:sync-queue' && onMap.r && onMap.r[0] >= -1 && onMap.r[1] >= -1 && onMap.r[0] + onMap.r[2] <= onMap.w + 1 && onMap.r[1] < onMap.h, JSON.stringify(onMap))
     // And Plan again reads what the map holds: Back in the bar steps back on the map, and Plan follows.
     await p.locator('#btn-back').tap()
     await t.settle(p)
     await p.locator('#modebar [data-pane="plan"]').tap()
     await p.waitForTimeout(300)
     const after = await p.evaluate(() => ({ title: document.querySelector('#plan .plan-title')?.textContent, sel: window.__zb.selected(), here: window.__zb.here().at(-1) }))
-    check('small p390: after Back on the map, Plan reads the place Back returned to', after.title !== 'Persist the unsent edit queue to disk' && after.sel !== 'i:sync-queue', JSON.stringify(after))
+    check('small p390: after Back on the map, Plan reads the place Back returned to', after.title !== 'Persist the unsent edit queue to disk' && after.sel !== 'i:harbor:sync-queue', JSON.stringify(after))
     check('small p390: the portfolio view the visit began at is not where Plan left the map', JSON.stringify(view0) !== JSON.stringify(await p.evaluate(() => window.__zb.view())))
     await p.context().close()
   }
 
   // ---------- 390: an open item and its Details (flaw 6), the sheet's heights ----------
   {
-    const p = await t.open('p390', '?in=i:sync-queue')
-    const before = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue'), q: window.__zb.quoteRects('i:sync-queue').length, h: document.getElementById('stage').clientHeight, v: window.__zb.view() }))
+    const p = await t.open('p390', '?in=i:harbor:sync-queue')
+    const before = await p.evaluate(() => ({ r: window.__zb.cardRect('i:harbor:sync-queue'), q: window.__zb.quoteRects('i:harbor:sync-queue').length, h: document.getElementById('stage').clientHeight, v: window.__zb.view() }))
     await p.locator('#sheet-grip').tap()
     await p.waitForTimeout(600)
     const open = await p.evaluate(() => {
       const why = document.querySelector('#details .why button.quote'), rename = document.querySelector('#details [data-act="edit-title"]')
-      return { snap: document.getElementById('dock').dataset.snap, h: document.getElementById('stage').clientHeight, v: window.__zb.view(), q: window.__zb.quoteRects('i:sync-queue').length,
+      return { snap: document.getElementById('dock').dataset.snap, h: document.getElementById('stage').clientHeight, v: window.__zb.view(), q: window.__zb.quoteRects('i:harbor:sync-queue').length,
         first: !!why && !!rename && !!(why.compareDocumentPosition(rename) & Node.DOCUMENT_POSITION_FOLLOWING), quoteTop: why?.getBoundingClientRect().top, screen: innerHeight }
     })
     check('small p390: Details over an open item opens the sheet full, laid over the map without resizing it', open.snap === 'full' && open.h === before.h && JSON.stringify(open.v) === JSON.stringify(before.v), JSON.stringify({ before, open }))
@@ -102,7 +102,7 @@ export default async function (t) {
     await t.shot(p, 'small-p390-item-details')
     await p.locator('#sheet-grip').tap()
     await p.waitForTimeout(600)
-    const folded = await p.evaluate(() => ({ snap: document.getElementById('dock').dataset.snap, r: window.__zb.cardRect('i:sync-queue'), v: window.__zb.view() }))
+    const folded = await p.evaluate(() => ({ snap: document.getElementById('dock').dataset.snap, r: window.__zb.cardRect('i:harbor:sync-queue'), v: window.__zb.view() }))
     check('small p390: folding the sheet shows the item exactly as it was', folded.snap === 'peek' && JSON.stringify(folded.v) === JSON.stringify(before.v) && JSON.stringify(folded.r) === JSON.stringify(before.r), JSON.stringify({ before: before.r, folded: folded.r }))
 
     // Dragging the folded grip up rests at half; the handle dragged up rests full; down again, folded.
@@ -118,7 +118,7 @@ export default async function (t) {
       await p.waitForTimeout(500)
       return p.evaluate(() => document.getElementById('dock').dataset.snap)
     }
-    await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
     check('small p390: the folded grip dragged up a third of the screen rests at half', (await drag('#sheet-grip', -300)) === 'half')
     check('small p390: the handle dragged to the top rests full', (await drag('#sheet-handle', -500)) === 'full')
     check('small p390: the handle dragged down to the foot folds the sheet', (await drag('#sheet-handle', 760)) === 'peek')
@@ -129,7 +129,7 @@ export default async function (t) {
 
   // ---------- 200%: one pane at a time ----------
   {
-    const p = await t.open('z200', '?in=i:sync-queue')
+    const p = await t.open('z200', '?in=i:harbor:sync-queue')
     const m = await p.evaluate(() => ({ pane: document.documentElement.dataset.pane, stage: document.getElementById('stage').clientWidth, dock: getComputedStyle(document.getElementById('dock')).display, bar: [...document.querySelectorAll('#modebar > button')].filter(b => b.offsetParent).map(b => b.textContent.trim()) }))
     check('small z200: Map has the whole width, no inspector beside it', m.pane === 'map' && m.stage === 720 && m.dock === 'none', JSON.stringify(m))
     check('small z200: the bottom bar is Map, Details, Evidence, Edit and Changes', m.bar.join() === 'Map,Details,Evidence,Edit,Changes', m.bar.join())
@@ -166,7 +166,7 @@ export default async function (t) {
 
   // ---------- 1440: unchanged ----------
   {
-    const p = await t.open('d1440', '?in=i:sync-queue')
+    const p = await t.open('d1440', '?in=i:harbor:sync-queue')
     const d = await p.evaluate(() => ({ bar: getComputedStyle(document.getElementById('modebar')).display, dock: document.getElementById('dock').getBoundingClientRect().width, plan: document.getElementById('plan').hidden, back: document.getElementById('btn-back').closest('#bar') !== null, quotes: [...document.querySelectorAll('#details button.quote')].filter(q => q.offsetParent).length }))
     check('small d1440: no bottom bar or Plan; the dock beside the map with the whole of Details; Back in the bar', d.bar === 'none' && d.dock === 390 && d.plan && d.back && d.quotes === 2, JSON.stringify(d))
     await p.context().close()

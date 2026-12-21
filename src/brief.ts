@@ -237,7 +237,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
   const rows: Row[] = []
   // With no move to lead (every blocked commitment in a cycle), the risk is the headline itself.
   if (blocked.length && ms.length) rows.push({ kind: 'risk', text: riskText(risk), target: null })
-  for (const m of ms.slice(1, 1 + MOVE_ROWS)) rows.push({ kind: 'move', text: moveText(m, false), target: itemId(m.upstream.id) })
+  for (const m of ms.slice(1, 1 + MOVE_ROWS)) rows.push({ kind: 'move', text: moveText(m, false), target: itemId(m.upstream) })
   // Ended plans, grouped by horizon: one line however many products, opening every ended plan.
   const ended: EndedPlan[] = []
   for (const hz of ['week', 'month'] as const) {
@@ -272,7 +272,7 @@ export function brief(products: readonly Product[], states: ReadonlyMap<ProductI
     headline: top ? moveText(top, true) : !sts.length ? 'No products yet.' : blocked.length ? riskText(risk) : calm ? 'Nothing needs your attention today: nothing is blocked and every plan is current.' : 'Nothing is blocked today.',
     basis: top ? basisText(top, states, date) : null,
     basisShort: top ? basisText(top, states, date, true) : null,
-    follow: top ? { target: itemId(top.upstream.id), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
+    follow: top ? { target: itemId(top.upstream), title: top.upstream.title, across: top.waiting.some(w => w.productId !== top.upstream.productId) } : null,
     risk,
     populations: { ended, changes, material },
     since,

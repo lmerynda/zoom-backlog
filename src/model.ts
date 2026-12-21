@@ -41,7 +41,7 @@ export interface NodeData {
   blockers: number
   /** Finished and all work, for a product (its items) and an epic (its children); dropped work counts in neither. Null elsewhere. */
   progress: [done: number, total: number] | null
-  /** For an epic drawn in a horizon other than its own: the id of its home card (`i:<epicId>`). Null elsewhere. */
+  /** For an epic drawn in a horizon other than its own: the id of its home card (`i:<product>:<epicId>`). Null elsewhere. */
   copyOf: string | null
   /** For an open epic whose open items sit in more than one horizon: where they are, every card of the epic. Null elsewhere. */
   spread: Spread[] | null
@@ -69,7 +69,7 @@ export interface LeadPlan { horizon: 'week' | 'month'; when: string; ended: bool
 /** Whether a product face's alert is its own ended plan ("Ended 6 Dec"), drawn in the stale ink, not new material's lilac. */
 export const isEndedAlert = (d: NodeData) => d.ended != null && d.alert.startsWith('Ended ')
 
-/** One horizon an epic's open items sit in: how many, and the epic's card there (its home `i:<id>` or a copy). */
+/** One horizon an epic's open items sit in: how many, and the epic's card there (its home `i:<product>:<id>` or a copy). */
 export interface Spread { horizon: Horizon; open: number; node: string }
 
 export interface Backlog {
@@ -84,11 +84,19 @@ export interface Backlog {
 /** A horizon's colour family: every quarter shares one. */
 export const horizonTone = (h: Horizon): Tone => (isQuarter(h) ? 'quarter' : h)
 
-export const itemId = (id: string) => `i:${id}`
+/** An item's card: two products may hold the same item id, so its card says whose it is. */
+export const itemId = (it: Pick<Item, 'productId' | 'id'>) => `i:${it.productId}:${it.id}`
 export const productNodeId = (id: ProductId) => `p:${id}`
 export const horizonNodeId = (pid: ProductId, h: Horizon | 'done') => (h === 'done' ? `d:${pid}` : `h:${pid}:${h}`)
-/** An epic's copy in a horizon other than its own; its home card keeps `i:<epicId>`. */
-export const epicCopyId = (id: string, h: Horizon) => `i:${id}@${h}`
+/** The item a card's id names, an epic's copy its epic; null for a card of another kind, and for an id that does not say the product. */
+export function itemOf(node: string): Pick<Item, 'productId' | 'id'> | null {
+  const [, productId, id] = /^i:([^:@]+):([^:@]+)(?:@|$)/.exec(node) ?? []
+  return id ? { productId, id } : null
+}
+/** The card of the item drawn in `d`, its epic's own card for a copy; null for a goal, a product and a column. */
+export const itemCard = (d: NodeData) => (d.productId && d.itemId ? itemId({ productId: d.productId, id: d.itemId }) : null)
+/** An epic's copy in a horizon other than its own; its home card keeps `i:<product>:<epicId>`. */
+export const epicCopyId = (it: Pick<Item, 'productId' | 'id'>, h: Horizon) => `${itemId(it)}@${h}`
 
 /** A column's band, in its own units: its name, its window and its goal (render.ts header). */
 export const COLUMN_BAND = 80
@@ -258,7 +266,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const spreadOf = (e: Item): Spread[] | null => {
       if (e.status !== 'open') return null
       const open = kidsOf(e.id).filter(c => c.status === 'open'), hs = [...new Set([e.horizon, ...open.map(c => c.horizon)])].sort(horizonOrder)
-      return hs.length < 2 ? null : hs.map(h => ({ horizon: h, open: open.filter(c => c.horizon === h).length, node: h === e.horizon ? itemId(e.id) : epicCopyId(e.id, h) }))
+      return hs.length < 2 ? null : hs.map(h => ({ horizon: h, open: open.filter(c => c.horizon === h).length, node: h === e.horizon ? itemId(e) : epicCopyId(e, h) }))
     }
     /** An epic's card's foot in any horizon: the same on its home and its copies (spreadFoot). */
     const epicFoot = (e: Item, _h: Horizon) => itemData(e).foot
@@ -370,19 +378,19 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot: counts[col] ? plural(counts[col], 'epic or item', 'epics and items') : cols[col].kind === 'gap' ? '' : 'Nothing here yet',
       })
       for (const it of own) {
-        addItem(it, itemId(it.id), horizonNodeId(pid, h), (it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col], h)))
-        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k.id), itemId(it.id), null)
+        addItem(it, itemId(it), horizonNodeId(pid, h), (it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col], h)))
+        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k), itemId(it), null)
       }
       for (const e of visiting) {
-        const kids = openKids(e.id, h), id = epicCopyId(e.id, h)
+        const kids = openKids(e.id, h), id = epicCopyId(e, h)
         add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
           // Named plainly, as the epic: never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
           // It carries its home's bar: the same progress, whichever card of the epic it is. Its foot says what of the epic
           // is here first, and no tally: the epic's progress is its home's to say (spreadFoot).
-          progress: tally(kidsOf(e.id)), copyOf: itemId(e.id), foot: spreadFoot(tally(kidsOf(e.id)), spreadOf(e)!, h, false),
+          progress: tally(kidsOf(e.id)), copyOf: itemId(e), foot: spreadFoot(tally(kidsOf(e.id)), spreadOf(e)!, h, false),
         })
-        for (const k of kids) addItem(k, itemId(k.id), id, null)
+        for (const k of kids) addItem(k, itemId(k), id, null)
       }
     })
     if (done.length) {
@@ -391,7 +399,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         // Folded, its body names what was finished, newest first, one a line (render.ts drawTimelines): never a blank card.
         summary: unfolded ? '' : [...done].reverse().map(it => it.title).join('\n'),
       })
-      for (const it of shelved) add({ id: itemId(it.id), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
+      for (const it of shelved) add({ id: itemId(it), parent: horizonNodeId(pid, 'done'), kind: it.kind, header: 0.16, ...doneOf(it) }, itemData(it))
     }
 
     function itemData(it: Item): Omit<NodeData, 'id' | 'kind'> {
@@ -412,7 +420,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {
       add({ id, parent, kind: it.kind, header: 0.16, ...shape }, itemData(it))
       // A link to another product's item is no arrow: Follow blockers names it (ui/follow.ts).
-      for (const b of deps.standing(pid, it.id).waitsOn) if (b.st.product.id === pid) links.push([itemId(b.it.id), itemId(it.id)])
+      for (const b of deps.standing(pid, it.id).waitsOn) if (b.st.product.id === pid) links.push([itemId(b.it), itemId(it)])
     }
   }
   return { tree: new Tree(nodes, links), data, states, products, deps }

@@ -187,7 +187,7 @@ function passagesOf(bl: Backlog, st: ProductState): Passage[] {
     if (!p.cards.includes(card)) p.cards.push(card)
     by.set(k, p)
   }
-  for (const it of st.items) for (const ev of it.evidence) cite(itemId(it.id), ev)
+  for (const it of st.items) for (const ev of it.evidence) cite(itemId(it), ev)
   for (const h of ['week', 'month'] as const) for (const ev of st.plans[h]?.evidence ?? []) cite(horizonNodeId(pid, h), ev)
   return [...by.values()]
 }

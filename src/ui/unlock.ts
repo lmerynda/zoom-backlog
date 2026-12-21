@@ -109,7 +109,7 @@ export class UnlockMoment {
     const note = !said ? '' : h('div', { class: 'unlock-note', role: 'status' },
       h('span', { class: 'unlock-icon', 'aria-hidden': 'true' }, openLock()),
       h('span', { class: 'unlock-note-words' }, words),
-      first ? h('button', { type: 'button', class: 'quiet small', 'data-act': 'unlock-show', onclick: () => { this.host.go(itemId(first.it.id)); this.stop() } }, 'Show') : null,
+      first ? h('button', { type: 'button', class: 'quiet small', 'data-act': 'unlock-show', onclick: () => { this.host.go(itemId(first.it)); this.stop() } }, 'Show') : null,
       h('button', { type: 'button', class: 'quiet small icon-only', 'aria-label': 'Dismiss', onclick: () => this.stop() }, '×'))
     const layer = h('div', { class: 'unlock-layer', 'aria-hidden': 'true' })
     const root = h('div', { class: `unlock${still ? ' still' : ''}` }, layer, note)
@@ -128,7 +128,7 @@ export class UnlockMoment {
     const frame = () => {
       if (this.root !== root) return
       const t = performance.now() - t0
-      legs.forEach((l, k) => this.placeLeg(from.get(itemId(l.from.it.id)) ?? null, l.to, paths[k], locks[k], t, k))
+      legs.forEach((l, k) => this.placeLeg(from.get(itemId(l.from.it)) ?? null, l.to, paths[k], locks[k], t, k))
       if (t < TRACE_MS + LOCK_MS + 300) this.raf = requestAnimationFrame(frame)
       else layer.remove()
     }
@@ -140,7 +140,7 @@ export class UnlockMoment {
     const W = this.host.stage.clientWidth, H = this.host.stage.clientHeight
     const on = (r: Box | null) => r && r[0] + r[2] > 0 && r[1] + r[3] > 0 && r[0] < W && r[1] < H ? r : null
     // A line only between two cards on the map: one to a card off it (another product's) would point at nothing.
-    const b = on(this.host.rect(itemId(to.it.id)))
+    const b = on(this.host.rect(itemId(to.it)))
     a = on(a)
     // The waiting card often slides into the place the finished one left: a line from inside itself says nothing.
     if (a && b) {
@@ -156,7 +156,7 @@ export class UnlockMoment {
       path.style.strokeDashoffset = String(1 - drawn * (2 - drawn))
       path.style.opacity = String(t > TRACE_MS + lag + 500 ? Math.max(0, 1 - (t - TRACE_MS - lag - 500) / 500) : 1)
     } else path.style.opacity = '0'
-    const ic = b ? (this.host.icon(itemId(to.it.id)) ?? [b[0] + 10, b[1] + 10, 16, 16] as Box) : null
+    const ic = b ? (this.host.icon(itemId(to.it)) ?? [b[0] + 10, b[1] + 10, 16, 16] as Box) : null
     if (!ic) { lock.style.opacity = '0'; return }
     const s = Math.max(16, Math.min(28, ic[2] * 1.25))
     lock.style.cssText = `left:${ic[0] + ic[2] / 2}px;top:${ic[1] + ic[3] / 2}px;--s:${s}px`

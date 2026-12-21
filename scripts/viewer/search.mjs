@@ -84,7 +84,7 @@ export default async function (t) {
     await p.locator('#search [data-act=read-meeting]').click()
     await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
     const r = await p.evaluate(() => ({ cited: document.querySelector('#reader li.cited')?.textContent, said: document.getElementById('reader').textContent.includes('Cited: line 4'), sel: window.__zb.selected() }))
-    t.check('search d1440: Read meeting opens the meeting at the quote, the citing item selected behind it', r.cited?.startsWith(LINE) && r.said && r.sel === 'i:next-arrival', JSON.stringify(r))
+    t.check('search d1440: Read meeting opens the meeting at the quote, the citing item selected behind it', r.cited?.startsWith(LINE) && r.said && r.sel === 'i:trailhead:next-arrival', JSON.stringify(r))
     await p.context().close()
   }
 

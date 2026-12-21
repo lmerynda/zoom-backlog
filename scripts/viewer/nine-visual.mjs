@@ -97,7 +97,7 @@ export default async function (t) {
     const ws0 = await words(page)
     for (let step = 0; step <= 6; step++) {
       if (step) {
-        const c = await t.centre(page, 'i:it-iden-e1')
+        const c = await t.centre(page, 'i:atlas-identity:it-iden-e1')
         await page.mouse.move(c.x, c.y)
         for (let k = 0; k < 2; k++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(50) }
         await t.settle(page)
@@ -144,7 +144,7 @@ export default async function (t) {
   // A link's "+1 link" in its card's corner keeps off its card's name, on the foot row where that has room (legacy C1: 200%
   // Sync epic, "+1 link" inside "Persist the unsent edit queue to disk"'s name once its summary was drawn).
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, '?in=i:e-sync&at=i:e-sync')
+    const page = await t.open(size, '?in=i:harbor:e-sync&at=i:harbor:e-sync')
     const on = await page.evaluate(() => {
       const ws = window.__zbText().filter(l => l.alpha > 0.5), hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
       return ws.filter(w => w.role === 'chip').flatMap(c => ws.filter(w => w.role !== 'chip' && hit(c.box, w.box)).map(w => `"${c.text}" on ${w.id} ${w.role}`))
@@ -155,9 +155,9 @@ export default async function (t) {
 
   // The whole epic on entry (rank 9): Passkeys first in This week lists its This month item in its body.
   for (const size of Object.keys(t.SIZES)) {
-    const kids = await (async () => { const p = await t.open(size, '?in=i:it-iden-e1'); const k = await p.evaluate(() => window.__zb.children('i:it-iden-e1').map(c => c.id)); await p.context().close(); return k })()
-    const page = await t.open(size, '?in=i:it-iden-e1@week')
-    const spread = await page.evaluate(() => window.__zb.children('i:it-iden-e1@week').map(c => c.id))
+    const kids = await (async () => { const p = await t.open(size, '?in=i:atlas-identity:it-iden-e1'); const k = await p.evaluate(() => window.__zb.children('i:atlas-identity:it-iden-e1').map(c => c.id)); await p.context().close(); return k })()
+    const page = await t.open(size, '?in=i:atlas-identity:it-iden-e1@week')
+    const spread = await page.evaluate(() => window.__zb.children('i:atlas-identity:it-iden-e1@week').map(c => c.id))
     const ws = await words(page), heads = ws.filter(w => w.role === 'ehead').map(w => w.text), rows = ws.filter(w => w.role === 'ename')
     if (size === 'd1440') {
       t.check(`nine-visual ${size}: going into an epic in This week heads the rest of it with its horizon`, heads.some(h => /^This month · \d+$/.test(h)), heads.join())

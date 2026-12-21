@@ -132,8 +132,8 @@ export function populationList(ctx: Ctx, b: Brief, kind: Aggregate, go: (node: s
       ...groups.map(g => h('section', { class: 'risk-group', 'data-product': g.productId },
         h('h4', { class: 'risk-group-head' }, team(ctx, g.productId, g.product),
           h('span', { class: 'risk-group-n' }, [g.week ? `${g.week} this week` : '', g.month ? `${g.month} this month` : ''].filter(Boolean).join(' · '))),
-        h('ul', { class: 'risk-items' }, ...g.items.map(x => row(itemId(x.ref.id), h('span', { class: `risk-hz tone-${horizonTone(x.ref.horizon)}` }, horizonName(x.ref.horizon)), x.ref.title,
-          `Waits on ${names(x.waitsOn.map(w => (w.productId === g.productId ? w.title : `${w.title} (${w.product})`)))}`, () => go(itemId(x.ref.id))))))))
+        h('ul', { class: 'risk-items' }, ...g.items.map(x => row(itemId(x.ref), h('span', { class: `risk-hz tone-${horizonTone(x.ref.horizon)}` }, horizonName(x.ref.horizon)), x.ref.title,
+          `Waits on ${names(x.waitsOn.map(w => (w.productId === g.productId ? w.title : `${w.title} (${w.product})`)))}`, () => go(itemId(x.ref))))))))
   }
   if (kind === 'ended') {
     const ended = b.populations.ended

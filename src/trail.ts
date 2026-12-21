@@ -222,7 +222,7 @@ export function citations(st: ProductState, sourceId: string): Map<number, Ref[]
   }
   for (const it of st.items) {
     if (it.status === 'dropped') continue
-    for (const ev of it.evidence) add(ev, { node: itemId(it.id), itemId: it.id, kind: it.kind, title: it.title, where: where(it), status: it.status })
+    for (const ev of it.evidence) add(ev, { node: itemId(it), itemId: it.id, kind: it.kind, title: it.title, where: where(it), status: it.status })
   }
   return out
 }

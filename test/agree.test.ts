@@ -37,17 +37,17 @@ describe('one dependency model for every view', () => {
     expect(bl.deps.standing('pay', 'old').holds).toEqual([])
   })
   it('gives the map\'s card, the product\'s face, the brief and Compare the same count', () => {
-    const card = bl.data[bl.tree.byId.get('i:token')!]
+    const card = bl.data[bl.tree.byId.get('i:idn:token')!]
     expect(card.blockers).toBe(2)
     const face = bl.data[bl.tree.byId.get('p:idn')!]
     expect(face.blockers).toBe(1)
     const b = brief(bl.products, bl.states, bl.deps, '2026-12-13', null)
     expect(b.risk.week.map(r => r.id)).toEqual(['token'])
     expect(b.short).toBe('1 blocked this week')
-    expect(compare(idn, pay, '2026-12-13', bl.deps).rows[0].cells.get('week')![0]).toMatchObject({ node: 'i:token', blocked: true })
+    expect(compare(idn, pay, '2026-12-13', bl.deps).rows[0].cells.get('week')![0]).toMatchObject({ node: 'i:idn:token', blocked: true })
     // The map draws an arrow only for the link inside the product; the other is a cross-product marker.
     const rels = [...bl.tree.rels], ids = rels.filter((_, k) => k % 2 === 0).map((a, k) => `${bl.tree.nodes[a].id}>${bl.tree.nodes[rels[2 * k + 1]].id}`)
-    expect(ids).toEqual(['i:passkeys>i:token'])
+    expect(ids).toEqual(['i:idn:passkeys>i:idn:token'])
   })
   it('is the graph a fresh read of the same states gives', () => {
     const fresh = new Deps(states.values())

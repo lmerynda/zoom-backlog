@@ -22,7 +22,7 @@ export default async function (t) {
 
     // A map name with a letter past ASCII is drawn whole (the bitmap faces carry Latin-1 and Latin Extended-A).
     // An item's open face: its quotes in the serif on the map, in Details too.
-    await page.goto(`${t.BASE}/?in=i:sync-queue`)
+    await page.goto(`${t.BASE}/?in=i:harbor:sync-queue`)
     await page.waitForFunction(() => window.__zb?.ready())
     await t.settle(page)
     const face = await page.evaluate(() => ({
@@ -38,8 +38,8 @@ export default async function (t) {
 
   // The reader: the transcript in the serif, its line numbers in the mono.
   {
-    const page = await t.open('d1440', '?in=i:sync-queue')
-    const q = await page.evaluate(() => window.__zb.quoteRects('i:sync-queue'))
+    const page = await t.open('d1440', '?in=i:harbor:sync-queue')
+    const q = await page.evaluate(() => window.__zb.quoteRects('i:harbor:sync-queue'))
     const box = await page.locator('#canvas').boundingBox(), [x, y, w, h] = q[0].box ?? q[0]
     await page.mouse.click(box.x + x + w / 2, box.y + y + h / 2)
     await page.waitForSelector('#reader:not([hidden]) .lines li')
@@ -55,9 +55,9 @@ export default async function (t) {
 
   // A groomer's change: the card's edge lights, with no glow outside it, then a marker stays till the card is looked at.
   for (const size of ['d1440', 'p390']) {
-    const page = await t.open(size, '?in=i:e-sync')
+    const page = await t.open(size, '?in=i:harbor:e-sync')
     const st = await t.api('/api/products/harbor'), it = st.items.find(x => x.id === 'sync-retry')
-    const target = 'i:sync-retry'
+    const target = 'i:harbor:sync-retry'
     const before = await page.evaluate(id => window.__zb.cardRect(id), target)
     const ground = await page.screenshot({ clip: { x: Math.max(0, before[0] - 14), y: before[1] + before[3] / 2, width: 8, height: 1 } })
     // A summary edit lights the card (a rename only marks its new words, ui/livemark.ts).

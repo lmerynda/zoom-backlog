@@ -19,7 +19,7 @@ describe('a footprint counts what it cannot show', () => {
   it('names the finished work folded into Done, and lights the shelf for it', () => {
     const lit = footprintLit(st, 'retro', true)
     expect(lit.label).toMatch(/^Retro, 27 Nov: \d+ items cite it · 4 in Done$/)
-    expect(lit.finished.sort()).toEqual(['i:e', 'i:f', 'i:g', 'i:h'])
+    expect(lit.finished.sort()).toEqual(['i:idn:e', 'i:idn:f', 'i:idn:g', 'i:idn:h'])
     expect(lit.shelf).toBe('d:idn')
   })
   it('says nothing more where nothing is finished, and counts a line the same way', () => {

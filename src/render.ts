@@ -24,7 +24,7 @@ import { isSample } from './sample.ts'
 /** Which of a blocked count and new material stay on a foot line beside its tally (render foot). */
 type FootOn = { blocked: boolean; alert: boolean }
 const blockText = (d: NodeData) => (d.kind === 'product' ? `${d.blockers} blocked` : `blocked by ${d.blockers}`)
-import { citeText, footNotes, horizonTone, isEndedAlert, tallyText, type NodeData } from './model.ts'
+import { citeText, footNotes, horizonTone, isEndedAlert, itemCard, tallyText, type NodeData } from './model.ts'
 import { GOAL_TWO_Y, goalUnder, NAME_OVER, productBand, twoLineGoal } from './bands.ts'
 import { Polyline } from './zoom/beads.ts'
 import { bandFill, cardFill, COLORS, edgeColor, iconColor, metaColor, mix, quoteEdge, quoteFill, quoteHotFill, staleColor, trackEdge } from './palette.ts'
@@ -620,7 +620,7 @@ export class Renderer {
     const under = (rs: [number, number, number, number][]) => rs.filter(r => r[0] < x + w && r[0] + r[2] > x && r[1] + r[3] > y + h).map(r => r[1])
     // It stops a chip's room above the map's foot, as its landing leaves one over it (logic.ts CHIP_ROOM): a link that
     // leaves it has a whole chip there (a phone item once Fit left the map: "blocks: Retry sen…" squeezed in at the top).
-    // So too above a notice over the map's foot (this.over: 390 ?in=i:sync-queue, a groomer's notice lay over its foot and its
+    // So too above a notice over the map's foot (this.over: 390 ?in=i:harbor:sync-queue, a groomer's notice lay over its foot and its
     // foot chip went into its body).
     const bottom = Math.min(this.cam.h - CHIP_ROOM + 12, ...under(this.avoid), ...under(this.over).map(b => b - CHIP_ROOM + 12)) - 12
     return bottom - y > h ? { node: i, h: bottom - y } : null
@@ -1299,8 +1299,8 @@ export class Renderer {
     const up = (i: number) => { for (let a = i; a >= 0; a = t.parent[a]) mark[a] = 1 }
     const inside = (i: number) => i === sel || t.isAncestor(sel, i) || t.isAncestor(i, sel)
     // An epic drawn in several horizons is one epic: selecting one of its cards keeps the others lit.
-    const twin = this.data[sel].kind === 'epic' ? this.data[sel].itemId : null
-    const twins = twin ? this.data.flatMap((d, i) => (d.kind === 'epic' && d.itemId === twin ? [i] : [])) : [sel]
+    const twin = this.data[sel].kind === 'epic' ? itemCard(this.data[sel]) : null
+    const twins = twin ? this.data.flatMap((d, i) => (d.kind === 'epic' && itemCard(d) === twin ? [i] : [])) : [sel]
     for (let i = 1; i < t.size; i++) if (twins.some(w => i === w || t.isAncestor(w, i))) mark[i] = 1
     for (const w of twins) up(w)
     for (let k = 0; k < t.rels.length; k += 2) {
@@ -1313,7 +1313,7 @@ export class Renderer {
   /** Whether card i is one the footprint lights: by its own id, or as a copy of a lit epic. */
   private isLit(i: number): boolean {
     const d = this.data[i]
-    return !!this.lit && i > 0 && (this.lit.has(d.id) || (!!d.itemId && this.lit.has(`i:${d.itemId}`)))
+    return !!this.lit && i > 0 && (this.lit.has(d.id) || this.lit.has(itemCard(d) ?? ''))
   }
 
   /** The lit cards, every card holding one and every card inside one: the rest dims. */
@@ -3465,16 +3465,16 @@ export class Renderer {
     // whole trajectory.
     const drawn = new Map(this.cards.filter(c => !c.peek && !c.cut).map(c => [c.i, c.r]))
     const g = this.lines, seen = new Set<string>()
-    const hotItem = (n: number) => (n > 0 ? this.data[n]?.itemId ?? null : null)
+    const hotItem = (n: number) => (n > 0 ? itemCard(this.data[n]) : null)
     for (const i of drawn.keys()) {
-      const d = this.data[i]
-      if (!d.spread || !d.itemId || seen.has(d.itemId)) continue
-      seen.add(d.itemId)
+      const d = this.data[i], epic = itemCard(d)
+      if (!d.spread || !epic || seen.has(epic)) continue
+      seen.add(epic)
       const ends = d.spread.map(s => this.tree.byId.get(s.node) ?? -1).filter(n => drawn.has(n))
-      const hot = hotItem(this.hover) === d.itemId || hotItem(this.selected) === d.itemId
+      const hot = hotItem(this.hover) === epic || hotItem(this.selected) === epic
       const alpha = (hot ? 1 : 0.75) * Math.min(1, this.innerShown(this.tree.parent[this.tree.parent[i]]) * 1.5)
       if (ends.length < 2 || alpha <= 0.02) continue
-      const color = COLORS[this.data[this.tree.byId.get(`i:${d.itemId}`) ?? i].tone]
+      const color = COLORS[this.data[this.tree.byId.get(epic) ?? i].tone]
       for (let k = 1; k < ends.length; k++) {
         const [ax, ay, aw, ah] = drawn.get(ends[k - 1])!, [bx, by, bw, bh] = drawn.get(ends[k])!, below = bx < ax + aw && bx + bw > ax
         // Down the stacked Now group a straight drop would cross what lies between: the cards between (This week's others,
@@ -3504,7 +3504,7 @@ export class Renderer {
         }
         const bead = hot ? 2.2 : 1.7, beads = path.beads(bead * 3.4)
         for (const [x, y] of beads) g.circle(x, y, bead).fill({ color, alpha })
-        this.trails.push({ item: d.itemId, hot, beads: beads.length })
+        this.trails.push({ item: epic, hot, beads: beads.length })
         for (const [x, y] of pts) g.circle(x, y, 3).stroke({ width: 1.5, color, alpha })
       }
     }
@@ -3605,7 +3605,7 @@ export class Renderer {
       // the copy). A link from an item drawn as itself reads the same at every size: the queue's "blocks: Merge edits…"
       // at 1440 is that chip on a phone too, never a grey dashed line out of the map.
       const ds = this.data[e.s], dt = this.data[e.t]
-      const continues = (ds.kind === 'epic' && dt.kind === 'epic' && ds.itemId != null && ds.itemId === dt.itemId) || this.insideOneEpic(e.s, e.t)
+      const continues = (ds.kind === 'epic' && dt.kind === 'epic' && itemCard(ds) === itemCard(dt)) || this.insideOneEpic(e.s, e.t)
       // A narrow map names an epic's "continues" line leaving it only while that epic is selected; else the line is not
       // drawn (390 This week: a dashed line left "Sync you can trust", ran down the edge and stopped on nothing); the
       // epic's foot says where it goes on ("epic in This month").
@@ -3675,8 +3675,8 @@ export class Renderer {
     for (let k = 0; k < rels.length; k += 2) {
       const a = rels[k], b = rels[k + 1], ra = this.rep(a), rb = this.rep(b)
       if (!((ra === s && rb === t) || (ra === t && rb === s))) continue
-      const ea = this.epicCard(a), eb = this.epicCard(b), ia = ea > 0 ? this.data[ea].itemId : null
-      if (!ia || ea === eb || eb < 0 || this.data[eb].itemId !== ia || (id && id !== ia) || ra === a || rb === b) return false
+      const ea = this.epicCard(a), eb = this.epicCard(b), ia = ea > 0 ? itemCard(this.data[ea]) : null
+      if (!ia || ea === eb || eb < 0 || itemCard(this.data[eb]) !== ia || (id && id !== ia) || ra === a || rb === b) return false
       id = ia
     }
     return id != null

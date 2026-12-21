@@ -65,7 +65,7 @@ describe('cards a change touches', () => {
       { op: 'item.update', id: 'sync-queue', before: { title: 'a' }, after: { title: 'b' } },
       { op: 'plan.set', before: null, after: { horizon: 'month', from: '2026-12-01', to: '2026-12-31', goal: 'g', evidence: [] } },
       { op: 'source.groomed', sourceIds: ['s1'] },
-    ])])).toEqual(['i:sync-queue', 'h:harbor:month', 'p:harbor'])
+    ])])).toEqual(['i:harbor:sync-queue', 'h:harbor:month', 'p:harbor'])
   })
   it('is empty for no changes', () => { expect(cardsTouched('harbor', [])).toEqual([]) })
 })

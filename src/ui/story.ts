@@ -77,7 +77,7 @@ export function storyOf(st: ProductState, sourceIds?: string[]): Story {
   const items = [...st.items].sort((a, b) => horizonOrder(a.horizon, b.horizon) || a.rank - b.rank)
   for (const it of items) {
     const became: Became = it.status === 'dropped' ? { k: 'dropped' } : it.status === 'done' ? { k: madeDone.has(it.id) ? 'recorded' : 'finished' } : { k: it.kind === 'epic' ? 'epic' : 'commitment', horizon: it.horizon }
-    for (const ev of it.evidence) add(ev, { node: itemId(it.id), title: it.title, became })
+    for (const ev of it.evidence) add(ev, { node: itemId(it), title: it.title, became })
   }
   const lines = [...byLine.values()]
   const wanted = sourceIds ?? st.sources.filter(s => lines.some(l => l.ev.sourceId === s.id)).map(s => s.id)

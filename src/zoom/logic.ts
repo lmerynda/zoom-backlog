@@ -604,7 +604,7 @@ export function pannedPlace(map: PlaceMap, W: number, H: number, from: readonly 
  * portfolio any selection stays. So every address names a selection the place shows: a card selected in This week and
  * dragged off to Later goes (1440: Rename edited the week's item while the crumb said Later), an item zoomed out from to
  * its column stays, and a card beside the place in its column is outside it (1440: at the Sync epic's landing a click
- * on "Stop the white flash…" wrote ?in=i:e-sync&at=i:dark-flash, which reopened with the card off the frame).
+ * on "Stop the white flash…" wrote ?in=i:harbor:e-sync&at=i:harbor:dark-flash, which reopened with the card off the frame).
  */
 export function selectionStays(place: readonly number[], selected: readonly number[]): boolean {
   // The portfolio draws its products closed: a card inside one is no selection there (390: a pinch out to the portfolio
@@ -618,7 +618,7 @@ export function selectionStays(place: readonly number[], selected: readonly numb
  * (selectionStays); from an open item, another item, which is then the place, as an arrow onto it makes it; else the
  * deepest card holding both, so the address the click writes is one a link reopens (1440: in This week a click on This
  * month wrote ?in=h:harbor:week&at=h:harbor:month, which reloaded with nothing selected; now
- * ?in=p:harbor&at=h:harbor:month; at the Sync epic a click on "Stop the white flash…": ?in=h:harbor:week&at=i:dark-flash).
+ * ?in=p:harbor&at=h:harbor:month; at the Sync epic a click on "Stop the white flash…": ?in=h:harbor:week&at=i:harbor:dark-flash).
  */
 export function clickedPlace(place: readonly number[], selected: readonly number[], leaf: (i: number) => boolean): number[] {
   if (selectionStays(place, selected)) return [...place]

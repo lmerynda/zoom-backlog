@@ -32,7 +32,7 @@ export function placeWords(search: string): PlaceWords {
 
 /**
  * A place as the cards holding it when the view was there, the product first, joined by "/": "" the portfolio,
- * "p:harbor/h:harbor:week/i:dark-flash". A card moved to another column is in another place.
+ * "p:harbor/h:harbor:week/i:harbor:dark-flash". A card moved to another column is in another place.
  */
 export type PlacePath = string
 

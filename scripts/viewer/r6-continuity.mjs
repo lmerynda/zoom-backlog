@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const DESIGN = 'i:it-ware-1-1', PICK = 'i:it-ware-1-2'
+const DESIGN = 'i:atlas-warehouse-ops:it-ware-1-1', PICK = 'i:atlas-warehouse-ops:it-ware-1-2'
 
 export default async function (t) {
   execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: t.API_BASE }, stdio: 'ignore' })
@@ -140,7 +140,7 @@ export default async function (t) {
   // Review 6, flaw 6 and acceptance test 4, word for word: "Make a groomer move, reverse it, open the returning-visitor
   // collection, inspect the move and its reversal, and return. The original operation, current state and preserved scroll
   // position must all be understandable." The groomer moves Automate pick lists to This month; you undo it.
-  const WH = 'atlas-warehouse-ops', pickId = PICK.slice(2)
+  const WH = 'atlas-warehouse-ops', pickId = PICK.split(':')[2]
   const moved = await t.post(WH, { actor: 'groomer', runId: null, reason: 'Schedule for the month', ops: [{ op: 'item.update', id: pickId, before: { horizon: 'week' }, after: { horizon: 'month' } }] })
   await t.api(`/api/products/${WH}/changes/${moved.seq}/undo`, { method: 'POST' })
   for (const size of Object.keys(t.SIZES)) {

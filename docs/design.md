@@ -255,8 +255,8 @@ day it is still current. It stays until the groomer sets the next plan (Astra 6.
    edge in a chip naming the card at its far end ("blocks: Retry sends with backoff", "waits on: …"); a chip slides along
    that edge out from under the map buttons, the minimap, an open item's words and other chips (`chipSpot`). A card's "+1 link" stub is set clear of its name's whole box (on the foot row too) before it
    may sit beside a short last line of the name. An item keeps its own horizon (the owner,
-   2026-11-29): an epic is drawn in its own horizon always (card `i:<epicId>`) and again in every other horizon
-   where it has open items (card `i:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
+   2026-11-29): an epic is drawn in its own horizon always (card `i:<product>:<epicId>`) and again in every other horizon
+   where it has open items (card `i:<product>:<epicId>@<horizon>`, titled "Sync you can trust · 1 of 3": one of its three
    items sits here). Each card holds only the items in its horizon. One epic, one identity (Astra 6.3 review 4, flaw 5
    and proposal B): every card of it says first what of it is in its own column, then where its other open items are
    (`spreadFoot`): its home leads with the whole epic's tally ("0 of 4 done · This month 1 · This week 3"), a continuation
@@ -343,7 +343,7 @@ from data the app already holds (`src/trail.ts`, pure): an item's evidence, the 
   them is accounted for (Astra 6.3 review 2, rank 14): the pill adds "· 4 in Done", and while Done is folded,
   and so draws none of them, the Done shelf is lit in their place. A transcript line's references count the same way.
 - **A citation's address**: while the reader shows a citation the address carries it after the place,
-  `?in=i:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
+  `?in=i:harbor:sync-queue#cite=harbor/s1/5-5`; opening that link restores the product and item and opens the reader at that
   line, selected. Copy link, under a selected line, copies it. Closing the reader takes it out of the address.
 
 ## Dependencies (Astra 6.3, proposal D, ranks 7 and 8)

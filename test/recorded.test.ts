@@ -69,7 +69,7 @@ describe('a summary\'s dependency sentence', () => {
   it('reads the same on the map\'s face as in Details: the model\'s summary is the live one', () => {
     const { wh, mob } = program('done')
     const bl = buildBacklog([wh.product, mob.product], new Map([['wh', wh], ['mob', mob]]), '2026-12-13', null, null, 'folded', false, { has: () => true })
-    const d = bl.data[bl.tree.byId.get(itemId('push'))!]
+    const d = bl.data[bl.tree.byId.get(itemId({ productId: 'mob', id: 'push' }))!]
     expect(d.summary).toBe('Done when push permissions are live in every market. Recorded by the groomer, 30 Nov: “Waits on Warehouse Ops.” Now it waits on nothing open.')
   })
 })

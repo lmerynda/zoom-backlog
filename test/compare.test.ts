@@ -20,12 +20,12 @@ describe('compare', () => {
   it('reads each product as its timeline does: an epic at home and in each horizon its items visit, counted there', () => {
     const [ra, rb] = c.rows
     expect(ra.name).toBe('A')
-    expect(ra.cells.get('2027-Q1')).toEqual([{ node: 'i:e', title: 'e', kind: 'epic', here: 1, blocked: false }])
-    expect(ra.cells.get('week')).toEqual([{ node: 'i:e@week', title: 'e', kind: 'epic', here: 1, blocked: false }])
+    expect(ra.cells.get('2027-Q1')).toEqual([{ node: 'i:a:e', title: 'e', kind: 'epic', here: 1, blocked: false }])
+    expect(ra.cells.get('week')).toEqual([{ node: 'i:a:e@week', title: 'e', kind: 'epic', here: 1, blocked: false }])
     expect(ra.goals.week).toBe('a week')
-    expect(rb.cells.get('2027-Q4')?.[0]).toMatchObject({ node: 'i:q', blocked: true })
+    expect(rb.cells.get('2027-Q4')?.[0]).toMatchObject({ node: 'i:b:q', blocked: true })
     // Finished and dropped work is in no column.
-    expect([...ra.cells.values(), ...rb.cells.values()].flat().map(k => k.node)).not.toContain('i:d')
+    expect([...ra.cells.values(), ...rb.cells.values()].flat().map(k => k.node)).not.toContain('i:a:d')
     expect([...rb.cells.keys()]).not.toContain('2028-Q2')
   })
 

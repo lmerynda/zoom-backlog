@@ -40,8 +40,8 @@ describe('what a meeting became', () => {
     expect(lines[0].words).toBe('This week show the next shuttle at Gate 4.')
     expect(lines.map(l => l.outcomes.map(o => [o.node, becameWords(o.became), o.title]))).toEqual([
       [['h:ad:week', 'This week’s goal', 'Show the next shuttle at Gate 4']],
-      [['i:feed', 'Commitment · This week', 'Connect the departures feed']],
-      [['i:survey', 'Recorded complete', 'Survey the platform']],
+      [['i:ad:feed', 'Commitment · This week', 'Connect the departures feed']],
+      [['i:ad:survey', 'Recorded complete', 'Survey the platform']],
       [['h:ad:month', 'This month’s goal', 'Cover all twelve gates']],
     ])
     expect(storyWords(s)).toBe('2 goals, 1 open item and 1 recorded done')
@@ -64,7 +64,7 @@ describe('what a meeting became', () => {
     const s = storyOf(st).sources[0]
     expect(s.lines.map(l => `${l.from}-${l.to}`)).toEqual(['1-1', '2-2', '3-3', '4-4', '5-6', '9-9', '10-10'])
     expect(s.lines[5].speaker).toBeNull()
-    expect(s.lines[0].outcomes.map(o => o.node)).toEqual(['h:ad:week', 'i:nine'])
+    expect(s.lines[0].outcomes.map(o => o.node)).toEqual(['h:ad:week', 'i:ad:nine'])
     expect(s.cited).toBe(8)
     expect(linesWords(s)).toBe('8 of 12 lines became the plan; the rest stay in the material.')
   })

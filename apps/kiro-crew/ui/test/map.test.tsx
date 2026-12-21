@@ -86,7 +86,7 @@ test('the page’s controls work the map, and lead from it to the product or the
 
 test.each([
   ['a product', '?product=atlas', 'Open the map', '&at=p%3Aatlas'],
-  ['an item', '?product=atlas&item=it-fast', 'Open on the map', '&at=i%3Ait-fast'],
+  ['an item', '?product=atlas&item=it-fast', 'Open on the map', '&at=i%3Aatlas%3Ait-fast'],
 ])('%s opens on the map in the page, and Back returns to it', async (_, from, label, words) => {
   beginPage(`/apps/zoom-backlog${from}`)
   await show()

@@ -48,7 +48,7 @@ interface Open {
 let open: Open | null = null
 
 /** The item the route was followed from (its node id); null when no route is shown. */
-export const followOn = () => (open ? { node: itemId(open.start.it.id) } : null)
+export const followOn = () => (open ? { node: itemId(open.start.it) } : null)
 
 const SVG = 'http://www.w3.org/2000/svg'
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
@@ -116,7 +116,7 @@ export function openFollow(host: FollowHost, start: Dep): boolean {
   const route = routeOf(deps, now, false)
   // A cycle has no first item to unblock (the server refuses one; a race between two products could still leave one).
   if (!route.first.length) { host.ctx.notice(`"${start.it.title}" waits on work that waits on it: there is no first item to unblock.`); return false }
-  const root = h('div', { id: 'follow', 'data-node': itemId(now.it.id) })
+  const root = h('div', { id: 'follow', 'data-node': itemId(now.it) })
   const lines = svg('svg', { class: 'follow-map', 'aria-hidden': 'true' })
   const stops = h('div', { class: 'follow-stops' })
   const panel = h('section', { class: 'follow-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'follow-first' })
@@ -158,7 +158,7 @@ export function refreshFollow() {
 }
 
 /** The cards the camera fits: the stops, and the items beyond the product's edge are left to their markers. */
-const fitNodes = (route: Route) => route.stops.map(s => itemId(s.dep.it.id))
+const fitNodes = (route: Route) => route.stops.map(s => itemId(s.dep.it))
 
 /** Where the panel stands on the stage (a phone's covers the sheet, so only its part over the map counts). */
 function panelBox(o: Open): Box {
@@ -171,21 +171,21 @@ function panelBox(o: Open): Box {
 function fill(o: Open) {
   const { route, host } = o, ctx = host.ctx
   const home = route.home
-  const select = (d: Dep) => ctx.select(itemId(d.it.id))
+  const select = (d: Dep) => ctx.select(itemId(d.it))
   const first = route.first[0]
   const said = saidOf(first.st.sources, first.it.evidence)
   const latest = said.at(-1)
   const product = first.st.product.name
   const affected = affectedWords(route)
   const rows = route.stops.map((s, k) => h('li', { class: `follow-row s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}`, style: `--i: ${k}` },
-    h('button', { type: 'button', class: 'follow-go', 'data-node': itemId(s.dep.it.id), 'data-stop': k + 1, onclick: () => select(s.dep) },
+    h('button', { type: 'button', class: 'follow-go', 'data-node': itemId(s.dep.it), 'data-stop': k + 1, onclick: () => select(s.dep) },
       h('span', { class: 'follow-n', 'aria-hidden': 'true' }, s.state === 'done' ? '✓' : String(k + 1)),
       h('span', { class: 'follow-what' },
         h('span', { class: 'follow-name' }, home && s.dep.st.product.id === home ? s.dep.it.title : `${s.dep.st.product.name}: ${s.dep.it.title}`),
         h('span', { class: 'follow-state' }, stopWords(route, k), ` · ${horizonName(s.dep.it.horizon)}`)))))
   // A link leaving the product: a named destination, one click to travel there; and what opens up across teams, item by item.
-  const beyond = route.beyond.map(b => h('li', null, h('button', { type: 'button', class: 'follow-beyond', 'data-node': itemId(b.other.it.id), 'data-way': b.way,
-    onclick: () => ctx.step(itemId(b.other.it.id)) },
+  const beyond = route.beyond.map(b => h('li', null, h('button', { type: 'button', class: 'follow-beyond', 'data-node': itemId(b.other.it), 'data-way': b.way,
+    onclick: () => ctx.step(itemId(b.other.it)) },
     h('span', { class: 'follow-way' }, `${b.stop.it.title} ${b.way === 'waits' ? 'waits on' : 'blocks'}`), h('span', { class: 'follow-dest' }, `${b.other.st.product.name}: ${b.other.it.title}`), h('span', { 'aria-hidden': 'true' }, ' ↗'))))
   o.panel.replaceChildren(
     h('div', { class: 'follow-top' },
@@ -194,7 +194,7 @@ function fill(o: Open) {
     h('div', { class: 'follow-body' },
       h('div', { class: 'follow-first' },
         h('div', { class: 'label' }, route.first.length > 1 ? `First unblock these (${route.first.length})` : 'First unblock this'),
-        h('h2', { id: 'follow-first', tabindex: -1 }, h('button', { type: 'button', class: 'follow-first-go', 'data-node': itemId(first.it.id), onclick: () => select(first) }, home && first.st.product.id === home ? first.it.title : `${first.st.product.name}: ${first.it.title}`)),
+        h('h2', { id: 'follow-first', tabindex: -1 }, h('button', { type: 'button', class: 'follow-first-go', 'data-node': itemId(first.it), onclick: () => select(first) }, home && first.st.product.id === home ? first.it.title : `${first.st.product.name}: ${first.it.title}`)),
         route.first.length > 1 ? h('p', { class: 'muted follow-also' }, `and ${route.first.slice(1).map(f => nameFrom(home, f)).join(', ')}`) : null,
         latest ? saidStop(ctx, first.st.product.id, latest, { 'data-act': 'follow-evidence' }) : h('p', { class: 'muted' }, 'Nothing cites it yet.'),
         affected ? h('p', { class: 'follow-affected', 'data-act': 'follow-affected' }, affected) : null),
@@ -202,13 +202,13 @@ function fill(o: Open) {
       beyond.length ? h('div', { class: 'follow-out' },
         h('div', { class: 'label' }, 'Other teams'),
         h('ul', { class: 'plain' }, ...beyond),
-        h('button', { type: 'button', class: 'quiet', 'data-act': 'follow-across', onclick: () => ctx.opens(itemId(o.start.it.id)) }, 'What opens up across teams →')) : null))
+        h('button', { type: 'button', class: 'quiet', 'data-act': 'follow-across', onclick: () => ctx.opens(itemId(o.start.it)) }, 'What opens up across teams →')) : null))
 }
 
 /** Lays the veil, its holes, the route and its stops over the cards where they are drawn now. */
 function place(o: Open) {
   const { route, host } = o
-  const rects = route.stops.map(s => host.rect(itemId(s.dep.it.id)))
+  const rects = route.stops.map(s => host.rect(itemId(s.dep.it)))
   const W = o.root.clientWidth, H = o.root.clientHeight
   const key = `${W}x${H}|${rects.map(r => (r ? r.map(v => Math.round(v)).join(',') : '-')).join('|')}`
   if (key === o.last) return
@@ -263,9 +263,9 @@ function place(o: Open) {
     const p = at[k], many = merged.get(k)
     if (hidden.has(k)) return null
     if (!p || p[0] < -R || p[1] < -R || p[0] > W + R || p[1] > H + R) return null
-    return h('button', { type: 'button', class: `follow-stop s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}${many ? ' many' : ''}`, 'data-node': itemId(s.dep.it.id), 'data-stop': k + 1,
+    return h('button', { type: 'button', class: `follow-stop s-${s.state}${route.first.includes(s.dep) ? ' first' : ''}${many ? ' many' : ''}`, 'data-node': itemId(s.dep.it), 'data-stop': k + 1,
       style: `left:${p[0]}px;top:${p[1]}px;--r:${R}px;animation-delay:${80 + s.depth * 220}ms`, 'aria-label': `${k + 1}. ${s.dep.it.title}: ${stopWords(route, k)}`, title: `${s.dep.it.title}: ${stopWords(route, k)}`,
-      onclick: () => host.ctx.select(itemId(s.dep.it.id)) }, many ? many.map(j => j + 1).join(' · ') : s.state === 'done' ? '✓' : String(k + 1))
+      onclick: () => host.ctx.select(itemId(s.dep.it)) }, many ? many.map(j => j + 1).join(' · ') : s.state === 'done' ? '✓' : String(k + 1))
   }).filter((b): b is HTMLButtonElement => !!b)
   o.stops.replaceChildren(...buttons)
 }

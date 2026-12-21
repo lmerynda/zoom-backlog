@@ -3,7 +3,7 @@
 // its own, read only, with Return to live (rank 8, flaw 8); a first plan is told once whole, alone (rank 7, flaw 4); Why
 // is the item's one trail in Details, not a copy over the map (rank 5, flaw 7); the global action recedes at depth
 // (rank 19). At 1440, 390 touch and 200%.
-const P = 'harbor', ITEM = 'i:sync-queue'
+const P = 'harbor', ITEM = 'i:harbor:sync-queue'
 
 export default async function (t) {
   const { check } = t
@@ -52,7 +52,7 @@ export default async function (t) {
 
     // ---- Flaw 3: the route takes the map. On a phone the open sheet folds before it is drawn; Exit route brings it back.
     {
-      const p = await t.open(size, `?in=p:${P}&at=i:sync-retry`)
+      const p = await t.open(size, `?in=p:${P}&at=i:harbor:sync-retry`)
       await t.details(p)
       const was = await p.evaluate(() => ({ sheet: document.getElementById('sheet-grip').getAttribute('aria-expanded'), pane: document.documentElement.dataset.pane ?? 'map', view: window.__zb.here() }))
       await p.evaluate(() => document.querySelector('#details [data-act="follow"]').click())

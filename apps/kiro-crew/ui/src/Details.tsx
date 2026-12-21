@@ -45,7 +45,7 @@ export function Details({ state }: { state: ProductState }) {
       }
       footer={item && (
         <div className="flex flex-wrap justify-end gap-2">
-          <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `i:${item.id}` })}><MapIcon size={14} /> Open on the map</Btn>
+          <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `i:${item.productId}:${item.id}` })}><MapIcon size={14} /> Open on the map</Btn>
           <Btn disabled={!status?.online} onClick={() => void chat.open(itemChat(state.server_id, state.product, item))}><Sparkles size={14} /> Ask the agent about it</Btn>
         </div>
       )}

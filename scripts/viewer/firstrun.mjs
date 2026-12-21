@@ -99,7 +99,7 @@ export default async function (t) {
     await p.waitForFunction(() => window.__zb.children('d:harbor').length > 0, null, { timeout: 5000 }).catch(() => {})
     await t.settle(p)
     const f1 = await p.evaluate(() => ({ kids: window.__zb.children('d:harbor').map(c => c.id), here: window.__zb.here().at(-1), said: window.__zbText().some(x => x.text.includes('1 item finished')) }))
-    check(`done ${size}: going into Done unfolds its finished cards in place, its band still counting them`, f1.kids.includes('i:release-tues') && f1.here === 'd:harbor' && f1.said, JSON.stringify(f1))
+    check(`done ${size}: going into Done unfolds its finished cards in place, its band still counting them`, f1.kids.includes('i:harbor:release-tues') && f1.here === 'd:harbor' && f1.said, JSON.stringify(f1))
     await t.shot(p, `done-${size}-unfolded`)
     await p.context().close()
 
@@ -140,7 +140,7 @@ export default async function (t) {
 
   // ---- Motion: travel to another product rises to show both, then descends
   {
-    const p = await fresh('d1440', '?in=i:sync-queue')
+    const p = await fresh('d1440', '?in=i:harbor:sync-queue')
     const z0 = await p.evaluate(() => window.__zb.zoom())
     await p.evaluate(() => { window.__zs = []; const tick = () => { window.__zs.push(window.__zb.zoom()); if (window.__zs.length < 120) requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
     await p.keyboard.press('/'); await p.locator('#search input').fill('Elevation profile under'); await p.keyboard.press('Enter')

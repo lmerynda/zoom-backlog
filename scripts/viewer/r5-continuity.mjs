@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const PILOT = 'i:it-iden-2-1', DESIGN = 'i:it-ware-1-1', PICK = 'i:it-ware-1-2'
+const PILOT = 'i:atlas-identity:it-iden-2-1', DESIGN = 'i:atlas-warehouse-ops:it-ware-1-1', PICK = 'i:atlas-warehouse-ops:it-ware-1-2'
 /** Maya's line in the address: #cite=atlas-warehouse-ops/s2/6-6. */
 const LINE6 = /^#cite=atlas-warehouse-ops\/s2\/6-6$/
 

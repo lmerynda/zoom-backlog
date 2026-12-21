@@ -3,6 +3,7 @@
 // other things that need attention as rows (a move goes to its card; an aggregate opens in place to everything it
 // counts, ui/population.ts), and the products as a disclosure (Inside), so the map's directory stays one step away.
 import { MOVE_KICKER, parseVisits, visit, type Aggregate } from '../brief.ts'
+import { itemOf, productNodeId } from '../model.ts'
 import { h, type Ctx } from './dom.ts'
 import { isSample } from '../sample.ts'
 import { briefNow, populationList } from './population.ts'
@@ -80,11 +81,5 @@ function toTop(el: HTMLElement) {
 
 /** Goes to a row's card; one the map does not draw as its own (folded inside its epic) is reached through its product. */
 export function goToRow(ctx: Ctx, target: string) {
-  ctx.step(ctx.backlog.tree.byId.has(target) ? target : `p:${target.startsWith('i:') ? productOfItem(ctx, target.slice(2)) : ''}`)
-}
-
-/** The product an item is in, by its id; '' for none. */
-function productOfItem(ctx: Ctx, id: string): string {
-  for (const st of ctx.backlog.states.values()) if (st.items.some(i => i.id === id)) return st.product.id
-  return ''
+  ctx.step(ctx.backlog.tree.byId.has(target) ? target : productNodeId(itemOf(target)?.productId ?? ''))
 }

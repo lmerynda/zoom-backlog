@@ -141,13 +141,13 @@ const saysShare = (id, foot) => {
   check('horizon level: This week is here', (await here()).includes('h:harbor:week'), (await here()).join())
   await shot('03-horizon')
 
-  await dive('i:e-sync')
-  check('epic level: the epic is here', (await here()).at(-1) === 'i:e-sync', (await here()).join())
-  check('epic is open and its items drawn', (await page.evaluate(() => window.__zb.open('i:e-sync'))) > 0.9)
+  await dive('i:harbor:e-sync')
+  check('epic level: the epic is here', (await here()).at(-1) === 'i:harbor:e-sync', (await here()).join())
+  check('epic is open and its items drawn', (await page.evaluate(() => window.__zb.open('i:harbor:e-sync'))) > 0.9)
   await shot('04-epic')
 
-  await dive('i:sync-queue')
-  check('item selected by double-click', (await page.evaluate(() => window.__zb.selected())) === 'i:sync-queue')
+  await dive('i:harbor:sync-queue')
+  check('item selected by double-click', (await page.evaluate(() => window.__zb.selected())) === 'i:harbor:sync-queue')
   await shot('05-item')
   const detailsTitle = await page.locator('#details .title').innerText()
   check('details panel shows the item', detailsTitle.includes('Persist the unsent edit queue'), detailsTitle)
@@ -172,21 +172,21 @@ const saysShare = (id, foot) => {
     // K1: an epic never lands wider than the map's clear width; where its cards cannot be drawn across it, it lands on its first card.
     {
       // Selected in its column by a link, the epic is gone into with Enter.
-      const p = await open4({ width: 390, height: 844 }, '?in=h:harbor:week&at=i:e-sync', true)
+      const p = await open4({ width: 390, height: 844 }, '?in=h:harbor:week&at=i:harbor:e-sync', true)
       await p.locator('#canvas').focus(); await p.keyboard.press('Enter'); await rest(p)
-      const r = await p.evaluate(() => window.__zb.cardRect('i:e-sync')), w = await stageW(p)
-      check('K1 390: the epic lands within the map\'s width, its cards drawn and its name shown', (await p.evaluate(() => window.__zb.selected())) === 'i:e-sync' && r[0] >= 0 && r[0] + r[2] <= w && (await p.evaluate(() => window.__zb.open('i:e-sync'))) >= 0.5 && await named(p, 'Sync you can trust'), `${r.map(Math.round)} in ${w}`)
+      const r = await p.evaluate(() => window.__zb.cardRect('i:harbor:e-sync')), w = await stageW(p)
+      check('K1 390: the epic lands within the map\'s width, its cards drawn and its name shown', (await p.evaluate(() => window.__zb.selected())) === 'i:harbor:e-sync' && r[0] >= 0 && r[0] + r[2] <= w && (await p.evaluate(() => window.__zb.open('i:harbor:e-sync'))) >= 0.5 && await named(p, 'Sync you can trust'), `${r.map(Math.round)} in ${w}`)
       check('K1 390: the epic sits at the top of the map, not under wordless bands', r[1] <= 40, `${r.map(Math.round)}`)
       await p.context().close()
     }
     {
-      const p = await open4({ width: 320, height: 568 }, '?in=h:harbor:week&at=i:e-sync', true)
-      const first = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0]
+      const p = await open4({ width: 320, height: 568 }, '?in=h:harbor:week&at=i:harbor:e-sync', true)
+      const first = (await p.evaluate(() => window.__zb.children('i:harbor:e-sync')))[0]
       await p.locator('#canvas').focus(); await p.keyboard.press('Enter'); await rest(p)
       // Its items stacked to the map's width (round nine K3), the epic itself is the place, its first card whole and named.
       const h = await p.evaluate(() => window.__zb.here()), s = await p.evaluate(() => window.__zb.selected())
-      const r = await p.evaluate(() => window.__zb.cardRect('i:e-sync')), w = await stageW(p)
-      check('K1 320: the epic lands on itself across the map, its first card whole and named', s === 'i:e-sync' && h.at(-1) === 'i:e-sync' && r[0] >= 0 && r[0] + r[2] <= w && await wholeInClear(p, first.id) && await named(p, first.title), `${h.join(' > ')} / ${s} ${r.map(Math.round)}`)
+      const r = await p.evaluate(() => window.__zb.cardRect('i:harbor:e-sync')), w = await stageW(p)
+      check('K1 320: the epic lands on itself across the map, its first card whole and named', s === 'i:harbor:e-sync' && h.at(-1) === 'i:harbor:e-sync' && r[0] >= 0 && r[0] + r[2] <= w && await wholeInClear(p, first.id) && await named(p, first.title), `${h.join(' > ')} / ${s} ${r.map(Math.round)}`)
       check('K1 320: the epic sits at the top of the map', r[1] <= 40, r.map(Math.round).join())
       await p.context().close()
     }
@@ -227,7 +227,7 @@ const saysShare = (id, foot) => {
 
     // K9: a click on a link's chip at the map's edge goes to the card the chip names, not the card under it.
     {
-      const p = await open4({ width: 1440, height: 900 }, '?at=i:sync-queue')
+      const p = await open4({ width: 1440, height: 900 }, '?at=i:harbor:sync-queue')
       const chips = await p.evaluate(() => window.__zb.chipRects())
       const c = chips[0], box = await p.locator('#canvas').boundingBox()
       await p.mouse.click(box.x + c.box[0] + c.box[2] / 2, box.y + c.box[1] + c.box[3] / 2); await rest(p)
@@ -286,12 +286,12 @@ const saysShare = (id, foot) => {
     {
       const p = await open4({ width: 320, height: 568 }, '', true)
       await find(p, 'persist the unsent')
-      const r0 = await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+      const r0 = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
       await p.locator('#sheet-grip').tap(); await p.waitForTimeout(400); await rest(p)
-      const open = { whole: await wholeInClear(p, 'i:sync-queue'), here: (await p.evaluate(() => window.__zb.here())).at(-1), r: (await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))).map(Math.round) }
-      check('K8 320: with the sheet open the item is whole in what is left, clear of Fit, and still the place', open.whole && open.here === 'i:sync-queue', JSON.stringify(open))
+      const open = { whole: await wholeInClear(p, 'i:harbor:sync-queue'), here: (await p.evaluate(() => window.__zb.here())).at(-1), r: (await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))).map(Math.round) }
+      check('K8 320: with the sheet open the item is whole in what is left, clear of Fit, and still the place', open.whole && open.here === 'i:harbor:sync-queue', JSON.stringify(open))
       await p.locator('#sheet-grip').tap(); await p.waitForTimeout(400); await rest(p)
-      const r2 = await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+      const r2 = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
       check('K8 320: the sheet folded again, the item is back where it landed', r0.every((v, k) => Math.abs(v - r2[k]) < 2), `${r0.map(Math.round)} vs ${r2.map(Math.round)}`)
       await p.context().close()
     }
@@ -311,7 +311,7 @@ const saysShare = (id, foot) => {
   check('reader holds the whole source', (await page.locator('#reader .lines li').count()) === 24)
   await shot('06-reader')
   await page.keyboard.press('Escape')
-  check('Escape closes the reader first', await page.locator('#reader').isHidden() && (await page.evaluate(() => window.__zb.selected())) === 'i:sync-queue')
+  check('Escape closes the reader first', await page.locator('#reader').isHidden() && (await page.evaluate(() => window.__zb.selected())) === 'i:harbor:sync-queue')
 
   // ---- edit from the details panel
   await page.locator('#details [data-act="edit-title"]').click()
@@ -343,7 +343,7 @@ const saysShare = (id, foot) => {
   await page.locator('#search input').fill('dark theme')
   await page.keyboard.press('Enter')
   await settle()
-  check('search finds and selects the card', (await page.evaluate(() => window.__zb.selected())) === 'i:dark-flash')
+  check('search finds and selects the card', (await page.evaluate(() => window.__zb.selected())) === 'i:harbor:dark-flash')
   await shot('08-search-result')
   await page.locator('#details [data-act="move"]').selectOption('month')
   await page.waitForFunction(() => document.querySelector('#details .chip')?.textContent === 'This month')
@@ -360,10 +360,10 @@ const saysShare = (id, foot) => {
   await page.keyboard.press('Backspace')
   await settle()
   const climbed = await here()
-  check('Back from the moved card returns to where the search was made, never sideways to where the card was before the move', climbed.join('/') === searchedFrom.join('/') && climbed.at(-1) !== 'i:dark-flash', `${moved.join('/')} > ${climbed.join('/')} (searched from ${searchedFrom.join('/')})`)
+  check('Back from the moved card returns to where the search was made, never sideways to where the card was before the move', climbed.join('/') === searchedFrom.join('/') && climbed.at(-1) !== 'i:harbor:dark-flash', `${moved.join('/')} > ${climbed.join('/')} (searched from ${searchedFrom.join('/')})`)
   await page.keyboard.press('Backspace')
   await settle()
-  check('Back leaves the searched card', (await sel()) !== 'i:dark-flash' && (await here()).length < climbed.length, `${String(await sel())} ${(await here()).join('/')}`)
+  check('Back leaves the searched card', (await sel()) !== 'i:harbor:dark-flash' && (await here()).length < climbed.length, `${String(await sel())} ${(await here()).join('/')}`)
 
   // ---- conflict: a stale edit is refused and shown as a notice
   await page.keyboard.press('/')
@@ -373,7 +373,7 @@ const saysShare = (id, foot) => {
   await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r2', reason: 'Test: moved elsewhere', ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'later' } }] }) })
   await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('Test: moved elsewhere'))
   check('live update arrives without reload (SSE)', true)
-  check('camera stays put through a live update', (await sel()) === 'i:export-menu')
+  check('camera stays put through a live update', (await sel()) === 'i:harbor:export-menu')
 
   // ---- add pasted material
   await page.locator('#btn-material').click()
@@ -408,7 +408,7 @@ const saysShare = (id, foot) => {
 
   // ---- B6: Enter works the focused control while a card is selected
   await searchTo('unsent edit queue')
-  check('B6 setup: a card is selected', (await sel()) === 'i:sync-queue')
+  check('B6 setup: a card is selected', (await sel()) === 'i:harbor:sync-queue')
   await page.locator('#details [data-act="edit-title"]').focus()
   await page.keyboard.press('Enter')
   check('B6 Enter on Rename opens the title editor', (await page.locator('#details .title-input').count()) === 1)
@@ -567,7 +567,7 @@ const saysShare = (id, foot) => {
   await page.keyboard.press('Enter')
   await settle()
   const p2lit = await page.evaluate(() => { const q = document.querySelector('#details .quote.found'), b = document.querySelector('#panel-details').getBoundingClientRect(), r = q?.getBoundingClientRect(); return { sel: window.__zb.selected(), n: document.querySelectorAll('#details .found').length, text: q?.textContent, inPanel: !!r && r.top >= b.top && r.bottom <= b.bottom } })
-  check('P2 picking it selects the item and lights that quote in Details, in sight', p2lit.sel === 'i:sync-queue' && p2lit.n === 1 && /restart drops it/.test(p2lit.text) && p2lit.inPanel, JSON.stringify(p2lit))
+  check('P2 picking it selects the item and lights that quote in Details, in sight', p2lit.sel === 'i:harbor:sync-queue' && p2lit.n === 1 && /restart drops it/.test(p2lit.text) && p2lit.inPanel, JSON.stringify(p2lit))
   await page.locator('#btn-search').click()
   await page.locator('#search input').fill('planning call')
   const p2src = await page.evaluate(() => [...document.querySelectorAll('#search li[role=option]')].map(l => l.getAttribute('aria-label')))
@@ -640,7 +640,7 @@ const saysShare = (id, foot) => {
   await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('E20: summary only'))
   await page.waitForTimeout(150)
   const lit = await page.evaluate(() => window.__zb.lit())
-  check('E20 a summary-only change lights the card it touched', lit.includes('i:sync-queue'), lit.join())
+  check('E20 a summary-only change lights the card it touched', lit.includes('i:harbor:sync-queue'), lit.join())
   const rowLit = await page.evaluate(s => { const r = document.querySelector(`#log li[data-seq="${s}"]`); return { fresh: r.classList.contains('fresh'), anims: r.getAnimations().length } }, e20.seq)
   check('E20 the new log row lights up', rowLit.fresh && rowLit.anims === 1, JSON.stringify(rowLit))
   // Held still for the capture: an element screenshot takes longer than the glow lasts.
@@ -665,7 +665,7 @@ const saysShare = (id, foot) => {
   await page.locator('#details [data-act="move"]').selectOption(merge0.horizon)
   await page.waitForFunction(h => (document.querySelector('#details [data-act="move"]')?.value === h), merge0.horizon)
   // The map is rebuilt once the move lands: wait for Merge in its epic's card there, so the resize below meets a still view.
-  await page.waitForFunction(h => window.__zb.children(`i:e-sync@${h}`).some(c => c.id === 'i:sync-merge'), merge0.horizon)
+  await page.waitForFunction(h => window.__zb.children(`i:harbor:e-sync@${h}`).some(c => c.id === 'i:harbor:sync-merge'), merge0.horizon)
   await page.waitForFunction(() => window.__zb.settled())
 
   // ---- A height-only resize (a phone's sheet, a shorter window) fits the item the view went to again, whole in what is left (round four K8)
@@ -676,7 +676,7 @@ const saysShare = (id, foot) => {
   // Once the view has come to rest: a loaded run draws few frames as the window changes (one in 300 ms, the item 8 px off
   // the map's top still on its way).
   await page.waitForTimeout(300); await settle()
-  check('a height-only resize fits the item gone to again, whole in what is left, still the place', placed === 'i:sync-merge' && await wholeInClear(page, 'i:sync-merge') && (await here()).at(-1) === 'i:sync-merge', `${placed} ${(await page.evaluate(() => window.__zb.cardRect('i:sync-merge'))).map(Math.round)}`)
+  check('a height-only resize fits the item gone to again, whole in what is left, still the place', placed === 'i:harbor:sync-merge' && await wholeInClear(page, 'i:harbor:sync-merge') && (await here()).at(-1) === 'i:harbor:sync-merge', `${placed} ${(await page.evaluate(() => window.__zb.cardRect('i:harbor:sync-merge'))).map(Math.round)}`)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForTimeout(300)
 
@@ -696,7 +696,7 @@ const saysShare = (id, foot) => {
     const atHarbor = await v()
     await rm.keyboard.press('/'); await rm.locator('#search input').fill('export'); await rm.keyboard.press('Enter')
     await step()
-    check('E21 setup: reduced motion, the search lands at once', (await v()).selected === 'i:export-menu', (await v()).selected)
+    check('E21 setup: reduced motion, the search lands at once', (await v()).selected === 'i:harbor:export-menu', (await v()).selected)
     await rm.keyboard.press('Backspace')
     await step()
     check('E21 Back after a search returns to the prior view and selection', sameView(await v(), atHarbor), JSON.stringify([await v(), atHarbor]))
@@ -737,9 +737,9 @@ const saysShare = (id, foot) => {
   await page.waitForTimeout(150)
   const litMove = await page.evaluate(() => window.__zb.lit())
   await settle()
-  const dr = await page.evaluate(() => window.__zb.cardRect('i:dark-flash')), cv = await page.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
+  const dr = await page.evaluate(() => window.__zb.cardRect('i:harbor:dark-flash')), cv = await page.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
   check('E24 the view flies to the moved item in its new horizon', (await here()).includes(`h:harbor:${dest}`) && dr[0] >= 0 && dr[1] >= 0 && dr[0] + dr[2] <= cv[0] && dr[1] + dr[3] <= cv[1], `${(await here()).join()} ${dr.map(Math.round)}`)
-  check('E24 it glows there and stays selected', litMove.includes('i:dark-flash') && (await sel()) === 'i:dark-flash', litMove.join())
+  check('E24 it glows there and stays selected', litMove.includes('i:harbor:dark-flash') && (await sel()) === 'i:harbor:dark-flash', litMove.join())
   check('E24 focus stays on the Horizon control', (await active()) === 'select[move]', await active())
   await shot('e24-moved')
   // ---- K3: undoing your own move flies back to the item in its old place; redoing it flies to the new one again
@@ -747,12 +747,12 @@ const saysShare = (id, foot) => {
   await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"] [data-act="undo"]`).click()
   await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dark0, { timeout: 5000 }).catch(() => {})
   await settle()
-  check('K3 undoing your move flies to the item where it is back', (await here()).includes(`h:harbor:${dark0}`) && (await sel()) === 'i:dark-flash' && await wholeInClear(page, 'i:dark-flash') && (await page.evaluate(() => window.__zb.drawn('i:dark-flash'))), `${(await here()).join()} ${await sel()}`)
+  check('K3 undoing your move flies to the item where it is back', (await here()).includes(`h:harbor:${dark0}`) && (await sel()) === 'i:harbor:dark-flash' && await wholeInClear(page, 'i:harbor:dark-flash') && (await page.evaluate(() => window.__zb.drawn('i:harbor:dark-flash'))), `${(await here()).join()} ${await sel()}`)
   // The undo is folded into the move's row, whose one button now says Redo.
   await page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"] [data-act="undo"]`).click()
   await page.waitForFunction(h => window.__zb.here().includes(`h:harbor:${h}`), dest, { timeout: 5000 }).catch(() => {})
   await settle()
-  check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:dark-flash'), `${(await here()).join()} ${await sel()}`)
+  check('K3 redoing it flies to the item in its new place again', (await here()).includes(`h:harbor:${dest}`) && await wholeInClear(page, 'i:harbor:dark-flash'), `${(await here()).join()} ${await sel()}`)
   const redoRow = (await api('/api/products/harbor')).changes.find(c => c.seq === moveSeq + 2).reason
   const moveRow = page.locator(`#log li[data-product="harbor"][data-seq="${moveSeq}"]`)
   check('P4 the move, its undo and its redo are one row: "redone", its last step in its meta, one Undo', (await moveRow.getAttribute('data-chain')) === `${moveSeq} ${moveSeq + 1} ${moveSeq + 2}` && (await moveRow.locator('.reason .state').innerText()) === 'redone' && (await moveRow.locator('.change-head .chain').innerText()).startsWith(`redone #${moveSeq + 2}, `) && (await moveRow.locator('[data-act="undo"]').allInnerTexts()).join() === 'Undo' && !(await moveRow.getAttribute('class')).includes('undone'), await moveRow.innerText())
@@ -786,7 +786,7 @@ const saysShare = (id, foot) => {
     check('E25 going into a product names it in the address as the place, nothing selected (round ten K6)', (await search()).includes('in=p:harbor') && !(await search()).includes('at='), await search())
     await ad.locator('#btn-search').click(); await ad.locator('#search input').fill('export'); await ad.keyboard.press('Enter')
     await still()
-    check('E25 a search result names the card in the address', (await search()).includes('at=i:export-menu'), await search())
+    check('E25 a search result names the card in the address', (await search()).includes('at=i:harbor:export-menu'), await search())
     await ad.mouse.move(box.x + 300, box.y + 300)
     await ad.mouse.wheel(0, 120)
     await ad.locator('#canvas').focus(); await ad.keyboard.press('Escape')
@@ -795,12 +795,12 @@ const saysShare = (id, foot) => {
     await ad.goBack()
     await still()
     check('E25 the browser Back button goes to the place before the search', (await ad.evaluate(() => window.__zb.here().at(-1))) === 'p:harbor' && (await ad.evaluate(() => window.__zb.selected())) === null, await search())
-    const link = `${BASE}/?in=p:harbor&at=i:export-menu`
+    const link = `${BASE}/?in=p:harbor&at=i:harbor:export-menu`
     const ln = await ad.context().newPage()
     await ln.goto(link)
     await ln.waitForFunction(() => window.__zb?.ready())
     await ln.waitForTimeout(500)
-    check('E25 the address opens at its card', (await ln.evaluate(() => window.__zb.selected())) === 'i:export-menu', link)
+    check('E25 the address opens at its card', (await ln.evaluate(() => window.__zb.selected())) === 'i:harbor:export-menu', link)
     await ad.context().close()
   })
 
@@ -909,17 +909,17 @@ const saysShare = (id, foot) => {
     await shot('11-product-columns')
 
     await open('in=h:harbor:month')
-    const copy = await rect('i:e-sync@month')
+    const copy = await rect('i:harbor:e-sync@month')
     check('an epic with an item in another horizon is drawn there too', inside(copy, await rect('h:harbor:month')), JSON.stringify(copy))
-    check('the month item sits in the epic\'s month card', inside(await rect('i:sync-merge'), copy))
-    check('the epic\'s home card stays in its own horizon', inside(await rect('i:e-sync'), await rect('h:harbor:week')))
+    check('the month item sits in the epic\'s month card', inside(await rect('i:harbor:sync-merge'), copy))
+    check('the epic\'s home card stays in its own horizon', inside(await rect('i:harbor:e-sync'), await rect('h:harbor:week')))
     await shot('12-epic-copy')
 
     const VIOLET = [196, 181, 253]
     // Going into the item lands with its face open (round two R1); the wheel then gives the quotes more room.
-    await open('in=i:sync-queue')
+    await open('in=i:harbor:sync-queue')
     const before = await pixels(VIOLET)
-    const c = await centre('i:sync-queue')
+    const c = await centre('i:harbor:sync-queue')
     await page.mouse.move(c.x, c.y)
     for (let k = 0; k < 8; k++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(120) }
     await settle()
@@ -959,7 +959,7 @@ const saysShare = (id, foot) => {
     check('R5 phone 320 at rest: no card text under its floor (9, 10 or 10.5 px) or faded', (await faint(phone)).length === 0 && (await phone.evaluate(() => window.__zbText().length)) > 0, (await faint(phone)).slice(0, 3).join(' | '))
     await phone.context().close()
     const desk = await at({ width: 1440, height: 900 }, 'in=p:harbor')
-    const c = await desk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    const c = await desk.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
     const box = await desk.locator('#canvas').boundingBox()
     await desk.mouse.move(box.x + c[0] + c[2] / 2, box.y + c[1] + c[3] / 2)
     const seen = [], nameless = [], sizes = []
@@ -968,12 +968,12 @@ const saysShare = (id, foot) => {
       await settled(desk)
       seen.push(...await faint(desk))
       // R7: every container and item on the way, on screen with room for a legible title, rests with its name drawn.
-      nameless.push(...await desk.evaluate(() => [['h:harbor:week', 'This week'], ['i:e-sync', 'Sync you'], ['i:sync-queue', 'Persist the']].flatMap(([id, name]) => {
+      nameless.push(...await desk.evaluate(() => [['h:harbor:week', 'This week'], ['i:harbor:e-sync', 'Sync you'], ['i:harbor:sync-queue', 'Persist the']].flatMap(([id, name]) => {
         const r = window.__zb.cardRect(id), W = document.getElementById('canvas').clientWidth, H = document.getElementById('canvas').clientHeight
         if (r[2] < 200 || r[0] < 0 || r[1] < 0 || r[0] > W - 150 || r[1] > H - 60) return []
         return window.__zbText().some(t => t.text.replace(/\n/g, ' ').startsWith(name) && t.alpha > 0.99) ? [] : [`${id} at ${Math.round(r[2])} px wide`]
       })))
-      sizes.push(Math.round((await desk.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]))
+      sizes.push(Math.round((await desk.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue')))[2]))
     }
     check('R5 1440: zooming into an item in steps, every rest draws its words whole or not at all', seen.length === 0, seen.slice(0, 3).join(' | '))
     check('R7 1440: no horizon, epic or item rests without its name on the way in', nameless.length === 0 && sizes.at(-1) > 500, `${nameless.slice(0, 3).join(' | ')}; item widths ${sizes.join(',')}`)
@@ -1005,7 +1005,7 @@ const saysShare = (id, foot) => {
     check('R12 1440: at the product\'s whole fit its goals and "blocked by" are drawn', kept.length === 0, kept.join(' | '))
     const edges = await prod.evaluate(() => window.__zbEdges())
     check('R11: the link from an epic to its own copy is a dashed "continues" line, not a blocker arrow',
-      edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:e-sync,i:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
+      edges.some(e => e.kind === 'continues' && [e.s, e.t].sort().join() === 'i:harbor:e-sync,i:harbor:e-sync@month') && !edges.some(e => e.kind === 'blocks' && e.s.split('@')[0] === e.t.split('@')[0]), JSON.stringify(edges))
     await prod.context().close()
     // A product card's tally ends short of its new-source alert on the same foot line (Harbor has pasted material by now).
     const cold = await at({ width: 1440, height: 900 }, '')
@@ -1018,15 +1018,15 @@ const saysShare = (id, foot) => {
 
     // R1: the item's open face shows a quote at the default dive on desktop, and at the zoom ceiling on a phone and at 200%.
     for (const [name, viewport, extra] of [['1440', { width: 1440, height: 900 }, {}], ['phone 390', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ['200% (720 x 450)', { width: 720, height: 450 }, {}]]) {
-      const p = await at(viewport, 'at=i:sync-queue', extra)
+      const p = await at(viewport, 'at=i:harbor:sync-queue', extra)
       if (name !== '1440') {
         // Over the item: on a phone it lands at the top of the map, not at its middle.
-        const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+        const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
         await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2)
         for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
         await settled(p)
       }
-      const q = await p.evaluate(() => [window.__zb.quoteRects('i:sync-queue').length, Math.round(window.__zb.cardRect('i:sync-queue')[2])])
+      const q = await p.evaluate(() => [window.__zb.quoteRects('i:harbor:sync-queue').length, Math.round(window.__zb.cardRect('i:harbor:sync-queue')[2])])
       check(`R1 ${name}: the open item shows at least one quote card`, q[0] >= 1, `${q[0]} quotes at ${q[1]} px wide`)
       if (name === '1440') {
         const words = await p.evaluate(() => window.__zbText().map(t => t.text.replace(/\n/g, ' ')))
@@ -1039,16 +1039,16 @@ const saysShare = (id, foot) => {
     // An item landed on (no further zoom) lays its face out at the size that fits the most: a phone keeps a whole quote
     // at a reading size, 320 a quote or the line counting them, and 1440 grows its text into the room below.
     const faceText = p => p.evaluate(() => Object.fromEntries(window.__zbText().filter(t => /^(q|qc)\d|^o/.test(t.role) && t.alpha > 0.99).map(t => [t.role, { px: Math.round(t.px * 10) / 10, bottom: t.box[1] + t.box[3] }])))
-    const ph = await at({ width: 390, height: 844 }, 'at=i:sync-queue', { hasTouch: true, isMobile: true })
+    const ph = await at({ width: 390, height: 844 }, 'at=i:harbor:sync-queue', { hasTouch: true, isMobile: true })
     const f390 = await faceText(ph)
     check('K2 phone 390: the landed item shows a whole quote at 13 px or more and its citation at 12 or more', f390.q0?.px >= 13 && f390.qc0?.px >= 12, JSON.stringify(f390))
     await ph.context().close()
-    const ph320 = await at({ width: 320, height: 568 }, 'at=i:sync-queue', { hasTouch: true, isMobile: true })
+    const ph320 = await at({ width: 320, height: 568 }, 'at=i:harbor:sync-queue', { hasTouch: true, isMobile: true })
     const f320 = await faceText(ph320)
     check('K2 phone 320: the landed item shows a quote, or counts its quotes', !!f320.q0 || !!f320.omore, JSON.stringify(f320))
     await ph320.context().close()
-    const dk = await at({ width: 1440, height: 900 }, 'at=i:sync-queue')
-    const f1440 = await faceText(dk), card = await dk.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+    const dk = await at({ width: 1440, height: 900 }, 'at=i:harbor:sync-queue')
+    const f1440 = await faceText(dk), card = await dk.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
     const last = Math.max(...Object.values(f1440).map(t => t.bottom)), room = (card[1] + card[3] - last) / card[3]
     check('1440: the landed item\'s face fills its card, quotes past 18 px and the last line in its lowest fifth', f1440.q0?.px > 18 && f1440.q1 && room < 0.2, `${JSON.stringify(f1440)} room ${room.toFixed(2)}`)
     await dk.context().close()
@@ -1138,10 +1138,10 @@ const saysShare = (id, foot) => {
     await phone.locator('#btn-search').tap()
     await phone.locator('#search input').fill('persist the unsent')
     await phone.keyboard.press('Enter')
-    await phone.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+    await phone.waitForFunction(() => window.__zb.selected() === 'i:harbor:sync-queue')
     await phone.waitForFunction(() => window.__zb.settled())
     // Its quotes need more room than a 390 px map gives the face (render.ts openFace); zooming on to the ceiling shows them (R1, C6).
-    check('K2 phone: the item lands whole on the 390 px map, its open face named', await wholeInClear(phone, 'i:sync-queue') && await phone.evaluate(() => window.__zbText().some(t => t.alpha > 0.5 && t.text.replace(/\n/g, ' ').startsWith('Persist the unsent edit queue'))), JSON.stringify(await phone.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
+    check('K2 phone: the item lands whole on the 390 px map, its open face named', await wholeInClear(phone, 'i:harbor:sync-queue') && await phone.evaluate(() => window.__zbText().some(t => t.alpha > 0.5 && t.text.replace(/\n/g, ' ').startsWith('Persist the unsent edit queue'))), JSON.stringify(await phone.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))))
     await phone.locator('#details .quote').first().tap()
     await phone.waitForSelector('#reader:not([hidden]) li.cited')
     const reader = await box(phone, '#reader'), close = await box(phone, '[data-act="close-reader"]')
@@ -1164,9 +1164,9 @@ const saysShare = (id, foot) => {
     await short.keyboard.press('/')
     await short.locator('#search input').fill('persist the unsent')
     await short.keyboard.press('Enter')
-    await short.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+    await short.waitForFunction(() => window.__zb.selected() === 'i:harbor:sync-queue')
     await short.waitForFunction(() => window.__zb.settled())
-    check('K2 200% zoom: the item lands whole, its open face clear of the stage\'s edge and the Fit button', await wholeInClear(short, 'i:sync-queue') && (await short.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length >= 1, JSON.stringify(await short.evaluate(() => window.__zb.cardRect('i:sync-queue'))))
+    check('K2 200% zoom: the item lands whole, its open face clear of the stage\'s edge and the Fit button', await wholeInClear(short, 'i:harbor:sync-queue') && (await short.evaluate(() => window.__zb.quoteRects('i:harbor:sync-queue'))).length >= 1, JSON.stringify(await short.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))))
     check('K6 200% zoom: only Fit stays on the map', await short.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].map(i => document.getElementById(i).offsetWidth > 0).join()) === 'false,false,true')
     // The 200% top bar is one row, the place beside the tools (Astra 6.3 proposal I): the parent folds into "…" and a place
     // too long for the strip ends in an ellipsis inside it, never clipped mid-letter at its edge.
@@ -1230,8 +1230,8 @@ const saysShare = (id, foot) => {
     await small.evaluate(() => document.getElementById('dlg-help').close())
     const zc = await small.evaluate(() => ['zoom-in', 'zoom-out', 'zoom-fit'].map(i => { const e = document.getElementById(i); return [e.offsetWidth > 0, e.getBoundingClientRect().height] }))
     check('touch below 700: + and − are hidden, Fit stays and is 44 px tall', !zc[0][0] && !zc[1][0] && zc[2][0] && zc[2][1] >= 44, JSON.stringify(zc))
-    await small.goto(`${BASE}/?at=i:sync-queue`)
-    await small.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:sync-queue')
+    await small.goto(`${BASE}/?at=i:harbor:sync-queue`)
+    await small.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:harbor:sync-queue')
     await small.locator('#sheet-grip').tap()
     const sel = await small.evaluate(() => { const s = document.querySelector('#details select'); return s ? s.getBoundingClientRect().height : -1 })
     check('the horizon select in the sheet is 44 px tall', sel >= 44, String(sel))
@@ -1316,7 +1316,7 @@ const saysShare = (id, foot) => {
       await p.waitForTimeout(300)
       return p
     }
-    const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+    const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:harbor:sync-queue')
 
     // P2: Details takes its content up to two thirds of the dock, Changes keeps 240 px or more, a cut panel fades at its foot
     const split = await p.evaluate(() => {
@@ -1436,7 +1436,7 @@ const saysShare = (id, foot) => {
 
     // P3: phone crumbs are one line, parents ellipsised; the open sheet names the card once, in Details
     for (const [w, h] of [[390, 844], [320, 568]]) {
-      const ph = await mk({ width: w, height: h }, true, '/?at=i:sync-queue')
+      const ph = await mk({ width: w, height: h }, true, '/?at=i:harbor:sync-queue')
       const cr = await ph.evaluate(() => {
         const vis = [...document.querySelectorAll('#crumbs .crumb')].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect())
         const nav = document.getElementById('crumbs').getBoundingClientRect()
@@ -1541,7 +1541,7 @@ const saysShare = (id, foot) => {
 
     // P3 and P4: the place you are in takes the bar's free room; the crumb separator and the live dot read
     {
-      const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:sync-queue')
+      const p = await mk({ width: 1440, height: 900 }, false, '/?at=i:harbor:sync-queue')
       const cr = await p.evaluate(() => {
         const last = [...document.querySelectorAll('#crumbs .crumb')].at(-1), sep = document.querySelector('#crumbs .sep')
         const rgb = c => c.match(/[\d.]+/g).slice(0, 3).map(Number)
@@ -1556,21 +1556,21 @@ const saysShare = (id, foot) => {
       await R4(p, 'crumbs-1440')
 
       // P5: an epic's home lists its items in other horizons and goes to them; its part there links back home
-      await p.goto(`${BASE}/?at=i:e-sync`)
-      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync')
+      await p.goto(`${BASE}/?at=i:harbor:e-sync`)
+      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:harbor:e-sync')
       // Its Details lists the epic as one body of work, its items by where they are (compose: epicWork).
       const away = p.locator('#details .work-group', { hasText: 'This month' })
       const label = await away.locator('.work-head').innerText().catch(() => '')
       check('P5 an epic\'s home lists its items elsewhere', label.replace(/\s+/g, ' ') === 'This month 1' && (await away.locator('.i-title').innerText()) === 'Merge edits from two devices', label)
       await R4(p, 'elsewhere-1440')
       await away.locator('button').click()
-      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-merge', null, { timeout: 5000 }).catch(() => {})
-      check('P5 an Elsewhere row goes to the item where it sits', (await p.evaluate(() => window.__zb.selected())) === 'i:sync-merge', await p.evaluate(() => window.__zb.selected()))
-      await p.goto(`${BASE}/?at=i:e-sync@month`)
-      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:e-sync@month')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:harbor:sync-merge', null, { timeout: 5000 }).catch(() => {})
+      check('P5 an Elsewhere row goes to the item where it sits', (await p.evaluate(() => window.__zb.selected())) === 'i:harbor:sync-merge', await p.evaluate(() => window.__zb.selected()))
+      await p.goto(`${BASE}/?at=i:harbor:e-sync@month`)
+      await p.waitForFunction(() => window.__zb?.ready() && window.__zb.selected() === 'i:harbor:e-sync@month')
       await p.locator('#details [data-act="epic-home"]').click()
-      await p.waitForFunction(() => window.__zb.selected() === 'i:e-sync', null, { timeout: 5000 }).catch(() => {})
-      check('P5 Epic home on an epic\'s part is a link that goes home', (await p.evaluate(() => window.__zb.selected())) === 'i:e-sync', await p.evaluate(() => window.__zb.selected()))
+      await p.waitForFunction(() => window.__zb.selected() === 'i:harbor:e-sync', null, { timeout: 5000 }).catch(() => {})
+      check('P5 Epic home on an epic\'s part is a link that goes home', (await p.evaluate(() => window.__zb.selected())) === 'i:harbor:e-sync', await p.evaluate(() => window.__zb.selected()))
       await p.context().close()
     }
 
@@ -1622,23 +1622,23 @@ const saysShare = (id, foot) => {
 
     // R1: going into an item lands where its open face is whole; the wheel's ceiling lets it get there on any map.
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:e-sync' })
-      const c = await at(p, 'i:sync-queue')
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:harbor:e-sync' })
+      const c = await at(p, 'i:harbor:sync-queue')
       await p.mouse.dblclick(c.x, c.y)
       await still(p)
-      const w = (await zb(p, 'cardRect', 'i:sync-queue'))[2], q = (await zb(p, 'quoteRects', 'i:sync-queue')).length
+      const w = (await zb(p, 'cardRect', 'i:harbor:sync-queue'))[2], q = (await zb(p, 'quoteRects', 'i:harbor:sync-queue')).length
       check('R1 1440: a double-click on an item opens its face with its quote cards', w >= 520 && q >= 1, `width ${Math.round(w)}, ${q} quote cards`)
       await SHOT(p, 'r1-dblclick-1440')
       await p.context().close()
     }
     for (const [vw, vh, touch] of [[390, 844, true], [320, 568, true], [720, 450, false]]) {
-      const p = await mk({ width: vw, height: vh }, { touch, path: '/?at=i:e-sync' })
-      const c = await at(p, 'i:sync-queue')
+      const p = await mk({ width: vw, height: vh }, { touch, path: '/?at=i:harbor:e-sync' })
+      const c = await at(p, 'i:harbor:sync-queue')
       if (touch) { await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120); await p.touchscreen.tap(c.x, c.y) } else { await p.locator('#canvas').focus(); await p.mouse.click(c.x, c.y); await p.keyboard.press('Enter') }
       await still(p)
       // An item opens fully at 500 px or 0.8 of a narrower map (render.ts itemOpenAt); on such a map it lands whole (K2).
-      const sw = await p.evaluate(() => document.querySelector('#canvas').clientWidth), r = await zb(p, 'cardRect', 'i:sync-queue'), w = r[2], openAt = Math.min(500, 0.8 * sw)
-      check(`R1 ${vw}x${vh}: ${touch ? 'a double tap' : 'Enter'} on an item lands past the open threshold, whole on the map`, (await zb(p, 'selected')) === 'i:sync-queue' && w >= openAt && r[0] >= 0 && r[0] + w <= sw, `rect ${r.map(Math.round)}`)
+      const sw = await p.evaluate(() => document.querySelector('#canvas').clientWidth), r = await zb(p, 'cardRect', 'i:harbor:sync-queue'), w = r[2], openAt = Math.min(500, 0.8 * sw)
+      check(`R1 ${vw}x${vh}: ${touch ? 'a double tap' : 'Enter'} on an item lands past the open threshold, whole on the map`, (await zb(p, 'selected')) === 'i:harbor:sync-queue' && w >= openAt && r[0] >= 0 && r[0] + w <= sw, `rect ${r.map(Math.round)}`)
       await SHOT(p, `r1-dive-${vw}`)
       // The ceiling: zooming further stops once the face is whole, and says so once.
       // Over the item: on a phone it lands at the top of the map, not at its middle.
@@ -1646,7 +1646,7 @@ const saysShare = (id, foot) => {
       await p.mouse.move(box.x + r[0] + w / 2, box.y + r[1] + r[3] / 2)
       for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
       await still(p)
-      const w2 = (await zb(p, 'cardRect', 'i:sync-queue'))[2]
+      const w2 = (await zb(p, 'cardRect', 'i:harbor:sync-queue'))[2]
       check(`R1 ${vw}x${vh}: the zoom ceiling is at least the open width, so the last level is reachable`, w2 >= openAt && w2 <= Math.max(sw * 0.95, 520) + 2, `width ${Math.round(w2)}`)
       if (vw === 720) {
         const n = await p.locator('#notice').innerText()
@@ -1689,11 +1689,11 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:sync-queue' })
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:harbor:sync-queue' })
       await p.locator('#canvas').focus()
       for (let k = 0; k < 7; k++) { await p.keyboard.press('-'); await p.waitForTimeout(40) }
       await still(p)
-      const hid = !(await zb(p, 'drawn', 'i:sync-queue'))
+      const hid = !(await zb(p, 'drawn', 'i:harbor:sync-queue'))
       await p.keyboard.press('ArrowRight')
       await still(p)
       const s = await zb(p, 'selected')
@@ -1713,11 +1713,11 @@ const saysShare = (id, foot) => {
 
     // R14: a link with both a place and a selection fits the place and selects the card (one inside the place: an `at` outside its `in` is not selected, round seventeen D1).
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:e-sync' })
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?in=h:harbor:week&at=i:harbor:e-sync' })
       const wk = await zb(p, 'cardRect', 'h:harbor:week'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
-      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:e-sync' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && await wholeInClear(p, 'h:harbor:week') && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.72, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
+      check('R14 ?in=&at= fits the place and selects the card', (await zb(p, 'selected')) === 'i:harbor:e-sync' && (await zb(p, 'here')).at(-1) === 'h:harbor:week' && await wholeInClear(p, 'h:harbor:week') && Math.max(wk[2] / cv[0], wk[3] / cv[1]) >= 0.72, `${(await zb(p, 'here')).join()} ${wk.map(Math.round)}`)
       const q = new URLSearchParams(await p.evaluate(() => location.search))
-      check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:e-sync', q.toString())
+      check('R14 the address keeps both words', q.get('in') === 'h:harbor:week' && q.get('at') === 'i:harbor:e-sync', q.toString())
       await SHOT(p, 'r14-link')
       await p.context().close()
     }
@@ -1737,7 +1737,7 @@ const saysShare = (id, foot) => {
 
     // R4: with the reader open, the global keys do not act behind it.
     {
-      const p = await mk({ width: 320, height: 568 }, { touch: true, path: '/?at=i:sync-queue' })
+      const p = await mk({ width: 320, height: 568 }, { touch: true, path: '/?at=i:harbor:sync-queue' })
       await p.locator('#sheet-grip').tap()
       await p.locator('#details .quote').first().tap()
       await p.waitForSelector('#reader:not([hidden])')
@@ -1757,21 +1757,21 @@ const saysShare = (id, foot) => {
       await p.locator('#btn-search').tap()
       await p.locator('#search input').fill('persist the unsent')
       await p.keyboard.press('Enter')
-      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:harbor:sync-queue')
       check('R6 folded sheet: a search pick focuses the grip, not hidden Details', (await act(p)) === 'button#sheet-grip.grip', await act(p))
       await p.locator('#sheet-grip').tap()
       await p.locator('#tab-log').tap()
       await p.locator('#btn-search').tap()
       await p.locator('#search input').fill('stop the white')
       await p.keyboard.press('Enter')
-      await p.waitForFunction(() => window.__zb.selected() === 'i:dark-flash')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:harbor:dark-flash')
       check('R6 sheet open on Changes: a search pick shows Details and focuses its heading', await p.locator('#panel-details').isVisible() && (await act(p)) === 'h2.title', await act(p))
       await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 200 })
       const scrolled = await p.evaluate(() => document.getElementById('panel-details').scrollTop)
       await p.locator('#btn-search').tap()
       await p.locator('#search input').fill('persist the unsent')
       await p.keyboard.press('Enter')
-      await p.waitForFunction(() => window.__zb.selected() === 'i:sync-queue')
+      await p.waitForFunction(() => window.__zb.selected() === 'i:harbor:sync-queue')
       check('R6 Details starts at the top for another card', scrolled > 0 && (await p.evaluate(() => document.getElementById('panel-details').scrollTop)) === 0, String(scrolled))
       await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 150 })
       const sq = await item('sync-queue')
@@ -1795,7 +1795,7 @@ const saysShare = (id, foot) => {
       await p.waitForFunction(() => document.querySelector('#log')?.textContent.includes('R3: a change in another product'))
       const f = await p.evaluate(() => { const r = document.activeElement?.closest('li[data-seq]'); return r ? `${r.dataset.product}/${r.dataset.seq}/${document.activeElement.dataset.act}` : document.activeElement?.tagName })
       check('R3 a live refresh keeps focus on the same product\'s row', f === 'ledgerly/2/undo', `${f} (ledgerly has ${led} changes)`)
-      await p.goto(`${BASE}/?at=i:sync-queue`)
+      await p.goto(`${BASE}/?at=i:harbor:sync-queue`)
       await p.waitForFunction(() => window.__zb?.ready())
       await still(p)
       await p.locator('#details .quote[data-lines="6-6"]').focus()
@@ -1811,7 +1811,7 @@ const saysShare = (id, foot) => {
 
     // R10 and R17: an epic's copy says it is that horizon's part, and its control says it moves the epic's home; the live line says Done once.
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:e-sync@month' })
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:harbor:e-sync@month' })
       const sel = await zb(p, 'selected')
       const txt = await p.locator('#details').innerText()
       const label = await p.locator('#details [data-act="move"]').getAttribute('aria-label')
@@ -1828,21 +1828,21 @@ const saysShare = (id, foot) => {
 
     // R13: a user's move flies to where the item went; a groomer's move holds the view.
     {
-      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:dark-flash' })
+      const p = await mk({ width: 1440, height: 900 }, { path: '/?at=i:harbor:dark-flash' })
       const it = await item('dark-flash')
       const to = it.horizon === 'later' ? 'month' : 'later'
-      const before = await zb(p, 'cardRect', 'i:dark-flash')
+      const before = await zb(p, 'cardRect', 'i:harbor:dark-flash')
       const frames = []
       // Each frame: where the item is drawn, and whether the camera is in flight. Headless frames are slow (about
       // 300 ms), so the flight shows few frames; what tells it from a cut is a frame in flight with the item on its way.
-      const watch = p.evaluate(() => new Promise(res => { const out = []; const t0 = performance.now(); const tick = () => { const r = window.__zb.cardRect('i:dark-flash'); out.push([Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2), window.__zb.flying()]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else res(out) }; tick() }))
+      const watch = p.evaluate(() => new Promise(res => { const out = []; const t0 = performance.now(); const tick = () => { const r = window.__zb.cardRect('i:harbor:dark-flash'); out.push([Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2), window.__zb.flying()]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else res(out) }; tick() }))
       await inDetails(p, '[data-act="move"]', c => c.selectOption(to))
       frames.push(...await watch)
       await still(p)
       const end = frames.at(-1), flew = frames.some(f => f[2] && Math.hypot(f[0] - end[0], f[1] - end[1]) > 20)
-      const after = await zb(p, 'cardRect', 'i:dark-flash'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
+      const after = await zb(p, 'cardRect', 'i:harbor:dark-flash'), cv = await p.evaluate(() => [document.querySelector('#canvas').clientWidth, document.querySelector('#canvas').clientHeight])
       check('R13 a user move flies to the item, not a cut', flew, frames.map(f => f.join(':')).join(' '))
-      check('R13 and lands on the item in its new place, selected', (await zb(p, 'here')).includes(`h:harbor:${to}`) && (await zb(p, 'selected')) === 'i:dark-flash' && after[0] >= 0 && after[0] + after[2] <= cv[0], `${(await zb(p, 'here')).join()} ${before.map(Math.round)} -> ${after.map(Math.round)}`)
+      check('R13 and lands on the item in its new place, selected', (await zb(p, 'here')).includes(`h:harbor:${to}`) && (await zb(p, 'selected')) === 'i:harbor:dark-flash' && after[0] >= 0 && after[0] + after[2] <= cv[0], `${(await zb(p, 'here')).join()} ${before.map(Math.round)} -> ${after.map(Math.round)}`)
       await SHOT(p, 'r13-user-move')
       // A groomer moves an item out of the column the view is in: the column stays where it was.
       await p.goto(`${BASE}/?in=h:harbor:week`)
@@ -1884,7 +1884,7 @@ const saysShare = (id, foot) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
     const p = await ctx.newPage()
-    await p.goto(`${BASE}/?at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
+    await p.goto(`${BASE}/?at=i:harbor:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     for (let k = 0; k < 6; k++) { await p.keyboard.press('Escape'); await p.waitForTimeout(120) }
     await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 15000 }); await p.waitForTimeout(300)
     const h = await p.evaluate(() => window.__zb.here())
@@ -1905,7 +1905,7 @@ const saysShare = (id, foot) => {
     check('quarters: the quarter column is named and its band readable at the product\'s fit', await p.evaluate(n => window.__zbText().some(t => t.text === n && t.px >= t.floor && t.alpha > 0.99), qname(1)), qname(1))
     const rects = await p.evaluate(ids => ids.map(id => window.__zb.cardRect(id)), cols)
     check('quarters: the columns read in time order, left to right and then the next row', rects.every((r, k) => k === 0 || r[0] > rects[k - 1][0] || r[1] > rects[k - 1][1] + rects[k - 1][3]))
-    await p.goto(`${BASE}/?at=i:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
+    await p.goto(`${BASE}/?at=i:trailhead:weather`); await p.waitForFunction(() => window.__zb?.ready()); await p.waitForFunction(() => window.__zb.settled())
     const options = await p.locator('#details select[data-act=move] option').allTextContents()
     check('quarters: Move offers week, month, eight quarters from this one, Later', options.length === 11 && options[2] === qname(0) && options[9] === qname(7) && options[10] === 'Later', options.join(' | '))
     await p.locator('#details select[data-act=move]').selectOption(qid(3))
@@ -1972,11 +1972,11 @@ const saysShare = (id, foot) => {
 
     // C3, C4, C5: at an epic and an item, a quote card is drawn only with its words, a parent's band words are gone,
     // band words stay under 40 px and inside the map, and a link leaving the map ends in a chip naming its far card.
-    for (const [q, name] of [['?in=i:e-sync&at=i:e-sync', 'epic'], ['?in=i:sync-queue&at=i:sync-queue', 'item']]) {
+    for (const [q, name] of [['?in=i:harbor:e-sync&at=i:harbor:e-sync', 'epic'], ['?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 'item']]) {
       const p = await open3({ width: 1440, height: 900 }, q)
       const w = await words(p), all = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5))
       // Earlier checks may have moved the queue item out of its epic: count its frames by id too.
-      const ids = [...new Set([...(await p.evaluate(() => window.__zb.children('i:e-sync').map(c => c.id))), 'i:sync-queue', 'i:sync-retry'])]
+      const ids = [...new Set([...(await p.evaluate(() => window.__zb.children('i:harbor:e-sync').map(c => c.id))), 'i:harbor:sync-queue', 'i:harbor:sync-retry'])]
       const frames = (await p.evaluate(ids => ids.map(id => window.__zb.quoteRects(id).length), ids)).reduce((a, b) => a + b, 0)
       check(`C3 ${name}: every quote card drawn carries its quote`, frames === w.filter(t => t.text.startsWith('“')).length, `${frames} frames, ${w.filter(t => t.text.startsWith('“')).length} quotes`)
       check(`C4 ${name}: This week's goal is not drawn behind a deeper place`, !w.some(t => t.text.includes('Nobody loses a note offline')), w.filter(t => t.px > 30).map(t => t.text).join(' | '))
@@ -1988,9 +1988,9 @@ const saysShare = (id, foot) => {
 
     // C6: on a 390 phone the deepest zoom lays the open face out at the width it has: quotes near 14 px, sources 12 or more.
     {
-      const p = await open3({ width: 390, height: 844 }, '?at=i:sync-queue', { hasTouch: true, isMobile: true })
+      const p = await open3({ width: 390, height: 844 }, '?at=i:harbor:sync-queue', { hasTouch: true, isMobile: true })
       // Over the item: on a phone it lands at the top of the map, not at its middle.
-      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:sync-queue'))
+      const b = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue'))
       await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2)
       for (let k = 0; k < 8; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(120) }
       await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400)
@@ -2009,20 +2009,20 @@ const saysShare = (id, foot) => {
     p.on('pageerror', e => errors.push(e.message))
     const rest = async () => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300); await p.waitForFunction(() => window.__zb.settled()) }
     const loose = (await api('/api/products/ledgerly')).items.find(i => i.kind === 'item' && i.status === 'open' && i.horizon === 'week' && !i.parentId)
-    await p.goto(`${BASE}/?in=h:ledgerly:week&at=i:${loose.id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest()
+    await p.goto(`${BASE}/?in=h:ledgerly:week&at=i:${loose.productId}:${loose.id}`); await p.waitForFunction(() => window.__zb?.ready()); await rest()
     const seen = () => p.evaluate(id => {
       const r = window.__zb.cardRect(id), s = document.getElementById('stage')
       return { sel: window.__zb.selected(), drawn: window.__zb.drawn(id), on: !!r && r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.clientWidth && r[1] + r[3] <= s.clientHeight, here: window.__zb.here().at(-1) }
-    }, `i:${loose.id}`)
+    }, `i:${loose.productId}:${loose.id}`)
     await inDetails(p, '[data-act="done"]', c => c.click())
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const done = await seen()
     // The card is large enough to read at the column's zoom: the view pans to it in Done, not into it (round five K3).
-    check('K4 Mark done: the view goes to the card in Done, still selected and whole on screen, without going into it', done.sel === `i:${loose.id}` && done.drawn && done.on && done.here !== `i:${loose.id}`, JSON.stringify(done))
+    check('K4 Mark done: the view goes to the card in Done, still selected and whole on screen, without going into it', done.sel === `i:${loose.productId}:${loose.id}` && done.drawn && done.on && done.here !== `i:${loose.productId}:${loose.id}`, JSON.stringify(done))
     await inDetails(p, '[data-act="reopen"]', c => c.click())
     await p.waitForFunction(() => window.__zb.flying(), null, { timeout: 3000 }).catch(() => {}); await rest()
     const back = await seen()
-    check('K4 Reopen: the view flies back to it in This week', back.sel === `i:${loose.id}` && back.on && (await api('/api/products/ledgerly')).items.find(i => i.id === loose.id).status === 'open', JSON.stringify(back))
+    check('K4 Reopen: the view flies back to it in This week', back.sel === `i:${loose.productId}:${loose.id}` && back.on && (await api('/api/products/ledgerly')).items.find(i => i.id === loose.id).status === 'open', JSON.stringify(back))
     await ctx.close()
   })
 
@@ -2053,17 +2053,17 @@ const saysShare = (id, foot) => {
     {
       const st = await api('/api/products/harbor')
       const byTitle = t => st.items.find(i => i.title === t.replace(/^(blocks|waits on): /, '').replace(/ \+\d+$/, ''))
-      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
       const { chips, clash } = await chipWords(p)
       check('C1 1440 item: no chip names a column ("This month"): each names the card its link ends at', chips.length >= 1 && chips.every(c => !/This (week|month)|Later|Done/.test(c.text)) && chips.every(c => byTitle(c.text)), chips.map(c => c.text).join(' | '))
-      check('C1 1440 item: each chip carries the id of the card it names', chips.length >= 1 && chips.every(c => c.id === `i:${byTitle(c.text)?.id}`), chips.map(c => `${c.text} -> ${c.id}`).join(' | '))
+      check('C1 1440 item: each chip carries the id of the card it names', chips.length >= 1 && chips.every(c => c.id === `i:${byTitle(c.text)?.productId}:${byTitle(c.text)?.id}`), chips.map(c => `${c.text} -> ${c.id}`).join(' | '))
       check('C1 1440 item: no chip lies on a word', clash.length === 0, clash.join(' | '))
       await p.context().close()
     }
     for (const [vp, extra, q, name] of [
       [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 product'], [{ width: 320, height: 568 }, phone, '?in=p:harbor', 'phone 320 product'],
-      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 week'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'],
-      [{ width: 320, height: 568 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 320 item'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week', 'phone 390 week'], [{ width: 720, height: 450 }, {}, '?in=i:harbor:e-sync&at=i:harbor:e-sync', '200% epic'],
+      [{ width: 320, height: 568 }, phone, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 'phone 320 item'],
     ]) {
       const p = await open4(vp, q, extra)
       const { chips, clash } = await chipWords(p)
@@ -2096,8 +2096,8 @@ const saysShare = (id, foot) => {
       return window.__zbText().filter(t => t.alpha > 0.5 && huds.some(h => hit(t.box, h))).map(t => t.text.replace(/\n/g, ' '))
     })
     for (const [vp, extra, q, name] of [
-      [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'], [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'],
-      [{ width: 720, height: 450 }, {}, '?in=i:sync-queue&at=i:sync-queue', '200% item'], [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
+      [{ width: 320, height: 568 }, phone, '?at=i:harbor:sync-queue', 'phone 320 item'], [{ width: 390, height: 844 }, phone, '?in=p:harbor', 'phone 390 Harbor'],
+      [{ width: 720, height: 450 }, {}, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', '200% item'], [{ width: 720, height: 450 }, {}, '?in=i:harbor:e-sync&at=i:harbor:e-sync', '200% epic'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:later', '1440 Later'],
     ]) {
       const p = await open4(vp, q, extra)
       const hidden = await underHud(p)
@@ -2112,8 +2112,8 @@ const saysShare = (id, foot) => {
     }
     // C10: the quote under the pointer brightens, and goes back when the pointer leaves it.
     {
-      const p = await open4({ width: 1440, height: 900 }, '?in=i:sync-queue&at=i:sync-queue')
-      const [q] = await p.evaluate(() => window.__zb.quoteRects('i:sync-queue')), box = await p.locator('#canvas').boundingBox()
+      const p = await open4({ width: 1440, height: 900 }, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
+      const [q] = await p.evaluate(() => window.__zb.quoteRects('i:harbor:sync-queue')), box = await p.locator('#canvas').boundingBox()
       const clip = { x: box.x + q[0] + q[2] / 2, y: box.y + q[1] + q[3] - 5, width: 24, height: 3 }
       const look = async () => { await p.waitForTimeout(150); return (await p.screenshot({ clip })).toString('base64') }
       await p.mouse.move(box.x + 5, box.y + box.height - 5)
@@ -2165,7 +2165,7 @@ const saysShare = (id, foot) => {
     for (const [vp, extra, q, name] of [
       [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', '1440 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:week', '1440 This week'],
       [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:month', '1920 This month'], [{ width: 720, height: 450 }, {}, '?in=p:harbor', '200% Harbor'],
-      [{ width: 390, height: 844 }, phone, '?in=h:harbor:month&at=i:sync-merge', 'phone 390 This month'], [{ width: 320, height: 568 }, phone, '?at=i:sync-queue', 'phone 320 item'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:month&at=i:harbor:sync-merge', 'phone 390 This month'], [{ width: 320, height: 568 }, phone, '?at=i:harbor:sync-queue', 'phone 320 item'],
     ]) {
       const p = await open5(vp, q, extra)
       const v = await look5(p)
@@ -2224,7 +2224,7 @@ const saysShare = (id, foot) => {
       const { id, r } = await p.evaluate(() => {
         const s = document.querySelector('#stage').getBoundingClientRect()
         const c = window.__zbCards().find(c => /^i:[^@]+$/.test(c.id) && c.box[0] >= 40 && c.box[1] >= 0 && c.box[0] + c.box[2] <= s.width && c.box[1] + c.box[3] <= s.height)
-        return { id: c?.id.slice(2), r: c?.box }
+        return { id: c?.id.split(':')[2], r: c?.box }
       })
       check('R5 C13 1440 This week: an item is drawn whole to light', !!id, 'none')
       const box = await p.locator('#canvas').boundingBox()
@@ -2245,7 +2245,7 @@ const saysShare = (id, foot) => {
       const change = (before, after) => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r5-glow', reason: 'R5 glow', ops: [{ op: 'item.update', id, before: { summary: before }, after: { summary: after } }] }) })
       await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 1000)
       await change(q.summary, `${q.summary} Glow.`)
-      for (let k = 0; k < 500 && !(await p.evaluate(id => window.__zb.lit().includes(`i:${id}`), id)); k++) await p.clock.runFor(4)
+      for (let k = 0; k < 500 && !(await p.evaluate(id => window.__zb.lit().includes(`i:harbor:${id}`), id)); k++) await p.clock.runFor(4)
       const gain = {}
       let at = 0
       for (const t of [150, 1200, 3000]) { await p.clock.runFor(t - at); at = t; gain[t] = (await row()).map((v, k) => Math.round(v - still[k])) }
@@ -2262,7 +2262,7 @@ const saysShare = (id, foot) => {
     // and a neighbour less than half on the map keeps its closed face.
     for (const [vp, extra, q, name] of [
       [{ width: 1920, height: 1080 }, {}, '?in=h:harbor:month', '1920 This month'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', '1440 This month'],
-      [{ width: 390, height: 844 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, phone, '?in=i:e-sync&at=i:e-sync', 'phone 320 epic'],
+      [{ width: 390, height: 844 }, phone, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, phone, '?in=i:harbor:e-sync&at=i:harbor:e-sync', 'phone 320 epic'],
     ]) {
       const p = await open5(vp, q, extra)
       const v = await look5(p)
@@ -2284,28 +2284,28 @@ const saysShare = (id, foot) => {
     // C3: the selection's ring is drawn only around a card the map draws: an item inside a closed epic is ringed, dashed,
     // where it is drawn. (This month's landing on a phone opens its epics, read by width: round nine K2; the product's does not.)
     {
-      const p = await open5({ width: 390, height: 844 }, '?in=p:harbor&at=i:sync-merge', phone)
+      const p = await open5({ width: 390, height: 844 }, '?in=p:harbor&at=i:harbor:sync-merge', phone)
       const ring = await p.evaluate(() => window.__zbRing())
       const drawn = !!ring && await p.evaluate(id => window.__zbCards().some(c => c.id === id), ring.id)
-      check('R5 C3 phone 390: an item drawn nowhere is ringed where it is drawn, dashed', !!ring && drawn && ring.dashed && ring.id !== 'i:sync-merge', JSON.stringify(ring))
+      check('R5 C3 phone 390: an item drawn nowhere is ringed where it is drawn, dashed', !!ring && drawn && ring.dashed && ring.id !== 'i:harbor:sync-merge', JSON.stringify(ring))
       await p.context().close()
-      const d = await open5({ width: 1440, height: 900 }, '?in=i:e-sync&at=i:sync-retry')
+      const d = await open5({ width: 1440, height: 900 }, '?in=i:harbor:e-sync&at=i:harbor:sync-retry')
       const box = await d.locator('#canvas').boundingBox()
       await d.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
       for (let k = 0; k < 14; k++) { await d.mouse.wheel(0, 200); await d.waitForTimeout(80) }
       await rest5(d)
       const r2 = await d.evaluate(() => window.__zbRing()), sel = await d.evaluate(() => window.__zb.selected())
       const drawn2 = !!r2 && await d.evaluate(id => window.__zbCards().some(c => c.id === id), r2.id)
-      check('R5 C3 1440: wheeled out with an item selected, its ring is dashed on the drawn card that holds it', sel === 'i:sync-retry' && drawn2 && r2.dashed && r2.id !== sel, `${sel}: ${JSON.stringify(r2)}`)
+      check('R5 C3 1440: wheeled out with an item selected, its ring is dashed on the drawn card that holds it', sel === 'i:harbor:sync-retry' && drawn2 && r2.dashed && r2.id !== sel, `${sel}: ${JSON.stringify(r2)}`)
       await d.context().close()
     }
 
     // C4: a link's chip never lies inside a card other than the one its line leaves, is joined to its line by a leader when
     // slid away from it, is never dropped where its edge has room, and a narrow map names a "continues" line only for its epic.
     for (const [vp, extra, q, name] of [
-      [{ width: 720, height: 450 }, {}, '?in=i:e-sync&at=i:e-sync', '200% epic'], [{ width: 390, height: 844 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 390 item'],
-      [{ width: 1440, height: 900 }, {}, '?in=i:sync-queue&at=i:sync-queue', '1440 item'], [{ width: 1920, height: 1080 }, {}, '?in=i:e-sync&at=i:e-sync', '1920 epic'],
-      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week&at=h:harbor:week', 'phone 390 This week'], [{ width: 320, height: 568 }, phone, '?in=i:sync-queue&at=i:sync-queue', 'phone 320 item'],
+      [{ width: 720, height: 450 }, {}, '?in=i:harbor:e-sync&at=i:harbor:e-sync', '200% epic'], [{ width: 390, height: 844 }, phone, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 'phone 390 item'],
+      [{ width: 1440, height: 900 }, {}, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', '1440 item'], [{ width: 1920, height: 1080 }, {}, '?in=i:harbor:e-sync&at=i:harbor:e-sync', '1920 epic'],
+      [{ width: 390, height: 844 }, phone, '?in=h:harbor:week&at=h:harbor:week', 'phone 390 This week'], [{ width: 320, height: 568 }, phone, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 'phone 320 item'],
     ]) {
       const p = await open5(vp, q, extra)
       const v = await look5(p)
@@ -2318,7 +2318,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     {
-      const p = await open5({ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync')
+      const p = await open5({ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync')
       const chips = await p.evaluate(() => ({ texts: window.__zbChips().map(c => c.text), stubs: window.__zbStubs() }))
       check('R5 C4 1920 epic: every link leaving the map keeps its chip, or "+1 link" in its card\'s corner', chips.texts.length >= 1 && chips.texts.every(t => /^\+\d+ links?$|^(blocks|waits on): ./.test(t)), `${chips.texts.join(' | ')}; ${chips.stubs} stubs`)
       await p.context().close()
@@ -2339,7 +2339,7 @@ const saysShare = (id, foot) => {
 
     // C6: the cards of one column name themselves at one size.
     for (const [vp, extra, q, col, name] of [
-      [{ width: 390, height: 844 }, phone, '?in=p:harbor&at=i:sync-merge', 'h:harbor:month', 'phone 390 This month in Harbor'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', 'h:harbor:month', '1440 This month'],
+      [{ width: 390, height: 844 }, phone, '?in=p:harbor&at=i:harbor:sync-merge', 'h:harbor:month', 'phone 390 This month in Harbor'], [{ width: 1440, height: 900 }, {}, '?in=h:harbor:month', 'h:harbor:month', '1440 This month'],
     ]) {
       const p = await open5(vp, q, extra)
       const kids = await p.evaluate(c => window.__zb.children(c).map(k => k.id), col)
@@ -2371,7 +2371,7 @@ const saysShare = (id, foot) => {
     // C10: in flight a card's closed and open faces cross-fade through nothing: never both names at once.
     {
       const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor')
-      const r = await p.evaluate(() => window.__zb.cardRect('i:sync-queue')), box = await p.locator('#canvas').boundingBox()
+      const r = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue')), box = await p.locator('#canvas').boundingBox()
       const frames = p.evaluate(() => new Promise(done => {
         const out = [], t0 = performance.now()
         const tick = () => { const w = window.__zbText(); if (w.some(t => t.alpha > 0.02 && t.alpha < 0.98)) out.push(w.filter(t => t.alpha > 0.02).map(t => [t.id, t.role])); if (performance.now() - t0 < 6000) requestAnimationFrame(tick); else done(out) }
@@ -2515,7 +2515,7 @@ const saysShare = (id, foot) => {
     // K1: wheeling in on a card, the place only ever goes deeper (no flip out to the portfolio and back); a drag holds it.
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
     if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
-    for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:sync-queue'], [{ width: 1920, height: 1080 }, 'i:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
+    for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:harbor:sync-queue'], [{ width: 1920, height: 1080 }, 'i:harbor:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
       const p = await open5(vp)
       let t = target
       if (t === 'atlas-payments') { const cols = await p.evaluate(() => window.__zb.children('p:atlas-payments')); t = (await p.evaluate(i => window.__zb.children(i), cols[0].id))[0].id }
@@ -2546,8 +2546,8 @@ const saysShare = (id, foot) => {
     // product's card is shaped to its timeline (a card moved from This week to Later reshapes it), so the overview is the
     // product's landing on the new layout: the zoom its address reopens at, never a free pan.
     {
-      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
-      const card = 'i:dark-flash'
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:harbor:dark-flash')
+      const card = 'i:harbor:dark-flash'
       const state = q => q.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), w: Math.round(window.__zb.cardRect(id)[2]) }), card)
       const act = async (name, run) => {
         await run(); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
@@ -2593,10 +2593,10 @@ const saysShare = (id, foot) => {
     for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]]) {
       const ends = []
       for (const where of ['left', 'middle', 'right']) {
-        const p = await open5(vp, '?in=i:sync-queue', { touch })
+        const p = await open5(vp, '?in=i:harbor:sync-queue', { touch })
         // The queue's chips: "blocks: Retry sends…" where Retry is off the map (390); at 1440 Retry's edge is on the map,
         // named there, so its link ends at it and the chip drawn is "blocks: Merge edits…".
-        const chips = await p.evaluate(() => window.__zb.chipRects()), chip = chips.find(c => c.id === 'i:sync-retry') ?? chips[0]
+        const chips = await p.evaluate(() => window.__zb.chipRects()), chip = chips.find(c => c.id === 'i:harbor:sync-retry') ?? chips[0]
         const box = await p.locator('#canvas').boundingBox(), [x, y, w, h] = chip.box
         const at = { x: box.x + (where === 'left' ? x + 4 : where === 'middle' ? x + w / 2 : x + w - 4), y: box.y + y + h / 2 }
         if (touch) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y)
@@ -2609,27 +2609,27 @@ const saysShare = (id, foot) => {
 
     // K5: an epic or item lands with no more than 48 px of the band of the card holding it above it (1440: a 150 px slab).
     for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
-      for (const [id, parent] of [['i:e-sync', 'h:harbor:week'], ['i:sync-queue', 'i:e-sync'], ['i:dark-flash', 'h:harbor:week']]) {
+      for (const [id, parent] of [['i:harbor:e-sync', 'h:harbor:week'], ['i:harbor:sync-queue', 'i:harbor:e-sync'], ['i:harbor:dark-flash', 'h:harbor:week']]) {
         const p = await open5(vp, `?in=${id}`)
         const [b, r] = await p.evaluate(([c, q]) => [window.__zb.bandRect(q), window.__zb.cardRect(c)], [id, parent])
         const shown = Math.min(b[1] + b[3], r[1]) - Math.max(0, b[1])
         check(`K5 ${vp.width} ${id}: at most 48 px of ${parent}'s band shows above it, the card whole`, shown <= 48.5 && await wholeInClear(p, id), `band ${Math.round(shown)} px, card ${r.map(Math.round)}`)
-        if (id === 'i:e-sync') await p.screenshot({ path: `${SHOTS}/K5-${vp.width}-epic.png` })
+        if (id === 'i:harbor:e-sync') await p.screenshot({ path: `${SHOTS}/K5-${vp.width}-epic.png` })
         await p.context().close()
       }
     }
 
     // K6: a link's `at` card is in sight: where the `in` place's landing cannot show it, it lands on the `at` card; where
     // it can, the place is the epic (320 too, its items wrapped to the map: round nine K3). The grip names the last crumb.
-    for (const [vp, places] of [[{ width: 320, height: 568 }, ['i:e-sync']], [{ width: 390, height: 844 }, ['i:e-sync', 'i:sync-retry']], [{ width: 1440, height: 900 }, ['i:e-sync']]]) {
-      const p = await open5(vp, '?in=i:e-sync&at=i:sync-retry', { touch: vp.width < 600 })
+    for (const [vp, places] of [[{ width: 320, height: 568 }, ['i:harbor:e-sync']], [{ width: 390, height: 844 }, ['i:harbor:e-sync', 'i:harbor:sync-retry']], [{ width: 1440, height: 900 }, ['i:harbor:e-sync']]]) {
+      const p = await open5(vp, '?in=i:harbor:e-sync&at=i:harbor:sync-retry', { touch: vp.width < 600 })
       const s = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1) }))
-      check(`K6 ${vp.width} ?in=i:e-sync&at=i:sync-retry: the selected card is whole in the clear area, the place ${places.join(' or ')}`, s.sel === 'i:sync-retry' && places.includes(s.here) && await wholeInClear(p, 'i:sync-retry'), JSON.stringify(s))
+      check(`K6 ${vp.width} ?in=i:harbor:e-sync&at=i:sync-retry: the selected card is whole in the clear area, the place ${places.join(' or ')}`, s.sel === 'i:harbor:sync-retry' && places.includes(s.here) && await wholeInClear(p, 'i:harbor:sync-retry'), JSON.stringify(s))
       if (vp.width === 320) await p.screenshot({ path: `${SHOTS}/K6-320-in-at.png` })
       await p.context().close()
     }
     // (With `at` a card the epic's landing shows, the epic stays the place and the grip names the selection, as at 390.)
-    for (const q of ['?in=i:e-sync']) {
+    for (const q of ['?in=i:harbor:e-sync']) {
       const p = await open5({ width: 320, height: 568 }, q, { touch: true })
       const words = await p.evaluate(() => [document.getElementById('grip-name').textContent.trim(), [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.textContent.trim()])
       check(`K6 320 ${q}: the grip names the card the last crumb names`, !!words[0] && words[0] === words[1], words.join(' | '))
@@ -2639,7 +2639,7 @@ const saysShare = (id, foot) => {
     // K7: Ctrl+Z undoes your latest change and Ctrl+Shift+Z redoes it, from the map; Help lists them. ArrowDown from This
     // month selects nothing below it rather than Later beside it.
     {
-      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:dark-flash')
+      const p = await open5({ width: 1440, height: 900 }, '?in=p:harbor&at=i:harbor:dark-flash')
       const horizon = async () => (await api('/api/products/harbor')).items.find(i => i.id === 'dark-flash').horizon
       const was = await horizon()
       await inDetails(p, '[data-act="move"]', c => c.selectOption('later')); await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 }).catch(() => {}); await rest5(p)
@@ -2669,26 +2669,26 @@ const saysShare = (id, foot) => {
     // K4: on a phone with the sheet folded, the open item takes the map's clear height and shows both its quotes (or, where
     // an earlier check grew its summary, one and the line counting the other).
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
-      const p = await open5(vp, '?in=i:sync-queue', { touch: true })
-      const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight }))
+      const p = await open5(vp, '?in=i:harbor:sync-queue', { touch: true })
+      const s = await p.evaluate(() => ({ r: window.__zb.cardRect('i:harbor:sync-queue').map(Math.round), quotes: window.__zb.quoteRects('i:harbor:sync-queue').length, more: window.__zb.moreRects().length, h: document.getElementById('stage').clientHeight }))
       // (Round fourteen L2: a chip's room is 12 + 22 + 8 + 9 = 51 px, the chip 8 px off the ring as painted; at 44 it was 1 px off.)
-      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 51 - 2 && await wholeInClear(p, 'i:sync-queue'), JSON.stringify(s))
+      check(`K4 ${vp.width}: the open item runs down to a chip's room above the map's foot (no empty half map; round nine: Fit is off the map) and shows its quotes, whole in the clear area`, (s.quotes === 2 || (s.quotes === 1 && s.more === 1)) && s.r[1] + s.r[3] >= s.h - 51 - 2 && await wholeInClear(p, 'i:harbor:sync-queue'), JSON.stringify(s))
       await p.screenshot({ path: `${SHOTS}/K4-${vp.width}-item.png` })
       // Its lower part, past the epic holding it, is still the item: a wheel there stops at the item's ceiling.
       const box = await p.locator('#canvas').boundingBox(), w0 = s.r[2]
       await p.mouse.move(box.x + s.r[0] + s.r[2] / 2, box.y + s.r[1] + s.r[3] * 0.8)
       for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(100) }
       await rest5(p)
-      const w1 = (await p.evaluate(() => window.__zb.cardRect('i:sync-queue')))[2]
+      const w1 = (await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue')))[2]
       check(`K4 ${vp.width}: a wheel over the tall item's lower part stops at the item's ceiling`, w1 <= Math.max(w0, 520) * 1.05, `${Math.round(w0)} then ${Math.round(w1)} px wide`)
       // Astra 6.3 flaw 6: over an open item the grip opens the sheet full, laid over the map at its size, nothing under it
       // fitted again; folded, the item is exactly as it was.
-      await p.goto(`${BASE}/?in=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest5(p)
-      const shut = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
+      await p.goto(`${BASE}/?in=i:harbor:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest5(p)
+      const shut = await p.evaluate(() => ({ r: window.__zb.cardRect('i:harbor:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight }))
       await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
-      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight, full: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true' }))
+      const open = await p.evaluate(() => ({ r: window.__zb.cardRect('i:harbor:sync-queue').map(Math.round), h: document.getElementById('stage').clientHeight, full: document.getElementById('sheet-grip').getAttribute('aria-expanded') === 'true' }))
       await p.locator('#sheet-grip').click(); await p.waitForTimeout(400); await rest5(p)
-      const folded = await p.evaluate(() => window.__zb.cardRect('i:sync-queue').map(Math.round))
+      const folded = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-queue').map(Math.round))
       check(`K4 ${vp.width}: the grip opens the sheet full over the open item, which keeps its frame, and folding it shows the item as it was`, open.full && open.r.join() === shut.r.join() && open.h === shut.h && folded.join() === shut.r.join(), `${JSON.stringify(shut)} then ${JSON.stringify(open)} then ${folded}`)
       await p.context().close()
     }
@@ -2696,16 +2696,16 @@ const saysShare = (id, foot) => {
     // K9: on a phone, a tap on the open face's "N quotes in the details panel" line (drawn while the sheet is open and
     // the map short) brings the sheet's Details forward with focus on its first quote.
     for (const vp of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
-      const p = await open5(vp, '?in=i:sync-queue', { touch: true })
+      const p = await open5(vp, '?in=i:harbor:sync-queue', { touch: true })
       // The sheet opened on Changes (the bottom bar's Changes: half, the map short; the grip opens it full over an open
       // item, which keeps every quote: Astra 6.3 flaw 6): the tap brings Details forward.
       await p.locator('#modebar [data-pane="log"]').click(); await p.waitForTimeout(400); await rest5(p)
-      const more = (await p.evaluate(() => window.__zb.moreRects())).find(m => m.id === 'i:sync-queue')
+      const more = (await p.evaluate(() => window.__zb.moreRects())).find(m => m.id === 'i:harbor:sync-queue')
       const box = await p.locator('#canvas').boundingBox()
       if (more) await p.touchscreen.tap(box.x + more.box[0] + more.box[2] / 2, box.y + more.box[1] + more.box[3] / 2)
       await p.waitForTimeout(500)
       const s = await p.evaluate(() => ({ open: document.getElementById('sheet-grip').getAttribute('aria-expanded'), tab: document.getElementById('dock').dataset.tab, focus: document.activeElement?.className, inDetails: !!document.activeElement?.closest('#details'), sel: window.__zb.selected() }))
-      check(`K9 ${vp.width}: a tap on the "quotes in the details panel" line opens Details with focus on its first quote`, !!more && s.open === 'true' && s.tab === 'details' && String(s.focus).split(' ').includes('quote') && s.inDetails && s.sel === 'i:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
+      check(`K9 ${vp.width}: a tap on the "quotes in the details panel" line opens Details with focus on its first quote`, !!more && s.open === 'true' && s.tab === 'details' && String(s.focus).split(' ').includes('quote') && s.inDetails && s.sel === 'i:harbor:sync-queue', `${JSON.stringify(more)} ${JSON.stringify(s)}`)
       await p.screenshot({ path: `${SHOTS}/K9-${vp.width}-quotes.png` })
       await p.context().close()
     }
@@ -2836,7 +2836,7 @@ const saysShare = (id, foot) => {
     // word, never "opendone". Undone, the row strikes its title only; its diff is quiet but not struck.
     {
       const it = await looseItem()
-      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.productId}:${it.id}&at=i:${it.productId}:${it.id}`)
       const since = await lastSeq()
       await inDetails(p, '[data-act="done"]', c => c.click())
       const { row, seq } = await rowAfter(p, `Marked "${it.title}" done`, since)
@@ -2872,7 +2872,7 @@ const saysShare = (id, foot) => {
     })
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 1920, height: 1080 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
-      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      const p = await open7(vp, `?in=i:${it.productId}:${it.id}&at=i:${it.productId}:${it.id}`, opts)
       // At 200% Details is a pane behind its tab (Astra 6.3 proposal K).
       const tap = async sel => { if (!(await p.locator(sel).isVisible())) { await p.locator(vp.width < 700 ? '#sheet-grip' : '#modebar [data-pane="details"]').click(); await p.waitForTimeout(250) } await p.locator(sel).click() }
       await tap('#details [data-act="drop"]')
@@ -2899,7 +2899,7 @@ const saysShare = (id, foot) => {
     }
     {
       const it = await looseItem()
-      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      const p = await open7({ width: 1440, height: 900 }, `?in=i:${it.productId}:${it.id}&at=i:${it.productId}:${it.id}`)
       await inDetails(p, '[data-act="done"]', c => c.click())
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
       const t0 = Date.now()
@@ -2929,7 +2929,7 @@ const saysShare = (id, foot) => {
     // into view below the heading.
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }]]) {
       const it = await looseItem()
-      const p = await open7(vp, `?in=i:${it.id}&at=i:${it.id}`, opts)
+      const p = await open7(vp, `?in=i:${it.productId}:${it.id}&at=i:${it.productId}:${it.id}`, opts)
       if (vp.width < 700) { await p.locator('#sheet-grip').click(); await p.waitForTimeout(250) } else if (vp.height < 600) await p.locator('#modebar [data-pane="details"]').click()
       const since = await lastSeq()
       await inDetails(p, '[data-act="done"]', c => c.click())
@@ -3005,7 +3005,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     {
-      const p = await open7({ width: 1440, height: 900 }, '?at=i:e-sync@month')
+      const p = await open7({ width: 1440, height: 900 }, '?at=i:harbor:e-sync@month')
       const copy = await p.locator('#details .copy-part').innerText()
       await p.keyboard.press('?')
       const enter = await p.locator('#dlg-help dt.k', { hasText: /^Enter$/ }).evaluate(dt => dt.nextElementSibling.textContent)
@@ -3172,7 +3172,7 @@ const saysShare = (id, foot) => {
       check('R6 K2 1440: Harbor whole, one notch on This week: Harbor is the place, not a column', one.here.at(-1) === 'p:harbor', JSON.stringify(one))
       await p.context().close()
     }
-    for (const [vp, target, q] of [[{ width: 1440, height: 900 }, 'p:harbor', '?in=p:harbor'], [{ width: 1440, height: 900 }, 'i:sync-queue', '?in=p:harbor'], [{ width: 720, height: 450 }, 'p:harbor', ''], [{ width: 1920, height: 1080 }, 'i:sync-queue', '?in=p:harbor']]) {
+    for (const [vp, target, q] of [[{ width: 1440, height: 900 }, 'p:harbor', '?in=p:harbor'], [{ width: 1440, height: 900 }, 'i:harbor:sync-queue', '?in=p:harbor'], [{ width: 720, height: 450 }, 'p:harbor', ''], [{ width: 1920, height: 1080 }, 'i:harbor:sync-queue', '?in=p:harbor']]) {
       // Wheeling in with the pointer still: every place on the way holds the pointer, and none is a sliver of the map: it
       // spans 0.3 of the map's short side or more (round eleven K5: on a desktop a column is the place from 0.38 of it, or
       // from its landing's zoom, and holds to 0.3). (Into an item from Harbor's landing: from the portfolio the wheel goes
@@ -3192,10 +3192,10 @@ const saysShare = (id, foot) => {
 
     // K4: a link whose `at` is its `in` place agrees with itself: the place, the selection, the grip and the last crumb
     // name one card: the epic, which a link names outright at every size (round eight K2), never its first item.
-    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', 'epic'], [{ width: 320, height: 568 }, '?at=i:e-sync', 'epic']]) {
+    for (const [vp, q, want] of [[{ width: 320, height: 568 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', 'epic'], [{ width: 390, height: 844 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', 'epic'], [{ width: 320, height: 568 }, '?at=i:harbor:e-sync', 'epic']]) {
       const p = await open6(vp, q, { touch: true })
       const s = await p.evaluate(() => { const c = [...document.querySelectorAll('#crumbs .crumb')].at(-1); return { here: window.__zb.here().at(-1), sel: window.__zb.selected(), grip: document.getElementById('grip-name').innerText, crumb: c?.dataset.node, crumbText: c?.textContent } })
-      const ok = 'i:e-sync'
+      const ok = 'i:harbor:e-sync'
       check(`R6 K4 ${vp.width} ${q}: place, selection, grip and crumb all name the ${want}`, s.here === ok && s.sel === ok && s.crumb === ok && s.grip === s.crumbText, JSON.stringify(s))
       await p.context().close()
     }
@@ -3220,9 +3220,9 @@ const saysShare = (id, foot) => {
     // overview it stays there, and from This week it goes to the card; it never dives into the item. Your own Mark done
     // unfolds Done and the timeline reshapes Harbor's card, so the view rests on its place's landing as the address
     // reopens it (round five K3), not on the zoom it had.
-    for (const [q, from] of [['?in=p:harbor&at=i:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:dark-flash', 'This week']]) {
+    for (const [q, from] of [['?in=p:harbor&at=i:harbor:dark-flash', 'Harbor overview'], ['?in=h:harbor:week&at=i:harbor:dark-flash', 'This week']]) {
       const p = await open6({ width: 1440, height: 900 }, q)
-      const card = 'i:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
+      const card = 'i:harbor:dark-flash', z0 = await p.evaluate(() => window.__zb.zoom())
       const state = () => p.evaluate(id => ({ z: window.__zb.zoom(), sel: window.__zb.selected(), here: window.__zb.here().at(-1), done: window.__zb.children('d:harbor').some(c => c.id === id) }), card)
       const step = async (name, run, done) => {
         await run(); await p.waitForFunction(([id, d]) => window.__zb.children('d:harbor').some(c => c.id === id) === d, [card, done], { timeout: 5000 }).catch(() => {}); await rest6(p)
@@ -3240,14 +3240,14 @@ const saysShare = (id, foot) => {
 
     // K8: a link naming a card that is not here says so; Enter on an open item opens its first quote in the reader.
     {
-      const p = await open6({ width: 1440, height: 900 }, '?in=i:no-such-card')
+      const p = await open6({ width: 1440, height: 900 }, '?in=i:harbor:no-such-card')
       const s = await p.evaluate(() => ({ here: window.__zb.here(), notice: document.getElementById('notice').hidden ? null : document.getElementById('notice').textContent }))
-      check('R6 K8 ?in=i:no-such-card: a notice says the link\'s card is not here, and the portfolio shows', s.here.join() === '' && /not here/.test(s.notice ?? ''), JSON.stringify(s))
+      check('R6 K8 ?in=i:harbor:no-such-card: a notice says the link\'s card is not here, and the portfolio shows', s.here.join() === '' && /not here/.test(s.notice ?? ''), JSON.stringify(s))
       await p.context().close()
     }
     for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [{ width: 390, height: 844 }, true]]) {
-      const p = await open6(vp, '?in=i:sync-queue&at=i:sync-queue', { touch })
-      const quotes = (await p.evaluate(() => window.__zb.quoteRects('i:sync-queue'))).length
+      const p = await open6(vp, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', { touch })
+      const quotes = (await p.evaluate(() => window.__zb.quoteRects('i:harbor:sync-queue'))).length
       await p.focus('#canvas'); await p.keyboard.press('Enter')
       await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
       const r = await p.evaluate(() => ({ open: !document.getElementById('reader').hidden, title: document.getElementById('reader-title')?.textContent, mark: document.querySelector('#reader mark, #reader .cited')?.textContent?.slice(0, 40) ?? null }))
@@ -3257,7 +3257,7 @@ const saysShare = (id, foot) => {
 
     // K7: Fit is named for what it does: inside a product "Fit: the whole product in view", which lands on the product, whose
     // Fit then says "Fit: everything in view" (on a touch phone, "Fit product: ..." and "Fit all: ...": round seven K10).
-    for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:e-sync', true, 'Fit product', 'Fit all']]) {
+    for (const [vp, q, touch, product, all] of [[{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', false, 'Fit', 'Fit'], [{ width: 390, height: 844 }, '?in=i:harbor:e-sync', true, 'Fit product', 'Fit all']]) {
       const p = await open6(vp, q, { touch })
       const label = () => p.locator('#zoom-fit').getAttribute('aria-label')
       const a = await label()
@@ -3345,8 +3345,8 @@ const saysShare = (id, foot) => {
     // epic, by its band) is kept. The item is the epic's first, whichever the suite's earlier steps leave there.
     // At 720 (a narrow map) the run from the epic rests on the item's landing, as its link frames it (round ten K2).
     for (const [vp, dpr, selectFirst, cropped] of [[{ width: 1440, height: 900 }, 1, false, true], [{ width: 720, height: 450 }, 2, false, false], [{ width: 1440, height: 900 }, 1, true, true]]) {
-      const p = await open7(vp, '?in=i:e-sync', { dpr })
-      const id = (await p.evaluate(() => window.__zb.children('i:e-sync')))[0].id, other = 'i:e-sync'
+      const p = await open7(vp, '?in=i:harbor:e-sync', { dpr })
+      const id = (await p.evaluate(() => window.__zb.children('i:harbor:e-sync')))[0].id, other = 'i:harbor:e-sync'
       // Deterministic selection first: the epic by its band, or the item clicked and let go with Escape (nothing selected).
       if (selectFirst) { const o = await at7(p, other); await p.mouse.click(o.box.x + o.r[0] + 40, o.box.y + o.r[1] + 12); await rest7(p) }
       else { const o = await at7(p, id); await p.mouse.click(o.x, o.y); await p.keyboard.press('Escape'); await rest7(p) }
@@ -3355,7 +3355,7 @@ const saysShare = (id, foot) => {
       await p.mouse.move(c.box.x + c.r[0] + c.r[2] * 0.9, c.box.y + c.r[1] + c.r[3] * 0.9)
       for (let k = 0; k < 40; k++) { await p.mouse.wheel(0, -100); await p.waitForTimeout(10) }
       await rest7(p)
-      const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:e-sync').find(c => c.id === i)?.title }), id)
+      const s = await p.evaluate(i => ({ here: window.__zb.here().at(-1), sel: window.__zb.selected(), crumb: [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node, details: document.querySelector('#details .title')?.textContent, r: window.__zb.cardRect(i).map(Math.round), title: window.__zb.children('i:harbor:e-sync').find(c => c.id === i)?.title }), id)
       await p.screenshot({ path: `${SHOTS}/R7-K2-${vp.width}${selectFirst ? '-selected' : ''}.png` })
       if (selectFirst) check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit with ${other} selected: the item is the place and the selection is kept`, s.here === id && s.crumb === id && sel0 === other && s.sel === other, JSON.stringify(s))
       else check(`R7 K2 ${vp.width}: wheeled into ${id} to its limit, ${cropped ? 'cropped' : 'resting on its landing'}: the item is the place, named by the crumbs and Details`, s.here === id && s.crumb === id && sel0 === null && s.sel === null && s.details === s.title && (s.r[0] < 0) === cropped, `${JSON.stringify(s)}, selected first ${sel0}`)
@@ -3385,13 +3385,13 @@ const saysShare = (id, foot) => {
 
     // K4: with nothing selected, Enter on the map works the place: on an open item, its first quote opens in the reader.
     for (const [vp, opts] of [[{ width: 1440, height: 900 }, {}], [{ width: 720, height: 450 }, { dpr: 2 }], [{ width: 390, height: 844 }, { touch: true }], [{ width: 320, height: 568 }, { touch: true }]]) {
-      const p = await open7(vp, '?in=i:sync-queue', opts)
-      const before = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1), quotes: window.__zb.quoteRects('i:sync-queue').length }))
+      const p = await open7(vp, '?in=i:harbor:sync-queue', opts)
+      const before = await p.evaluate(() => ({ sel: window.__zb.selected(), here: window.__zb.here().at(-1), quotes: window.__zb.quoteRects('i:harbor:sync-queue').length }))
       await p.focus('#canvas'); await p.keyboard.press('Enter')
       await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).catch(() => {})
       const r = await p.evaluate(() => ({ open: !document.getElementById('reader').hidden, title: document.getElementById('reader-title')?.textContent }))
       await p.screenshot({ path: `${SHOTS}/R7-K4-${vp.width}.png` })
-      check(`R7 K4 ${vp.width} ?in=i:sync-queue, nothing selected: Enter opens the item's first quote in the reader`, before.sel === null && before.here === 'i:sync-queue' && before.quotes > 0 && r.open && !!r.title, `${JSON.stringify(before)} ${JSON.stringify(r)}`)
+      check(`R7 K4 ${vp.width} ?in=i:harbor:sync-queue, nothing selected: Enter opens the item's first quote in the reader`, before.sel === null && before.here === 'i:harbor:sync-queue' && before.quotes > 0 && r.open && !!r.title, `${JSON.stringify(before)} ${JSON.stringify(r)}`)
       await p.context().close()
     }
 
@@ -3399,8 +3399,8 @@ const saysShare = (id, foot) => {
     // (Redo after an undo, Undo after a redo), scrolled into view.
     {
       await darkInWeek7()
-      const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:dark-flash')
-      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      const p = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:harbor:dark-flash')
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:harbor:dark-flash') === dd, d, { timeout: 5000 })
       await inDetails(p, '[data-act="done"]', c => c.click()); await done(true); await rest7(p)
       const focus = () => p.evaluate(() => {
         const a = document.activeElement, row = a?.closest('li[data-chain]'), log = document.getElementById('log').getBoundingClientRect(), r = a?.getBoundingClientRect()
@@ -3462,15 +3462,15 @@ const saysShare = (id, foot) => {
     // K5: Ctrl+Z of a Mark done made from the ?in=h:harbor:week landing comes back to that very framing, This week the place.
     for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
       await darkInWeek7()
-      const p = await open7(vp, '?in=h:harbor:week&at=i:dark-flash')
+      const p = await open7(vp, '?in=h:harbor:week&at=i:harbor:dark-flash')
       const view = () => p.evaluate(() => ({ ...window.__zb.view(), week: window.__zb.cardRect('h:harbor:week').map(Math.round), here: window.__zb.here().at(-1) }))
-      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:dark-flash') === dd, d, { timeout: 5000 })
+      const done = d => p.waitForFunction(dd => window.__zb.children('d:harbor').some(c => c.id === 'i:harbor:dark-flash') === dd, d, { timeout: 5000 })
       const v0 = await view()
       await inDetails(p, '[data-act="done"]', c => c.click()); await done(true); await rest7(p)
       await p.focus('#canvas'); await p.keyboard.press('Control+z'); await done(false); await rest7(p)
       const v1 = await view()
       await p.screenshot({ path: `${SHOTS}/R7-K5-${vp.width}-undone.png` })
-      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v0.here} then ${v1.here}`)
+      check(`R7 K5 ${vp.width}: Ctrl+Z of Mark done from This week's landing comes back to that framing, This week the place`, v1.here === 'h:harbor:week' && v1.selected === 'i:harbor:dark-flash' && Math.abs(v1.z / v0.z - 1) < 0.001 && v1.week.every((x, k) => Math.abs(x - v0.week[k]) <= 1), `week ${v0.week} then ${v1.week}, here ${v0.here} then ${v1.here}`)
       await p.context().close()
     }
 
@@ -3562,11 +3562,11 @@ const saysShare = (id, foot) => {
       return bad
     }
     for (const [vp, q, opt, name, sheet] of [
-      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
-      [{ width: 1440, height: 900 }, '?in=i:e-sync&at=i:e-sync', {}, '1440 epic'],
-      [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1440 epic'],
+      [{ width: 720, height: 450 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { dpr: 2 }, '200% epic'],
       [{ width: 720, height: 450 }, '?in=p:harbor', { dpr: 2 }, '200% Harbor'],
-      [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
+      [{ width: 390, height: 844 }, '?in=i:harbor:e-sync', { touch: true }, 'phone 390 epic, sheet open', true],
       [{ width: 320, height: 568 }, '', { touch: true }, 'phone 320 portfolio'], [{ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false }, 'phone 390 program first visit'],
       [{ width: 1440, height: 900 }, '?in=p:atlas-payments', {}, '1440 Atlas Payments'], [{ width: 720, height: 450 }, '?in=p:atlas-payments', { dpr: 2 }, '200% Atlas Payments'],
     ]) {
@@ -3583,8 +3583,8 @@ const saysShare = (id, foot) => {
       // cards lie past the map's foot and draw nothing there, never a name cut by the edge.
       // (At 200% This week now lands across the map, This month below it: round nine K2.)
       const p = await open6({ width: 1440, height: 900 }, '?in=h:harbor:week', { dpr: 1 })
-      const v = await look6(p), r = await p.evaluate(() => window.__zb.cardRect('i:tablet-crash'))
-      const t = v.words.filter(w => w.id === 'i:tablet-crash')
+      const v = await look6(p), r = await p.evaluate(() => window.__zb.cardRect('i:harbor:tablet-crash'))
+      const t = v.words.filter(w => w.id === 'i:harbor:tablet-crash')
       check('R6 C1 1440 This week: This month lies under it, its card "Cap the image cache on older tablets" past the map\'s foot drawing no words', !!r && r[1] >= v.H && t.length === 0, `${r?.map(Math.round)} in a map ${v.H} px tall; ${t.map(w => w.text).join(' | ')}`)
       await p.context().close()
     }
@@ -3594,12 +3594,12 @@ const saysShare = (id, foot) => {
     // a narrow map the epic landings select the queue: with nothing selected its link into This month's copy is the epic
     // continuing, with no chip.
     for (const [vp, q, opt, name] of [
-      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:sync-queue', { dpr: 2 }, '200% epic, the queue selected'],
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:sync-queue', { touch: true }, 'phone 390 epic, the queue selected'],
-      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
+      [{ width: 720, height: 450 }, '?in=i:harbor:sync-queue', { dpr: 2 }, '200% item'], [{ width: 720, height: 450 }, '?in=i:harbor:e-sync&at=i:harbor:sync-queue', { dpr: 2 }, '200% epic, the queue selected'],
+      [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 390, height: 844 }, '?in=i:harbor:e-sync&at=i:harbor:sync-queue', { touch: true }, 'phone 390 epic, the queue selected'],
+      [{ width: 320, height: 568 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 320 item'], [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item'],
       // (1440 This month had a chip only while This week's epic beside it was open with 12 px items: round ten F6 folds it,
       // and its link to This month's copy is the epic continuing, both ends on the map.)
-      [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:harbor:e-sync', {}, '1440 epic'], [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic'],
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p), frames = await p.evaluate(() => window.__zbFrames())
@@ -3609,7 +3609,7 @@ const saysShare = (id, foot) => {
       check(`R6 C6 ${name}: no chip lies on words, a card (but, on a narrow map, the one its line leaves), an open card's band or its edge`, on.length === 0 && v.chips.length >= 1, on.join(' | '))
       await p.screenshot({ path: `${SHOTS}/R6-C6-${name.replace(/\W+/g, '-')}.png` })
       if (name === 'phone 390 item') {
-        const retry = v.chips.find(c => c.id === 'i:sync-retry')
+        const retry = v.chips.find(c => c.id === 'i:harbor:sync-retry')
         check('R6 C6 phone 390 item: the chip names "Retry sends with backoff" whole, joined to its line, not "Retry sen…"', !!retry && retry.text.replace(/\n/g, ' ') === 'blocks: Retry sends with backoff', retry?.text)
       }
       for (const s of v.chips.filter(c => c.stub).slice(0, 1)) {
@@ -3659,7 +3659,7 @@ const saysShare = (id, foot) => {
     {
       const p = await open6({ width: 1440, height: 900 }, '?in=p:atlas-payments')
       const v = await look6(p)
-      const feet = ['i:it-paym-e1', 'i:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
+      const feet = ['i:atlas-payments:it-paym-e1', 'i:atlas-payments:it-paym-e2'].map(id => v.words.find(t => t.id === id && t.role === 'foot')?.text ?? '')
       check('R6 C4 1440 Atlas Payments: the epics with items in other horizons count them as "N of M done", then where they are where it fits (timeline slice: spreadFoot)', feet.every(t => /^\d+ of \d+ done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(t.replace(/\n/g, ' · '))), feet.join(' | '))
       await p.context().close()
     }
@@ -3668,8 +3668,8 @@ const saysShare = (id, foot) => {
     // An epic landed whole with room round it (1920, 200%) shows no strip of This week's band: none to name there.
     let strips9 = 0
     for (const [vp, q, opt, name] of [
-      [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:e-sync', {}, '1440 epic'],
-      [{ width: 1920, height: 1080 }, '?in=i:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic'],
+      [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item'], [{ width: 1440, height: 900 }, '?in=i:harbor:e-sync', {}, '1440 epic'],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync', {}, '1920 epic'], [{ width: 720, height: 450 }, '?in=i:harbor:e-sync', { dpr: 2 }, '200% epic'],
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p)
@@ -3688,8 +3688,8 @@ const saysShare = (id, foot) => {
     // Quotes are set in Source Serif 4 since the visual slice, wider than the sans they were sized in: 1440's fill its
     // face to 92% at 20 px.
     for (const [vp, q, opt, name, id, least] of [
-      [{ width: 1920, height: 1080 }, '?in=i:sync-queue', {}, '1920 item', 'i:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', 'i:sync-queue', 20],
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', 'i:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:sync-retry', 15],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:sync-queue', {}, '1920 item', 'i:harbor:sync-queue', 24], [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item', 'i:harbor:sync-queue', 20],
+      [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 390 item', 'i:harbor:sync-queue', 18], [{ width: 320, height: 568 }, '?in=i:harbor:sync-retry', { touch: true }, 'phone 320 quote-less item', 'i:harbor:sync-retry', 15],
     ]) {
       const p = await open6(vp, q, opt)
       const v = await look6(p), card = await p.evaluate(i => window.__zb.cardRect(i), id)
@@ -3702,7 +3702,7 @@ const saysShare = (id, foot) => {
 
     // C11: Mark done glows the card it changed, not the whole product round it; the product's tally lights instead.
     {
-      const p = await open6({ width: 1440, height: 900 }, '?in=p:harbor&at=i:export-menu')
+      const p = await open6({ width: 1440, height: 900 }, '?in=p:harbor&at=i:harbor:export-menu')
       await inDetails(p, '[data-act="done"]', c => c.click())
       await p.waitForFunction(() => window.__zb.lit().length > 0, null, { timeout: 5000 })
       await p.waitForTimeout(400)
@@ -3718,9 +3718,9 @@ const saysShare = (id, foot) => {
     // (round eight K2), selected and open, its first item wholly inside it, so no ring line can cross the item; where the
     // item reaches past the epic's foot, no white ring line crosses it between its quotes.
     {
-      const p = await open6({ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true })
+      const p = await open6({ width: 320, height: 568 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { touch: true })
       const box = await p.locator('#canvas').boundingBox()
-      const [epic, item] = await p.evaluate(() => [window.__zb.cardRect('i:e-sync'), window.__zbCards().find(c => c.id === 'i:sync-queue')?.box])
+      const [epic, item] = await p.evaluate(() => [window.__zb.cardRect('i:harbor:e-sync'), window.__zbCards().find(c => c.id === 'i:harbor:sync-queue')?.box])
       const y = epic[1] + epic[3] + 3
       const png = await p.screenshot({ clip: { x: box.x + item[0] + 40, y: box.y + y - 4, width: Math.max(1, item[2] - 80), height: 8 } })
       const white = await p.evaluate(async b64 => {
@@ -3734,7 +3734,7 @@ const saysShare = (id, foot) => {
       }, png.toString('base64'))
       const ring = await p.evaluate(() => window.__zbRing())
       const across = item[1] < y && item[1] + item[3] > y
-      check('R6 C5 320 epic link: the ring is the epic\'s, under its cards, never a white line across its first item', ring?.id === 'i:e-sync' && ring.under && (across ? white === 0 : item[1] >= epic[1] && item[1] + item[3] <= epic[1] + epic[3]), `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)}, item ${item?.map(Math.round)}, ${white} white px`)
+      check('R6 C5 320 epic link: the ring is the epic\'s, under its cards, never a white line across its first item', ring?.id === 'i:harbor:e-sync' && ring.under && (across ? white === 0 : item[1] >= epic[1] && item[1] + item[3] <= epic[1] + epic[3]), `ring ${JSON.stringify(ring)}, line at y ${Math.round(y)}, item ${item?.map(Math.round)}, ${white} white px`)
       await p.screenshot({ path: `${SHOTS}/R6-C5-320-ring.png` })
       await p.context().close()
     }
@@ -3876,10 +3876,10 @@ const saysShare = (id, foot) => {
     // C1: on epic landings the cut neighbour below never outshines the epic (1920: 45.4 px over a 40 px band and 25.9 px
     // children; 390: 22.6 over 16.5 and 13.3); a program quarter's epic is no poster over its column's name.
     for (const [vp, q, opt, name] of [
-      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', {}, '1440 three-up epic'],
-      [{ width: 720, height: 450 }, '?in=i:e-sync&at=i:e-sync', { dpr: 2 }, '200% epic'], [{ width: 390, height: 844 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 390 epic'],
-      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic'], [{ width: 1440, height: 900 }, '?in=h:atlas-payments:2027-Q3', {}, '1440 program quarter'],
-      [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:harbor:e-search&at=i:harbor:e-search', {}, '1440 three-up epic'],
+      [{ width: 720, height: 450 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { dpr: 2 }, '200% epic'], [{ width: 390, height: 844 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { touch: true }, 'phone 390 epic'],
+      [{ width: 320, height: 568 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { touch: true }, 'phone 320 epic'], [{ width: 1440, height: 900 }, '?in=h:atlas-payments:2027-Q3', {}, '1440 program quarter'],
+      [{ width: 1920, height: 1080 }, '', {}, '1920 program portfolio'], [{ width: 390, height: 844 }, '?in=i:harbor:tablet-crash', { touch: true }, 'phone 390 item'],
     ]) {
       const p = await open7(vp, q, opt)
       const h = await hier7(p)
@@ -3914,9 +3914,9 @@ const saysShare = (id, foot) => {
     // summary); open faces side by side share one body size and one top (1920 epic: 17.3 against 20.8 px, Retry 36 px lower);
     // a closed card's foot sits on its base (an epic's three items floated "1 quote" mid-card).
     for (const [vp, q, opt, name] of [
-      [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:tablet-crash', { touch: true }, 'phone 320 item'],
-      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:e-sync&at=i:e-sync', {}, '1440 epic'],
-      [{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', {}, '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:e-search&at=i:e-search', {}, '1920 three-up epic'],
+      [{ width: 390, height: 844 }, '?in=i:harbor:tablet-crash', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:harbor:tablet-crash', { touch: true }, 'phone 320 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic'], [{ width: 1440, height: 900 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1440 epic'],
+      [{ width: 1440, height: 900 }, '?in=i:harbor:e-search&at=i:harbor:e-search', {}, '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:harbor:e-search&at=i:harbor:e-search', {}, '1920 three-up epic'],
     ]) {
       const p = await open7(vp, q, opt)
       await faces7(p, name)
@@ -3955,13 +3955,13 @@ const saysShare = (id, foot) => {
     // Round eighteen FACES F3: one link's stub names its card ("blocks: Merge edits from two…"), and at 390 the chip docks
     // whole in the gutter under the epic.
     for (const [vp, q, opt, name, whole, stub = []] of [
-      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', ['i:sync-retry', 'i:sync-merge']],
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', ['i:sync-retry', 'i:sync-merge']],
-      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item', ['i:sync-retry', 'i:sync-merge']],
-      [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', ['i:sync-retry', 'i:sync-merge']],
+      [{ width: 720, height: 450 }, '?in=i:harbor:sync-queue', { dpr: 2 }, '200% item', ['i:harbor:sync-retry', 'i:harbor:sync-merge']],
+      [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 390 item', ['i:harbor:sync-retry', 'i:harbor:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 320 item', ['i:harbor:sync-retry', 'i:harbor:sync-merge']],
+      [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item', ['i:harbor:sync-retry', 'i:harbor:sync-merge']],
       // Round ten L2: the queue's link to "Merge edits…" in This month's copy reads as at 1440 on a narrow map too, its chip whole.
-      [{ width: 720, height: 450 }, '?in=i:e-sync', { dpr: 2 }, '200% epic', ['i:sync-merge']], [{ width: 390, height: 844 }, '?in=i:e-sync', { touch: true }, 'phone 390 epic', ['i:sync-merge']],
-      [{ width: 320, height: 568 }, '?in=i:e-sync&at=i:e-sync', { touch: true }, 'phone 320 epic', [], ['i:sync-merge']], [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic', [], ['i:sync-merge']],
+      [{ width: 720, height: 450 }, '?in=i:harbor:e-sync', { dpr: 2 }, '200% epic', ['i:harbor:sync-merge']], [{ width: 390, height: 844 }, '?in=i:harbor:e-sync', { touch: true }, 'phone 390 epic', ['i:harbor:sync-merge']],
+      [{ width: 320, height: 568 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', { touch: true }, 'phone 320 epic', [], ['i:harbor:sync-merge']], [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic', [], ['i:harbor:sync-merge']],
     ]) {
       const p = await open7(vp, q, opt)
       const v = await p.evaluate(() => ({ W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, chips: window.__zbChips(), arrows: window.__zbEdges().filter(e => e.drawn.length).flatMap(e => [e.s, e.t]).filter(id => window.__zbText().some(t => t.id === id && t.role === 'title' && t.alpha > 0.5)) }))
@@ -3982,7 +3982,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     // No stray piece of a link at the left edge above the minimap in an epic view (a link with both ends off the map).
-    for (const [vp, q, name] of [[{ width: 1440, height: 900 }, '?in=i:e-search&at=i:e-search', '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:e-search&at=i:e-search', '1920 three-up epic']]) {
+    for (const [vp, q, name] of [[{ width: 1440, height: 900 }, '?in=i:harbor:e-search&at=i:harbor:e-search', '1440 three-up epic'], [{ width: 1920, height: 1080 }, '?in=i:harbor:e-search&at=i:harbor:e-search', '1920 three-up epic']]) {
       const p = await open7(vp, q)
       const box = await p.locator('#canvas').boundingBox(), mm = await p.evaluate(() => { const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return m.top - s.top })
       const png = await p.screenshot({ clip: { x: box.x, y: box.y + mm - 160, width: 10, height: 156 } })
@@ -4005,8 +4005,8 @@ const saysShare = (id, foot) => {
     // (390: a 1 px teal line at the quote heading's height; 320: the epic's edge across the width): the strips beside the
     // item show no line brighter than their ground.
     for (const [vp, q, name] of [
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:sync-queue', 'phone 320 item'],
-      [{ width: 320, height: 568 }, '?in=i:sync-retry', 'phone 320 quote-less item'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', 'phone 390 month item'],
+      [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:harbor:sync-queue', 'phone 320 item'],
+      [{ width: 320, height: 568 }, '?in=i:harbor:sync-retry', 'phone 320 quote-less item'], [{ width: 390, height: 844 }, '?in=i:harbor:tablet-crash', 'phone 390 month item'],
     ]) {
       const p = await open7(vp, q, { touch: true })
       const box = await p.locator('#canvas').boundingBox(), id = q.slice(4)
@@ -4090,7 +4090,7 @@ const saysShare = (id, foot) => {
 
     // C8: a quote card says it opens its source: a quiet "Read ›" on its citation's line where it fits.
     {
-      const p = await open7({ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true })
+      const p = await open7({ width: 320, height: 568 }, '?in=i:harbor:sync-queue', { touch: true })
       const w = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && /^q[cr]0$/.test(t.role)).map(t => ({ role: t.role, text: t.text, box: t.box })))
       const cite = w.find(t => t.role === 'qc0'), cue = w.find(t => t.role === 'qr0')
       check('R7 C8 phone 320 item: the first quote card shows "Read ›" on its citation line, clear of the citation', !!cite && !!cue && cue.text === 'Read ›' && Math.abs(cue.box[1] - cite.box[1]) < 2 && cue.box[0] >= cite.box[0] + cite.box[2] + 4, JSON.stringify(w))
@@ -4202,7 +4202,7 @@ const saysShare = (id, foot) => {
 
     // S4 (K2): an epic's link lands on the epic, nothing selected, its band and its first cards named, at every size.
     for (const [vp, opt, name] of [...sizes8, [{ width: 1440, height: 900 }, {}, '1440']]) {
-      for (const id of ['i:e-search', 'i:e-sync']) {
+      for (const id of ['i:harbor:e-search', 'i:harbor:e-sync']) {
         const p = await open8(vp, `?in=${id}`, opt)
         const v = await p.evaluate(i => {
           const s = document.getElementById('stage'), W = s.clientWidth, H = s.clientHeight, t = window.__zbText()
@@ -4237,7 +4237,7 @@ const saysShare = (id, foot) => {
     // K4: two fingers spreading on the folded sheet's grip from 100 to 220 px apart never zoom out at any step: the pinch is
     // anchored on the place (the item), not on the blank strip below it, and ends zoomed in on the same item.
     for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
-      const p = await open8(vp, '?in=i:sync-queue', { touch: true, dpr: 2 })
+      const p = await open8(vp, '?in=i:harbor:sync-queue', { touch: true, dpr: 2 })
       const cdp = await p.context().newCDPSession(p), g = await p.locator('#sheet-grip').boundingBox(), z0 = await p.evaluate(() => window.__zb.zoom())
       const x = vp.width / 2, y = g.y + g.height / 2
       const touch = (type, half) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] })
@@ -4247,7 +4247,7 @@ const saysShare = (id, foot) => {
       await touch('touchEnd', 110); await rest8(p)
       const s = await p.evaluate(() => ({ here: window.__zb.here().at(-1), open: document.getElementById('dock').classList.contains('open') }))
       await shot8(p, `K4-grip-spread-${vp.width}`)
-      check(`R8 K4 phone ${vp.width}: a spread on the folded grip never zooms out, and zooms in on the item it began on`, zs.every(z => z >= z0 * 0.999) && zs.at(-1) > z0 * 1.2 && s.here === 'i:sync-queue' && !s.open, `z0 ${z0.toFixed(2)}, steps ${zs.map(z => z.toFixed(2)).join(' ')}, ${JSON.stringify(s)}`)
+      check(`R8 K4 phone ${vp.width}: a spread on the folded grip never zooms out, and zooms in on the item it began on`, zs.every(z => z >= z0 * 0.999) && zs.at(-1) > z0 * 1.2 && s.here === 'i:harbor:sync-queue' && !s.open, `z0 ${z0.toFixed(2)}, steps ${zs.map(z => z.toFixed(2)).join(' ')}, ${JSON.stringify(s)}`)
       await p.context().close()
     }
 
@@ -4256,7 +4256,7 @@ const saysShare = (id, foot) => {
     // column, or nowhere once dropped). A page under load can take a second or more after the server to lay a change out.
     const status = (id, s) => async p => {
       for (let k = 0; k < 50 && (await harbor()).items.find(i => i.id === id).status !== s; k++) await p.waitForTimeout(100)
-      await p.waitForFunction(([i, st]) => { const t = window.__zb.children; const inDone = t('d:harbor').some(c => c.id === `i:${i}`), drawn = window.__zb.cardRect(`i:${i}`) != null; return st === 'done' ? inDone : st === 'dropped' ? !drawn : drawn && !inDone }, [id, s], { timeout: 10000 })
+      await p.waitForFunction(([i, st]) => { const t = window.__zb.children; const inDone = t('d:harbor').some(c => c.id === `i:harbor:${i}`), drawn = window.__zb.cardRect(`i:harbor:${i}`) != null; return st === 'done' ? inDone : st === 'dropped' ? !drawn : drawn && !inDone }, [id, s], { timeout: 10000 })
       await p.waitForTimeout(300); await rest8(p)
     }
     const where8 = p => p.evaluate(() => ({ here: window.__zb.here(), sel: window.__zb.selected(), crumbs: [...document.querySelectorAll('#crumbs .crumb')].map(c => c.dataset.node ?? '') }))
@@ -4265,8 +4265,8 @@ const saysShare = (id, foot) => {
     // Ctrl+Z brings back the item's own landing: the item the place, the crumbs naming its column (?in=i:… alike).
     {
       const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
-      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
-      const id = `i:${it.id}`, z0 = await p.evaluate(() => window.__zb.zoom())
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.productId}:${it.id}`)
+      const id = `i:${it.productId}:${it.id}`, z0 = await p.evaluate(() => window.__zb.zoom())
       await inDetails(p, '[data-act="done"]', c => c.click()); await status(it.id, 'done')(p)
       const d = { ...await where8(p), item: await p.evaluate(i => window.__zb.cardRect(i), id), band: await p.evaluate(() => window.__zb.bandRect('d:harbor')), z: await p.evaluate(() => window.__zb.zoom()) }
       await shot8(p, 'K5-done-1440')
@@ -4282,11 +4282,11 @@ const saysShare = (id, foot) => {
     // dropped item's zoom over the room it took. Undo puts it back.
     {
       const it = (await harbor()).items.find(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && i.parentId)
-      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.id}`)
+      const p = await open8({ width: 1440, height: 900 }, `?in=i:${it.productId}:${it.id}`)
       await inDetails(p, '[data-act="drop"]', c => c.click()); await status(it.id, 'dropped')(p)
-      const d = { ...await where8(p), whole: await p.evaluate(e => { const r = window.__zb.cardRect(e), s = document.getElementById('stage').getBoundingClientRect(); return r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.width && r[1] + r[3] <= s.height }, `i:${it.parentId}`) }
+      const d = { ...await where8(p), whole: await p.evaluate(e => { const r = window.__zb.cardRect(e), s = document.getElementById('stage').getBoundingClientRect(); return r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= s.width && r[1] + r[3] <= s.height }, `i:${it.productId}:${it.parentId}`) }
       await shot8(p, 'K5-drop-1440')
-      check('R8 K5 1440: Drop of an epic\'s item eases to the epic\'s landing, the epic whole and the place, nothing selected', d.here.at(-1) === `i:${it.parentId}` && d.sel === null && d.whole, JSON.stringify(d))
+      check('R8 K5 1440: Drop of an epic\'s item eases to the epic\'s landing, the epic whole and the place, nothing selected', d.here.at(-1) === `i:${it.productId}:${it.parentId}` && d.sel === null && d.whole, JSON.stringify(d))
       await p.locator('#undo-note [data-act="undo-note"]').click(); await status(it.id, 'open')(p)
       await p.context().close()
     }
@@ -4341,7 +4341,7 @@ const saysShare = (id, foot) => {
       [{ width: 720, height: 450 }, { dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, false, 'title'], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }, true, 'grip'],
     ]) {
       const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
-      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      const p = await open8(vp, `?in=i:${it.productId}:${it.id}`, opt)
       if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
       await inDetails(p, '[data-act="done"]', c => c.click()); await status(it.id, 'done')(p)
       if (fold) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300); await rest8(p) }
@@ -4356,7 +4356,7 @@ const saysShare = (id, foot) => {
     // and clear of it, never across the middle of the half-height map.
     for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
       const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).at(-1)
-      const p = await open8(vp, `?in=i:${it.id}`, { touch: true, dpr: 2 })
+      const p = await open8(vp, `?in=i:${it.productId}:${it.id}`, { touch: true, dpr: 2 })
       const before = (await harbor()).changes.at(-1).seq
       await p.locator('#sheet-grip').tap(); await p.waitForTimeout(600)
       // The tap that opens the sheet sends no click on to what the open sheet puts under the finger (it dropped the item).
@@ -4377,7 +4377,7 @@ const saysShare = (id, foot) => {
     // row less the pill, two lines beside the pill on a phone), so it is one line wherever it and the pill fit.
     for (const [vp, opt] of [[{ width: 1440, height: 900 }, {}], [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], [{ width: 320, height: 568 }, { touch: true, dpr: 2 }]]) {
       const it = (await harbor()).items.filter(i => i.status === 'open' && i.kind === 'item' && i.horizon === 'week' && !i.parentId).sort((a, b) => b.title.length - a.title.length)[0]
-      const p = await open8(vp, `?in=i:${it.id}`, opt)
+      const p = await open8(vp, `?in=i:${it.productId}:${it.id}`, opt)
       if (vp.width < 700) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(300) }
       const since = (await harbor()).changes.at(-1).seq
       await inDetails(p, '[data-act="done"]', c => c.click()); await status(it.id, 'done')(p)
@@ -4524,9 +4524,9 @@ const saysShare = (id, foot) => {
     // L9: every quote card drawn says "Read ›" at the end of its citation's line, clear of it (390: absent at the queue's
     // landing, present after a pinch); no foot is cut short ("blocked by 1 · 2…").
     for (const [vp, q, opt, name] of [
-      [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item'],
-      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item'], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item'],
-      [{ width: 1920, height: 1080 }, '?in=i:e-sync&at=i:e-sync', {}, '1920 epic'], [{ width: 390, height: 844 }, '?in=i:tablet-crash', { touch: true }, 'phone 390 cache item'],
+      [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 390 item'], [{ width: 320, height: 568 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 320 item'],
+      [{ width: 720, height: 450 }, '?in=i:harbor:sync-queue', { dpr: 2 }, '200% item'], [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item'],
+      [{ width: 1920, height: 1080 }, '?in=i:harbor:e-sync&at=i:harbor:e-sync', {}, '1920 epic'], [{ width: 390, height: 844 }, '?in=i:harbor:tablet-crash', { touch: true }, 'phone 390 cache item'],
     ]) {
       const p = await open8(vp, q, opt)
       const v = await look8(p), bad = []
@@ -4695,9 +4695,9 @@ const saysShare = (id, foot) => {
     // L6: an item that is the place draws only its own links (the cache item has no blockers, yet showed "waits on:
     // Persist…", the sync epic's link, whose chip flew to the queue).
     for (const [vp, opt, name] of [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]) {
-      const p = await open8(vp, '?in=i:tablet-crash', opt)
+      const p = await open8(vp, '?in=i:harbor:tablet-crash', opt)
       const v = await look8(p), edges = await p.evaluate(() => window.__zbEdges())
-      check(`R8 L6 ${name} cache item landing: no link but its own is drawn, no chip`, v.here.at(-1) === 'i:tablet-crash' && edges.every(e => e.s === 'i:tablet-crash' || e.t === 'i:tablet-crash') && v.chips.length === 0, `${v.here.at(-1)}; ${edges.map(e => `${e.s} -> ${e.t}`).join(' | ')}; ${v.chips.map(c => c.text).join(' | ')}`)
+      check(`R8 L6 ${name} cache item landing: no link but its own is drawn, no chip`, v.here.at(-1) === 'i:harbor:tablet-crash' && edges.every(e => e.s === 'i:harbor:tablet-crash' || e.t === 'i:harbor:tablet-crash') && v.chips.length === 0, `${v.here.at(-1)}; ${edges.map(e => `${e.s} -> ${e.t}`).join(' | ')}; ${v.chips.map(c => c.text).join(' | ')}`)
       await shot8(p, `L6-cache-${name}`)
       await p.context().close()
     }
@@ -4705,8 +4705,8 @@ const saysShare = (id, foot) => {
     // L6: a chip is never drawn over words, keeps 12 px clear of Fit, and the whole painted pill takes a tap (320 with Details
     // open: "Retry send…" lay over the summary, and taps at either end of the pill selected the card under it).
     for (const [vp, q, opt, name, sheet] of [
-      [{ width: 320, height: 568 }, '?in=i:sync-queue', { touch: true }, 'phone 320 item, Details open', true], [{ width: 390, height: 844 }, '?in=i:sync-queue', { touch: true }, 'phone 390 item', false],
-      [{ width: 720, height: 450 }, '?in=i:sync-queue', { dpr: 2 }, '200% item', false], [{ width: 1440, height: 900 }, '?in=i:sync-queue', {}, '1440 item', false],
+      [{ width: 320, height: 568 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 320 item, Details open', true], [{ width: 390, height: 844 }, '?in=i:harbor:sync-queue', { touch: true }, 'phone 390 item', false],
+      [{ width: 720, height: 450 }, '?in=i:harbor:sync-queue', { dpr: 2 }, '200% item', false], [{ width: 1440, height: 900 }, '?in=i:harbor:sync-queue', {}, '1440 item', false],
     ]) {
       const p = await open8(vp, q, opt)
       if (sheet) { await p.locator('#dock .grip').click(); await rest8(p) }
@@ -4876,11 +4876,11 @@ const saysShare = (id, foot) => {
     }
     // K3: an epic's link lands on the epic read by width, never wider than the map, nothing selected, its items wrapped to
     // the map's width (two across on a phone and at 200%) and whole across it (320: e-sync 372 px on a 320 map; 390 and 200%: e-search
-    // 551 px, its third item cut); a double tap on the epic lands on the epic, not its first item (320 went to i:sync-queue).
+    // 551 px, its third item cut); a double tap on the epic lands on the epic, not its first item (320 went to i:harbor:sync-queue).
     /** A card within the map's width, across 0.85 of it or more, its top in the first 40 px or the card whole on the map. */
     const spans = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[0] + r[2] <= v.W + 0.5 && r[2] >= 0.85 * v.W && r[1] >= -0.5 && (r[1] <= 40 || r[1] + r[3] <= v.H + 0.5) }
     for (const [vp, opt, name] of [[...SMALL, '320'], [...PHONE, '390'], [...Z200, '200%']]) {
-      for (const epic of ['i:e-sync', 'i:e-search']) {
+      for (const epic of ['i:harbor:e-sync', 'i:harbor:e-search']) {
         const p = await open9(vp, `?in=${epic}`, opt)
         const kids = (await p.evaluate(e => window.__zb.children(e), epic)).map(k => k.id)
         const v = await look9(p, [epic, ...kids])
@@ -4892,11 +4892,11 @@ const saysShare = (id, foot) => {
     }
     {
       const p = await at9(SMALL, '?in=h:harbor:week')
-      const b = (await look9(p, ['i:e-sync'])).r['i:e-sync']
+      const b = (await look9(p, ['i:harbor:e-sync'])).r['i:harbor:e-sync']
       const at = [p.box.x + b[0] + b[2] / 2, p.box.y + b[1] + 10]
       await p.touchscreen.tap(...at); await p.waitForTimeout(120); await p.touchscreen.tap(...at); await rest9(p)
-      const v = await look9(p, ['i:e-sync'])
-      check('R9 K3 320: a double tap on the epic lands on the epic as its link does', v.here.at(-1) === 'i:e-sync' && spans(v, 'i:e-sync'), JSON.stringify(v))
+      const v = await look9(p, ['i:harbor:e-sync'])
+      check('R9 K3 320: a double tap on the epic lands on the epic as its link does', v.here.at(-1) === 'i:harbor:e-sync' && spans(v, 'i:harbor:e-sync'), JSON.stringify(v))
       await p.context().close()
     }
     // K4: Mark done and its undo rest on the item, the place, whole in the map clear of the dock, the sheet, Fit and the
@@ -4913,21 +4913,21 @@ const saysShare = (id, foot) => {
       })
     }, id)
     for (const [vp, opt, name] of [[{ width: 1440, height: 900 }, {}, '1440'], [...PHONE, '390'], [...SMALL, '320'], [...Z200, '200%']]) {
-      const p = await open9(vp, '?in=i:sync-queue', opt)
+      const p = await open9(vp, '?in=i:harbor:sync-queue', opt)
       if (opt.touch) { await p.locator('#sheet-grip').click(); await rest9(p) }
       await inDetails(p, '[data-act="done"]', c => c.click()); await p.waitForTimeout(1500); await rest9(p)
-      const done = await look9(p), whole = await clearOf(p, 'i:sync-queue')
+      const done = await look9(p), whole = await clearOf(p, 'i:harbor:sync-queue')
       await shot9(p, `K4-${name}-done`)
       if (opt.touch) await p.locator('#undo-note button', { hasText: 'Undo' }).click(); else await p.keyboard.press('Control+z')
       await p.waitForTimeout(2000); await rest9(p)
-      const back = await look9(p), whole2 = await clearOf(p, 'i:sync-queue')
+      const back = await look9(p), whole2 = await clearOf(p, 'i:harbor:sync-queue')
       await shot9(p, `K4-${name}-undo`)
-      check(`R9 K4 ${name}: Mark done and its undo each rest on the item, the place, whole in the clear map`, done.here.join() === ',p:harbor,d:harbor,i:sync-queue' && whole && back.here.at(-1) === 'i:sync-queue' && back.here.includes('i:e-sync') && whole2, `${done.here.join('>')} ${whole}; ${back.here.join('>')} ${whole2}`)
+      check(`R9 K4 ${name}: Mark done and its undo each rest on the item, the place, whole in the clear map`, done.here.join() === ',p:harbor,d:harbor,i:harbor:sync-queue' && whole && back.here.at(-1) === 'i:harbor:sync-queue' && back.here.includes('i:harbor:e-sync') && whole2, `${done.here.join('>')} ${whole}; ${back.here.join('>')} ${whole2}`)
       await p.context().close()
     }
     {
       const p = await open9({ width: 1440, height: 900 }, '?in=p:harbor')
-      const r = (await look9(p, ['i:dark-flash'])).r['i:dark-flash']
+      const r = (await look9(p, ['i:harbor:dark-flash'])).r['i:harbor:dark-flash']
       await p.mouse.click(p.box.x + r[0] + r[2] / 2, p.box.y + r[1] + r[3] / 2); await rest9(p)
       await inDetails(p, '[data-act="done"]', c => c.click()); await p.waitForTimeout(1500); await rest9(p)
       const v = await look9(p), whole = await clearOf(p, 'p:harbor')
@@ -4937,7 +4937,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     // K5: one Right arrow from Harbor at 320 selects This week, its header in view, Harbor still the place; the address
-    // reopens the same place and selection (it said in=i:dark-flash and reopened on that item).
+    // reopens the same place and selection (it said in=i:harbor:dark-flash and reopened on that item).
     for (const [vp, opt, name] of [[...SMALL, '320'], [...Z200, '200%']]) {
       const p = await open9(vp, '?in=p:harbor', opt)
       await p.locator('#canvas').focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); await rest9(p)
@@ -4949,8 +4949,8 @@ const saysShare = (id, foot) => {
     }
     // K6: the ceiling's notice goes at the next gesture (it stayed up two pinches later).
     {
-      const p = await open9({ width: 1440, height: 900 }, '?in=i:sync-queue')
-      const r = (await look9(p, ['i:sync-queue'])).r['i:sync-queue']
+      const p = await open9({ width: 1440, height: 900 }, '?in=i:harbor:sync-queue')
+      const r = (await look9(p, ['i:harbor:sync-queue'])).r['i:harbor:sync-queue']
       await p.mouse.move(p.box.x + r[0] + r[2] / 2, p.box.y + r[1] + r[3] / 2)
       for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -400); await p.waitForTimeout(60) }
       await rest9(p)
@@ -5031,16 +5031,16 @@ const saysShare = (id, foot) => {
         ['', 'p:harbor', 'a step in over Harbor on the portfolio', p => step10(p, 'p:harbor', 1.5)],
         ['?in=p:harbor', 'h:harbor:week', 'a step in over This week', p => step10(p, 'h:harbor:week', 1.5, 0.2)],
         ['?in=p:harbor', 'h:harbor:week', 'a double tap on This week\'s band', p => dbl10(p, 'h:harbor:week', 0.02)],
-        ['?in=h:harbor:week', 'i:e-sync', 'a step in over the epic', p => step10(p, 'i:e-sync', 1.5)],
-        ['?in=h:harbor:week', 'i:e-sync', 'a double tap on the epic', p => dbl10(p, 'i:e-sync', 0.1)],
-        ['?in=i:e-sync', 'i:sync-queue', 'a step in over the queue item', p => step10(p, 'i:sync-queue', 1.5)],
-        ['?in=i:e-sync', 'i:sync-queue', 'a double tap on the queue item', p => dbl10(p, 'i:sync-queue')],
-        ['?in=i:sync-queue', 'i:e-sync', 'a step out from the item', p => step10(p, 'i:sync-queue', 0.67)],
-        ['?in=i:sync-queue', 'i:e-sync', '- from the item', p => key10(p, '-')],
-        ['?in=i:e-sync', 'h:harbor:week', 'a step out from the epic', p => step10(p, 'i:e-sync', 0.67)],
+        ['?in=h:harbor:week', 'i:harbor:e-sync', 'a step in over the epic', p => step10(p, 'i:harbor:e-sync', 1.5)],
+        ['?in=h:harbor:week', 'i:harbor:e-sync', 'a double tap on the epic', p => dbl10(p, 'i:harbor:e-sync', 0.1)],
+        ['?in=i:harbor:e-sync', 'i:harbor:sync-queue', 'a step in over the queue item', p => step10(p, 'i:harbor:sync-queue', 1.5)],
+        ['?in=i:harbor:e-sync', 'i:harbor:sync-queue', 'a double tap on the queue item', p => dbl10(p, 'i:harbor:sync-queue')],
+        ['?in=i:harbor:sync-queue', 'i:harbor:e-sync', 'a step out from the item', p => step10(p, 'i:harbor:sync-queue', 0.67)],
+        ['?in=i:harbor:sync-queue', 'i:harbor:e-sync', '- from the item', p => key10(p, '-')],
+        ['?in=i:harbor:e-sync', 'h:harbor:week', 'a step out from the epic', p => step10(p, 'i:harbor:e-sync', 0.67)],
         ['?in=h:harbor:week', 'p:harbor', '- from This week', p => key10(p, '-')],
-        ['?in=i:sync-queue', 'i:e-sync', 'its crumb from the item', async p => { await p.locator('#crumbs .crumb[data-node="i:e-sync"]').click(); await rest10(p) }],
-        ['', 'i:e-sync', 'a search pick', async p => { await p.locator('#btn-search').click(); await p.locator('#search input').fill('sync you can trust'); await p.keyboard.press('Enter'); await rest10(p) }],
+        ['?in=i:harbor:sync-queue', 'i:harbor:e-sync', 'its crumb from the item', async p => { await p.locator('#crumbs .crumb[data-node="i:harbor:e-sync"]').click(); await rest10(p) }],
+        ['', 'i:harbor:e-sync', 'a search pick', async p => { await p.locator('#btn-search').click(); await p.locator('#search input').fill('sync you can trust'); await p.keyboard.press('Enter'); await rest10(p) }],
       ]
       for (const [q, id, how, go] of routes) {
         const p = await open10(vp, q)
@@ -5064,7 +5064,7 @@ const saysShare = (id, foot) => {
       }
       // + from the epic reaches an item, its own link's frame.
       {
-        const p = await open10(vp, '?in=i:e-sync')
+        const p = await open10(vp, '?in=i:harbor:e-sync')
         await key10(p, '+')
         const v = await look10(p), id = v.here.at(-1), r = (await look10(p, [id])).r[id], l = await link10(size, vp, id)
         check(`R10 K1 ${size}: + from the epic lands on the item under the centre, framed as its link`, v.here.length === 5 && near10(r, l.r), `${v.here.join('>')} ${JSON.stringify(r)} link ${JSON.stringify(l.r)}`)
@@ -5096,19 +5096,19 @@ const saysShare = (id, foot) => {
     {
       const vp = SIZES10[2][1], p = await open10(vp, '?in=p:harbor')
       const path = []
-      for (const [id, fy] of [['i:e-sync', 0.1], ['i:e-sync', 0.1], ['i:sync-queue', 0.5]]) { await step10(p, id, 1.5, fy); path.push((await look10(p)).here.at(-1)) }
-      check('R10 K1 200%: three lone notches over the epic step product -> This week -> epic -> item, one landing each', path.join() === 'h:harbor:week,i:e-sync,i:sync-queue', path.join())
+      for (const [id, fy] of [['i:harbor:e-sync', 0.1], ['i:harbor:e-sync', 0.1], ['i:harbor:sync-queue', 0.5]]) { await step10(p, id, 1.5, fy); path.push((await look10(p)).here.at(-1)) }
+      check('R10 K1 200%: three lone notches over the epic step product -> This week -> epic -> item, one landing each', path.join() === 'h:harbor:week,i:harbor:e-sync,i:harbor:sync-queue', path.join())
       await p.context().close()
-      const q = await open10(vp, '?in=i:e-sync')
-      const e = (await look10(q, ['i:sync-queue'])).r['i:sync-queue']
+      const q = await open10(vp, '?in=i:harbor:e-sync')
+      const e = (await look10(q, ['i:harbor:sync-queue'])).r['i:harbor:sync-queue']
       await notches10(q, q.box.x + e[0] + e[2] / 2, q.box.y + e[1] + e[3] / 2, 8)
-      const v = await look10(q, ['i:sync-queue'])
-      check('R10 K1 200%: a burst of eight notches from the epic rests on the item as the place, framed as its link', v.here.at(-1) === 'i:sync-queue' && near10(v.r['i:sync-queue'], (await link10('200%', vp, 'i:sync-queue')).r), `${v.here.join('>')} z ${v.z.toFixed(3)} ${JSON.stringify(v.r)}`)
+      const v = await look10(q, ['i:harbor:sync-queue'])
+      check('R10 K1 200%: a burst of eight notches from the epic rests on the item as the place, framed as its link', v.here.at(-1) === 'i:harbor:sync-queue' && near10(v.r['i:harbor:sync-queue'], (await link10('200%', vp, 'i:harbor:sync-queue')).r), `${v.here.join('>')} z ${v.z.toFixed(3)} ${JSON.stringify(v.r)}`)
       await q.context().close()
     }
 
     // K3: the address reopens the place and the selection it recorded: Harbor at its own zoom, the item revealed by a
-    // pan (320: Right, Down, Down, Right said in=p:harbor&at=i:export-menu and the reload zoomed into the item).
+    // pan (320: Right, Down, Down, Right said in=p:harbor&at=i:harbor:export-menu and the reload zoomed into the item).
     const reload10 = async p => { await p.goto(p.url()); await p.waitForFunction(() => window.__zb?.ready()); await rest10(p) }
     const inMap10 = (v, id) => { const r = v.r[id]; return !!r && r[0] >= -0.5 && r[1] >= -0.5 && r[0] + r[2] <= v.W + 0.5 && r[1] + Math.min(r[3], 60) <= v.H + 0.5 }
     for (const [size, vp, place] of [[...SIZES10[1], 'p:harbor'], [...SIZES10[0], 'p:atlas-payments'], [...SIZES10[2], 'p:atlas-payments']]) {
@@ -5147,23 +5147,23 @@ const saysShare = (id, foot) => {
     // K6: a double tap on the epic leaves nothing selected, as its link (a ring and dimmed neighbours before).
     for (const [size, vp] of SIZES10) {
       const p = await open10(vp, '?in=h:harbor:week')
-      await dbl10(p, 'i:e-sync', 0.1)
-      const v = await look10(p), l = await link10(size, vp, 'i:e-sync')
-      check(`R10 K6 ${size}: a double tap on the epic lands on it with nothing selected, as its link`, v.here.at(-1) === 'i:e-sync' && v.sel === null && l.sel === null, `${v.here.join('>')} sel ${v.sel} (link ${l.sel})`)
+      await dbl10(p, 'i:harbor:e-sync', 0.1)
+      const v = await look10(p), l = await link10(size, vp, 'i:harbor:e-sync')
+      check(`R10 K6 ${size}: a double tap on the epic lands on it with nothing selected, as its link`, v.here.at(-1) === 'i:harbor:e-sync' && v.sel === null && l.sel === null, `${v.here.join('>')} sel ${v.sel} (link ${l.sel})`)
       await p.context().close()
     }
 
     // K7: Mark done from the epic's landing with the item selected, then Undo: back on the epic's landing at its zoom,
     // the item selected and clear of the notice and the sheet (390 and 200% went to the item's own landing).
     for (const [size, vp] of [SIZES10[0], SIZES10[2], SIZES10[1]]) {
-      const p = await open10(vp, '?in=i:e-sync&at=i:sync-queue')
+      const p = await open10(vp, '?in=i:harbor:e-sync&at=i:harbor:sync-queue')
       const a = await look10(p)
       if (p.touch) { await p.locator('#sheet-grip').click(); await rest10(p) }
       await inDetails(p, '[data-act="done"]', c => c.click()); await p.waitForTimeout(1500); await rest10(p)
       await p.locator('#undo-note [data-act="undo-note"]').click(); await p.waitForTimeout(1500); await rest10(p)
-      const b = await look10(p, ['i:sync-queue'])
+      const b = await look10(p, ['i:harbor:sync-queue'])
       const clear = await p.evaluate(() => {
-        const s = document.getElementById('stage').getBoundingClientRect(), r = window.__zb.cardRect('i:sync-queue')
+        const s = document.getElementById('stage').getBoundingClientRect(), r = window.__zb.cardRect('i:harbor:sync-queue')
         return ['#undo-note', '#dock'].every(sel => {
           const o = document.querySelector(sel).getBoundingClientRect()
           if (!o.width || !o.height || document.querySelector(sel).hidden) return true
@@ -5172,7 +5172,7 @@ const saysShare = (id, foot) => {
         }) && r[1] >= -0.5 && r[1] + r[3] <= s.height + 0.5
       })
       await shot10(p, `K7-${size}-undone`)
-      check(`R10 K7 ${size}: Undo after Mark done returns to the epic's landing at its zoom, the item selected and clear of the notice and the sheet`, b.here.at(-1) === 'i:e-sync' && Math.abs(b.z / a.z - 1) < 0.005 && b.sel === 'i:sync-queue' && clear, `${a.here.join('>')} z ${a.z.toFixed(3)} -> ${b.here.join('>')} z ${b.z.toFixed(3)} sel ${b.sel} clear ${clear} ${JSON.stringify(b.r)}`)
+      check(`R10 K7 ${size}: Undo after Mark done returns to the epic's landing at its zoom, the item selected and clear of the notice and the sheet`, b.here.at(-1) === 'i:harbor:e-sync' && Math.abs(b.z / a.z - 1) < 0.005 && b.sel === 'i:harbor:sync-queue' && clear, `${a.here.join('>')} z ${a.z.toFixed(3)} -> ${b.here.join('>')} z ${b.z.toFixed(3)} sel ${b.sel} clear ${clear} ${JSON.stringify(b.r)}`)
       await p.context().close()
     }
 
@@ -5238,7 +5238,7 @@ const saysShare = (id, foot) => {
     for (const [[vp, opt, name], q] of [
       [phone320, '?in=p:harbor'], [phone320, '?in=p:trailhead'], [phone390, '?in=p:harbor'], [z200, '?in=p:harbor'], [z200, '?in=p:atlas-payments'],
       [d1440, '?in=p:trailhead'], [d1440, '?in=h:harbor:week'], [d1920, '?in=h:harbor:week'], [d1920, '?in=p:harbor'], [d1440, '?in=p:atlas-payments'],
-      [d1440, '?in=i:e-sync'], [z200, '?in=i:e-sync'], [phone390, '?in=i:e-sync'], [phone320, '?in=i:e-search'],
+      [d1440, '?in=i:harbor:e-sync'], [z200, '?in=i:harbor:e-sync'], [phone390, '?in=i:harbor:e-sync'], [phone320, '?in=i:harbor:e-search'],
     ]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = bands9(v), product = q.startsWith('?in=p:') ? q.slice(4) : null
@@ -5320,7 +5320,7 @@ const saysShare = (id, foot) => {
     // quote"), as the panel shows another card (1440 after a pan, after Mark done). Read with the sheet open, where the
     // short map holds one quote and counts the other.
     for (const [[vp, opt, name], sel] of [[phone320, false], [phone320, true]]) {
-      const p = await open9(vp, `?in=i:sync-queue${sel ? '&at=i:sync-queue' : ''}`, opt)
+      const p = await open9(vp, `?in=i:harbor:sync-queue${sel ? '&at=i:harbor:sync-queue' : ''}`, opt)
       await p.locator('#dock .grip').click(); await rest9(p)
       const v = await look9(p), more = v.words.filter(w => w.role === 'omore')
       const ok = more.length >= 1 && more.every(w => (sel ? / in the details panel$/ : /^\d+ (more )?quotes?$/).test(w.text.replace(/\n/g, ' ')))
@@ -5331,7 +5331,7 @@ const saysShare = (id, foot) => {
     // C6: chips' words are 12 px at least and grow with the place's (1440's epic landing: 10 px chips beside 34 px names);
     // a pill's insets are even round its letters; no leader runs within 12 px of Fit; a link inside one epic whose far end
     // is off the map stays a dashed "continues" line with no stub on a narrow map (320: "Merge edit…" over a card border).
-    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:e-sync', 15], [d1920, '?in=i:sync-queue&at=i:sync-queue', 15], [z200, '?in=i:sync-queue&at=i:sync-queue', 12], [phone390, '?in=i:sync-queue', 12], [phone320, '?in=i:sync-queue', 12]]) {
+    for (const [[vp, opt, name], q, least] of [[d1440, '?in=i:harbor:e-sync', 15], [d1920, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 15], [z200, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', 12], [phone390, '?in=i:harbor:sync-queue', 12], [phone320, '?in=i:harbor:sync-queue', 12]]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), bad = []
       const pills = v.chips.filter(c => !c.stub)
@@ -5354,29 +5354,29 @@ const saysShare = (id, foot) => {
     }
     {
       // Round eleven F6: Harbor's landing at 320 keeps its epics folded, so the queue is read at its epic's landing.
-      const p = await open9(phone320[0], '?in=i:e-sync', phone320[1])
+      const p = await open9(phone320[0], '?in=i:harbor:e-sync', phone320[1])
       const edges = await p.evaluate(() => window.__zbEdges()), chips = await p.evaluate(() => window.__zbChips())
       // Round ten F2: at 320 the sync epic lands open, its items one across, so its queue's link to "Merge edits…" below the
       // map is the queue's own link (round ten L2: the same at every size): it ends in a chip or a "+1 link" stub naming its
       // card, never a bare line out of the map.
-      const sync = edges.filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry')
-      check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:sync-merge' && c.near === 'i:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
+      const sync = edges.filter(e => e.s === 'i:harbor:sync-queue' && e.t !== 'i:harbor:sync-retry')
+      check('R9 C6 phone 320 Sync\'s landing: the queue\'s link to its item off the map ends in a chip or a "+1 link" stub', sync.length >= 1 && chips.some(c => c.id === 'i:harbor:sync-merge' && c.near === 'i:harbor:sync-queue'), `${JSON.stringify(sync.map(e => [e.s, e.t, e.kind]))}; ${chips.map(c => `${c.text} ${c.id}`).join(' | ')}`)
       await p.context().close()
     }
     // C6: at the queue's landing at 320 its "blocks:" link to Retry has a whole chip. (Selected, its ring leaves no gutter
     // 1 px clear of it there, and the queue says "+2 links": round thirteen L4.) (200%'s epic landing with nothing
     // selected: round ten L2, in the Round ten links block.)
     {
-      const s = await open9(phone320[0], '?in=i:sync-queue', phone320[1])
-      const v = await look9(s), retry = v.chips.find(c => c.id === 'i:sync-retry')
-      check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
+      const s = await open9(phone320[0], '?in=i:harbor:sync-queue', phone320[1])
+      const v = await look9(s), retry = v.chips.find(c => c.id === 'i:harbor:sync-retry')
+      check('R9 C6 phone 320 item: "blocks: Retry sends with backoff" whole in the room the item leaves under it, not a stub over its words', !!retry && !retry.stub && !retry.text.includes('…') && retry.y >= (await s.evaluate(() => { const r = window.__zb.cardRect('i:harbor:sync-queue'); return r[1] + r[3] })) - 0.5, JSON.stringify(retry))
       await shot9(s, 'C6-phone-320-item')
       await s.context().close()
     }
 
     // C7: a quote's citation never wraps on its separator ("Planning call, 24 Nov · / line 5" at 200%): no line of any
     // text opens or ends on "·", and "line 5" stays together.
-    for (const [[vp, opt, name], q] of [[z200, '?in=i:sync-queue&at=i:sync-queue'], [phone320, '?in=i:sync-queue&at=i:sync-queue'], [phone390, '?in=i:sync-queue&at=i:sync-queue'], [d1440, '?in=i:sync-queue&at=i:sync-queue']]) {
+    for (const [[vp, opt, name], q] of [[z200, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], [phone320, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], [phone390, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], [d1440, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue']]) {
       const p = await open9(vp, q, opt)
       const v = await look9(p), cites = v.words.filter(w => /^qc\d+$/.test(w.role))
       const bad = v.words.filter(w => w.text.split('\n').some((l, k, all) => /^· |^·$/.test(l) || (k < all.length - 1 && (/ ·$/.test(l) || /(^| )lines?$/.test(l))))).map(one9)
@@ -5463,7 +5463,7 @@ const saysShare = (id, foot) => {
     const synced9 = async p => { const seq = (await harbor9()).changes.at(-1).seq; await p.waitForFunction(s => document.querySelector(`#log li.change[data-chain~="${s}"]`), seq); await rest9(p) }
     {
       const it = (await harbor9()).items.find(i => i.id === 'dark-flash')
-      const p = await open9({ width: 1440, height: 900 }, `?in=i:${it.id}&at=i:${it.id}`)
+      const p = await open9({ width: 1440, height: 900 }, `?in=i:${it.productId}:${it.id}&at=i:${it.productId}:${it.id}`)
       // By Ctrl+Z, then Ctrl+Shift+Z.
       await inDetails(p, '[data-act="done"]', c => c.click())
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
@@ -5501,7 +5501,7 @@ const saysShare = (id, foot) => {
     // P4: the Undo notice never covers a link's chip (1440 Drop of the export item in This week: the "blocks: Merge
     // edits…" chip lay half under it at the map's foot).
     {
-      const p = await open9({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open9({ width: 1440, height: 900 }, '?in=h:harbor:week&at=i:harbor:export-menu')
       await inDetails(p, '[data-act="drop"]', c => c.click())
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
       await p.keyboard.press('Shift'); await p.locator('#undo-note [data-act="undo-note"]').focus()
@@ -5562,8 +5562,8 @@ const saysShare = (id, foot) => {
     // letters ("Automate r…") and no stub lies on an open column's band or edge, or on a card its line does not leave.
     for (const [[vp, opt, name], q] of [
       [p390, '?in=p:atlas-payments'], [p320, '?in=p:atlas-payments'], [p200, '?in=p:atlas-payments'], [p1440, '?in=p:atlas-payments'],
-      [p390, '?in=i:e-sync'], [p320, '?in=i:e-sync'], [p200, '?in=i:e-sync'], [p390, '?in=i:sync-queue'], [p320, '?in=i:sync-queue'], [p200, '?in=i:sync-queue'],
-      [p390, '?in=h:harbor:week'], [p320, '?in=p:harbor'], [p1440, '?in=i:sync-queue'], [p1920, '?in=i:e-sync&at=i:e-sync'],
+      [p390, '?in=i:harbor:e-sync'], [p320, '?in=i:harbor:e-sync'], [p200, '?in=i:harbor:e-sync'], [p390, '?in=i:harbor:sync-queue'], [p320, '?in=i:harbor:sync-queue'], [p200, '?in=i:harbor:sync-queue'],
+      [p390, '?in=h:harbor:week'], [p320, '?in=p:harbor'], [p1440, '?in=i:harbor:sync-queue'], [p1920, '?in=i:harbor:e-sync&at=i:harbor:e-sync'],
     ]) {
       const p = await open10(vp, q, opt)
       const v = await links10(p), bad = []
@@ -5582,7 +5582,7 @@ const saysShare = (id, foot) => {
     // L1 and L5: 390 and 320 with Details open on the queue, after Mark done and Undo: the notice sits in the sheet under its
     // tabs (a 44 px Redo), never over the map; the queue's two chips both name their card (they squeezed to "Retry sen…").
     for (const [vp, opt, name] of [p390, p320]) {
-      const p = await open10(vp, '?in=i:sync-queue&at=i:sync-queue', opt)
+      const p = await open10(vp, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue', opt)
       await p.locator('#sheet-grip').tap(); await rest10(p)
       await inDetails(p, '[data-act="done"]', c => c.click())
       await p.waitForFunction(() => !document.getElementById('undo-note').hidden)
@@ -5612,11 +5612,11 @@ const saysShare = (id, foot) => {
 
     // L2: at the epic landing on a narrow map the queue's link to "Merge edits…" in This month is its "blocks:" link with its
     // chip, as at 1440, never a grey dashed line out of the map; and its line runs 8 px or more clear of the items' edges.
-    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p320, '?in=i:e-sync'], [p200, '?in=i:e-sync'], [p1440, '?in=i:e-sync']]) {
+    for (const [[vp, opt, name], q] of [[p390, '?in=i:harbor:e-sync'], [p320, '?in=i:harbor:e-sync'], [p200, '?in=i:harbor:e-sync'], [p1440, '?in=i:harbor:e-sync']]) {
       const p = await open10(vp, q, opt)
       const v = await links10(p)
-      const link = v.edges.find(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry'), chip = v.chips.find(c => c.id === 'i:sync-merge')
-      const items = await p.evaluate(() => ['i:sync-queue', 'i:sync-retry'].map(i => window.__zb.cardRect(i)))
+      const link = v.edges.find(e => e.s === 'i:harbor:sync-queue' && e.t !== 'i:harbor:sync-retry'), chip = v.chips.find(c => c.id === 'i:harbor:sync-merge')
+      const items = await p.evaluate(() => ['i:harbor:sync-queue', 'i:harbor:sync-retry'].map(i => window.__zb.cardRect(i)))
       // Each straight piece of its line beside an item, along its edge, keeps 8 px from it.
       const near = []
       for (const sp of link?.parts ?? []) for (let k = 0; k + 3 < sp.length; k += 2) {
@@ -5633,7 +5633,7 @@ const saysShare = (id, foot) => {
 
     // L3: on a wide map every chip and every leader keeps 12 px inside the map's edge (1440's epic chip ended 7 px from it,
     // its leader 3 px in, down the edge beside the dock).
-    for (const [[vp, opt, name], q] of [[p1440, '?in=i:e-sync'], [p1440, '?in=i:sync-queue'], [p1920, '?in=i:e-sync&at=i:e-sync'], [p1920, '?in=i:sync-queue&at=i:sync-queue'], [p1440, '?in=i:e-sync&at=i:sync-queue']]) {
+    for (const [[vp, opt, name], q] of [[p1440, '?in=i:harbor:e-sync'], [p1440, '?in=i:harbor:sync-queue'], [p1920, '?in=i:harbor:e-sync&at=i:harbor:e-sync'], [p1920, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], [p1440, '?in=i:harbor:e-sync&at=i:harbor:sync-queue']]) {
       const p = await open10(vp, q, opt)
       const v = await links10(p), bad = [], m = 12 - 0.5
       for (const c of v.chips) {
@@ -5727,9 +5727,9 @@ const saysShare = (id, foot) => {
     // inside the card its line leaves has no leader.
     let seen11 = 0
     for (const [[vp, opt, name], q] of [
-      [p390, '?in=i:sync-queue'], [p390, '?in=i:e-sync'], [p390, '?in=i:e-sync&at=i:sync-queue'], [p390, '?in=h:harbor:week'], [p390, '?in=p:atlas-payments'],
-      [p320, '?in=i:sync-queue'], [p320, '?in=i:e-sync'], [p320, '?in=p:harbor'], [p320, '?in=p:atlas-payments'],
-      [p200, '?in=i:sync-queue'], [p200, '?in=i:e-sync'], [p200, '?in=p:harbor'], [p200, '?in=p:atlas-payments'],
+      [p390, '?in=i:harbor:sync-queue'], [p390, '?in=i:harbor:e-sync'], [p390, '?in=i:harbor:e-sync&at=i:harbor:sync-queue'], [p390, '?in=h:harbor:week'], [p390, '?in=p:atlas-payments'],
+      [p320, '?in=i:harbor:sync-queue'], [p320, '?in=i:harbor:e-sync'], [p320, '?in=p:harbor'], [p320, '?in=p:atlas-payments'],
+      [p200, '?in=i:harbor:sync-queue'], [p200, '?in=i:harbor:e-sync'], [p200, '?in=p:harbor'], [p200, '?in=p:atlas-payments'],
     ]) {
       const p = await open11(vp, q, opt)
       const v = await look11(p), bad = [], m = 12 - 0.5, g = 6 - 0.5
@@ -5769,7 +5769,7 @@ const saysShare = (id, foot) => {
 
     // L4: at 320 a tap on a "+1 link" stub goes to the link: the card its line leaves selected, the sheet open on Details
     // with that link's row lit and focused; the named card is the next tap (it jumped to "Merge edits…" with Details folded).
-    for (const q of ['?in=i:e-sync']) {
+    for (const q of ['?in=i:harbor:e-sync']) {
       const p = await open11(p320[0], q, p320[1])
       const stub = (await look11(p)).chips.find(c => c.stub)
       if (!stub) { check(`R11 L4 phone 320 ${q}: a "+1 link" stub to tap`, false, 'no stub'); await p.context().close(); continue }
@@ -5807,11 +5807,11 @@ const saysShare = (id, foot) => {
       await p.waitForFunction(() => !!document.querySelector('#undo-note:not([hidden]) [data-act="live-show"]'), null, { timeout: 5000 }).catch(() => {})
       const show = p.locator('#undo-note [data-act="live-show"]'), shows = await show.count()
       if (shows === 1) { await show.tap(); await p.waitForTimeout(400) }
-      const glow = await p.evaluate(() => window.__zbHalos().includes('i:export-menu'))
+      const glow = await p.evaluate(() => window.__zbHalos().includes('i:harbor:export-menu'))
       await rest11(p)
       const at = await p.evaluate(() => ({ sel: window.__zb.selected(), place: window.__zb.here().at(-1) }))
       await shot11(p, 'L5-390-groomer-shown')
-      check('R11 L5 phone 390: Show goes to the moved card in This month, where it glows', shows === 1 && glow && at.sel === 'i:export-menu' && (at.place === 'i:export-menu' || at.place === 'h:harbor:month'), JSON.stringify({ shows, glow, ...at }))
+      check('R11 L5 phone 390: Show goes to the moved card in This month, where it glows', shows === 1 && glow && at.sel === 'i:harbor:export-menu' && (at.place === 'i:harbor:export-menu' || at.place === 'h:harbor:month'), JSON.stringify({ shows, glow, ...at }))
       await api(`/api/products/harbor/changes/${c2.seq}/undo`, { method: 'POST' })
       await p.context().close()
       // At 1440 the log shows it: no notice.
@@ -5833,7 +5833,7 @@ const saysShare = (id, foot) => {
       await p.goto(`${BASE}/?in=h:atlas-payments:2028-Q3&at=h:atlas-payments:2028-Q3`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
       const q = await p.evaluate(() => document.getElementById('details').innerText)
       check('R11 L6 1440 Q3 2028 selected: Details says Quarter and what it holds, never "epic or item"', q.startsWith('Quarter\n') && !q.includes('epic or item') && /\d+ epics?, \d+ items?/.test(q), q.slice(0, 160).replace(/\n/g, ' / '))
-      await p.goto(`${BASE}/?in=i:sync-queue&at=i:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
+      await p.goto(`${BASE}/?in=i:harbor:sync-queue&at=i:harbor:sync-queue`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
       const sizes = await p.evaluate(() => [...document.querySelectorAll('#details button.ghost, #details .field button.link')].map(b => ({ t: b.textContent, h: b.getBoundingClientRect().height })))
       await shot11(p, 'L6-1440-details')
       check('R11 L6 1440 the queue selected: Rename, Epic and Blocks links are 24 px tall or more', sizes.length >= 3 && sizes.every(s => s.h >= 24 - 0.01), sizes.map(s => `${s.t} ${s.h.toFixed(1)}`).join(' | '))
@@ -5893,8 +5893,8 @@ const saysShare = (id, foot) => {
       for (const i of b.items) for (const o of i.blockedBy ?? []) { tied.add(i.id); tied.add(o) }
       for (const t of tied) {
         const i = by.get(t); if (!i) continue
-        places12.push(`?in=i:${t}`, `?in=i:${t}&at=i:${t}`, `?in=h:${id}:${i.horizon}`, `?in=p:${id}`)
-        if (i.parentId) places12.push(`?in=i:${i.parentId}`)
+        places12.push(`?in=i:${id}:${t}`, `?in=i:${id}:${t}&at=i:${id}:${t}`, `?in=h:${id}:${i.horizon}`, `?in=p:${id}`)
+        if (i.parentId) places12.push(`?in=i:${id}:${i.parentId}`)
       }
     }
     const landings12 = [...new Set(places12)], rows12 = []
@@ -5910,7 +5910,7 @@ const saysShare = (id, foot) => {
     // L1 on desktop: the selected queue's chips keep 8 px off its ring at 1440 and 1920 (they touched its outer glow).
     for (const [name, vp] of [['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }]]) {
       const p = await ctx12(vp)
-      await go12(p, '?in=i:sync-queue&at=i:sync-queue')
+      await go12(p, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
       const v = await p.evaluate(measure12)
       await shot12(p, `L1-${name}-queue`)
       check(`R12 L1 ${name} the queue selected: its chips keep 8 px off its ring`, v.length >= 1 && v.every(r => !r.ring), v.map(r => `${r.text} ${r.pill}${r.ring ? ' ON THE RING' : ''}`).join(' | '))
@@ -5921,12 +5921,12 @@ const saysShare = (id, foot) => {
     // edge beside it (a grey line stepped down out of the map; lit, a yellow hook).
     {
       const p = await ctx12({ width: 320, height: 568 }, { touch: true, dpr: 2 })
-      for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-queue']) {
+      for (const q of ['?in=i:harbor:e-sync', '?in=i:harbor:e-sync&at=i:harbor:sync-queue']) {
         await go12(p, q)
         const v = await p.evaluate(() => { const s = window.__zbChips().find(c => c.stub); return { stub: s && { text: s.text, near: s.near, exit: s.exit, path: s.path }, edges: window.__zbEdges() } })
         const ends = v.stub ? v.edges.flatMap(e => (e.drawn ?? [null]).map(sp => sp == null ? 'not reported' : [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].some(([x, y]) => Math.hypot(x - v.stub.exit[0], y - v.stub.exit[1]) < 1) && `${e.s}->${e.t}`).filter(Boolean)) : []
         await shot12(p, `L2-320-${q}`)
-        check(`R12 L2 phone 320 ${q}: Persist says "+1 link" with no line to the map's edge and no leader`, !!v.stub && v.stub.near === 'i:sync-queue' && !v.stub.path && ends.length === 0, `${JSON.stringify(v.stub)}; drawn lines out: ${ends.join(', ')}`)
+        check(`R12 L2 phone 320 ${q}: Persist says "+1 link" with no line to the map's edge and no leader`, !!v.stub && v.stub.near === 'i:harbor:sync-queue' && !v.stub.path && ends.length === 0, `${JSON.stringify(v.stub)}; drawn lines out: ${ends.join(', ')}`)
       }
       await p.context().close()
     }
@@ -5934,7 +5934,7 @@ const saysShare = (id, foot) => {
     // L3: a stub's first tap shows the link in Details on the card that really leaves it, its heading in view; the second
     // tap goes on. 200% Payments Q3: the folded "Refunds without tickets" -> "Design fraud rules" blocks "Automate refund
     // flow" (it flew straight to Q4); 320 sync epic: "Blocks" was 47 px up under the tab row.
-    for (const [name, vp, opt, q, src, far] of [['200%', { width: 720, height: 450 }, { dpr: 2 }, '?in=i:it-paym-e4', 'i:it-paym-4-1', 'i:it-paym-3-5'], ['320', { width: 320, height: 568 }, { touch: true, dpr: 2 }, '?in=i:e-sync', 'i:sync-queue', 'i:sync-merge']]) {
+    for (const [name, vp, opt, q, src, far] of [['200%', { width: 720, height: 450 }, { dpr: 2 }, '?in=i:atlas-payments:it-paym-e4', 'i:atlas-payments:it-paym-4-1', 'i:atlas-payments:it-paym-3-5'], ['320', { width: 320, height: 568 }, { touch: true, dpr: 2 }, '?in=i:harbor:e-sync', 'i:harbor:sync-queue', 'i:harbor:sync-merge']]) {
       const p = await ctx12(vp, opt)
       await go12(p, q)
       const stub = (await p.evaluate(measure12)).find(r => r.stub)
@@ -6018,8 +6018,8 @@ const saysShare = (id, foot) => {
     // 320 before), keeps the epic's count whole in its band ("0 of 3 done · 1 elsewhere" was gone at 320) and every item's
     // foot ("2 quotes", "blocked by 1"); a side item beside it shows its open face, never a large box with one small line.
     for (const [[vp, opt, name], q, items] of [
-      [phone390, '?in=i:e-sync', ['i:sync-queue', 'i:sync-retry']], [phone320, '?in=i:e-sync', ['i:sync-queue', 'i:sync-retry']],
-      [phone390, '?in=i:e-search', ['i:search-prefix', 'i:search-recent', 'i:search-highlight']], [phone320, '?in=i:e-search', ['i:search-prefix', 'i:search-recent']],
+      [phone390, '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']], [phone320, '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']],
+      [phone390, '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent', 'i:harbor:search-highlight']], [phone320, '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent']],
     ]) {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), epic = q.slice(4), bad = []
@@ -6029,7 +6029,7 @@ const saysShare = (id, foot) => {
         const foot = c?.feet.map(f => f.text.replace(/^·\s+/, '')).join(' · ') ?? ''
         // A card the map's foot cuts (320's second, one across) has its foot below it.
         if (c?.whole && !/\d+ quotes?|blocked by \d+/.test(foot)) bad.push(`${id} without its foot`)
-        if (id === 'i:sync-retry' && c?.whole && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
+        if (id === 'i:harbor:sync-retry' && c?.whole && !c.feet.some(f => f.text === 'blocked by 1')) bad.push('Retry without "blocked by 1"')
       }
       const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
       if (!count || !/^0 of 3 done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(count.text.replace(/\n/g, ' · '))) bad.push(`band count "${count?.text}"`)
@@ -6086,7 +6086,7 @@ const saysShare = (id, foot) => {
     // count (1440 Payments This week: three 130 px items named at 12.4 px, feet at 10.1), in the place's column and beside it.
     for (const [[vp, opt, name], q] of [[d1440, '?in=h:atlas-payments:week'], [d1920, '?in=h:atlas-payments:week']]) {
       const p = await open10(vp, q, opt)
-      const v = await faces10(p), epic = v.cards.find(c => c.id === 'i:it-paym-e1@week'), bad = []
+      const v = await faces10(p), epic = v.cards.find(c => c.id === 'i:atlas-payments:it-paym-e1@week'), bad = []
       // (Open at 1920, its items named at 14 px or more: checked below.)
       if (epic && (!epic.title || !epic.bar || !saysShare(epic.id, epic.feet.map(f => f.text.replace(/\n/g, ' · ')).join(' ')))) bad.push(`the week's epic ${epic ? one10(epic) : 'open'} without its name, bar and count`)
       const whole = new Set(v.cards.filter(c => c.whole).map(c => c.id)), small = v.words.filter(w => w.role === 'title' && w.px < 14 - 0.05 && whole.has(w.id))
@@ -6173,10 +6173,10 @@ const saysShare = (id, foot) => {
     // Its epic's landing opens it, its items named, and the items beside it end close under their last line (390: 168 px
     // slabs with 88 px empty under a name and a line).
     {
-      const p = await open11(p390[0], '?in=i:e-sync', p390[1])
-      const v = await faces11(p), items = v.cards.filter(c => c.parent === 'i:e-sync' && c.title)
+      const p = await open11(p390[0], '?in=i:harbor:e-sync', p390[1])
+      const v = await faces11(p), items = v.cards.filter(c => c.parent === 'i:harbor:e-sync' && c.title)
       const beside = v.cards.filter(c => c.whole && c.otitle && c.parent === 'h:harbor:week'), slack = beside.map(c => c.box[1] + c.box[3] - c.low)
-      check('R11 F1 phone 390 ?in=i:e-sync: the epic\'s landing opens it, the items beside it ending within 36 px under their last line', v.here.at(-1) === 'i:e-sync' && items.length >= 2 && beside.length >= 1 && slack.every(s => s <= 36),
+      check('R11 F1 phone 390 ?in=i:e-sync: the epic\'s landing opens it, the items beside it ending within 36 px under their last line', v.here.at(-1) === 'i:harbor:e-sync' && items.length >= 2 && beside.length >= 1 && slack.every(s => s <= 36),
         `${v.here.join('>')}; ${items.length} items; ${beside.map((c, k) => `${c.id} ${Math.round(c.box[3])} px tall, ${Math.round(slack[k])} px under its words`).join(' | ')}`)
       await shot11(p, 'F1-390-epic')
       await p.context().close()
@@ -6194,7 +6194,7 @@ const saysShare = (id, foot) => {
 
     // F2: on a map under 500 px every word of a card named at 14 px or more reads at 12 px or more: its feet (390 epic landing
     // 10.1 under 16.2 px names), its summary (10.6), its quotes, citations and "Read ›" (390 week: 11.9 and 10.7).
-    for (const [[vp, opt, name], q] of [[p390, '?in=i:e-sync'], [p390, '?in=h:harbor:week'], [p320, '?in=h:harbor:week'], [p320, '?in=i:sync-queue'], [z200, '?in=i:e-sync']]) {
+    for (const [[vp, opt, name], q] of [[p390, '?in=i:harbor:e-sync'], [p390, '?in=h:harbor:week'], [p320, '?in=h:harbor:week'], [p320, '?in=i:harbor:sync-queue'], [z200, '?in=i:harbor:e-sync']]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), named = v.cards.filter(c => (c.title ?? c.otitle)?.px >= 14), bad = []
       for (const c of named) for (const w of c.own) if (w.role !== 'title' && w.role !== 'otitle' && w.px < 12 - 0.05) bad.push(`${c.id} ${w.role} "${w.text.slice(0, 24)}"@${w.px.toFixed(1)}`)
@@ -6220,7 +6220,7 @@ const saysShare = (id, foot) => {
     // F4: every card showing 40 x 24 px or more is named (its name, open name or a pinned label), unless it fades as more
     // beyond the map's foot: 1440 This month's Move Export showed 253 x 174 px with no name, its name under the minimap; 1920
     // Sync's landing a 1377 x 142 px strip.
-    for (const [[vp, opt, name], q] of [[d1440, '?in=h:harbor:month'], [d1920, '?in=i:e-sync']]) {
+    for (const [[vp, opt, name], q] of [[d1440, '?in=h:harbor:month'], [d1920, '?in=i:harbor:e-sync']]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), blank = v.cards.filter(c => c.seen[2] >= 40 && c.seen[3] >= 24 && !c.peek && !c.title && !c.otitle && !c.sticky)
       check(`R11 F4 ${name} ${q}: every card showing 40 x 24 px or more is named`, blank.length === 0, blank.slice(0, 4).map(c => `${one11(c)} shows ${c.seen.slice(2).map(Math.round).join('x')}`).join(' | '))
@@ -6307,21 +6307,21 @@ const saysShare = (id, foot) => {
     // on Harbor with the product at x = -1122); from the product (200%) it stays the product's link frame, the card revealed,
     // never panned so stage shows past the product's edge (product at x = -92 with void to its right, a blank card).
     {
-      const p = await open11('d1440', '?in=h:harbor:month&at=i:tablet-crash')
+      const p = await open11('d1440', '?in=h:harbor:month&at=i:harbor:tablet-crash')
       await change11(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
-      const v = await look11(p, ['i:tablet-crash']), l = await link11('d1440', 'in=d:harbor&at=i:tablet-crash', 'i:tablet-crash')
-      check('R11 K1 1440: Mark done from This month rests on Done framed as its link frames it, the card selected', v.here === 'd:harbor' && v.sel === 'i:tablet-crash' && near11(v.r['i:tablet-crash'], l.r['i:tablet-crash']) && v.url === '?in=d:harbor&at=i:tablet-crash', `${say11(v)} url ${v.url}; link ${say11(l)}`)
+      const v = await look11(p, ['i:harbor:tablet-crash']), l = await link11('d1440', 'in=d:harbor&at=i:harbor:tablet-crash', 'i:harbor:tablet-crash')
+      check('R11 K1 1440: Mark done from This month rests on Done framed as its link frames it, the card selected', v.here === 'd:harbor' && v.sel === 'i:harbor:tablet-crash' && near11(v.r['i:harbor:tablet-crash'], l.r['i:harbor:tablet-crash']) && v.url === '?in=d:harbor&at=i:harbor:tablet-crash', `${say11(v)} url ${v.url}; link ${say11(l)}`)
       await shot11(p, 'K1-1440-marked-done')
       await press11(p, 'Control+z')
       await p.context().close()
     }
     {
-      const p = await open11('z200', '?in=p:harbor&at=i:tablet-crash')
+      const p = await open11('z200', '?in=p:harbor&at=i:harbor:tablet-crash')
       await change11(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
       // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
       await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after11(p)
-      const v = await look11(p, ['p:harbor', 'i:tablet-crash']), l = await link11('z200', 'in=p:harbor&at=i:tablet-crash', 'p:harbor'), pr = v.r['p:harbor']
-      check('R11 K1 200%: Mark done from the product rests on the product\'s link frame, the card revealed, no stage past its edges', v.here === 'p:harbor' && v.sel === 'i:tablet-crash' && near11(pr, l.r['p:harbor']) && pr[0] + pr[2] >= v.W - 14.5 && pr[1] + pr[3] >= v.H - 0.5, `${say11(v)}; link ${JSON.stringify(l.r['p:harbor'])} on ${v.W}x${v.H}`)
+      const v = await look11(p, ['p:harbor', 'i:harbor:tablet-crash']), l = await link11('z200', 'in=p:harbor&at=i:harbor:tablet-crash', 'p:harbor'), pr = v.r['p:harbor']
+      check('R11 K1 200%: Mark done from the product rests on the product\'s link frame, the card revealed, no stage past its edges', v.here === 'p:harbor' && v.sel === 'i:harbor:tablet-crash' && near11(pr, l.r['p:harbor']) && pr[0] + pr[2] >= v.W - 14.5 && pr[1] + pr[3] >= v.H - 0.5, `${say11(v)}; link ${JSON.stringify(l.r['p:harbor'])} on ${v.W}x${v.H}`)
       await shot11(p, 'K1-200-marked-done')
       await press11(p, 'Control+z')
       await p.context().close()
@@ -6329,7 +6329,7 @@ const saysShare = (id, foot) => {
     // 390, the sheet open: Mark done in This month, then from the product with the sheet on Changes, Ctrl+Z and Redo each
     // rest on a landing across the map (they panned the product to [-56..290], void to 390, a blank card).
     {
-      const p = await open11('p390', '?in=h:harbor:month&at=i:tablet-crash')
+      const p = await open11('p390', '?in=h:harbor:month&at=i:harbor:tablet-crash')
       await sheet11(p)
       await change11(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
       await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
@@ -6338,7 +6338,7 @@ const saysShare = (id, foot) => {
       for (const [k, want] of [['Control+z', 'h:harbor:month'], ['Control+Shift+z', 'd:harbor'], ['Control+z', 'h:harbor:month']]) {
         await press11(p, k)
         const v = await look11(p, ['p:harbor', want]), pr = v.r['p:harbor'], c = v.r[want]
-        if (v.here !== want || v.sel !== 'i:tablet-crash' || pr[0] > 0.5 || pr[0] + pr[2] < v.W - 0.5 || c[0] < -0.5 || c[0] + c[2] > v.W + 0.5) bad.push(`${k}: ${say11(v)}`)
+        if (v.here !== want || v.sel !== 'i:harbor:tablet-crash' || pr[0] > 0.5 || pr[0] + pr[2] < v.W - 0.5 || c[0] < -0.5 || c[0] + c[2] > v.W + 0.5) bad.push(`${k}: ${say11(v)}`)
       }
       check('R11 K1 390, sheet on Changes: Undo, Redo, Undo rest on This month, Done, This month across the map', bad.length === 0, bad.join(' | '))
       await shot11(p, 'K1-390-undo-redo-undo')
@@ -6348,32 +6348,32 @@ const saysShare = (id, foot) => {
     // K2: a change keeps where it was made through every Undo and Redo, and after a reload (390 from the epic: Undo 3.832 on
     // the epic, Redo, Undo 9.564 on the item; 200%: 4.559 then 11.498; Undo after moving to the product rested on Harbor).
     for (const size of ['p390', 'z200']) {
-      const p = await open11(size, '?in=i:e-sync&at=i:sync-queue')
+      const p = await open11(size, '?in=i:harbor:e-sync&at=i:harbor:sync-queue')
       if (size === 'p390') await sheet11(p)
       await change11(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
       await press11(p, 'Control+z')
-      const first = await look11(p, ['i:e-sync'])
+      const first = await look11(p, ['i:harbor:e-sync'])
       await press11(p, 'Control+Shift+z', 'Control+z')
-      const again = await look11(p, ['i:e-sync'])
-      check(`R11 K2 ${size}: Undo, Redo, Undo of Mark done from the epic all rest on the epic at one zoom`, first.here === 'i:e-sync' && again.here === 'i:e-sync' && again.sel === 'i:sync-queue' && Math.abs(Math.log(again.z / first.z)) < 0.005 && near11(again.r['i:e-sync'], first.r['i:e-sync']), `first ${say11(first)}; again ${say11(again)}`)
+      const again = await look11(p, ['i:harbor:e-sync'])
+      check(`R11 K2 ${size}: Undo, Redo, Undo of Mark done from the epic all rest on the epic at one zoom`, first.here === 'i:harbor:e-sync' && again.here === 'i:harbor:e-sync' && again.sel === 'i:harbor:sync-queue' && Math.abs(Math.log(again.z / first.z)) < 0.005 && near11(again.r['i:harbor:e-sync'], first.r['i:harbor:e-sync']), `first ${say11(first)}; again ${say11(again)}`)
       // Redo, then reload elsewhere and undo it from the log: back on the epic where it was made.
       await press11(p, 'Control+Shift+z')
       await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
       if (size === 'p390') await sheet11(p)
       await p.getByRole('tab', { name: 'Changes' }).click(); await rest11(p)
       await change11(p, () => p.locator('#log li[data-product="harbor"] [data-act="undo"]').first().click())
-      const log = await look11(p, ['i:e-sync'])
-      check(`R11 K2 ${size}: after a reload, Undo from the log rests on the epic it was made from`, log.here === 'i:e-sync' && log.sel === 'i:sync-queue' && Math.abs(Math.log(log.z / first.z)) < 0.005, `${say11(log)}; first undo ${say11(first)}`)
+      const log = await look11(p, ['i:harbor:e-sync'])
+      check(`R11 K2 ${size}: after a reload, Undo from the log rests on the epic it was made from`, log.here === 'i:harbor:e-sync' && log.sel === 'i:harbor:sync-queue' && Math.abs(Math.log(log.z / first.z)) < 0.005, `${say11(log)}; first undo ${say11(first)}`)
       await shot11(p, `K2-${size}-log-undo-after-reload`)
       await p.context().close()
     }
     {
-      const p = await open11('d1440', '?in=h:harbor:month&at=i:tablet-crash')
+      const p = await open11('d1440', '?in=h:harbor:month&at=i:harbor:tablet-crash')
       await change11(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
       await p.goto(`${BASE}/?in=p:harbor`); await p.waitForFunction(() => window.__zb?.ready()); await rest11(p)
       await press11(p, 'Control+z')
-      const v = await look11(p, ['i:tablet-crash']), l = await link11('d1440', 'in=h:harbor:month&at=i:tablet-crash', 'i:tablet-crash')
-      check('R11 K2 1440: Undo after moving to the product rests on This month, where Mark done was made, as its link frames it', v.here === 'h:harbor:month' && v.sel === 'i:tablet-crash' && near11(v.r['i:tablet-crash'], l.r['i:tablet-crash']), `${say11(v)}; link ${say11(l)}`)
+      const v = await look11(p, ['i:harbor:tablet-crash']), l = await link11('d1440', 'in=h:harbor:month&at=i:harbor:tablet-crash', 'i:harbor:tablet-crash')
+      check('R11 K2 1440: Undo after moving to the product rests on This month, where Mark done was made, as its link frames it', v.here === 'h:harbor:month' && v.sel === 'i:harbor:tablet-crash' && near11(v.r['i:harbor:tablet-crash'], l.r['i:harbor:tablet-crash']), `${say11(v)}; link ${say11(l)}`)
       await p.context().close()
     }
 
@@ -6428,7 +6428,7 @@ const saysShare = (id, foot) => {
     }
 
     // K6: + goes into the card under the pointer (200% with nothing selected went to This month and to "Retry sends").
-    for (const [q, over] of [['p:harbor', 'h:harbor:week'], ['i:e-sync', 'i:sync-queue']]) {
+    for (const [q, over] of [['p:harbor', 'h:harbor:week'], ['i:harbor:e-sync', 'i:harbor:sync-queue']]) {
       const p = await open11('z200', `?in=${q}`)
       const [x, y] = await at11(p, over, 0.4)
       await p.mouse.move(x, y); await p.locator('#canvas').focus(); await p.keyboard.press('+'); await after11(p)
@@ -6457,7 +6457,7 @@ const saysShare = (id, foot) => {
     // frame (it rested at 3.534, the item overflowing).
     {
       const bad = []
-      for (const [q, over, k, want] of [['p:harbor', 'h:harbor:week', 2, 'h:harbor:week'], ['i:e-sync', 'i:e-sync', 0.5, 'h:harbor:week'], ['i:sync-queue', 'i:sync-queue', 1.6, 'i:sync-queue']]) {
+      for (const [q, over, k, want] of [['p:harbor', 'h:harbor:week', 2, 'h:harbor:week'], ['i:harbor:e-sync', 'i:harbor:e-sync', 0.5, 'h:harbor:week'], ['i:harbor:sync-queue', 'i:harbor:sync-queue', 1.6, 'i:harbor:sync-queue']]) {
         const p = await open11('p320', `?in=${q}`)
         const [x, y] = await at11(p, over)
         await pinch11(p, x, y, 80, 80 * k)
@@ -6474,7 +6474,7 @@ const saysShare = (id, foot) => {
     {
       const groom = to => api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r11-camera', reason: `Moved Export to ${to}`, ops: [{ op: 'item.update', id: 'export-menu', before: { horizon: to === 'month' ? 'week' : 'month' }, after: { horizon: to } }] }) })
       const bad = []
-      for (const [size, id] of [['d1440', 'i:export-menu'], ['p390', 'i:export-menu'], ['z200', 'i:export-menu']]) {
+      for (const [size, id] of [['d1440', 'i:harbor:export-menu'], ['p390', 'i:harbor:export-menu'], ['z200', 'i:harbor:export-menu']]) {
         const p = await open11(size, `?in=${id}`)
         await groom('month'); await after11(p)
         // Measured once the groomer's notice has gone: while it shows, an item open on a phone stops above it (round
@@ -6558,7 +6558,7 @@ const saysShare = (id, foot) => {
     {
       const p = await ctx12(...sizes12[1920])
       await go12(p, '?in=h:harbor:month')
-      const v = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:e-search').map(t => ({ role: t.role, text: t.text })))
+      const v = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:harbor:e-search').map(t => ({ role: t.role, text: t.text })))
       const summary = v.find(t => t.role === 'summary')
       check('R12 F4 1920 ?in=h:harbor:month: the closed epic "Search that finds things" says its summary whole under its name', !!summary && !summary.text.includes('…'), JSON.stringify(v))
       await p.screenshot({ path: `${SHOTS}/R12F-F4-1920-week.png` })
@@ -6609,7 +6609,7 @@ const saysShare = (id, foot) => {
     // P1: a move by the Horizon select says where the card went with an Undo (it said nothing), and Ctrl+Z with focus still
     // on the select undoes it (it counted the select as typing); a rename says its new name with an Undo that restores it.
     {
-      const p = await open12('d1440', '?in=h:harbor:week&at=i:export-menu')
+      const p = await open12('d1440', '?in=h:harbor:week&at=i:harbor:export-menu')
       await change12(p, () => inDetails(p, 'select[data-act="move"]', c => c.selectOption('month')))
       const moved = await note12(p), focus = await p.evaluate(() => document.activeElement?.tagName)
       check('R12 P1 1440: a move by the Horizon select says \'Moved "…" to This month · Undo\'', moved?.text === 'Moved "Move Export into the note menu" to This month' && moved.whole && moved.button === 'Undo', JSON.stringify(moved))
@@ -6645,19 +6645,19 @@ const saysShare = (id, foot) => {
     // the sheet); moved to This month and the sheet closed, the view is the link's frame (column top -474 where the link has 16).
     for (const size of ['p390', 'p320']) {
       const p = await open12(size, '?in=h:harbor:week')
-      const r0 = (await look12(p, ['i:export-menu'])).r['i:export-menu'], box = await p.locator('#canvas').boundingBox()
+      const r0 = (await look12(p, ['i:harbor:export-menu'])).r['i:harbor:export-menu'], box = await p.locator('#canvas').boundingBox()
       await p.touchscreen.tap(box.x + r0[0] + r0[2] / 2, box.y + r0[1] + r0[3] * 0.3); await rest12(p)
       await p.locator('#sheet-grip').click(); await after12(p)
-      const open = await look12(p, ['i:export-menu']), c = open.r['i:export-menu']
-      check(`R12 P2 ${size}: the sheet opening brings the selected card into the map's strip above it`, open.sel === 'i:export-menu' && c[1] >= -0.5 && c[1] + c[3] <= open.H + 0.5, `${say12(open)} in ${open.W}x${open.H}`)
+      const open = await look12(p, ['i:harbor:export-menu']), c = open.r['i:harbor:export-menu']
+      check(`R12 P2 ${size}: the sheet opening brings the selected card into the map's strip above it`, open.sel === 'i:harbor:export-menu' && c[1] >= -0.5 && c[1] + c[3] <= open.H + 0.5, `${say12(open)} in ${open.W}x${open.H}`)
       await shot12(p, `P2-${size}-sheet-open`)
       await change12(p, () => inDetails(p, 'select[data-act="move"]', c => c.selectOption('month')))
       await p.locator('#sheet-grip').click(); await after12(p)
       // Measured once its Undo notice has gone: while it shows, the view makes its room (round twenty-three N3).
       await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {}); await after12(p)
-      const closed = await look12(p, ['i:export-menu', 'h:harbor:month'])
-      const q = await open12(size, '?in=h:harbor:month&at=i:export-menu'), link = await look12(q, ['i:export-menu', 'h:harbor:month']); await q.context().close()
-      check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:export-menu' && near12(closed.r['i:export-menu'], link.r['i:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
+      const closed = await look12(p, ['i:harbor:export-menu', 'h:harbor:month'])
+      const q = await open12(size, '?in=h:harbor:month&at=i:harbor:export-menu'), link = await look12(q, ['i:harbor:export-menu', 'h:harbor:month']); await q.context().close()
+      check(`R12 P2 ${size}: moved to This month and the sheet closed, the view is the link's frame`, closed.url === '?in=h:harbor:month&at=i:harbor:export-menu' && near12(closed.r['i:harbor:export-menu'], link.r['i:harbor:export-menu']) && near12(closed.r['h:harbor:month'], link.r['h:harbor:month']) && Math.abs(closed.z / link.z - 1) < 0.002, `${say12(closed)}; link ${say12(link)}`)
       await shot12(p, `P2-${size}-moved-closed`)
       await change12(p, () => p.keyboard.press('Control+z'))
       await p.context().close()
@@ -6665,7 +6665,7 @@ const saysShare = (id, foot) => {
     // P2: 320, Details scrolled, Mark done: the notice docks under the tabs opaque, Details at its top under it (the pills
     // showed through a translucent notice over Details scrolled 27 px).
     {
-      const p = await open12('p320', '?in=h:harbor:week&at=i:dark-flash')
+      const p = await open12('p320', '?in=h:harbor:week&at=i:harbor:dark-flash')
       await p.locator('#sheet-grip').click(); await rest12(p)
       await p.evaluate(() => { document.getElementById('panel-details').scrollTop = 27 })
       await change12(p, () => inDetails(p, '[data-act="done"]', c => c.click()))
@@ -6693,10 +6693,10 @@ const saysShare = (id, foot) => {
       const p = await open12('d1440', '?in=h:harbor:week')
       const a = await look12(p, ['h:harbor:week'])
       await groom12('export-menu', 'week', 'month')
-      await p.waitForFunction(() => window.__zb.lit().includes('i:export-menu'), null, { timeout: 4000 }).catch(() => {})
+      await p.waitForFunction(() => window.__zb.lit().includes('i:harbor:export-menu'), null, { timeout: 4000 }).catch(() => {})
       const lit = await p.evaluate(() => window.__zb.lit()); await after12(p)
       const b = await look12(p, ['h:harbor:week']), wa = a.r['h:harbor:week'], wb = b.r['h:harbor:week']
-      check('R12 P4 1440: a groomer moving a card out of This week keeps the view, This week where it stood, the change glowing', b.here === 'h:harbor:week' && Math.abs(Math.log(b.z / a.z)) < 1e-3 && near12(wa.slice(0, 3), wb.slice(0, 3)) && lit.includes('i:export-menu'), `${say12(a)} -> ${say12(b)}; lit ${lit.join(',')}`)
+      check('R12 P4 1440: a groomer moving a card out of This week keeps the view, This week where it stood, the change glowing', b.here === 'h:harbor:week' && Math.abs(Math.log(b.z / a.z)) < 1e-3 && near12(wa.slice(0, 3), wb.slice(0, 3)) && lit.includes('i:harbor:export-menu'), `${say12(a)} -> ${say12(b)}; lit ${lit.join(',')}`)
       await shot12(p, 'P4-1440-groomer-kept')
       await groom12('export-menu', 'month', 'week'); await after12(p)
       await p.context().close()
@@ -6721,7 +6721,7 @@ const saysShare = (id, foot) => {
 
     // Redo of a Drop made on the item's own landing rests where the Drop did, on its column (it fell back to the portfolio).
     {
-      const p = await open12('d1440', '?in=i:shortcuts')
+      const p = await open12('d1440', '?in=i:harbor:shortcuts')
       await change12(p, () => inDetails(p, '[data-act="drop"]', c => c.click()))
       const dropped = await look12(p)
       await change12(p, () => p.keyboard.press('Control+z'))
@@ -6770,7 +6770,7 @@ const saysShare = (id, foot) => {
     // the far card's button focused: 390, 320, 200% Payments Q3 (the row said only "Automate refund flow", "Design fraud
     // rules" 242 px up out of sight). (390's Q3 has room for the link's whole chip now, and 200% shows Q3 beside Q4, an arrow
     // between them, so 200%'s stub is the one on the open Q4 epic.)
-    for (const [size, q, src, sentence] of [['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=i:it-paym-e4', 'i:it-paym-4-1', 'Automate refund flow is blocked by Design fraud rules']]) {
+    for (const [size, q, src, sentence] of [['320', '?in=h:atlas-payments:2027-Q3', 'i:atlas-payments:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=i:atlas-payments:it-paym-e4', 'i:atlas-payments:it-paym-4-1', 'Automate refund flow is blocked by Design fraud rules']]) {
       const p = await open13(size, q)
       const s = await stub13(p, src)
       if (s) await tap13(p, s)
@@ -6784,14 +6784,14 @@ const saysShare = (id, foot) => {
     // goes to the link the first lit (it lit the other link instead); the lit row's name sits in the middle of its target
     // (it was pinned to the top over a blank strip).
     {
-      const p = await open13('320', '?in=i:e-sync')
-      const s1 = await stub13(p, 'i:sync-queue')
+      const p = await open13('320', '?in=i:harbor:e-sync')
+      const s1 = await stub13(p, 'i:harbor:sync-queue')
       if (s1) await tap13(p, s1)
-      const lit = await lit13(p), s2 = await stub13(p, 'i:sync-queue')
+      const lit = await lit13(p), s2 = await stub13(p, 'i:harbor:sync-queue')
       await shot13(p, 'L2-320-first-tap')
       if (s2) await tap13(p, s2)
       const next = await p.evaluate(() => window.__zb.selected())
-      check(`R13 L2 320 ?in=i:e-sync: the second tap on the queue's stub ("${s1?.text}" then "${s2?.text}") goes to the link the first lit`, !!s1 && !!s2 && lit.node === 'i:sync-merge' && next === 'i:sync-merge', `lit ${lit.node}, then ${next}`)
+      check(`R13 L2 320 ?in=i:e-sync: the second tap on the queue's stub ("${s1?.text}" then "${s2?.text}") goes to the link the first lit`, !!s1 && !!s2 && lit.node === 'i:harbor:sync-merge' && next === 'i:harbor:sync-merge', `lit ${lit.node}, then ${next}`)
       check('R13 L5 320: the lit relation is one box of one tone, its row\'s edge the focus ring with no outline inside it, the name in the middle of its 44 px target', lit.row != null && lit.focus && lit.outline === 'none' && lit.box !== 'none' && Math.abs(lit.wordsTop - lit.wordsBottom) <= 1, `button outline ${lit.outline}, row box ${lit.box}; words ${lit.wordsTop} px from its top, ${lit.wordsBottom} from its foot`)
       await p.context().close()
     }
@@ -6805,7 +6805,7 @@ const saysShare = (id, foot) => {
       return window.__zbEdges().flatMap(e => e.drawn.flatMap(sp => [[sp[0], sp[1]], [sp[sp.length - 2], sp[sp.length - 1]]].filter(([x, y]) => !near(x, y, window.__zb.cardRect(e.s), 3) && !near(x, y, window.__zb.cardRect(e.t), 3) && !chips.some(c => near(x, y, [c.x, c.y, c.w, c.h], 3))).map(([x, y]) => `${e.s}->${e.t} ends at ${Math.round(x)},${Math.round(y)}`)))
     }
     const loose13 = []
-    for (const [size, q] of [['320', '?in=h:atlas-payments:2027-Q3'], ['390', '?in=h:harbor:week'], ['390', '?in=h:harbor:month'], ['320', '?in=h:harbor:week'], ['320', '?in=h:harbor:month'], ['200%', '?in=h:harbor:week'], ['200%', '?in=h:harbor:month'], ['390', '?in=i:e-remind'], ['390', '?in=i:e-sync'], ['320', '?in=i:e-sync&at=i:sync-queue'], ['390', '?in=h:atlas-payments:2027-Q3']]) {
+    for (const [size, q] of [['320', '?in=h:atlas-payments:2027-Q3'], ['390', '?in=h:harbor:week'], ['390', '?in=h:harbor:month'], ['320', '?in=h:harbor:week'], ['320', '?in=h:harbor:month'], ['200%', '?in=h:harbor:week'], ['200%', '?in=h:harbor:month'], ['390', '?in=i:ledgerly:e-remind'], ['390', '?in=i:harbor:e-sync'], ['320', '?in=i:harbor:e-sync&at=i:harbor:sync-queue'], ['390', '?in=h:atlas-payments:2027-Q3']]) {
       const p = await open13(size, q)
       for (const l of await p.evaluate(ends13)) loose13.push(`${size} ${q}: ${l}`)
       await shot13(p, `L3-${size}-${q}`)
@@ -6813,9 +6813,9 @@ const saysShare = (id, foot) => {
     }
     check('R13 L3 11 narrow landings: every line drawn ends at a card or a chip', loose13.length === 0, loose13.slice(0, 6).join(' | '))
     {
-      const p = await open13('390', '?in=i:e-remind')
-      const named = await p.evaluate(() => window.__zbChips().filter(c => c.id === 'i:tpl').map(c => c.near).sort())
-      check('R13 L3 390 ?in=i:e-remind: both links to Email templates, the epic\'s and its item\'s, are named on the map', named.join(',') === 'i:e-remind,i:remind-send', named.join(','))
+      const p = await open13('390', '?in=i:ledgerly:e-remind')
+      const named = await p.evaluate(() => window.__zbChips().filter(c => c.id === 'i:ledgerly:tpl').map(c => c.near).sort())
+      check('R13 L3 390 ?in=i:e-remind: both links to Email templates, the epic\'s and its item\'s, are named on the map', named.join(',') === 'i:ledgerly:e-remind,i:ledgerly:remind-send', named.join(','))
       await p.context().close()
     }
 
@@ -6844,7 +6844,7 @@ const saysShare = (id, foot) => {
       })
     }
     const offRing13 = [], ticks13 = [], insets13 = []
-    for (const [size, q] of [['390', '?in=i:sync-queue&at=i:sync-queue'], ['320', '?in=i:sync-queue&at=i:sync-queue'], ['200%', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=i:e-sync&at=i:sync-queue'], ['200%', '?in=i:e-sync&at=i:sync-queue'], ['1440', '?in=i:sync-queue&at=i:sync-queue'], ['1920', '?in=i:sync-queue&at=i:sync-queue'], ['390', '?in=h:harbor:week'], ['320', '?in=i:e-sync'], ['390', '?in=i:e-remind'], ['200%', '?in=i:e-sync']]) {
+    for (const [size, q] of [['390', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['320', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['200%', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['390', '?in=i:harbor:e-sync&at=i:harbor:sync-queue'], ['200%', '?in=i:harbor:e-sync&at=i:harbor:sync-queue'], ['1440', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['1920', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['390', '?in=h:harbor:week'], ['320', '?in=i:harbor:e-sync'], ['390', '?in=i:ledgerly:e-remind'], ['200%', '?in=i:harbor:e-sync']]) {
       const p = await open13(size, q)
       for (const r of await p.evaluate(ring13)) {
         if (r.ring != null) offRing13.push({ at: `${size} ${q}`, ...r })
@@ -6853,7 +6853,7 @@ const saysShare = (id, foot) => {
       await shot13(p, `L4-${size}-${q}`)
       await p.context().close()
     }
-    for (const [size, q, src, says] of [['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'blocks: Automate refund'], ['200%', '?in=i:it-paym-e4', 'i:it-paym-4-1', 'waits on: Design fraud rules']]) {
+    for (const [size, q, src, says] of [['320', '?in=h:atlas-payments:2027-Q3', 'i:atlas-payments:it-paym-3-5', 'blocks: Automate refund'], ['200%', '?in=i:atlas-payments:it-paym-e4', 'i:atlas-payments:it-paym-4-1', 'waits on: Design fraud rules']]) {
       const p = await open13(size, q)
       const s = await stub13(p, src)
       if (s) await tap13(p, s)
@@ -6874,14 +6874,14 @@ const saysShare = (id, foot) => {
     // L6: 1440 and 1920 Sync epic, the queue selected: "blocks: Merge edits…" docks within 40 px of the queue, a short
     // tick to it (a line ran over the epic and down the map's edge to a chip 290 px away).
     for (const size of ['1440', '1920']) {
-      const p = await open13(size, '?in=i:e-sync&at=i:sync-queue')
+      const p = await open13(size, '?in=i:harbor:e-sync&at=i:harbor:sync-queue')
       const v = await p.evaluate(() => {
-        const c = window.__zbChips().find(k => k.id === 'i:sync-merge'), q = window.__zb.cardRect('i:sync-queue')
+        const c = window.__zbChips().find(k => k.id === 'i:harbor:sync-merge'), q = window.__zb.cardRect('i:harbor:sync-queue')
         if (!c) return null
-        return { gap: Math.round(Math.hypot(Math.max(0, q[0] - (c.x + c.w), c.x - (q[0] + q[2])), Math.max(0, q[1] - (c.y + c.h), c.y - (q[1] + q[3])))), path: !!c.path, tick: c.tick && Math.round(Math.hypot(c.tick[2] - c.tick[0], c.tick[3] - c.tick[1])), lines: window.__zbEdges().filter(e => e.s === 'i:sync-queue' && e.t !== 'i:sync-retry').map(e => e.drawn.length) }
+        return { gap: Math.round(Math.hypot(Math.max(0, q[0] - (c.x + c.w), c.x - (q[0] + q[2])), Math.max(0, q[1] - (c.y + c.h), c.y - (q[1] + q[3])))), path: !!c.path, tick: c.tick && Math.round(Math.hypot(c.tick[2] - c.tick[0], c.tick[3] - c.tick[1])), lines: window.__zbEdges().filter(e => e.s === 'i:harbor:sync-queue' && e.t !== 'i:harbor:sync-retry').map(e => e.drawn.length) }
       })
       await shot13(p, `L6-${size}`)
-      check(`R13 L6 ${size} ?in=i:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
+      check(`R13 L6 ${size} ?in=i:harbor:e-sync&at=i:sync-queue: "blocks: Merge edits…" docks within 40 px of the queue with a short tick, no line round the map`, !!v && v.gap <= 40 && !v.path && v.tick != null && v.tick <= 40 && v.lines.every(n => n === 0), JSON.stringify(v))
       await p.context().close()
     }
   })
@@ -6936,7 +6936,7 @@ const saysShare = (id, foot) => {
     // P1: five strong flicks or drags each way from every kind of landing leave cards and words on the stage (two upward
     // flicks on a phone's portfolio, or two drags from Harbor at 1440, left none), and the place named covers 15% of the
     // stage or more (Trailhead was named with 40 px of it showing).
-    for (const [size, q] of [['p390', ''], ['p390', '?in=i:export-menu'], ['p320', ''], ['p320', '?in=h:harbor:week'], ['z200', '?in=h:harbor:week'], ['d1440', ''], ['d1440', '?in=p:harbor'], ['d1920', '?in=i:sync-queue'], ['d1440', '?in=p:atlas-payments']]) {
+    for (const [size, q] of [['p390', ''], ['p390', '?in=i:harbor:export-menu'], ['p320', ''], ['p320', '?in=h:harbor:week'], ['z200', '?in=h:harbor:week'], ['d1440', ''], ['d1440', '?in=p:harbor'], ['d1920', '?in=i:harbor:sync-queue'], ['d1440', '?in=p:atlas-payments']]) {
       const p = await open13(size, q), [{ width: W, height: H }] = V13[size], bad = []
       for (const [dx, dy, way] of [[0, -1, 'up'], [0, 1, 'down'], [-1, 0, 'left'], [1, 0, 'right']]) {
         for (let k = 0; k < 5; k++) { await flick13(p, dx * W * 0.45, dy * H * 0.35); await p.waitForTimeout(80) }
@@ -7000,9 +7000,9 @@ const saysShare = (id, foot) => {
     }
     // P3: a change made elsewhere (the groomer, an undo by the API) that takes the selected card out of the place says so
     // wherever you are, the selection goes so the address is the view's, and Show goes to the card (an API undo left
-    // ?in=h:harbor:month&at=i:export-menu naming a card back in This week, and said nothing).
+    // ?in=h:harbor:month&at=i:harbor:export-menu naming a card back in This week, and said nothing).
     for (const size of ['d1440', 'p390']) {
-      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open13(size, '?in=h:harbor:week&at=i:harbor:export-menu')
       await post13([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'month' } }])
       const moved = await note13(p); await rest13(p)
       const a = await look13(p)
@@ -7011,7 +7011,7 @@ const saysShare = (id, foot) => {
       await undo13()
       const back = await note13(p); await rest13(p)
       const b = await look13(p)
-      check(`R13 P3 ${size}: the groomer moving the selected card out of the place says so, the address the view's, Show goes to it`, moved === 'Groomer moved "Move Export into the note menu" to This month' && a.sel === null && a.url === '?in=h:harbor:week' && shown.here === 'h:harbor:month' && shown.sel === 'i:export-menu', `"${moved}"; ${JSON.stringify(a)}; Show ${JSON.stringify(shown)}`)
+      check(`R13 P3 ${size}: the groomer moving the selected card out of the place says so, the address the view's, Show goes to it`, moved === 'Groomer moved "Move Export into the note menu" to This month' && a.sel === null && a.url === '?in=h:harbor:week' && shown.here === 'h:harbor:month' && shown.sel === 'i:harbor:export-menu', `"${moved}"; ${JSON.stringify(a)}; Show ${JSON.stringify(shown)}`)
       check(`R13 P3 ${size}: an undo by the API moving it back says "moved back to This week", the address the view's`, back === '"Move Export into the note menu" moved back to This week' && b.sel === null && b.here === 'h:harbor:month' && b.url === '?in=h:harbor:month', `"${back}"; ${JSON.stringify(b)}`)
       await shot13(p, `P3-${size}-api-undo`)
       await p.context().close()
@@ -7020,14 +7020,14 @@ const saysShare = (id, foot) => {
     // P2: 390, "Merge edits…" tapped at the map's foot on the Search epic's landing (its stub's tap selected it before the
     // timeline moved that card into view), then the grip: the sheet opening eases that card into the strip it leaves (it sat at y 587 under a 325 px map).
     {
-      const p = await open13('p390', '?in=i:e-search'), chip = await p.evaluate(() => window.__zb.cardRect('i:sync-merge'))
+      const p = await open13('p390', '?in=i:harbor:e-search'), chip = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-merge'))
       const box = await p.locator('#canvas').boundingBox()
       await p.touchscreen.tap(box.x + chip[0] + chip[2] / 2, box.y + chip[1] + 12); await rest13(p)
       await p.locator('#sheet-grip').tap()
       await p.waitForTimeout(600); await rest13(p)
       const v = await look13(p), r = v.sel ? await p.evaluate(id => window.__zb.cardRect(id), v.sel) : null, H = await p.evaluate(() => document.getElementById('stage').clientHeight)
       // (Round nineteen N1: the card selected lies outside the Search epic, in Sync's part in This month, which is then the place.)
-      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', v.sel === 'i:sync-merge' && !!r && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:e-sync@month', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
+      check('R13 P2 390: the sheet opening on a card selected at the map\'s foot eases it into the strip above the sheet', v.sel === 'i:harbor:sync-merge' && !!r && r[1] >= -0.5 && r[1] + r[3] <= H + 0.5 && v.here === 'i:harbor:e-sync@month', `${JSON.stringify(v)} ${JSON.stringify(r)} in ${H}`)
       await shot13(p, 'P2-390-stub-sheet')
       await p.context().close()
     }
@@ -7068,7 +7068,7 @@ const saysShare = (id, foot) => {
       return { text: w.textContent, names: names.map(t => ({ shown: t.textContent, full: t.dataset.full })), lines: Math.round(w.scrollHeight / line), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 }
     })
     for (const size of ['p320', 'p390', 'z200']) {
-      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
+      const p = await open13(size, '?in=h:harbor:week&at=i:harbor:export-menu'), was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title
       if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest13(p) }
       await details(p); await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(longName13)
       await p.keyboard.press('Enter'); await note13(p); await rest13(p)
@@ -7089,7 +7089,7 @@ const saysShare = (id, foot) => {
     // P5: after a move by the Horizon select focus is on the rebuilt select, in view (it fell to BODY at 1440 and 390; at
     // 390 the sheet scrolled it away); Undo and Redo taken in the notice keep focus on the notice's button.
     for (const size of ['d1440', 'p390']) {
-      const p = await open13(size, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open13(size, '?in=h:harbor:week&at=i:harbor:export-menu')
       if (size === 'p390') { await p.locator('#sheet-grip').click(); await rest13(p) }
       await inDetails(p, 'select[data-act="move"]', c => c.selectOption('month')); await note13(p); await rest13(p)
       await p.waitForFunction(() => document.activeElement?.dataset.act === 'move', null, { timeout: 3000 }).catch(() => {})
@@ -7106,7 +7106,7 @@ const saysShare = (id, foot) => {
 
     // P6: 320, the sheet opened on an item: Mark done and Drop at its foot are drawn over the fade, not faded (they read as disabled).
     {
-      const p = await open13('p320', '?in=h:harbor:week&at=i:export-menu')
+      const p = await open13('p320', '?in=h:harbor:week&at=i:harbor:export-menu')
       await p.locator('#sheet-grip').click(); await rest13(p); await p.waitForTimeout(300)
       const at = await p.evaluate(() => { const panel = document.getElementById('panel-details'), pr = panel.getBoundingClientRect(), b = [...panel.querySelectorAll('[data-act="done"], [data-act="drop"]')].map(e => e.getBoundingClientRect()); return { faded: panel.classList.contains('more-below'), under: b.length === 2 && b.every(r => r.bottom > pr.bottom - 44 && r.top < pr.bottom), clips: b.map(r => ({ x: Math.round(r.left + 9), y: Math.round(r.top + 4), width: Math.round(r.width - 18), height: Math.round(Math.min(r.bottom, pr.bottom) - r.top - 8) })) } })
       const lit = await Promise.all(at.clips.map(clip => p.screenshot({ clip })))
@@ -7224,10 +7224,10 @@ const saysShare = (id, foot) => {
     // F5: a glow keeps the page free. Headless Chromium draws in software GL, where a resting frame of 1440 This week costs
     // about 80 ms: drawn on every frame for the glow's three seconds it ran 117-183 ms a frame and a click waited 1.2 s.
     {
-      const p = await open13('d1440', '?in=h:harbor:week&at=i:export-menu')
+      const p = await open13('d1440', '?in=h:harbor:week&at=i:harbor:export-menu')
       await inDetails(p, '[data-act=done]', c => c.click()); await p.waitForTimeout(300)
       const gaps = await p.evaluate(() => new Promise(res => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 2000) requestAnimationFrame(f); else res(ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b)) }; requestAnimationFrame(f) }))
-      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:export-menu'))
+      const glowing = await p.evaluate(() => window.__zb.lit().includes('i:harbor:export-menu'))
       const btn = await p.locator('#details [data-act=reopen]').boundingBox(), req = p.waitForRequest(q => q.method() === 'POST' && /\/api\//.test(q.url()))
       const t0 = Date.now(); await p.mouse.click(btn.x + btn.width / 2, btn.y + btn.height / 2); await req
       const wait = Date.now() - t0, mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
@@ -7286,7 +7286,7 @@ const saysShare = (id, foot) => {
     {
       const bad = []
       for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
-        for (const q of ['', '?in=p:harbor', '?in=h:harbor:month', '?in=i:e-sync', '?in=i:sync-queue', '?in=p:atlas-payments']) {
+        for (const q of ['', '?in=p:harbor', '?in=h:harbor:month', '?in=i:harbor:e-sync', '?in=i:harbor:sync-queue', '?in=p:atlas-payments']) {
           const p = await open14(size, q), [{ height: H }] = V14[size], box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, H)
           const ways = [[-1, -1, 'up-left'], [1, 1, 'down-right']]
           for (const [sx, sy, way] of ways) {
@@ -7295,7 +7295,7 @@ const saysShare = (id, foot) => {
             await rest14(p); await p.waitForTimeout(300); await rest14(p)
             if (!(await names14(p)).length) { bad.push(`${size} ${q || 'portfolio'} ${way} ${JSON.stringify(await look14(p))}`); await shot14(p, `C1-${size}-${q}-${way}`) }
           }
-          if (q === '?in=i:sync-queue') {
+          if (q === '?in=i:harbor:sync-queue') {
             await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest14(p)
             for (let n = 0; n < 14; n++) {
               const r = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
@@ -7320,7 +7320,7 @@ const saysShare = (id, foot) => {
     const undo14 = async () => fetch(`http://127.0.0.1:${API}/api/products/harbor/changes/${await seq14()}/undo`, { method: 'POST' })
     const note14 = p => p.waitForFunction(() => !document.getElementById('undo-note').hidden, null, { timeout: 5000 }).then(() => p.evaluate(() => document.querySelector('#undo-note .what').textContent)).catch(() => null)
     for (const size of ['z200', 'p390', 'p320', 'd1440', 'd1920']) {
-      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open14(size, '?in=h:harbor:week&at=i:harbor:export-menu')
       await post14([{ op: 'item.update', id: 'export-menu', before: { horizon: 'week' }, after: { horizon: 'later' } }])
       const said = await note14(p); await rest14(p); await p.waitForTimeout(300); await rest14(p)
       const a = await look14(p), at = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
@@ -7388,7 +7388,7 @@ const saysShare = (id, foot) => {
     // as a dive does: its ring, ?at= in the address (it landed unselected, ?in=). A second + there says "Nothing further
     // in here" and moves nothing (it zoomed on to the ceiling, reflowing the face, first).
     for (const size of ['d1440', 'd1920']) {
-      const p = await open14(size, '?in=i:e-sync')
+      const p = await open14(size, '?in=i:harbor:e-sync')
       await p.locator('#canvas').focus(); await p.mouse.move(4, 4)
       await p.evaluate(() => { window.__said14 = []; const n = document.getElementById('notice'); new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said14.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
       await p.keyboard.press('+'); await p.waitForTimeout(150); await rest14(p)
@@ -7396,7 +7396,7 @@ const saysShare = (id, foot) => {
       await p.evaluate(() => { window.__zs14 = []; const t0 = performance.now(); const f = () => { window.__zs14.push(window.__zb.zoom()); if (performance.now() - t0 < 1000) requestAnimationFrame(f) }; requestAnimationFrame(f) })
       await p.keyboard.press('+'); await p.waitForTimeout(1100); await rest14(p)
       const b = await look14(p), zs = await p.evaluate(() => window.__zs14), said = await p.evaluate(() => window.__said14)
-      check(`R14 C6 ${size}: + from the epic's landing lands on its first item selected, ringed, ?at= in the address`, a.here === 'i:sync-queue' && a.sel === 'i:sync-queue' && ring === 'i:sync-queue' && a.url === '?at=i:sync-queue', `${JSON.stringify(a)} ring ${ring}`)
+      check(`R14 C6 ${size}: + from the epic's landing lands on its first item selected, ringed, ?at= in the address`, a.here === 'i:harbor:sync-queue' && a.sel === 'i:harbor:sync-queue' && ring === 'i:harbor:sync-queue' && a.url === '?at=i:harbor:sync-queue', `${JSON.stringify(a)} ring ${ring}`)
       check(`R14 C6 ${size}: + on the item says "Nothing further in here" and moves nothing`, said.at(-1)?.startsWith('Nothing further in here') && zs.every(z => Math.abs(z / a.z - 1) < 1e-6) && b.z === a.z, `${a.z.toFixed(2)} -> ${Math.max(...zs).toFixed(2)}; "${said.join(' | ')}"`)
       await p.context().close()
     }
@@ -7431,7 +7431,7 @@ const saysShare = (id, foot) => {
     // the next item at the same zoom).
     for (const size of ['d1440', 'd1920', 'z200']) {
       const bad = [], p = await open15(size)
-      for (const q of ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=p:atlas-payments', '?in=h:atlas-payments:2027-Q3']) {
+      for (const q of ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:harbor:e-sync', '?in=i:harbor:sync-queue', '?in=p:atlas-payments', '?in=h:atlas-payments:2027-Q3']) {
         await go15(p, q)
         const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V15[size][0].height - box.y)
         const pts = [[0.5, 0.03], [0.5, 0.97], [0.03, 0.5], [0.97, 0.5], [0.02, 0.02]]
@@ -7496,8 +7496,8 @@ const saysShare = (id, foot) => {
       for (const [k, [size, p]] of pages.entries()) {
         const said = saids[k]
         await p.waitForTimeout(200); await rest15(p)
-        const v = await look15(p), d = await drawn15(p, 'i:sync-queue')
-        check(`R15 C2 ${size}: Show on a groomer's rename of the queue, seen from Ledgerly, selects it and lands where its name is drawn, ringed`, !!said && v.sel === 'i:sync-queue' && d.drawn && d.words.join(' ').startsWith('Save the unsent') && d.ring === 'i:sync-queue', `"${said}" ${JSON.stringify(v)} ${JSON.stringify(d)}`)
+        const v = await look15(p), d = await drawn15(p, 'i:harbor:sync-queue')
+        check(`R15 C2 ${size}: Show on a groomer's rename of the queue, seen from Ledgerly, selects it and lands where its name is drawn, ringed`, !!said && v.sel === 'i:harbor:sync-queue' && d.drawn && d.words.join(' ').startsWith('Save the unsent') && d.ring === 'i:harbor:sync-queue', `"${said}" ${JSON.stringify(v)} ${JSON.stringify(d)}`)
         await shot15(p, `C2-${size}-show-nested`)
       }
       await undo15()
@@ -7508,9 +7508,9 @@ const saysShare = (id, foot) => {
     // fresh load of the address it now shows gives (1440 stayed at z 6.49, cards 310 x 142, where a fresh load gives 10.94).
     for (const [what, after] of [['drops', 'dropped'], ['marks done', 'done']]) {
       for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
-        const p = await open15(size, '?in=h:harbor:week&at=i:dark-flash')
+        const p = await open15(size, '?in=h:harbor:week&at=i:harbor:dark-flash')
         await post15([{ op: 'item.update', id: 'dark-flash', before: { status: 'open' }, after: { status: after } }])
-        await p.waitForFunction(() => window.__zb.selected() !== 'i:dark-flash', null, { timeout: 5000 }).catch(() => {})
+        await p.waitForFunction(() => window.__zb.selected() !== 'i:harbor:dark-flash', null, { timeout: 5000 }).catch(() => {})
         await p.waitForTimeout(300); await rest15(p); await p.waitForTimeout(300); await rest15(p)
         const a = await look15(p), at = await p.evaluate(() => window.__zb.cardRect('h:harbor:week'))
         const fresh = await open15(size, a.url), b = await look15(fresh), to = await fresh.evaluate(() => window.__zb.cardRect('h:harbor:week'))
@@ -7637,7 +7637,7 @@ const saysShare = (id, foot) => {
     // "blocks: Merge edits…" landed on a cyan line from the map's left edge with no chip, and it stayed).
     const arrivals14 = [], unlike14 = [], loose = []
     for (const size of Object.keys(sizes14)) {
-      for (const q of ['?in=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge']) {
+      for (const q of ['?in=i:harbor:sync-queue', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', '?at=i:harbor:sync-merge']) {
         const first = await open14(size, q)
         const list = await first.evaluate(() => window.__zbChips().map(c => ({ text: c.text, stub: c.stub })))
         await first.context().close()
@@ -7692,7 +7692,7 @@ const saysShare = (id, foot) => {
     }
     const all14 = []
     for (const size of Object.keys(sizes14)) {
-      for (const q of ['?in=i:sync-queue&at=i:sync-queue', '?in=i:e-sync&at=i:sync-queue', '?at=i:sync-merge', '?in=i:e-sync']) {
+      for (const q of ['?in=i:harbor:sync-queue&at=i:harbor:sync-queue', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', '?at=i:harbor:sync-merge', '?in=i:harbor:e-sync']) {
         const p = await open14(size, q)
         for (const g of await p.evaluate(geo14)) all14.push({ at: `${size} ${q}`, ...g })
         await shot14(p, `L2-${size}-${q}`)
@@ -7701,7 +7701,7 @@ const saysShare = (id, foot) => {
     }
     const ringed14 = all14.filter(g => g.ring != null), offRing14 = ringed14.filter(g => g.ring < 8 - 0.5)
     check(`R14 L2 ${ringed14.length} chips beside a selected card at five sizes: each 8 px or more off its ring as painted`, ringed14.length >= 10 && offRing14.length === 0, offRing14.slice(0, 4).map(g => `${g.at} "${g.text}" ${g.ring} px`).join(' | '))
-    const q200 = all14.filter(g => g.at === '200% ?in=i:sync-queue&at=i:sync-queue')
+    const q200 = all14.filter(g => g.at === '200% ?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
     check('R14 L2 200% the queue\'s own landing: both its links named in chips, not a stub', q200.length === 2 && q200.every(g => !g.stub), q200.map(g => g.text).join(' | '))
     const docked14 = all14.filter(g => g.docked), hung14 = docked14.filter(g => !g.lined)
     check(`R14 L2 ${docked14.length} docked chips: each in line with its card (within its span, or across all of it), none hanging past it`, docked14.length >= 10 && hung14.length === 0, hung14.slice(0, 4).map(g => `${g.at} "${g.text}"`).join(' | '))
@@ -7734,7 +7734,7 @@ const saysShare = (id, foot) => {
     })
     // (390 and 200% Sync epic with the queue selected: since round eighteen F3 the queue's one link is a named chip docked
     // in the gutter, which goes to Merge edits like any chip; R18 F3 covers it. 320 keeps the stub.)
-    for (const [size, q, src, sentence] of [['320', '?in=i:e-sync&at=i:sync-queue', 'i:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=i:it-paym-e4', 'i:it-paym-4-1', 'Automate refund flow is blocked by Design fraud rules']]) {
+    for (const [size, q, src, sentence] of [['320', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', 'i:harbor:sync-queue', 'Persist the unsent edit queue to disk blocks Merge edits from two devices'], ['320', '?in=h:atlas-payments:2027-Q3', 'i:atlas-payments:it-paym-3-5', 'Design fraud rules blocks Automate refund flow'], ['200%', '?in=i:atlas-payments:it-paym-e4', 'i:atlas-payments:it-paym-4-1', 'Automate refund flow is blocked by Design fraud rules']]) {
       const p = await open14(size, q)
       const s = await p.evaluate(src => window.__zbChips().find(c => c.stub && c.src === src) ?? null, src)
       if (s) await tap14(p, s)
@@ -7745,10 +7745,10 @@ const saysShare = (id, foot) => {
     }
     {
       // Two relations of one card lit in turn (two stubs of one card on a wide map): one row lit, one #link-says.
-      const p = await open14('1440', '?at=i:sync-queue')
+      const p = await open14('1440', '?at=i:harbor:sync-queue')
       const v = await p.evaluate(async () => {
         const m = await import('/src/ui/details.ts'), root = document.querySelector('#details')
-        const a = m.focusLink(root, 'i:sync-queue', 'i:sync-retry'), b = m.focusLink(root, 'i:sync-queue', 'i:sync-merge')
+        const a = m.focusLink(root, 'i:harbor:sync-queue', 'i:harbor:sync-retry'), b = m.focusLink(root, 'i:harbor:sync-queue', 'i:harbor:sync-merge')
         const lit = [...root.querySelectorAll('ul.links li.found')]
         return { a, b, lit: lit.map(li => li.innerText.replace(/\s+/g, ' ').trim()), ids: root.querySelectorAll('#link-says').length, buttons: root.querySelectorAll('ul.links button.found').length, described: [...root.querySelectorAll('[aria-describedby="link-says"]')].map(e => e.textContent) }
       })
@@ -7786,9 +7786,9 @@ const saysShare = (id, foot) => {
         const H = document.getElementById('stage').clientHeight, W = document.getElementById('stage').clientWidth, words = window.__zbText().filter(t => t.alpha > 0.5)
         const whole = window.__zbCards().filter(c => c.id.startsWith('i:') && !c.peek && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= W && c.box[1] + c.box[3] <= H)
         const of = (id, role) => words.find(t => t.id === id && t.role === role)
-        const others = whole.filter(c => c.id !== 'i:export-menu').map(c => ({ name: of(c.id, 'title')?.px, foot: of(c.id, 'foot')?.px })).filter(c => c.name)
-        const e = of('i:export-menu', 'title')
-        return { others, e: e && { px: e.px, whole: whole.some(c => c.id === 'i:export-menu'), lines: e.text.split('\n').length, text: e.text.replace(/\n/g, '/'), foot: of('i:export-menu', 'foot')?.px } }
+        const others = whole.filter(c => c.id !== 'i:harbor:export-menu').map(c => ({ name: of(c.id, 'title')?.px, foot: of(c.id, 'foot')?.px })).filter(c => c.name)
+        const e = of('i:harbor:export-menu', 'title')
+        return { others, e: e && { px: e.px, whole: whole.some(c => c.id === 'i:harbor:export-menu'), lines: e.text.split('\n').length, text: e.text.replace(/\n/g, '/'), foot: of('i:harbor:export-menu', 'foot')?.px } }
       }
       const base = {}
       for (const size of Object.keys(sizes14)) for (const [v, q] of views) { const p = await open14(size, q); base[`${size} ${v}`] = await p.evaluate(read); await p.context().close() }
@@ -7938,10 +7938,10 @@ const saysShare = (id, foot) => {
       const p = await open14(size, `?in=${from}`), week = (await harbor14()).plans.week
       for (const [kind, ops, expect] of [
         ['drop', [upd14('export-menu', { status: 'open' }, { status: 'dropped' })], (v, f, seq) => v.log === 'Changes in Harbor Notes' && f.act === 'undo' && (f.row ?? '').split(' ').includes(String(seq)) && f.seen],
-        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], v => v.here === 'h:harbor:month' && v.sel === 'i:export-menu'],
-        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], v => v.sel === 'i:export-menu' && v.here === 'd:harbor'],
+        ['move', [upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })], v => v.here === 'h:harbor:month' && v.sel === 'i:harbor:export-menu'],
+        ['done', [upd14('export-menu', { status: 'open' }, { status: 'done' })], v => v.sel === 'i:harbor:export-menu' && v.here === 'd:harbor'],
         ['goal', [{ op: 'plan.set', before: week, after: { ...week, goal: 'Nobody loses a note offline, ever.' } }], v => v.here === 'h:harbor:week' && v.sel === 'h:harbor:week'],
-        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], v => v.sel === 'i:export-menu' && v.here.startsWith('h:harbor:')],
+        ['rename', [upd14('export-menu', { title: EXPORT14 }, { title: 'Export from the note menu' })], v => v.sel === 'i:harbor:export-menu' && v.here.startsWith('h:harbor:')],
       ]) {
         const seq = await post14(ops), said = await note14(p)
         if (kind === 'drop') await shot14(p, `N1-${size}-${from}-${kind}-notice`)
@@ -7980,7 +7980,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     for (const size of ['d1440', 'z200', 'p390', 'p320']) {
-      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open14(size, '?in=h:harbor:week&at=i:harbor:export-menu')
       const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]), moved = await note14(p)
       if (moved) { await p.locator('#undo-note button').click(); await rest14(p) }
       const a = await named14(p, EXPORT14)
@@ -7995,13 +7995,13 @@ const saysShare = (id, foot) => {
     // N3: one groomer change moves the selected dark-theme fix to Later and Export to This month: the notice names the
     // selected card and where it went, the other counted, and Show goes to it (it said "Groomer changed 2 cards").
     for (const size of ['d1440', 'z200', 'p390', 'p320']) {
-      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash')
+      const p = await open14(size, '?in=h:harbor:week&at=i:harbor:dark-flash')
       const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' }), upd14('dark-flash', { horizon: 'week' }, { horizon: 'later' })]), said = await note14(p)
       const n = await p.evaluate(() => ({ name: document.querySelector('#undo-note .t')?.dataset.full ?? '', shown: document.querySelector('#undo-note .t')?.textContent ?? '' }))
       await shot14(p, `N3-${size}-batch-notice`)
       if (said) { await p.locator('#undo-note button').click(); await rest14(p) }
       const v = await look14(p)
-      check(`R14 N3 ${size}: a groomer batch holding the selected card names it and its destination, the rest counted, and Show goes to it`, !!said && said.startsWith('Groomer moved "') && said.endsWith('" to Later and 1 more') && n.name.startsWith('Stop the white flash') && v.sel === 'i:dark-flash' && v.here === 'h:harbor:later', `"${said}" ${JSON.stringify(n)}; ${JSON.stringify(v)}`)
+      check(`R14 N3 ${size}: a groomer batch holding the selected card names it and its destination, the rest counted, and Show goes to it`, !!said && said.startsWith('Groomer moved "') && said.endsWith('" to Later and 1 more') && n.name.startsWith('Stop the white flash') && v.sel === 'i:harbor:dark-flash' && v.here === 'h:harbor:later', `"${said}" ${JSON.stringify(n)}; ${JSON.stringify(v)}`)
       await undo14(seq); await p.context().close()
     }
 
@@ -8009,7 +8009,7 @@ const saysShare = (id, foot) => {
     // phone) it is not drawn (at 200% it stood alone: "…to / This month · Show").
     const sep14 = p => p.evaluate(() => { const s = document.querySelector('#undo-note .sep'); return !!s && s.getClientRects().length > 0 })
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
-      const p = await open14(size, '?in=h:harbor:week&at=i:export-menu')
+      const p = await open14(size, '?in=h:harbor:week&at=i:harbor:export-menu')
       if (size !== 'd1440') { const seq = await post14([upd14('export-menu', { horizon: 'week' }, { horizon: 'month' })]); await note14(p); const drawn = await sep14(p); await shot14(p, `N4-${size}-notice`); check(`R14 N4 ${size}: the groomer's notice in two lines draws no lone "·"`, !drawn); await undo14(seq) }
       else { await inDetails(p, 'select[data-act="move"]', c => c.selectOption('month')); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); const drawn = await sep14(p); check('R14 N4 1440: the one-line notice draws no "·" before Undo either (round fifteen N5: it read as a lone dot)', !drawn); await undo14((await harbor14()).changes.at(-1).seq) }
       await p.context().close()
@@ -8019,7 +8019,7 @@ const saysShare = (id, foot) => {
     // at launch"), then undone and redone: the two names never read the same (320 said 'Undone: renamed "Stop the white
     // fl…" to "Stop the white fl…"').
     for (const size of ['p320', 'p390', 'z200']) {
-      const p = await open14(size, '?in=h:harbor:week&at=i:dark-flash'), before = (await harbor14()).changes.at(-1).seq
+      const p = await open14(size, '?in=h:harbor:week&at=i:harbor:dark-flash'), before = (await harbor14()).changes.at(-1).seq
       if (size !== 'z200') { await p.locator('#sheet-grip').click(); await rest14(p) }
       await details(p); await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill('Stop the white flash at launch')
       await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest14(p)
@@ -8139,7 +8139,7 @@ const saysShare = (id, foot) => {
     {
       const out = []
       for (const size of ['p320', 'p390', 'z200']) {
-        const p = await open15(size, '?at=i:sync-queue')
+        const p = await open15(size, '?at=i:harbor:sync-queue')
         if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest15(p) }
         const last = p.locator('#details .quote').last(); await last.scrollIntoViewIfNeeded(); await last.click()
         await p.locator('#reader-title').waitFor(); await p.keyboard.press('Escape'); await rest15(p)
@@ -8157,7 +8157,7 @@ const saysShare = (id, foot) => {
         const seq = await post15([upd15('sync-queue', { title: QUEUE15 }, { title: SLEEP15 })])
         await show15(p)
         const f = await seen15(p), sel = await p.evaluate(() => window.__zb.selected())
-        out.push({ size, from: 'ledgerly', ok: sel === 'i:sync-queue' && f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
+        out.push({ size, from: 'ledgerly', ok: sel === 'i:harbor:sync-queue' && f.tag === 'H2' && f.text === SLEEP15 && f.whole, f })
         await shot15(p, `N1-${size}-show-from-ledgerly`)
         await undo15(seq); await p.context().close()
       }
@@ -8199,7 +8199,7 @@ const saysShare = (id, foot) => {
       await p.keyboard.press('Enter')
       const cited = await p.locator('#reader li.cited').first().waitFor({ timeout: 3000 }).then(() => p.waitForTimeout(300)).then(() => p.evaluate(() => { const c = document.querySelector('#reader li.cited'), r = c.getBoundingClientRect(), l = document.querySelector('#reader .lines').getBoundingClientRect(); return { text: c.textContent.toLowerCase(), whole: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5 } })).catch(() => null)
       await shot15(p, `N2-${size}-quote-read`)
-      check(`R15 N2 ${size}: a quote search's Enter selects the queue and focuses the quote on line 6 whole in sight; Enter then opens it there`, sel === 'i:sync-queue' && f.tag === 'BUTTON' && f.lines === '6-6' && f.whole && !!cited && cited.whole && cited.text.includes('before anything else touches sync'), `${sel} ${JSON.stringify(f)} ${JSON.stringify(cited)}`)
+      check(`R15 N2 ${size}: a quote search's Enter selects the queue and focuses the quote on line 6 whole in sight; Enter then opens it there`, sel === 'i:harbor:sync-queue' && f.tag === 'BUTTON' && f.lines === '6-6' && f.whole && !!cited && cited.whole && cited.text.includes('before anything else touches sync'), `${sel} ${JSON.stringify(f)} ${JSON.stringify(cited)}`)
       await p.context().close()
     }
 
@@ -8212,7 +8212,7 @@ const saysShare = (id, foot) => {
       const names = p => p.evaluate(() => { const w = document.querySelector('#undo-note .what'), line = parseFloat(getComputedStyle(w).lineHeight) || 20, wraps = getComputedStyle(w).whiteSpace !== 'nowrap'; return { text: w.textContent, names: [...w.querySelectorAll('.t')].map(t => t.textContent), label: document.querySelector('#undo-note button').getAttribute('aria-label'), fits: wraps ? w.scrollHeight <= w.clientHeight + 1 && w.scrollHeight <= line * (innerWidth < 700 ? 3 : 2) + 1 : w.scrollWidth <= w.clientWidth + 0.5 } })
       const setup = await post15([upd15('export-menu', { title: EXPORT }, { title: AIR })])
       {
-        const p = await open15('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor15()).changes.at(-1).seq
+        const p = await open15('p320', '?in=h:harbor:week&at=i:harbor:export-menu'), before = (await harbor15()).changes.at(-1).seq
         await p.locator('#sheet-grip').click(); await rest15(p)
         await details(p); await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(LOW)
         await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('undo-note').hidden); await rest15(p)
@@ -8368,17 +8368,17 @@ const saysShare = (id, foot) => {
     // F3: a "+1 link" stub on its card's foot line keeps 8 px off the card's border wherever that line has room, selected or
     // not (390 Sync epic: 4 px from the queue's corner until the queue was selected, then 8). Since round eighteen F3 the
     // queue's one link docks as a named chip in the gutter outside the card when there is room; that is off its border too.
-    for (const q of ['?in=i:e-sync', '?in=i:e-sync&at=i:sync-queue']) {
+    for (const q of ['?in=i:harbor:e-sync', '?in=i:harbor:e-sync&at=i:harbor:sync-queue']) {
       const p = await open15('p390', q)
       const r = await p.evaluate(() => {
-        const chip = window.__zbChips().find(c => c.near === 'i:sync-queue'), label = chip && window.__zbText().find(t => t.role === 'chip' && t.text === chip.text)
+        const chip = window.__zbChips().find(c => c.near === 'i:harbor:sync-queue'), label = chip && window.__zbText().find(t => t.role === 'chip' && t.text === chip.text)
         return { label: label?.box, near: chip?.near, stub: chip?.stub, pill: chip && [chip.x, chip.y, chip.w, chip.h], card: chip && window.__zb.cardRect(chip.near) }
       })
       // A stub's pill runs 6 px past its label's ink on the right and 2 below it; a docked chip lies wholly outside the card.
       const right = r.card && r.label ? r.card[0] + r.card[2] - (r.label[0] + r.label[2] + 6) : -1, below = r.card && r.label ? r.card[1] + r.card[3] - (r.label[1] + r.label[3] + 2) : -1
       const outside = !!r.pill && !!r.card && (r.pill[0] >= r.card[0] + r.card[2] || r.pill[0] + r.pill[2] <= r.card[0] || r.pill[1] >= r.card[1] + r.card[3] || r.pill[1] + r.pill[3] <= r.card[1])
-      check(`R15 F3 390 ${q}: the queue's link keeps 8 px off its card's border, right and below, as a stub, or docks outside the card`, r.near === 'i:sync-queue' && (r.stub ? right >= 7.5 && below >= 7.5 : outside), `${r.near} ${r.stub ? 'stub' : 'docked'}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
-      if (q === '?in=i:e-sync') await shot15(p, 'F3-390-sync')
+      check(`R15 F3 390 ${q}: the queue's link keeps 8 px off its card's border, right and below, as a stub, or docks outside the card`, r.near === 'i:harbor:sync-queue' && (r.stub ? right >= 7.5 && below >= 7.5 : outside), `${r.near} ${r.stub ? 'stub' : 'docked'}; ${right.toFixed(1)} px right, ${below.toFixed(1)} px below`)
+      if (q === '?in=i:harbor:e-sync') await shot15(p, 'F3-390-sync')
       await p.context().close()
     }
   })
@@ -8440,10 +8440,10 @@ const saysShare = (id, foot) => {
     // edited the queue while the map showed Ledgerly).
     for (const size of ['d1440', 'd1920']) {
       for (const how of ['click', 'drag']) {
-        const p = await open16(size, '?in=i:e-sync&at=i:sync-queue')
+        const p = await open16(size, '?in=i:harbor:e-sync&at=i:harbor:sync-queue')
         const to = await mini16(p, 'h:ledgerly:month')
         if (how === 'click') await p.mouse.click(...to)
-        else { const from = await mini16(p, 'i:sync-queue'); await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(...to, { steps: 12 }); await p.mouse.up() }
+        else { const from = await mini16(p, 'i:harbor:sync-queue'); await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(...to, { steps: 12 }); await p.mouse.up() }
         await p.waitForTimeout(300); await rest16(p); await p.waitForTimeout(700); await rest16(p)
         const a = await look16(p)
         const inLedgerly = await p.evaluate(a => { let k = a.here; while (window.__zbParent(k)) k = window.__zbParent(k); return k === 'p:ledgerly' }, a)
@@ -8453,7 +8453,7 @@ const saysShare = (id, foot) => {
         await fresh.context().close()
         await p.locator('#btn-back').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); await rest16(p)
         const back = await look16(p)
-        check(`R16 C1 ${size}: a minimap ${how} from Harbor's queue to Ledgerly's This month leaves nothing of Harbor's selected; Details, Changes, the address and a reload are Ledgerly's, and Back climbs within Ledgerly, never back to the queue`, inLedgerly && owns && a.sel !== 'i:sync-queue' && a.log === 'Changes in Ledgerly' && !a.url.includes('sync-queue') && b.here === a.here && b.sel === a.sel && back.depth < a.depth && /ledgerly/.test(back.here) && back.sel !== 'i:sync-queue', `${JSON.stringify(a)} reload ${JSON.stringify(b)} back ${JSON.stringify(back)}`)
+        check(`R16 C1 ${size}: a minimap ${how} from Harbor's queue to Ledgerly's This month leaves nothing of Harbor's selected; Details, Changes, the address and a reload are Ledgerly's, and Back climbs within Ledgerly, never back to the queue`, inLedgerly && owns && a.sel !== 'i:harbor:sync-queue' && a.log === 'Changes in Ledgerly' && !a.url.includes('sync-queue') && b.here === a.here && b.sel === a.sel && back.depth < a.depth && /ledgerly/.test(back.here) && back.sel !== 'i:harbor:sync-queue', `${JSON.stringify(a)} reload ${JSON.stringify(b)} back ${JSON.stringify(back)}`)
         await p.context().close()
       }
     }
@@ -8499,8 +8499,8 @@ const saysShare = (id, foot) => {
     for (const [size, q, pts, words] of [
       ['d1440', '?in=h:harbor:week', [[53, 476], [3, 476]], 'Point at a card'], ['d1920', '?in=h:harbor:week', [[77, 566]], 'Point at a card'],
       ['d1440', '?in=p:harbor', [[315, 94], [21, 476]], 'Point at a card'], ['d1920', '?in=p:harbor', [[21, 566], [400, 100]], 'Point at a card'],
-      ['d1440', '?in=i:sync-queue', [[3, 476]], 'Nothing further'],
-      ['z200', '?in=p:harbor', [[0.5, 0.03], [0.03, 0.5]], 'Point at a card'], ['z200', '?in=i:sync-queue', [[0.5, 0.03], [0.375, 0.5]], 'Nothing further'],
+      ['d1440', '?in=i:harbor:sync-queue', [[3, 476]], 'Nothing further'],
+      ['z200', '?in=p:harbor', [[0.5, 0.03], [0.03, 0.5]], 'Point at a card'], ['z200', '?in=i:harbor:sync-queue', [[0.5, 0.03], [0.375, 0.5]], 'Nothing further'],
     ]) {
       const p = await open16(size, q), bad = []
       for (const [x, y] of pts) {
@@ -8518,7 +8518,7 @@ const saysShare = (id, foot) => {
     // C3: a notch over a card's padding, 3 px outside its edge inside its column, is a notch over the card: it goes in as
     // over the card's middle (1440 This week's landing held silently 1 px off "Sync you can trust").
     for (const size of ['d1440', 'd1920']) {
-      const p = await open16(size, '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
+      const p = await open16(size, '?in=h:harbor:week'), box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:harbor:e-sync'))
       const n = await notch16(p, box.x + r[0] - 3, box.y + r[1] + r[3] / 2)
       check(`R16 C3 ${size}: a notch 3 px off "Sync you can trust", in This week's padding, zooms in as over the card`, n.z > n.z0 * 1.1 && !n.said, JSON.stringify(n))
       await p.context().close()
@@ -8620,7 +8620,7 @@ const saysShare = (id, foot) => {
           return `${c.id} ${c.peek === 'icon' && icon ? 'icon' : c.peek === 'tint' && !icon ? 'tint' : 'bare'}`
         })
       })
-      const later = q === '?in=h:harbor:week' ? r.filter(c => /^i:(e-share|accounts|shortcuts) icon$/.test(c)).length : 3
+      const later = q === '?in=h:harbor:week' ? r.filter(c => /^i:harbor:(e-share|accounts|shortcuts) icon$/.test(c)).length : 3
       check(`R16 F1 ${size} ${q}: every peek at the map's edge carries its 12 px type icon in the part that shows, or is a tint with no edge: none an empty outline`, r.some(c => c.endsWith(' icon')) && r.every(c => !c.endsWith(' bare')) && later === 3, JSON.stringify(r))
       if (q === '?in=h:harbor:week') await shot16(p, 'F1-1440-week')
       await p.context().close()
@@ -8645,7 +8645,7 @@ const saysShare = (id, foot) => {
     // it, up to its name's size and 22 px (1920 Done: a 398 px slab said "Done" at 13 px); a landing's strip stays at 13.
     // Where the drag leaves the item under half the stage, the band's card is the place (round seventeen D2) and its band
     // names it as the place's own title.
-    for (const [size, q, id, dy] of [['d1920', '?in=i:it-paym-e0-0', 'd:atlas-payments', 350], ['d1440', '?in=i:sync-queue', 'i:e-sync', 300]]) {
+    for (const [size, q, id, dy] of [['d1920', '?in=i:atlas-payments:it-paym-e0-0', 'd:atlas-payments', 350], ['d1440', '?in=i:harbor:sync-queue', 'i:harbor:e-sync', 300]]) {
       const p = await open16(size, q)
       const label = () => p.evaluate(i => {
         const H = document.getElementById('stage').clientHeight, b = window.__zbBands().find(x => x.id === i), t = window.__zbText().find(x => x.id === i && ['hparent', 'hsticky', 'htitle'].includes(x.role) && x.alpha > 0.5)
@@ -8666,7 +8666,7 @@ const saysShare = (id, foot) => {
     // F3: only painted bands and borders keep chips off: a 320 item whose epic's strip is too thin to draw docks both its
     // chips whole ("blocks: Merge edits…" fell back to a "+1 link" stub under the unpainted strip).
     {
-      const p = await open16('p320', '?in=i:sync-queue&at=i:sync-queue')
+      const p = await open16('p320', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
       const chips = await p.evaluate(() => window.__zbChips().map(c => ({ id: c.id, stub: c.stub, text: c.text })))
       check('R16 F3 320 selected queue: both its links are named in whole chips, no "+1 link" stub', chips.length === 2 && chips.every(c => !c.stub && c.text.startsWith('blocks: ')), JSON.stringify(chips))
       await shot16(p, 'F3-320-item')
@@ -8676,7 +8676,7 @@ const saysShare = (id, foot) => {
     // F4: a wide map's link keeps its runs along the map's side 24 px off it (1440 epic landing: the queue's amber line ran 9
     // px from the Details panel); the phone's first-visit line keeps 12 px over the first row of cards (390: 4 px).
     for (const size of ['d1440', 'd1920']) {
-      const p = await open16(size, '?in=i:e-sync&at=i:e-sync')
+      const p = await open16(size, '?in=i:harbor:e-sync&at=i:harbor:e-sync')
       const near = await p.evaluate(() => {
         const W = document.getElementById('stage').clientWidth, out = []
         for (const e of window.__zbEdges()) for (const part of e.drawn) for (let k = 0; k + 3 < part.length; k += 2) {
@@ -8770,7 +8770,7 @@ const saysShare = (id, foot) => {
     {
       const EXPORT = (await harbor16()).items.find(i => i.id === 'export-menu').title
       const setup = await post16([upd16('export-menu', { title: EXPORT }, { title: AIR16 })])
-      const p = await open16('p320', '?in=h:harbor:week&at=i:export-menu'), before = (await harbor16()).changes.at(-1).seq
+      const p = await open16('p320', '?in=h:harbor:week&at=i:harbor:export-menu'), before = (await harbor16()).changes.at(-1).seq
       await p.locator('#sheet-grip').click(); await rest16(p)
       await details(p); await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(LOW16)
       await p.keyboard.press('Enter'); await rest16(p)
@@ -8790,7 +8790,7 @@ const saysShare = (id, foot) => {
     {
       const out = []
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
-        const p = await open16(size, '?in=h:harbor:week&at=i:dark-flash')
+        const p = await open16(size, '?in=h:harbor:week&at=i:harbor:dark-flash')
         if (size.startsWith('p')) { await p.locator('#sheet-grip').click(); await rest16(p) }
         await details(p); await p.locator('#details [data-act="edit-title"]').click(); await p.locator('#details input.title-input').fill(SHORT16)
         await p.keyboard.press('Enter'); const n = await note16(p); await rest16(p)
@@ -8819,7 +8819,7 @@ const saysShare = (id, foot) => {
     {
       const out = []
       for (const size of ['p320', 'p390']) {
-        const p = await open16(size, '?in=h:harbor:week&at=i:dark-flash')
+        const p = await open16(size, '?in=h:harbor:week&at=i:harbor:dark-flash')
         await p.locator('#sheet-grip').click(); await rest16(p)
         await inDetails(p, 'select[data-act="move"]', c => c.selectOption('later')); const n = await note16(p); await rest16(p)
         out.push({ size, ok: named16(n) && n.text.endsWith('" to Later'), text: n?.text })
@@ -8872,11 +8872,11 @@ const saysShare = (id, foot) => {
     // "… / Sync you c… / Merge edits from two devi…").
     {
       const out = []
-      for (const [size, q] of [['p320', '?in=i:sync-merge'], ['p320', '?in=i:sync-queue'], ['p390', '?in=i:sync-queue'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:sync-merge']]) {
+      for (const [size, q] of [['p320', '?in=i:harbor:sync-merge'], ['p320', '?in=i:harbor:sync-queue'], ['p390', '?in=i:harbor:sync-queue'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:harbor:sync-merge']]) {
         const p = await open16(size, q)
         const c = await p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ name: e.textContent, folded: e.classList.contains('folded'), shown: e.classList.contains('folded') ? getComputedStyle(e, '::before').content : e.textContent, cut: e.scrollWidth > e.clientWidth + 0.5 })))
         out.push({ size, q, ok: c.length >= 1 && c.every(e => !e.cut) && !c.at(-1).folded, c })
-        if (q === '?in=i:sync-merge') await shot16(p, `N4-${size}-crumbs`)
+        if (q === '?in=i:harbor:sync-merge') await shot16(p, `N4-${size}-crumbs`)
         await p.context().close()
       }
       check('R16 N4 320, 390: the crumbs show the place\'s name whole, its parent whole or folded to "…", never two cut names', out.every(o => o.ok), JSON.stringify(out.filter(o => !o.ok)))
@@ -8954,7 +8954,7 @@ const saysShare = (id, foot) => {
     {
       const out = []
       // A groomer's rename seen from Ledgerly; your own rename (the log beside it, no groomer's notice) in Harbor.
-      for (const [size, q, to, whole] of [['d1440', '?in=h:harbor:week&at=i:dark-flash', STARTUP17, 2], ['d1440', '?in=p:ledgerly', TABLETS17, 1], ['d1920', '?in=p:ledgerly', TABLETS17, 2], ['d1920', '?in=h:harbor:week&at=i:dark-flash', TABLETS17, 2]]) {
+      for (const [size, q, to, whole] of [['d1440', '?in=h:harbor:week&at=i:harbor:dark-flash', STARTUP17, 2], ['d1440', '?in=p:ledgerly', TABLETS17, 1], ['d1920', '?in=p:ledgerly', TABLETS17, 2], ['d1920', '?in=h:harbor:week&at=i:harbor:dark-flash', TABLETS17, 2]]) {
         const p = await open17(size, q), own = q.includes('&at=')
         let seq
         if (own) {
@@ -9025,7 +9025,7 @@ const saysShare = (id, foot) => {
         for (let k = 1; k <= 30; k++) { await touch('touchMove', from + ((to - from) * k) / 30); await p.waitForTimeout(8) }
         await touch('touchEnd', to); await p.waitForTimeout(300)
       }
-      for (const [size, q, how] of [['p320', '?in=p:harbor', 'pinch'], ['p390', '?in=p:harbor', 'pinch'], ['p390', '?in=h:harbor:week', 'pinch'], ['p320', '?in=i:sync-queue', 'plus'], ['p390', '?in=i:sync-queue', 'plus'], ['p320', '?in=i:not-here', 'link'], ['z200', '?in=i:sync-queue', 'plus'], ['z200', '?in=h:harbor:week', 'gap'], ['z200', '?in=i:not-here', 'link']]) {
+      for (const [size, q, how] of [['p320', '?in=p:harbor', 'pinch'], ['p390', '?in=p:harbor', 'pinch'], ['p390', '?in=h:harbor:week', 'pinch'], ['p320', '?in=i:harbor:sync-queue', 'plus'], ['p390', '?in=i:harbor:sync-queue', 'plus'], ['p320', '?in=i:harbor:not-here', 'link'], ['z200', '?in=i:harbor:sync-queue', 'plus'], ['z200', '?in=h:harbor:week', 'gap'], ['z200', '?in=i:harbor:not-here', 'link']]) {
         const p = await open17(size, q)
         if (how === 'pinch') for (let k = 0; k < 3 && await p.locator('#notice').isHidden(); k++) { await pinch17(p, 30, 111); await rest17(p) }
         if (how === 'plus') { await p.locator('#canvas').focus(); await p.keyboard.press('+'); await rest17(p) }
@@ -9048,7 +9048,7 @@ const saysShare = (id, foot) => {
     // named by the whole name.
     {
       const out = []
-      for (const [size, q] of [['p390', '?in=i:sync-queue'], ['p390', '?in=i:sync-merge'], ['p320', '?at=i:dark-flash']]) {
+      for (const [size, q] of [['p390', '?in=i:harbor:sync-queue'], ['p390', '?in=i:harbor:sync-merge'], ['p320', '?at=i:harbor:dark-flash']]) {
         const p = await open17(size, q)
         const g = await p.evaluate(() => {
           const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent
@@ -9121,7 +9121,7 @@ const saysShare = (id, foot) => {
     // at Ledgerly's.
     {
       const out = []
-      for (const [size, q, own, to] of [['d1440', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18], ['d1440', '?in=p:ledgerly', false, START18], ['d1920', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1920', '?in=p:ledgerly', false, START18]]) {
+      for (const [size, q, own, to] of [['d1440', '?in=h:harbor:week&at=i:harbor:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18], ['d1440', '?in=p:ledgerly', false, START18], ['d1920', '?in=h:harbor:week&at=i:harbor:dark-flash', true, ANDROID18], ['d1920', '?in=p:ledgerly', false, START18]]) {
         const p = await open18(size, q)
         const seq = await rename18(p, own, to), n = await note18(p)
         out.push({ size, q, own, ok: !!n && !n.clipped && n.clear && n.lines <= 2 && !n.under.length && !n.chips.length, n })
@@ -9134,7 +9134,7 @@ const saysShare = (id, foot) => {
     // them (1440 said '"Stop the white flash of the … launch" to "…at start"' on one line of a 1050 px stage).
     {
       const out = []
-      for (const [size, q, own, to] of [['d1440', '?in=p:ledgerly', false, START18], ['d1440', '?in=h:harbor:week&at=i:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18]]) {
+      for (const [size, q, own, to] of [['d1440', '?in=p:ledgerly', false, START18], ['d1440', '?in=h:harbor:week&at=i:harbor:dark-flash', true, ANDROID18], ['d1440', '?in=p:trailhead', false, ANDROID18]]) {
         const p = await open18(size, q)
         const seq = await rename18(p, own, to), n = await note18(p)
         out.push({ size, q, own, ok: !!n && !n.clipped && n.names.length === 2 && n.names[0].shown === DARK18 && n.names[1].shown === to, n })
@@ -9173,7 +9173,7 @@ const saysShare = (id, foot) => {
     // "Persist the…" for "Persist the unsent edit queue to disk".
     {
       const out = []
-      for (const [size, q, least] of [['p320', '?in=i:sync-queue', 4], ['p320', '?at=i:dark-flash', 4], ['p320', '?in=i:sync-merge', 3]]) {
+      for (const [size, q, least] of [['p320', '?in=i:harbor:sync-queue', 4], ['p320', '?at=i:harbor:dark-flash', 4], ['p320', '?in=i:harbor:sync-merge', 3]]) {
         const p = await open18(size, q)
         const g = await p.evaluate(() => {
           const b = document.getElementById('grip-name'), shown = b.dataset.cut ?? b.textContent, grip = document.getElementById('sheet-grip').getBoundingClientRect(), r = b.getBoundingClientRect()
@@ -9216,7 +9216,7 @@ const saysShare = (id, foot) => {
     for (const s of await api('/api/products')) for (const w of JSON.stringify(await api(`/api/products/${s.product.id}`)).split(/[^\p{L}\p{N}'’-]+/u)) if (w) words17.add(w)
     {
       const cuts = [], bad = []
-      for (const [size, q] of [['p320', '?in=i:sync-queue&at=i:sync-queue'], ['p390', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['z200', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3']]) {
+      for (const [size, q] of [['p320', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['p390', '?in=h:harbor:week'], ['p390', '?in=p:harbor'], ['p390', '?in=p:atlas-payments'], ['z200', '?in=h:harbor:week'], ['d1440', '?in=h:atlas-payments:2027-Q3']]) {
         const p = await open17(size, q)
         const cut = await p.evaluate(() => window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip').flatMap(t => t.text.split('\n').filter(l => l.endsWith('…') && /\s/.test(l.trim())).map(l => ({ id: t.id, role: t.role, line: l }))))
         cuts.push(...cut.map(c => `${size} ${c.id} ${c.role}`))
@@ -9224,7 +9224,7 @@ const saysShare = (id, foot) => {
         if (size === 'p320') await shot17(p, 'F1-320-item')
         await p.context().close()
       }
-      check('R17 F1 320 item, 390 week/Harbor/Atlas Payments, 200% week, 1440 Payments Q3: every text cut for its room ends "…" after a whole word (320 summary "after killing…")', cuts.includes('p320 i:sync-queue osummary') && bad.length === 0, `${cuts.length} cut; ${bad.slice(0, 4).join(' | ')}`)
+      check('R17 F1 320 item, 390 week/Harbor/Atlas Payments, 200% week, 1440 Payments Q3: every text cut for its room ends "…" after a whole word (320 summary "after killing…")', cuts.includes('p320 i:harbor:sync-queue osummary') && bad.length === 0, `${cuts.length} cut; ${bad.slice(0, 4).join(' | ')}`)
     }
     // A 60-letter title in 390's This week: "Move Export and Share into…", never "Move Export and Shar…".
     {
@@ -9232,7 +9232,7 @@ const saysShare = (id, foot) => {
       const was = (await api('/api/products/harbor')).items.find(i => i.id === 'export-menu').title, long = 'Move Export and Share into the note menu for every note type'
       await post17([{ op: 'item.update', id: 'export-menu', before: { title: was }, after: { title: long } }])
       const p = await open17('p390', '?in=h:harbor:week')
-      const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
+      const t = await p.evaluate(() => window.__zbText().find(x => x.alpha > 0.5 && x.id === 'i:harbor:export-menu' && /^(title|otitle|tsticky)$/.test(x.role))?.text ?? '')
       const last = t.split('\n').at(-1) ?? ''
       // Its card at the map's foot shows the lines of its whole card the map holds (round twenty-one P2), the name there whole
       // at nine tenths (P3): those lines are its first words, the last a whole one, with "…" where they stop short of its end.
@@ -9248,7 +9248,7 @@ const saysShare = (id, foot) => {
     // under it: never "line 5" alone under "Planning call, 24 Nov" with the cue beside it (1440 item open face; 200%).
     const cites17 = {}
     for (const size of ['d1440', 'd1920', 'z200', 'p390', 'p320']) {
-      const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
+      const p = await open17(size, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
       const r = await p.evaluate(() => {
         const ws = window.__zbText().filter(t => t.alpha > 0.5 && /^q[cr]\d+$/.test(t.role))
         return ws.filter(t => t.role.startsWith('qc')).map(c => {
@@ -9268,7 +9268,7 @@ const saysShare = (id, foot) => {
     // names it there (1920: it ran through "+1 link", behind the buttons and off the map; 1440: 3 px beside them to the foot).
     // At 1440 that drag now leaves the epic and rests on This week's landing (R21 M1), checked after this loop.
     for (const size of ['d1920']) {
-      const p = await open17(size, '?in=i:e-sync&at=i:e-sync')
+      const p = await open17(size, '?in=i:harbor:e-sync&at=i:harbor:e-sync')
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
       await rest17(p)
@@ -9279,8 +9279,8 @@ const saysShare = (id, foot) => {
           const [x0, y0, x1, y1] = part.slice(k, k + 4)
           if (Math.max(x0, x1) > ox && Math.min(x0, x1) < ox + ow && Math.max(y0, y1) > oy && Math.min(y0, y1) < oy + oh) near.push(`${e.s}>${e.t} ${[x0, y0, x1, y1].map(Math.round)}`)
         }
-        const e = window.__zbEdges().find(x => x.s === 'i:sync-queue' && x.t === 'h:harbor:month'), part = e?.drawn.at(-1) ?? [], end = part.slice(-2)
-        const chip = window.__zbChips().find(c => c.src === 'i:sync-queue' && Math.hypot(c.exit[0] - end[0], c.exit[1] - end[1]) < 1)
+        const e = window.__zbEdges().find(x => x.s === 'i:harbor:sync-queue' && x.t === 'h:harbor:month'), part = e?.drawn.at(-1) ?? [], end = part.slice(-2)
+        const chip = window.__zbChips().find(c => c.src === 'i:harbor:sync-queue' && Math.hypot(c.exit[0] - end[0], c.exit[1] - end[1]) < 1)
         const joined = !!chip && (chip.path ? Math.hypot(chip.path[0] - end[0], chip.path[1] - end[1]) < 1 : Math.hypot(Math.min(chip.x + chip.w, Math.max(chip.x, end[0])) - end[0], Math.min(chip.y + chip.h, Math.max(chip.y, end[1])) - end[1]) < 2)
         return { near, end: end.map(Math.round), inside: end.length === 2 && end[0] > 2 && end[1] > 2 && end[0] < W - 2 && end[1] < H - 2, chip: chip && chip.text, joined }
       })
@@ -9289,7 +9289,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     {
-      const p = await open17('d1440', '?in=i:e-sync&at=i:e-sync')
+      const p = await open17('d1440', '?in=i:harbor:e-sync&at=i:harbor:e-sync')
       const box = await p.locator('#canvas').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2
       await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy + 170, { steps: 5 }); await p.mouse.move(cx, cy + 340, { steps: 5 }); await p.mouse.up()
       await rest17(p)
@@ -9373,7 +9373,7 @@ const saysShare = (id, foot) => {
       for (const size of ['d1440', 'd1920', 'z200']) {
         const p = await open17(size), bad = []
         let n = 0
-        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:e-sync', '?in=p:atlas-payments', '?in=h:atlas-payments:month']) {
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:harbor:e-sync', '?in=p:atlas-payments', '?in=h:atlas-payments:month']) {
           for (const at of [[0.5, 0.99], [0.24, 0.94], [0.99, 0.5], null, null]) {
             await go17(p, q)
             const box = await p.locator('#canvas').boundingBox(), seen = Math.min(box.height, V17[size][0].height - box.y)
@@ -9410,9 +9410,9 @@ const saysShare = (id, foot) => {
       const p = await open17('z200', '?in=h:harbor:week'), bad = []
       for (const [name, fx, fy, dx] of [['centre', 0.5, 0.5, 0], ['border', 0, 0.5, 1], ['padding', 0, 0.8, 6]]) {
         await go17(p, '?in=h:harbor:week')
-        const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:e-sync'))
+        const box = await p.locator('#canvas').boundingBox(), r = await p.evaluate(() => window.__zb.cardRect('i:harbor:e-sync'))
         const n = await notch17(p, box.x + r[0] + r[2] * fx + dx, box.y + r[1] + r[3] * fy)
-        if (n.b.here !== 'i:e-sync' || n.b.said) bad.push(`${name}: ${JSON.stringify(n)}`)
+        if (n.b.here !== 'i:harbor:e-sync' || n.b.said) bad.push(`${name}: ${JSON.stringify(n)}`)
       }
       check('R17 W2 200%: a notch on "Sync you can trust" (centre, border, padding) goes into it and says nothing', !bad.length, bad.join(' | '))
       await p.context().close()
@@ -9431,20 +9431,20 @@ const saysShare = (id, foot) => {
       await listen17(p); await pinch17(box.x + box.width / 2, box.y + box.height * 0.97, 30, 110)
       const a = await look17(p), leaf = !(await p.evaluate(h => window.__zb.children(h).length, a.here))
       await shot17(p, 'W3-p320-foot')
-      await go17(p, '?in=i:sync-queue'); await listen17(p); await pinch17(box.x + box.width / 2, box.y + box.height / 2, 30, 110)
+      await go17(p, '?in=i:harbor:sync-queue'); await listen17(p); await pinch17(box.x + box.width / 2, box.y + box.height / 2, 30, 110)
       const b = await look17(p)
-      check('R17 W3 320: a pinch over Harbor\'s foot that rests on a column says nothing about "Nothing further"; one at an item\'s ceiling says it', a.here !== 'p:harbor' && !leaf && !/Nothing further/.test(a.said) && b.here === 'i:sync-queue' && b.said.startsWith('Nothing further in here'), `${JSON.stringify(a)} item ${JSON.stringify(b)}`)
+      check('R17 W3 320: a pinch over Harbor\'s foot that rests on a column says nothing about "Nothing further"; one at an item\'s ceiling says it', a.here !== 'p:harbor' && !leaf && !/Nothing further/.test(a.said) && b.here === 'i:harbor:sync-queue' && b.said.startsWith('Nothing further in here'), `${JSON.stringify(a)} item ${JSON.stringify(b)}`)
       await p.context().close()
     }
 
     // W4: the ceiling's notice goes at the next key: after + at an item says "Nothing further in here", the first -
     // hides it, as does Escape (1440: it stayed through three - presses to the portfolio).
     {
-      const p = await open17('d1440', '?in=i:sync-queue')
+      const p = await open17('d1440', '?in=i:harbor:sync-queue')
       await p.locator('#canvas').focus()
       const steps = []
       for (const keys of [['+', '-'], ['+', 'Escape']]) {
-        await go17(p, '?in=i:sync-queue'); await p.locator('#canvas').focus()
+        await go17(p, '?in=i:harbor:sync-queue'); await p.locator('#canvas').focus()
         await p.keyboard.press(keys[0]); await p.waitForTimeout(300); await rest17(p)
         const said = (await look17(p)).shown
         await p.keyboard.press(keys[1]); await p.waitForTimeout(300); await rest17(p)
@@ -9523,13 +9523,13 @@ const saysShare = (id, foot) => {
     // D1: the invariant over every kind of move at every size. Each move starts with "Stop the white flash" (This week)
     // selected, so a move that leaves This week must let it go. (1440: from This week a drag to Later kept it selected,
     // Rename edited it and the address carried both; a minimap drag left the address on the place it began.)
-    const SEL = 'in=h:harbor:week&at=i:dark-flash'
+    const SEL = 'in=h:harbor:week&at=i:harbor:dark-flash'
     const moves17 = {
       'map drag left': async (p, size, b) => { await go17(p, `?${SEL}`); await drag17(p, size, b.x + b.width * 0.75, b.y + b.height * 0.45, -b.width * 0.47, 0) },
       'map drag up': async (p, size, b) => { await go17(p, `?${SEL}`); await drag17(p, size, b.x + b.width * 0.5, b.y + b.height * 0.85, 0, -b.height * 0.75, 12, 400) },
-      'map flick up and left': async (p, size, b) => { await go17(p, '?in=p:harbor&at=i:dark-flash'); await drag17(p, size, b.x + b.width * 0.8, b.y + b.height * 0.73, -b.width * 0.63, -b.height * 0.54, 12, 192) },
+      'map flick up and left': async (p, size, b) => { await go17(p, '?in=p:harbor&at=i:harbor:dark-flash'); await drag17(p, size, b.x + b.width * 0.8, b.y + b.height * 0.73, -b.width * 0.63, -b.height * 0.54, 12, 192) },
       'wheel notch over This month': async (p, size, b) => {
-        await go17(p, '?in=p:harbor&at=i:dark-flash')
+        await go17(p, '?in=p:harbor&at=i:harbor:dark-flash')
         const r = await p.evaluate(() => window.__zb.cardRect(window.__zb.children('h:harbor:month')[0].id))
         await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2); await p.mouse.wheel(0, -240)
       },
@@ -9537,7 +9537,7 @@ const saysShare = (id, foot) => {
       'minimap click on Ledgerly': async p => { await go17(p, `?${SEL}`); await p.mouse.click(...(await mini17(p, 'h:ledgerly:month'))) },
       'minimap drag to Trailhead': async p => { await go17(p, `?${SEL}`); const a = await mini17(p, 'h:harbor:week'), z = await mini17(p, 'p:trailhead'); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(...z, { steps: 12 }); await p.mouse.up() },
       'pinch out over This month': async (p, size, b) => {
-        await go17(p, '?in=p:harbor&at=i:dark-flash')
+        await go17(p, '?in=p:harbor&at=i:harbor:dark-flash')
         const r = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), x = b.x + r[0] + r[2] / 2, y = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
         const t = await touch17(p)
         await t('touchStart', [[x - 20, y], [x + 20, y]]); for (let s = 1; s <= 10; s++) { await t('touchMove', [[x - 20 - 6 * s, y], [x + 20 + 6 * s, y]]); await p.waitForTimeout(25) } await t('touchEnd', [])
@@ -9562,11 +9562,11 @@ const saysShare = (id, foot) => {
     }
 
     // D1: a link whose `at` lies outside its `in` opens one place and selection the address then says (a fresh tab of
-    // ?in=h:harbor:later&at=i:dark-flash reproduced the mismatch at both desktop sizes). Round nineteen N1/N5: it opens as
+    // ?in=h:harbor:later&at=i:harbor:dark-flash reproduced the mismatch at both desktop sizes). Round nineteen N1/N5: it opens as
     // the app writes that selection, in the card holding both, Harbor.
     for (const size of ['d1440', 'p390']) {
-      const p = await open17(size, '?in=h:harbor:later&at=i:dark-flash'), a = await truth17(p)
-      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Harbor with "Stop the white flash…" selected and says so in the address`, a.place === 'p:harbor' && a.sel === 'i:dark-flash' && a.url === '?in=p:harbor&at=i:dark-flash' && !a.why.length, JSON.stringify(a))
+      const p = await open17(size, '?in=h:harbor:later&at=i:harbor:dark-flash'), a = await truth17(p)
+      check(`R17 D1 ${size}: a link with its \`at\` outside its \`in\` opens Harbor with "Stop the white flash…" selected and says so in the address`, a.place === 'p:harbor' && a.sel === 'i:harbor:dark-flash' && a.url === '?in=p:harbor&at=i:harbor:dark-flash' && !a.why.length, JSON.stringify(a))
       await p.context().close()
     }
 
@@ -9585,12 +9585,12 @@ const saysShare = (id, foot) => {
       }
       check('R17 D2 390: a flick up and left from Harbor, at 16, 30 and 50 ms a step, rests in Harbor Notes each time (Harbor over 90% of the map)', out.every(o => o.place === 'p:harbor' && o.cover > 0.9 && !o.why.length), JSON.stringify(out))
       for (const size of ['d1440', 'd1920']) {
-        const p = await open17(size, '?in=i:it-paym-e0-0'), b = await p.locator('#canvas').boundingBox()
+        const p = await open17(size, '?in=i:atlas-payments:it-paym-e0-0'), b = await p.locator('#canvas').boundingBox()
         await drag17(p, size, b.x + b.width * 0.5, b.y + b.height * 0.4, 0, 350, 15)
         await after17(p)
         const a = await truth17(p), c = await cover17(p, a.place)
         await shot17(p, `D2-${size}-done-drag`)
-        check(`R17 D2 ${size}: a drag that leaves "Retire the old payout batches" under half the stage names the column it rests in, not the item`, a.place !== 'i:it-paym-e0-0' && !a.why.length && (!a.place.startsWith('i:') || c >= 0.5), `${JSON.stringify(a)} cover ${c.toFixed(3)}`)
+        check(`R17 D2 ${size}: a drag that leaves "Retire the old payout batches" under half the stage names the column it rests in, not the item`, a.place !== 'i:atlas-payments:it-paym-e0-0' && !a.why.length && (!a.place.startsWith('i:') || c >= 0.5), `${JSON.stringify(a)} cover ${c.toFixed(3)}`)
         await p.context().close()
       }
     }
@@ -9613,8 +9613,8 @@ const saysShare = (id, foot) => {
     // column or product under the release framed whole, cards over a third of the map, 24 px clear of Details, and Back
     // climbs from there, never down to the item (round twenty N1) (1920 from the queue at z 64.9 to Ledgerly rested on 85% blank epic ground).
     for (const size of ['d1440', 'd1920']) {
-      const p = await open17(size, '?in=i:sync-queue&at=i:sync-queue')
-      const a0 = await mini17(p, 'i:sync-queue'), z0 = await mini17(p, 'p:ledgerly')
+      const p = await open17(size, '?in=i:harbor:sync-queue&at=i:harbor:sync-queue')
+      const a0 = await mini17(p, 'i:harbor:sync-queue'), z0 = await mini17(p, 'p:ledgerly')
       await p.mouse.move(...a0); await p.mouse.down(); await p.mouse.move(...z0, { steps: 14 }); await p.mouse.up()
       await after17(p)
       const a = await truth17(p)
@@ -9628,7 +9628,7 @@ const saysShare = (id, foot) => {
       await shot17(p, `D4-${size}`)
       await p.locator('#btn-back').click(); await after17(p)
       const back = await truth17(p)
-      check(`R17 D4 ${size}: a minimap drag from the queue's zoom to Ledgerly lands framed on a Ledgerly column or product, cards over a third of the map, 24 px clear of Details, and Back climbs from there, never back down to the queue`, /ledgerly/.test(a.place) && !a.why.length && a.z < 20 && r.cover >= 0.33 && r.right <= r.dock - 24 && back.depth < a.depth && back.place !== 'i:sync-queue', `${JSON.stringify(a)} ${JSON.stringify(r)} back ${back.place}`)
+      check(`R17 D4 ${size}: a minimap drag from the queue's zoom to Ledgerly lands framed on a Ledgerly column or product, cards over a third of the map, 24 px clear of Details, and Back climbs from there, never back down to the queue`, /ledgerly/.test(a.place) && !a.why.length && a.z < 20 && r.cover >= 0.33 && r.right <= r.dock - 24 && back.depth < a.depth && back.place !== 'i:harbor:sync-queue', `${JSON.stringify(a)} ${JSON.stringify(r)} back ${back.place}`)
       await p.context().close()
     }
 
@@ -9640,7 +9640,7 @@ const saysShare = (id, foot) => {
       let seed = 11
       const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
       const low = []
-      for (const q of ['?in=h:harbor:week', '?in=i:sync-queue', '?in=i:e-sync']) {
+      for (const q of ['?in=h:harbor:week', '?in=i:harbor:sync-queue', '?in=i:harbor:e-sync']) {
         await go17(p, q)
         for (let k = 0; k < 12; k++) {
           const dx = Math.round((rnd() - 0.5) * b.width * 1.7), dy = Math.round((rnd() - 0.5) * b.height * 1.7)
@@ -9704,7 +9704,7 @@ const saysShare = (id, foot) => {
         for (const c of await cut18(p)) {
           if (c.peek === 'icon' && c.part[0] >= 64 && c.part[1] >= 40) bad.push(`${size} ${share} ${c.id} icon alone in ${c.part}`)
           for (const l of c.name.split(' / ')) if (!wordCut18(l)) bad.push(`${size} ${share} ${c.id} "${l}"`)
-          if (c.id === 'i:tablet-crash' && c.name) named.push(`${size} ${share} ${c.name}`)
+          if (c.id === 'i:harbor:tablet-crash' && c.name) named.push(`${size} ${share} ${c.name}`)
         }
         if (size === 'p390' && share === 0.3) await shot18(p, 'F1-390-swiped-30')
         await p.context().close()
@@ -9718,13 +9718,13 @@ const saysShare = (id, foot) => {
     {
       const r = {}
       for (const dx of [0, 25]) {
-        const p = await open18('d1440', '?in=h:atlas-payments:2027-Q3&at=i:it-paym-e3')
+        const p = await open18('d1440', '?in=h:atlas-payments:2027-Q3&at=i:atlas-payments:it-paym-e3')
         await p.evaluate(d => window.__zbPan(d), dx); await rest18(p)
         r[dx] = await p.evaluate(() => {
-          const e = window.__zbEdges().find(x => x.s === 'i:it-paym-e3' && x.t === 'i:it-paym-e4'), end = e?.drawn.at(-1)?.slice(-2) ?? []
-          const box = window.__zb.cardRect('i:it-paym-e4'), on = end.length === 2 && end[0] >= box[0] - 2 && end[0] <= box[0] + box[2] + 2 && end[1] >= box[1] - 2 && end[1] <= box[1] + box[3] + 2
-          const name = window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:it-paym-e4' && /^(title|tsticky)$/.test(t.role)).map(t => t.text.replace(/\n/g, ' / ')).join('')
-          const chip = window.__zbChips().find(c => c.src === 'i:it-paym-e3' || c.near === 'i:it-paym-e3')
+          const e = window.__zbEdges().find(x => x.s === 'i:atlas-payments:it-paym-e3' && x.t === 'i:atlas-payments:it-paym-e4'), end = e?.drawn.at(-1)?.slice(-2) ?? []
+          const box = window.__zb.cardRect('i:atlas-payments:it-paym-e4'), on = end.length === 2 && end[0] >= box[0] - 2 && end[0] <= box[0] + box[2] + 2 && end[1] >= box[1] - 2 && end[1] <= box[1] + box[3] + 2
+          const name = window.__zbText().filter(t => t.alpha > 0.5 && t.id === 'i:atlas-payments:it-paym-e4' && /^(title|tsticky)$/.test(t.role)).map(t => t.text.replace(/\n/g, ' / ')).join('')
+          const chip = window.__zbChips().find(c => c.src === 'i:atlas-payments:it-paym-e3' || c.near === 'i:atlas-payments:it-paym-e3')
           return { end: end.map(Math.round), on, name, chip: chip?.text ?? null }
         })
         if (dx === 25) await shot18(p, 'F2-1440-q3-sliver')
@@ -9738,7 +9738,7 @@ const saysShare = (id, foot) => {
     // behind the open queue drew two "+1 link" at the map's edge.
     {
       const r = {}
-      for (const [size, q, click] of [['z200', '?in=i:e-sync&at=i:sync-queue', null], ['p390', '?in=i:e-sync&at=i:sync-queue', null], ['d1440', '?in=i:sync-queue', [25, 474]]]) {
+      for (const [size, q, click] of [['z200', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', null], ['p390', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', null], ['d1440', '?in=i:harbor:sync-queue', [25, 474]]]) {
         const p = await open18(size, q)
         if (click) { await p.mouse.click(...click); await rest18(p) }
         r[size] = await p.evaluate(() => {
@@ -9751,7 +9751,7 @@ const saysShare = (id, foot) => {
         await p.context().close()
       }
       const named = v => v.chips.length > 0 && v.chips.every(t => !/^\+\d+ links?$/.test(t) && wordCut18(t.split('\n').join(' '))) && v.onRow.length === 0
-      check('R18 F3 200% and 390 queue selected, 1440 epic selected behind the queue: each one-link chip names its card on a whole word, none on a card\'s foot row, no "+1 link"', ['z200', 'p390'].every(s => named(r[s]) && r[s].chips.some(t => t.startsWith('blocks: Merge edits'))) && r.d1440.sel === 'i:e-sync' && named(r.d1440) && r.d1440.chips.length >= 2, JSON.stringify(r))
+      check('R18 F3 200% and 390 queue selected, 1440 epic selected behind the queue: each one-link chip names its card on a whole word, none on a card\'s foot row, no "+1 link"', ['z200', 'p390'].every(s => named(r[s]) && r[s].chips.some(t => t.startsWith('blocks: Merge edits'))) && r.d1440.sel === 'i:harbor:e-sync' && named(r.d1440) && r.d1440.chips.length >= 2, JSON.stringify(r))
     }
     // A chip short of room cuts its name after a whole word: "blocks: Merge edits…", never "blocks: Merge edits fr…" (the
     // merge item renamed to 70 letters, so every chip naming it is cut).
@@ -9761,7 +9761,7 @@ const saysShare = (id, foot) => {
       const was = (await api('/api/products/harbor')).items.find(i => i.id === 'sync-merge').title, long = 'Merge edits from two devices without losing either version of a note'
       await post18([{ op: 'item.update', id: 'sync-merge', before: { title: was }, after: { title: long } }])
       for (const w of long.split(' ')) words18.add(w)
-      for (const [size, q] of [['d1440', '?in=i:sync-queue&at=i:sync-queue'], ['d1440', '?in=h:harbor:week&at=i:sync-queue'],['p390', '?in=i:sync-queue&at=i:sync-queue'], ['p320', '?in=i:sync-queue&at=i:sync-queue'], ['p320', '?in=i:e-sync&at=i:sync-queue'], ['p390', '?in=h:harbor:week&at=i:sync-queue'], ['z200', '?in=i:sync-queue&at=i:sync-queue'], ['d1440', '?in=h:atlas-payments:2027-Q3&at=i:it-paym-e3']]) {
+      for (const [size, q] of [['d1440', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['d1440', '?in=h:harbor:week&at=i:harbor:sync-queue'],['p390', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['p320', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['p320', '?in=i:harbor:e-sync&at=i:harbor:sync-queue'], ['p390', '?in=h:harbor:week&at=i:harbor:sync-queue'], ['z200', '?in=i:harbor:sync-queue&at=i:harbor:sync-queue'], ['d1440', '?in=h:atlas-payments:2027-Q3&at=i:atlas-payments:it-paym-e3']]) {
         const p = await open18(size, q)
         for (const t of await p.evaluate(() => window.__zbChips().map(c => c.text))) {
           const line = t.split('\n').join(' ').replace(/ \+\d+$/, '')
@@ -9781,7 +9781,7 @@ const saysShare = (id, foot) => {
       const r = await p.evaluate(() => {
         const ws = window.__zbText().filter(t => t.alpha > 0.5)
         const px = id => ws.find(t => t.id === id && t.role === 'title')?.px ?? 0
-        return { folded: window.__zbCards().some(c => c.id === 'i:e-remind'), epic: px('i:e-remind'), sibling: px('i:tax2'), small: ws.filter(t => /^(title|tsticky|foot|block)$/.test(t.role) && t.px < 12 && t.id.startsWith('i:')).map(t => `${t.id} ${t.role} ${t.px.toFixed(1)}`) }
+        return { folded: window.__zbCards().some(c => c.id === 'i:ledgerly:e-remind'), epic: px('i:ledgerly:e-remind'), sibling: px('i:ledgerly:tax2'), small: ws.filter(t => /^(title|tsticky|foot|block)$/.test(t.role) && t.px < 12 && t.id.startsWith('i:')).map(t => `${t.id} ${t.role} ${t.px.toFixed(1)}`) }
       })
       check('R18 F4 1440 Ledgerly landing: the reminders epic is folded, named at its siblings\' size, and no card\'s words are under 12 px', r.folded && r.epic > 0 && Math.abs(r.epic - r.sibling) < 0.5 && r.small.length === 0, JSON.stringify(r))
       await shot18(p, 'F4-1440-ledgerly')
@@ -9883,7 +9883,7 @@ const saysShare = (id, foot) => {
     // landing, where there is nothing to go into, it holds at its zoom and says to point at a card (it zoomed in).
     for (const size of ['p390', 'p320']) {
       const p = await open18(size, '?in=h:harbor:week'), b = await p.locator('#canvas').boundingBox(), out = {}
-      const r = (await rects18(p, ['i:dark-flash']))['i:dark-flash'], cx = b.x + r[0] + r[2] / 2, cy = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
+      const r = (await rects18(p, ['i:harbor:dark-flash']))['i:harbor:dark-flash'], cx = b.x + r[0] + r[2] / 2, cy = b.y + Math.min(r[1] + r[3] / 2, b.height * 0.6)
       await listen18(p); await pinch18(p, cx, cy, 30, 69)
       out.into = await look18(p)
       await shot18(p, `G2-${size}-into-dark-flash`)
@@ -9907,8 +9907,8 @@ const saysShare = (id, foot) => {
       for (let k = 1; k <= 3; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(300); await rest18(p); seen.push((await look18(p)).shown.slice(0, 16) || '(none)') }
       let item = null
       if (size === 'd1440') {
-        await go18(p, '?in=i:sync-queue')
-        const ib = await p.evaluate(() => window.__zb.bandRect('i:sync-queue')), z0 = await p.evaluate(() => window.__zb.zoom())
+        await go18(p, '?in=i:harbor:sync-queue')
+        const ib = await p.evaluate(() => window.__zb.bandRect('i:harbor:sync-queue')), z0 = await p.evaluate(() => window.__zb.zoom())
         await listen18(p); await p.mouse.move(b.x + ib[0] + ib[2] / 2, b.y + ib[1] + Math.min(14, ib[3] / 2))
         await p.mouse.wheel(0, -240)
         let most = z0
@@ -9916,7 +9916,7 @@ const saysShare = (id, foot) => {
         await p.waitForTimeout(300); await rest18(p)
         item = { ...(await look18(p)), z0: +z0.toFixed(3), most: +most.toFixed(3) }
       }
-      const ok = seen.every(s => s.startsWith('Point at a card')) && (!item || (item.here === 'i:sync-queue' && item.most <= item.z0 * 1.001 && item.said.startsWith('Nothing further')))
+      const ok = seen.every(s => s.startsWith('Point at a card')) && (!item || (item.here === 'i:harbor:sync-queue' && item.most <= item.z0 * 1.001 && item.said.startsWith('Nothing further')))
       check(`R18 G3 ${size}: three notches held on This week's band each leave "Point at a card…" showing${size === 'd1440' ? '; a notch on the queue\'s band holds at its landing and says "Nothing further"' : ''}`, ok, `${seen.join(' / ')}${item ? ` item ${JSON.stringify(item)}` : ''}`)
       await p.context().close()
     }
@@ -9926,7 +9926,7 @@ const saysShare = (id, foot) => {
     // held (it lagged 67 px), and let go both land on the same product, as a click there does (Ledgerly in 20, Harbor's
     // Done in 3).
     {
-      const p = await open18('d1440', '?at=i:sync-queue'), runs = []
+      const p = await open18('d1440', '?at=i:harbor:sync-queue'), runs = []
       /** The minimap's page point for world point (wx, wy), and a black point on it 8 px or more from every product. */
       const map18 = () => p.evaluate(() => {
         const m = document.getElementById('minimap').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(), v = window.__zb.view()
@@ -9945,7 +9945,7 @@ const saysShare = (id, foot) => {
         return { marker, black }
       })
       for (const steps of [20, 3]) {
-        await go18(p, '?at=i:sync-queue')
+        await go18(p, '?at=i:harbor:sync-queue')
         const { marker, black } = await map18()
         await p.mouse.move(...marker); await p.mouse.down(); await p.mouse.move(...black, { steps }); await p.waitForTimeout(120)
         const held = (await map18()).marker, lag = Math.round(Math.hypot(held[0] - black[0], held[1] - black[1]))
@@ -9965,10 +9965,10 @@ const saysShare = (id, foot) => {
       const { execFileSync } = await import('node:child_process')
       if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
       const ids = []
-      for (const pr of await api('/api/products')) ids.push(...(await api(`/api/products/${pr.product.id}`)).items.map(i => `i:${i.id}`))
+      for (const pr of await api('/api/products')) ids.push(...(await api(`/api/products/${pr.product.id}`)).items.map(i => `i:${i.productId}:${i.id}`))
       const low = []
       // [size, link, how many of the seed's drags came before it]
-      for (const [size, q, before] of [['d1920', '?in=h:harbor:week', 112], ['d1920', '?in=h:atlas-payments:2027-Q3', 126], ['z200', '?in=i:sync-queue', 154]]) {
+      for (const [size, q, before] of [['d1920', '?in=h:harbor:week', 112], ['d1920', '?in=h:atlas-payments:2027-Q3', 126], ['z200', '?in=i:harbor:sync-queue', 154]]) {
         let seed = 23
         const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
         for (let k = 0; k < before * 3; k++) rnd()
@@ -10051,10 +10051,10 @@ const saysShare = (id, foot) => {
     // N1: Back flipped between two places for ever after wheel, drag or pinch travel, or a fresh deep link (Fable t8, t9, t11).
     for (const size of ['d1440', 'z200']) {
       const p = await open18(size)
-      await wheelInto18(p, ['p:harbor', 'h:harbor:week', 'i:e-sync'])
+      await wheelInto18(p, ['p:harbor', 'h:harbor:week', 'i:harbor:e-sync'])
       const r = await backAll18(p)
       await shot18(p, `N1-${size}-wheel-back`)
-      check(`R18 N1 ${size}: wheeled from the portfolio into Sync you can trust, Back climbs Sync > This week > Harbor > Portfolio and is then spent`, r.ok && r.seen.join() === 'i:e-sync,h:harbor:week,p:harbor,', say18(r))
+      check(`R18 N1 ${size}: wheeled from the portfolio into Sync you can trust, Back climbs Sync > This week > Harbor > Portfolio and is then spent`, r.ok && r.seen.join() === 'i:harbor:e-sync,h:harbor:week,p:harbor,', say18(r))
       await p.context().close()
     }
     {
@@ -10089,7 +10089,7 @@ const saysShare = (id, foot) => {
     {
       let seed = 18
       const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-      const starts = ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?at=i:sync-queue', '?in=h:trailhead:month', '?in=p:ledgerly']
+      const starts = ['', '?in=p:harbor', '?in=h:harbor:week', '?in=i:harbor:e-sync', '?at=i:harbor:sync-queue', '?in=h:trailhead:month', '?in=p:ledgerly']
       const bad = [], runs = []
       for (const size of ['d1440', 'p390']) {
         const touch = size === 'p390'
@@ -10126,7 +10126,7 @@ const saysShare = (id, foot) => {
       await p.mouse.click(box.x + x0 + (x1 - x0) * fx, box.y + y0 + (y1 - y0) * fy); await rest18(p)
     }
     const crumb18 = p => p.evaluate(() => [...document.querySelectorAll('#crumbs .crumb')].at(-1)?.dataset.node ?? '')
-    for (const [size, q, id, fx, fy, place] of [['d1440', '?in=h:harbor:week', 'h:harbor:month', 0.15, 0.08, 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'h:trailhead:later', 0.1, 0.1, 'p:trailhead'], ['z200', '?in=i:e-sync', 'h:harbor:week', 0.5, 0.02, 'i:e-sync'], ['d1440', '?in=i:sync-queue', 'i:e-sync', 0.02, 0.5, 'i:sync-queue']]) {
+    for (const [size, q, id, fx, fy, place] of [['d1440', '?in=h:harbor:week', 'h:harbor:month', 0.15, 0.08, 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'h:trailhead:later', 0.1, 0.1, 'p:trailhead'], ['z200', '?in=i:harbor:e-sync', 'h:harbor:week', 0.5, 0.02, 'i:harbor:e-sync'], ['d1440', '?in=i:harbor:sync-queue', 'i:harbor:e-sync', 0.02, 0.5, 'i:harbor:sync-queue']]) {
       const p = await open18(size, q)
       await clickIn18(p, id, fx, fy)
       const a = await st18(p), crumb = await crumb18(p)
@@ -10156,7 +10156,7 @@ const saysShare = (id, foot) => {
       const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
       const bad = []
       let n = 0
-      for (const [size, q, product] of [['d1440', '?in=h:harbor:week', 'p:harbor'], ['d1440', '?in=i:e-sync', 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'p:trailhead'], ['z200', '?in=i:e-sync', 'p:harbor'], ['z200', '?in=h:harbor:week', 'p:harbor']]) {
+      for (const [size, q, product] of [['d1440', '?in=h:harbor:week', 'p:harbor'], ['d1440', '?in=i:harbor:e-sync', 'p:harbor'], ['d1440', '?in=h:trailhead:week', 'p:trailhead'], ['z200', '?in=i:harbor:e-sync', 'p:harbor'], ['z200', '?in=h:harbor:week', 'p:harbor']]) {
         const p = await open18(size, q)
         for (let m = 0; m < 8; m++) {
           let how
@@ -10298,14 +10298,14 @@ const saysShare = (id, foot) => {
     // sends with backoff" while the crumb and the address said "Sync you can trust").
     {
       const p = await open19('p390'), swipe = await finger19(p)
-      await go19(p, '?in=i:sync-queue')
+      await go19(p, '?in=i:harbor:sync-queue')
       const b = await p.locator('#canvas').boundingBox()
       await swipe(b.x + b.width / 2, b.y + b.height * 0.55, -0.5 * b.width, 0, 20, 16, 120)
       await after19(p)
-      const v = await look19(p), r = (await p.evaluate(() => window.__zb.cardRect('i:sync-retry'))).map(Math.round)
+      const v = await look19(p), r = (await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-retry'))).map(Math.round)
       const crumb = (await p.locator('#crumbs .crumb').allInnerTexts()).at(-1) ?? '', address = await p.evaluate(() => decodeURIComponent(location.search))
       await shot19(p, 'M3-p390-queue-to-retry')
-      check('R19 M3 p390: a 50% swipe from the queue rests on "Retry sends with backoff" whole, and it is the place: crumb, address', v.place === 'i:sync-retry' && r[0] >= 0 && r[0] + r[2] <= b.width && crumb.startsWith('Retry') && address.includes('in=i:sync-retry'), `${v.place} ${JSON.stringify(r)} crumb "${crumb}" ${address}`)
+      check('R19 M3 p390: a 50% swipe from the queue rests on "Retry sends with backoff" whole, and it is the place: crumb, address', v.place === 'i:harbor:sync-retry' && r[0] >= 0 && r[0] + r[2] <= b.width && crumb.startsWith('Retry') && address.includes('in=i:harbor:sync-retry'), `${v.place} ${JSON.stringify(r)} crumb "${crumb}" ${address}`)
       await p.context().close()
     }
 
@@ -10403,7 +10403,7 @@ const saysShare = (id, foot) => {
 
     // P1: a notice docked at the map's top left the map's foot unpainted by its height under Chromium's software
     // compositor: 200% a held wheel's notice 19 px, 390 the two-line link notice 34 px.
-    for (const [size, q, wheel] of [['z200', '?in=i:sync-queue', true], ['p390', '?in=nope', false], ['p320', '?in=nope', false]]) {
+    for (const [size, q, wheel] of [['z200', '?in=i:harbor:sync-queue', true], ['p390', '?in=nope', false], ['p320', '?in=nope', false]]) {
       const p = await open19(size, q)
       if (wheel) {
         const s = await p.locator('#stage').boundingBox()
@@ -10417,7 +10417,7 @@ const saysShare = (id, foot) => {
 
     // P2: every named chip keeps 6 px off every card's edge, inside or out, and off every open card's border (200%: "blocks:
     // Merge edits…" 4 px under Persist's foot; an item face's top chip 4 px over its border).
-    for (const [size, q] of [['z200', '?in=i:e-sync'], ['z200', '?in=i:sync-queue'], ['d1440', '?in=i:sync-queue'], ['d1440', '?in=i:e-sync'], ['p390', '?in=i:sync-queue'], ['p320', '?in=i:sync-queue']]) {
+    for (const [size, q] of [['z200', '?in=i:harbor:e-sync'], ['z200', '?in=i:harbor:sync-queue'], ['d1440', '?in=i:harbor:sync-queue'], ['d1440', '?in=i:harbor:e-sync'], ['p390', '?in=i:harbor:sync-queue'], ['p320', '?in=i:harbor:sync-queue']]) {
       const p = await open19(size, q)
       const near = await p.evaluate(() => {
         const edges = window.__zbCards().map(c => c.box)
@@ -10440,7 +10440,7 @@ const saysShare = (id, foot) => {
     {
       const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
       const kids = (await api('/api/products/atlas-payments')).items.filter(i => i.parentId === 'it-paym-e3' && i.status === 'open' && i.horizon === '2027-Q3').map(i => i.title)
-      const list = await p.evaluate(() => window.__zbText().filter(t => t.id === 'i:it-paym-e3' && t.role === 'list' && t.alpha > 0.5).map(t => ({ text: t.text, px: t.px })))
+      const list = await p.evaluate(() => window.__zbText().filter(t => t.id === 'i:atlas-payments:it-paym-e3' && t.role === 'list' && t.alpha > 0.5).map(t => ({ text: t.text, px: t.px })))
       const named = kids.filter(k => list.some(l => l.text.split('\n').some(line => line === `· ${k}`)))
       check('R19 P3 1440 Payments Q3: the lone folded epic names each of its items at 12 px or more', kids.length >= 3 && named.length === kids.length && list.every(l => l.px >= 11.99), `${named.length}/${kids.length} named; ${JSON.stringify(list.map(l => l.px.toFixed(1)))}`)
       await p.context().close()
@@ -10449,7 +10449,7 @@ const saysShare = (id, foot) => {
     // P4: 390 Refunds' landing: the next column peeked as a 122 px band round 12 px words, a slab of its own colour; it is a
     // faint tint over the column's body (band and body luminance 26.5 apart before).
     {
-      const p = await open19('p390', '?in=i:it-paym-e3')
+      const p = await open19('p390', '?in=i:atlas-payments:it-paym-e3')
       const band = await p.evaluate(() => window.__zbBands().find(b => b.id === 'h:atlas-payments:2028-Q1')?.box ?? null)
       const s = await p.locator('#stage').boundingBox()
       let dl = Infinity
@@ -10475,11 +10475,11 @@ const saysShare = (id, foot) => {
     // P6: the epic selected behind its open item was ringed round its own edge, all of it off the map: it is ringed where it
     // shows (its band's strip at 1440), or not at all.
     for (const size of ['d1440', 'z200', 'p390']) {
-      const p = await open19(size, '?in=i:sync-queue&at=i:e-sync')
+      const p = await open19(size, '?in=i:harbor:sync-queue&at=i:harbor:e-sync')
       const r = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected(), W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight }))
       const box = r.ring?.box
       const seen = !!box && box[0] < r.W && box[1] < r.H && box[0] + box[2] > 0 && box[1] + box[3] > 0 && (box[0] >= 0 || box[1] >= 0 || box[0] + box[2] <= r.W || box[1] + box[3] <= r.H)
-      check(`R19 P6 ${size}: the epic selected behind its open item is ringed where the ring shows, or not at all`, r.sel === 'i:e-sync' && (r.ring === null || seen), JSON.stringify(r))
+      check(`R19 P6 ${size}: the epic selected behind its open item is ringed where the ring shows, or not at all`, r.sel === 'i:harbor:e-sync' && (r.ring === null || seen), JSON.stringify(r))
       if (size === 'd1440') check('R19 P6 1440: there its ring runs round the strip that names it', seen && box[1] >= 0 && box[3] < 80, JSON.stringify(box))
       await p.context().close()
     }
@@ -10541,34 +10541,34 @@ const saysShare = (id, foot) => {
     const trail19 = r => `${r.seen.map(s => s || 'Portfolio').join(' > ')}; Back ${r.end.off ? 'off' : 'on'}`
 
     // N1: the place holds the selection at every depth. At the Sync epic's landing a click or an arrow onto "Stop the white
-    // flash…" (beside the epic in This week) kept the epic the place and wrote ?in=i:e-sync&at=i:dark-flash (Neon 1, Opus 3).
+    // flash…" (beside the epic in This week) kept the epic the place and wrote ?in=i:harbor:e-sync&at=i:harbor:dark-flash (Neon 1, Opus 3).
     for (const [size, how] of [['d1440', 'click'], ['z200', 'click'], ['p390', 'tap'], ['d1440', 'ArrowDown'], ['p390', 'ArrowDown']]) {
-      const p = await open19(size, how === 'ArrowDown' ? '?in=i:e-sync&at=i:sync-queue' : '?in=i:e-sync')
+      const p = await open19(size, how === 'ArrowDown' ? '?in=i:harbor:e-sync&at=i:harbor:sync-queue' : '?in=i:harbor:e-sync')
       if (how === 'ArrowDown') await key19(p, 'ArrowDown')
-      else await click19(p, how === 'tap', ...(await pointIn19(p, 'i:dark-flash', 0.5, 0.2)))
+      else await click19(p, how === 'tap', ...(await pointIn19(p, 'i:harbor:dark-flash', 0.5, 0.2)))
       const a = await st19(p), crumb = await crumb19(p)
       await shot19(p, `N1-${size}-${how}-dark-flash`)
       const b = await reopen19(size, a.url)
-      check(`R19 N1 ${size}: at the Sync epic a ${how} onto "Stop the white flash…" makes This week the place, writes ?in=h:harbor:week&at=i:dark-flash, and reopens the same`, a.url === '?in=h:harbor:week&at=i:dark-flash' && a.place === 'h:harbor:week' && crumb === 'h:harbor:week' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
+      check(`R19 N1 ${size}: at the Sync epic a ${how} onto "Stop the white flash…" makes This week the place, writes ?in=h:harbor:week&at=i:harbor:dark-flash, and reopens the same`, a.url === '?in=h:harbor:week&at=i:harbor:dark-flash' && a.place === 'h:harbor:week' && crumb === 'h:harbor:week' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
       await p.context().close()
     }
     for (const size of ['d1440', 'p390']) {
-      const p = await open19(size, '?in=i:sync-queue')
+      const p = await open19(size, '?in=i:harbor:sync-queue')
       await key19(p, 'ArrowRight')
       const a = await st19(p), crumb = await crumb19(p)
       await shot19(p, `N1-${size}-queue-arrow-right`)
       const b = await reopen19(size, a.url)
-      check(`R19 N1 ${size}: on the queue's open face ArrowRight makes "Retry sends with backoff" the place: crumb, address and reopened view agree`, a.place === 'i:sync-retry' && a.sel === 'i:sync-retry' && crumb === 'i:sync-retry' && a.url === '?at=i:sync-retry' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
+      check(`R19 N1 ${size}: on the queue's open face ArrowRight makes "Retry sends with backoff" the place: crumb, address and reopened view agree`, a.place === 'i:harbor:sync-retry' && a.sel === 'i:harbor:sync-retry' && crumb === 'i:harbor:sync-retry' && a.url === '?at=i:harbor:sync-retry' && same19(a, b), `${say19(a)} crumb ${crumb}; reopened ${say19(b)}`)
       await p.context().close()
     }
-    for (const [size, q, url, place, sel] of [['d1440', '?in=i:e-sync&at=i:dark-flash', '?in=h:harbor:week&at=i:dark-flash', 'h:harbor:week', 'i:dark-flash'], ['p390', '?in=i:e-sync&at=i:dark-flash', '?in=h:harbor:week&at=i:dark-flash', 'h:harbor:week', 'i:dark-flash'], ['d1440', '?in=h:harbor:week&at=h:harbor:month', '?in=p:harbor&at=h:harbor:month', 'p:harbor', 'h:harbor:month'], ['d1440', '?in=p:harbor&at=p:ledgerly', '?in=all&at=p:ledgerly', '', 'p:ledgerly']]) {
+    for (const [size, q, url, place, sel] of [['d1440', '?in=i:harbor:e-sync&at=i:harbor:dark-flash', '?in=h:harbor:week&at=i:harbor:dark-flash', 'h:harbor:week', 'i:harbor:dark-flash'], ['p390', '?in=i:harbor:e-sync&at=i:harbor:dark-flash', '?in=h:harbor:week&at=i:harbor:dark-flash', 'h:harbor:week', 'i:harbor:dark-flash'], ['d1440', '?in=h:harbor:week&at=h:harbor:month', '?in=p:harbor&at=h:harbor:month', 'p:harbor', 'h:harbor:month'], ['d1440', '?in=p:harbor&at=p:ledgerly', '?in=all&at=p:ledgerly', '', 'p:ledgerly']]) {
       const p = await open19(size, q), a = await st19(p)
       check(`R19 N1/N5 ${size}: the hand-made ${q} opens as the app writes it, ${url}`, a.url === url && a.place === place && a.sel === sel, say19(a))
       await p.context().close()
     }
 
     // N2: a double-click on the place you are in wrote ?at=<place> with nothing selected and left dead Back presses (Fable 2).
-    for (const [size, q, id, fy, up] of [['d1440', '?in=i:e-sync', 'i:e-sync', 0.03, 'h:harbor:week'], ['d1440', '?in=p:harbor', 'p:harbor', 0.03, ''], ['d1920', '?in=p:atlas-payments', 'p:atlas-payments', 0.02, '']]) {
+    for (const [size, q, id, fy, up] of [['d1440', '?in=i:harbor:e-sync', 'i:harbor:e-sync', 0.03, 'h:harbor:week'], ['d1440', '?in=p:harbor', 'p:harbor', 0.03, ''], ['d1920', '?in=p:atlas-payments', 'p:atlas-payments', 0.02, '']]) {
       const p = await open19(size, q)
       await dbl19(p, false, ...(await pointIn19(p, id, 0.5, fy)))
       const a = await st19(p)
@@ -10582,18 +10582,18 @@ const saysShare = (id, foot) => {
     // double-click and wheel travel out to the portfolio Back left the portfolio again (Fable 4).
     {
       const p = await open19('d1440', '?in=h:harbor:month')
-      await dbl19(p, false, ...(await pointIn19(p, 'i:e-search', 0.5, 0.1)))
+      await dbl19(p, false, ...(await pointIn19(p, 'i:harbor:e-search', 0.5, 0.1)))
       const dived = await st19(p)
       await key19(p, 'Escape')
       const out = await st19(p)
       await key19(p, 'Backspace')
       const r = await backAll19(p)
-      check('R19 N3 d1440: into Search\'s epic, Escape steps out to This month, and Backspace climbs to Harbor, never back into the epic, then to the portfolio', dived.place === 'i:e-search' && out.place === 'h:harbor:month' && r.seen[0] === 'p:harbor' && !r.seen.includes('i:e-search') && r.ok, `${say19(dived)} > Esc ${say19(out)} > ${trail19(r)}`)
+      check('R19 N3 d1440: into Search\'s epic, Escape steps out to This month, and Backspace climbs to Harbor, never back into the epic, then to the portfolio', dived.place === 'i:harbor:e-search' && out.place === 'h:harbor:month' && r.seen[0] === 'p:harbor' && !r.seen.includes('i:harbor:e-search') && r.ok, `${say19(dived)} > Esc ${say19(out)} > ${trail19(r)}`)
       await p.context().close()
     }
     for (const size of ['d1440', 'z200']) {
       const p = await open19(size, '?in=h:harbor:week')
-      await dbl19(p, false, ...(await pointIn19(p, 'i:e-sync', 0.5, 0.1)))
+      await dbl19(p, false, ...(await pointIn19(p, 'i:harbor:e-sync', 0.5, 0.1)))
       for (let k = 0; k < 16 && (await st19(p)).place !== ''; k++) { const b = await p.locator('#canvas').boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.wheel(0, 240); await rest19(p) }
       const out = await st19(p)
       await dbl19(p, false, ...(await pointIn19(p, 'p:ledgerly', 0.5, 0.1)))
@@ -10602,12 +10602,12 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     for (const size of ['d1440', 'p390']) {
-      const p = await open19(size, '?in=i:e-sync')
+      const p = await open19(size, '?in=i:harbor:e-sync')
       await back19(p)
       const up = await st19(p)
       await forward19(p)
       const down = await st19(p)
-      check(`R19 N3 ${size}: Back from a fresh ?in=i:e-sync steps up to This week, and Forward comes down again to the epic`, up.place === 'h:harbor:week' && up.fwd && down.place === 'i:e-sync', `${say19(up)} > Forward ${say19(down)}`)
+      check(`R19 N3 ${size}: Back from a fresh ?in=i:harbor:e-sync steps up to This week, and Forward comes down again to the epic`, up.place === 'h:harbor:week' && up.fwd && down.place === 'i:harbor:e-sync', `${say19(up)} > Forward ${say19(down)}`)
       await p.context().close()
     }
     {
@@ -10635,11 +10635,11 @@ const saysShare = (id, foot) => {
     // a click on "Pilot currency conversion" in Q2's epic flew to Payments, the item folded out of sight in its epic.
     {
       const p = await open19('d1440', '?in=h:atlas-payments:2027-Q3')
-      await click19(p, false, ...(await pointIn19(p, 'i:it-paym-2-4', 0.5, 0.2)))
-      const a = await st19(p), drawn = await p.evaluate(() => window.__zbCards().some(c => c.id === 'i:it-paym-2-4' && c.box[2] > 120))
+      await click19(p, false, ...(await pointIn19(p, 'i:atlas-payments:it-paym-2-4', 0.5, 0.2)))
+      const a = await st19(p), drawn = await p.evaluate(() => window.__zbCards().some(c => c.id === 'i:atlas-payments:it-paym-2-4' && c.box[2] > 120))
       await shot19(p, 'N4-d1440-payments-q2-item')
       const b = await reopen19('d1440', a.url)
-      check('R19 N4 d1440: from Payments\' Q3 a click on "Pilot currency conversion" in Q2\'s epic rests on the epic\'s landing with the item drawn and selected, as its address reopens', a.place === 'i:it-paym-e2' && a.sel === 'i:it-paym-2-4' && drawn && same19(a, b), `live ${say19(a)} drawn ${drawn}; reopened ${say19(b)}`)
+      check('R19 N4 d1440: from Payments\' Q3 a click on "Pilot currency conversion" in Q2\'s epic rests on the epic\'s landing with the item drawn and selected, as its address reopens', a.place === 'i:atlas-payments:it-paym-e2' && a.sel === 'i:atlas-payments:it-paym-2-4' && drawn && same19(a, b), `live ${say19(a)} drawn ${drawn}; reopened ${say19(b)}`)
       await p.context().close()
     }
 
@@ -10654,8 +10654,8 @@ const saysShare = (id, foot) => {
       await p.context().close()
     }
     {
-      const p = await open19('d1440', '?in=all&at=i:sync-queue'), a = await st19(p)
-      check('R19 N5 d1440: ?in=all&at=i:sync-queue, an item the portfolio does not draw, selects Harbor there', a.place === '' && a.sel === 'p:harbor' && a.url === '?in=all&at=p:harbor', say19(a))
+      const p = await open19('d1440', '?in=all&at=i:harbor:sync-queue'), a = await st19(p)
+      check('R19 N5 d1440: ?in=all&at=i:harbor:sync-queue, an item the portfolio does not draw, selects Harbor there', a.place === '' && a.sel === 'p:harbor' && a.url === '?in=all&at=p:harbor', say19(a))
       await p.context().close()
     }
 
@@ -10669,7 +10669,7 @@ const saysShare = (id, foot) => {
       let n = 0, navs = 0
       for (const size of ['d1440', 'p390', 'z200']) {
         const touch = size === 'p390'
-        for (const q of ['', '?in=h:harbor:week', '?in=i:e-sync&at=i:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
+        for (const q of ['', '?in=h:harbor:week', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
           const p = await open19(size, q), moves = []
           let pictured = true
           for (let m = 0; m < 6; m++) {
@@ -10736,12 +10736,12 @@ const saysShare = (id, foot) => {
       return p
     }
 
-    // P1: 320 ?in=i:e-sync&at=i:nope: the two-line notice "Part of that link names a card…" (34 px, docked over the map's top)
+    // P1: 320 ?in=i:harbor:e-sync&at=i:harbor:nope: the two-line notice "Part of that link names a card…" (34 px, docked over the map's top)
     // covered "Sync you can trust" for seven seconds. While it shows the place's name is wholly under it; once it goes the
     // view is the place's own landing again, as its address opens it.
     {
       const runs = []
-      for (const [size, q] of [['p320', '?in=i:e-sync'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:e-sync']]) {
+      for (const [size, q] of [['p320', '?in=i:harbor:e-sync'], ['p320', '?in=h:harbor:week'], ['p390', '?in=i:harbor:e-sync']]) {
         const look = p => p.evaluate(() => {
           const n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect(), place = window.__zb.here().at(-1)
           const names = window.__zbText().filter(t => t.alpha > 0.5 && t.id === place && /^(title|htitle|hsticky)$/.test(t.role)).map(t => t.box[1])
@@ -10749,7 +10749,7 @@ const saysShare = (id, foot) => {
         })
         const own = await open20(size, q), landing = await look(own)
         await own.context().close()
-        const p = await open20(size, `${q}&at=i:nope`), on = await look(p)
+        const p = await open20(size, `${q}&at=i:harbor:nope`), on = await look(p)
         await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 15000 }); await rest20(p)
         const off = await look(p)
         await p.context().close()
@@ -10788,7 +10788,7 @@ const saysShare = (id, foot) => {
       }
       let seed = 7
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-      for (const q of ['?in=i:sync-queue', '?in=i:e-sync', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:dark-flash', '?in=i:e-share', '?in=p:harbor', '?in=i:sync-merge', '?in=h:atlas-payments:2027-Q3', '?in=i:it-paym-e3', '?in=p:atlas-payments', '?in=h:harbor:later']) {
+      for (const q of ['?in=i:harbor:sync-queue', '?in=i:harbor:e-sync', '?in=h:harbor:week', '?in=h:harbor:month', '?in=i:harbor:dark-flash', '?in=i:harbor:e-share', '?in=p:harbor', '?in=i:harbor:sync-merge', '?in=h:atlas-payments:2027-Q3', '?in=i:atlas-payments:it-paym-e3', '?in=p:atlas-payments', '?in=h:harbor:later']) {
         const p = await open20('w1000', q)
         for (let k = 0; k < 12; k++) {
           if (k) { await p.evaluate(([dx, dy]) => window.__zbPan(dx, dy), [(rnd() - 0.5) * 900, (rnd() - 0.5) * 700]); await p.waitForTimeout(120) }
@@ -10808,7 +10808,7 @@ const saysShare = (id, foot) => {
     for (const size of ['z200', 'p390', 'p320', 'd1440']) {
       const p = await open20(size, '?in=h:atlas-payments:2027-Q3')
       const r = await p.evaluate(() => {
-        const id = 'i:it-paym-e3', words = window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip')
+        const id = 'i:atlas-payments:it-paym-e3', words = window.__zbText().filter(t => t.alpha > 0.5 && t.role !== 'chip')
         const card = window.__zb.cardRect(id), foot = words.find(t => t.id === id && t.role === 'foot')?.box, title = words.find(t => t.id === id && t.role === 'title')
         // The name's last line's own box: its share of the block's width as the widest line's (one font, any size).
         const g = document.createElement('canvas').getContext('2d'); g.font = 'bold 40px sans-serif'
@@ -10844,12 +10844,12 @@ const saysShare = (id, foot) => {
     {
       const rings = {}
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
-        const p = await open20(size, '?in=i:sync-queue&at=i:e-sync')
+        const p = await open20(size, '?in=i:harbor:sync-queue&at=i:harbor:e-sync')
         rings[size] = await p.evaluate(() => ({ ring: window.__zbRing(), sel: window.__zb.selected() }))
         await p.context().close()
       }
       const strip = rings.d1440.ring?.box
-      check('R20 P4 390, 320, 200% and 1440: the epic selected behind its open item is ringed with its top on the map (round the strip that names it at 1440), or not at all', Object.values(rings).every(r => r.sel === 'i:e-sync' && (r.ring === null || r.ring.box[1] >= 0)) && !!strip && strip[3] < 80, JSON.stringify(rings))
+      check('R20 P4 390, 320, 200% and 1440: the epic selected behind its open item is ringed with its top on the map (round the strip that names it at 1440), or not at all', Object.values(rings).every(r => r.sel === 'i:harbor:e-sync' && (r.ring === null || r.ring.box[1] >= 0)) && !!strip && strip[3] < 80, JSON.stringify(rings))
     }
 
     // P6: 390 Harbor's Later scrolled by a finger drew its open faces' names at 21.1, then 18.2, then 23.5 px at its rests (the
@@ -10939,7 +10939,7 @@ const saysShare = (id, foot) => {
     // phone and 200% show the parent's, so there each level is left in turn.
     for (const size of ['d1440', 'p390', 'z200']) {
       const bad = [], seen = []
-      const cases = size === 'd1440' ? [['i:sync-queue', 'p:harbor'], ['i:sync-queue', 'h:harbor:week'], ['i:sync-queue', 'i:e-sync']] : [['i:sync-queue', 'i:e-sync'], ['i:e-sync', 'h:harbor:week'], ['h:harbor:week', 'p:harbor']]
+      const cases = size === 'd1440' ? [['i:harbor:sync-queue', 'p:harbor'], ['i:harbor:sync-queue', 'h:harbor:week'], ['i:harbor:sync-queue', 'i:harbor:e-sync']] : [['i:harbor:sync-queue', 'i:harbor:e-sync'], ['i:harbor:e-sync', 'h:harbor:week'], ['h:harbor:week', 'p:harbor']]
       for (const [from, id] of cases) {
         const p = await open20(size, `?in=${from}`)
         const shown = (await crumbs20(p)).includes(id)
@@ -10985,14 +10985,14 @@ const saysShare = (id, foot) => {
     // Ledgerly, never sideways or down into Harbor's This week or the queue (it returned to the queue).
     {
       const p = await open20('d1440', '?in=h:harbor:week')
-      await p.mouse.dblclick(...(await pointIn20(p, 'i:e-sync', 0.5, 0.05))); await rest20(p)
-      await p.mouse.dblclick(...(await pointIn20(p, 'i:sync-queue', 0.5, 0.2))); await rest20(p)
+      await p.mouse.dblclick(...(await pointIn20(p, 'i:harbor:e-sync', 0.5, 0.05))); await rest20(p)
+      await p.mouse.dblclick(...(await pointIn20(p, 'i:harbor:sync-queue', 0.5, 0.2))); await rest20(p)
       const deep = await st20(p)
       await p.mouse.click(...(await mini20(p, 'h:ledgerly:month'))); await rest20(p)
       const a = await st20(p)
       await shot20(p, 'N1-d1440-minimap-ledgerly')
       const r = await backAll20(p)
-      check('R20 N1 d1440: from the queue a minimap click into Ledgerly\'s This month, then Back climbs a level a press to the portfolio, never to This week or the queue', deep.place === 'i:sync-queue' && /ledgerly/.test(a.place) && r.ok && !r.seen.some(s => /harbor:week|sync-queue/.test(s)), `${deep.place} > minimap ${a.place} > ${trail20(r)}`)
+      check('R20 N1 d1440: from the queue a minimap click into Ledgerly\'s This month, then Back climbs a level a press to the portfolio, never to This week or the queue', deep.place === 'i:harbor:sync-queue' && /ledgerly/.test(a.place) && r.ok && !r.seen.some(s => /harbor:week|sync-queue/.test(s)), `${deep.place} > minimap ${a.place} > ${trail20(r)}`)
       await p.context().close()
     }
 
@@ -11003,7 +11003,7 @@ const saysShare = (id, foot) => {
       for (const how of ['Fit', 'Portfolio crumb']) {
         const p = await open20('d1440', '?in=p:harbor')
         await p.mouse.dblclick(...(await pointIn20(p, 'h:harbor:week', 0.5, 0.02))); await rest20(p)
-        await p.mouse.dblclick(...(await pointIn20(p, 'i:e-sync', 0.5, 0.05))); await rest20(p)
+        await p.mouse.dblclick(...(await pointIn20(p, 'i:harbor:e-sync', 0.5, 0.05))); await rest20(p)
         const deep = await st20(p)
         if (how === 'Fit') { await p.locator('#zoom-fit').click(); await rest20(p) } else await crumb20(p, (await crumbs20(p))[0])
         const up = await st20(p)
@@ -11012,7 +11012,7 @@ const saysShare = (id, foot) => {
         const r = await backAll20(p)
         const line = `${deep.place} > ${how} ${up.place || 'Portfolio'} > Forward ${down.place} > ${trail20(r)}`
         seen.push(line)
-        if (deep.place !== 'i:e-sync' || down.place !== 'i:e-sync' || r.seen.join() !== 'i:e-sync,h:harbor:week,p:harbor,' || !r.ok) bad.push(line)
+        if (deep.place !== 'i:harbor:e-sync' || down.place !== 'i:harbor:e-sync' || r.seen.join() !== 'i:harbor:e-sync,h:harbor:week,p:harbor,' || !r.ok) bad.push(line)
         await p.context().close()
       }
       check('R20 N2 d1440: into This week and Sync, then Fit or the Portfolio crumb, then Forward: Back climbs Sync > This week > Harbor > Portfolio, skipping no level', !bad.length, bad.join(' | ') || seen.join(' | '))
@@ -11023,7 +11023,7 @@ const saysShare = (id, foot) => {
     // reopened one, within 1.5 px; the same up and down Payments' Q3 2027.
     {
       const bad = [], seen = []
-      for (const [q, keys, ids] of [['?in=i:sync-queue', ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'], ['p:harbor', 'h:harbor:month']], ['?in=h:atlas-payments:2027-Q3', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'], ['p:atlas-payments', 'h:atlas-payments:2027-Q3']]]) {
+      for (const [q, keys, ids] of [['?in=i:harbor:sync-queue', ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'], ['p:harbor', 'h:harbor:month']], ['?in=h:atlas-payments:2027-Q3', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp'], ['p:atlas-payments', 'h:atlas-payments:2027-Q3']]]) {
         const p = await open20('z200', q)
         for (const k of keys) {
           await key20(p, k)
@@ -11049,7 +11049,7 @@ const saysShare = (id, foot) => {
       let crumbsClicked = 0, minis = 0
       for (const size of ['d1440', 'p390', 'z200']) {
         const touch = size === 'p390'
-        for (const q of ['', '?in=h:harbor:week', '?in=i:e-sync&at=i:sync-queue', '?in=i:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
+        for (const q of ['', '?in=h:harbor:week', '?in=i:harbor:e-sync&at=i:harbor:sync-queue', '?in=i:harbor:sync-queue', '?in=p:harbor', '?in=h:atlas-payments:2027-Q3']) {
           const p = await open20(size, q), moves = []
           for (let m = 0; m < 7; m++) {
             const b = await p.locator('#canvas').boundingBox(), r = rnd()
@@ -11224,7 +11224,7 @@ const saysShare = (id, foot) => {
           let seed = size === 'p390' ? 11 : 23
           const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
           const pick = kind => landings.filter(id => kind(id))
-          const kinds = [['all'], pick(id => id.startsWith('p:')), pick(id => /^[hd]:/.test(id)), pick(id => id.startsWith('i:e-')), pick(id => id.startsWith('i:') && !id.startsWith('i:e-'))].filter(k => k.length)
+          const kinds = [['all'], pick(id => id.startsWith('p:')), pick(id => /^[hd]:/.test(id)), pick(id => /^i:[^:]+:e-/.test(id)), pick(id => id.startsWith('i:') && !/^i:[^:]+:e-/.test(id))].filter(k => k.length)
           const starts = kinds.flatMap(k => [k[Math.floor(rnd() * k.length)], k[Math.floor(rnd() * k.length)]])
           const runs = starts.map(id => ({ id, drags: Array.from({ length: 12 }, () => { const m = rnd() < 0.4 ? 5 + rnd() * 40 : 60 + rnd() * 390, s = rnd() < 0.5 ? -1 : 1, across = rnd() < 0.35; return [across ? s * m : 0, across ? 0 : s * m, rnd() < 0.5 ? 16 : 6] }) }))
           const bad = []
@@ -11269,7 +11269,7 @@ const saysShare = (id, foot) => {
       let seed = 3
       const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
       for (let k = 0; k < 8; k++) {
-        await go20(p, '?in=i:sync-queue')
+        await go20(p, '?in=i:harbor:sync-queue')
         const { width: W, height: H } = V20[size][0], dx = (rnd() - 0.5) * W * 1.6, dy = (rnd() - 0.5) * H * 1.6
         await p.mouse.move(W * 0.35, H * 0.5); await p.mouse.down()
         for (let i = 1; i <= 15; i++) { await p.mouse.move(W * 0.35 + (dx * i) / 15, H * 0.5 + (dy * i) / 15); await p.waitForTimeout(16) }
@@ -11296,9 +11296,9 @@ const saysShare = (id, foot) => {
     const said20 = []
     for (const size of ['p390', 'p320']) {
       const p = await open20(size)
-      await go20(p, '?in=i:e-sync')
+      await go20(p, '?in=i:harbor:e-sync')
       const cdp = await p.context().newCDPSession(p), b = await p.locator('#canvas').boundingBox()
-      const band = await p.evaluate(() => window.__zb.bandRect('i:e-sync')), x = b.x + band[0] + band[2] / 2, y = b.y + band[1] + band[3] / 2, v0 = await look20(p)
+      const band = await p.evaluate(() => window.__zb.bandRect('i:harbor:e-sync')), x = b.x + band[0] + band[2] / 2, y = b.y + band[1] + band[3] / 2, v0 = await look20(p)
       await p.evaluate(() => { const n = document.getElementById('notice'); window.__said20 = []; new MutationObserver(() => { if (!n.hidden && n.textContent) window.__said20.push(n.textContent) }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true }) })
       let T = Date.now() / 1000
       const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: type === 'touchEnd' ? [] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }] })
@@ -11308,12 +11308,12 @@ const saysShare = (id, foot) => {
       const v1 = await look20(p), note = await p.evaluate(() => (window.__said20 ?? []).at(-1) ?? '')
       // Where the notice still shows over the map's top, the landing makes room under it (R20 P1): the epic's top 6 px below it.
       const room = await p.evaluate(() => {
-        const n = document.getElementById('notice'), c = document.getElementById('canvas').getBoundingClientRect(), r = window.__zb.cardRect('i:e-sync')
+        const n = document.getElementById('notice'), c = document.getElementById('canvas').getBoundingClientRect(), r = window.__zb.cardRect('i:harbor:e-sync')
         return { shows: !n.hidden && n.getBoundingClientRect().height > 0, gap: r[1] - (n.getBoundingClientRect().bottom - c.top) }
       })
       const down = (v0.y - v1.y) * v0.z, across = Math.abs(v1.x - v0.x) * v0.z
       const held = across < 1 && (Math.abs(down) < 1 || (room.shows && down > 0 && Math.abs(room.gap - 6) <= 1))
-      said20.push({ ok: v1.place === 'i:e-sync' && held && Math.abs(v1.z / v0.z - 1) < 1e-3 && note.startsWith('Point at a card'), text: `${size}: ${v1.place}, moved ${Math.round(across)} px across and ${Math.round(down)} px down, ${room.shows ? `its top ${Math.round(room.gap)} px under the notice` : 'no notice'}, "${note.slice(0, 40)}"` })
+      said20.push({ ok: v1.place === 'i:harbor:e-sync' && held && Math.abs(v1.z / v0.z - 1) < 1e-3 && note.startsWith('Point at a card'), text: `${size}: ${v1.place}, moved ${Math.round(across)} px across and ${Math.round(down)} px down, ${room.shows ? `its top ${Math.round(room.gap)} px under the notice` : 'no notice'}, "${note.slice(0, 40)}"` })
       await p.context().close()
     }
     check(`R20 M4 p390 and p320: a spread over Sync's band holds the epic as the place at its zoom and says "Point at a card…", the view moved only to make the notice's room, the same at both sizes`, said20.every(s => s.ok), said20.map(s => s.text).join(' | '))
@@ -11379,7 +11379,7 @@ const saysShare = (id, foot) => {
       // all after a drag left the view at item zoom; This week at z 19.76 reopened at 6.49).
       let seed = 21
       const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-      const starts = ['i:sync-queue', 'i:e-sync', 'h:harbor:week', 'p:harbor', payEpic21, 'h:atlas-payments:2027-Q3']
+      const starts = ['i:harbor:sync-queue', 'i:harbor:e-sync', 'h:harbor:week', 'p:harbor', payEpic21, 'h:atlas-payments:2027-Q3']
       const runs = Object.keys(V21).filter(s => !V21[s][2]).flatMap(size => starts.map(id => ({ size, id, drags: Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => [Math.round((rnd() - 0.5) * V21[size][0].width * 1.1), Math.round((rnd() - 0.5) * V21[size][0].height * 1.1)]) })))
       const bad = []
       let n = 0, scrolls = 0
@@ -11402,7 +11402,7 @@ const saysShare = (id, foot) => {
 
       // M1, Opus's repros: 1440 from the queue (-400,0) then (-325,-491); 1920 (-400,0) then (870,-20).
       for (const [size, drags] of [['d1440', [[-400, 0], [-325, -491], [30, -35]]], ['d1920', [[-400, 0], [870, -20]]]]) {
-        const p = await open21(size, '?in=i:sync-queue'), got = []
+        const p = await open21(size, '?in=i:harbor:sync-queue'), got = []
         let ok = true
         for (const [dx, dy] of drags) {
           const a = await look21(p)
@@ -11431,11 +11431,11 @@ const saysShare = (id, foot) => {
       // ?in=h:harbor:week draws them (the epic was left open, tall, at coordinates the address never opens).
       const bad = []
       for (const [dx, dy] of [[300, -200], [350, -100], [400, 0]]) {
-        const p = await open21('z200', '?in=i:sync-queue')
+        const p = await open21('z200', '?in=i:harbor:sync-queue')
         await mouse21(p, 'z200', dx, dy)
         const r = await look21(p)
         if (r.place === 'h:harbor:week') {
-          const q = await open21('z200', r.url), cut = await Promise.all([p, q].map(x => x.evaluate(() => ({ open: window.__zb.open('i:e-sync'), rect: window.__zb.cardRect('i:e-sync') }))))
+          const q = await open21('z200', r.url), cut = await Promise.all([p, q].map(x => x.evaluate(() => ({ open: window.__zb.open('i:harbor:e-sync'), rect: window.__zb.cardRect('i:harbor:e-sync') }))))
           await q.context().close()
           const off = Math.max(...cut[0].rect.map((v, j) => Math.abs(v - cut[1].rect[j])))
           if (!(off <= 1.5) || Math.abs(cut[0].open - cut[1].open) > 0.01) bad.push(`(${dx},${dy}) Sync ${cut[0].rect.map(Math.round)} open ${cut[0].open.toFixed(2)}, reopened ${cut[1].rect.map(Math.round)} open ${cut[1].open.toFixed(2)}`)
@@ -11622,9 +11622,9 @@ const saysShare = (id, foot) => {
     // P3: 390 Sync drew "Persist the / unsent edit…" over a blank line above "2 quotes" at its sibling's 18 px: a name its room
     // would cut steps down, to nine tenths at most, to be whole over its foot.
     {
-      const p = await open21('p390', '?in=i:e-sync')
+      const p = await open21('p390', '?in=i:harbor:e-sync')
       const r = await p.evaluate(() => {
-        const words = window.__zbText().filter(t => t.alpha > 0.5), kids = window.__zb.children('i:e-sync').map(c => c.id)
+        const words = window.__zbText().filter(t => t.alpha > 0.5), kids = window.__zb.children('i:harbor:e-sync').map(c => c.id)
         return kids.map(id => ({ id, title: words.find(t => t.id === id && t.role === 'title'), foot: words.find(t => t.id === id && (t.role === 'foot' || t.role === 'block')) })).filter(c => c.title).map(c => ({ id: c.id, text: c.title.text.replace(/\n/g, ' / '), px: +c.title.px.toFixed(1), bottom: Math.round(c.title.box[1] + c.title.box[3]), foot: c.foot && Math.round(c.foot.box[1]) }))
       })
       await p.context().close()
@@ -11716,8 +11716,8 @@ const saysShare = (id, foot) => {
       return at
     }
 
-    // N1: 720 x 450 at 200% ?in=i:e-sync, a wheel in at the ceiling: the notice cut the parent band's "This week" in half;
-    // ?in=i:e-search it hid the place's name and its card's top edge (the wheel had turned within 250 ms, so no room was
+    // N1: 720 x 450 at 200% ?in=i:harbor:e-sync, a wheel in at the ceiling: the notice cut the parent band's "This week" in half;
+    // ?in=i:harbor:e-search it hid the place's name and its card's top edge (the wheel had turned within 250 ms, so no room was
     // made). On a phone the room a pinch's notice made stayed after a tap dismissed it (9 px at 390, 27 at 320). At every
     // size and place: while it shows the place's name and its card's top are 6 px or more below its foot and no word is
     // drawn under it; a tap on the place's band dismisses it and the view is its landing again within 1 px. An item's
@@ -11725,7 +11725,7 @@ const saysShare = (id, foot) => {
     // notice goes by itself.
     for (const size of ['z200', 'p390', 'p320']) {
       const runs = [], bad = []
-      for (const q of ['?in=i:e-sync', '?in=i:e-search', '?in=h:harbor:week', '?in=p:harbor', '?in=i:it-paym-e3', '?in=i:sync-queue']) {
+      for (const q of ['?in=i:harbor:e-sync', '?in=i:harbor:e-search', '?in=h:harbor:week', '?in=p:harbor', '?in=i:atlas-payments:it-paym-e3', '?in=i:harbor:sync-queue']) {
         const p = await open21(size, q), l0 = await look21(p)
         const at = await ceiling21(p, size, l0.place)
         const on = await look21(p)
@@ -11734,7 +11734,7 @@ const saysShare = (id, foot) => {
         if (on.name != null && on.name < on.foot + 5.5) why.push(`name ${on.name.toFixed(1)}`)
         if (on.top == null || on.top < on.foot + 5.5) why.push(`top ${on.top?.toFixed(1)}`)
         if (on.under.length) why.push(`under: ${on.under.join(', ')}`)
-        if (q === '?in=i:sync-queue') await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 12000 })
+        if (q === '?in=i:harbor:sync-queue') await p.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 12000 })
         else await tap21(p, size, ...at)
         await p.waitForTimeout(300); await rest21(p)
         const off = await look21(p), dy = (off.view.y - l0.view.y) * l0.view.z
@@ -11819,20 +11819,20 @@ const saysShare = (id, foot) => {
     {
       const seen = {}
       for (const size of ['z200', 'p390']) {
-        const p = await open21(size, '?in=h:harbor:week&at=i:export-menu')
+        const p = await open21(size, '?in=h:harbor:week&at=i:harbor:export-menu')
         if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first()
         await done.scrollIntoViewIfNeeded(); await done.click(); await p.waitForTimeout(600); await rest21(p)
         if (sizes21[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
         await p.locator('#undo-note button').first().click(); await p.waitForTimeout(600); await rest21(p)
         seen[size] = await p.evaluate(() => {
-          const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note'), r = n.getBoundingClientRect(), c = window.__zb.cardRect('i:export-menu')
+          const s = document.getElementById('stage').getBoundingClientRect(), n = document.getElementById('undo-note'), r = n.getBoundingClientRect(), c = window.__zb.cardRect('i:harbor:export-menu')
           return { note: n.hidden ? null : [r.left - s.left, r.top - s.top, r.width, r.height].map(Math.round), card: c?.map(Math.round), words: n.innerText.replace(/\s+/g, ' ').trim(), sel: window.__zb.selected() }
         })
         await p.context().close()
       }
       const clear = ({ note: n, card: c }) => !!n && !!c && c[1] >= 0 && (c[0] >= n[0] + n[2] || c[0] + c[2] <= n[0] || c[1] + c[3] <= n[1] - 6)
-      check('R21 N4 200% and 390: after Mark done and Undo the restored card rests whole, 6 px or more above the "Undone: … Redo" notice', Object.values(seen).every(s => s.sel === 'i:export-menu' && /^Undone: /.test(s.words) && clear(s)), JSON.stringify(seen))
+      check('R21 N4 200% and 390: after Mark done and Undo the restored card rests whole, 6 px or more above the "Undone: … Redo" notice', Object.values(seen).every(s => s.sel === 'i:harbor:export-menu' && /^Undone: /.test(s.words) && clear(s)), JSON.stringify(seen))
     }
   })
   // ======== end Round twenty-one NOTICE
@@ -11859,13 +11859,13 @@ const saysShare = (id, foot) => {
     // the card stays over it, under the notice, and the pills at its foot keep 8 px apart.
     {
       const chipsOf = p => p.evaluate(() => {
-        const card = window.__zb.cardRect('i:sync-queue'), n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect()
+        const card = window.__zb.cardRect('i:harbor:sync-queue'), n = document.getElementById('notice'), s = document.getElementById('stage').getBoundingClientRect()
         const nr = n.hidden || n.parentElement?.id !== 'stage' ? null : n.getBoundingClientRect()
         return { card, note: nr && nr.bottom - s.top, chips: window.__zbChips().map(c => ({ id: c.id, stub: c.stub, pill: c.pill })) }
       })
       const runs = []
       for (const size of ['p390', 'p320', 'z200']) {
-        const p = await open22(size, '?in=i:sync-queue'), { width: W, height: H } = p.viewportSize()
+        const p = await open22(size, '?in=i:harbor:sync-queue'), { width: W, height: H } = p.viewportSize()
         const land = await chipsOf(p)
         const over = land.chips.filter(c => !c.stub && c.pill[1] + c.pill[3] <= land.card[1]).map(c => c.id)
         if (size === 'z200') { await p.mouse.move(W / 2, H / 2); for (let k = 0; k < 4; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(80) } } else {
@@ -11889,7 +11889,7 @@ const saysShare = (id, foot) => {
     // lay over its name: a name under the minimap is drawn and the minimap fades to show it; with none under it, it does not.
     {
       const runs = []
-      for (const [size, q, card] of [['d1920', '?in=i:e-sync', 'i:dark-flash'], ['d1920', '?in=i:e-search', 'i:tablet-crash'], ['d1440', '?in=i:dark-flash', 'i:export-menu'], ['d1440', '?in=p:harbor', null], ['d1440', '?in=i:e-sync', null]]) {
+      for (const [size, q, card] of [['d1920', '?in=i:harbor:e-sync', 'i:harbor:dark-flash'], ['d1920', '?in=i:harbor:e-search', 'i:harbor:tablet-crash'], ['d1440', '?in=i:harbor:dark-flash', 'i:harbor:export-menu'], ['d1440', '?in=p:harbor', null], ['d1440', '?in=i:harbor:e-sync', null]]) {
         const p = await open22(size, q)
         const r = await p.evaluate(id => {
           const s = document.getElementById('stage').getBoundingClientRect(), m = document.getElementById('minimap').getBoundingClientRect()
@@ -12100,13 +12100,13 @@ const saysShare = (id, foot) => {
 
     // Y2: an item no quote cites says so in its open face, its words reaching its card's lower part; one with quotes does not.
     for (const size of ['d1440', 'd1920']) {
-      const p = await open22(size, '?in=i:sync-retry')
-      const v = await p.evaluate(() => ({ card: window.__zb.cardRect('i:sync-retry'), words: window.__zbText().filter(t => t.id === 'i:sync-retry' && t.alpha > 0.5).map(t => ({ role: t.role, text: t.text, px: +t.px.toFixed(1), box: t.box.map(Math.round) })) }))
+      const p = await open22(size, '?in=i:harbor:sync-retry')
+      const v = await p.evaluate(() => ({ card: window.__zb.cardRect('i:harbor:sync-retry'), words: window.__zbText().filter(t => t.id === 'i:harbor:sync-retry' && t.alpha > 0.5).map(t => ({ role: t.role, text: t.text, px: +t.px.toFixed(1), box: t.box.map(Math.round) })) }))
       await p.screenshot({ path: `${SHOTS}/r22-y2-${size}.png` })
       await p.context().close()
       const none = v.words.find(t => t.role === 'onone'), foot = Math.max(...v.words.map(t => t.box[1] + t.box[3])), blank = v.card[1] + v.card[3] - foot, above = Math.min(...v.words.map(t => t.box[1])) - v.card[1]
       check(`R22 Y2 ${size}: "Retry sends with backoff" says "No quotes cite this yet." inside its open face, at 12 px or more, its words reaching the face's lower part: under a quarter of it blank under them at 1440, at 1920 (its text at its largest) centred with no more blank under them than over them`, !!none && none.text === 'No quotes cite this yet.' && none.px >= 12 && none.box[1] + none.box[3] <= v.card[1] + v.card[3] && (size === 'd1440' ? blank < 0.25 * v.card[3] : blank <= above + 0.05 * v.card[3]), `blank ${Math.round(blank)} under, ${Math.round(above)} over, of ${Math.round(v.card[3])}; ${JSON.stringify(v.words)}`)
-      const q = await open22(size, '?in=i:sync-queue')
+      const q = await open22(size, '?in=i:harbor:sync-queue')
       const said = await q.evaluate(() => window.__zbText().some(t => t.role === 'onone'))
       await q.context().close()
       check(`R22 Y2 ${size}: an item with quotes draws them, not the no-quotes line`, !said)
@@ -12128,7 +12128,7 @@ const saysShare = (id, foot) => {
       const week = await dots('?in=h:harbor:week'), later = await dots('?in=h:harbor:later')
       check(`R22 Y3 ${size}: This week's grip row shows four dots in its columns' colours, the first the place, within the grip, its name on one line`, week.shown && week.n === 4 && week.here === 0 && week.tones.join() === 'week,month,later,done' && week.inGrip && week.nameLines <= 1, JSON.stringify(week))
       check(`R22 Y3 ${size}: Later's grip row marks the third of four`, later.shown && later.n === 4 && later.here === 2, JSON.stringify(later))
-      const product = await dots('?in=p:harbor'), item = await dots('?in=i:sync-retry')
+      const product = await dots('?in=p:harbor'), item = await dots('?in=i:harbor:sync-retry')
       check(`R22 Y3 ${size}: no dots at a product's or an item's landing`, !product.shown && !item.shown, JSON.stringify({ product, item }))
       const p = await open22(size, '?in=h:harbor:week')
       await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500)
@@ -12186,16 +12186,16 @@ const saysShare = (id, foot) => {
     })
 
     // L1: at 1440 ?in=h:harbor:month a drag up 30 px, then a groomer's move of "Weekly digest" Later to This week: the
-    // crumb became ".. / This week / Weekly digest of unopened notes", the address ?in=i:digest and Details swapped while
+    // crumb became ".. / This week / Weekly digest of unopened notes", the address ?in=i:harbor:digest and Details swapped while
     // the camera stayed (the rest named its place by its index in the old layout). In a column, an epic, an item and a
     // product, at 1440, 1920, 200% and 390, scrolled 30 px: place, address, crumbs and Details are as they were.
     for (const size of ['d1440', 'd1920', 'z200', 'p390']) {
       const runs = [], bad = []
-      for (const q of ['?in=h:harbor:month', '?in=i:e-search', '?in=i:search-prefix', '?in=p:harbor']) {
+      for (const q of ['?in=h:harbor:month', '?in=i:harbor:e-search', '?in=i:harbor:search-prefix', '?in=p:harbor']) {
         const p = await open22(size, q), box = await p.locator('#canvas').boundingBox()
         await drag22(p, size, box.x + box.width / 2, box.y + box.height * 0.6, 0, -30)
         const before = await state22(p), c = await groom22('digest', 'later', 'week')
-        const lit = await p.waitForFunction(() => window.__zb.lit().includes('i:digest'), null, { timeout: 8000 }).then(() => true, () => false)
+        const lit = await p.waitForFunction(() => window.__zb.lit().includes('i:harbor:digest'), null, { timeout: 8000 }).then(() => true, () => false)
         await p.waitForTimeout(300); await rest22(p)
         const after = await state22(p), diff = Object.keys(before).filter(k => before[k] !== after[k])
         const r = `${q} rested in ${before.here}${!lit ? ' (the change never arrived)' : ''}${diff.length ? `: ${diff.map(k => `${k} ${before[k]} -> ${after[k]}`).join('; ')}` : ''}`
@@ -12263,7 +12263,7 @@ const saysShare = (id, foot) => {
         if (sizes22[size][1].touch) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) }
       }
       for (const size of ['z200', 'p390', 'd1440']) {
-        const p = await open22(size, '?in=h:harbor:week&at=i:export-menu')
+        const p = await open22(size, '?in=h:harbor:week&at=i:harbor:export-menu')
         seen[size] = {}
         if (size !== 'd1440') {
           await markDone22(p, size)
@@ -12350,7 +12350,7 @@ const saysShare = (id, foot) => {
     }
 
     // A1: at 390 a search's flight from Trailhead to "Prefix matching in search", a groomer's move of the unrelated "Weekly
-    // digest" laid out 45 ms into it, landed on ?in=i:search-highlight with Details offering that card's edits (the aim named
+    // digest" laid out 45 ms into it, landed on ?in=i:harbor:search-highlight with Details offering that card's edits (the aim named
     // its card by its index in the old layout). From a search tap (phones) or Enter (200%, 1440), the change landing at
     // several points of the flight: the crumbs, the address, Details and the selection are those of the same pick with no
     // change; at least one change per size lands mid-flight.
@@ -12362,7 +12362,7 @@ const saysShare = (id, foot) => {
       // A negative delay sends the change that long before the pick: it is laid out early in the flight.
       for (const delay of [-450, -300, -150, 0, 80]) {
         await again23(p, '?in=p:trailhead')
-        await watch23(p, 'i:digest')
+        await watch23(p, 'i:harbor:digest')
         let c = delay < 0 ? await groom23([move23('digest', 'later', 'week')], 'A1 flight') : null
         if (delay < 0) await p.waitForTimeout(-delay)
         await pick23(p, size, 'prefix')
@@ -12393,7 +12393,7 @@ const saysShare = (id, foot) => {
       // from the touches, which take over a second to send on a loaded run).
       for (const delay of [150, 250, 350, 450, 550]) {
         await again23(p, '?in=h:harbor:week')
-        await watch23(p, 'i:digest')
+        await watch23(p, 'i:harbor:digest')
         const cdp = await p.context().newCDPSession(p)
         let T = Date.now() / 1000
         const t = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] })
@@ -12425,14 +12425,14 @@ const saysShare = (id, foot) => {
       await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest'); await p.waitForTimeout(200)
       seen.before = await look()
       const c = await groom23([{ op: 'item.update', id: 'digest', before: { status: 'open' }, after: { status: 'dropped' } }], 'A2 drop')
-      await p.waitForFunction(() => !window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForFunction(() => !window.__zb.cardRect('i:harbor:digest'), null, { timeout: 8000 }).catch(() => {})
       await p.waitForTimeout(300)
       seen.dropped = await look()
       await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300)
       seen.enter = await look()
       await undo23(c)
       if (!seen.enter.open) { await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest') }
-      await p.waitForFunction(() => !!window.__zb.cardRect('i:digest'), null, { timeout: 8000 }).catch(() => {})
+      await p.waitForFunction(() => !!window.__zb.cardRect('i:harbor:digest'), null, { timeout: 8000 }).catch(() => {})
       await p.waitForTimeout(300)
       seen.back = await look()
       // The active option kept by what it names as the list changes round it: "sync", an option active, then a
@@ -12467,7 +12467,7 @@ const saysShare = (id, foot) => {
         await ceiling23(p, size, box.x + box.width * 0.49, box.y + Math.max(30, r0[1] + 10)); await p.waitForTimeout(300); await rest23(p)
         const on = await p.evaluate(() => window.__zb.cardRect('h:harbor:month')), hint = (await notes23(p)).notice
         const c = await groom23([move23('digest', 'later', 'week')], 'A4 hint')
-        await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {})
+        await p.waitForFunction(() => window.__zb.lit(8000).includes('i:harbor:digest'), null, { timeout: 8000 }).catch(() => {})
         await rest23(p)
         const during = await p.evaluate(() => window.__zb.cardRect('h:harbor:month'))
         await p.waitForFunction(() => document.getElementById('notice').hidden && document.getElementById('undo-note').hidden, null, { timeout: 20000 }).catch(() => {})
@@ -12492,7 +12492,7 @@ const saysShare = (id, foot) => {
       const p = await open23('d1440', '?in=h:trailhead:2027-Q1'), box = await p.locator('#canvas').boundingBox()
       const back = await groom23(['digest', 'shortcuts'].map(id => ({ op: 'item.update', id, before: { status: 'dropped' }, after: { status: 'open' } })), 'N1 reopen')
       for (let k = 0; k < 40; k++) await p.mouse.move(box.x + box.width * (0.3 + 0.4 * ((k % 8) / 8)), box.y + box.height * (0.4 + 0.02 * (k % 5)))
-      seen.arrived = await p.waitForFunction(() => window.__zb.children('h:harbor:later').some(c => c.id === 'i:digest'), null, { timeout: 8000 }).then(() => true, () => false)
+      seen.arrived = await p.waitForFunction(() => window.__zb.children('h:harbor:later').some(c => c.id === 'i:harbor:digest'), null, { timeout: 8000 }).then(() => true, () => false)
       await p.waitForTimeout(300)
       const z0 = await p.evaluate(() => window.__zb.zoom())
       await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.keyboard.press('Equal'); await p.waitForTimeout(700)
@@ -12520,11 +12520,11 @@ const saysShare = (id, foot) => {
         await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
       }
       for (const [size, act, live] of [['z200', 'done', false], ['p390', 'done', false], ['z200', 'move', false], ['p390', 'move', false], ['p320', 'move', false], ['z200', 'move', true], ['p390', 'move', true]]) {
-        const id = act === 'done' ? 'export-menu' : 'dark-flash', p = await open23(size, `?in=h:harbor:week&at=i:${id}`)
+        const id = act === 'done' ? 'export-menu' : 'dark-flash', p = await open23(size, `?in=h:harbor:week&at=i:harbor:${id}`)
         await act23(p, size, act)
-        const n = await notes23(p), card = await p.evaluate(i => window.__zb.cardRect(i), `i:${id}`)
+        const n = await notes23(p), card = await p.evaluate(i => window.__zb.cardRect(i), `i:harbor:${id}`)
         const g = live ? await groom23([move23('digest', 'later', 'week')], 'N3 live') : null
-        if (g) { await p.waitForFunction(() => window.__zb.lit(8000).includes('i:digest'), null, { timeout: 8000 }).catch(() => {}); await rest23(p) }
+        if (g) { await p.waitForFunction(() => window.__zb.lit(8000).includes('i:harbor:digest'), null, { timeout: 8000 }).catch(() => {}); await rest23(p) }
         const clear = !!n.note && !!card && (card[1] + card[3] <= n.note[1] - 5.5 || card[1] <= 6.5)
         await p.waitForFunction(() => document.getElementById('undo-note').hidden, null, { timeout: 30000 }).catch(() => {})
         // A groomer's notice waiting behind yours says itself as yours goes: wait for it too.
@@ -12544,13 +12544,13 @@ const saysShare = (id, foot) => {
       check('R23 N3 200%, 390, 320: Mark done\'s and a move\'s Undo notice makes its room (the card clear of it) and gives it back, a groomer\'s change under it too: the address\'s frame within 1 px', !bad.length, bad.join(' | ') || runs.join(' | '))
     }
 
-    // O1: at 390 ?in=i:sync-queue a groomer's notice docked over the item's foot with no room made, and its foot chip
+    // O1: at 390 ?in=i:harbor:sync-queue a groomer's notice docked over the item's foot with no room made, and its foot chip
     // "blocks: Retry sends with backoff" moved from under the card into its body (320: the notice over "1 more quote"). The
     // item ends clear of the notice (an open face drawn tall stops above it), its foot chip under it, never in the card; as
     // the notice goes it is as it was within 1 px. So too after a small swipe has left the view resting a little off the item.
     {
       const runs = [], bad = []
-      for (const [size, id, nudge] of [['p390', 'i:sync-queue', 0], ['p320', 'i:sync-queue', 0], ['p390', 'i:sync-merge', 0], ['p390', 'i:sync-queue', -30]]) {
+      for (const [size, id, nudge] of [['p390', 'i:harbor:sync-queue', 0], ['p320', 'i:harbor:sync-queue', 0], ['p390', 'i:harbor:sync-merge', 0], ['p390', 'i:harbor:sync-queue', -30]]) {
         const p = await open23(size, `?in=${id}`)
         // A small swipe first, too short to page: the view rests where it went.
         if (nudge) { await swipe23(p, 200, 300, nudge); await rest23(p) }
@@ -12577,7 +12577,7 @@ const saysShare = (id, foot) => {
     // met 409 and a second notice drew over it. The notice says the change is undone and offers Redo, which works; an error is
     // said in its place, never over it.
     {
-      const p = await open23('d1440', '?in=i:sync-queue'), seen = {}
+      const p = await open23('d1440', '?in=i:harbor:sync-queue'), seen = {}
       const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
       await inDetails(p, '[data-act="move"]', c => c.selectOption('month'))
       await p.waitForFunction(() => /^Moved/.test(document.getElementById('undo-note').innerText.trim()), null, { timeout: 8000 }).catch(() => {})
@@ -12599,7 +12599,7 @@ const saysShare = (id, foot) => {
       await p.context().close()
       check('R23 O2 1440: a move\'s notice whose change was undone elsewhere says "Undone … Redo", and its Redo redoes it with no error over it', /^Moved/.test(seen.moved) && /^Undone/.test(seen.undone) && /Redo$/.test(seen.undone) && /^Redone/.test(seen.redone) && !seen.toast && seen.horizon === 'month', JSON.stringify(seen))
     }
-    // F1: at 1440 an 8 px drag on ?in=i:e-sync named This week and eased from z 19.76 to 6.49, the crumbs and the address
+    // F1: at 1440 an 8 px drag on ?in=i:harbor:e-sync named This week and eased from z 19.76 to 6.49, the crumbs and the address
     // with it (1280, 1366, 1680 too; 18 of 35 nudges at 1440): the landing frame shows the epic's siblings, and the place
     // was read off the stage alone. A nudge that leaves the place's card holding the map's centre and most of its area
     // keeps the place, its zoom, its crumbs and its address.
@@ -12612,7 +12612,7 @@ const saysShare = (id, foot) => {
         p.on('pageerror', e => errors.push(e.message))
         const look = () => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', zoom: +window.__zb.zoom().toFixed(2), crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ' ').trim(), address: decodeURIComponent(location.search) }))
         let left = 0, n = 0
-        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=i:e-sync', '?in=i:sync-queue', '?in=i:dark-flash']) {
+        for (const q of ['?in=p:harbor', '?in=h:harbor:week', '?in=i:harbor:e-sync', '?in=i:harbor:sync-queue', '?in=i:harbor:dark-flash']) {
           await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest23(p)
           const a = await look(), box = await p.locator('#canvas').boundingBox()
           for (const [dx, dy] of [[0, -8], [8, 0], [0, 8], [-8, 0]]) {
@@ -12632,11 +12632,11 @@ const saysShare = (id, foot) => {
     // F2: at 200% a card marked done from the product's view rested under its own Undo notice (44-52 px of it covered): the
     // notice shows first and the view makes its room, the card clear of it.
     {
-      const p = await open23('z200', '?in=p:harbor&at=i:dark-flash')
+      const p = await open23('z200', '?in=p:harbor&at=i:harbor:dark-flash')
       await p.locator('#modebar [data-pane="details"]').click()
       const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
       await p.waitForTimeout(600); await rest23(p); await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur()); await rest23(p)
-      const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:dark-flash'))
+      const n = (await notes23(p)).note, card = await p.evaluate(() => window.__zb.cardRect('i:harbor:dark-flash'))
       const foot = card ? card[1] + card[3] : NaN
       const mine = (await api('/api/products/harbor')).changes.filter(c => c.actor === 'user' && c.undoneBy == null && c.ops.some(o => o.id === 'dark-flash')).at(-1)
       if (mine) await undo23(mine)
@@ -12649,7 +12649,7 @@ const saysShare = (id, foot) => {
     {
       const runs = [], bad = []
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
-        const p = await open23(size, '?in=h:harbor:week&at=i:export-menu')
+        const p = await open23(size, '?in=h:harbor:week&at=i:harbor:export-menu')
         const word = () => p.evaluate(() => { const n = document.getElementById('undo-note'); return n.hidden ? '' : n.innerText.replace(/\s+/g, ' ').trim() })
         if (touch23(size)) { await p.locator('#sheet-grip').tap(); await p.waitForTimeout(500) } else if (size === 'z200') await p.locator('#modebar [data-pane="details"]').click()
         const done = p.locator('#details button', { hasText: 'Mark done' }).first(); await done.scrollIntoViewIfNeeded(); await done.click()
@@ -12746,9 +12746,9 @@ const saysShare = (id, foot) => {
     {
       const seen = {}
       for (const size of ['p390', 'p320', 'z200', 'd1440']) {
-        const p = await open23(size, '?in=i:sync-retry')
+        const p = await open23(size, '?in=i:harbor:sync-retry')
         seen[size] = await p.evaluate(() => {
-          const card = window.__zb.cardRect('i:sync-retry'), ws = window.__zbText().filter(t => t.id === 'i:sync-retry' && t.alpha > 0.5)
+          const card = window.__zb.cardRect('i:harbor:sync-retry'), ws = window.__zbText().filter(t => t.id === 'i:harbor:sync-retry' && t.alpha > 0.5)
           const none = ws.find(t => t.role === 'onone'), sum = ws.find(t => t.role === 'osummary')
           return { card: card.map(Math.round), none: none && { px: +none.px.toFixed(1), top: Math.round(none.box[1]), foot: Math.round(card[1] + card[3] - none.box[1] - none.box[3]) }, sumFoot: sum && Math.round(sum.box[1] + sum.box[3]), head: ws.some(t => t.role === 'oquotes') }
         })
@@ -12764,10 +12764,10 @@ const saysShare = (id, foot) => {
     {
       const seen = {}
       for (const size of ['p390', 'p320']) {
-        const p = await open23(size, '?in=i:sync-retry')
+        const p = await open23(size, '?in=i:harbor:sync-retry')
         seen[size] = await p.evaluate(() => {
-          const r = window.__zb.cardRect('i:sync-retry'), h = document.getElementById('stage').clientHeight
-          return { card: r.map(Math.round), h, under: Math.round(h - r[1] - r[3]), others: window.__zbCards().filter(c => c.id !== 'i:sync-retry' && c.box[1] + c.box[3] > r[1] + r[3] + 0.5 && c.box[1] < h && c.box[0] + c.box[2] > 0).map(c => `${c.id} ${c.box.map(Math.round)}`) }
+          const r = window.__zb.cardRect('i:harbor:sync-retry'), h = document.getElementById('stage').clientHeight
+          return { card: r.map(Math.round), h, under: Math.round(h - r[1] - r[3]), others: window.__zbCards().filter(c => c.id !== 'i:harbor:sync-retry' && c.box[1] + c.box[3] > r[1] + r[3] + 0.5 && c.box[1] < h && c.box[0] + c.box[2] > 0).map(c => `${c.id} ${c.box.map(Math.round)}`) }
         })
         await p.screenshot({ path: `${SHOTS}/r23-o4-${size}.png` })
         await p.context().close()
@@ -12809,7 +12809,7 @@ const saysShare = (id, foot) => {
     // trust's two open siblings outweighed it); the place's own cards do not.
     {
       const seen = {}
-      for (const [size, q, place, beside] of [['d1440', '?in=h:harbor:later', 'h:harbor:later', ['h:harbor:month', 'd:harbor']], ['z200', '?in=h:harbor:week', 'h:harbor:week', ['h:harbor:month']], ['p390', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']], ['d1440', '?in=i:e-sync', 'i:e-sync', ['h:harbor:week']]]) {
+      for (const [size, q, place, beside] of [['d1440', '?in=h:harbor:later', 'h:harbor:later', ['h:harbor:month', 'd:harbor']], ['z200', '?in=h:harbor:week', 'h:harbor:week', ['h:harbor:month']], ['p390', '?in=i:harbor:e-sync', 'i:harbor:e-sync', ['h:harbor:week']], ['d1440', '?in=i:harbor:e-sync', 'i:harbor:e-sync', ['h:harbor:week']]]) {
         const p = await open23(size, q)
         const v = await p.evaluate(() => window.__zbCards().map(c => ({ id: c.id, aside: c.aside, parent: window.__zbParent(c.id) })))
         await p.screenshot({ path: `${SHOTS}/r23-f5-${size}-${place.replace(/:/g, '_')}.png` })
@@ -12837,13 +12837,13 @@ const saysShare = (id, foot) => {
     // O5: on a desktop the open item eases out from under the transcript reader, whole left of it (1440: the reader at
     // x 808-1428 covered the item at 105-945; 1920 at 1288 covered 153-1377).
     for (const size of ['d1440', 'd1920']) {
-      const p = await open23(size, '?in=i:dark-flash')
+      const p = await open23(size, '?in=i:harbor:dark-flash')
       await p.locator('#details .quote').first().click()
       await p.waitForSelector('#reader:not([hidden])', { timeout: 5000 })
       await p.waitForTimeout(300); await rest23(p)
       const v = await p.evaluate(() => {
         const s = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('reader').getBoundingClientRect()
-        const b = (window.__zbCards().find(c => c.id === 'i:dark-flash') ?? window.__zbBands().find(c => c.id === 'i:dark-flash'))?.box
+        const b = (window.__zbCards().find(c => c.id === 'i:harbor:dark-flash') ?? window.__zbBands().find(c => c.id === 'i:harbor:dark-flash'))?.box
         return { reader: Math.round(r.left), card: b ? [Math.round(b[0] + s.left), Math.round(b[0] + b[2] + s.left)] : null }
       })
       await p.screenshot({ path: `${SHOTS}/r23-o5-${size}.png` })

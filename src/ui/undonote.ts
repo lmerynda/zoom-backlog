@@ -15,7 +15,7 @@ import { horizonName } from '../core/horizon.ts'
 import { undoRoot } from '../core/undo.ts'
 import type { Deps, Unlock } from '../core/deps.ts'
 import { releaseWords, stillTrue } from './unlock.ts'
-import { horizonNodeId } from '../model.ts'
+import { horizonNodeId, itemId } from '../model.ts'
 import { h } from './dom.ts'
 import { cutsOf, renameCuts } from './cut.ts'
 import { quiet } from './stage.ts'
@@ -220,7 +220,7 @@ export function liveWords(c: Change, st: ProductState, view: { product: string |
   const title = (id: string) => st.items.find(i => i.id === id)?.title ?? id
   const out = (id: string, lead: string, name: string | null, tail = '', next: string | null = null, more = 0) => {
     const words = { lead: `Groomer ${lead}`, title: name, tail, next, after: [more ? `and ${more} more` : '', after].filter(Boolean).join(' ') }
-    return { what: say(words), words, node: `i:${id}` }
+    return { what: say(words), words, node: itemId({ productId: st.product.id, id }) }
   }
   /** One op of one card, said, with `more` other cards of its change counted after it. */
   const one = (op: Op, more = 0) => {
@@ -233,7 +233,7 @@ export function liveWords(c: Change, st: ProductState, view: { product: string |
   const ids = new Set(cards)
   // A change of several cards that holds the selected one says what it did to that card, the others counted ('Groomer
   // moved "…" to Later and 1 more'), and its Show goes there: the selection the change took away is the card you followed.
-  const mine = view.selected ? c.ops.filter(op => op.op === 'item.update' && `i:${op.id}` === view.selected) : []
+  const mine = view.selected ? c.ops.filter(op => op.op === 'item.update' && itemId({ productId: st.product.id, id: op.id }) === view.selected) : []
   if (ids.size > 1 && mine.length === 1) return one(mine[0], ids.size - 1)
   if (c.ops.length > 1) return ids.size === 1 ? out(cards[0], 'changed', title(cards[0])) : out(cards[0], `changed ${ids.size} cards`, null)
   return one(c.ops[0])

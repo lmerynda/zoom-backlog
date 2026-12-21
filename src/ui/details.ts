@@ -97,7 +97,7 @@ function epicWork(ctx: Ctx, st: ProductState, epic: Item, here: Horizon) {
   const open = kids.filter(c => c.status === 'open'), done = kids.filter(c => c.status === 'done')
   const hs = [...new Set(open.map(c => c.horizon))].sort(horizonOrder)
   const row = (c: Item) => {
-    const id = itemId(c.id), i = ctx.backlog.tree.byId.get(id)
+    const id = itemId(c), i = ctx.backlog.tree.byId.get(id)
     return h('li', null, h('button', { class: 'row-link', type: 'button', 'data-node': id, onclick: () => ctx.fly(id) },
       h('span', { class: 'i-title' }, c.title),
       i != null ? h('span', { class: 'i-meta' }, cardWords(ctx.backlog.data[i])) : null))
@@ -114,9 +114,9 @@ export function itemLink(ctx: Ctx, st: ProductState, ref: string) {
   const t = targetOf(st.product.id, ref), other = ctx.backlog.states.get(t.productId)
   const it = other?.items.find(i => i.id === t.id)
   if (!other || !it) return h('span', { class: 'muted' }, ref)
-  const inTree = ctx.backlog.tree.byId.has(`i:${t.id}`)
+  const node = itemId(it), inTree = ctx.backlog.tree.byId.has(node)
   const foreign = other.product.id !== st.product.id
-  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': `i:${t.id}`, disabled: !inTree, onclick: () => ctx.step(`i:${t.id}`) },
+  return h('button', { class: `link${foreign ? ' foreign' : ''}`, type: 'button', 'data-node': node, disabled: !inTree, onclick: () => ctx.step(node) },
     foreign ? h('span', { class: 'link-product' }, `${other.product.name}:\u00a0`) : null, it.title, it.status !== 'open' ? ` (${STATUS_WORD[it.status].toLowerCase()})` : '')
 }
 
@@ -185,7 +185,7 @@ function itemPanel(ctx: Ctx, st: ProductState, it: Item, d: NodeData) {
 
   const actions = h('div', { class: 'actions', 'data-part': 'edit' })
   // Done and Reopen move the card to Done or back, as a move to another horizon does: the view follows it there.
-  const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it.id)) }
+  const goTo = (c: Change | null) => { if (c) ctx.followMove(itemId(it)) }
   // What waits on it, in this product and in others, and what it waits on (core/deps.ts).
   const deps = ctx.backlog.deps, self = deps.find(st.product.id, it.id), standing = deps.standing(st.product.id, it.id)
   if (it.status === 'open') {

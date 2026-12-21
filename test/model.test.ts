@@ -1,7 +1,7 @@
 // The tree the viewer draws: an item keeps its own horizon, an epic is drawn in every horizon with its open items.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../src/core/types.ts'
-import { buildBacklog, citeText, footNotes, spreadFoot, quarterGoal, windowText, type NodeData } from '../src/model.ts'
+import { buildBacklog, citeText, footNotes, itemOf, spreadFoot, quarterGoal, windowText, type NodeData } from '../src/model.ts'
 import { CARD_H, cardSize, contentAspect, gridPlace, layoutJobs, PORTFOLIO_NAME_PX, portfolioGrid, PRODUCT_PAD, ROW_H, slotPlace, stackedSize, stackSize, stacked } from '../src/zoom/layout.ts'
 import { NAME_READ_PX } from '../src/zoom/logic.ts'
 
@@ -44,15 +44,15 @@ const sync = [
 describe('an item keeps its own horizon', () => {
   it('draws the epic at home with the items there, and a titled copy in each other horizon with its items', () => {
     const { node } = build(sync)
-    const home = node('i:e-sync')
+    const home = node('i:p:e-sync')
     expect(home.parent).toBe('h:p:week')
     expect(home.d.title).toBe('Sync you can trust')
-    expect(home.kids).toEqual(['i:queue', 'i:retry'])
+    expect(home.kids).toEqual(['i:p:queue', 'i:p:retry'])
     expect(home.d.copyOf).toBeNull()
-    const copy = node('i:e-sync@month')
+    const copy = node('i:p:e-sync@month')
     expect(copy.parent).toBe('h:p:month')
     expect(copy.d.title).toBe('Sync you can trust')
-    expect(copy.d.copyOf).toBe('i:e-sync')
+    expect(copy.d.copyOf).toBe('i:p:e-sync')
     expect(copy.d.itemId).toBe('e-sync')
     expect(copy.d.tone).toBe('month')
     // Every card of the epic says what of it is in its own column first, then where its other open items are, each a way
@@ -61,12 +61,12 @@ describe('an item keeps its own horizon', () => {
     expect(copy.d.foot).toBe('This month 1 · This week 2')
     // Shortened for a narrow card, the continuation keeps its own count, never the whole epic's tally or another column's.
     expect(footNotes(copy.d.progress, copy.d.foot)).toEqual(['This month 1 · This week 2', 'This month 1'])
-    expect(copy.d.spread).toEqual([{ horizon: 'week', open: 2, node: 'i:e-sync' }, { horizon: 'month', open: 1, node: 'i:e-sync@month' }])
+    expect(copy.d.spread).toEqual([{ horizon: 'week', open: 2, node: 'i:p:e-sync' }, { horizon: 'month', open: 1, node: 'i:p:e-sync@month' }])
     expect(home.d.spread).toEqual(copy.d.spread)
     // A continuation carries its home's bar: never "1 of 3 here" beside "0 of 3 done" (Opus round ten 4).
     expect(copy.d.progress).toEqual(home.d.progress)
-    expect(copy.kids).toEqual(['i:merge'])
-    expect(node('i:merge').d.tone).toBe('month')
+    expect(copy.kids).toEqual(['i:p:merge'])
+    expect(node('i:p:merge').d.tone).toBe('month')
   })
 
   it('keeps an epic in its own horizon when all its open items sit elsewhere', () => {
@@ -75,13 +75,13 @@ describe('an item keeps its own horizon', () => {
       item('a', { parentId: 'e', horizon: 'later' }),
       item('b', { parentId: 'e', horizon: 'later' }),
     ])
-    expect(node('i:e').parent).toBe('h:p:week')
-    expect(node('i:e').kids).toEqual([])
+    expect(node('i:p:e').parent).toBe('h:p:week')
+    expect(node('i:p:e').kids).toEqual([])
     // Its home is named with none there, so its card is still one of the places the foot goes.
-    expect(node('i:e').d.foot).toBe('0 of 2 done · This week 0 · Later 2')
-    expect(node('i:e@later').kids).toEqual(['i:a', 'i:b'])
-    expect([node('i:e@later').d.title, node('i:e@later').d.foot]).toEqual(['e', 'Later 2 · This week 0'])
-    expect(has('i:e@month')).toBe(false)
+    expect(node('i:p:e').d.foot).toBe('0 of 2 done · This week 0 · Later 2')
+    expect(node('i:p:e@later').kids).toEqual(['i:p:a', 'i:p:b'])
+    expect([node('i:p:e@later').d.title, node('i:p:e@later').d.foot]).toEqual(['e', 'Later 2 · This week 0'])
+    expect(has('i:p:e@month')).toBe(false)
   })
 
   it('makes no copy where the epic has only done or dropped items', () => {
@@ -90,10 +90,10 @@ describe('an item keeps its own horizon', () => {
       item('a', { parentId: 'e', horizon: 'month', status: 'done' }),
       item('b', { parentId: 'e', horizon: 'later', status: 'dropped' }),
     ])
-    expect(has('i:e@month')).toBe(false)
-    expect(has('i:e@later')).toBe(false)
-    expect(has('i:a')).toBe(true)
-    expect(has('i:b')).toBe(false)
+    expect(has('i:p:e@month')).toBe(false)
+    expect(has('i:p:e@later')).toBe(false)
+    expect(has('i:p:a')).toBe(true)
+    expect(has('i:p:b')).toBe(false)
   })
 
   it('gives every node a unique id', () => {
@@ -119,16 +119,16 @@ describe('an item keeps its own horizon', () => {
     const { bl, node } = build(sync)
     const pairs: string[] = []
     for (let k = 0; k < bl.tree.rels.length; k += 2) pairs.push(`${bl.data[bl.tree.rels[k]].id}>${bl.data[bl.tree.rels[k + 1]].id}`)
-    expect(pairs.sort()).toEqual(['i:accounts>i:e-sync', 'i:queue>i:merge', 'i:queue>i:retry'])
-    expect(node('i:e-sync').d.blockers).toBe(1)
+    expect(pairs.sort()).toEqual(['i:p:accounts>i:p:e-sync', 'i:p:queue>i:p:merge', 'i:p:queue>i:p:retry'])
+    expect(node('i:p:e-sync').d.blockers).toBe(1)
     // A copy carries its epic's lock and count: the epic waits on the same work wherever it is drawn.
-    expect(node('i:e-sync@month').d.blockers).toBe(1)
+    expect(node('i:p:e-sync@month').d.blockers).toBe(1)
   })
 
   it('stands an open epic\'s items loose once the epic is done', () => {
     const { node } = build([item('e', { kind: 'epic', status: 'done' }), item('a', { parentId: 'e', horizon: 'month' })])
-    expect(node('i:a').parent).toBe('h:p:month')
-    expect(node('i:e').parent).toBe('d:p')
+    expect(node('i:p:a').parent).toBe('h:p:month')
+    expect(node('i:p:e').parent).toBe('d:p')
   })
 })
 
@@ -145,11 +145,11 @@ describe('progress and foot count the same population', () => {
 
   it('an epic writes its bar as a count, and says when it has none', () => {
     const { node } = build([...sync, item('e2', { kind: 'epic' })])
-    expect(node('i:e-sync').d.progress).toEqual([0, 3])
-    expect(node('i:e-sync').d.foot).toBe('0 of 3 done · This week 2 · This month 1')
-    expect(node('i:e2').d.foot).toBe('No items yet')
+    expect(node('i:p:e-sync').d.progress).toEqual([0, 3])
+    expect(node('i:p:e-sync').d.foot).toBe('0 of 3 done · This week 2 · This month 1')
+    expect(node('i:p:e2').d.foot).toBe('No items yet')
     // An epic all of whose open items are at home has no spread: its count alone.
-    expect(node('i:e2').d.spread).toBeNull()
+    expect(node('i:p:e2').d.spread).toBeNull()
     // Multi-digit counts and quarters keep their order in time, not as text.
     const q = [{ horizon: '2027-Q4', open: 10, node: 'a' }, { horizon: '2028-Q1', open: 2, node: 'b' }] as const
     expect(spreadFoot([12, 120], [...q], '2027-Q4', true)).toBe('12 of 120 done · Q4 2027 10 · Q1 2028 2')
@@ -157,7 +157,7 @@ describe('progress and foot count the same population', () => {
     expect(spreadFoot([12, 120], [...q], '2028-Q1', true)).toBe('12 of 120 done · Q1 2028 2 · Q4 2027 10')
     expect(spreadFoot([12, 120], [...q], '2027-Q4', false)).toBe('Q4 2027 10 · Q1 2028 2')
     expect(footNotes([0, 4], '0 of 4 done · This week 3 · This month 1')).toEqual(['0 of 4 done · This week 3 · This month 1', '0 of 4 done · This week 3', '0 of 4 done'])
-    expect(node('i:e2').d.progress).toEqual([0, 0])
+    expect(node('i:p:e2').d.progress).toEqual([0, 0])
   })
 
   it('Done says what it holds by kind, as the product counts items', () => {
@@ -173,7 +173,7 @@ describe('progress and foot count the same population', () => {
     const st = state(items)
     const at = (history: Set<string>, read: { width: number; across: number } | null) => {
       const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, null, 'folded', true, history), i = bl.tree.byId.get('d:p')!
-      return { kids: bl.tree.children[i].length, d: bl.data[i], size: bl.tree.nodes[i].size!, finished: bl.tree.byId.has('i:d11') }
+      return { kids: bl.tree.children[i].length, d: bl.data[i], size: bl.tree.nodes[i].size!, finished: bl.tree.byId.has('i:p:d11') }
     }
     for (const read of [null, { width: 390, across: 2 }]) {
       const folded = at(new Set(), read), open = at(new Set(['p']), read)
@@ -210,7 +210,7 @@ describe('progress and foot count the same population', () => {
   it('keeps an item\'s quote count neutral and its blockers apart', () => {
     const ev = { sourceId: 's1', from: 3, to: 3, quote: 'q' }
     const { node } = build([...sync.slice(0, 3), item('x', { blockedBy: ['queue'], evidence: [ev, { ...ev, from: 12, to: 14 }] })])
-    const x = node('i:x').d
+    const x = node('i:p:x').d
     expect(x.foot).toBe('2 quotes')
     expect(x.blockers).toBe(1)
     expect(x.quotes.map(citeText)).toEqual(['Planning call, 24 Nov · line 3', 'Planning call, 24 Nov · lines 12 to 14'])
@@ -252,18 +252,18 @@ describe('a product\'s columns (council R12)', () => {
   it('stacks up to five cards one lane wide, widens into lanes up to fifteen, and packs more as base cards', () => {
     const { bl, node } = build([...many(5), ...many(6, 'month'), ...many(16, 'later')])
     expect(stacked(bl.tree, node('h:p:week').i)).toBe(true)
-    const row = cardSize(bl.tree, node('i:week0').i)
+    const row = cardSize(bl.tree, node('i:p:week0').i)
     expect(row[0]).toBe(240)
     expect(bl.tree.nodes[node('h:p:week').i].size![0]).toBe(268)
     // Six cards: two lanes, filled row by row in rank order, each card still a row card.
     const month = node('h:p:month').i
     expect(stacked(bl.tree, month)).toBe(true)
     expect(bl.tree.nodes[month].size![0]).toBe(28 + 2 * 240 + 22)
-    expect(cardSize(bl.tree, node('i:month0').i)).toEqual(row)
+    expect(cardSize(bl.tree, node('i:p:month0').i)).toEqual(row)
     expect(layoutJobs(bl.tree, DESK).find(j => j.id === month)!.cells).toEqual([[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]])
     // Sixteen: past STACK_MAX, packed as base cards.
     expect(stacked(bl.tree, node('h:p:later').i)).toBe(false)
-    expect(cardSize(bl.tree, node('i:later0').i)).toEqual([240, 150])
+    expect(cardSize(bl.tree, node('i:p:later0').i)).toEqual([240, 150])
   })
 })
 
@@ -395,10 +395,10 @@ describe('roadmap quarters', () => {
     expect(node('h:p:2026-Q4').d.sub).toBe('Now, Oct to Dec')
     expect(node('h:p:2026-Q4').d.goal).toBe('1 item')
     // An item keeps its own quarter: the epic is drawn again in Q1 with the item that sits there.
-    expect(node('i:e@2027-Q1').kids).toEqual(['i:e2'])
-    expect(node('i:e@2027-Q1').d.foot).toBe('Q1 2027 1 · Q2 2027 1')
-    expect(node('i:e').d.foot).toBe('0 of 2 done · Q2 2027 1 · Q1 2027 1')
-    expect(node('i:e2').d.tone).toBe('quarter')
+    expect(node('i:p:e@2027-Q1').kids).toEqual(['i:p:e2'])
+    expect(node('i:p:e@2027-Q1').d.foot).toBe('Q1 2027 1 · Q2 2027 1')
+    expect(node('i:p:e').d.foot).toBe('0 of 2 done · Q2 2027 1 · Q1 2027 1')
+    expect(node('i:p:e2').d.tone).toBe('quarter')
   })
 
   it('lay a row out like a line of text: a wide column pushes the rest of its own row along, not every row\'s column', () => {
@@ -474,5 +474,26 @@ describe('footNotes', () => {
     expect(footNotes(null, '2 quotes')).toEqual(['2 quotes'])
     expect(footNotes([0, 0], '')).toEqual([''])
     expect(footNotes([0, 0], 'No items yet')).toEqual(['No items yet'])
+  })
+})
+
+describe('an item id is its product\'s own', () => {
+  const twin = (pid: string, title: string, more: Partial<Item> = {}): ProductState => ({
+    ...state([{ ...item('it-2-1', { title, parentId: 'e', ...more }), productId: pid }, { ...item('e', { kind: 'epic', title: `${title}'s epic`, horizon: 'month' }), productId: pid }]),
+    product: { id: pid, name: pid, vision: '', slot: 0 },
+  })
+  it('two products with items of the same id keep a card each, inside their own product, and links stay inside too', () => {
+    const search = twin('search', 'Roll out query parser', { blockedBy: ['e'] }), identity = twin('identity', 'Żółw')
+    const bl = buildBacklog([search.product, identity.product], new Map([['search', search], ['identity', identity]]), '2026-11-29', null, null, 'folded', false, { has: () => true })
+    const inside = (id: string) => { const up: string[] = []; for (let i = bl.tree.byId.get(id)!; i > 0; i = bl.tree.nodes[i].parent == null ? -1 : bl.tree.byId.get(bl.tree.nodes[i].parent!) ?? -1) up.push(bl.tree.nodes[i].id); return up }
+    expect(inside('i:search:it-2-1')).toEqual(['i:search:it-2-1', 'i:search:e@week', 'h:search:week', 'p:search'])
+    expect(inside('i:identity:it-2-1')).toEqual(['i:identity:it-2-1', 'i:identity:e@week', 'h:identity:week', 'p:identity'])
+    expect([bl.data[bl.tree.byId.get('i:search:it-2-1')!].title, bl.data[bl.tree.byId.get('i:identity:it-2-1')!].title]).toEqual(['Roll out query parser', 'Żółw'])
+    expect([...bl.tree.rels].map(i => bl.tree.nodes[i].id)).toEqual(['i:search:e', 'i:search:it-2-1'])
+  })
+  it('a card\'s id says its product and item, an epic\'s copy its epic, and one without a product names nothing', () => {
+    expect(itemOf('i:search:it-2-1')).toEqual({ productId: 'search', id: 'it-2-1' })
+    expect(itemOf('i:search:e@2027-Q1')).toEqual({ productId: 'search', id: 'e' })
+    for (const no of ['i:it-2-1', 'i:', 'i::x', 'i:search:', 'p:search', 'h:search:week', '', 'i:a:b:c']) expect(itemOf(no), no).toBeNull()
   })
 })

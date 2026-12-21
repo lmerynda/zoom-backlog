@@ -86,7 +86,7 @@ export function evidenceOf(c: Change): Evidence[] {
 
 /** The card a change is about: the first item card it touched, else the first card at all. */
 const nodeOf = (pid: string, c: Change) => {
-  for (const op of c.ops) if (op.op === 'item.create') return itemId(op.item.id); else if (op.op === 'item.update') return itemId(op.id)
+  for (const op of c.ops) if (op.op === 'item.create') return itemId(op.item); else if (op.op === 'item.update') return itemId({ productId: pid, id: op.id })
   return cardsTouched(pid, [c])[0] ?? null
 }
 

@@ -57,7 +57,7 @@ export default async function (t) {
     t.check(`portfolio ${size}: a plan still running is never called ended`, faces.includes('Harbor Notes') && !faces.includes('Ended'), faces.slice(0, 160))
     await follow.click()
     await t.settle(page)
-    t.check(`portfolio ${size}: Follow the dependency goes to the item the chain waits on`, (await page.evaluate(() => window.__zb.selected())) === 'i:sync-queue', await page.evaluate(() => window.__zb.selected()))
+    t.check(`portfolio ${size}: Follow the dependency goes to the item the chain waits on`, (await page.evaluate(() => window.__zb.selected())) === 'i:harbor:sync-queue', await page.evaluate(() => window.__zb.selected()))
     await page.context().close()
   }
 

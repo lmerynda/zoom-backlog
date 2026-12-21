@@ -8,7 +8,7 @@ describe("Recent changes lists every change the groomer made, each going to what
   it('goes to the item a change touched before its column or product', () => {
     const plan = { op: 'plan.set', before: null, after: { horizon: 'week' } } as unknown as Op
     const item = { op: 'item.update', id: 'it-9', before: {}, after: {} } as unknown as Op
-    expect(changeTarget('atlas', change([plan, item]))).toBe('i:it-9')
+    expect(changeTarget('atlas', change([plan, item]))).toBe('i:atlas:it-9')
     expect(changeTarget('atlas', change([plan]))).toBe('h:atlas:week')
     expect(changeTarget('atlas', change([]))).toBe('p:atlas')
   })

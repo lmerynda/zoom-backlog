@@ -113,8 +113,8 @@ export function cardsTouched(productId: string, changes: Change[]): string[] {
   const out = new Set<string>()
   for (const c of changes) for (const op of c.ops) {
     switch (op.op) {
-      case 'item.create': out.add(itemId(op.item.id)); break
-      case 'item.update': out.add(itemId(op.id)); break
+      case 'item.create': out.add(itemId(op.item)); break
+      case 'item.update': out.add(itemId({ productId, id: op.id })); break
       case 'plan.set': { const hz = op.after?.horizon ?? op.before?.horizon; if (hz) out.add(horizonNodeId(productId, hz)); break }
       case 'source.add': case 'source.groomed': case 'product.update': out.add(productNodeId(productId)); break
     }

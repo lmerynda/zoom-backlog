@@ -22,7 +22,7 @@ export default async function (t) {
 
   for (const size of Object.keys(t.SIZES)) {
     // Flaw 1 in Details: no ordinary Mark done; the override names both open prerequisites before it acts.
-    const page = await t.open(size, `?in=i:${pilotId}`)
+    const page = await t.open(size, `?in=i:${IDN}:${pilotId}`)
     await t.details(page)
     t.check(`nine-trust ${size}: Details offers no ordinary Mark done for Pilot token exchange`, await page.locator('#details [data-act="done"]').count() === 0)
     const anyway = page.locator('#details [data-act="done-anyway"]')
@@ -54,7 +54,7 @@ export default async function (t) {
 
   // Flaw 1 in What opens up?: its verdict names the open prerequisites (never "cannot be finished" above a way to finish it anyway, review 4), and its foot offers only the override.
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, `?in=i:${pilotId}`)
+    const page = await t.open(size, `?in=i:${IDN}:${pilotId}`)
     await page.keyboard.press('o')
     await page.waitForSelector('[data-act="opens-verdict"]', { timeout: 5000 }).catch(() => {})
     const verdict = await text(page, '[data-act="opens-verdict"]')
@@ -80,7 +80,7 @@ export default async function (t) {
   const wh = await t.api('/api/products/atlas-warehouse-ops')
   const design = wh.items.find(i => i.title === 'Design slotting')
   {
-    const page = await t.open('d1440', `?in=i:${design.id}`)
+    const page = await t.open('d1440', `?in=i:${design.productId}:${design.id}`)
     await t.details(page)
     t.check('nine-trust d1440: an item that waits on nothing open has Mark done, no override', await page.locator('#details [data-act="done"]').count() === 1 && await page.locator('#details [data-act="done-anyway"]').count() === 0)
     await page.context().close()
@@ -96,7 +96,7 @@ export default async function (t) {
     await ctx.addInitScript(() => { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') })
     const page = await ctx.newPage()
     page.on('pageerror', e => t.errors.push(`nine-trust ${size}: ${e.message}`))
-    await page.goto(`${t.BASE}/?in=i:${moved.id}`); await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
+    await page.goto(`${t.BASE}/?in=i:${moved.productId}:${moved.id}`); await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
     await t.details(page)
     const local = await page.evaluate(at => { const d = new Date(at); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}` }, ch.at)
     const hist = await text(page, `#details .timeline li[data-seq="${ch.seq}"] time`)
@@ -132,7 +132,7 @@ export default async function (t) {
     await page.locator('.risk-item').first().click()
     await t.settle(page)
     const sel = await page.evaluate(() => [window.__zb.here(), window.__zb.selected()])
-    t.check(`nine-trust ${size}: a listed commitment goes to its own card`, JSON.stringify(sel).includes(first.slice(2)), `${first} → ${JSON.stringify(sel).slice(0, 120)}`)
+    t.check(`nine-trust ${size}: a listed commitment goes to its own card`, JSON.stringify(sel).includes(first), `${first} → ${JSON.stringify(sel).slice(0, 120)}`)
     await page.context().close()
   }
   {

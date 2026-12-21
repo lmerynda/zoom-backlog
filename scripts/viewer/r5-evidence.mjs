@@ -25,7 +25,7 @@ export default async function (t) {
   const offsiteEv = picks.evidence.find(e => /Q1 2027/.test(e.quote))
   const words = ev => ev.quote.replace(/^[^:]+:\s*/, '')
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, `?in=i:${picks.id}`)
+    const page = await t.open(size, `?in=i:${picks.productId}:${picks.id}`)
     // W on a keyboard; on the phone, Read as a page in Details' "Why this exists".
     if (size === 'p390') {
       await t.details(page)
@@ -78,13 +78,13 @@ export default async function (t) {
     const back = await page.evaluate(() => document.getElementById('reader').hidden && !document.getElementById('item-page').hidden && window.__zb.selected())
     await page.keyboard.press('Escape'); await page.waitForTimeout(250)
     const gone = await page.evaluate(() => ({ page: document.getElementById('item-page').hidden, sel: window.__zb.selected() }))
-    t.check(`r5-evidence ${size} test 5: a quote reads over the page; Escape closes the reader, then the page, the item still selected`, reading && back && gone.page && gone.sel === `i:${picks.id}`, JSON.stringify({ reading, back, gone }))
+    t.check(`r5-evidence ${size} test 5: a quote reads over the page; Escape closes the reader, then the page, the item still selected`, reading && back && gone.page && gone.sel === `i:${picks.productId}:${picks.id}`, JSON.stringify({ reading, back, gone }))
     await page.context().close()
   }
 
   // ---- Test 3: an open quotation follows the item it references, live ----
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, `?in=i:${picks.id}`)
+    const page = await t.open(size, `?in=i:${picks.productId}:${picks.id}`)
     await t.details(page)
     const quote = page.locator(`#details button.quote[data-lines="${sprintEv.from}-${sprintEv.to}"]`).first()
     await quote.scrollIntoViewIfNeeded()
@@ -160,7 +160,7 @@ export default async function (t) {
         await page.waitForTimeout(800)
         // To its last step, as Astra did (the playhead to its end: the deck's own |> is folded away on a phone).
         await page.locator('#replay [data-act="playhead"]').evaluate(r => { r.value = r.max; r.dispatchEvent(new Event('input', { bubbles: true })) })
-        const last = idn.changes.filter(c => c.runId === 'seed').at(-1), item = `i:${last.ops[0].id}`
+        const last = idn.changes.filter(c => c.runId === 'seed').at(-1), item = `i:${IDN}:${last.ops[0].id}`
         await page.waitForFunction(id => window.__zb.drawn(id) && window.__zb.settled(), item, { timeout: 8000 }).catch(() => {})
         await page.waitForTimeout(300)
         const f = await page.evaluate(id => {

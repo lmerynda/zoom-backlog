@@ -48,7 +48,7 @@ const standing = (ctx: Ctx, st: ProductState, it: Item) => ctx.backlog.deps.stan
 function itemRow(ctx: PlanCtx, st: ProductState, it: Item) {
   const s = standing(ctx, st, it), waits = s.waitsOn.length, blocks = s.holds.length
   const tone = it.status === 'done' ? 'done' : horizonTone(it.horizon)
-  return h('li', null, h('button', { class: `plan-row${waits ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(it.id), onclick: () => ctx.planGo(itemId(it.id)) },
+  return h('li', null, h('button', { class: `plan-row${waits ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(it), onclick: () => ctx.planGo(itemId(it)) },
     h('span', { class: `plan-mark tone-${tone}`, 'aria-hidden': 'true' }, waits ? '🔒︎' : '◇'),
     h('span', { class: 'plan-name' }, it.title),
     h('span', { class: 'plan-meta' },
@@ -68,10 +68,10 @@ function progress(st: ProductState, epic: Item) {
 function groups(ctx: PlanCtx, st: ProductState, hz: Horizon | 'done', items: Item[]) {
   if (!items.length) return h('p', { class: 'plan-empty' }, hz === 'done' ? 'Nothing finished yet.' : 'Nothing planned here.')
   return h('div', { class: 'plan-groups' }, ...byEpic(st, items).map(g => {
-    const node = g.epic ? (hz !== 'done' && g.epic.horizon !== hz ? epicCopyId(g.epic.id, hz) : itemId(g.epic.id)) : null
+    const node = g.epic ? (hz !== 'done' && g.epic.horizon !== hz ? epicCopyId(g.epic, hz) : itemId(g.epic)) : null
     return h('section', { class: 'plan-group' },
       g.epic
-        ? h('button', { class: 'plan-epic', type: 'button', 'data-node': node, onclick: () => ctx.planGo(ctx.backlog.tree.byId.has(node!) ? node! : itemId(g.epic!.id)) },
+        ? h('button', { class: 'plan-epic', type: 'button', 'data-node': node, onclick: () => ctx.planGo(ctx.backlog.tree.byId.has(node!) ? node! : itemId(g.epic!)) },
           h('span', { class: 'plan-epic-name' }, g.epic.title), h('span', { class: 'plan-epic-done', title: 'Done of all its items' }, progress(st, g.epic)), h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›'))
         : h('div', { class: 'plan-epic loose' }, h('span', { class: 'plan-epic-name' }, 'Not in an epic')),
       h('ul', { class: 'plan-rows' }, ...g.items.map(it => itemRow(ctx, st, it))))
@@ -204,13 +204,13 @@ function itemPage(ctx: PlanCtx, st: ProductState, it: Item) {
   // A done item that names open work was marked done anyway (core/finish.ts): those stay locked here, and the label says so.
   const s = standing(ctx, st, it), open = new Set(it.status === 'done' ? s.named.filter(n => n.it.status === 'open') : s.waitsOn)
   const epic = it.parentId ? st.items.find(e => e.id === it.parentId) : null
-  const link = (o: Dep, warn: boolean) => h('li', null, h('button', { class: `plan-row${warn ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(o.it.id), onclick: () => ctx.planGo(itemId(o.it.id)) },
+  const link = (o: Dep, warn: boolean) => h('li', null, h('button', { class: `plan-row${warn ? ' blocked' : ''}`, type: 'button', 'data-node': itemId(o.it), onclick: () => ctx.planGo(itemId(o.it)) },
     h('span', { class: 'plan-mark', 'aria-hidden': 'true' }, warn ? '🔒︎' : '◇'), h('span', { class: 'plan-name' }, nameFrom(st.product.id, o), o.it.status !== 'open' ? h('span', { class: 'plan-sub' }, o.it.status === 'done' ? 'Done' : 'Dropped') : null), h('span', { class: 'plan-go', 'aria-hidden': 'true' }, '›')))
   const where = it.status === 'open' ? horizonName(it.horizon) : it.status === 'done' ? 'Done' : 'Dropped'
   return [
     h('header', { class: 'plan-head' },
       h('p', { class: 'plan-crumb' }, h('span', { class: `chip tone-${it.status === 'done' ? 'done' : horizonTone(it.horizon)}` }, where),
-        epic ? h('button', { class: 'link', type: 'button', 'data-node': itemId(epic.id), onclick: () => ctx.planGo(itemId(epic.id)) }, epic.title) : null),
+        epic ? h('button', { class: 'link', type: 'button', 'data-node': itemId(epic), onclick: () => ctx.planGo(itemId(epic)) }, epic.title) : null),
       h('h2', { class: 'plan-title', tabindex: -1 }, it.title),
       summaryEl(ctx, st, it, 'plan-summary')),
     s.named.length ? h('section', null, h('h3', { class: `plan-label${open.size ? ' warn' : ''}` }, it.status === 'done' && open.size ? `Recorded complete · ${open.size} still open` : `Waits on · ${open.size} open`), h('ul', { class: 'plan-rows' }, ...s.named.map(w => link(w, open.has(w))))) : null,

@@ -65,7 +65,7 @@ export default async function (t) {
     await page.waitForSelector('#replay:not([hidden])')
     await page.waitForFunction(() => document.querySelector('.replay-count')?.textContent?.startsWith('Before'))
     const kids = async () => (await page.evaluate(id => window.__zb.children(id), WEEK)).map(c => c.id)
-    t.check(`replay ${size}: the map folds back to before the pass`, !(await kids()).includes(`i:${p.item.id}`), (await kids()).join())
+    t.check(`replay ${size}: the map folds back to before the pass`, !(await kids()).includes(`i:${p.item.productId}:${p.item.id}`), (await kids()).join())
     await page.locator('#replay [data-act="step"]').click()
     await page.waitForFunction(() => document.querySelector('.replay-count')?.textContent === 'Change 1 of 4')
     // A phone and 200% show the step's line and the transport; Why unfolds what it did, its reasoning, words and Undo.
@@ -76,7 +76,7 @@ export default async function (t) {
     await page.locator('#replay [data-act="playhead"]').evaluate(r => { r.value = '3'; r.dispatchEvent(new Event('input', { bubbles: true })) })
     await page.waitForFunction(() => document.querySelector('.replay-count')?.textContent === 'Change 3 of 4', null, { timeout: 15000 })
     await page.waitForTimeout(300)
-    t.check(`replay ${size}: the playhead scrubs to a step, the map with it`, (await kids()).includes(`i:${p.item.id}`), (await kids()).join())
+    t.check(`replay ${size}: the playhead scrubs to a step, the map with it`, (await kids()).includes(`i:${p.item.productId}:${p.item.id}`), (await kids()).join())
     await page.locator('#replay [data-act="replay-undo"]').click()
     await page.waitForFunction(seq => document.querySelector('#replay')?.textContent?.includes('undone since'), p.seqs[2], { timeout: 10000 }).catch(() => {})
     const log = (await t.api(`/api/products/${P}`)).changes
@@ -84,7 +84,7 @@ export default async function (t) {
     await page.keyboard.press('Escape')
     await page.waitForSelector('#replay', { state: 'hidden' })
     await page.waitForTimeout(800)
-    t.check(`replay ${size}: Escape returns to the live map, the undo kept`, !(await kids()).includes(`i:${p.item.id}`), (await kids()).join())
+    t.check(`replay ${size}: Escape returns to the live map, the undo kept`, !(await kids()).includes(`i:${p.item.productId}:${p.item.id}`), (await kids()).join())
 
     if (size === 'd1440') {
       await t.details(page)

@@ -69,7 +69,7 @@ describe('the disappearing lock says', () => {
 describe('a cross-product marker', () => {
   it('is on each card with a link to another product, waiting before blocking, and counts the rest', () => {
     const ms = crossMarks([wh, pay])
-    expect(ms.map(m => [m.node, m.way, m.dest.it.id, m.more])).toEqual([['i:count', 'waits on', 'ledger', 0], ['i:ledger', 'blocks', 'count', 0]])
+    expect(ms.map(m => [m.node, m.way, m.dest.it.id, m.more])).toEqual([['i:wh:count', 'waits on', 'ledger', 0], ['i:pay:ledger', 'blocks', 'count', 0]])
   })
   it('says the product and the item where they fit, else the product alone, in ASCII and not', () => {
     const [m] = crossMarks([wh, pay]), em = (s: string) => s.length * 7

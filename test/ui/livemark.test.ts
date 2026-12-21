@@ -53,8 +53,8 @@ describe('what a live change shows on the map', () => {
       { op: 'item.update', id: 'a', before: { horizon: '2027-Q3' }, after: { horizon: '2027-Q2' } },
     ])
     expect(marksOf([c], st)).toEqual([
-      { k: 'words', node: 'i:b', before: 'Document passkeys', after: 'Document passkeys for support' },
-      { k: 'travel', node: 'i:a', title: 'Build role model', from: '2027-Q3', to: '2027-Q2' },
+      { k: 'words', node: 'i:p:b', before: 'Document passkeys', after: 'Document passkeys for support' },
+      { k: 'travel', node: 'i:p:a', title: 'Build role model', from: '2027-Q3', to: '2027-Q2' },
     ])
   })
   it('a status change or a create shows nothing of its own here (the glow says it)', () => {
@@ -63,8 +63,8 @@ describe('what a live change shows on the map', () => {
   })
   it('only a card the change just renamed stays quiet: a rename with a move, or a second op on it, glows', () => {
     const rename = { op: 'item.update' as const, id: 'b', before: { title: 'Document passkeys' }, after: { title: 'Docs' } }
-    expect(quietCards([change([rename])])).toEqual(['i:b'])
-    expect(quietCards([change([rename, { op: 'item.update', id: 'b', before: { horizon: 'week' }, after: { horizon: 'month' } }])])).toEqual([])
-    expect(quietCards([change([{ op: 'item.update', id: 'b', before: { title: 'a', horizon: 'week' }, after: { title: 'b', horizon: 'month' } }])])).toEqual([])
+    expect(quietCards('p', [change([rename])])).toEqual(['i:p:b'])
+    expect(quietCards('p', [change([rename, { op: 'item.update', id: 'b', before: { horizon: 'week' }, after: { horizon: 'month' } }])])).toEqual([])
+    expect(quietCards('p', [change([{ op: 'item.update', id: 'b', before: { title: 'a', horizon: 'week' }, after: { title: 'b', horizon: 'month' } }])])).toEqual([])
   })
 })

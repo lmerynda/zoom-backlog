@@ -47,7 +47,7 @@ export default async function (t) {
   ]
   for (const size of Object.keys(t.SIZES)) for (const c of cases) for (const via of ['details', 'forecast']) {
     const tag = `r6-trust ${size} ${c.name} via ${via}`
-    const page = await t.open(size, `?in=i:${c.id}`)
+    const page = await t.open(size, `?in=i:${c.pid}:${c.id}`)
     await t.details(page)
     const before = (await t.api(`/api/products/${c.pid}`)).changes.length
     const at = via === 'details' ? '#details' : '#opens'
@@ -120,7 +120,7 @@ export default async function (t) {
       await home.context().close()
 
       // Details of Design slotting before, after Mark done, after Undo.
-      const page = await t.open(size, `?in=i:${designId}`)
+      const page = await t.open(size, `?in=i:${WH}:${designId}`)
       await t.details(page)
       const line = () => text(page, '#details [data-act="opens"]')
       const l0 = await line()
@@ -165,14 +165,14 @@ export default async function (t) {
   }, sel)
   for (const size of Object.keys(t.SIZES)) {
     const tag = `r6-trust ${size} review 6 flaw 1`
-    const page = await t.open(size, `?in=i:${pilotId}`)
+    const page = await t.open(size, `?in=i:${IDN}:${pilotId}`)
     await t.details(page)
     await page.locator('#details [data-act="done-anyway"]').click(); await page.locator('#details [data-act="done-anyway-confirm"]').click()
     await page.waitForSelector('#undo-note [data-act="release-show"]', { timeout: 6000 }).catch(() => {})
     await page.locator('#undo-note [data-act="release-show"]').click()
     await t.settle(page); await page.waitForTimeout(300)
     const sel = await page.evaluate(() => window.__zb.selected())
-    const shown = (await t.api(`/api/products/${PLATFORM}`)).items.find(i => `i:${i.id}` === sel)
+    const shown = (await t.api(`/api/products/${PLATFORM}`)).items.find(i => `i:${i.productId}:${i.id}` === sel)
     const said = /Waits on ([^.]+)\./.exec(shown?.summary ?? '')
     t.check(`${tag}: Show opens the released card, whose recorded summary says what it waited on`, shown?.title === 'Roll out job scheduler' && !!said, `${sel} ${shown?.title}: ${shown?.summary}`)
     await t.details(page)
@@ -212,7 +212,7 @@ export default async function (t) {
   for (const size of Object.keys(t.SIZES)) {
     const tag = `r6-trust ${size} review 6 flaw 2`
     // From Details: the notice's Undo is the reference look; its Show, naming three releases, opens all three.
-    const page = await t.open(size, `?in=i:${designId}`)
+    const page = await t.open(size, `?in=i:${WH}:${designId}`)
     await t.details(page)
     await page.locator('#details [data-act="done"]').click()
     await page.waitForSelector('#undo-note [data-act="release-show"]', { timeout: 6000 }).catch(() => {})
@@ -242,7 +242,7 @@ export default async function (t) {
     await page.context().close()
 
     // Mark done in the forecast itself: the same filled Undo, kept with a released card picked.
-    const fp = await t.open(size, `?in=i:${designId}`)
+    const fp = await t.open(size, `?in=i:${WH}:${designId}`)
     await t.details(fp)
     await fp.locator('#details [data-act="opens"]').first().click()
     await fp.waitForSelector('#opens [data-act="opens-done"]', { timeout: 5000 }).catch(() => {})

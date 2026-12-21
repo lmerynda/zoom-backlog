@@ -89,7 +89,7 @@ describe('flaw 5: an exact phrase never loses to a fuzzy one', () => {
     const rs = find(program(true), lines, ask('Gate 4'))
     expect(rs.slice(0, 2).map(r => r.group)).toEqual(['goal', 'quote'])
     expect(rs[0]).toMatchObject({ card: 'h:shuttle:week', strength: 'exact', said: { kind: 'goal' } })
-    expect(rs[1]).toMatchObject({ card: 'i:next-arrival', dest: { to: 'quote', id: 'i:next-arrival', sourceId: 's1', from: 4 } })
+    expect(rs[1]).toMatchObject({ card: 'i:shuttle:next-arrival', dest: { to: 'quote', id: 'i:shuttle:next-arrival', sourceId: 's1', from: 4 } })
     // The cited line is listed once, as its quote: no second row for the same line.
     expect(rs.filter(r => r.passage?.sourceId === 's1' && r.passage.from === 4)).toHaveLength(1)
     const sms = rs.filter(r => r.name.startsWith('SMS gateway'))
@@ -103,7 +103,7 @@ describe('flaw 5: an exact phrase never loses to a fuzzy one', () => {
     expect(rs.indexOf(g42!)).toBeGreaterThan(0)
   })
   it("reads a card's place by whole words: 4 is not found in Q4 2028", () => {
-    const r = find(program(true), lines, ask('Gate 4')).find(x => x.card === 'i:sms3')
+    const r = find(program(true), lines, ask('Gate 4')).find(x => x.card === 'i:notify:sms3')
     expect(r?.strength ?? 'none').not.toBe('words')
   })
   it('ranks a finished item under an open one found as well', () => {
@@ -147,7 +147,7 @@ describe('what search reaches', () => {
   })
   it('finds a product by its vision and an item by its summary', () => {
     expect(find(program(true), lines, ask('riders always know'))[0]).toMatchObject({ group: 'goal', card: 'p:shuttle', said: { kind: 'vision' } })
-    expect(find(program(true), lines, ask('provider gateway')).find(r => r.card === 'i:sms2')).toMatchObject({ said: { kind: 'summary' } })
+    expect(find(program(true), lines, ask('provider gateway')).find(r => r.card === 'i:notify:sms2')).toMatchObject({ said: { kind: 'summary' } })
   })
   it('reads no lines, quotes, summaries or changes for a query under three letters', () => {
     expect(find(program(true), lines, ask('ga')).some(r => r.said)).toBe(false)
@@ -195,7 +195,7 @@ describe('decisions (rank 15)', () => {
     expect(decisions([])).toEqual([])
     const rs = find(program(true), lines, ask('sms gateway'))
     const ds = decisions(rs)
-    expect(ds.map(r => r.card)).toEqual(expect.arrayContaining(['i:sms', 'i:sms2', 'i:sms3']))
+    expect(ds.map(r => r.card)).toEqual(expect.arrayContaining(['i:notify:sms', 'i:notify:sms2', 'i:notify:sms3']))
   })
   it('never joins two decisions through a product card that every change touches', () => {
     const ds = decisions(find(program(true), lines, ask('notify')))

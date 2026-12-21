@@ -61,25 +61,25 @@ export type Mark =
 
 /** The marks a change makes: one per renamed card (title only) and one per card moved between horizons. */
 export function marksOf(changes: Change[], before: ProductState): Mark[] {
-  const out: Mark[] = []
+  const out: Mark[] = [], productId = before.product.id
   for (const c of changes) for (const op of c.ops) {
     if (op.op !== 'item.update') continue
     const was = before.items.find(i => i.id === op.id)
-    if (op.after.title != null && op.before.title != null && op.after.title !== op.before.title) out.push({ k: 'words', node: itemId(op.id), before: op.before.title, after: op.after.title })
+    if (op.after.title != null && op.before.title != null && op.after.title !== op.before.title) out.push({ k: 'words', node: itemId({ productId, id: op.id }), before: op.before.title, after: op.after.title })
     const from = op.before.horizon ?? was?.horizon
-    if (op.after.horizon && from && op.after.horizon !== from) out.push({ k: 'travel', node: itemId(op.id), title: op.after.title ?? was?.title ?? op.id, from, to: op.after.horizon })
+    if (op.after.horizon && from && op.after.horizon !== from) out.push({ k: 'travel', node: itemId({ productId, id: op.id }), title: op.after.title ?? was?.title ?? op.id, from, to: op.after.horizon })
   }
   return out
 }
 
 /** The cards whose only change is a rename: their words are marked, and the card does not glow whole. */
-export function quietCards(changes: Change[]): string[] {
+export function quietCards(productId: string, changes: Change[]): string[] {
   const loud = new Set<string>(), quiet = new Set<string>()
   for (const c of changes) for (const op of c.ops) {
     const id = op.op === 'item.update' ? op.id : op.op === 'item.create' ? op.item.id : null
     if (!id) continue
-    if (op.op === 'item.update' && Object.keys(op.after).every(k => k === 'title')) quiet.add(itemId(id))
-    else loud.add(itemId(id))
+    if (op.op === 'item.update' && Object.keys(op.after).every(k => k === 'title')) quiet.add(itemId({ productId, id }))
+    else loud.add(itemId({ productId, id }))
   }
   return [...quiet].filter(id => !loud.has(id))
 }
@@ -144,7 +144,7 @@ export class LiveMarks {
 
   /**
    * Marks the words a rename added on the card's name, wherever the map draws it (an epic's own card and its copies in
-   * other horizons, `i:<id>@<horizon>`), for a few seconds.
+   * other horizons, `i:<product>:<id>@<horizon>`), for a few seconds.
    */
   private words(m: Extract<Mark, { k: 'words' }>) {
     const ranges = addedRanges(m.before, m.after)

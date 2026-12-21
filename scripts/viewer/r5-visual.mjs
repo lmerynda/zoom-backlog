@@ -20,7 +20,7 @@ export default async function (t) {
   /** What the map shows now: words at rest, epic cards with their horizon, painted bands. */
   const look = page => page.evaluate(() => {
     const canvas = document.getElementById('canvas'), ws = window.__zbText().filter(l => l.alpha > 0.5), { left, top, width: w, height: h } = canvas.getBoundingClientRect()
-    // An epic card that has a card of it in another column: a continuation ("i:x@month") or its home ("i:x").
+    // An epic card that has a card of it in another column: a continuation ("i:p:x@month") or its home ("i:p:x").
     const ids = new Set(window.__zbCards().filter(c => !c.peek).map(c => c.id))
     const spreadIds = [...ids].filter(id => id.includes('@')).flatMap(id => [id, id.split('@')[0]])
     const epics = [...new Set(spreadIds)].filter(id => ids.has(id)).map(id => {
@@ -104,12 +104,12 @@ export default async function (t) {
   // hovering a card of the epic brightens its whole trajectory, and moving off returns it.
   for (const size of ['d1440', 'z200']) {
     const page = await t.open(size, '?in=p:atlas-identity')
-    const trail = () => page.evaluate(() => window.__zbTrails().filter(x => x.item === 'it-iden-e1'))
+    const trail = () => page.evaluate(() => window.__zbTrails().filter(x => x.item === 'i:atlas-identity:it-iden-e1'))
     const rest = await trail()
     t.check(`r5-visual ${size}: Passkeys first's trajectory is drawn as beads, at rest`, rest.length > 0 && rest.every(x => x.beads >= 2 && !x.hot), JSON.stringify(rest))
-    const edges = await page.evaluate(() => window.__zbEdges().filter(e => e.s.startsWith('i:it-iden-e1') && e.t.startsWith('i:it-iden-e1')))
+    const edges = await page.evaluate(() => window.__zbEdges().filter(e => e.s.startsWith('i:atlas-identity:it-iden-e1') && e.t.startsWith('i:atlas-identity:it-iden-e1')))
     t.check(`r5-visual ${size}: no dependency line joins two cards of the same epic`, edges.length === 0, JSON.stringify(edges))
-    const c = await t.centre(page, 'i:it-iden-e1@week')
+    const c = await t.centre(page, 'i:atlas-identity:it-iden-e1@week')
     await page.mouse.move(c.x, c.y); await page.waitForTimeout(300)
     const hot = await trail()
     t.check(`r5-visual ${size}: hovering a card of the epic brightens its trajectory`, hot.length > 0 && hot.every(x => x.hot), JSON.stringify(hot))

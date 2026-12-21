@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const WH = 'atlas-warehouse-ops', DESIGN = 'i:it-ware-1-1'
+const WH = 'atlas-warehouse-ops', DESIGN = 'i:atlas-warehouse-ops:it-ware-1-1'
 const READY = ['Automate pick lists', 'Automate push permissions', 'Pilot webhooks']
 const LOCKED = 'Harden cycle counts for APAC'
 
@@ -96,8 +96,8 @@ export default async function (t) {
     await page.locator('#reader li.picked [data-act="open-on-map"]').first().click()
     await wait(page, 1500)
     const after = await page.evaluate(() => ({ sel: window.__zb.selected(), opens: window.__zb.opens(), reader: !document.getElementById('reader').hidden }))
-    const box = await page.evaluate(() => { const r = window.__zb.cardRect('i:it-ware-1-2'), s = document.getElementById('stage'); return r && { r, w: s.clientWidth, h: s.clientHeight } })
-    t.check(`opens ${size} step 5: Open on map goes to Automate pick lists, the composition and the reader put away`, after.sel === 'i:it-ware-1-2' && after.opens === null && !after.reader, JSON.stringify(after))
+    const box = await page.evaluate(() => { const r = window.__zb.cardRect('i:atlas-warehouse-ops:it-ware-1-2'), s = document.getElementById('stage'); return r && { r, w: s.clientWidth, h: s.clientHeight } })
+    t.check(`opens ${size} step 5: Open on map goes to Automate pick lists, the composition and the reader put away`, after.sel === 'i:atlas-warehouse-ops:it-ware-1-2' && after.opens === null && !after.reader, JSON.stringify(after))
     t.check(`opens ${size} step 5: the card is on the map`, !!box && box.r[0] >= -1 && box.r[1] >= -1 && box.r[0] + box.r[2] <= box.w + 1 && box.r[1] + Math.min(box.r[3], 40) <= box.h + 1, JSON.stringify(box))
     await t.map(page)
     await shot(page, size, '5-on-map')

@@ -124,9 +124,9 @@ describe('referenced by', () => {
   ]
   it('maps each cited line to every item and goal it supports, a range on each of its lines, dropped items left out', () => {
     const c = citations(state(kids), 'offsite')
-    expect(c.get(4)!.map(r => [r.node, r.where])).toEqual([['i:login', 'This week'], ['i:token', 'Q2 2027']])
-    expect(c.get(10)!.map(r => r.node)).toEqual(['i:token'])
-    expect(c.get(11)!.map(r => r.node)).toEqual(['i:token'])
+    expect(c.get(4)!.map(r => [r.node, r.where])).toEqual([['i:p:login', 'This week'], ['i:p:token', 'Q2 2027']])
+    expect(c.get(10)!.map(r => r.node)).toEqual(['i:p:token'])
+    expect(c.get(11)!.map(r => r.node)).toEqual(['i:p:token'])
     expect(c.has(5)).toBe(false)
     expect(citations(state(kids), 'retro').get(3)![0].where).toBe('Done')
   })
@@ -136,7 +136,7 @@ describe('referenced by', () => {
   })
   it('lights a meeting footprint once per card, goals first, and says what it lights', () => {
     const f = footprint(state(kids), 'sprint')
-    expect(f.map(r => r.node)).toEqual(['h:p:week', 'i:login'])
+    expect(f.map(r => r.node)).toEqual(['h:p:week', 'i:p:login'])
     expect(footprintWords(f)).toBe('1 item and 1 goal')
     expect(footprintWords(footprint(state(kids), 'offsite'))).toBe('2 items')
     expect(footprintWords([])).toBe('nothing on the map')

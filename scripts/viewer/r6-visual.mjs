@@ -136,7 +136,7 @@ export default async function (t) {
   }, [pid, 0, (await room(page)).foot])
   for (const size of Object.keys(t.SIZES)) {
     for (const pid of ['atlas-identity', 'atlas-payments']) {
-      const ep = `i:it-${pid.slice(6, 10)}-e1@week`
+      const ep = `i:${pid}:it-${pid.slice(6, 10)}-e1@week`
       const page = await t.open(size, `?in=p:${pid}`)
       for (let step = 1; step <= 3; step++) {
         const r = await page.evaluate(i => window.__zb.cardRect(i), ep), c = await page.locator('#canvas').boundingBox()
@@ -158,17 +158,17 @@ export default async function (t) {
 
   // ---- The whole epic at its landing: every open commitment of Passkeys first is named, its fourth too (flaw 9).
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, '?in=i:it-iden-e1@week')
+    const page = await t.open(size, '?in=i:atlas-identity:it-iden-e1@week')
     const names = await page.evaluate(() => {
       const c = document.getElementById('canvas').getBoundingClientRect(), shown = window.__zbText().filter(w => w.alpha > 0.5 && w.box[1] >= 0 && w.box[1] + w.box[3] <= c.height && w.box[0] >= 0 && w.box[0] + w.box[2] <= c.width).map(w => w.text.replace(/\n/g, ' ')).join(' | ')
-      const all = ['', '@month', '@week'].flatMap(s => window.__zb.children(`i:it-iden-e1${s}`)).map(k => k.title)
+      const all = ['', '@month', '@week'].flatMap(s => window.__zb.children(`i:atlas-identity:it-iden-e1${s}`)).map(k => k.title)
       return { all: [...new Set(all)], missing: [...new Set(all)].filter(n => !shown.includes(n) && !shown.includes(n.split(' ').slice(0, 2).join(' '))) }
     })
     t.check(`r6-visual ${size}: Passkeys first's landing names every one of its open commitments`, names.all.length >= 4 && names.missing.length === 0, JSON.stringify(names))
     if (size === 'd1440') {
       // The fourth, in This month, is named at its three siblings' size, with its summary under it (review 5, flaw 9).
       const w = await page.evaluate(() => {
-        const ws = window.__zbText().filter(w => w.alpha > 0.5), kids = window.__zb.children('i:it-iden-e1@week').map(k => k.id)
+        const ws = window.__zbText().filter(w => w.alpha > 0.5), kids = window.__zb.children('i:atlas-identity:it-iden-e1@week').map(k => k.id)
         return { three: ws.filter(w => ['title', 'otitle'].includes(w.role) && kids.includes(w.id)).map(w => Math.round(w.px)), fourth: ws.filter(w => w.role === 'ename').map(w => Math.round(w.px)), summary: ws.filter(w => w.role === 'esummary').map(w => w.text) }
       })
       t.check('r6-visual d1440: Passkeys first\'s fourth commitment is named as large as the other three, its summary under it', w.three.length >= 3 && w.fourth.length === 1 && Math.abs(w.fourth[0] - Math.min(...w.three)) <= 1 && w.summary.length === 1, JSON.stringify(w))
@@ -180,7 +180,7 @@ export default async function (t) {
   // ---- An epic's landing draws no words over one another: its list of commitments in other horizons stays clear of the
   // next horizon's heading (Astra 6.3 review 6: 390 Payments drew Later over "Build currency conversion", 23 x 14 px).
   for (const size of Object.keys(t.SIZES)) {
-    for (const ep of ['i:it-paym-e1@week', 'i:it-paym-e1', 'i:it-iden-e1@week', 'i:it-iden-e1']) {
+    for (const ep of ['i:atlas-payments:it-paym-e1@week', 'i:atlas-payments:it-paym-e1', 'i:atlas-identity:it-iden-e1@week', 'i:atlas-identity:it-iden-e1']) {
       const page = await t.open(size, `?in=${ep}`)
       const s = await page.evaluate(() => {
         const c = document.getElementById('canvas').getBoundingClientRect()
@@ -193,9 +193,9 @@ export default async function (t) {
         return { place: window.__zbPlace(), words: ws.length, elsewhere: ws.filter(w => w.role === 'ename').map(w => w.text), hit }
       })
       t.check(`r6-visual ${size} ${ep}: the place is the epic`, s.place.startsWith(ep.split('@')[0]), s.place)
-      if (size === 'p390' && ep === 'i:it-paym-e1@week') t.check('r6-visual p390 Payments epic: its body lists both commitments in This month', ['Roll out refund flow', 'Build currency conversion'].every(n => s.elsewhere.some(e => e.replace(/\n/g, ' ').startsWith(n.split(' ').slice(0, 2).join(' ')))), JSON.stringify(s.elsewhere))
+      if (size === 'p390' && ep === 'i:atlas-payments:it-paym-e1@week') t.check('r6-visual p390 Payments epic: its body lists both commitments in This month', ['Roll out refund flow', 'Build currency conversion'].every(n => s.elsewhere.some(e => e.replace(/\n/g, ' ').startsWith(n.split(' ').slice(0, 2).join(' ')))), JSON.stringify(s.elsewhere))
       t.check(`r6-visual ${size} ${ep}: no two words of the epic, its commitments elsewhere and the horizons' headings overlap`, s.words > 0 && s.hit.length === 0, JSON.stringify(s))
-      if (size === 'p390' && ep === 'i:it-paym-e1@week') await t.shot(page, 'r6-visual-p390-paym-epic')
+      if (size === 'p390' && ep === 'i:atlas-payments:it-paym-e1@week') await t.shot(page, 'r6-visual-p390-paym-epic')
       await page.context().close()
     }
   }

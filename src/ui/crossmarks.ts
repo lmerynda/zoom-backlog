@@ -20,7 +20,7 @@ export function crossMarks(states: Iterable<ProductState>): CrossMark[] {
     const away = (x: Dep) => x.st.product.id !== st.product.id
     const waits = deps.openBlockers(d).filter(away), blocks = deps.openDependents(d).filter(away)
     if (!waits.length && !blocks.length) continue
-    out.push(waits.length ? { node: itemId(it.id), way: 'waits on', dest: waits[0], more: waits.length + blocks.length - 1 } : { node: itemId(it.id), way: 'blocks', dest: blocks[0], more: blocks.length - 1 })
+    out.push(waits.length ? { node: itemId(it), way: 'waits on', dest: waits[0], more: waits.length + blocks.length - 1 } : { node: itemId(it), way: 'blocks', dest: blocks[0], more: blocks.length - 1 })
   }
   return out
 }
@@ -79,8 +79,8 @@ export class CrossLayer {
       const r = at[k]
       if (!r) return []
       const room = r[2] - 16, words = markWords(m, measure, room)
-      return [h('button', { type: 'button', class: 'cross-mark', 'data-node': m.node, 'data-dest': itemId(m.dest.it.id), title: `${words.title}: go there`,
-        style: `left:${r[0] + r[2] - 8}px;top:${r[1] + r[3]}px;--w:${room}px`, onclick: () => this.host.go(itemId(m.dest.it.id)) },
+      return [h('button', { type: 'button', class: 'cross-mark', 'data-node': m.node, 'data-dest': itemId(m.dest.it), title: `${words.title}: go there`,
+        style: `left:${r[0] + r[2] - 8}px;top:${r[1] + r[3]}px;--w:${room}px`, onclick: () => this.host.go(itemId(m.dest.it)) },
         h('span', { class: 'cm-way' }, m.way), h('span', { class: 'cm-dest' }, words.dest), h('span', { 'aria-hidden': 'true' }, '↗'))]
     }))
   }

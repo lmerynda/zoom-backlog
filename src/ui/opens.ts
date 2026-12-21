@@ -61,8 +61,12 @@ const Count = (n: number) => NUMBER[n] ?? String(n)
 /** An item named from the focal item's product: bare at home, with its team elsewhere. */
 const named = (home: string, d: Dep) => (d.st.product.id === home ? d.it.title : `${d.it.title} (${d.st.product.name})`)
 
+/** The card of the item a depKey names. */
+const cardOf = (key: string) => { const [productId, id] = key.split('/'); return itemId({ productId, id }) }
+const focalCard = (o: Open) => itemId({ productId: o.pid, id: o.id })
+
 /** The focal item and what is selected in the composition, or null when none is shown. */
-export const opensOn = () => (open ? { node: itemId(open.id), picked: open.picked ? itemId(open.picked.slice(open.picked.indexOf('/') + 1)) : null } : null)
+export const opensOn = () => (open ? { node: focalCard(open), picked: open.picked ? cardOf(open.picked) : null } : null)
 
 /**
  * The composition's verdict, in one or two sentences: the immediate release by teams, then what still waits. Forecast
@@ -261,7 +265,7 @@ function card(o: Open, x: Opens, s: Stop, picked: boolean) {
   // A card that still waits wears the lock, by name: saffron is for obstacles only (test/palette.test.ts).
   const look = s.fate === 'waiting' ? 'locked' : 'ready', state = s.tier < 0 ? `up ${look}` : look
   return h('button', { type: 'button', class: `opens-card ${state}${s.commitment ? ' commitment' : ''}${picked ? ' picked' : ''}${Math.abs(s.tier) > 1 ? ' far' : ''}`,
-    'data-key': key, 'data-node': itemId(s.dep.it.id), 'data-fate': s.tier < 0 ? `up-${s.fate}` : s.fate, 'aria-pressed': String(picked),
+    'data-key': key, 'data-node': itemId(s.dep.it), 'data-fate': s.tier < 0 ? `up-${s.fate}` : s.fate, 'aria-pressed': String(picked),
     onclick: () => pick(o, picked ? null : key) },
     h('span', { class: 'opens-card-top' }, team(o.host.ctx, s.dep), h('span', { class: `opens-hz tone-${horizonTone(s.dep.it.horizon)}` }, horizonName(s.dep.it.horizon))),
     h('span', { class: 'opens-card-title' }, s.dep.it.title),
@@ -280,13 +284,13 @@ function pick(o: Open, key: string | null) {
   o.picked = key
   fill(o, false)
   if (key) {
-    const node = itemId(key.slice(key.indexOf('/') + 1))
+    const node = cardOf(key)
     o.host.ctx.select(node, false)
     o.root.querySelector<HTMLElement>('.opens-why h3')?.focus({ preventScroll: true })
     // The picked card stays in sight with what explains it: the foot beside a desktop's, its reason under it in a small window.
     o.content.querySelector<HTMLElement>('.opens-reason')?.scrollIntoView({ block: 'nearest' })
     o.content.querySelector<HTMLElement>('.opens-card.picked')?.scrollIntoView({ block: 'nearest' })
-  } else o.host.ctx.select(itemId(o.id), false)
+  } else o.host.ctx.select(focalCard(o), false)
 }
 
 /** Builds the composition from the live backlog: header, upstream, the focal item, downstream by tier, and the foot. */
@@ -312,7 +316,7 @@ function fill(o: Open, landing: boolean) {
       h('div', { class: 'opens-row' }, ...ss.map(s => card(o, x, s, depKey(s.dep) === o.picked))))
   }
   const said = saidOf(focal.st.sources, focal.it.evidence).at(-1)
-  const focalCard = h('div', { class: `opens-focal${x.finished ? ' finished' : ''}`, 'data-key': depKey(focal), 'data-node': itemId(focal.it.id), style: `--i: ${order.filter(t => t < 0).length}` },
+  const focalCard = h('div', { class: `opens-focal${x.finished ? ' finished' : ''}`, 'data-key': depKey(focal), 'data-node': itemId(focal.it), style: `--i: ${order.filter(t => t < 0).length}` },
     h('span', { class: 'opens-card-top' }, team(ctx, focal), h('span', { class: `opens-hz tone-${x.finished ? 'done' : horizonTone(focal.it.horizon)}` }, x.finished ? 'Done' : horizonName(focal.it.horizon))),
     h('span', { class: 'opens-focal-title' }, focal.it.title),
     x.finished ? null : endedNote(focal),
@@ -331,7 +335,7 @@ function fill(o: Open, landing: boolean) {
   o.root.classList.toggle('finished', x.finished)
   o.root.classList.toggle('picking', !!picked)
   if (landing) { o.root.classList.remove('landing'); void o.root.offsetWidth; o.root.classList.add('landing') }
-  o.root.dataset.node = itemId(focal.it.id)
+  o.root.dataset.node = itemId(focal.it)
   foot(o, x, focal, picked)
   draw(o)
   // The forecast just became real: attention goes to the work it released, which a small window reads below the item.
@@ -438,7 +442,7 @@ function reason(o: Open, x: Opens, focal: Dep, picked: Stop): HTMLElement {
     h('div', { class: 'opens-actions' },
       h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-back', onclick: () => pick(o, null) }, 'The whole picture'),
       h('button', { type: 'button', class: 'quiet', 'data-act': 'opens-refocus', onclick: () => openOpens(o.host, d, null) }, 'What opens up from here'),
-      h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it.id)) }, 'Show on map')))
+      h('button', { type: 'button', class: 'primary', 'data-act': 'opens-show', onclick: () => ctx.step(itemId(d.it)) }, 'Show on map')))
 }
 
 /** Escape or Keep waiting while Mark done anyway… asks: the verdict again, nothing sent; false when nothing was asked. */

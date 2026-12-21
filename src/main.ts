@@ -1,7 +1,7 @@
 import { Application } from 'pixi.js'
 import type { Change, Evidence, ProductId, ProductState, Source } from './core/types.ts'
 import { api, ApiError } from './api.ts'
-import { buildBacklog, type DeskArea, horizonNodeId, itemId, productNodeId, type Backlog, type NodeData } from './model.ts'
+import { buildBacklog, type DeskArea, horizonNodeId, itemId, itemOf, productNodeId, type Backlog, type NodeData } from './model.ts'
 import { today } from './core/horizon.ts'
 import { COLORS, Renderer } from './render.ts'
 import { see } from './palette.ts'
@@ -60,12 +60,10 @@ import { frontPane, keepFront } from './ui/front.ts'
 import { Deps, unlocks } from './core/deps.ts'
 import { dropNote, hushLive, liveNotice, liveUndone, liveWords, noteRelease, noteUndid, reviseRelease, say, undoNotice } from './ui/undonote.ts'
 
-/** The product whose finished card node `id` names (`i:<id>`, or an epic's copy), or null for any other card. */
+/** The product whose finished card node `id` names (`i:<product>:<id>`, or an epic's copy), or null for any other card. */
 function doneOwner(states: Map<ProductId, ProductState>, id: string): ProductId | null {
-  if (!id.startsWith('i:')) return null
-  const item = id.slice(2).split('@')[0]
-  for (const st of states.values()) if (st.items.some(x => x.id === item && x.status === 'done')) return st.product.id
-  return null
+  const at = itemOf(id)
+  return at && states.get(at.productId)?.items.some(x => x.id === at.id && x.status === 'done') ? at.productId : null
 }
 
 /** Cards whose content differs from before, or that are new: a live change lights them up. */
@@ -570,7 +568,7 @@ class App implements Ctx {
     const fresh = st.changes.filter(c => c.seq > seen), prior = this.model.states.get(id)
     // Shown by what they changed: a rename's words, a move's travel; unless the map shows this product replayed.
     const marked = prior && this.replayed?.pid !== id ? this.marks.capture(fresh, prior) : null
-    if (marked) for (const q of quietCards(fresh)) this.quiet.add(q)
+    if (marked) for (const q of quietCards(id, fresh)) this.quiet.add(q)
     for (const c of fresh) this.freshRows.set(`${id}/${c.seq}`, performance.now())
     this.pendingFlash.push(...cardsTouched(id, fresh))
     const before = this.model.states
@@ -583,7 +581,7 @@ class App implements Ctx {
     const held = !!was.selected && !!was.here && was.selected !== was.here && t0.isAncestor(t0.byId.get(was.here) ?? -1, this.renderer.selected)
     // What a blocker marked done opens, and where each blocker was drawn before its card goes on to Done (ui/unlock.ts).
     const opened = this.replayed?.pid === id ? [] : unlocks(new Deps(before.values()), new Deps(states.values()), [st])
-    const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it.id), this.drawnAt(itemId(u.blocker.it.id))]))
+    const blockersWere = new Map(opened.map(u => [itemId(u.blocker.it), this.drawnAt(itemId(u.blocker.it))]))
     await this.relayout(false)
     marked?.()
     // A new product's first plan has landed: its story is told once whole (ui/story.ts), a page of
@@ -610,8 +608,8 @@ class App implements Ctx {
       // finished, its Undo there (Astra 6.3 review 6, flaw 5 and acceptance test 2: Show opened one card of three).
       const freed = opened.flatMap(u => u.opened), first = freed[0] ?? opened[0].still[0]?.dep
       const blocker = opened[0].blocker, done = fresh.find(c => c.ops.some(o => o.op === 'item.update' && o.id === blocker.it.id && o.after.status === 'done'))
-      const group = freed.length > 1 ? () => { dropNote(); if (opensOn()?.node !== itemId(blocker.it.id)) this.opensWith(itemId(blocker.it.id), done ? { pid: id, seq: done.seq } : null) } : null
-      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: group ?? (first ? () => this.showCard(itemId(first.it.id)) : null) })
+      const group = freed.length > 1 ? () => { dropNote(); if (opensOn()?.node !== itemId(blocker.it)) this.opensWith(itemId(blocker.it), done ? { pid: id, seq: done.seq } : null) } : null
+      noteRelease({ productId: id, seqs: fresh.map(c => c.seq), us: opened, show: group ?? (first ? () => this.showCard(itemId(first.it)) : null) })
     }
     if (!opensOn()) this.unlocker.play(opened, blockersWere, !yours)
     // A groomer's change the notice says, undone (here, in another tab, by the API): the notice goes with it.
@@ -687,7 +685,7 @@ class App implements Ctx {
     }
     if (pid == null || seq == null) return
     if (this.contextProduct() !== pid) {
-      const hz = this.model.states.get(pid)?.items.find(x => itemId(x.id) === node)?.horizon
+      const hz = this.model.states.get(pid)?.items.find(x => itemId(x) === node)?.horizon
       const k = (hz && t.byId.get(horizonNodeId(pid, hz))) || t.byId.get(productNodeId(pid)) || -1
       if (k > 0) this.restOn(k, -1)
     }
@@ -1557,7 +1555,7 @@ class App implements Ctx {
    */
   private async showFold(pid: ProductId, st: ProductState | null, changes: Change[], was: ProductState | null) {
     const marked = was && changes.length ? this.marks.capture(changes, was) : null
-    if (marked) for (const q of quietCards(changes)) this.quiet.add(q)
+    if (marked) for (const q of quietCards(pid, changes)) this.quiet.add(q)
     this.replayed = st ? { pid, st } : null
     this.renderer.solo = !!st
     await this.relayout(false)
@@ -1755,7 +1753,7 @@ class App implements Ctx {
 
   /**
    * On a phone or at 200% the map's notice docks over the map's top (style.css): where the view rests on a landing whose
-   * place's top it would cover, the landing moves down under it while it shows, and back as it goes (320 ?in=i:e-sync with
+   * place's top it would cover, the landing moves down under it while it shows, and back as it goes (320 ?in=i:harbor:e-sync with
    * a link's card gone: the two-line notice lay over "Sync you can trust" for seven seconds). A view moved since its
    * landing is left where it is. A link's place, opened at once, makes its room at once; a flight on its way to a landing
    * (a zoom held back to where it began) is aimed again at the room; any other eases there. A wheel held at the ceiling
@@ -1978,7 +1976,7 @@ class App implements Ctx {
     const on = r.selected > 0 ? r.data[r.selected] : r.data[here]
     this.host?.state({
       crumbs: this.where().map((i, k) => ({ id: r.data[i].id, title: k ? r.data[i].title : 'Portfolio' })),
-      product: this.productHere(), item: on.itemId ?? null,
+      product: on.itemId ? on.productId : this.productHere(), item: on.itemId,
     })
     this.below.show(this.belowNow())
     if (this.cam.settled) {
@@ -2075,7 +2073,7 @@ class App implements Ctx {
     // address opens it (settlePlace).
     if (dest !== place) { this.settlePlace(dest, next); return }
     // At the place's own zoom the view rests on the frame its address opens (linkFrame), so the picture live is the one
-    // reopened (200%: up This month's tall column the view stayed 142 px below where ?in=h:harbor:month&at=i:tablet-crash
+    // reopened (200%: up This month's tall column the view stayed 142 px below where ?in=h:harbor:month&at=i:harbor:tablet-crash
     // opens). At any other zoom a card out of the clear map is brought into it by the least pan, each axis on its own
     // (logic.ts revealView): a column taller than the map read from its top, and an axis it already lies inside never
     // moved. The zoom is kept, and so is the place: the flight there is aimed at it, as a flight bows out on its way and
@@ -2582,7 +2580,7 @@ class App implements Ctx {
     const node = (id: string | null | undefined) => { const i = id ? this.backlog.tree.byId.get(id) : undefined; return i != null && i > 0 ? i : -1 }
     const named = node(w.at)
     // The portfolio as the place: fitted to everything, the product holding the `at` card selected (the portfolio draws
-    // products, never a card inside one: ?in=all&at=i:sync-queue selects Harbor) and brought into the clear map by the
+    // products, never a card inside one: ?in=all&at=i:harbor:sync-queue selects Harbor) and brought into the clear map by the
     // least pan where the portfolio is read by panning down (320, 200%, a dozen products on a phone: Trailhead was below).
     const portfolio = (at: number) => {
       const p = at > 0 ? this.chain(at)[1] : -1
@@ -2592,18 +2590,21 @@ class App implements Ctx {
       this.cam.set(...view)
       this.aim = this.aimOn(0, f.view, view, { address: true })
     }
+    // An item's id is its product's own: two products may hold the same one, so a link has to say whose card it means.
+    const vague = [w.in, w.at].some(id => id?.startsWith('i:') && !itemOf(id))
+    const lost = vague ? 'That link does not say which product its card is in' : 'That link names a card that is not here any more'
     if (w.in === PORTFOLIO) {
-      if (w.at && named <= 0) this.notice('That link names a card that is not here any more: showing everything.')
+      if (w.at && named <= 0) this.notice(`${lost}: showing everything.`)
       portfolio(named)
       return
     }
     const inn = node(w.in)
     // An `at` outside the place `in` names moves the place where a click on it there would (logic.ts clickedPlace): to
     // the card holding both, or from an open item to the item named. So a link opens as the app writes it
-    // (?in=h:harbor:week&at=h:harbor:month opens Harbor with This month selected; ?in=i:e-sync&at=i:dark-flash, This week).
+    // (?in=h:harbor:week&at=h:harbor:month opens Harbor with This month selected; ?in=i:harbor:e-sync&at=i:harbor:dark-flash, This week).
     const place = inn > 0 && named > 0 ? clickedPlace(this.chain(inn), this.chain(named), this.isLeaf).at(-1)! : inn > 0 ? inn : named
     // A link naming a card that is not here (gone, or mistyped) says so, instead of opening silently on the portfolio.
-    if ((w.in && inn <= 0) || (w.at && named <= 0)) this.notice(place > 0 ? 'Part of that link names a card that is not here any more.' : 'That link names a card that is not here any more: showing everything.')
+    if ((w.in && inn <= 0) || (w.at && named <= 0)) this.notice(place <= 0 ? `${lost}: showing everything.` : vague ? `${lost}.` : 'Part of that link names a card that is not here any more.')
     if (place === 0) { portfolio(named); return }
     if (place < 0) return
     const at = named
@@ -2617,7 +2618,7 @@ class App implements Ctx {
     this.aim = this.aimOn(f.node, f.view, view, { address: true })
     // A place too large to read whole lands on its first card (a product's first column, an epic's first item on a
     // 320 px phone), which is then selected so Details, the grip and the crumbs all name it, as a dive there does; so too
-    // when the `at` card is that place itself (?in=i:e-sync&at=i:e-sync). An `at` holding the place `in` names stays
+    // when the `at` card is that place itself (?in=i:harbor:e-sync&at=i:harbor:e-sync). An `at` holding the place `in` names stays
     // selected, as a click on it there left it (200%: This week clicked behind the open Sync epic).
     const t = this.backlog.tree, passed = (i: number) => i > 0 && t.isAncestor(i, f.node)
     this.renderer.selected = at > 0 && (!passed(at) || t.isAncestor(at, place)) ? at : passed(place) ? f.node : -1

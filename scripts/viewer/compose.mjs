@@ -38,11 +38,11 @@ export default async function (t) {
     t.check('compose d1440: I opens the inspector', await dockShown(page))
     await page.keyboard.press('i'); await page.waitForTimeout(300)
     t.check('compose d1440: I closes it again', !(await dockShown(page)))
-    const e = await t.centre(page, 'i:e-sync')
+    const e = await t.centre(page, 'i:harbor:e-sync')
     await page.mouse.click(e.x, Math.min(e.y, e.r[1] + 30 + (await page.locator('#canvas').boundingBox()).y))
     await page.waitForTimeout(900); await t.settle(page)
     t.check('compose d1440: selecting an epic opens the inspector', await dockShown(page))
-    const r = await page.evaluate(() => window.__zb.cardRect('i:e-sync'))
+    const r = await page.evaluate(() => window.__zb.cardRect('i:harbor:e-sync'))
     const canvas = await page.locator('#canvas').boundingBox()
     t.check('compose d1440: the selected epic stays in sight beside the inspector', !!r && r[0] >= 0 && r[0] + r[2] <= canvas.width + 1, JSON.stringify(r?.map(Math.round)))
     await epicWork(page, 'd1440')
@@ -55,7 +55,7 @@ export default async function (t) {
     const groups = await page.evaluate(() => [...document.querySelectorAll('#details .work-group')].map(g => ({ head: g.querySelector('.work-head').firstChild.textContent, here: g.classList.contains('here'), items: [...g.querySelectorAll('[data-node]')].map(b => b.dataset.node) })))
     const all = groups.flatMap(g => g.items)
     t.check(`compose ${size}: an epic's Details lists its work by where it is, this week's marked here`, groups.map(g => g.head).join() === 'This week, here,This month' && groups[0].here, JSON.stringify(groups))
-    t.check(`compose ${size}: every item of the epic once, none missing`, all.length === 3 && new Set(all).size === 3 && ['i:sync-queue', 'i:sync-retry', 'i:sync-merge'].every(i => all.includes(i)), all.join())
+    t.check(`compose ${size}: every item of the epic once, none missing`, all.length === 3 && new Set(all).size === 3 && ['i:harbor:sync-queue', 'i:harbor:sync-retry', 'i:harbor:sync-merge'].every(i => all.includes(i)), all.join())
   }
 
   // ----- a phone -----
@@ -77,7 +77,7 @@ export default async function (t) {
     await ctx.close()
   }
   {
-    const page = await t.open('p390', '?in=p:harbor&at=i:e-sync')
+    const page = await t.open('p390', '?in=p:harbor&at=i:harbor:e-sync')
     await t.details(page)
     await epicWork(page, 'p390')
     await page.context().close()
@@ -92,7 +92,7 @@ export default async function (t) {
     t.check('compose z200: a double-click on a product lands on the product', (await t.here(page)).at(-1) === 'p:harbor', (await t.here(page)).join(' > '))
     await t.shot(page, 'compose-z200-product')
     await page.context().close()
-    const ep = await t.open('z200', '?in=p:harbor&at=i:e-sync')
+    const ep = await t.open('z200', '?in=p:harbor&at=i:harbor:e-sync')
     await t.details(ep)
     await epicWork(ep, 'z200')
     await ep.context().close()

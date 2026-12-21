@@ -24,10 +24,10 @@ function rowOf(st: ProductState, deps: Deps): CompareRow {
   const waits = (i: Item) => deps.standing(st.product.id, i.id).waitsOn.length > 0
   for (const it of [...open].sort(byRank)) {
     if (it.parentId && epics.has(it.parentId)) continue
-    if (it.kind === 'item') { put(it.horizon, { node: itemId(it.id), title: it.title, kind: 'item', here: 1, blocked: waits(it) }); continue }
+    if (it.kind === 'item') { put(it.horizon, { node: itemId(it), title: it.title, kind: 'item', here: 1, blocked: waits(it) }); continue }
     const kids = open.filter(k => k.parentId === it.id)
     const hs = [...new Set([it.horizon, ...kids.map(k => k.horizon)])].sort(horizonOrder)
-    for (const h of hs) put(h, { node: h === it.horizon ? itemId(it.id) : epicCopyId(it.id, h), title: it.title, kind: 'epic', here: kids.filter(k => k.horizon === h).length, blocked: kids.some(k => k.horizon === h && waits(k)) })
+    for (const h of hs) put(h, { node: h === it.horizon ? itemId(it) : epicCopyId(it, h), title: it.title, kind: 'epic', here: kids.filter(k => k.horizon === h).length, blocked: kids.some(k => k.horizon === h && waits(k)) })
   }
   const goals: CompareRow['goals'] = {}
   if (st.plans.week) goals.week = st.plans.week.goal

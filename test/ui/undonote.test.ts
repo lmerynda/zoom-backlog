@@ -70,7 +70,7 @@ describe('the groomer\'s notice', () => {
   const s = { product: { id: 'harbor', name: 'Harbor Notes' }, items: [{ id: 'export-menu', title: 'Move Export into the note menu' }, { id: 'sync-queue', title: 'Persist the unsent edit queue to disk' }], changes: [] } as unknown as ProductState
   const upd = (id: string, before: object, after: object) => ({ op: 'item.update', id, before, after }) as Op
   it('says a move, a status and a rename by the card\'s name and goes to that card', () => {
-    expect(liveWords(g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), s, { product: 'harbor', selected: null })).toEqual({ what: 'Groomer moved "Move Export into the note menu" to This month', words: { lead: 'Groomer moved', title: 'Move Export into the note menu', tail: 'to This month', next: null, after: '' }, node: 'i:export-menu' })
+    expect(liveWords(g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), s, { product: 'harbor', selected: null })).toEqual({ what: 'Groomer moved "Move Export into the note menu" to This month', words: { lead: 'Groomer moved', title: 'Move Export into the note menu', tail: 'to This month', next: null, after: '' }, node: 'i:harbor:export-menu' })
     expect(liveWords(g([upd('export-menu', { horizon: 'month' }, { horizon: '2028-Q3' })]), s, { product: 'harbor', selected: null })?.what).toBe('Groomer moved "Move Export into the note menu" to Q3 2028')
     expect(liveWords(g([upd('sync-queue', { status: 'open' }, { status: 'done' })]), s, { product: 'harbor', selected: null })?.what).toBe('Groomer marked "Persist the unsent edit queue to disk" done')
     expect(liveWords(g([upd('sync-queue', { status: 'open' }, { status: 'dropped' })]), s, { product: 'harbor', selected: null })?.what).toBe('Groomer dropped "Persist the unsent edit queue to disk"')
@@ -81,7 +81,7 @@ describe('the groomer\'s notice', () => {
   // (its Show opened Ledgerly's Changes on an unrelated row).
   it('names the product of a change seen from another product or the portfolio, after the names, never cut', () => {
     const drop = g([upd('export-menu', { status: 'open' }, { status: 'dropped' })])
-    expect(liveWords(drop, s, { product: 'ledgerly', selected: null })).toEqual({ what: 'Groomer dropped "Move Export into the note menu" in Harbor Notes', words: { lead: 'Groomer dropped', title: 'Move Export into the note menu', tail: '', next: null, after: 'in Harbor Notes' }, node: 'i:export-menu' })
+    expect(liveWords(drop, s, { product: 'ledgerly', selected: null })).toEqual({ what: 'Groomer dropped "Move Export into the note menu" in Harbor Notes', words: { lead: 'Groomer dropped', title: 'Move Export into the note menu', tail: '', next: null, after: 'in Harbor Notes' }, node: 'i:harbor:export-menu' })
     expect(liveWords(drop, s, { product: null, selected: null })?.what).toBe('Groomer dropped "Move Export into the note menu" in Harbor Notes')
     expect(liveWords(g([upd('sync-queue', { title: 'Café 🙂' }, { title: 'Queue' })]), s, { product: 'trailhead', selected: null })?.what).toBe('Groomer renamed "Café 🙂" to "Queue" in Harbor Notes')
     expect(liveWords(g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' })]), s, { product: 'trailhead', selected: null })?.what).toBe('Groomer moved "Move Export into the note menu" to This month in Harbor Notes')
@@ -90,20 +90,20 @@ describe('the groomer\'s notice', () => {
     expect(liveWords(g([{ op: 'plan.set', before: plan, after: { ...plan, goal: 'Ever.' } } as Op]), s, { product: 'ledgerly', selected: null })?.what).toBe("Groomer changed This week's goal in Harbor Notes")
   })
   it('counts the cards of a change of several, and goes to the first', () => {
-    expect(liveWords(g([upd('sync-queue', { rank: 1 }, { rank: 2 }), upd('export-menu', { rank: 2 }, { rank: 1 })]), s, { product: 'harbor', selected: null })).toMatchObject({ what: 'Groomer changed 2 cards', node: 'i:sync-queue' })
+    expect(liveWords(g([upd('sync-queue', { rank: 1 }, { rank: 2 }), upd('export-menu', { rank: 2 }, { rank: 1 })]), s, { product: 'harbor', selected: null })).toMatchObject({ what: 'Groomer changed 2 cards', node: 'i:harbor:sync-queue' })
     expect(liveWords(g([upd('sync-queue', { rank: 1 }, { rank: 2 }), upd('sync-queue', { summary: 'a' }, { summary: 'b' })]), s, { product: 'harbor', selected: null })?.what).toBe('Groomer changed "Persist the unsent edit queue to disk"')
   })
   // Round fourteen N3: a change of several cards that holds the selected one names it and where it went, the rest counted,
   // and goes to it (it said "Groomer changed 2 cards" and the selection cleared).
   it('names the selected card and its result in a change of several, the others counted, and goes to it', () => {
     const batch = g([upd('export-menu', { horizon: 'week' }, { horizon: 'month' }), upd('sync-queue', { horizon: 'week' }, { horizon: 'later' })])
-    expect(liveWords(batch, s, { product: 'harbor', selected: 'i:sync-queue' })).toEqual({ what: 'Groomer moved "Persist the unsent edit queue to disk" to Later and 1 more', words: { lead: 'Groomer moved', title: 'Persist the unsent edit queue to disk', tail: 'to Later', next: null, after: 'and 1 more' }, node: 'i:sync-queue' })
-    expect(liveWords(batch, s, { product: 'ledgerly', selected: 'i:sync-queue' })?.what).toBe('Groomer moved "Persist the unsent edit queue to disk" to Later and 1 more in Harbor Notes')
-    expect(liveWords(g([upd('export-menu', { status: 'open' }, { status: 'done' }), upd('sync-queue', { title: 'Café 🙂' }, { title: 'Queue' }), upd('x', { rank: 1 }, { rank: 2 })]), s, { product: 'harbor', selected: 'i:sync-queue' })?.what).toBe('Groomer renamed "Café 🙂" to "Queue" and 2 more')
-    expect(liveWords(batch, s, { product: 'harbor', selected: 'i:other' })).toMatchObject({ what: 'Groomer changed 2 cards', node: 'i:export-menu' })
+    expect(liveWords(batch, s, { product: 'harbor', selected: 'i:harbor:sync-queue' })).toEqual({ what: 'Groomer moved "Persist the unsent edit queue to disk" to Later and 1 more', words: { lead: 'Groomer moved', title: 'Persist the unsent edit queue to disk', tail: 'to Later', next: null, after: 'and 1 more' }, node: 'i:harbor:sync-queue' })
+    expect(liveWords(batch, s, { product: 'ledgerly', selected: 'i:harbor:sync-queue' })?.what).toBe('Groomer moved "Persist the unsent edit queue to disk" to Later and 1 more in Harbor Notes')
+    expect(liveWords(g([upd('export-menu', { status: 'open' }, { status: 'done' }), upd('sync-queue', { title: 'Café 🙂' }, { title: 'Queue' }), upd('x', { rank: 1 }, { rank: 2 })]), s, { product: 'harbor', selected: 'i:harbor:sync-queue' })?.what).toBe('Groomer renamed "Café 🙂" to "Queue" and 2 more')
+    expect(liveWords(batch, s, { product: 'harbor', selected: 'i:harbor:other' })).toMatchObject({ what: 'Groomer changed 2 cards', node: 'i:harbor:export-menu' })
     expect(liveWords(batch, s, { product: 'harbor', selected: 'h:harbor:week' })?.what).toBe('Groomer changed 2 cards')
     // Two ops on the selected card in one batch: no one result to name.
-    expect(liveWords(g([upd('sync-queue', { horizon: 'week' }, { horizon: 'later' }), upd('sync-queue', { status: 'open' }, { status: 'done' }), upd('export-menu', { rank: 1 }, { rank: 2 })]), s, { product: 'harbor', selected: 'i:sync-queue' })?.what).toBe('Groomer changed 2 cards')
+    expect(liveWords(g([upd('sync-queue', { horizon: 'week' }, { horizon: 'later' }), upd('sync-queue', { status: 'open' }, { status: 'done' }), upd('export-menu', { rank: 1 }, { rank: 2 })]), s, { product: 'harbor', selected: 'i:harbor:sync-queue' })?.what).toBe('Groomer changed 2 cards')
   })
   // Round thirteen P3: a goal changed names its horizon, and its Show goes to that horizon's column (it said nothing).
   it('says a goal changed by its horizon and goes to that column', () => {

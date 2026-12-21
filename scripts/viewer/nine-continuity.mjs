@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import { root } from './harness.mjs'
 
-const PILOT = 'i:it-iden-2-1', LOGIN = 'i:it-iden-1-1', DESIGN = 'i:it-ware-1-1', PICK = 'i:it-ware-1-2'
+const PILOT = 'i:atlas-identity:it-iden-2-1', LOGIN = 'i:atlas-identity:it-iden-1-1', DESIGN = 'i:atlas-warehouse-ops:it-ware-1-1', PICK = 'i:atlas-warehouse-ops:it-ware-1-2'
 
 export default async function (t) {
   execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: t.API_BASE }, stdio: 'ignore' })
@@ -67,7 +67,7 @@ export default async function (t) {
       check(`nine-continuity ${size} chip: a search pick from the portfolio leaves Back plain (no investigation to name)`, from.back === 'Back', from.back)
       await press(p, size, chip); await rest(p, 1200)
       const dest = await state(p)
-      check(`nine-continuity ${size} chip: the chip goes to the item in Payments it links`, !!dest.sel && dest.sel !== PILOT && dest.sel.startsWith('i:it-paym'), JSON.stringify(dest))
+      check(`nine-continuity ${size} chip: the chip goes to the item in Payments it links`, !!dest.sel && dest.sel !== PILOT && dest.sel.startsWith('i:atlas-payments:'), JSON.stringify(dest))
       check(`nine-continuity ${size} chip: Back is named for the item it returns to`, /Pilot token exchange/.test(dest.back), dest.back)
       await shot(p, size, 'chip-dest')
       await press(p, size, p.locator('#btn-back')); await rest(p, 1200)

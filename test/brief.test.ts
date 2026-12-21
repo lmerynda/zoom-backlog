@@ -41,10 +41,10 @@ describe('the weekly brief', () => {
     // zones and pack wait on slotting alone; pick waits on it through zones.
     expect(b.headline).toBe('Finish "Design slotting" in Warehouse Ops. Two of three near-term commitments would become ready, in Warehouse Ops.')
     expect(b.basis).toBe('Ranked by the near-term work it frees, not by value or urgency.')
-    expect(b.follow).toEqual({ target: 'i:slotting', title: 'Design slotting', across: false })
+    expect(b.follow).toEqual({ target: 'i:w:slotting', title: 'Design slotting', across: false })
     expect(b.rows).toEqual([
       { kind: 'risk', text: 'Three This week items are blocked, in one product, and one This month item. They trace back to two items that wait on nothing open.', target: null },
-      { kind: 'move', text: '"Löschen" in Warehouse Ops: its one near-term commitment would become ready.', target: 'i:x' },
+      { kind: 'move', text: '"Löschen" in Warehouse Ops: its one near-term commitment would become ready.', target: 'i:w:x' },
     ])
     expect(b.risk.week.map(r => r.id)).toEqual(['pick', 'pack', 'other'])
     expect(b.short).toBe('3 blocked this week')

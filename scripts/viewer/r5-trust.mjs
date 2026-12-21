@@ -37,7 +37,7 @@ export default async function (t) {
 
   // ---- Test 2: exceptional completion, from Details and from the forecast.
   for (const size of Object.keys(t.SIZES)) {
-    const page = await t.open(size, `?in=i:${pilotId}`)
+    const page = await t.open(size, `?in=i:${IDN}:${pilotId}`)
     await t.details(page)
     await page.locator('#details [data-act="done-anyway"]').click()
     await page.waitForTimeout(400)
@@ -69,7 +69,7 @@ export default async function (t) {
     await page.context().close()
 
     // From the forecast: Details' line into What opens up?, then the override.
-    const fp = await t.open(size, `?in=i:${pilotId}`)
+    const fp = await t.open(size, `?in=i:${IDN}:${pilotId}`)
     await t.details(fp)
     await fp.locator('#details [data-act="opens"]').first().click()
     await fp.waitForSelector('[data-act="opens-verdict"]', { timeout: 5000 }).catch(() => {})

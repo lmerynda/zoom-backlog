@@ -13,14 +13,14 @@ export default async function (t) {
 
   for (const size of Object.keys(t.SIZES)) {
     const phone = size === 'p390'
-    const page = await t.open(size, '?in=p:harbor&at=i:sync-retry')
+    const page = await t.open(size, '?in=p:harbor&at=i:harbor:sync-retry')
     const before = await t.here(page)
     const btn = page.locator('#details [data-act="follow"]')
     t.check(`deps ${size}: Details offers Follow blockers on a blocked item`, (await btn.count()) === 1)
     await press(page, phone, '#details [data-act="follow"]')
     await wait(page)
     const on = await follow(page)
-    t.check(`deps ${size}: Follow blockers lays the route out from the item`, on?.node === 'i:sync-retry', JSON.stringify(on))
+    t.check(`deps ${size}: Follow blockers lays the route out from the item`, on?.node === 'i:harbor:sync-retry', JSON.stringify(on))
     const pane = await page.evaluate(() => document.documentElement.dataset.pane ?? 'map')
     t.check(`deps ${size}: the route shows on the map, a 200% Details pane giving way to it`, pane === 'map', pane)
     const panel = (await page.locator('.follow-panel').innerText()).replace(/\s+/g, ' ')
@@ -28,7 +28,7 @@ export default async function (t) {
       /first unblock this/i.test(panel) && panel.includes(FIRST) && panel.includes(`Waiting on ${FIRST}`) && panel.includes('2 downstream commitments affected') && /Exit route/.test(panel), panel.slice(0, 300))
     // The stops: one per item of the chain, numbered as the panel lists them, each a large target on its card.
     const stops = await page.evaluate(() => [...document.querySelectorAll('.follow-stop')].map(b => { const r = b.getBoundingClientRect(); return { node: b.dataset.node, n: b.dataset.stop, w: r.width, first: b.classList.contains('first') } }))
-    t.check(`deps ${size}: three stops, the first item's filled`, stops.length === 3 && stops[0].node === 'i:sync-queue' && stops[0].first && stops.every(s => s.w >= 28), JSON.stringify(stops))
+    t.check(`deps ${size}: three stops, the first item's filled`, stops.length === 3 && stops[0].node === 'i:harbor:sync-queue' && stops[0].first && stops.every(s => s.w >= 28), JSON.stringify(stops))
     // Every stop is on the map, clear of the panel: the camera fitted the chain beside it (on the card itself where its
     // items are readable at once, else on the card holding it).
     const clear = await page.evaluate(() => {
@@ -48,12 +48,12 @@ export default async function (t) {
     await page.waitForTimeout(300)
     t.check(`deps ${size}: closing the reader keeps the route`, (await follow(page)) !== null)
     // A stop selects its card, the route staying.
-    await press(page, phone, '.follow-stop[data-node="i:sync-merge"]')
+    await press(page, phone, '.follow-stop[data-node="i:harbor:sync-merge"]')
     await page.waitForTimeout(300)
-    t.check(`deps ${size}: a stop selects its item and keeps the route`, (await sel(page)) === 'i:sync-merge' && (await follow(page)) !== null, await sel(page))
+    t.check(`deps ${size}: a stop selects its item and keeps the route`, (await sel(page)) === 'i:harbor:sync-merge' && (await follow(page)) !== null, await sel(page))
     await page.keyboard.press('Escape')
     await wait(page)
-    t.check(`deps ${size}: Escape exits the route and restores the view`, (await follow(page)) === null && (await t.here(page)).join() === before.join() && (await sel(page)) === 'i:sync-retry', JSON.stringify([await t.here(page), await sel(page)]))
+    t.check(`deps ${size}: Escape exits the route and restores the view`, (await follow(page)) === null && (await t.here(page)).join() === before.join() && (await sel(page)) === 'i:harbor:sync-retry', JSON.stringify([await t.here(page), await sel(page)]))
     await page.context().close()
   }
 
@@ -63,16 +63,16 @@ export default async function (t) {
     await page.click('[data-act="follow-dependency"]:visible')
     await wait(page)
     const on = await follow(page)
-    t.check('deps d1440: the brief\'s Follow the dependency lays the route out from the first item', on?.node === 'i:sync-queue' && (await sel(page)) === 'i:sync-queue', JSON.stringify(on))
+    t.check('deps d1440: the brief\'s Follow the dependency lays the route out from the first item', on?.node === 'i:harbor:sync-queue' && (await sel(page)) === 'i:harbor:sync-queue', JSON.stringify(on))
     await page.keyboard.press('Escape')
     await wait(page)
     t.check('deps d1440: Escape returns to the portfolio', (await t.here(page)).join() === '' && (await follow(page)) === null, (await t.here(page)).join())
     // B on a selected item opens the route, B again exits it.
-    await page.goto(`${t.BASE}/?in=p:harbor&at=i:sync-merge`)
+    await page.goto(`${t.BASE}/?in=p:harbor&at=i:harbor:sync-merge`)
     await page.waitForFunction(() => window.__zb?.ready()); await t.settle(page)
     await page.locator('#canvas').focus()
     await page.keyboard.press('b'); await wait(page)
-    t.check('deps d1440: B follows the selected item\'s blockers', (await follow(page))?.node === 'i:sync-merge')
+    t.check('deps d1440: B follows the selected item\'s blockers', (await follow(page))?.node === 'i:harbor:sync-merge')
     await page.keyboard.press('b'); await wait(page)
     t.check('deps d1440: B again exits the route', (await follow(page)) === null)
     await page.context().close()
@@ -85,21 +85,21 @@ export default async function (t) {
   t.check('deps: the fake server refuses a link to no item', /422 .*does not exist/.test(refused), refused)
   for (const size of Object.keys(t.SIZES)) {
     const phone = size === 'p390'
-    const page = await t.open(size, '?in=h:ledgerly:week&at=i:tpl')
+    const page = await t.open(size, '?in=h:ledgerly:week&at=i:ledgerly:tpl')
     const blocked = (await page.locator('#details .field', { hasText: 'Blocked by' }).innerText()).replace(/\s+/g, ' ')
     t.check(`deps ${size}: Details names the other product's item it waits on`, blocked.includes(`Harbor Notes: ${FIRST}`), blocked)
     const marks = await page.evaluate(() => [...document.querySelectorAll('.cross-mark')].map(m => ({ node: m.dataset.node, text: m.innerText.replace(/\s+/g, ' '), w: m.getBoundingClientRect().width })))
-    const mark = marks.find(m => m.node === 'i:tpl')
+    const mark = marks.find(m => m.node === 'i:ledgerly:tpl')
     t.check(`deps ${size}: the card names its destination in another product`, !!mark && mark.text.startsWith('waits on') && mark.text.includes('Harbor Notes'), JSON.stringify(marks))
-    t.check(`deps ${size}: never a web of arrows: no line is drawn to another product`, (await page.evaluate(() => window.__zbEdges().filter(e => e.t === 'i:sync-queue' || e.s === 'i:sync-queue').length)) === 0)
+    t.check(`deps ${size}: never a web of arrows: no line is drawn to another product`, (await page.evaluate(() => window.__zbEdges().filter(e => e.t === 'i:harbor:sync-queue' || e.s === 'i:harbor:sync-queue').length)) === 0)
     await t.shot(page, `deps-${size}-mark`)
-    await press(page, phone, '.cross-mark[data-node="i:tpl"]')
+    await press(page, phone, '.cross-mark[data-node="i:ledgerly:tpl"]')
     await wait(page, 1200)
-    t.check(`deps ${size}: the marker travels to the item it names`, (await sel(page)) === 'i:sync-queue', await sel(page))
+    t.check(`deps ${size}: the marker travels to the item it names`, (await sel(page)) === 'i:harbor:sync-queue', await sel(page))
     await page.context().close()
     // Followed from Ledgerly: the link leaving the product is a named destination; across teams What opens up? names
     // every item (ui/opens.ts), never numbered stops on product cards (Astra 6.3 review 2, rank 12).
-    const p2 = await t.open(size, '?in=h:ledgerly:week&at=i:tpl')
+    const p2 = await t.open(size, '?in=h:ledgerly:week&at=i:ledgerly:tpl')
     await press(p2, phone, '#details [data-act="follow"]')
     await wait(p2)
     const out = (await p2.locator('.follow-out').innerText()).replace(/\s+/g, ' ')
@@ -107,7 +107,7 @@ export default async function (t) {
     await press(p2, phone, '[data-act="follow-across"]')
     await wait(p2, 1200)
     const across = await p2.evaluate(() => window.__zb.opens()), text = (await p2.locator('#opens').innerText()).replace(/\s+/g, ' ')
-    t.check(`deps ${size}: across teams the chain is What opens up?, each item by its name, the route put away`, across?.node === 'i:tpl' && (await follow(p2)) === null
+    t.check(`deps ${size}: across teams the chain is What opens up?, each item by its name, the route put away`, across?.node === 'i:ledgerly:tpl' && (await follow(p2)) === null
       && text.includes(FIRST) && text.includes('Harbor Notes') && (await p2.locator('.follow-stop').count()) === 0, JSON.stringify([across, text.slice(0, 200)]))
     await t.shot(p2, `deps-${size}-across`)
     await p2.context().close()
@@ -129,7 +129,7 @@ export default async function (t) {
     const locks = await page.evaluate(() => document.querySelectorAll('.unlock-lock.opens').length)
     t.check(`deps unlock${reduced ? ' (reduced motion)' : ''}: ${reduced ? 'no lock is animated' : 'each waiting card\'s lock opens'}`, reduced ? locks === 0 : locks === 2, String(locks))
     if (!reduced) await t.shot(page, 'deps-d1440-unlock')
-    const blockers = await page.evaluate(() => window.__zbText().filter(x => ['i:sync-retry', 'i:sync-merge'].includes(x.id) && x.text.startsWith('blocked by')).map(x => x.id + ' ' + x.text))
+    const blockers = await page.evaluate(() => window.__zbText().filter(x => ['i:harbor:sync-retry', 'i:harbor:sync-merge'].includes(x.id) && x.text.startsWith('blocked by')).map(x => x.id + ' ' + x.text))
     t.check(`deps unlock${reduced ? ' (reduced motion)' : ''}: the cards no longer say they are blocked`, blockers.length === 0, blockers.join())
     await t.api(`/api/products/harbor/changes/${done.seq}/undo`, { method: 'POST' })
     await page.waitForTimeout(600)

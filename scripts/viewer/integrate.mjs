@@ -1,7 +1,7 @@
 // The seams between the Astra 6.3 slices, checked on the merged whole: one Escape order across search, the reader,
 // Follow blockers, a lit footprint, the panes and the selection; the phone's bottom bar against the replay
 // deck and the pass chip; the type on every panel a slice added. At 1440, 390 touch and 200%.
-const ITEM = 'i:sync-queue'
+const ITEM = 'i:harbor:sync-queue'
 
 export default async function (t) {
   const { check } = t

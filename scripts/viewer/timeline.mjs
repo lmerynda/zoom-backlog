@@ -50,16 +50,16 @@ export default async function (t) {
   // Harbor's sync epic is at home in This week with one item in This month: both its cards say where its items are.
   for (const size of Object.keys(t.SIZES)) {
     const page = await t.open(size, '?in=h:harbor:week')
-    const foot = (await page.evaluate(() => window.__zbText().filter(w => w.alpha > 0.5 && w.id === 'i:e-sync' && w.role === 'foot').map(w => w.text.replace(/\n/g, ' · '))))[0] ?? ''
+    const foot = (await page.evaluate(() => window.__zbText().filter(w => w.alpha > 0.5 && w.id === 'i:harbor:e-sync' && w.role === 'foot').map(w => w.text.replace(/\n/g, ' · '))))[0] ?? ''
     t.check(`spread ${size}: the epic's foot names where its open items are, never "elsewhere"`, /^\d+ of \d+ done · This week \d+ · This month \d+$/.test(foot), foot)
-    const bright = await page.evaluate(() => window.__zbText().filter(w => w.alpha > 0.5 && w.id === 'i:e-sync' && w.role === 'spreadnow').map(w => w.text))
+    const bright = await page.evaluate(() => window.__zbText().filter(w => w.alpha > 0.5 && w.id === 'i:harbor:e-sync' && w.role === 'spreadnow').map(w => w.text))
     t.check(`spread ${size}: the horizon in view is drawn bright`, bright.length === 1 && bright[0].startsWith('This week'), bright.join(','))
     const all = await page.evaluate(() => window.__zbText().filter(w => w.alpha > 0.5 && (w.role === 'foot' || w.role === 'hfoot') && w.id.startsWith('i:')).map(w => w.text))
     t.check(`spread ${size}: no card says "elsewhere" or "epic in"`, all.every(s => !/elsewhere|epic in/.test(s)), all.filter(s => /elsewhere|epic in/.test(s)).join(' | '))
     // A tap on "This month 1" goes to the epic's card in This month.
-    const box = await page.evaluate(() => { const w = window.__zbText().find(x => x.id === 'i:e-sync' && x.role === 'foot'); return w?.box ?? null })
+    const box = await page.evaluate(() => { const w = window.__zbText().find(x => x.id === 'i:harbor:e-sync' && x.role === 'foot'); return w?.box ?? null })
     if (box) {
-      const words = await page.evaluate(() => window.__zbText().find(x => x.id === 'i:e-sync' && x.role === 'foot').text)
+      const words = await page.evaluate(() => window.__zbText().find(x => x.id === 'i:harbor:e-sync' && x.role === 'foot').text)
       const line = words.split('\n').find(l => l.includes('This month')) ?? '', j = words.split('\n').indexOf(line)
       const canvas = await page.locator('#canvas').boundingBox(), lineH = box[3] / words.split('\n').length
       const frac = (line.indexOf('This month') + 5) / Math.max(1, line.length)
