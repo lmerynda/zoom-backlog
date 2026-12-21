@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -38,3 +38,9 @@ describe('a viewer suite waits for nothing without a limit', () => {
     expect(c.exitCode ?? c.signalCode).not.toBeNull()
   })
 })
+
+it('the runner takes the suites alone, none of the files they share', () => {
+  const run = spawnSync(process.execPath, ['scripts/viewer/run.mjs', 'harness', 'limits', 'panes', 'run'], { encoding: 'utf8', timeout: 30_000 })
+  expect(run.stderr.trim()).toBe('no suite named harness, limits, panes, run')
+  expect(run.status).toBe(2)
+}, 30_000)

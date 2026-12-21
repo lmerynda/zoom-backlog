@@ -1,13 +1,14 @@
 // Runs the per-feature browser suites in scripts/viewer/ (all, or those named), each against a fresh fake server, Vite
 // and browser, so what one suite adds (products, material, changes) never changes what the next one sees.
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { harness } from './harness.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const named = process.argv.slice(2)
-const suites = readdirSync(here).filter(f => f.endsWith('.mjs') && !['harness.mjs', 'panes.mjs', 'run.mjs'].includes(f))
+// A suite is a file with a default export; the others are what the suites share.
+const suites = readdirSync(here).filter(f => f.endsWith('.mjs') && /^export default /m.test(readFileSync(`${here}/${f}`, 'utf8')))
   .map(f => f.replace(/\.mjs$/, '')).filter(n => !named.length || named.includes(n)).sort()
 if (named.length && suites.length !== named.length) { console.error(`no suite named ${named.filter(n => !suites.includes(n)).join(', ')}`); process.exit(2) }
 let failures = 0
