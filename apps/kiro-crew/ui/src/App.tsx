@@ -3,7 +3,7 @@
  * one list of all items, and each product with its backlog, material and changes.
  * A person adds material and undoes changes here; the grooming is the agent's.
  */
-import { Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
+import { Btn, EmptyState, PageHeader } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, FilePlus2, LayoutGrid, List, ListTodo, Map as MapIcon, Plus, Settings as Gear, Sparkles, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
@@ -14,7 +14,7 @@ import { Items } from './Items'
 import { MapView } from './MapView'
 import { NewProduct, NotCreated } from './NewProduct'
 import { CardsLoading, ChatFailed, Trouble } from './parts'
-import { Actions, Body, PlaceContext, Tabs, TabsLoading, useNarrow, usePlace, useServersAddress, useWaysOut } from './place'
+import { Actions, Body, PlaceContext, TabsLoading, ViewTabs, useNarrow, usePlace, useServersAddress, useWaysOut } from './place'
 import { ProductPage } from './ProductPage'
 import { Products } from './Products'
 import { Settings } from './Settings'
@@ -120,15 +120,7 @@ function Home() {
   return (
     <>
       <PageHeader title="Zoom Backlog" subtitle="Every product, this week and later" actions={!narrow && actions} />
-      <Tabs>
-        <SegmentedControl
-          segments={VIEWS}
-          value={view}
-          onChange={(next) => open({ view: next === 'products' ? null : next })}
-          ariaLabel="Zoom Backlog views"
-          wrap="hug"
-        />
-      </Tabs>
+      <ViewTabs views={VIEWS} value={view} onChange={(next) => open({ view: next === 'products' ? null : next })} ariaLabel="Zoom Backlog views" tight="names" />
       {onMap ? (
         <>
           <div className="px-4 md:px-6">

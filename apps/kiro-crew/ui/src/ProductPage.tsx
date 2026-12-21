@@ -1,5 +1,5 @@
 /** One product: its backlog by time with the goals, the material it came from, and every change. */
-import { Badge, Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
+import { Badge, Btn, EmptyState, PageHeader } from '@kirocrew/app-sdk/ui'
 import { ArrowLeft, FilePlus2, FileText, History, ListTodo, Map as MapIcon, MessageSquare, SearchX, Sparkles } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
@@ -11,7 +11,7 @@ import { plural, type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
-import { Actions, Body, Tabs, TabsLoading, useNarrow, usePlace, useTiny, useWaysOut } from './place'
+import { Actions, Body, TabsLoading, ViewTabs, useNarrow, usePlace, useWaysOut } from './place'
 import { placeAt } from './thing'
 
 /** As wide as the title may be beside the page's buttons, so that they too stay on its line. Under 640 px they are at the page's foot. */
@@ -42,7 +42,6 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const missing = Boolean(state.error?.missing)
   const waiting = !data && !state.error
   const narrow = useNarrow()
-  const tiny = useTiny()
   const [cut, setCut] = useState(false)
   const name = missing ? 'Not found' : state.data?.product.name
   const atWork = chat.stateOf(groomKey(id))
@@ -77,19 +76,17 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
       /></div>
       {waiting && <TabsLoading />}
       {state.data && !missing && (
-        <Tabs>
-          <SegmentedControl
-            segments={[
-              { key: 'backlog', label: 'Backlog', icon: !tiny && <ListTodo size={14} /> },
-              { key: 'material', label: 'Material', icon: !tiny && <FileText size={14} />, count: state.data.sources.length },
-              { key: 'changes', label: 'Changes', icon: !tiny && <History size={14} />, count: state.data.changes.length },
-            ]}
-            value={tab}
-            onChange={(next) => open({ ...placeAt(params), tab: next === 'backlog' ? null : next, pass: null })}
-            ariaLabel={`${state.data.product.name} views`}
-            wrap="hug"
-          />
-        </Tabs>
+        <ViewTabs
+          views={[
+            { key: 'backlog', label: 'Backlog', icon: <ListTodo size={14} /> },
+            { key: 'material', label: 'Material', icon: <FileText size={14} />, count: state.data.sources.length },
+            { key: 'changes', label: 'Changes', icon: <History size={14} />, count: state.data.changes.length },
+          ]}
+          value={tab}
+          onChange={(next) => open({ ...placeAt(params), tab: next === 'backlog' ? null : next, pass: null })}
+          ariaLabel={`${state.data.product.name} views`}
+          tight="pictures"
+        />
       )}
       <Body key={tab}>
         {!adding && <NotAdded here={id} />}

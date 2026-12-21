@@ -13,7 +13,7 @@
  * Every place a person opens, a tab too, is a step in the browser's history. Filters change the step they are in.
  */
 import { useAppInfo } from '@kirocrew/app-sdk'
-import { Skeleton } from '@kirocrew/app-sdk/ui'
+import { SegmentedControl, Skeleton } from '@kirocrew/app-sdk/ui'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
 import { namesThing } from './thing'
@@ -115,27 +115,70 @@ export function useKept<T>(name: string, start: T): [T, (value: T) => void] {
   }]
 }
 
-/** Whether the window is narrower than so many pixels. */
-function useNarrower(than: number): boolean {
-  const query = `(max-width: ${than - 0.02}px)`
-  return useSyncExternalStore((changed) => {
-    const list = window.matchMedia(query)
-    list.addEventListener('change', changed)
-    return () => list.removeEventListener('change', changed)
-  }, () => window.matchMedia(query).matches)
-}
+const PHONE = '(max-width: 639.98px)'
 /** Whether the window is as narrow as a phone, where `max-sm:` holds. */
-export const useNarrow = () => useNarrower(640)
-/** Whether it is so narrow that a product's tabs stand on one line only without their pictures. */
-export const useTiny = () => useNarrower(360)
+export const useNarrow = (): boolean => useSyncExternalStore((changed) => {
+  const list = window.matchMedia(PHONE)
+  list.addEventListener('change', changed)
+  return () => list.removeEventListener('change', changed)
+}, () => window.matchMedia(PHONE).matches)
 
 /**
  * The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. They
  * and the room below them are as high as in the dashboard's own picture of the loading page.
  */
-export const Tabs = ({ children }: { children: React.ReactNode }) => (
+const Tabs = ({ children }: { children: React.ReactNode }) => (
   <div className="shrink-0 px-4 md:px-6 mb-4 flex flex-wrap items-center gap-3">{children}</div>
 )
+
+interface View { key: string; label: string; icon: React.ReactNode; count?: number }
+/**
+ * The tabs that lead between the views of a page, always on one line. Where they do not fit on it in full, `tight` says
+ * what goes: the `names` of all but the one that is open, or the `pictures`. It is measured, because their width is the
+ * dashboard's font and the counts in them.
+ */
+export function ViewTabs({ views, value, onChange, ariaLabel, tight }: {
+  views: View[]; value: string; onChange: (key: string) => void; ariaLabel: string; tight: 'names' | 'pictures'
+}) {
+  const line = useRef<HTMLDivElement>(null)
+  // The room that was not enough for them in full; null while it is.
+  const [short, setShort] = useState<number | null>(null)
+  const seen = useRef(short)
+  seen.current = short
+  useLayoutEffect(() => {
+    const box = line.current as HTMLDivElement
+    const measure = () => {
+      const room = box.clientWidth
+      if (seen.current !== null) {
+        if (room > seen.current) setShort(null) // in full again, which is measured as it comes
+        return
+      }
+      const tabs = [...box.querySelectorAll('button')]
+      if (tabs[tabs.length - 1].offsetTop > tabs[0].offsetTop) setShort(room)
+    }
+    measure() // before the paint: tabs on two lines are never seen
+    const watch = new ResizeObserver(measure)
+    watch.observe(box)
+    watch.observe(box.firstElementChild as Element)
+    return () => watch.disconnect()
+  }, [])
+  const full = short === null
+  return (
+    <Tabs>
+      <div ref={line} className="flex w-full min-w-0">
+        <SegmentedControl
+          segments={full || tight === 'names' ? views : views.map((view) => ({ ...view, icon: undefined }))}
+          value={value}
+          onChange={onChange}
+          ariaLabel={ariaLabel}
+          wrap="hug"
+          collapse={false}
+          compact={!full && tight === 'names'}
+        />
+      </div>
+    </Tabs>
+  )
+}
 
 /** The tabs of a page that has yet to be read: a bar over the box of one, which is as high as they will be. */
 export const TabsLoading = () => (

@@ -10,7 +10,7 @@ import { HERE, beginPage, button, endPage, choose, field, fill, goBack, goForwar
 import { chats, said, server } from './sdk'
 
 beforeEach(begin)
-afterEach(endPage)
+afterEach(() => { endPage(); vi.restoreAllMocks() })
 const at = async (path: string) => {
   beginPage(path)
   await show()
@@ -432,13 +432,50 @@ test.each(['', '?product=atlas'])('on a phone the buttons come at the lower edge
   expect(bar.nextElementSibling).toBe(null)
 })
 
-test.each([[320, 0], [359, 0], [360, 3], [1440, 3]])('at %i px a product\'s tabs have %i pictures, so that they stay on one line', async (width, pictures) => {
-  beginPage('/apps/zoom-backlog?product=atlas')
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: width <= Number(/max-width: ([\d.]+)px/.exec(query)![1]), addEventListener() {}, removeEventListener() {} }))
+/** Lays the tabs out as a browser does: a letter is `letter` px wide, a picture 20, a tab's own edges 20, and what does not fit goes on the next line. */
+function measured(letter: number) {
+  const now = { room: 0, resized: () => {} }
+  const wide = (one: Element) => [...one.children].filter((child) => child.localName === 'svg').length * 20 + one.textContent!.length * letter + 20
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => now.room)
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    if (this.parentElement?.localName !== 'nav') return 0
+    let end = 0, line = 0
+    for (const one of this.parentElement.children) {
+      if (end && end + wide(one) > now.room) { end = 0; line += 1 }
+      end += wide(one)
+      if (one === this) break
+    }
+    return line * 33
+  })
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(seen: () => void) { now.resized = seen }
+    observe() {}
+    disconnect() {}
+  })
+  return now
+}
+
+test.each([
+  // A font of 6 px a letter: in full the four views are 304 px, a product's three 252.
+  ['', 'Zoom Backlog views', 6, [[1408, 'ProductsItemsMapSettings', 4], [304, 'ProductsItemsMapSettings', 4], [303, 'Products', 4], [288, 'Products', 4], [358, 'ProductsItemsMapSettings', 4]]],
+  ['?product=atlas', 'Atlas views', 6, [[1408, 'BacklogMaterialChanges', 3], [252, 'BacklogMaterialChanges', 3], [251, 'BacklogMaterialChanges', 0], [288, 'BacklogMaterialChanges', 3]]],
+  // A wider one: 352 and 296.
+  ['', 'Zoom Backlog views', 8, [[328, 'Products', 4], [358, 'ProductsItemsMapSettings', 4]]],
+  ['?product=atlas', 'Atlas views', 8, [[288, 'BacklogMaterialChanges', 0], [328, 'BacklogMaterialChanges', 3]]],
+] as const)('the tabs of "%s" (%s) stand on one line in a font of %i px a letter: in full where they fit, else in short', async (address, label, letter, rooms) => {
+  beginPage(`/apps/zoom-backlog${address}`)
+  const now = measured(letter)
+  now.room = rooms[0][0]
   await show()
-  const tabs = document.querySelector('[aria-label="Atlas views"]') as Element
-  expect(tabs.textContent).toMatch(/Backlog.*Material.*Changes/)
-  expect(tabs.querySelectorAll('svg')).toHaveLength(pictures)
+  for (const [room, words, pictures] of rooms) {
+    now.room = room
+    await act(async () => now.resized())
+    await act(async () => now.resized()) // the tabs changed, so they are measured anew
+    const tabs = [...document.querySelectorAll<HTMLElement>(`[aria-label="${label}"] button`)]
+    expect([room, tabs.map((one) => one.textContent).join(''), tabs.filter((one) => one.querySelector('svg')).length]).toEqual([room, words, pictures])
+    expect(tabs.map((one) => one.offsetTop)).toEqual(tabs.map(() => 0))
+    expect(tabs.every((one) => one.getAttribute('aria-label'))).toBe(true)
+  }
 })
 
 test('the header of a product is one line high before and after it is read: what it is for, which may be long, stands under the tabs', async () => {
