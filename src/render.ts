@@ -813,8 +813,7 @@ export class Renderer {
     const u = (this.world.content[i * PLACE + 7] * this.cam.z) / o.k
     // Its words never under LEAD_FLOOR_PX: a product landing short of the map's height (1440 Harbor) drew them at 11.3 px.
     const at = (units: number) => Math.max(units * u, LEAD_FLOOR_PX / o.k)
-    const top = LEAD.pad * u, tally = at(LEAD.tally)
-    const tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot, tallyW = (this.width(tallyNote, false) * tally) / FONT_PX
+    const top = LEAD.pad * u, tallyNote = d.progress ? tallyText(d.progress, d.foot) : d.foot
     // Its name's line gone past the map's top (a wheel step in from the landing), or most of it past a side of the map (a
     // neighbour beside the product in view, which drew a 190 px band round its name alone): the band folds to a compact line.
     const cut = Math.min(o.x + LW * o.k, this.cam.w) - Math.max(o.x, 0) < (LW * o.k) / 2
@@ -822,9 +821,13 @@ export class Renderer {
     fill()
     // Its name shrinks to the room beside the tally, to three fifths at most, rather than go: a narrow product at its
     // landing (history at 1440, 416 px wide) drew a 189 px band round a 13 px pinned label.
-    const roomW = LW - 18 - tallyW - 24 * u, most = Math.min(LEAD.name * u, TYPE.place / o.k)
+    // Its tally stays under it at every size: 1920 Ledgerly beside Harbor drew "0 of 5 done" at 39 px by its 25 px name.
+    const most = Math.min(LEAD.name * u, TYPE.place / o.k)
+    const tallyBy = (name: number) => Math.max(LEAD_FLOOR_PX / o.k, Math.min(LEAD.tally * u, name / NAME_OVER))
+    const roomBy = (name: number) => LW - 18 - (this.width(tallyNote, false) * tallyBy(name)) / FONT_PX - 24 * u
     let name = most
-    while (name > most * 0.6 && (this.width(this.mapName(i), true) * name) / FONT_PX > roomW - name * (ICON + ICON_GAP)) name = Math.max(most * 0.6, name - most * 0.04)
+    while (name > most * 0.6 && (this.width(this.mapName(i), true) * name) / FONT_PX > roomBy(name) - name * (ICON + ICON_GAP)) name = Math.max(most * 0.6, name - most * 0.04)
+    const tally = tallyBy(name), roomW = roomBy(name)
     titled(name, top, roomW, name * 1.2, true)
     this.progress(d, tone, { ...frame, alpha: band, lx: 0, ly: hh - 1.6, len: W, th: 1.6 })
     if (!this.shows(i, 'htitle')) return true

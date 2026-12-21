@@ -38,6 +38,20 @@ export default async function (t) {
     await p.context().close()
   }
 
+  // A neighbour's band names it larger than its count (1920 Ledgerly: "0 of 5 done" at 39 px by a 25 px name).
+  for (const [width, height] of [[1440, 900], [1920, 1080]]) {
+    for (const at of ['p:harbor', 'p:trailhead']) {
+      const p = await t.open('d1440', `?in=${at}`)
+      await p.setViewportSize({ width, height }); await t.settle(p)
+      const pairs = await p.evaluate(() => {
+        const px = role => new Map(window.__zbText().filter(w => w.role === role && w.alpha > 0.5 && w.id.startsWith('p:')).map(w => [w.id, w.px])), names = px('htitle'), counts = px('hfoot')
+        return [...names].filter(([id]) => counts.has(id)).map(([id, name]) => ({ id, name, count: counts.get(id) }))
+      })
+      check(`desk ${width} ${at}: Ledgerly beside it and the product itself are named larger than their counts`, pairs.length === 2 && pairs.every(x => x.name >= x.count * 1.14), JSON.stringify(pairs))
+      await p.context().close()
+    }
+  }
+
   // Details opened beside the map narrows it: the product stays open, and the card clicked stays drawn and selected.
   {
     const p = await t.open('d1440', '?in=p:harbor')
