@@ -1424,8 +1424,8 @@ const saysShare = (id, foot) => {
 
     // P2: the portfolio's Inside list is full-width rows, a name with no underline over a muted line
     const pf = await mk({ width: 1440, height: 900 }, false, '/')
-    // The products are folded under the brief (Astra 6.3 portfolio brief): open them first.
-    await details(pf); await pf.locator('#details .brief-inside summary').click()
+    // A desktop's Details, opened beside the map, list the products; only elsewhere they fold under the brief (viewer/portfolio.mjs).
+    await details(pf)
     const rows = await pf.evaluate(() => [...document.querySelectorAll('#details .inside .row-link')].map(b => {
       const t = b.querySelector('.i-title').getBoundingClientRect(), m = b.querySelector('.i-meta').getBoundingClientRect()
       return { full: Math.abs(b.getBoundingClientRect().width - b.closest('ul').getBoundingClientRect().width) <= 1, under: getComputedStyle(b).textDecorationLine, below: m.top >= t.bottom - 1 }
@@ -1788,6 +1788,7 @@ const saysShare = (id, foot) => {
       const led = (await api('/api/products/ledgerly')).changes.length
       const undoSel = `#log li[data-product="ledgerly"][data-seq="2"] [data-act="undo"]`
       // Change 2 is in Ledgerly's first groom pass: its card opens to show the change's own row.
+      await details(p)
       await p.locator('#log li.pass[data-product="ledgerly"] [data-act="expand"]').click()
       await p.locator(undoSel).focus()
       const sq = await item('sync-queue')
@@ -1954,8 +1955,9 @@ const saysShare = (id, foot) => {
       const lane = tallest.cards.filter(r => Math.abs(r[0] - tallest.cards[0][0]) < 1).sort((a, b) => a[1] - b[1])
       const gaps = lane.slice(1).map((r, k) => r[1] - (lane[k][1] + lane[k][3]))
       check('C1 a column\'s cards sit one small gap apart (22 units), not a gutter', gaps.length >= 2 && gaps.every(g => g > 0 && Math.abs(g - gaps[0]) < 1 && g < 0.4 * Math.min(...lane.map(r => r[3]))), `${tallest.id}: ${gaps.map(Math.round).join(',')}`)
-      const rowsOf = g => new Set(g.cards.map(r => Math.round(r[1]))).size
-      check('C1 each column is as tall as its own rows of cards', geo.every(g => geo.every(o => rowsOf(g) <= rowsOf(o) ? g.r[3] <= o.r[3] + 0.5 : g.r[3] > o.r[3])), geo.map(g => `${g.id} ${rowsOf(g)} rows ${Math.round(g.r[3])}`).join(', '))
+      // A card is as tall as its name needs, so columns of as many rows differ: each ends as close under its lowest card as the others.
+      const under = geo.filter(g => g.cards.length).map(g => [g.id, g.r[1] + g.r[3] - Math.max(...g.cards.map(r => r[1] + r[3]))]), rooms = under.map(u => u[1])
+      check('C1 each column is as tall as its own rows of cards', under.length >= 3 && Math.min(...rooms) > 0 && Math.max(...rooms) < 12 && Math.max(...rooms) - Math.min(...rooms) < 0.5, under.map(([id, room]) => `${id} ${room.toFixed(1)} px under its lowest card`).join(', '))
       const w = await words(p)
       const name = w.find(t => t.text === 'Harbor Notes'), col = w.find(t => t.text === 'This week')
       check('C1 the product\'s name is at most 2.2 times a column\'s name', name && col && name.px <= 2.2 * col.px + 0.5, `${name?.px.toFixed(1)} vs ${col?.px.toFixed(1)}`)
@@ -2154,10 +2156,13 @@ const saysShare = (id, foot) => {
     const cutShort5 = async (p, v, huds) => {
       const ids = [...new Set(v.words.filter(t => t.role !== 'chip' && t.text.includes('…')).map(t => t.id))]
       const rects = await p.evaluate(ids => ids.map(id => [id, window.__zb.cardRect(id)]), ids)
-      const cut = new Set(rects.filter(([, r]) => r && (off5(r, v.W, v.H) || huds.some(h => hit5(r, h)))).map(([id]) => id))
+      const at = new Map(rects.filter(([, r]) => r)), cuts = r => off5(r, v.W, v.H) || huds.some(h => hit5(r, h))
+      // A band's words are cut by the edge only where the edge cuts the band: a goal longer than its band ends in "…" in a
+      // column whose foot runs on below the map too (200% Atlas Payments' This month, as This week beside it, all on the map).
+      const cut = t => { const r = at.get(t.id); return !!r && cuts(t.role === 'hgoal' ? [r[0], r[1], r[2], t.box[1] + t.box[3] - r[1]] : r) }
       // Round twelve F1: a part too narrow for its name whole on three lines is named by its pinned label ending in "…"
       // ("Cap the…"), never left blank.
-      return v.words.filter(t => t.role !== 'chip' && !['tsticky', 'hsticky'].includes(t.role) && cut.has(t.id) && t.text.includes('…')).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
+      return v.words.filter(t => t.role !== 'chip' && !['tsticky', 'hsticky'].includes(t.role) && t.text.includes('…') && cut(t)).map(t => `${t.id}/${t.role}: ${t.text.replace(/\n/g, ' ')}`)
     }
 
     // C1: words are drawn whole or not at all, and by one rule per card: a card whose name is not drawn draws none of its
@@ -2560,7 +2565,7 @@ const saysShare = (id, foot) => {
       await act('marked done', () => inDetails(p, '[data-act="done"]', c => c.click()))
       await act('reopened', () => inDetails(p, '[data-act="reopen"]', c => c.click()))
       await act('moved back to This week', () => inDetails(p, '[data-act="move"]', c => c.selectOption('week')))
-      await shot('K3-1440-overview-move')
+      await p.screenshot({ path: `${SHOTS}/K3-1440-overview-move.png` })
       await p.context().close()
     }
 
