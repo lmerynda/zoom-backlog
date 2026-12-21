@@ -172,6 +172,20 @@ test('a change is undone from the list, and one that only marks material groomed
   expect(world.sent).toEqual([['/products/atlas/changes/1/undo', { server: 'http://127.0.0.1:5190' }]])
 })
 
+test.each([
+  ['Customer search analytics and reporting for every international division', 500, 1],
+  ['Atlas', 50, 0],
+])('the title “%s” stays on one line, whole for a screen reader; only where that cuts it, the page says it in full', async (name, wide, times) => {
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(wide)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+  world.state = { ...atlas, product: { ...atlas.product, name } }
+  await at('/apps/zoom-backlog?product=atlas')
+  const line = document.querySelector<HTMLElement>('h1 .truncate')
+  expect([line?.textContent, line?.title]).toEqual([name, name])
+  expect([...document.querySelectorAll('p')].filter((one) => one.textContent === name)).toHaveLength(times)
+  vi.restoreAllMocks()
+})
+
 test('a refused undo says why, next to the change', async () => {
   await at('/apps/zoom-backlog?product=atlas&tab=changes')
   const answer = server.answer

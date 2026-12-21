@@ -1,4 +1,7 @@
-/** The browser's Navigation API, which jsdom lacks, on jsdom's own history: entries, the current one, and its change event. */
+/**
+ * What jsdom lacks of a browser: the Navigation API, on jsdom's own history (entries, the current one, and its change
+ * event), and a ResizeObserver, which says once how large a thing is.
+ */
 import { vi } from 'vitest'
 
 class Navigation extends EventTarget {
@@ -34,4 +37,9 @@ export function startAt(path: string): void {
     changed()
   }
   vi.stubGlobal('navigation', navigation)
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly seen: () => void) {}
+    observe() { this.seen() }
+    disconnect() {}
+  })
 }
