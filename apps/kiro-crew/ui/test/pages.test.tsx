@@ -6,7 +6,7 @@ import manifest from '../../app.json'
 import masked from '../../tests/masked.json'
 import { groomChat, itemChat } from '../src/chat'
 import { atlas, begin, change, item, world } from './backlog'
-import { beginPage, button, endPage, choose, field, fill, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
+import { HERE, beginPage, button, endPage, choose, field, fill, goBack, goForward, idOf, leave, pass, place, plain, press, show, status, text } from './page'
 import { chats, said, server } from './sdk'
 
 beforeEach(begin)
@@ -35,7 +35,7 @@ test('a product, opened from its card, has its address and its name in the tab; 
 // ── The way back ────────────────────────────────────────────────────────────
 
 /** The browser's history, by address. */
-const steps = () => (window as unknown as { navigation: { entries: () => { url: string }[] } }).navigation.entries().map(({ url }) => url.slice(window.location.origin.length))
+const steps = () => (window as unknown as { navigation: { entries: () => { url: string }[] } }).navigation.entries().map(({ url }) => plain(url.slice(window.location.origin.length)))
 
 test('every tab that is pressed is a step, and the arrow goes back through them to the cards', async () => {
   await at('/apps/zoom-backlog')
@@ -212,7 +212,7 @@ test('Groom opens the one chat of the product, with what a person would write an
   await at('/apps/zoom-backlog?product=atlas')
   await press('Groom')
   expect(chats.created).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas`, autoSend: false }])
+  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas&${HERE}`, autoSend: false }])
 })
 
 test('a grooming chat that has finished leaves Groom to be pressed again', async () => {
@@ -256,7 +256,7 @@ test('a failure is told in words, with the raw reason closed, and can be tried a
   expect(document.querySelector('details')!.open).toBe(false)
   expect(details()).toBe('[WinError 10061] refused')
   await press('Ask the agent to fix it')
-  expect(chats.handed).toEqual([`The Zoom Backlog server is not answering. Find out why, and help me get it running again.\n\n${window.location.origin}/apps/zoom-backlog`])
+  expect(chats.handed).toEqual([`The Zoom Backlog server is not answering. Find out why, and help me get it running again.\n\n${window.location.origin}/apps/zoom-backlog?${HERE}`])
   await press('Settings')
   expect(place()).toBe('/apps/zoom-backlog?view=settings')
   expect(details()).toBe('[WinError 10061] refused')
@@ -282,7 +282,7 @@ test.each([
   expect(text().replace(details(), '')).not.toContain('internal error')
   await press('Ask the agent to fix it')
   expect(chats.handed[0]).toMatch(/could not be read in Zoom Backlog/)
-  expect(chats.handed[0]!.endsWith(`/apps/zoom-backlog${address}`)).toBe(true)
+  expect(plain(chats.handed[0]!.split(window.location.origin)[1])).toBe(`/apps/zoom-backlog${address}`)
   server.answer = answer
   await press('Retry')
   expect(text()).not.toContain(title)
@@ -676,8 +676,8 @@ test('captions without a line to lose offer no more than the times', async () =>
 const OTHER = 'http://192.0.2.7:5190'
 /** The address is changed in another tab. */
 const changeServer = async (url: string, product = 'atlas') => {
-  world.now = { ...world.now, backlog_url: url, version: `of ${url}` }
-  world.state = { ...world.state, server: url, product: { ...atlas.product, id: product } }
+  world.now = { ...world.now, backlog_url: url, server_id: idOf(url), version: `of ${url}` }
+  world.state = { ...world.state, server: url, server_id: idOf(url), product: { ...atlas.product, id: product } }
   await pass(4_000)
 }
 
@@ -750,7 +750,7 @@ test('a draft without a word in it follows the page', async () => {
 test('what another server answered before does not stand on the page of this one', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   expect(button('Title of it-fast')).toBeTruthy()
-  world.now = { ...world.now, backlog_url: OTHER, online: false, error: 'Nothing is running there.', version: '', read_at: null }
+  world.now = { ...world.now, backlog_url: OTHER, server_id: idOf(OTHER), online: false, error: 'Nothing is running there.', version: '', read_at: null }
   await pass(4_000)
   expect(text()).toContain('Nothing is running there.')
   expect(button('Title of it-fast')).toBeUndefined()
@@ -887,23 +887,51 @@ test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom
 })
 
 test.each([
-  ['?product=atlas&tab=changes', 'Groom', 'Groom Atlas', '?product=atlas', 'product=atlas'],
-  ['', 'Ask the agent', 'Which products need grooming, and what is planned for this week?', '', ''],
-  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'Where does “Title of it-fast” in Atlas stand, and what holds it up?', '?product=atlas&item=it-fast', 'product=atlas&item=it-fast'],
-])('the request made on %s by “%s” is a sentence and one link, waits for the person to send it, and its server is noted', async (from, label, words, link, place) => {
+  ['?product=atlas&tab=changes', 'Groom', 'Groom Atlas', '?product=atlas'],
+  ['', 'Ask the agent', 'Which products need grooming, and what is planned for this week?', ''],
+  ['?product=atlas&item=it-fast', 'Ask the agent about it', 'Where does “Title of it-fast” in Atlas stand, and what holds it up?', '?product=atlas&item=it-fast'],
+])('the request made on %s by “%s” is a sentence and one link, which says its server, and waits for the person to send it', async (from, label, words, link) => {
   await at(`/apps/zoom-backlog${from}`)
   await press(label)
   const [{ message, autoSend }] = chats.opened
-  expect(message).toBe(`${words}\n\n${window.location.origin}/apps/zoom-backlog${link}`)
+  expect(message).toBe(`${words}\n\n${window.location.origin}/apps/zoom-backlog${link}${link ? '&' : '?'}${HERE}`)
   expect(autoSend).toBe(false)
-  expect(chats.noted).toEqual([{ server: 'http://127.0.0.1:5190', place }])
 })
 
-test('a chat that is only shown leaves the note of the request it already holds as it is', async () => {
-  await at('/apps/zoom-backlog?product=atlas')
-  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': 'Groom Atlas' }))
-  await press('Groom')
-  expect(chats.noted).toEqual([])
+// ── A link belongs to one server ────────────────────────────────────────────
+
+test.each(['?product=atlas&tab=changes', '?product=atlas&item=it-fast', '?view=map&at=p%3Aatlas'])('a link of another server opens nothing of the same name here, and says what to do: %s', async (address) => {
+  await at(`/apps/zoom-backlog${address}&server=${idOf(OTHER)}`)
+  expect(text()).toContain('This link is of another Zoom Backlog server')
+  expect(text()).toContain('This page follows http://127.0.0.1:5190 now.')
+  expect(text()).not.toContain('Start typeahead.')
+  expect([document.querySelector('iframe'), dialog(), button('Groom')]).toEqual([null, null, undefined])
+  await press('All products')
+  expect(place()).toBe('/apps/zoom-backlog')
+  await press('Atlas')
+  expect(place()).toBe('/apps/zoom-backlog?product=atlas')
+})
+
+test('a link opens when its server is followed again, and a page that names no thing goes with the server', async () => {
+  await at(`/apps/zoom-backlog?product=atlas&server=${idOf(OTHER)}`)
+  await changeServer(OTHER)
+  expect(text()).toContain('Start typeahead.')
+  expect(place(`server=${idOf(OTHER)}`)).toBe('/apps/zoom-backlog?product=atlas')
+  endPage()
+  await at(`/apps/zoom-backlog?view=items&q=a&server=${idOf('http://127.0.0.1:1')}`)
+  expect(place(`server=${idOf(OTHER)}`)).toBe('/apps/zoom-backlog?view=items&q=a')
+})
+
+test('a product that is open goes with the page to the other server; what was open before is not opened there by Back', async () => {
+  await at('/apps/zoom-backlog?product=pay')
+  await press('Back')
+  await press('Atlas')
+  await press('Changes')
+  await changeServer(OTHER)
+  expect(place(`server=${idOf(OTHER)}`)).toBe('/apps/zoom-backlog?product=atlas&tab=changes')
+  await press('Back')
+  await pass(100)
+  expect(text()).toContain('This link is of another Zoom Backlog server')
 })
 
 test('after a reload an item still returns to its row, far down, once the rows are there', async () => {
@@ -980,7 +1008,7 @@ test.each([
   await at(`/apps/zoom-backlog${address}`)
   await press('Ask the agent to fix it')
   expect(chats.handed).toHaveLength(1)
-  expect(chats.handed[0]!.split('\n').at(-1)).toBe(`${window.location.origin}/apps/zoom-backlog${named}`)
+  expect(chats.handed[0]!.split('\n').at(-1)).toBe(`${window.location.origin}/apps/zoom-backlog${named}${named ? '&' : '?'}${HERE}`)
   expect(chats.handed[0]).not.toMatch(/DEMO/)
 })
 

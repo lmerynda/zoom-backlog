@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from test_backend import APP_SOURCE, POLISH, ZoomBacklog, free_port, http_server, stop
+from test_backend import APP_SOURCE, POLISH, ZoomBacklog, free_port, http_server, server_id, stop
 
 PAGE = "http://127.0.0.1:5476/apps/zoom-backlog"
 SAID = "We ship the price board this week."
@@ -31,6 +32,8 @@ class LookUpTest(unittest.TestCase):
         cls.backlog = ZoomBacklog(cls.folder)
         cls.backlog.start()
         cls.addClassCleanup(stop, cls.backlog.process)
+        cls.of = f"server={server_id(cls.backlog.url)}"  # as every link of the page ends
+        cls.page = f"{PAGE}?{cls.of}"
         cls.board = cls.product("Price board", "Prices at a glance.")
         cls.source = cls.add_source(cls.board, "Kick-off", f"{POLISH}\n{SAID}\nMaja: not before the feed.")
         evidence = [{"sourceId": cls.source, "from": 2, "to": 2, "quote": SAID}]
@@ -48,7 +51,6 @@ class LookUpTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.save("config.json", {"backlog_url": self.backlog.url})
-        (self.app / "data" / "requests.json").unlink(missing_ok=True)
 
     @classmethod
     def product(cls, name: str, vision: str) -> str:
@@ -75,11 +77,11 @@ class LookUpTest(unittest.TestCase):
         return done.stdout
 
     def test_a_products_link_gives_everything_a_grooming_pass_begins_with(self) -> None:
-        said = self.ask(f"{PAGE}?product={self.board}")
+        said = self.ask(f"{PAGE}?{self.of}&product={self.board}")
         for part in (
             f"# Price board (product id {self.board})", f"Server ($BASE below): {self.backlog.url}", f"Today: {date.today().isoformat()}",
             "ENDED: plan the next 7 days): Ship the board.", "Month goal: none yet", json.dumps({"week": self.plan, "month": None}, ensure_ascii=False),
-            f"End with this link: {PAGE}?product={self.board} ", "&tab=changes&pass=<runId>",
+            f"End with this link: {PAGE}?product={self.board}&{self.of} ", f'"{PAGE}?product={self.board}&{self.of}" --items <id> <id>', "&tab=changes&pass=<runId>",
             f"[it-board1] Players read the board — Done when prices are live. (rank 1, in it-epic01, from {self.source}:2-2) — HELD UP by A live feed [{self.board}/it-feed01]",
             "a pass (run-1): agreed in the kick-off", "# New material (1 not groomed yet)", "1| Maja: the feed is live.\n2| Ola: then ship.",
             "# How it is done\n\n## Calling the API",
@@ -89,16 +91,16 @@ class LookUpTest(unittest.TestCase):
         self.assertNotIn(f"2| {SAID}", said)  # groomed already: its items say what came of it
 
     def test_an_items_link_gives_the_item_with_the_words_it_came_from(self) -> None:
-        said = self.ask(f"{PAGE}?product={self.board}&item=it-feed01")
+        said = self.ask(f"{PAGE}?{self.of}&product={self.board}&item=it-feed01")
         for part in (
-            "# A live feed", f"Server ($BASE below): {self.backlog.url}", f"End with this link: {PAGE}?product={self.board}&item=it-feed01",
+            "# A live feed", f"Server ($BASE below): {self.backlog.url}", f"End with this link: {PAGE}?product={self.board}&item=it-feed01&{self.of}",
             f"Holds up: Players read the board [{self.board}/it-board1]", f"> 2| {SAID}", f"  1| {POLISH}", "a pass: agreed in the kick-off",
         ):
             with self.subTest(part):
                 self.assertIn(part, said)
 
     def test_the_pages_own_link_gives_every_product(self) -> None:
-        for words in ((PAGE,), (), ("all",), (f"{PAGE}?view=items&status=open",)):
+        for words in ((self.page,), (), ("all",), (f"{PAGE}?{self.of}&view=items&status=open",)):
             with self.subTest(words):
                 said = self.ask(*words)
                 self.assertIn("# Every product (", said)
@@ -110,10 +112,11 @@ class LookUpTest(unittest.TestCase):
         self.assertIn("# Price alerts (product id", self.ask("alerts"))
         self.assertIn("More than one product fits. These fit: Price board", self.ask("price", refused=True))
         self.assertIn("There is no product of that name. The products: Price board", self.ask("żółw", refused=True))
-        self.assertIn("Price board has no such item.", self.ask(f"{PAGE}?product={self.board}&item=it-none", refused=True))
+        self.assertIn("Price board has no such item.", self.ask(f"{PAGE}?{self.of}&product={self.board}&item=it-none", refused=True))
 
     def test_words_are_found_in_items_and_in_meetings(self) -> None:
         said = self.ask("--find", "FEED live")
+        self.assertIn(f"&item=<item>&{self.of})", said)
         self.assertIn("- item it-feed01: A live feed", said)
         self.assertIn(f"- source {self.review} (Review, 2026-12-01), line 1: Maja: the feed is live.", said)
         self.assertIn("Nowhere.", self.ask("--find", "elephant"))
@@ -121,21 +124,21 @@ class LookUpTest(unittest.TestCase):
     def test_items_come_whole(self) -> None:
         state = self.backlog.call("GET", f"/api/products/{self.board}")
         said = self.ask("Price board", "--items", "it-board1", "it-epic01")
-        self.assertEqual([json.loads(line) for line in said.splitlines()], [next(one for one in state["items"] if one["id"] == wanted) for wanted in ("it-board1", "it-epic01")])
+        self.assertEqual([json.loads(line) for line in said.splitlines()[1:]], [next(one for one in state["items"] if one["id"] == wanted) for wanted in ("it-board1", "it-epic01")])
 
     def test_a_long_meeting_is_read_in_parts_without_losing_a_line(self) -> None:
         product = self.product("Long", "One long meeting.")
         lines = [f"Zoë {number}: {'żółw ' * 12}".strip() for number in range(1, 901)]
         source = self.add_source(product, "Long talk", "\n".join(lines))
-        said, read = self.ask(f"{PAGE}?product={product}"), []
+        said, read = self.ask(f"{PAGE}?{self.of}&product={product}"), []
         while True:
             self.assertLess(len(said), 30_000)
             read += [line.split("| ", 1)[1] for line in said.splitlines() if line.split("| ")[0].isdigit()]
             rest = said.rpartition("come with: ")[2].strip() if "… not the end" in said else ""
             if not rest:
                 break
-            self.assertTrue(rest.startswith(f"{product} --source {source} --from "), rest)
-            said = self.ask(*rest.split())
+            self.assertTrue(rest.startswith(f'"{PAGE}?product={product}&{self.of}" --source {source} --from '), rest)
+            said = self.ask(*shlex.split(rest))
         self.assertEqual(read, lines)
         self.assertIn("has the lines 1 to 900", self.ask(product, "--source", source, "--from", "901", refused=True))
         self.assertIn("has the lines 1 to 900", self.ask(product, "--source", source, "--from", "0", refused=True))
@@ -152,28 +155,47 @@ class LookUpTest(unittest.TestCase):
             self.assertIn(f"[it-{number:04}] Item {number}", said)
         self.assertIn("1| Everything.", said)
 
-    def test_a_request_made_for_another_server_is_not_answered_from_this_one(self) -> None:
-        before = f"http://127.0.0.1:{free_port()}"
-        self.save("requests.json", {f"product={self.board}": before})
-        said = self.ask(f"{PAGE}?product={self.board}", refused=True)
-        self.assertIn(before, said)
-        self.assertIn(self.backlog.url, said)
-        self.assertNotIn("Ship the board", said)
-        self.assertIn("Ship the board", self.ask(f"{PAGE}?product={self.board}", "--server", self.backlog.url))
-        self.assertIn("Price alerts", self.ask(f"{PAGE}?product={self.other}"))  # asked for on no other server
+    def test_a_link_of_another_server_is_not_answered_from_this_one_whatever_is_asked_of_it(self) -> None:
+        link = f"{PAGE}?product={self.board}&{self.of}"
+        other = ZoomBacklog(Path(tempfile.mkdtemp(prefix="other-", dir=self.folder)))
+        other.start()
+        self.addCleanup(stop, other.process)
+        other.call("POST", "/api/products", {"name": "Price board", "vision": "The other board."})
+        self.save("config.json", {"backlog_url": other.url})
+        for more in ((), ("--items", "it-feed01"), ("--source", self.source), ("--find", "feed")):
+            with self.subTest(more):
+                said = self.ask(link, *more, refused=True)
+                self.assertIn(f"This link is of another Zoom Backlog server than the one the page follows now ({other.url}), so nothing was read", said)
+                self.assertNotIn("board.", said)
+        # Its own link is read, and so is a name alone, which says where it was read.
+        for words in (f"{PAGE}?product={self.board}&server={server_id(other.url)}", "Price board"):
+            said = self.ask(words)
+            self.assertIn("The other board.", said)
+            self.assertIn(f"dashboard follows ({other.url}).", said)
+            self.assertIn(f"?product={self.board}&server={server_id(other.url)} ", said)
+
+    def test_a_link_that_does_not_say_its_server_is_refused_before_anything_is_read(self) -> None:
+        for link in (PAGE, f"{PAGE}?product={self.board}", f"{PAGE}?product={self.board}&server=", f"{PAGE}?product={self.board}&server=DEMO_1", f"{PAGE}?product={self.board}&{self.of}&{self.of}"):
+            with self.subTest(link):
+                self.assertEqual(self.ask(link, refused=True), "This link does not say which Zoom Backlog server it is of (server=…), so ask the person for the link again, as the page's address has it.\n")
+
+    def test_every_answer_says_which_server_it_was_read_from(self) -> None:
+        for words in (("Price board",), ("Price board", "--items", "it-feed01"), ("Price board", "--source", self.source), ("--find", "feed"), ()):
+            with self.subTest(words):
+                self.assertEqual(self.ask(*words).splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")
 
     def test_nothing_to_read_is_said_with_what_to_do(self) -> None:
         self.save("config.json", {"backlog_url": f"http://127.0.0.1:{free_port()}"})
-        self.assertIn("did not give an answer. Nothing is running at", self.ask(PAGE, refused=True))
+        self.assertIn("did not give an answer. Nothing is running at", self.ask("all", refused=True))
         with http_server(b'[{"name": "not a backlog"}]') as stranger:
             self.save("config.json", {"backlog_url": stranger})
-            self.assertIn("Tell the person this, and stop.", self.ask(PAGE, refused=True))
+            self.assertIn("Tell the person this, and stop.", self.ask("all", refused=True))
         (self.app / "data" / "config.json").unlink()
-        self.assertIn("No Zoom Backlog server is set. Tell the person to write its address in the app's settings, [here](/apps/zoom-backlog?view=settings)", self.ask(PAGE, refused=True))
+        self.assertIn("No Zoom Backlog server is set. Tell the person to write its address in the app's settings, [here](/apps/zoom-backlog?view=settings)", self.ask("all", refused=True))
 
     def test_what_a_link_holds_besides_the_place_is_not_repeated(self) -> None:
         secret = "s3cret"
-        for link in (f"{PAGE}?token={secret}&product={self.board}", f"http://me:{secret}@127.0.0.1:5476/apps/zoom-backlog?product={self.board}", f"{PAGE}?token={secret}", f"{PAGE}?product={self.board}&item=it-feed01#{secret}"):
+        for link in (f"{PAGE}?{self.of}&token={secret}&product={self.board}", f"http://me:{secret}@127.0.0.1:5476/apps/zoom-backlog?{self.of}&product={self.board}", f"{PAGE}?{self.of}&token={secret}", f"{PAGE}?{self.of}&product={self.board}&item=it-feed01#{secret}"):
             with self.subTest(link):
                 said = self.ask(link)
                 self.assertIn(self.backlog.url, said)
@@ -181,19 +203,19 @@ class LookUpTest(unittest.TestCase):
 
 
     def test_a_source_a_link_names_is_read(self) -> None:
-        said = self.ask(f"{PAGE}?product={self.board}&source={self.review}&line=1-1")
+        said = self.ask(f"{PAGE}?{self.of}&product={self.board}&source={self.review}&line=1-1")
         self.assertIn("1| Maja: the feed is live.\n2| Ola: then ship.", said)
         self.assertIn("# How it is done", said)
 
     def test_a_pass_has_an_id_that_names_its_chat(self) -> None:
-        link, run = f"{PAGE}?product={self.board}", r"The runId of a grooming pass that you begin now: (\S+)"
+        link, run = f"{PAGE}?{self.of}&product={self.board}", r"The runId of a grooming pass that you begin now: (\S+)"
         marked = re.search(run, self.ask(link, chat="dashboard:żółw"))[1]
         self.assertRegex(marked, rf"^{self.board}-\d{{8}}-\d{{4}}-cd3b642b8$")  # as markOf in ui/src/chat.ts has it
         self.assertRegex(re.search(run, self.ask(link))[1], rf"^{self.board}-\d{{8}}-\d{{4}}$")
 
     def test_every_form_of_the_link_is_read_and_says_where_from(self) -> None:
-        rest = f"/apps/zoom-backlog?product={self.board}"
-        for link in (rest, "C:" + f"/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?product={self.board}"):
+        rest = f"/apps/zoom-backlog?{self.of}&product={self.board}"
+        for link in (rest, "C:" + f"/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?{self.of}&product={self.board}"):
             with self.subTest(link):
                 said = self.ask(link)
                 self.assertEqual(said.splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")
@@ -216,7 +238,7 @@ class LookUpTest(unittest.TestCase):
                 self.assertNotIn("DEMO_1", said)
 
     def test_words_it_does_not_know_are_refused_without_repeating_them(self) -> None:
-        for words in (("--password=DEMO_1",), (PAGE, "--token", "DEMO_1"), (PAGE, "DEMO_1"), ("Price board", "--source", "x", "--from", "DEMO_1"), ("Price board", "--source", "token=DEMO_1"), ("DEMO_1",), ("Price board", "--items", "DEMO_1"), (PAGE, "--server", "DEMO_1")):
+        for words in (("--password=DEMO_1",), (self.page, "--token", "DEMO_1"), (self.page, "DEMO_1"), ("Price board", "--source", "x", "--from", "DEMO_1"), ("Price board", "--source", "token=DEMO_1"), ("DEMO_1",), ("Price board", "--items", "DEMO_1"), (self.page, "--server", "DEMO_1")):
             with self.subTest(words):
                 self.assertNotIn("DEMO_1", self.ask(*words, refused=True))
         self.assertNotIn("DEMO_1", self.ask("--find", "DEMO_1"))
@@ -240,7 +262,7 @@ class LookUpTest(unittest.TestCase):
             with self.subTest(content):
                 config.write_bytes(content)
                 before = sorted(path.name for path in config.parent.iterdir())
-                said = self.ask(PAGE, refused=True)
+                said = self.ask(self.page, refused=True)
                 self.assertIn("The app's settings cannot be read. Tell the person to save the server's address again", said)
                 self.assertEqual((config.read_bytes(), sorted(path.name for path in config.parent.iterdir())), (content, before))
 

@@ -37,7 +37,7 @@ from backlog import ApiError, BacklogServer, Follower, View, all_items
 from crew_bell import Bell
 from grooming import Passes
 from mask import clean
-from settings import note_request, parse_backlog_url, save_url, saved_url
+from settings import parse_backlog_url, save_url, saved_url, server_id
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_ROOT / "data"
@@ -103,18 +103,11 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
             added = BacklogServer(server).add_product(wanted.get("name"), wanted.get("vision"))
             follower.poll()  # so that the page's next read shows it
             return {"id": added}
-        case ("PUT", ["api", "request"]):
-            asked = parse_object(body)
-            if not isinstance(asked.get("place"), str):
-                raise ApiError(422, "invalid_body", OUTDATED, "place must be the query of an address")
-            refuse_another(meant_for(asked), saved_url(data_dir))
-            note_request(data_dir, asked["place"], asked["server"])
-            return {}
         case ("GET", ["api", "items"]):
             return all_items(follower.fresh())
         case ("GET", ["api", "products", product]):
             view = known(follower, product)
-            return {**view.states[product], "server": view.base}
+            return {**view.states[product], "server": view.base, "server_id": server_id(view.base)}
         case ("GET", ["api", "products", product, "sources", source]):
             return BacklogServer(known(follower, product).base).get(product, "sources", source)
         case ("POST", ["api", "products", product, "sources"]):
@@ -158,6 +151,7 @@ def status(view: View) -> dict:
     """What the page asks for every few seconds: is the server there, and has anything changed."""
     return {
         "backlog_url": view.base,
+        "server_id": view.base and server_id(view.base),
         "online": view.summaries is not None and view.error is None,
         "error": view.error.message if view.error else None,
         "detail": view.error.detail if view.error else None,

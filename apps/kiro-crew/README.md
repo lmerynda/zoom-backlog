@@ -96,9 +96,8 @@ dialog names them first. The page sends the text as it will be stored.
 | `GET /api/status` | the server's address, whether it answers, and a `version` that changes with the backlog |
 | `PUT /api/config` `{backlog_url}` | saves the address |
 | `GET /api/products`, `GET /api/products/:id/sources/:sourceId` | as the server answers them |
-| `GET /api/products/:id` | the same, with the `server` it came from |
+| `GET /api/products/:id` | the same, with the `server` it came from and its short `server_id` |
 | `POST /api/products` `{server, name, vision}` | creates a product |
-| `PUT /api/request` `{server, place}` | notes which server a request for the agent was written for |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
 | `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
 | `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |
@@ -121,15 +120,18 @@ A `told.json` or `config.json` that cannot be read does not stop the backend: it
 `config.damaged.json` and logged. The runs that have ended by then count as told, and the page asks for the address again.
 
 The agent cannot call the backend (it holds no gateway signature), so it calls the Zoom Backlog server directly. Its
-command reads the address from the app's `data` folder (`backend/settings.py`). A request may be sent long after it was
-written, so before a chat opens with one, the page has its server noted in `data/requests.json`, by the place in the link.
-When the page follows another server by then, the command reads nothing and has the agent ask which one is meant.
+command reads the address from the app's `data` folder (`backend/settings.py`). A link may be opened, and a request sent,
+long after it was written, when the page follows another server on which the same id is another product. So every link
+says which server it is of: `&server=`, 8 characters made from the server's address (`server_id`). The page adds it to the
+address of what it opens, and says so in place of a thing that is on another server. The command refuses a link of another
+server, and one that does not say of which, before it reads anything. Without a link it reads the server the page follows,
+and every answer begins with its address.
 
 The command only reads: a `config.json` it cannot use stays as it is. It takes the page's link in full, short, or as the
 path Git Bash makes of it, does not compare the host name (the dashboard may be open under another one), and says first
 that it read this computer's data. It prints the material word for word, because evidence quotes it exactly, but of what
-it was asked it repeats only the ids of things. A request for the agent names the view and the thing that is open
-(`thingAt` in `address.ts`), never a search, a filter or anything else in the address.
+it was asked it repeats only the ids of things. A request for the agent names the view, the thing that is open and its server
+(`thingAt` in `thing.ts`), never a search, a filter or anything else in the address.
 
 ## Install
 

@@ -39,7 +39,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
     <>
       <Btn disabled={!status?.online} onClick={() => open({ view: 'map', at: `p:${id}` })}><MapIcon size={14} /> Open the map</Btn>
       {begun && <Btn disabled={!status?.online} onClick={() => setAdding(true)}><FilePlus2 size={14} /> Add material</Btn>}
-      {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server, data.product))}>
+      {begun && <Btn primary disabled={!status?.online && !atWork} onClick={() => void chat.open(groomChat(data.server_id, data.product))}>
         {atWork ? <MessageSquare size={14} /> : <Sparkles size={14} />}
         {{ running: 'Grooming chat · running', waiting: 'Grooming chat · waits for you', none: 'Groom' }[atWork ?? 'none']}
       </Btn>}

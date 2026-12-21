@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from grooming import Passes, in_force, tally  # noqa: E402
+from settings import server_id  # noqa: E402
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 SERVER = "http://127.0.0.1:1"
@@ -36,6 +37,7 @@ class PassesTest(unittest.TestCase):
         self.file = Path(folder.name) / "data" / "told.json"
         self.now = 1_800_000_000.0
         self.rung: list[str] = []
+        self.links: list[str] = []
         self.delivered = self.awake = True
         self.states = {"atlas": self.product("Atlas"), "borealis": self.product("Borealis")}
         self.start()
@@ -49,6 +51,7 @@ class PassesTest(unittest.TestCase):
     def ring(self, channel: str, title: str, body: str, *, url: str, group: str) -> bool:
         if self.delivered:
             self.rung.append(title)
+            self.links.append(url)
         return self.delivered
 
     def change(self, run: str | None, *ops: dict, actor: str = "groomer", product: str = "atlas") -> None:
@@ -80,6 +83,7 @@ class PassesTest(unittest.TestCase):
         self.change("r1", CLOSED)
         self.assertEqual(self.after(3), [])
         self.assertEqual(self.after(600), ["Atlas is groomed: 2 added, 1 moved"])
+        self.assertEqual(self.links, [f"/apps/zoom-backlog?product=atlas&tab=changes&pass=r1&server={server_id(SERVER)}"])
 
     def test_a_pass_that_never_closes_does_not_ring(self) -> None:
         self.after(0)

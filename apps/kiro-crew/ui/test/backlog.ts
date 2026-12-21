@@ -1,6 +1,6 @@
 /** A small backlog of two products behind the page, as the app's backend answers for it. */
 import type { Change, Item, ProductState, Status } from '../src/data'
-import { status } from './page'
+import { idOf, status } from './page'
 import { server } from './sdk'
 
 export const item = (id: string, change: Partial<Item> = {}): Item => ({
@@ -12,7 +12,7 @@ export const change = (seq: number, more: Partial<Change> = {}): Change => ({
   ops: [{ op: 'item.create', item: item('it-fast') }], ...more,
 })
 export const atlas: ProductState = {
-  server: 'http://127.0.0.1:5190',
+  server: 'http://127.0.0.1:5190', server_id: idOf('http://127.0.0.1:5190'),
   product: { id: 'atlas', name: 'Atlas', vision: 'Find it.' },
   items: [
     item('it-epic', { kind: 'epic', horizon: '2027-Q2', title: 'Typeahead' }),

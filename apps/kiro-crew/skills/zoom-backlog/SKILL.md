@@ -32,12 +32,16 @@ the rest of this file. It only reads, and only on this computer.
 |---|---|
 | `"Atlas Search"` | the product of that name; it says so when several fit |
 | nothing, or `all` | every product: its goals, this week's items, what is held up, what waits for grooming |
-| `--find "some words"` | the items, and the lines of the meetings, that hold all these words |
-| `"Atlas Search" --items <id> <id>` | these items whole, as the API has them |
-| `"Atlas Search" --source <id> --from <line>` | a source from that line on |
+| `"<link>" --find "some words"` | the items, and the lines of the meetings, that hold all these words |
+| `"<link>" --items <id> <id>` | these items whole, as the API has them |
+| `"<link>" --source <id> --from <line>` | a source from that line on |
 
-When it says that there is no server, that the server does not answer, or that the request was made for another one,
-tell the user that and stop.
+A link ends with the server it is of, `&server=<id>`. Go on with the link of the request, or with one the command printed,
+whole: a name alone means the server the page follows at that moment, which may be another one by then. The first line
+of every answer says which server was read.
+
+When it says that there is no server, that the server does not answer, or that the link is of another server or does not
+say of which, tell the user that and stop.
 
 ## Calling the API
 
@@ -139,10 +143,12 @@ line is the link to the pass.
 End every answer with a link to what it is about, so the user opens it with one click. The command prints the link to end
 with. Others are made the same way:
 
-- a product: `/apps/zoom-backlog?product=<product>`
-- what a pass changed: `/apps/zoom-backlog?product=<product>&tab=changes&pass=<runId>`
-- an item: `/apps/zoom-backlog?product=<product>&item=<item>`
-- a source at a line: `/apps/zoom-backlog?product=<product>&source=<source>&line=<from>-<to>`
+- a product: `/apps/zoom-backlog?product=<product>&server=<id>`
+- what a pass changed: `/apps/zoom-backlog?product=<product>&tab=changes&pass=<runId>&server=<id>`
+- an item: `/apps/zoom-backlog?product=<product>&item=<item>&server=<id>`
+- a source at a line: `/apps/zoom-backlog?product=<product>&source=<source>&line=<from>-<to>&server=<id>`
+
+`server=<id>` is the one in the links the command printed; the page and the command refuse a link of another server.
 
 Write them as Markdown links with words: `[What changed in Atlas Search](/apps/zoom-backlog?product=...)`.
 

@@ -27,6 +27,7 @@ from typing import Callable
 from urllib.parse import urlencode
 
 from mask import clean
+from settings import server_id
 from stored import set_aside
 
 CHANNEL = "groomed"
@@ -53,7 +54,7 @@ class Passes:
             told = self._told[server].setdefault(product, [])
             for run, changes in _closed(state).items():
                 if run not in told and self._due(product, run, changes):
-                    self._tell(state, run, changes, told)
+                    self._tell(server, state, run, changes, told)
         if self._unsaved:
             self._save()
 
@@ -63,7 +64,7 @@ class Passes:
     def _idle(self, changes: list[dict]) -> float:
         return self._clock() - datetime.fromisoformat(changes[-1]["at"]).timestamp()
 
-    def _tell(self, state: dict, run: str, changes: list[dict], told: list[str]) -> None:
+    def _tell(self, server: str, state: dict, run: str, changes: list[dict], told: list[str]) -> None:
         product, week = state["product"], state["plans"]["week"]
         by_seq = {change["seq"]: change for change in state["changes"]}
         standing = [change for change in changes if in_force(change, by_seq)]
@@ -78,7 +79,7 @@ class Passes:
         if not self._save():
             told.remove(run)
             return
-        url = "/apps/zoom-backlog?" + urlencode({"product": product["id"], "tab": "changes", "pass": run})
+        url = "/apps/zoom-backlog?" + urlencode({"product": product["id"], "tab": "changes", "pass": run, "server": server_id(server)})
         body = f"This week: {clean(week['goal'])}" if week else "No goal for this week yet."
         if not self._ring(CHANNEL, f"{clean(product['name'])} is groomed: {tally(standing)}", body, url=url, group=f"groomed-{product['id']}"):
             told.remove(run)

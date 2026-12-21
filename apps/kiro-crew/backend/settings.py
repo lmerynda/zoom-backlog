@@ -1,16 +1,16 @@
-"""What the app keeps about its server: the address in use, and the server each request for the agent was made for.
+"""The app's one setting, the address of its server, kept in ``data/config.json``, and the short id by which links name it.
 
-``data/config.json`` holds the app's one setting. ``data/requests.json`` names, for every place a chat was opened about,
-the server the page showed then. A request in a chat is only words and a link, and it may be sent later: the agent's
-command (``skills/zoom-backlog/scripts/backlog.py``) compares the two, so that it never works on another server's backlog.
+A link in a chat, a note or a bookmark may be opened after the page went on to another server, where the same product
+id is another product. So every link of this app ends with ``&server=<id>``, and whoever opens one compares it: the page
+(``ui/src/place.tsx``) and the agent's command (``skills/zoom-backlog/scripts/backlog.py``).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,8 +18,6 @@ from backlog import ApiError
 from stored import set_aside
 
 CONFIG = "config.json"
-KEPT_REQUESTS = 200
-_writing = threading.Lock()
 
 
 def parse_backlog_url(value: object) -> str:
@@ -39,6 +37,11 @@ def parse_backlog_url(value: object) -> str:
     except ValueError:
         raise ApiError(422, "invalid_url", "The port, the number at the end, goes up to 65535.") from None
     return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+def server_id(url: str) -> str:
+    """The server as a link names it. It says nothing of where the server runs."""
+    return hashlib.sha256(url.encode()).hexdigest()[:8]
 
 
 def saved_url(data_dir: Path) -> str | None:
@@ -66,28 +69,8 @@ def read_url(data_dir: Path) -> str | None:
 
 
 def save_url(data_dir: Path, url: str) -> None:
-    _write(data_dir / CONFIG, {"backlog_url": url})
-
-
-def requests(data_dir: Path) -> dict[str, str]:
-    """The server each place was asked about on, the latest last. A file that cannot be read knows of none."""
-    try:
-        kept = json.loads((data_dir / "requests.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return kept if isinstance(kept, dict) else {}
-
-
-def note_request(data_dir: Path, place: str, server: str) -> None:
-    with _writing:
-        kept = requests(data_dir)
-        kept.pop(place, None)
-        kept[place] = server
-        _write(data_dir / "requests.json", dict(list(kept.items())[-KEPT_REQUESTS:]))
-
-
-def _write(path: Path, content: dict) -> None:
+    path = data_dir / CONFIG
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_suffix(".tmp")
-    staged.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    staged.write_text(json.dumps({"backlog_url": url}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(staged, path)

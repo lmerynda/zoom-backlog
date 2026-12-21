@@ -36,6 +36,11 @@ SECRET = "test-proxy-secret"
 POLISH = "Zażółć gęślą jaźń"
 
 
+def server_id(url: str) -> str:
+    """A server as every link of the page names it."""
+    return hashlib.sha256(url.encode()).hexdigest()[:8]
+
+
 def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -360,7 +365,7 @@ class BackendTest(unittest.TestCase):
         status, state = self.backend.signed("GET", f"/api/products/{self.product}")
         self.assertEqual(status, 200)
         own = self.backlog.call("GET", f"/api/products/{self.product}")
-        self.assertEqual({**state, "changes": None}, {**own, "changes": None, "server": self.backlog.url})
+        self.assertEqual({**state, "changes": None}, {**own, "changes": None, "server": self.backlog.url, "server_id": server_id(self.backlog.url)})
         self.assertEqual([change["reason"] for change in state["changes"]], [change["reason"] for change in own["changes"]])
         self.assertNotIn("lines", state["changes"][0]["ops"][0]["source"])
         self.assertEqual([item["id"] for item in state["items"]], ["it-epic01", "it-board1"])
@@ -458,18 +463,6 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(self.backlog.call("GET", f"/api/products/{product}"), before)
         self.assertEqual(self.backend.signed("GET", f"/api/products/{product}")[1]["server"], other.url)
         self.assertEqual(self.backend.signed("POST", writes[2][0], {"server": other.url}), (200, {"seq": 2}))
-
-    def test_a_request_is_noted_with_its_server_and_only_for_the_one_in_use(self) -> None:
-        self.configure(self.backlog.url)
-        kept = self.backend.root / "data" / "requests.json"
-        for place in ("", "product=atlas", "product=atlas&item=it-żółw"):
-            self.assertEqual(self.backend.signed("PUT", "/api/request", {"server": self.backlog.url, "place": place}), (200, {}))
-        self.assertEqual(json.loads(kept.read_text(encoding="utf-8")), {place: self.backlog.url for place in ("", "product=atlas", "product=atlas&item=it-żółw")})
-        before = kept.read_text(encoding="utf-8")
-        for body, code in (({"server": "http://127.0.0.1:1", "place": ""}, "server_changed"), ({"server": self.backlog.url}, "invalid_body"), ({"server": self.backlog.url, "place": 7}, "invalid_body")):
-            with self.subTest(code):
-                self.assertEqual(self.backend.signed("PUT", "/api/request", body)[1]["code"], code)
-        self.assertEqual(kept.read_text(encoding="utf-8"), before)
 
     def test_bad_material_is_refused_with_the_reason(self) -> None:
         self.configure(self.backlog.url)
@@ -609,7 +602,7 @@ class RestartTest(unittest.TestCase):
         time.sleep(8)
         self.assertEqual(self.gateway.notes, [{
             "channel": "groomed", "title": f"{POLISH} is groomed: 1 added", "body": "No goal for this week yet.",
-            "url": f"/apps/zoom-backlog?product={self.product}&tab=changes&pass=run+2%26x", "group_key": f"groomed-{self.product}",
+            "url": f"/apps/zoom-backlog?product={self.product}&tab=changes&pass=run+2%26x&server={server_id(self.backlog.url)}", "group_key": f"groomed-{self.product}",
         }])
 
     def test_a_pass_that_closes_late_rings_once_and_counts_what_was_redone(self) -> None:
@@ -677,7 +670,7 @@ class UnconfiguredBackendTest(unittest.TestCase):
 
     def test_a_fresh_install_has_no_url_and_says_so(self) -> None:
         self.assertEqual(self.backend.signed("GET", "/api/status"), (200, {
-            "backlog_url": None, "online": False, "error": None, "detail": None, "stack": None, "version": "", "read_at": None, "products": 0}))
+            "backlog_url": None, "server_id": None, "online": False, "error": None, "detail": None, "stack": None, "version": "", "read_at": None, "products": 0}))
         status, reply = self.backend.signed("GET", "/api/products")
         self.assertEqual((status, reply["code"]), (409, "not_configured"))
         self.assertFalse((self.backend.root / "data").exists())

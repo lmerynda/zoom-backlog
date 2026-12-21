@@ -44,8 +44,8 @@ export interface Change {
   ops: Op[]; undoes: number | null; undoneBy: number | null
 }
 export interface ProductState {
-  /** The server it was read from: what is done to it is meant for that one. */
-  server: string
+  /** The server it was read from: what is done to it is meant for that one. `server_id`: as links name it. */
+  server: string; server_id: string
   product: Product; items: Item[]; plans: { week: Plan | null; month: Plan | null }
   sources: SourceMeta[]; changes: Change[]
 }
@@ -54,7 +54,7 @@ export interface ProductSummary {
   openItems: number; ungroomedSources: number; lastChangeAt: string | null
 }
 export interface Status {
-  backlog_url: string | null; online: boolean; error: string | null; detail: string | null; stack: string | null
+  backlog_url: string | null; server_id: string | null; online: boolean; error: string | null; detail: string | null; stack: string | null
   version: string; read_at: string | null; products: number
 }
 

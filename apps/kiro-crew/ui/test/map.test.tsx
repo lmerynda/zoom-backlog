@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { begin, world } from './backlog'
-import { beginPage, button, endPage, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
+import { HERE, beginPage, button, endPage, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
 import { server, theme } from './sdk'
 
 const LOOK = vi.hoisted(() => ({ mode: 'dark', colors: {}, sans: 'Sans', mono: 'Mono', faces: [] }))
@@ -35,7 +35,7 @@ afterEach(() => { LOOK.mode = theme.mode = 'dark'; endPage() })
 test('the map opens in the page, in the dashboard’s own look, and the frame tells nobody else', async () => {
   await open()
   expect(frame().src).toBe(`${SERVER}/?embed=1`)
-  expect(told).toEqual([{ zoom: 'theme', theme: LOOK, link: `${window.location.origin}${MAP}`, to: SERVER }])
+  expect(told).toEqual([{ zoom: 'theme', theme: LOOK, link: `${window.location.origin}${MAP}&${HERE}`, to: SERVER }])
   expect(button('All products')).toBeTruthy()
   told = []
   await says({ zoom: 'ready' }, { origin: 'https://elsewhere.example' })

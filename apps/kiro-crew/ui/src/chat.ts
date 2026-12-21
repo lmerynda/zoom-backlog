@@ -2,7 +2,7 @@
 import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
 import { useState } from 'react'
 import { addressOf } from './address'
-import { API, type Failure, failureOf } from './data'
+import { type Failure, failureOf } from './data'
 import { clean } from './mask'
 
 const AGENT = 'zoom-backlog-groomer'
@@ -10,7 +10,7 @@ const PREFIX = 'zoom-backlog-'
 /** The tab beside the chat (`contributes.panelTabs[].id` in app.json), which shows what the chat is about. */
 export const PANEL = 'about'
 
-/** `about`: the thing, as its address names it; `server`: whose it is. */
+/** `about`: the thing, as its address names it; `server`: the id of the server it is on, by which the agent's command knows it. */
 export interface Chat { key: string; title: string; request: string; about: Record<string, string>; server: string }
 /** `waiting`: the agent stands still until the person answers it. */
 export type ChatState = 'running' | 'waiting' | null
@@ -57,9 +57,7 @@ export function useAgentChat() {
       if (!there) await createChat({ slotKey, agent: AGENT, title })
       const atWork = there && (there.running || there.pending_approval_info || there.needs_full_chat)
       if (atWork || mayHoldText(slotKey)) return openChat({ slotKey, panelTab: PANEL })
-      // The request may be sent after the page went on to another server. The agent's command compares the two.
-      await api.put(`${API}/request`, { server, place: Object.entries(about).map((part) => part.join('=')).join('&') })
-      openChat({ slotKey, panelTab: PANEL, message: `${request}\n\n${window.location.origin}${addressOf('zoom-backlog', about)}`, autoSend: false })
+      openChat({ slotKey, panelTab: PANEL, message: `${request}\n\n${window.location.origin}${addressOf('zoom-backlog', { ...about, server })}`, autoSend: false })
     } catch (reason) {
       setFailed({ ...failureOf(reason), retry: () => void open(chat) })
     }

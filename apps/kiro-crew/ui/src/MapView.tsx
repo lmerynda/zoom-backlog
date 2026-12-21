@@ -92,7 +92,7 @@ export function MapView({ server }: { server: string }) {
             key={key}
             control={control}
             origin={origin}
-            link={`${window.location.origin}${addressOf(name, { view: 'map' })}`}
+            link={`${window.location.origin}${addressOf(name, { view: 'map', server: status?.server_id })}`}
             query={query}
             onPlace={(words, push) => {
               // Behind another page of the dashboard the address is that page's: what the map does there is no visit.

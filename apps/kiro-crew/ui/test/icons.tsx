@@ -26,4 +26,5 @@ export {
   Icon as Settings,
   Icon as Sparkles,
   Icon as Undo2,
+  Icon as Unplug,
 }

@@ -7,15 +7,40 @@
  *   ?product=<id>&item=<id>       an item, read in a dialog over its product
  *   ?product=<id>&source=<id>     a source, with &line=<from>-<to> marked
  *
+ * Each also says which server it is of: &server= its short id (`server_id` in backend/settings.py). The page adds it to
+ * the address of what it opens, and says so when a link is of another server than the one it follows.
+ *
  * Every place a person opens, a tab too, is a step in the browser's history. Filters change the step they are in.
  */
+import { useAppInfo } from '@kirocrew/app-sdk'
 import { Skeleton } from '@kirocrew/app-sdk/ui'
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
+import { namesThing } from './thing'
 
 export const PlaceContext = createContext<Address | null>(null)
 /** The one `useAddress` of the page: a second one, mounted later, would restore the last place again. */
 export const usePlace = () => useContext(PlaceContext) as Address
+
+/**
+ * The page's address, every one with the id of `server`, the one the page follows (null: none, or not known yet).
+ * `elsewhere`: it names something of another server. A page that is open when the server is changed goes with it, and
+ * with it what is being written there.
+ */
+export function useServersAddress(address: Address, server: string | null): Address & { elsewhere: boolean } {
+  const { name } = useAppInfo()
+  const { params, refine } = address
+  const said = params.get('server')
+  const before = useRef(server)
+  const moved = said !== null && said === before.current
+  const elsewhere = Boolean(server && said && said !== server) && !moved && namesThing(params)
+  useEffect(() => {
+    // Behind another page of the dashboard the address is that page's.
+    if (server && said !== server && !elsewhere && window.location.pathname === addressOf(name, {})) refine({ server })
+    before.current = server
+  }, [server, said, elsewhere, name, refine])
+  return { ...address, open: (place) => address.open({ ...place, server }), elsewhere }
+}
 
 interface Entry { key: string; url: string }
 const visited = () => {

@@ -4,7 +4,7 @@
  * A person adds material and undoes changes here; the grooming is the agent's.
  */
 import { Btn, EmptyState, PageHeader, SegmentedControl } from '@kirocrew/app-sdk/ui'
-import { ArrowLeft, FilePlus2, LayoutGrid, List, ListTodo, Map as MapIcon, Plus, Settings as Gear, Sparkles } from 'lucide-react'
+import { ArrowLeft, FilePlus2, LayoutGrid, List, ListTodo, Map as MapIcon, Plus, Settings as Gear, Sparkles, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AddMaterial, NotAdded } from './AddMaterial'
 import { useAddress, usePlaceTitle } from './address'
@@ -14,20 +14,21 @@ import { Items } from './Items'
 import { MapView } from './MapView'
 import { NewProduct, NotCreated } from './NewProduct'
 import { CardsLoading, ChatFailed, Trouble } from './parts'
-import { Actions, Body, PlaceContext, Tabs, TabsLoading, useNarrow, usePlace, useWaysOut } from './place'
+import { Actions, Body, PlaceContext, Tabs, TabsLoading, useNarrow, usePlace, useServersAddress, useWaysOut } from './place'
 import { ProductPage } from './ProductPage'
 import { Products } from './Products'
 import { Settings } from './Settings'
 
 export default function ZoomBacklog() {
   const backlog = useFollowing()
-  const address = useAddress()
-  const product = address.params.get('product')
   const { status, lost } = backlog
+  const address = useServersAddress(useAddress(), status?.server_id ?? null)
+  const product = address.params.get('product')
   return (
     <BacklogContext.Provider value={backlog}>
       <PlaceContext.Provider value={address}>
-        {product && !status && !lost ? <Opening />
+        {address.elsewhere ? <Elsewhere />
+          : product && !status && !lost ? <Opening />
           : product && status?.backlog_url ? <ProductPage key={product} id={product} server={status.backlog_url} />
           : <Home />}
       </PlaceContext.Provider>
@@ -52,6 +53,38 @@ const Opening = () => (
   </>
 )
 
+/** A link of another server: what has the same name here is another thing, so it is not opened. */
+function Elsewhere() {
+  const { status } = useBacklog()
+  const { open } = usePlace()
+  usePlaceTitle('Another server')
+  return (
+    <>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Btn className="px-1.5" aria-label="Back" title="Back" onClick={useWaysOut().back}><ArrowLeft size={16} /></Btn>
+            Another server
+          </span>
+        }
+      />
+      <Body>
+        <EmptyState
+          icon={<Unplug size={40} />}
+          title="This link is of another Zoom Backlog server"
+          subtitle={`This page follows ${status?.backlog_url} now. Put the address of the other server in Settings to open the link, or go on with the products of this one.`}
+          action={
+            <span className="flex flex-wrap justify-center gap-2">
+              <Btn onClick={() => open({ view: 'settings' })}><Gear size={14} /> Settings</Btn>
+              <Btn primary onClick={() => open({})}><LayoutGrid size={14} /> All products</Btn>
+            </span>
+          }
+        />
+      </Body>
+    </>
+  )
+}
+
 const VIEWS = [
   { key: 'products', label: 'Products', icon: <LayoutGrid size={14} /> },
   { key: 'items', label: 'Items', icon: <List size={14} /> },
@@ -69,6 +102,7 @@ function Home() {
   const asked = params.get('view') ?? 'products'
   const view = asked in TITLES ? asked : 'products'
   const server = status?.backlog_url
+  const serverId = status?.server_id
   // With nothing to draw, the map's place says what Products says: how to begin.
   const onMap = view === 'map' && server && status.products > 0
   const narrow = useNarrow()
@@ -77,7 +111,7 @@ function Home() {
 
   const actions = server && status.products > 0 && (
     <>
-      <Btn onClick={() => void chat.open(productsChat(server))}><Sparkles size={14} /> Ask the agent</Btn>
+      <Btn onClick={() => void chat.open(productsChat(serverId as string))}><Sparkles size={14} /> Ask the agent</Btn>
       <Btn disabled={!status.online} aria-label="New product" title="New product" onClick={() => setAdding('product')}><Plus size={14} /> <span className="max-sm:hidden">New product</span></Btn>
       <Btn primary disabled={!status.online} onClick={() => setAdding('material')}><FilePlus2 size={14} /> Add material</Btn>
     </>

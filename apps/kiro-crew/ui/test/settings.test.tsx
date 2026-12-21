@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The server's address while the page asks for the status every few seconds. */
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { beginPage, button, endPage, field, fill, pass, place, press, show, status, text } from './page'
+import { beginPage, button, endPage, field, fill, idOf, pass, place, press, show, status, text } from './page'
 import { server } from './sdk'
 
 const SAVED = 'http://127.0.0.1:5190'
@@ -80,7 +80,7 @@ test('a fresh install says what to do, and opens the products once the address i
   expect(button('Save').disabled).toBe(true)
   await fill('Address', 'http://127.0.0.1:5290')
   await press('Save')
-  expect(place()).toBe('/apps/zoom-backlog')
+  expect(place(`server=${idOf('http://127.0.0.1:5290')}`)).toBe('/apps/zoom-backlog')
   expect(text()).toContain('No products yet')
 })
 

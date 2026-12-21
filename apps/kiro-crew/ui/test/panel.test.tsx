@@ -131,7 +131,7 @@ test('what is not there, a server that is down and one not connected are said in
   world.now = status({ backlog_url: null, online: false })
   await pass(4_000)
   await press('Open Settings')
-  expect(place()).toBe('/apps/zoom-backlog?view=settings')
+  expect(window.location.search).toBe('?view=settings')
 })
 
 test('a read that fails has its notice, and a way to try again', async () => {

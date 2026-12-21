@@ -80,11 +80,13 @@ function Frame({ thing, children }: { thing: Thing; children: React.ReactNode })
 function Around({ thing, children }: { thing: Thing; children: React.ReactNode }) {
   const { name } = useAppInfo()
   const navigate = useNavigate()
+  const { status } = useBacklog()
   const { product, item } = thing
+  const server = status?.server_id
   const place = useMemo((): Address => {
-    const open = (to: Place) => navigate(addressOf(name, to))
-    return { params: new URLSearchParams(addressOf('', { product, item }).split('?')[1]), open, refine: open }
-  }, [name, navigate, product, item])
+    const open = (to: Place) => navigate(addressOf(name, { ...to, server }))
+    return { params: new URLSearchParams(addressOf('', { product, item, server }).split('?')[1]), open, refine: open }
+  }, [name, navigate, product, item, server])
   return <PlaceContext.Provider value={place}>{children}</PlaceContext.Provider>
 }
 
