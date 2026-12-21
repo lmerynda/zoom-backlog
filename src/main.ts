@@ -680,7 +680,7 @@ class App implements Ctx {
       // (the card stays in sight on the map); else the Details heading, as a goal's Show opens its plan.
       if (!column && matchMedia(PHONE).matches && !sheetState().open) { focusGrip(); return }
       if ((column && matchMedia(PHONE).matches) || sheetState().tab === 'log') openSheet('details')
-      focusInPanel(this.details.querySelector<HTMLElement>('.title'))
+      this.focusNamed()
       return
     }
     if (pid == null || seq == null) return
@@ -1098,8 +1098,12 @@ class App implements Ctx {
     if (matchMedia(PHONE).matches && (!sheetState().open || (!sheet && sheetState().tab === 'log'))) { focusGrip(); return }
     // With the dock on Changes (a phone's sheet, a short screen's tab), Details comes forward first.
     if (sheetState().tab === 'log') openSheet('details')
+    this.focusNamed()
+  }
+
+  /** Focus on the Details heading, or, with Details out of sight (a 200% window on its Map), on the map that shows the card: never on the page. */
+  private focusNamed() {
     focusInPanel(this.details.querySelector<HTMLElement>('.title'))
-    // Details out of sight (a 200% window on its Map): focus stays on the map, which shows the card, never the page.
     if (!this.details.contains(document.activeElement)) this.canvas.focus({ preventScroll: true })
   }
 
@@ -1422,7 +1426,7 @@ class App implements Ctx {
       if ($('undo-note').contains(document.activeElement)) { /* stays */ }
       else if (redo?.getClientRects().length) focusInPanel(redo, row!)
       else if (matchMedia(PHONE).matches && !sheetState().open) focusGrip()
-      else focusInPanel(this.details.querySelector<HTMLElement>('.title'))
+      else this.focusNamed()
     } catch (e) {
       dropNote()
       if (e instanceof ApiError && e.status === 409) {

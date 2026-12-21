@@ -158,6 +158,17 @@ export default async function (t) {
     check('small z200: the map\'s keys still work from the map pane', (await p.evaluate(() => window.__zb.selected())) !== null)
     await p.context().close()
 
+    // Show in the notice of an agent's change: Details is out of sight there, so focus is on the map, never on the page itself.
+    for (const [kind, before, after] of [['move', { horizon: 'week' }, { horizon: 'month' }], ['done', { status: 'open' }, { status: 'done' }]]) {
+      const q = await t.open('z200', '?in=h:harbor:week')
+      const seq = (await t.post('harbor', { actor: 'groomer', runId: null, reason: 'A note', ops: [{ op: 'item.update', id: 'export-menu', before, after }] })).seq
+      await q.locator('#undo-note [data-act="live-show"]').click(); await t.settle(q)
+      const at = await q.evaluate(() => ({ focus: document.activeElement.id || document.activeElement.tagName, sel: window.__zb.selected() }))
+      check(`small z200: Show on the agent's ${kind} shows the card and leaves focus on the map`, at.focus === 'canvas' && at.sel === 'i:harbor:export-menu', JSON.stringify(at))
+      await t.api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
+      await q.context().close()
+    }
+
     const home = await t.open('z200', '')
     const cards = await home.evaluate(() => { const h = document.getElementById('stage').clientHeight; return ['p:harbor', 'p:ledgerly', 'p:trailhead'].map(id => { const r = window.__zb.cardRect(id); return r[1] + r[3] <= h + 1 }) })
     check('small z200: the portfolio\'s cards are whole on the map at the overview', cards.every(Boolean), cards.join())
