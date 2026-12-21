@@ -119,7 +119,7 @@ function Home() {
 
   return (
     <>
-      <PageHeader title="Zoom Backlog" subtitle="What every product does this week and later" actions={!narrow && actions} />
+      <PageHeader title="Zoom Backlog" subtitle="Every product, this week and later" actions={!narrow && actions} />
       <Tabs>
         <SegmentedControl
           segments={VIEWS}

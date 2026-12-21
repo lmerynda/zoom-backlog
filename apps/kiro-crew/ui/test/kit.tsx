@@ -27,8 +27,8 @@ export const ErrorNotice = ({ title, message, actions, footer, askAgent, askAgen
 export const PageHeader = ({ title, subtitle, actions }: { title: ReactNode; subtitle?: string; actions?: ReactNode }) => (
   <header><h1>{title}</h1><p>{subtitle}</p>{actions}</header>
 )
-export const SegmentedControl = ({ segments, onChange }: { segments: { key: string; label: string }[]; onChange: (key: string) => void }) => (
-  <nav>{segments.map(({ key, label }) => <button key={key} onClick={() => onChange(key)}>{label}</button>)}</nav>
+export const SegmentedControl = ({ segments, onChange, ariaLabel }: { segments: { key: string; label: string; icon?: ReactNode }[]; onChange: (key: string) => void; ariaLabel: string }) => (
+  <nav aria-label={ariaLabel}>{segments.map(({ key, label, icon }) => <button key={key} onClick={() => onChange(key)}>{icon}{label}</button>)}</nav>
 )
 export const Select = ({ options, optionLabels, value, onChange, clearLabel, ...rest }: {
   options: string[]; optionLabels?: string[]; value: string; onChange: (value: string) => void; clearLabel?: string; 'aria-label'?: string

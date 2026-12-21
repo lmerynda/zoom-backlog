@@ -432,6 +432,15 @@ test.each(['', '?product=atlas'])('on a phone the buttons come at the lower edge
   expect(bar.nextElementSibling).toBe(null)
 })
 
+test.each([[320, 0], [359, 0], [360, 3], [1440, 3]])('at %i px a product\'s tabs have %i pictures, so that they stay on one line', async (width, pictures) => {
+  beginPage('/apps/zoom-backlog?product=atlas')
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: width <= Number(/max-width: ([\d.]+)px/.exec(query)![1]), addEventListener() {}, removeEventListener() {} }))
+  await show()
+  const tabs = document.querySelector('[aria-label="Atlas views"]') as Element
+  expect(tabs.textContent).toMatch(/Backlog.*Material.*Changes/)
+  expect(tabs.querySelectorAll('svg')).toHaveLength(pictures)
+})
+
 test('the header of a product is one line high before and after it is read: what it is for, which may be long, stands under the tabs', async () => {
   const vision = 'Find any order in one search, whatever words the person remembers. '.repeat(4).trim()
   world.state = { ...atlas, product: { ...atlas.product, vision } }

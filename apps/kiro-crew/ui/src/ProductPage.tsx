@@ -11,7 +11,7 @@ import { plural, type ProductState, useBacklog, useRead } from './data'
 import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
-import { Actions, Body, Tabs, TabsLoading, useNarrow, usePlace, useWaysOut } from './place'
+import { Actions, Body, Tabs, TabsLoading, useNarrow, usePlace, useTiny, useWaysOut } from './place'
 import { placeAt } from './thing'
 
 /** As wide as the title may be beside the page's buttons, so that they too stay on its line. Under 640 px they are at the page's foot. */
@@ -42,6 +42,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
   const missing = Boolean(state.error?.missing)
   const waiting = !data && !state.error
   const narrow = useNarrow()
+  const tiny = useTiny()
   const [cut, setCut] = useState(false)
   const name = missing ? 'Not found' : state.data?.product.name
   const atWork = chat.stateOf(groomKey(id))
@@ -79,9 +80,9 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
         <Tabs>
           <SegmentedControl
             segments={[
-              { key: 'backlog', label: 'Backlog', icon: <ListTodo size={14} /> },
-              { key: 'material', label: 'Material', icon: <FileText size={14} />, count: state.data.sources.length },
-              { key: 'changes', label: 'Changes', icon: <History size={14} />, count: state.data.changes.length },
+              { key: 'backlog', label: 'Backlog', icon: !tiny && <ListTodo size={14} /> },
+              { key: 'material', label: 'Material', icon: !tiny && <FileText size={14} />, count: state.data.sources.length },
+              { key: 'changes', label: 'Changes', icon: !tiny && <History size={14} />, count: state.data.changes.length },
             ]}
             value={tab}
             onChange={(next) => open({ ...placeAt(params), tab: next === 'backlog' ? null : next, pass: null })}

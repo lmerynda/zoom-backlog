@@ -1,5 +1,5 @@
-/** Stands in for the dashboard's icons, which the tests do not look at. */
-const Icon = () => null
+/** Stands in for the dashboard's icons: a test may ask whether there is one, not which. */
+const Icon = () => <svg />
 export {
   Icon as ArrowLeft,
   Icon as ArrowUpRight,

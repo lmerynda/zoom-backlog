@@ -115,15 +115,19 @@ export function useKept<T>(name: string, start: T): [T, (value: T) => void] {
   }]
 }
 
-/** Whether the window is as narrow as a phone, where `max-sm:` holds. */
-export function useNarrow(): boolean {
-  const query = '(max-width: 639.98px)'
+/** Whether the window is narrower than so many pixels. */
+function useNarrower(than: number): boolean {
+  const query = `(max-width: ${than - 0.02}px)`
   return useSyncExternalStore((changed) => {
     const list = window.matchMedia(query)
     list.addEventListener('change', changed)
     return () => list.removeEventListener('change', changed)
   }, () => window.matchMedia(query).matches)
 }
+/** Whether the window is as narrow as a phone, where `max-sm:` holds. */
+export const useNarrow = () => useNarrower(640)
+/** Whether it is so narrow that a product's tabs stand on one line only without their pictures. */
+export const useTiny = () => useNarrower(360)
 
 /**
  * The tabs of a page, above its scrolling part: they stay in sight, and keep the focus when one is pressed. They
