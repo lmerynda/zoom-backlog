@@ -3390,9 +3390,12 @@ class App implements Ctx {
     if (P <= 0) { if (dry || this.cam.z > fit * 1.001 || this.readLayout()) return false; if (!this.outPastFit(fit)) this.fitAll(false); return true }
     const clearW = Math.max(...(stage.clear.length ? stage.clear : [[0, 0, stage.w, stage.h] as Rect]).map(a => a[2]))
     const pw = this.rectOf(P)[2], now = pw * this.cam.z, inside = this.readLayout()
-    // The product's by-width landing spans PRODUCT_FILL of the clear width (landing); the landings inside it are measured
-    // in its read layout, so only once the view is in it. From the portfolio's layout the product is the deepest landing.
-    const rungs: Rung[] = [{ node: 0, w: fr[P * 4 + 2] * fit }, { node: P, w: PRODUCT_FILL * clearW }]
+    // The landings are measured in the product's read layout, so only once the view is in it: its own too, which is wider
+    // than the map where the product lands on its leading columns (390: a pinch out of Atlas Payments, 1484 px wide there,
+    // was taken for one in, and went on into This week). From the portfolio's layout the product is the deepest landing,
+    // PRODUCT_FILL of the clear width.
+    const own = inside ? this.landing(P) : null
+    const rungs: Rung[] = [{ node: 0, w: fr[P * 4 + 2] * fit }, { node: P, w: own?.node === P ? pw * own.view[2] : PRODUCT_FILL * clearW }]
     if (inside) for (const c of line.slice(2)) { const l = this.landing(c); if (l.node === c) rungs.push({ node: c, w: pw * l.view[2] }) }
     // The landing the gesture began on: the deepest of these holding the place it began in (a sibling item under the
     // fingers, beside the epic landed on, counts from their column).

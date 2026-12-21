@@ -156,6 +156,24 @@ export default async function (t) {
     }
   }
 
+  // ---- A pinch out of a product a phone reads by width leaves it: it went back into the product, or a level deeper (This week).
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    for (const id of ['p:atlas-payments', 'p:harbor']) {
+      const page = await t.open('p390', `?in=${id}`)
+      await page.setViewportSize({ width: w, height: h })
+      await t.settle(page)
+      const cdp = await page.context().newCDPSession(page), from = (await t.here(page)).at(-1)
+      const apart = d => [{ x: w / 2 - d / 2, y: 260, id: 1 }, { x: w / 2 + d / 2, y: 260, id: 2 }]
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: apart(120) })
+      for (let i = 1; i <= 30; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: apart(120 - 2 * i) }); await page.waitForTimeout(8) }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await page.waitForTimeout(500); await t.settle(page)
+      const to = (await t.here(page)).at(-1)
+      t.check(`r6-visual ${w} ${id}: a pinch to half its size goes out to the portfolio`, from === id && to === '', `${from} -> ${to || 'the portfolio'}`)
+      await page.context().close()
+    }
+  }
+
   // ---- The whole epic at its landing: every open commitment of Passkeys first is named, its fourth too (flaw 9).
   for (const size of Object.keys(t.SIZES)) {
     const page = await t.open(size, '?in=i:atlas-identity:it-iden-e1@week')
